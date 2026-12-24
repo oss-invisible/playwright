@@ -10,6 +10,8 @@ import _load
 from test_load_of_many_browsers_e2e import BROWSERS, CYCLES
 
 ROUNDS = 6
+SIDES = ("stock", "ours")
+TOOK = {side: [] for side in SIDES}
 
 
 def log(*what):
@@ -36,6 +38,7 @@ async def cycle(browser, base, tag, bad):
         start = time.monotonic()
         try:
             await page.goto(base + path, timeout=30000)
+            TOOK[tag.split()[0]].append(time.monotonic() - start)
         except Exception as error:
             bad.append(tag)
             log(tag, "goto", path, "FAILED", str(error).split("\n")[0])
@@ -62,21 +65,34 @@ async def cycle(browser, base, tag, bad):
 
 async def main():
     from invisible_playwright.async_api import InvisiblePlaywright
+    from playwright.async_api import async_playwright
 
     binary = os.environ["INVPW_BINARY_PATH"]
     bad = []
 
-    async def one(base, round_, number):
-        async with InvisiblePlaywright(seed=20260723, binary_path=binary, headless=True) as browser:
-            await asyncio.gather(*(cycle(browser, base, "r%d b%d c%d" % (round_, number, i), bad) for i in range(CYCLES)))
+    async def one(base, side, round_, number):
+        tag = "%s r%d b%d" % (side, round_, number)
+        if side == "ours":
+            async with InvisiblePlaywright(seed=20260723, binary_path=binary, headless=True) as browser:
+                await asyncio.gather(*(cycle(browser, base, "%s c%d" % (tag, i), bad) for i in range(CYCLES)))
+        else:
+            async with async_playwright() as playwright:
+                browser = await playwright.firefox.launch(headless=True)
+                try:
+                    await asyncio.gather(*(cycle(browser, base, "%s c%d" % (tag, i), bad) for i in range(CYCLES)))
+                finally:
+                    await browser.close()
 
     with _load.Site() as base:
         for round_ in range(ROUNDS):
+            side = SIDES[round_ % 2]
             began = time.monotonic()
-            await asyncio.gather(*(one(base, round_, number) for number in range(BROWSERS)), return_exceptions=False)
-            log("round", round_, "took %.0f s, failed so far %d" % (time.monotonic() - began, len(bad)))
-            if bad:
-                break
+            before, seen = len(bad), len(TOOK[side])
+            await asyncio.gather(*(one(base, side, round_, number) for number in range(BROWSERS)))
+            took = sorted(TOOK[side][seen:])
+            log("ROUND", round_, side, "took %.0f s, failed %d, gotos done %d, median %.1f s, max %.1f s, over 10 s %d" % (
+                time.monotonic() - began, len(bad) - before, len(took), took[len(took) // 2] if took else -1, took[-1] if took else -1,
+                sum(t > 10 for t in took)))
 
 
 if __name__ == "__main__":
