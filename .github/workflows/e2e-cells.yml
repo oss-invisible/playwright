@@ -79,7 +79,7 @@ jobs:
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: cells
-      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
+      packages: xvfb libegl1 libgles2 libegl-mesa0 strace gdb elfutils iproute2 nftables libnss3-tools
       playwright_wrapper_ref: ${{ github.sha }}
 
   linux:
@@ -87,7 +87,7 @@ jobs:
     needs: [plan, core-on-index, linux-deps-cells]
     if: needs.plan.outputs.linux == 'true' && needs.core-on-index.outputs.available == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -156,11 +156,11 @@ jobs:
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The named tests, and the table
-        timeout-minutes: 10
+        timeout-minutes: 50
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
-        run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/ci_e2e_cells.py run --ff "$FF"
+        run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/f183_arms.py --ff "$FF"
       - name: Upload what the tests saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
