@@ -277,7 +277,7 @@ def _probe_dump(proxy, directory):
         text = f.read_text(encoding="utf-8", errors="replace").splitlines()
         hits = [l for l in text if re.search(r"github\.com|firefox\.settings|portal-detection", l)]
         print("PROBE log", f.name, len(text), "lines", len(hits), "hits")
-        for l in hits[:25]:
+        for l in [x for x in text if re.search(r"(SocketTransport::Init|SocketTransport::InitiateSocket|host=)", x) and re.search(r"github|firefox\.settings", x)][:30] + [x for x in hits if "Resolve" in x][:6]:
             print("PROBE |", l[:260])
 
 
@@ -330,5 +330,6 @@ def test_retail_sends_the_portal_one_request_without_credentials_and_the_first_p
     arm = _retail_arm(lab, kind, portal_url, site_url)
     if not arm["settled"]:
         raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 behind the %s proxy that asks for credentials never reached NOT_CAPTIVE within %d s of its first request for the portal; %s" % (kind, GUARD_S, _detail(arm)))
+    pytest.fail("PROBE retail records: " + " ; ".join("%s %s %s %s %s" % (r.get("seq"), r.get("command"), r.get("target"), r.get("port"), r.get("outcome")) for r in arm["records"]))
     red = judge(arm, exactly_one=False)
     assert not red, "THE MODEL DOES NOT HOLD ON RETAIL behind the %s proxy that asks for credentials, the finding is about the model and not about ours: %s. %s" % (kind, "; ".join(red), _detail(arm))
