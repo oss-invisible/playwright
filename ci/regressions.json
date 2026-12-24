@@ -7420,5 +7420,15 @@
   "fix": "oss-invisible/playwright@123bdc56cbea3c993c7d84542cb732830938e35b",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_popup_is_in_front_whatever_else_is_on_the_screen_e2e.py::test_a_popup_takes_the_focus_and_gives_it_back_behind_no_strangers_window",
+  "os": [
+   "windows"
+  ],
+  "defect": "with a window of another application in front of the desktop, a popup window was shown without being activated: it heard no focus, the opener no blur, and a key let go then reached the opener",
+  "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]

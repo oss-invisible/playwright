@@ -1963,6 +1963,7 @@
    "tests/test_a_page_that_moves_on_e2e.py",
    "tests/test_a_pointer_event_is_handled_before_the_call_returns_e2e.py",
    "tests/test_a_popup_moves_and_resizes_as_declared_e2e.py",
+   "tests/test_a_popup_is_in_front_whatever_else_is_on_the_screen_e2e.py",
    "tests/test_a_popup_of_a_context_closed_right_after_it_leaves_no_window_e2e.py",
    "tests/test_a_screenshot_draws_the_text_of_the_bundled_fonts_as_the_content_does_e2e.py",
    "tests/test_a_site_with_no_https_is_opened_by_goto_e2e.py",
