@@ -30,7 +30,7 @@ import pytest
 
 # The fixtures and the helpers of the DoH e2e (imported, not copied). `doh`, `gateway`, `pages`, `trap` and `watcher` are in conftest.py.
 from test_doh_through_the_proxy_e2e import (  # noqa: F401  (the hermetic session is autouse and imported by name)
-    DOH_ADDRESSES, ZONE, _assert_every_connection_went_through_the_gateway, _direct_to_the_doh, _hermetic_session, _is_address, _launch,
+    DOH_ADDRESSES, PREFS_AS_THE_PRODUCT, ZONE, _assert_every_connection_went_through_the_gateway, _direct_to_the_doh, _hermetic_session, _is_address, _launch,
     _page_in, _why)
 
 import _doh_servers as ds
@@ -73,14 +73,15 @@ def doh():
     server.close()
 
 
+@pytest.mark.parametrize("prefs", [PREFS_AS_THE_PRODUCT, None], ids=["product", "any_load"])
 @pytest.mark.parametrize("scheme", ["context_only", "launch_and_context"])
 def test_a_turn_server_named_over_tcp_is_resolved_by_the_doh_through_the_proxy_of_the_context(
-        scheme, firefox_binary, doh, pages, gateway, trap, watcher):
+        scheme, prefs, firefox_binary, doh, pages, gateway, trap, watcher):
     """EXPECTED RED on the published firefox-63 (the defect), green with the engine fix of firefox-64."""
     gw_context = gateway("gw-context")
     gw_launch = gateway("gw-launch") if scheme == "launch_and_context" else None
     gateways = [g for g in (gw_context, gw_launch) if g is not None]
-    with _launch(firefox_binary, gw_launch.proxy if gw_launch else None) as browser:
+    with _launch(firefox_binary, gw_launch.proxy if gw_launch else None, prefs=prefs) as browser:
         context, page = _page_in(browser, proxy=gw_context.proxy)
         page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
         page.evaluate(_START_JS, "turn:%s:%d?transport=tcp" % (TURN_NAME, TURN_PORT))
