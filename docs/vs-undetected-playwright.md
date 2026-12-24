@@ -67,7 +67,7 @@ values of a plausible real machine, and drives that build with a fork of the Pla
 client that keeps the standard API.
 
 Because the fingerprint is generated inside the engine, it is internally consistent by
-construction: the canvas hash, the WebGL renderer, the font set, the audio context and
+construction: the canvas hash, the WebGL renderer, the audio context and
 the screen geometry are drawn from one seed and cross-agree, rather than being painted
 over one at a time from JavaScript where a detector can catch two surfaces disagreeing.
 That is why it reads as a genuine Firefox to the fingerprint, TLS and driver layers at

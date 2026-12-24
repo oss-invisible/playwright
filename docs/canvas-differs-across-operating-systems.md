@@ -114,9 +114,9 @@ than one browser does across two operating systems.
 rasteriser largely unchanged, while text pulls in the font stack, hinting and
 subpixel geometry at once.
 
-**Can a browser match its canvas hash to a claimed operating system exactly?** Only
-by controlling what a page reads back, since the render itself comes from whichever
-rasteriser and font files are actually installed.
+**Can a browser match its canvas hash to a claimed operating system exactly?** Not
+by changing what a page reads back: this package changes no byte at readback, and the
+pixels come from the rasteriser and the fonts in use.
 
 **See also:** [canvas fingerprint noise and why per-call randomising
 fails](canvas-fingerprint-noise.md), [why a canvas fingerprint changes every

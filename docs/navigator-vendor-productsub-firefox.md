@@ -178,7 +178,7 @@ ua          'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) Gecko/20100101 
 
 `vendor` is empty, `productSub` matches the `Gecko/20100101` token in the user agent, and
 nothing about the way those two fields answer differs from a stock Firefox. The seed only
-fixes the parts that vary between machines - the GPU, the audio stack, the fonts, the
+fixes the parts that vary between machines - the GPU, the audio stack, the
 screen - so the run is reproducible; these brand constants are the same on every seed
 because the engine, not the seed, decides them.
 

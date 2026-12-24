@@ -71,7 +71,7 @@ with InvisiblePlaywright(seed=42) as browser:
 
 The `browser` here is a real Playwright `Browser`, so `new_page`, `goto`,
 `query_selector_all` and every other method behave exactly as they do upstream. The only
-difference from plain `firefox.launch()` is that the GPU, fonts, audio device, screen
+difference from plain `firefox.launch()` is that the GPU, audio device, screen
 and the many other fields behind them are all derived from that one seed and stay
 identical for the whole run. Requesting fifty threads from one consistent member looks
 ordinary. Requesting fifty threads each from a freshly randomised device does not.

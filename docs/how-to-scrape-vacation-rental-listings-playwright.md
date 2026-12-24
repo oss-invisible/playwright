@@ -136,7 +136,7 @@ listings it becomes a burst of thousands of availability requests in a short spa
 An availability endpoint watches exactly that shape. A thousand pricing calls are not
 suspicious on their own, but a thousand pricing calls where each one appears to come from
 a brand-new device is. The default in this library is a distinct fingerprint per session
-(GPU, audio, fonts, screen and hundreds of other fields), which is what you want when
+(GPU, audio, screen and hundreds of other fields), which is what you want when
 sessions should look unrelated. For a pricing sweep it is the opposite of what you want: it turns
 one researcher reading one property's calendar into what looks like a coordinated swarm.
 

@@ -81,7 +81,7 @@ Playwright's, served by this package's fork of the Playwright client. The stealt
 moves entirely into the browser, which is a
 Firefox patched at the C++ level so the spoofs are compiled in - `webdriver`
 reads the way a normal browser's does, the fingerprint surfaces (GPU, canvas,
-audio, screen, fonts) are answered from a seed-derived identity, and real fonts
+audio, screen) are answered from a seed-derived identity, and real fonts
 are bundled so the list matches the platform being claimed.
 
 Because the disguise is in the engine and not in an injected script, there is no

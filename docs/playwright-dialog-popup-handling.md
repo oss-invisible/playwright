@@ -167,7 +167,7 @@ a `time.sleep(1.0)` fixed to the millisecond is its own uniform-interval tell, t
 mistake as [keystrokes at a perfectly even cadence](keystroke-timing-detection-playwright.md).
 
 One honest scope note. `invisible_playwright` makes the browser itself look like a real
-Windows Firefox - GPU, audio, fonts, screen, roughly 400 fields from one seed - and it
+Windows Firefox - GPU, audio, screen, roughly 400 fields from one seed - and it
 arcs the mouse on a Bezier curve instead of teleporting it. It does **not** answer your
 dialogs for you, because only your code knows whether a given confirmation should be
 accepted or cancelled. Dialog timing is behaviour, and behaviour is yours to shape; the

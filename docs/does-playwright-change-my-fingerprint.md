@@ -65,7 +65,7 @@ detector's side.
 
 invisible_playwright replaces the inherited values with a generated identity, and the
 word that matters is *coherent*. From one seed it derives every surface together -
-fonts, screen, device pixel ratio, canvas, WebGL vendor and renderer, audio, timezone,
+screen, device pixel ratio, canvas, WebGL vendor and renderer, audio, timezone,
 platform - so they describe a single believable Windows machine instead of the host it
 actually runs on. The Linux server underneath stops showing through, because the page
 never reads the Linux values.
@@ -104,7 +104,7 @@ with InvisiblePlaywright(seed=42) as browser:
 ```
 
 Run that on your laptop and on a Linux server and the reported platform, fonts and GPU
-match, because they come from the seed and not from the host. Log the seed if you did
+match, because none of them is read from the host. Log the seed if you did
 not pass one, and you can reproduce the run later:
 
 ```python
@@ -162,7 +162,7 @@ user agent you set. Consistency detectors read that mismatch directly.
 string. The fonts, GPU, platform, screen and audio still come from the machine, so a
 lone user-agent override usually creates a contradiction rather than hiding anything.
 
-**What does a seed do?** It derives one coherent identity - fonts, screen, canvas,
+**What does a seed do?** It derives one coherent identity - screen, canvas,
 WebGL, timezone - all describing the same Windows machine, and the same seed reproduces
 it every run.
 

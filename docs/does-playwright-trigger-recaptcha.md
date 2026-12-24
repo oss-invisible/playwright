@@ -83,7 +83,7 @@ page and the reason a "stealth browser" alone is never the whole answer.
 
 invisible_playwright is a Firefox patched at the C++ level and driven by stock Playwright.
 Its job on this specific problem is narrow and it is the fingerprint input: instead of a
-scattering of disagreements, it presents one coherent real Firefox. GPU, audio, fonts,
+scattering of disagreements, it presents one coherent real Firefox. GPU, audio,
 screen and roughly 400 fields are derived together from a single seed, so they agree with
 each other and with a genuine desktop Firefox rather than contradicting one another.
 

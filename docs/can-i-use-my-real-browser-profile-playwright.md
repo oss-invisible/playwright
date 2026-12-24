@@ -65,7 +65,7 @@ read your email with.
 invisible_playwright takes a persistent profile directory the same way plain Playwright
 does, through `profile_dir`. The difference is what fills in the machine. Instead of the
 host's real hardware, the fingerprint is derived from a seed, so the same seed produces
-the same coherent Windows browser every run: same GPU, same fonts, same screen, same
+the same coherent Windows browser every run: same GPU, same screen, same
 audio context. Cookies and login state accumulate in the directory across runs; the
 machine stays a stable, real-looking Windows instance regardless of what the host
 actually is.

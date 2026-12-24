@@ -151,7 +151,7 @@ same container.
   retrieved 2026-08-28.
 - MDN Web Docs, [`SpeechSynthesis.getVoices()`](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis/getVoices),
   retrieved 2026-08-28, for the empty array a base image with no speech engine returns.
-- This project's own font, screen, audio and voice generation, seeded from one profile
+- This project's own screen, audio and voice generation, seeded from one profile, and its bundled fonts,
   rather than read from the host, and the field-by-field comparison against a stock
   desktop browser that the "What this project does about it" section above describes.
 

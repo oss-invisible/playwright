@@ -86,7 +86,7 @@ resolution no real display has. None of those are automation tells. They are
 in JavaScript's gift to change.
 
 invisible_playwright derives a complete, internally consistent fingerprint from a seed:
-GPU, canvas, audio, fonts and screen, roughly 400 fields, generated to agree with each
+GPU, canvas, audio and screen, roughly 400 fields, generated to agree with each
 other and to describe a real Windows desktop rather than the host the code runs on. Same
 seed, same machine, every run, which is what makes a failure reproducible enough to bisect.
 This is the family that a real-browser fingerprint fixes and a property patch cannot, and

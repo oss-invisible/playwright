@@ -159,7 +159,7 @@ for that particular check to catch, because there is no Firefox that ships the
 codecs and a separate Firefox that automation runs.
 
 What the `seed` buys, specifically: roughly 400 fingerprint fields (GPU, canvas,
-audio context, fonts, screen) come back **identical on every run** with the same
+audio context, screen) come back **identical on every run** with the same
 seed, and a fresh, distinct identity on every run without one. That determinism is
 what turns "it worked yesterday" into something you can actually bisect when a site
 starts blocking - change one thing at a time against a fixed identity instead of

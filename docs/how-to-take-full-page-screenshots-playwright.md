@@ -131,8 +131,8 @@ is inside the WebGL shaders, so it is part of what is drawn, on screen and in ev
 readback alike; 2D canvas has none. The details are in
 [canvas fingerprint noise](canvas-fingerprint-noise.md).
 
-Older builds substituted canvas readbacks, and once the screenshot with them; that closed
-bug is written up in [Playwright screenshot returns noise](playwright-screenshot-returns-noise.md).
+[Playwright screenshot returns noise](playwright-screenshot-returns-noise.md) shows how to
+check a capture that looks like static.
 
 ## Verifying the capture is real pixels
 

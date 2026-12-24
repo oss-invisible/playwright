@@ -192,7 +192,7 @@ if __name__ == "__main__":
 Here is why the seed matters for an update crawl specifically, and not just for
 debugging. The whole point of a refresh is that the same site sees you come back. If
 every run drew a fresh random identity, then from the site's side a brand-new machine,
-with a different GPU, different fonts and a different WebGL drawing, would appear each week
+with a different GPU and a different WebGL drawing, would appear each week
 and walk the entire catalog end to end. That pattern is more conspicuous than a returning
 visitor, not less. A fixed seed makes every field the identity implies come back
 identical, so the second pass presents the same fingerprint to the first: one

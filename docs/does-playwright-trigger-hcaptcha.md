@@ -85,7 +85,7 @@ browsing history, warms a cold IP, or paces a click for you.
 invisible_playwright is a Firefox patched at the C++ level and driven by stock
 Playwright. Its contribution to this specific problem is the fingerprint-and-engine
 input: instead of a scattering of disagreements, it presents one coherent real Firefox,
-with GPU, audio, fonts, screen and roughly 400 fields derived together from a single
+with GPU, audio, screen and roughly 400 fields derived together from a single
 seed so they agree with each other and with a genuine desktop build.
 
 Switching from plain Playwright is two lines, and every Playwright method works

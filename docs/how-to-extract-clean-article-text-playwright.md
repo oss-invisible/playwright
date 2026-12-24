@@ -166,7 +166,7 @@ wrong result. Extraction quality and session credibility are the same problem
 wearing two hats.
 
 This is where a consistent, real-looking fingerprint earns its place. Because
-`InvisiblePlaywright` derives every surface - GPU, canvas, audio, fonts, screen
+`InvisiblePlaywright` derives every surface - GPU, canvas, audio, screen
 - from one seed, `seed=42` gets you the same coherent machine on every run, so
 the same full article is served each time instead of the article once and a
 stripped variant the next. That reproducibility is also what makes a broken
