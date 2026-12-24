@@ -70,6 +70,18 @@ def test_the_owner_of_a_peer_is_none_off_linux_and_for_a_socket_that_is_gone(mon
     assert owner_of_the_peer("udp", ("127.0.0.1", 40000)) is None
 
 
+def test_a_row_that_one_reading_of_the_table_skips_is_found_by_the_next(monkeypatch):
+    """The kernel gives /proc/net/udp in pieces and counts rows to find the next one: a socket another process closes between two pieces makes
+    that reading skip a row whose socket is open."""
+    import io
+
+    readings = [UDP_TABLE.splitlines()[0] + "\n", UDP_TABLE]
+    monkeypatch.setattr("_leaks.sys.platform", "linux")
+    monkeypatch.setattr("_leaks.open", lambda *args, **kwargs: io.StringIO(readings.pop(0)), raising=False)
+    monkeypatch.setattr("_leaks.pid_of_socket_inode", lambda inode: None)
+    assert owner_of_the_peer("udp", ("127.0.0.1", 0xC350)) == 1001 and readings == []
+
+
 def test_a_question_of_the_user_of_the_test_is_counted():
     with ResolverTrap({"page-d.test": "127.0.0.1"}, port=0, rewrite_resolv_conf=False, only_uid=1000,
                       owner_of=lambda protocol, peer: 1000) as trap:

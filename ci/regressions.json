@@ -7266,5 +7266,27 @@
   "fix": "oss-invisible/playwright@28963b739c75698ba28637724e3c342dd7941635",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_cookie_read_from_a_context_can_be_added_again.py::test_a_cookie_read_can_be_added_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "context.cookies() handed out two fields Playwright does not have, so add_cookies(context.cookies()) and a storage state read back were refused (F178n)",
+  "fix": "oss-invisible/playwright@5a68886b380a1f80ccdec63c7aa82edd195bfe95",
+  "pr": "oss-invisible/playwright#816",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_resolver_trap_counts_its_own_users.py::test_a_row_that_one_reading_of_the_table_skips_is_found_by_the_next",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the resolver trap of the tests read the table of the sockets once; a socket another process closed between two pieces of the reading made it skip the row of the one that had asked, and the trap did not know whose question it was (run 51568214962, job 159380362540)",
+  "fix": "oss-invisible/playwright@d5267c830994c2ff5fac80eb59a01180ce19e75c",
+  "pr": "oss-invisible/playwright#820",
+  "added": "2026-12-24"
  }
 ]
