@@ -608,7 +608,7 @@
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "One file, one leg. How often a page reads upside down the WebGL2 canvas a worker drew, 6 launches of 12 readings on retail Firefox 159 and on ours: red when ours is above retail with Fisher p < 0.001 (from firefox-78). The reference is installed only for this row's legs; the file is in no whole-suite row."
+  "note": "One file, one leg. How often a page reads upside down the WebGL2 canvas a worker drew, 10 launches of 12 readings on retail Firefox 159 (command line, no driver) and on ours, alternated: red when ours is above retail by the one-sided rank-sum of the launches, p <= 0.001 (from firefox-78). The reference is installed only for this row's legs; the file is in no whole-suite row."
  },
  {
   "id": "wrapper.e2e.fontconfig",

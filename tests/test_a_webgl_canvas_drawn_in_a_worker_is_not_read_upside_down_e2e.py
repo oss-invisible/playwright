@@ -5,21 +5,31 @@ A page hands a canvas to a worker (``transferControlToOffscreen``), the worker d
 (``OffscreenCanvasDisplayHelper::GetSurfaceSnapshot`` reads the origin before the commit declares it). It is a race of Mozilla's code, and how often retail itself reads upside
 down changes from one launch to the next and with the machine.
 
-So the launches of retail Firefox 159 and ours alternate, on the same machine (retail, ours, retail, ours, ...; 10 each, 12 readings each), and the unit of the comparison is
-the launch: its number of readings upside down. Red when ours read upside down more often than retail, with the exact one-sided Wilcoxon rank-sum p (``_rank_sum_p``) at most
-``ALPHA`` (1/1000). The readings of one launch are not independent, so a test over all the readings, with all retail launches before all of ours, saw a difference that was not
-there: in published-gate run 51672339674 retail read 2 of 72 upside down and ours 22 (6 launches each), and in run 51675779718, 30 launches each and alternated, retail read 98 of
-360 upside down and ours 51. Before firefox-78 the answer of Juggler to the worker's message delayed the worker's commit and ours was far above retail (in run 51282270126, firefox-77 read 61 of 72 against 0 on
-Windows and 40 against 11 on Linux).
+The race is Mozilla's (bug 2104637, patch accepted), so the test asks only that ours does not lose it more often than retail. The page sends its results itself, and nothing
+reads it while the race runs. Retail is started from the command line with the page's address and no driver, as a user's browser: what drives a browser can change the
+timing of its main thread, which is what the race measures (retail read upside down 98 of 360 started this way in run 51675779718, and 103 of 720 guided by Marionette in run
+51684502164, two different runs). Ours is driven by the wrapper: the automation is what this test checks (the answer of Juggler to the worker's message delayed the
+worker's commit before firefox-78: in run 51282270126 firefox-77 read 61 of 72 upside down against 0 on Windows and 40 against 11 on Linux).
+
+The launches alternate on the same machine (retail, ours, retail, ours, ...; 10 each, 12 readings each), and the unit of the comparison is the launch: its number of
+readings upside down. Red when ours read upside down more often than retail, with the exact one-sided Wilcoxon rank-sum p (``_rank_sum_p``) at most ``ALPHA`` (1/1000). The
+readings of one launch are not independent, so a test over all the readings, with all retail launches before all of ours, saw a difference that was not there
+(published-gate run 51672339674: retail 2 of 72, ours 22).
 """
 from __future__ import annotations
 
+import json
+import os
+import queue
+import shutil
+import subprocess
+import tempfile
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import _retail_reference
 import pytest
+from _stock_twin import OwnDisplay
 from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import ALPHA, _rank_sum_p
 
 LAUNCHES = 10
@@ -78,12 +88,11 @@ async function iteration() {
   placeholder.remove();
   return result;
 }
-window.results = null;
 const results = [];
 try {
   for (let i = 0; i < ITERATIONS; i++) { results.push(await iteration()); await frame(); }
 } catch (e) { results.push("error " + e); }
-window.results = results;
+await fetch("/result", {method: "POST", body: JSON.stringify(results)});
 </script></body>
 """.replace("__ITERATIONS__", str(ITERATIONS))
 
@@ -94,7 +103,10 @@ def _more_upside_down(retail, ours):
 
 
 @pytest.fixture
-def page_url():
+def served():
+    """The page's URL and the queue its results arrive in: the page sends them itself, so no driver reads the page while the race runs."""
+    posted = queue.Queue()
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             body = PAGE.encode()
@@ -104,48 +116,58 @@ def page_url():
             self.end_headers()
             self.wfile.write(body)
 
+        def do_POST(self):
+            posted.put(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(204)
+            self.end_headers()
+
         def log_message(self, *args):
             pass
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_address[1]}/"
+    yield f"http://127.0.0.1:{server.server_address[1]}/", posted
     server.shutdown()
     server.server_close()
 
 
-def _ours_launch(binary, url, seed):
+def _ours_launch(binary, url, posted, seed):
     from invisible_playwright import InvisiblePlaywright
 
     with InvisiblePlaywright(seed=seed, binary_path=binary, headless=True) as browser:
-        page = browser.new_page()
-        page.goto(url)
-        page.wait_for_function("window.results !== null", timeout=150000)
-        return page.evaluate("window.results")
+        browser.new_page().goto(url)
+        return posted.get(timeout=150)
 
 
-def _retail_launch(executable, url):
-    with _retail_reference.RetailSession(executable, 1.0) as session:
-        driver = _retail_reference.RetailDriver(session)
-        driver.goto(url)
-        deadline = time.monotonic() + 150
-        results = None
-        while results is None:
-            assert time.monotonic() < deadline, "retail gave no result in 150 s"
-            time.sleep(0.5)
-            results = driver.eval("window.wrappedJSObject ? window.wrappedJSObject.results : window.results")
-        return results
+def _retail_launch(executable, url, posted):
+    """Retail as a user starts it, the page's address on the command line, with the profile of :class:`_retail_reference.RetailSession` and no driver."""
+    profile = tempfile.mkdtemp(prefix="invpw-retail-canvas-")
+    try:
+        prefs = dict(_retail_reference.PROFILE_PREFS)
+        prefs.update({"layout.css.devPixelsPerPx": "1.0", "webgl.force-enabled": True})
+        with open(os.path.join(profile, "user.js"), "w", encoding="utf-8") as f:
+            f.write("".join(f"user_pref({json.dumps(k)}, {json.dumps(v)});\n" for k, v in prefs.items()))
+        with OwnDisplay() as display:
+            env = display.environ(dict(os.environ, MOZ_CRASHREPORTER_DISABLE="1"))
+            process = subprocess.Popen([executable, "-no-remote", "-profile", profile, url], env=env)
+            try:
+                return posted.get(timeout=150)
+            finally:
+                stuck = _retail_reference.end_session_processes(process.pid, profile)
+                assert not stuck, f"retail processes still alive: {stuck}"
+    finally:
+        shutil.rmtree(profile, ignore_errors=True)
 
 
 @pytest.mark.e2e
-def test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail(firefox_binary, engine_reaches, page_url, monkeypatch):
-    # The runner's virtual machine has no GPU and retail blocks WebGL2 on it; the preference lets it draw.
-    monkeypatch.setitem(_retail_reference.PROFILE_PREFS, "webgl.force-enabled", True)
+def test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail(firefox_binary, engine_reaches, served):
+    # The runner's virtual machine has no GPU and retail blocks WebGL2 on it; the preference in ``_retail_launch`` lets it draw.
     executable = _retail_reference.retail_executable()
+    url, posted = served
     readings = {"retail": [], "ours": []}
     for seed in range(1, LAUNCHES + 1):
-        readings["retail"].append(_retail_launch(executable, page_url))
-        readings["ours"].append(_ours_launch(firefox_binary, page_url, seed))
+        readings["retail"].append(_retail_launch(executable, url, posted))
+        readings["ours"].append(_ours_launch(firefox_binary, url, posted, seed))
     counts = {}
     for who, launches in readings.items():
         flat = [value for launch in launches for value in launch]
