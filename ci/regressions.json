@@ -6161,6 +6161,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_a_core_branch_that_a_merge_removed_is_the_head_of_its_merged_pull_request",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a round of a branch whose core branch had been merged and deleted was red, though the merged commit is the head of the pull request",
+  "fix": "oss-invisible/playwright@f2f5d5c067c566dbecbb6a4713055fb46785d072",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_close_returns_when_the_browser_has_exited_e2e.py::test_a_close_behind_an_unanswered_ping_destination_waits_for_no_process_of_a_sender",
   "os": [
    "linux",
