@@ -420,6 +420,8 @@ def test_the_core_line_of_the_release_is_the_step_after_the_twin(tmp_path):
     assert s.resolve("push", "r77/fix", "", "", None, both, line_file=line)[:2] == ("release/77.x", SHA)
     assert s.resolve("pull_request", "1/merge", "r77/fix", "", None, both, line_file=line)[0] == "release/77.x"
     assert s.resolve("pull_request", "1/merge", "r77/fix", "core-ref: other", None, both, line_file=line)[0] == "other", "a declared branch goes first"
+    merged = s.resolve("push", "r77/fix", "", "", None, both, _pulls((9, "2026-12-20T10:00:00Z", "b" * 40)), line_file=line)
+    assert merged[:2] == ("r77/fix", "b" * 40), "a twin whose branch is gone goes before the line"
     with pytest.raises(s.CoreBranchError, match="no branch `gone`"):
         s.resolve("pull_request", "1/merge", "r77/fix", "core-ref: gone", None, both, line_file=line)
 
