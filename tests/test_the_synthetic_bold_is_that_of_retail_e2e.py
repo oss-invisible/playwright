@@ -6,6 +6,10 @@ THE BOLD. Impact, Lucida Console, Lucida Sans Unicode, Sylfaen, MV Boli and Gabr
 
 THE OPTICAL SIZES. The families of one variable font, one per range of the ``opsz`` axis ("Sitka Small", "Segoe UI Variable Text"), asked
 at four sizes. Retail is read several times in the run and ours must be one of the answers retail gave: no tolerance is written here.
+DECLARED, LINUX ONLY: the text pixels are drawn by FreeType there and by DirectWrite on retail (F100), so every pixel hash differs; the width
+at 400 is that of retail, and the width at 700 differs because the bold itself is made by another library (F358). The test asks that both
+differences are there, red when one is gone. On Windows nothing is declared.
+
 Both are read after retail's font loader has run (a name that is a family plus a space and more starts it), the state ours answers in.
 """
 from __future__ import annotations
@@ -17,6 +21,7 @@ from typing import Any, Dict
 
 import pytest
 from _font_loader import LOCAL_JS, load_fonts, read
+from _font_names import bundle_manifest, synthetic_bold_families
 from _retail_record import check_the_fonts_of_this_windows, keep_reading, kept, ours_alone, record_for
 from _retail_reference import Driver, run_retail_twin
 from _stock_twin import BrokenControl
@@ -147,8 +152,18 @@ def test_the_synthetic_bold_and_the_optical_sizes_are_those_of_retail(firefox_bi
     # Known-bad control: if 700 drew as 400 on retail, the family has no bold to compare and the reading is void.
     same = [k for k, v in bold.items() if k.endswith(" / 700") and v == bold[k[:-3] + "400"]]
     assert not same, "retail draws 700 as 400, the families or the reading are wrong: %r" % same
-    differing = {k: (v, ours["bold"].get(k)) for k, v in bold.items() if v != ours["bold"].get(k)}
-    assert not differing, "%d readings differ from retail ([width, pixel hash, inked pixels] retail, ours): %r" % (len(differing), differing)
+    # Known-bad control: the declarations below hold only for families that have no bold face.
+    assert synthetic_bold_families(bundle_manifest(), ONE_FACE) == ONE_FACE, "a family of ONE_FACE has a bold face in the manifest"
+    if sys.platform == "win32":
+        differing = {k: (v, ours["bold"].get(k)) for k, v in bold.items() if v != ours["bold"].get(k)}
+        assert not differing, "%d readings differ from retail ([width, pixel hash, inked pixels] retail, ours): %r" % (len(differing), differing)
+    else:
+        same_pixels = [k for k, v in bold.items() if ours["bold"][k][1] == v[1]]
+        assert not same_pixels, "text pixels on Linux are those of retail, take them out of the declaration (F100): %r" % same_pixels
+        widths = {k: (v[0], ours["bold"][k][0]) for k, v in bold.items() if k.endswith(" / 400") and v[0] != ours["bold"][k][0]}
+        assert not widths, "%d widths at 400 differ from retail (retail, ours): %r" % (len(widths), widths)
+        same_bold = [k for k, v in bold.items() if k.endswith(" / 700") and ours["bold"][k][0] == v[0]]
+        assert not same_bold, "synthetic bold widths are those of retail, take them out of the declaration (F358): %r" % same_bold
 
     seen = {k: {read[k] for read in retail["optical"]} for k in retail["optical"][0]}
     unstable = {k: sorted(v) for k, v in seen.items() if len(v) > 1}
