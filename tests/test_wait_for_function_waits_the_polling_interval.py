@@ -6,6 +6,7 @@ the caller asked for one. Without `polling` ("raf") the turn stays 50 ms.
 """
 from __future__ import annotations
 
+import functools
 from types import SimpleNamespace
 
 import pytest
@@ -17,6 +18,11 @@ from invisible_playwright._juggler.dispatcher import ProtocolException
 pytestmark = pytest.mark.unit
 
 
+def _a_handle(remote):
+    yield from ()
+    return SimpleNamespace(channel={"guid": "h"})
+
+
 def _run(monkeypatch, params, *, truthy_on, timeout=30.0):
     """The pauses slept and the evaluations made by one `wait_for_function`."""
     pauses, turns = [], []
@@ -25,7 +31,8 @@ def _run(monkeypatch, params, *, truthy_on, timeout=30.0):
         def __init__(self, *args, **kwargs):
             pass
 
-        def turn(self):
+        def turn_chain(self):
+            yield from ()
             turns.append(None)
             return {"objectId": "1"} if len(turns) == truthy_on else None
 
@@ -37,7 +44,8 @@ def _run(monkeypatch, params, *, truthy_on, timeout=30.0):
     frame = SimpleNamespace(
         injected=None, frame_id="f", page=SimpleNamespace(wait_while_open=pauses.append),
         _timeout=lambda params: timeout,
-        _handle_from_caller=lambda remote: SimpleNamespace(channel={"guid": "h"}))
+        _handle_of=_a_handle)
+    frame._wait_for_function = functools.partial(server.FrameDispatcher._wait_for_function, frame)
     monkeypatch.setattr(server, "_object_lookup", lambda dispatcher: None)
     server.FrameDispatcher.op_wait_for_function(frame, dict(params, expression="() => 0"))
     return pauses, len(turns)
