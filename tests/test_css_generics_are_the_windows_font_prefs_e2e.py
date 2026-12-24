@@ -49,7 +49,7 @@ NO_SCRIPT = frozenset({
 })
 
 #: Which family is drawn where several draw the same: the common ones first.
-PREFERRED = ("Arial", "Times New Roman", "Consolas", "Cambria Math")
+PREFERRED = ("Arial", "Times New Roman", "Consolas", "Cambria Math", "Segoe UI")
 
 
 def holes(record: Dict[str, Any]) -> List[str]:

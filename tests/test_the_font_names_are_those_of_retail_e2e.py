@@ -18,12 +18,14 @@ from __future__ import annotations
 
 import http.server
 import json
+import sys
 import threading
 from typing import Any, Dict
 
 import pytest
 from _font_families import FAMILIES
 from _font_loader import LOCAL_NAMES, TRIGGER
+from _retail_record import check_the_fonts_of_this_windows, keep_reading, kept, ours_alone, record_for
 from _retail_reference import Driver, run_retail_twin
 from _stock_twin import BrokenControl
 from _waits import wait_until
@@ -148,9 +150,24 @@ def _measure(driver: Driver, url: str) -> Dict[str, Any]:
             "names": _read(driver, "readAll", FAMILIES + ALIASES + WARM), "faces": _read(driver, "readFaces", FACES)}
 
 
+def _reading(measured: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: measured[k] for k in ("before", "after", "localized", "names", "faces")}
+
+
+def _same(record: Dict[str, Any], live: Dict[str, Any]) -> bool:
+    return record == live
+
+
 def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_url):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
-    retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
+    if sys.platform == "win32":
+        fonts = check_the_fonts_of_this_windows(firefox_binary)
+        retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
+        keep_reading("font_names_retail_159", fonts, _reading(retail))
+        stale = kept("font_names_retail_159")
+        assert stale is None or _same(stale["reading"], _reading(retail)), "tests/data/font_names_retail_159.json is not what retail reads here: take the file of this run's evidence"
+    else:
+        retail, ours = record_for("font_names_retail_159", firefox_binary), ours_alone(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
 
     assert retail["before"] != retail["after"], (
         "retail no longer changes its answer after %r: the two states declared at the top of this test are stale, read them again" % TRIGGER)

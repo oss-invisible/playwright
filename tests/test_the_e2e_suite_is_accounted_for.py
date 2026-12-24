@@ -95,13 +95,13 @@ EXCLUDED = {
     "tests/test_connections_are_split_by_top_level_site_behind_a_proxy_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the same rounds on retail Firefox 159 connected directly (the control) and on ours behind each lab proxy, and only the legs of that row install retail; the whole-suite rows have no reference"),
     "tests/test_the_font_names_are_those_of_retail_e2e.py":
-        (_BOTH, "wrapper.e2e.stock_twin.fonts: retail Firefox 159 and ours on the same Windows whose font files are those of the reference set (windows-11-arm), and only the leg of that row has it; the whole-suite rows have neither"),
+        (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the retail record; on Linux it is in the whole suite, against that record"),
     "tests/test_the_synthetic_bold_is_that_of_retail_e2e.py":
-        (_BOTH, "wrapper.e2e.stock_twin.fonts: retail Firefox 159 and ours on the same Windows whose font files are those of the reference set (windows-11-arm), and only the leg of that row has it; the whole-suite rows have neither"),
+        (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the retail record; on Linux it is in the whole suite, against that record"),
     "tests/test_css_generics_are_the_windows_font_prefs_e2e.py":
         (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the reference set the record was read on; on Linux it is in the whole suite"),
     "tests/test_the_text_metrics_are_those_of_retail_e2e.py":
-        (_BOTH, "wrapper.e2e.stock_twin.fonts: retail Firefox 159 and ours on the same Windows whose font files are those of the reference set (windows-11-arm), and only the leg of that row has it; the whole-suite rows have neither"),
+        (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the retail record; on Linux it is in the whole suite, against that record"),
     "tests/test_the_links_of_a_page_are_resolved_as_on_retail_behind_a_proxy_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the same rounds on retail Firefox 159 connected directly (the control) and on ours behind each lab proxy, and only the legs of that row install retail; the whole-suite rows have no reference"),
     "tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py":
