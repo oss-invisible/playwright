@@ -10,6 +10,7 @@ its next turn, which is what polling is.
 """
 from __future__ import annotations
 
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -78,7 +79,7 @@ class _Injected:
 
 def _frame(injected):
     frame = server.FrameDispatcher.__new__(server.FrameDispatcher)
-    frame.page = SimpleNamespace(injected=injected)
+    frame.page = SimpleNamespace(injected=injected, wait_while_open=time.sleep)
     frame.frame_id = "F"
     frame.server = None
     return frame
