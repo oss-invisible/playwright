@@ -31,11 +31,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        road: [direct, http]
-        runner: [1, 2, 3, 4, 5, 6, 7, 8]
+        road: [http]
+        runner: [1, 2, 3, 4]
     needs: [core-on-index, linux-deps-e2e]
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -111,3 +111,10 @@ jobs:
           PROBE_ROAD: ${{ matrix.road }}
           PROBE_RUNNER: ${{ matrix.runner }}
         run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF78" STEALTHFOX_E2E_BINARY="$FF78" python -u scripts/probe_fetchstart.py
+      - name: The Juggler trace
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: trace-${{ matrix.runner }}
+          path: ${{ runner.temp }}/juggler-trace
+          retention-days: 5

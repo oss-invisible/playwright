@@ -1,4 +1,5 @@
-"""Probe (not part of the suite): which part of our launch moves fetchStart of a click (F264) and loses the favicon of broken-gzip (F232). The arms in turn on one runner.
+"""Probe (not part of the suite). Third form, arms: retail, all (the product), traced (the product on a copy of omni.ja whose class methods are timed to the Juggler trace),
+rethrow (a copy where NetworkRequest no longer keeps the exceptions of the channel's listener). Earlier form: which part of our launch moves fetchStart of a click (F264) and loses the favicon of broken-gzip (F232). The arms in turn on one runner.
 
 Arms: retail (Marionette); prefs (the engine of the next candidate by Marionette with the preferences of the core, no pipe); juggler (that engine driven by our client's Juggler with the
 preferences of the lab only, a context per reading); all (the client of the core, a context per reading); allnonet (all, with a copy of omni.ja that does not construct NetworkObserver).
@@ -7,7 +8,7 @@ The names stay under SHARE_READINGS: the table of the lab holds no other.
 Criterion, written before any number, each road and each runner on its own, never added across runners:
 F264: the share of readings with fetchStart > 0, only readings whose page loaded. An arm differs from retail when its share is above retail's on all 8 runners of the road (sign test p=0.0078; a tie is not above).
 F232: only the runners where retail asked for the favicon at least once are counted; on them the arm differs when its count is below retail's with Fisher p < SHARE_P."""
-import json, os, queue, re, shutil, struct, sys, tempfile, threading, time, zlib
+import json, os, queue, re, shutil, struct, sys, tempfile, threading, time, zipfile, zlib
 from pathlib import Path
 
 sys.path.insert(0, "tests")
@@ -20,9 +21,6 @@ RUNNER = os.environ["PROBE_RUNNER"]
 READINGS = sites.SHARE_READINGS - 1
 CLICK, GZIP = sites.ROWS["secure-connection-share"], sites.ROWS["broken-gzip"]
 FAVICON = (("https", "site", "GET", "/favicon.ico"),)
-# The construction of NetworkObserver, and the early proxy hold it adopts: left registered with nobody to release it, the hold would keep every proxied channel.
-DROPS = ((rb"new NetworkObserver\([^;]*\);", b"void 0;", True), (rb"EarlyProxyHold\.register\(\)", b"null", False))
-
 _settle = sites.Road.settle
 
 
@@ -85,10 +83,99 @@ def drop(omni):
     omni.write_bytes(bytes(data))
 
 
+def entries(omni):
+    """(name, bytes) of every entry, read from the central directory (zipfile does not read the optimized layout of omni.ja)."""
+    data = omni.read_bytes()
+    at = data.find(b"PK\x01\x02")
+    while at >= 0 and data[at:at + 4] == b"PK\x01\x02":
+        method, = struct.unpack_from("<H", data, at + 10)
+        csize, = struct.unpack_from("<I", data, at + 20)
+        nlen, extra, comment = struct.unpack_from("<HHH", data, at + 28)
+        local, = struct.unpack_from("<I", data, at + 42)
+        name = data[at + 46:at + 46 + nlen].decode("utf-8")
+        lnlen, lextra = struct.unpack_from("<HH", data, local + 26)
+        start = local + 30 + lnlen + lextra
+        raw = data[start:start + csize]
+        yield name, zlib.decompress(raw, -15) if method == 8 else raw
+        at += 46 + nlen + extra + comment
+
+
+SAY = "try{ChromeUtils.importESModule('resource://gre/modules/juggler/Trace.js').trace('probe',%s,%s);}catch(e){}"
+# The files whose class methods are timed (SimpleChannel.js and Helper.js also run in workers, without ChromeUtils: left alone).
+TIMED = ("juggler/content/FrameTree.js", "juggler/content/PageAgent.js", "juggler/JugglerFrameChild.sys.mjs", "juggler/JugglerFrameParent.sys.mjs",
+         "juggler/NetworkObserver.js", "juggler/TargetRegistry.js", "juggler/FrameNavigations.js", "juggler/FrameLifecycle.js", "juggler/ContentMux.js",
+         "juggler/protocol/PageHandler.js", "juggler/protocol/Dispatcher.js")
+ALWAYS = "_onRequest|_onResponse|onStateChange|handleEvent|onLocationChange"
+WRAP = """
+for (const C of [%s]) for (const n of Object.getOwnPropertyNames(C.prototype)) {
+  const f = Object.getOwnPropertyDescriptor(C.prototype, n).value;
+  if (n === 'constructor' || typeof f !== 'function') continue;
+  C.prototype[n] = function(...args) {
+    const t = ChromeUtils.now();
+    try { return f.apply(this, args); }
+    finally {
+      const ms = ChromeUtils.now() - t;
+      if (ms >= 0.2 || /^(%s)$/.test(n)) {
+        let url; try { url = args[0]?.URI?.spec || args[0]?.type; } catch (e) {}
+        %s
+      }
+    }
+  };
+}
+"""
+# The three places where an exception of the channel's own listener stops in NetworkRequest.
+SWALLOW = "// Be ready to original listener exceptions."
+TEE = "if (this._reached(file))\n          return;"
+
+
+def change(name, text, arm):
+    if arm == "traced":
+        for suffix in TIMED:
+            if name.endswith(suffix):
+                classes = re.findall(r"(?m)^(?:export )?class (\w+)", text)
+                if suffix.endswith("NetworkObserver.js"):
+                    if text.count(SWALLOW) != 2 or text.count(TEE) != 1:
+                        raise RuntimeError("catches %d %d" % (text.count(SWALLOW), text.count(TEE)))
+                    said = SAY % ("'swallowed'", "{error: String((e && (e.name || e.result)) || e), id: this.requestId}")
+                    text = text.replace(SWALLOW, said).replace(TEE, "if (this._reached(file)) {\n          %s\n          return;\n        }" % said)
+                if classes:
+                    text += WRAP % (", ".join(classes), ALWAYS, SAY % ("C.name + '.' + n", "{ms: ms, url: url}"))
+    elif name.endswith("juggler/NetworkObserver.js"):
+        if text.count(SWALLOW) != 2 or text.count(TEE) != 1:
+            raise RuntimeError("catches %d %d" % (text.count(SWALLOW), text.count(TEE)))
+        text = text.replace(SWALLOW, "throw e;").replace(TEE, "if (this._reached(file))\n          throw e;")
+    return text
+
+
+def changed_copy(binary, to, arm):
+    shutil.copytree(binary.parent, to, symlinks=True)
+    omni, made, done, total = to / "omni.ja", to / "omni.new", [], 0
+    with zipfile.ZipFile(made, "w", zipfile.ZIP_STORED) as out:
+        for name, body in entries(omni):
+            if name.startswith("jsloader/") and "juggler" in name:
+                continue
+            if "juggler/" in name and name.endswith((".js", ".mjs")):
+                text = body.decode("utf-8")
+                new = change(name, text, arm)
+                if new != text:
+                    done.append(name.rsplit("/", 1)[1])
+                    body = new.encode("utf-8")
+            out.writestr(name, body)
+            total += 1
+    os.replace(made, omni)
+    print("COPY arm=%s entries=%d changed=%s" % (arm, total, ",".join(sorted(done))), flush=True)
+    if len(done) != (len(TIMED) if arm == "traced" else 1):
+        raise RuntimeError("changed %d files" % len(done))
+    return to / binary.name
+
+
 FF78 = Path(os.environ["FF78"]).resolve()
-shutil.copytree(FF78.parent, work / "nonet", symlinks=True)
-drop(work / "nonet" / "omni.ja")
-ARMS = ("retail", "prefs", "juggler", "all", "allnonet")
+TRACES = Path(os.environ.get("RUNNER_TEMP", str(work))) / "juggler-trace"
+TRACES.mkdir(exist_ok=True)
+WINDOWS = []
+COPIES = {arm: changed_copy(FF78, work / arm, arm) for arm in ("traced", "rethrow")}
+ARMS = ("retail", "all", "traced", "rethrow")
+GZIP_READINGS = 10
 
 cpu = next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), "?")
 print("RUNNER road=%s runner=%s cpus=%s cpu=%s" % (ROAD, RUNNER, os.cpu_count(), cpu), flush=True)
@@ -211,6 +298,10 @@ def reading(arm, row, n):
     except Exception as error:  # noqa: BLE001
         failed = " raised %r" % str(error)[:200]
     time.sleep(1)
+    if arm == "traced":
+        start = json.loads(out["timing"])[0] if out.get("timing") else None
+        WINDOWS.append({"row": row.name, "host": host, "began": began * 1000, "ended": time.time() * 1000, "start": start})
+    print("API arm=%s row=%s n=%d %s" % (arm, row.name, n, str(out.get("api"))[:160]), flush=True) if row is GZIP else None
     seen = road.sites.seen(host, since)
     loaded = any(one[3] == row.path for one in seen)
     favicon = any(one[3] == "/favicon.ico" for one in seen)
@@ -226,14 +317,61 @@ def reading(arm, row, n):
         ROAD, RUNNER, arm, row.name, n, time.time() - began, loaded, favicon, timing, failed), flush=True)
 
 
+def lines_of_trace():
+    out = []
+    for path in TRACES.glob("*.jsonl"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                pass
+    return sorted(out, key=lambda one: one["t"])
+
+
+def analyse():
+    """click: what of ours ran, and how long, before the channel of the clicked document reached the parent. gzip: what happened to the document and to the favicon."""
+    lines = lines_of_trace()
+    print("TRACE lines=%d" % len(lines), flush=True)
+    sums, counts, samples = {}, {}, {}
+    for read in WINDOWS:
+        inside = [one for one in lines if read["began"] <= one["t"] <= read["ended"]]
+        if read["row"] == CLICK.name:
+            docs = [one for one in inside if one.get("what") == "NetworkObserver._onRequest" and read["host"] in str((one.get("detail") or {}).get("url"))]
+            if len(docs) < 2 or read["start"] is None:
+                continue
+            at = docs[1]["t"] - docs[1]["detail"]["ms"]
+            span = [one for one in inside if isinstance(one.get("detail"), dict) and "ms" in one["detail"] and at - 40 <= one["t"] <= at + 0.5]
+            group = "late" if read["start"] > 0 else "zero"
+            counts[group] = counts.get(group, 0) + 1
+            for one in span:
+                key = (group, one.get("proc"), one.get("what"))
+                e = sums.setdefault(key, [0, 0.0])
+                e[0] += 1
+                e[1] += one["detail"]["ms"]
+            if samples.get(group, 0) < 2:
+                samples[group] = samples.get(group, 0) + 1
+                for one in span:
+                    print("SEQ %s fetchStart=%s at=%.1f ms=%.2f %s %s %s" % (group, read["start"], one["t"] - one["detail"]["ms"] - at, one["detail"]["ms"],
+                                                                        one.get("proc"), one.get("what"), str(one["detail"].get("url"))[-40:]), flush=True)
+        elif samples.get("gzip", 0) < 2:
+            samples["gzip"] = samples.get("gzip", 0) + 1
+            for one in inside:
+                detail = json.dumps(one.get("detail"))
+                if re.search("swallowed|stop|_onRequest|_onResponse|handleEvent|onStateChange|favicon", "%s %s" % (one.get("what"), detail)):
+                    print("GZ +%.0f %s %s %s" % (one["t"] - read["began"], one.get("proc"), one.get("what"), detail[:150]), flush=True)
+    print("SPAN readings %s" % counts, flush=True)
+    for (group, proc, what), (n, ms) in sorted(sums.items(), key=lambda kv: (kv[0][0], -kv[1][1]))[:60]:
+        print("SUM %s %s %s calls_per_reading=%.2f ms_per_reading=%.3f" % (group, proc, what, n / counts[group], ms / counts[group]), flush=True)
+
+
 try:
-    under = core_prefs()
-    print("CORE prefs %d" % len(under), flush=True)
     sessions["retail"] = marionette(sites.retail.retail_executable(), {})
     enders.append(lambda: sessions["retail"].__exit__(None, None, None))
-    sessions["prefs"] = marionette(FF78, under)
-    enders.append(lambda: sessions["prefs"].__exit__(None, None, None))
-    for arm, start, binary in (("juggler", juggler_only, FF78), ("all", client, FF78), ("allnonet", client, work / "nonet" / FF78.name)):
+    for arm, start, binary in (("all", client, FF78), ("traced", client, COPIES["traced"]), ("rethrow", client, COPIES["rethrow"])):
+        if arm == "traced":
+            os.environ["INVISIBLE_JUGGLER_TRACE_DIR"] = str(TRACES)
+        else:
+            os.environ.pop("INVISIBLE_JUGGLER_TRACE_DIR", None)
         thread = Own()
         try:
             browser, end = thread(lambda begin=start, at=binary: begin(at))
@@ -243,7 +381,7 @@ try:
         ours[arm] = (thread, browser)
         enders.append(lambda t=thread, e=end: t(e))
     for row in (CLICK, GZIP):
-        for n in range(1, READINGS + 1):
+        for n in range(1, (GZIP_READINGS if row is GZIP else READINGS) + 1):
             for k in range(len(ARMS)):
                 arm = ARMS[(n + k) % len(ARMS)]
                 if arm in sessions or arm in ours:
@@ -262,3 +400,4 @@ finally:
         except Exception as error:  # noqa: BLE001
             print("END %r" % str(error)[:200], flush=True)
     road.close()
+    analyse()
