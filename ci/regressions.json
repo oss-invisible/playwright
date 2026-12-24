@@ -7596,5 +7596,16 @@
   "fix": "oss-invisible/playwright@af59057caf4ac1674e02267f32db26bb357f8a43",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_stock_and_retail_browsers_get_a_display_from_the_wrapper.py::test_the_retail_reference_is_launched_on_the_display_of_the_wrapper_and_it_is_stopped_with_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pids a pytest process starts were written down by wrapping whatever stood in subprocess.Popen at that moment, so the launch of the retail reference raised AttributeError in a test that puts a double in its place",
+  "fix": "oss-invisible/playwright@a595f1a629967a30cba6c4e4562eb8847361e129",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-24"
  }
 ]
