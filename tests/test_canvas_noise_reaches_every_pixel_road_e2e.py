@@ -244,9 +244,12 @@ def test_record_the_webgpu_copy(firefox_binary):
 def test_record_the_time_of_readpixels_into_a_pixel_pack_buffer(firefox_binary):
     table = {"ours noise on": _measure(firefox_binary, "pboTime()"),
              "ours noise declared off": _measure(firefox_binary, "pboTime()", noised=False)}
-    with cr.serve(HTML) as url, RetailSession(retail_executable(), 1.0) as session:
-        retail = RetailDriver(session)
-        retail.goto(url)
-        table["retail 159"] = retail.eval("pboTime()")
+    try:
+        with cr.serve(HTML) as url, RetailSession(retail_executable(), 1.0) as session:
+            retail = RetailDriver(session)
+            retail.goto(url)
+            table["retail 159"] = retail.eval("pboTime()")
+    except Exception as error:  # a runner with no webgl2 in the retail browser still records ours
+        table["retail 159"] = "no number: %s" % str(error)[:200]
     _record("pbo-time-ms-median-of-7", table)
-    assert table["ours noise on"] <= 5 * max(table["ours noise declared off"], table["retail 159"]) + 2, "the read waits: %s" % table
+    assert table["ours noise on"] <= 5 * table["ours noise declared off"] + 2, "the read waits: %s" % table
