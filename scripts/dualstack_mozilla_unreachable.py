@@ -103,7 +103,7 @@ def linux_commands(v4: Sequence[str], v6: Sequence[str]) -> List[List[str]]:
 
 
 def _run(command: Sequence[str], check: bool = True) -> "subprocess.CompletedProcess[str]":
-    done = subprocess.run(list(command), capture_output=True, text=True, check=False)
+    done = subprocess.run(list(command), capture_output=True, text=True, encoding="utf-8", check=False)
     if check and done.returncode:
         raise RuntimeError("%s: exit %d: %s" % (" ".join(command), done.returncode, (done.stderr or done.stdout).strip()))
     return done

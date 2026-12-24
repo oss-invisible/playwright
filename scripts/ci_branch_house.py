@@ -52,7 +52,7 @@ def wheels_of(folder: Path, name: str) -> list:
 
 def pip(run, args: list, what: str, cwd: Path | None = None) -> None:
     """THE one place that starts pip: every call of `build` goes through here with the `run` it was given, so a test replaces it and no test starts a process."""
-    result = run([sys.executable, "-m", "pip"] + args, capture_output=True, text=True, cwd=str(cwd) if cwd else None)
+    result = run([sys.executable, "-m", "pip"] + args, capture_output=True, text=True, encoding="utf-8", cwd=str(cwd) if cwd else None)
     if result.returncode != 0:
         out = ((result.stdout or "") + (result.stderr or "")).strip()
         raise HouseError("%s failed (pip exit %d). Where: python -m pip %s. How: the output tail is below; a hash that does not match or a file the index does not have for this "
