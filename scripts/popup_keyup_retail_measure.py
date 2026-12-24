@@ -6,6 +6,7 @@ import collections
 import http.server
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -35,8 +36,11 @@ document.getElementById('b').addEventListener('keydown', e => {
 </script>
 """
 
-REPEATS = 30
-CASES = [(label, features, hold) for label, features in (("tab", ""), ("window", "width=300,height=200")) for hold in (0.0, 0.03, 0.1, 0.4)]
+REPEATS = 60
+#: The window popup has the front about this long after the press on a loaded runner; the holds sweep the gap between the opener's blur and the popup's focus.
+CASES = [("window", "width=300,height=200", h) for h in (0.1, 0.15, 0.2, 0.3)] + [("tab", "", h) for h in (0.02, 0.05)]
+#: Processes that only burn CPU while the cases run.
+BUSY = 2 * (os.cpu_count() or 4)
 
 
 class Page(http.server.BaseHTTPRequestHandler):
@@ -74,6 +78,15 @@ def main():
     url = "http://127.0.0.1:%d/" % server.server_address[1]
     user32.SetProcessDPIAware()
     report = {}
+    burners = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(BUSY)]
+    try:
+        run_cases(url, report)
+    finally:
+        for burner in burners:
+            burner.kill()
+
+
+def run_cases(url, report):
     for label, features, hold in CASES:
         name = "%s hold %d ms" % (label, round(hold * 1000))
         out = report[name] = {"runs": []}
