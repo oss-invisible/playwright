@@ -208,7 +208,7 @@ def test_a_screencast_frame_is_a_jpeg_of_the_whole_window(firefox_binary):
                     pytest.skip("this engine has no screencast (it needs "
                                 "firefox-28 or later): %s" % refused)
                 raise
-            wait_until(lambda: len(frames) >= 3, 30, lambda: time.sleep(0.1))
+            wait_until(lambda: len(frames) >= 3, 30, lambda: page.wait_for_timeout(100))
             page.screencast.stop()
             if not frames:
                 evidence = engine_screencast_lines(page)
