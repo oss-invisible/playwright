@@ -6713,7 +6713,7 @@
    "windows"
   ],
   "defect": "A retail Firefox that a signal ended on Linux (-11 after Marionette:Quit in the dual-stack matrix, run 51497988589) left no record of the crash, so its signature could not be matched or filed",
-  "fix": "oss-invisible/playwright@0219e3620b0c8997f4324602d99e985235586601",
+  "fix": "oss-invisible/playwright@9e26b371769645bb276afb9d466f72cfae979e7d",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6726,6 +6726,50 @@
   "defect": "two legs of real-sites ran playwright install --with-deps, which reads the distribution mirror, and a slow mirror holds a job until its limit cancels it (F336)",
   "fix": "oss-invisible/playwright@c1a20f2d73bb3aa6298ab5ee9176a2ef77c09649",
   "pr": "oss-invisible/playwright#811",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_official_suite_judge.py::test_a_push_of_a_release_line_is_compared_with_the_commit_it_had",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A push of a release line compared the official suite with main, which holds no lists until the release is merged, so it checked nothing",
+  "fix": "oss-invisible/playwright@ed573f17a1c1e2d06f9f5097df0a45ad445578d3",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_official_suite_judge.py::test_a_base_without_the_lists_is_red_where_the_base_has_to_hold_them",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A compare base of a release line without the lists of the official suite gave a green verdict",
+  "fix": "oss-invisible/playwright@008f13fd79ed91015a7360ae97b4a13978526295",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_e2e_tests_do_not_wait_on_clocks.py::test_a_judge_that_returns_a_difference_on_an_absolute_bound_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The clock guard did not see an absolute time bound whose branch returns a Difference, the form every judge of the matrix uses",
+  "fix": "oss-invisible/playwright@9f5a6ecb2e8d23ce5b609d0a3923660369d143ac",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_a_retail_browser_that_ended_is_ended_when_its_number_was_given_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The close of a retail launch waited for and ended processes by number, so a number the system gave to another process was read as the browser still alive",
+  "fix": "oss-invisible/playwright@e575ed93b74b58273aefa91e7e76f75bb004de08",
+  "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  }
 ]
