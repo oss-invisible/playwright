@@ -58,11 +58,15 @@ def test_block_command_precedes_context_exposure_and_other_options(persistent):
     method({"serviceWorkers": "block", "locale": "en-US"})
     if not persistent:
         assert conn.sent.pop(0)[0] == "Browser.createBrowserContext"
+    # First the two worlds of the context, which are no option of the caller's; declared before the options so that a proxy of the
+    # context's own stays the last command about it. Then the block, before every other option.
+    worlds = {"scripts": init_script_list(())}
     expected = {"blocked": True}
     if not persistent:
-        expected["browserContextId"] = "CTX"
-    assert conn.sent[0] == (_COMMAND, expected)
-    assert conn.sent[1][0] == "Browser.setLocaleOverride"
+        worlds["browserContextId"] = expected["browserContextId"] = "CTX"
+    assert conn.sent[0] == ("Browser.setInitScripts", worlds)
+    assert conn.sent[1] == (_COMMAND, expected)
+    assert conn.sent[2][0] == "Browser.setLocaleOverride"
     assert len(browser.contexts) == 1
     assert not browser.contexts[0].pages
     # Blocking is the engine's command, not a script: the context's list holds the two worlds and nothing else.
