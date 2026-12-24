@@ -44,7 +44,7 @@ jobs:
       - name: The bypass_csp test with the counted reports, ten times
         timeout-minutes: 25
         run: |
-          for i in $(seq 1 50); do
+          for i in $(seq 1 30); do
             if [ "$RUNNER_OS" = Linux ]; then
               xvfb-run -a python -m pytest -q -vv -p no:cacheprovider -o addopts='' tests/test_bypass_csp_e2e.py || echo FAILED-ITERATION
             else

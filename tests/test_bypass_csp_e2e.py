@@ -97,9 +97,12 @@ EXTERNAL = {
 class _Server:
     def __init__(self):
         reports = self.reports = []
+        log = self.log = []
 
         class H(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
+                log.append((round(time.monotonic() % 1000, 3), "GET", self.path, self.headers.get("Sec-Fetch-Dest"),
+                            self.headers.get("Cache-Control"), self.client_address[1]))
                 header = False
                 if self.path in ("/header", "/meta"):
                     kind, header = "text/html", self.path == "/header"
@@ -123,6 +126,9 @@ class _Server:
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 if self.path == "/r":
                     report = json.loads(body)["csp-report"]
+                    log.append((round(time.monotonic() % 1000, 3), "POST", report["violated-directive"], report["blocked-uri"][-12:],
+                                report.get("line-number"), report.get("column-number"), report["document-uri"][-8:],
+                                report.get("referrer"), report.get("disposition"), self.client_address[1]))
                     reports.append((report["violated-directive"], report["blocked-uri"]))
                 self.send_response(204)
                 self.end_headers()
@@ -154,8 +160,12 @@ class _Server:
         self.server.shutdown()
 
 
+SITE = []
+
+
 def shown(*seen) -> str:
     """The message of a failed count: every report, one by line."""
+    seen = seen + (SITE[0].log[-80:],)
     return "\n".join(repr(x) for part in seen for x in (part if isinstance(part, list) else [part]))
 
 
@@ -165,6 +175,7 @@ def test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force(
     from invisible_playwright.sync_api import Error
 
     site, other = _Server(), _Server()
+    SITE[:] = [site]
 
     def load(browser, path, **options):
         """A fresh context on `path`: what the page reads of its own policy, and the report count before the load."""
