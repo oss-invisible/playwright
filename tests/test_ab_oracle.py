@@ -2065,22 +2065,24 @@ def test_a_published_core_that_refuses_the_machine_of_a_seed_is_a_problem_with_t
 
 # the prefs the published core emits for no seed: new in the candidate
 
-def _new_in_the_candidate(machine, monkeypatch, published_emits=None):
-    """The export of a candidate with prefs of its own (the two minimum track sizes and the size of the volume), and a stand-in of a published core of another version that emits none of the new ones (`published_emits(call)`: what it emits anyway, `call`
-    counting the launches it was asked, two per seed)."""
+def _new_in_the_candidate(machine, monkeypatch, published_emits=None, more=None):
+    """The export of a candidate with prefs of its own (the two minimum track sizes), and a stand-in of a published core of another version that emits none of the new ones (`published_emits(call)`: what it emits anyway, `call`
+    counting the launches it was asked, two per seed; `more`: {pref after the prefix: value}, further prefs of the candidate that the published core does not emit)."""
     p = machine.personas.P
     exported = machine.export([6, 63], varies_seeds=40)
     exported["core"] = "the candidate's core"
     for body in exported["seeds"].values():
         body["prefs"][p + "screen.min_track_width"] = 198
-        body["prefs"][p + "storage.disk_capacity_kib"] = 999316476
+        body["prefs"][p + "screen.min_track_height"] = 58
+        for name, value in (more or {}).items():
+            body["prefs"][p + name] = value
     real = machine._prefs_module()
     calls = []
 
     def published(profile, extra_prefs=None, **kw):
         calls.append(profile)
         emitted = dict(real.translate_profile_to_prefs(profile, **dict(kw, extra_prefs=None)))
-        for pref in ("screen.min_track_width", "screen.min_track_height", "storage.disk_capacity_kib"):
+        for pref in ("screen.min_track_width", "screen.min_track_height", *(more or {})):
             emitted.pop(p + pref, None)
         emitted.update(published_emits(len(calls)) if published_emits else {})
         emitted.update(extra_prefs or {})
@@ -2091,8 +2093,8 @@ def _new_in_the_candidate(machine, monkeypatch, published_emits=None):
 
 
 def test_a_pref_that_only_the_candidate_emits_is_declared_in_the_machine_file_and_any_other_absent_pref_is_exit_2(tmp_path, monkeypatch, capsys):
-    """A pref of the candidate that the published core emits for no seed is one its engine does not read: the bridge declares it under `derived` with no list written by hand (run 51486927515:
-    storage.disk_capacity_kib, a new pref of the core, ended the oracle as a broken control). A pref the published core emits for one seed and not for another stays a finding."""
+    """A pref of the candidate that the published core emits for no seed is one its engine does not read: the bridge declares it under `derived`. A pref the published core emits for one seed
+    and not for another stays a finding."""
     machine = _machine()
     p = machine.personas.P
     exported = _new_in_the_candidate(machine, monkeypatch)
@@ -2102,7 +2104,7 @@ def test_a_pref_that_only_the_candidate_emits_is_declared_in_the_machine_file_an
     rc = machine.main(argv)
     assert rc == 0, capsys.readouterr().out
     body = json.loads((tmp_path / "o" / machine.MACHINE_FILE).read_text(encoding="utf-8"))["seeds"]["6"]
-    assert sorted(body["derived"]) == [p + "screen.min_track_height", p + "screen.min_track_width", p + "storage.disk_capacity_kib"]
+    assert sorted(body["derived"]) == [p + "screen.min_track_height", p + "screen.min_track_width"]
     width = body["derived"][p + "screen.min_track_width"]
     assert (width["published"], width["candidate"]) == (machine.ABSENT, 198) and width["why"] == machine.NEW_IN_CANDIDATE
     assert not set(body["extra_prefs"]) & set(body["derived"]), "the published engine does not read them: they are not given"
@@ -2111,6 +2113,18 @@ def test_a_pref_that_only_the_candidate_emits_is_declared_in_the_machine_file_an
     capsys.readouterr()
     assert machine.main(argv) == 2
     assert "seed 63: %sscreen.min_track_width is \"<absent>\" here and 198 in the candidate" % p in capsys.readouterr().out
+
+
+def test_a_new_pref_of_the_candidate_needs_no_row_written_by_hand(monkeypatch):
+    """Run 51486927515: storage.disk_capacity_kib, a new pref of the candidate's core, was in no table written by hand and ended the oracle as a broken control (exit 2) on both systems."""
+    machine = _machine()
+    p = machine.personas.P
+    exported = _new_in_the_candidate(machine, monkeypatch, more={"storage.disk_capacity_kib": 999316476})
+    doc = machine.bridge(exported, overlay={})
+    for body in doc["seeds"].values():
+        row = body["derived"][p + "storage.disk_capacity_kib"]
+        assert (row["published"], row["candidate"], row["why"]) == (machine.ABSENT, 999316476, machine.NEW_IN_CANDIDATE)
+        assert p + "storage.disk_capacity_kib" not in body["extra_prefs"]
 
 
 def test_a_pref_the_published_core_emits_is_compared_and_never_declared(monkeypatch):
