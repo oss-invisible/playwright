@@ -179,12 +179,16 @@ def _values(state):
     return {entry["origin"]: {item["name"]: item["value"] for item in entry["localStorage"]} for entry in state["origins"]}
 
 
+#: Stock Playwright's Firefox turns the partitioning of third-party storage off (playwright.cfg, cookieBehavior 4); retail has it on (5).
+RETAIL_COOKIES = {"network.cookie.cookieBehavior": 5}
+
+
 def _both(firefox_binary, steps):
     from invisible_playwright import InvisiblePlaywright
 
     def on_stock():
         with stock_client()() as p:
-            browser = p.firefox.launch()
+            browser = p.firefox.launch(firefox_user_prefs=RETAIL_COOKIES)
             try:
                 return steps(browser)
             finally:
