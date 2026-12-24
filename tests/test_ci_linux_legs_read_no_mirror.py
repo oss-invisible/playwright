@@ -26,7 +26,10 @@ dependency of this package, so the files are read as text: jobs by their header 
 """
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -285,6 +288,31 @@ def test_a_comment_that_names_the_old_command_is_not_a_violation():
 # ---- linux-deps.yml ---------------------------------------------------------------------------------------------------------------------------
 def deps_text():
     return (WORKFLOWS / LINUX_DEPS).read_text(encoding="utf-8")
+
+
+def _bash():
+    if os.name == "nt":  # never the bash.exe of the Windows subsystem for Linux that sits in System32: the one of Git for Windows is on every runner
+        for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432"), "C:/Program Files"):
+            candidate = Path(base or "C:/Program Files") / "Git" / "bin" / "bash.exe"
+            if candidate.is_file():
+                return str(candidate)
+    found = shutil.which("bash")
+    assert found, "no bash on this machine, and every runner of the rounds has one"
+    return found
+
+
+def test_a_root_that_is_a_package_stays_one_when_apt_cache_still_writes_after_the_first_line(tmp_path):
+    """`apt-cache show` writes its record in more than one write; `| grep -q` left at the first line, apt-cache got SIGPIPE, `pipefail` failed the pipe and a real
+    package was read as a name only provided, by nobody (core job 159277259513: fonts-unifont). The loop of linux-deps.yml runs here on a stand-in apt-cache."""
+    loop = re.search(r"(?ms)^          for r in \$NAMED; do\n.*?^          done\n", deps_text())
+    assert loop, "the loop over the roots is not found in linux-deps.yml"
+    script = ('set -euo pipefail\n'
+              'apt-cache() { echo "Package: ${@: -1}"; sleep 0.3; echo "Description: the rest of the record"; }\n'
+              'NAMED="fonts-unifont"; ROOTS=""\n' + loop.group(0) + 'echo "roots:$ROOTS"\n')
+    (tmp_path / "roots.sh").write_bytes(script.encode("utf-8"))
+    ran = subprocess.run([_bash(), "roots.sh"], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert ran.stdout.strip() == "roots: fonts-unifont", ran.stdout + ran.stderr
+    assert ran.returncode == 0
 
 
 def test_linux_deps_yml_builds_the_repository_and_reads_the_archive_only_when_the_entry_is_missing():
