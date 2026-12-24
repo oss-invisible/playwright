@@ -1,0 +1,91 @@
+name: probe-f316-proxy-reset
+
+# Study probe (never merged), F316: the proxy-reset case of test_a_site_with_no_https, repeated under the load of part 2 of the e2e, with the resolver and socket log and every DoH question.
+on:
+  push:
+    branches: [probe/f316-proxy-reset]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  linux-deps-e2e:
+    name: linux-deps-e2e
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: e2e
+      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  probe:
+    name: probe (${{ matrix.copy }})
+    needs: linux-deps-e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    env:
+      CORE_SHA: e500263104126be289ee106d4ff21125dca56545
+      INVISIBLE_CORE_AUTOFIX: "off"
+      INVISIBLE_CORE_PIN: allow
+      PYTHONUNBUFFERED: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The lab connect against a server that resets at once, alone
+        run: python scripts/f316/rst.py
+      - name: Install wrapper + core of the round + test deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "git+https://github.com/oss-invisible/core@$CORE_SHA"
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: branch
+          core-sha: ${{ env.CORE_SHA }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The add-on of the redirect e2e (pinned by sha256)
+        run: python scripts/ci_lab_addon.py fetch
+      - name: The files of part 2
+        run: python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.e2e.suite.linux.2" --os linux > "$RUNNER_TEMP/e2e_args.txt"
+      - name: Part 2 with the case repeated
+        timeout-minutes: 25
+        run: |
+          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/e2e_args.txt")
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u -m pytest -m "e2e and not wall_clock" -o addopts= -p no:rerunfailures -p no:cacheprovider -q --tb=line -n 4 --dist loadfile --max-worker-restart 0 --timeout 420 "${ARGS[@]}" || true
+      - name: What the lab saw
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/f316.log"; [ -f "$f" ] || { echo "no log"; exit 0; }
+          echo "reps ok=$(grep -c ' ok$' "$f") red=$(grep -c ' RED ' "$f") lab-connect-failures=$(grep -c 'LAB connect' "$f")"
+          grep -E -B3 -A200 ' RED ' "$f" | head -600 || true
+          grep 'LAB connect' "$f" | head -20 || true

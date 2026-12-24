@@ -22,6 +22,8 @@ The proof that the browser did upgrade is read on the server's side: a CONNECT t
 """
 from __future__ import annotations
 
+import re
+import os
 import contextlib
 import http.server
 import shutil
@@ -147,7 +149,13 @@ class SiteProxy(HttpProxy):
             self._record("CONNECT", host, port, authorization, 502)
             self._answer(conn, 502)
             return
-        with socket.create_connection(("127.0.0.1", self.tls_port), timeout=30) as upstream:
+        _f316("CONNECT %s:%s arrived" % (host, port))
+        try:
+            upstream_of = socket.create_connection(("127.0.0.1", self.tls_port), timeout=30)
+        except OSError as failure:
+            _f316("LAB connect to the https port of the site failed: %s %s" % (type(failure).__name__, failure))
+            raise
+        with upstream_of as upstream:
             self._record("CONNECT", host, port, authorization, 200)
             self._answer(conn, 200)
             relay(conn, upstream)
@@ -188,6 +196,11 @@ def events(monkeypatch, request):
     monkeypatch.setattr(Lifecycle, "_apply", spy)
     yield seen
     warnings.warn("F166 %s: %s" % (request.node.name, " | ".join("+%.3f %s id=%s %s" % (t - seen[0][0], kind, nav, what) for t, kind, nav, what in seen)))
+
+
+def _f316(text):
+    with open(os.path.join(os.environ.get("RUNNER_TEMP", "."), "f316.log"), "a", encoding="utf8") as out:
+        out.write("%.4f %d %s\n" % (time.perf_counter(), os.getpid(), text))
 
 
 @pytest.fixture(scope="module")
@@ -389,3 +402,26 @@ def test_a_navigation_of_the_page_interrupts_a_goto_of_an_https_address(firefox_
             _goto_while_the_page_navigates(page, "https://%s/" % SITE, target, by)
         page.wait_for_url(target, timeout=30000)
         assert page.title() == "plain"
+
+
+@pytest.mark.parametrize("rep", range(60))
+@pytest.mark.parametrize("lab", [("proxy", "reset")], indirect=True, ids="-".join)
+def test_f316_repeat(firefox_binary, lab, site_doh, events, rep, tmp_path, monkeypatch):
+    monkeypatch.setenv("MOZ_LOG", "timestamp,sync,nsHostResolver:4,nsSocketTransport:5")
+    monkeypatch.setenv("MOZ_LOG_FILE", str(tmp_path / "moz"))
+    started = time.perf_counter()
+    try:
+        _goto_and_read(firefox_binary, lab, "load")
+    except BaseException as failure:
+        _f316("REP %d RED %s" % (rep, str(failure)[:300]))
+        _f316("connect heads %r" % [(e, h, p) for e, h, p in lab.proxy.connect_events if h != "192.0.2.53"])
+        _f316("seen %r" % [(t.host, t.port, t.status) for t in lab.proxy.seen])
+        _f316("doh queries %r" % [(q.name, q.qtype) for q in site_doh.queries])
+        _f316("doh sent %r" % [(n, t, o, round(at - started, 4)) for n, t, o, at in site_doh.sent])
+        _f316("events %r" % [(round(t - events[0][0], 3), k, n, w) for t, k, n, w in events])
+        for f in sorted(tmp_path.glob("moz*")):
+            for line in f.read_text(errors="replace").splitlines():
+                if re.search(r"page-a|OnSocketDetached|ErrorAccordingToNSPR|RecoverFromError", line):
+                    _f316("moz %s %s" % (f.name, line[:260]))
+        raise
+    _f316("REP %d ok" % rep)
