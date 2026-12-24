@@ -6229,5 +6229,16 @@
   "fix": "oss-invisible/playwright@402069cf7913fbb8b8698e736ede71862ca1bbcd",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_our_browser_reads_focus_without_marionettes_test_mode.py::test_no_launch_of_ours_reads_focus_under_marionettes_test_mode",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "launches of ours that read focus, keys or clicks started Marionette with focusmanager.testmode on, so a change of window activated in a later task and the key left before the focus, on a browser no user runs",
+  "fix": "oss-invisible/playwright@289435944e0618033072aca3f3c53cbff2aa1565",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
