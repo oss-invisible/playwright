@@ -5994,5 +5994,16 @@
   "fix": "oss-invisible/playwright@8a3ba9a928fa2ce66c822a6947b0821fc8a6c647",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_dualstack_deadlines.py::test_a_launch_of_ours_below_the_deadline_is_not_blocked_whatever_retail_took",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the guard of the launch deadline said blocked when the launch of retail took half of the deadline or more even when ours was below the deadline (run 50877991670: ours 11.1 s, retail 9.1 s, deadline 15 s), where no load of the machine can hide a late launch",
+  "fix": "oss-invisible/playwright@e894f325ebfcf9874bc021528f402ec919fd93d7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
