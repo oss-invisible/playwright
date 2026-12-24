@@ -149,9 +149,11 @@ def split_persona(emitted: dict) -> dict:
     return out
 
 
-def machine_prefs(profile, extra_prefs=None) -> dict:
-    """The prefs of the machine that the core emits for `profile` (with the language and the zone of persona_cover), the GPU as the published cores say it (`split_persona`)."""
+def machine_prefs(profile, extra_prefs=None, names: set | None = None) -> dict:
+    """The prefs of the machine that the core emits for `profile` (with the language and the zone of persona_cover), the GPU as the published cores say it (`split_persona`); `names`, if given, gets the name of every pref emitted."""
     emitted = split_persona(_prefs_module().translate_profile_to_prefs(profile, locale=personas.LOCALE, timezone=personas.ZONE, extra_prefs=extra_prefs or None))
+    if names is not None:
+        names.update(emitted)
     return {k: _plain(emitted[k]) for k in sorted(machine_pref_keys(emitted))}
 
 
@@ -170,6 +172,7 @@ def export(seeds, varies_seeds: int = VARIES_SEEDS) -> dict:
     keys = pinnable(fp)
     doc = {"format": EXPORT_FORMAT, "core": core_version(), "locale": personas.LOCALE, "zone": personas.ZONE, "keys": list(keys),
            "varies": varying_keys(fp, keys, range(varies_seeds)), "varies_seeds": varies_seeds, "seeds": {}}
+    names = set()
     for seed in seeds:
         profile = fp.generate_profile(seed)
         pin = {}
@@ -177,7 +180,8 @@ def export(seeds, varies_seeds: int = VARIES_SEEDS) -> dict:
             value = read_key(profile, k)
             if value is not _NO:
                 pin[k] = _plain(value)
-        doc["seeds"][str(seed)] = {"pin": pin, "prefs": machine_prefs(profile)}
+        doc["seeds"][str(seed)] = {"pin": pin, "prefs": machine_prefs(profile, names=names)}
+    doc["names"] = sorted(names)
     return doc
 
 
@@ -194,7 +198,7 @@ def bridge(exported: dict, varies_seeds: int | None = None, overlay: dict | None
     overlay = OVERLAY if overlay is None else overlay
     # A core bridged to its own export is not a published side: it emits what the candidate emits, so no pref is new to it.
     other_core = exported.get("core") != core_version()
-    compared, emitted_here = [], set()
+    compared, emitted_here, names_here = [], set(), set()
     if exported.get("format") != EXPORT_FORMAT:
         raise SystemExit("the export is format %r, not %r" % (exported.get("format"), EXPORT_FORMAT))
     fp = _fpforge()
@@ -227,7 +231,7 @@ def bridge(exported: dict, varies_seeds: int | None = None, overlay: dict | None
             problems.append("seed %d: the core refuses the pin %s: %s" % (seed, json.dumps(pin, sort_keys=True), str(e)[:300]))
             continue
         try:
-            got = machine_prefs(profile, extra)
+            got = machine_prefs(profile, extra, names_here)
         except Exception as e:  # noqa: BLE001 - a published core that refuses the machine is a finding with the seed, not a crash of the bridge
             problems.append(f"seed {seed}: the core refuses the machine of the pin {json.dumps(pin, sort_keys=True)}: {str(e)[:300]}")
             continue
@@ -239,6 +243,8 @@ def bridge(exported: dict, varies_seeds: int | None = None, overlay: dict | None
             if pref not in derived and got.get(pref, ABSENT) != want.get(pref, ABSENT):
                 problems.append("seed %d: %s is %s here and %s in the candidate" % (seed, pref, json.dumps(got.get(pref, ABSENT), sort_keys=True), json.dumps(want.get(pref, ABSENT), sort_keys=True)))
         doc["seeds"][seed_text] = {"pin": pin, "extra_prefs": extra, "moved": sorted(moved), "derived": dict(sorted(derived.items()))}
+    # The other direction: a pref the published core emits under a name the candidate emits for no seed (removed, or renamed without a row of RENAMED). It is compared nowhere, so it is said.
+    doc["removed"] = sorted(names_here - set(exported["names"])) if other_core else []
     if problems:
         raise NotTheSameMachine("non è la stessa macchina: %d pref(s) of the machine differ after the pins\n" % len(problems) + "\n".join(problems[:200]))
     return doc
@@ -283,6 +289,8 @@ def main(argv=None) -> int:
         len(doc["seeds"]), doc["core"], doc["export_core"], len(doc["pinned"]), len(doc["overlay"]), ", ".join(moved) or "none"))
     if derived:
         print("derived (the two releases differ where no pin reaches: declared, not given): " + "; ".join(derived))
+    if doc["removed"]:
+        print("removed (the published core emits them and the candidate does not: a rename with no row of RENAMED, or a pref that went): " + ", ".join(doc["removed"]))
     return 0
 
 

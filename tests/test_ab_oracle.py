@@ -2127,6 +2127,18 @@ def test_a_new_pref_of_the_candidate_needs_no_row_written_by_hand(monkeypatch):
         assert p + "storage.disk_capacity_kib" not in body["extra_prefs"]
 
 
+def test_a_pref_that_only_the_published_core_emits_is_said_by_name(tmp_path, monkeypatch, capsys):
+    """A rename with no row of RENAMED, of a pref outside the lists of the machine (77 to 78: storage.quota_mb), is compared nowhere: the bridge says the name."""
+    machine = _machine()
+    old = machine.personas.P + "storage.quota_mb"
+    exported = _new_in_the_candidate(machine, monkeypatch, published_emits=lambda call: {old: 10240})
+    path = tmp_path / machine.EXPORT_FILE
+    path.write_text(json.dumps(exported), encoding="utf-8")
+    assert machine.main(["bridge", "--export", str(path), "--out", str(tmp_path / "o"), "--varies-seeds", "40"]) == 0
+    assert old in json.loads((tmp_path / "o" / machine.MACHINE_FILE).read_text(encoding="utf-8"))["removed"]
+    assert any(line.startswith("removed (") and old in line for line in capsys.readouterr().out.splitlines())
+
+
 def test_a_pref_the_published_core_emits_is_compared_and_never_declared(monkeypatch):
     machine = _machine()
     pref = machine.personas.P + "screen.min_track_width"
