@@ -6506,6 +6506,16 @@ class BrowserContextDispatcher(Dispatcher):
         return self.conn.send(command, _address(self.context_id, params),
                               timeout=None)
 
+    #: The fields of a cookie Playwright gives its client (server/firefox/ffBrowser.ts, doGetCookies). Juggler adds `size` and `session`,
+    #: which its own `Browser.setCookies` refuses, so a cookie handed back could not be added again.
+    _COOKIE_FIELDS = ("name", "value", "domain", "path", "expires", "httpOnly", "secure", "sameSite")
+
+    def _context_cookies(self) -> List[Dict]:
+        """The cookies of this context as the client gets them: every reply that carries cookies takes them from here."""
+        result = self._browser_send("Browser.getCookies", {}) or {}
+        return [{field: cookie[field] for field in self._COOKIE_FIELDS if field in cookie}
+                for cookie in result.get("cookies") or []]
+
     def op_add_cookies(self, params: Dict) -> Any:
         """⛔ `expires` IS SECONDS AND -1 MEANS SESSION, not zero and not
         milliseconds. Playwright's client already speaks that convention, so
@@ -6516,8 +6526,7 @@ class BrowserContextDispatcher(Dispatcher):
         return None
 
     def op_cookies(self, params: Dict) -> Any:
-        result = self._browser_send("Browser.getCookies", {}) or {}
-        cookies = result.get("cookies") or []
+        cookies = self._context_cookies()
         urls = params.get("urls") or []
         if urls:
             wanted = [host_of(u) for u in urls]
@@ -6603,8 +6612,7 @@ class BrowserContextDispatcher(Dispatcher):
         per origin by evaluating in every page; returning just the cookies with
         an empty origins list would look complete and silently lose half the
         state a caller is trying to save."""
-        result = self._browser_send("Browser.getCookies", {}) or {}
-        return {"cookies": result.get("cookies") or [], "origins": []}
+        return {"cookies": self._context_cookies(), "origins": []}
 
     def op_close(self, params: Dict) -> Any:
         # ⛔ BEFORE ANYTHING TELLS THE ENGINE: the targets it takes away are seen by the adoption threads while the command is still unanswered.
