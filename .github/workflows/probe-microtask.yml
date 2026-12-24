@@ -2,7 +2,7 @@
 name: probe-microtask
 on:
   push:
-    branches: [probe/78-popup-r77]
+    branches: [probe/78-popup-up]
 permissions:
   contents: read
   actions: read
@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [r77]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        engine: [c78]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: windows-2025
     timeout-minutes: 10
     defaults:

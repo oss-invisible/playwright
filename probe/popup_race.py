@@ -1,7 +1,7 @@
 """Diagnostic only (throwaway branch): does a popup's wait_until="load" return on the load of the about:blank it left?"""
 import collections, http.server, itertools, json, os, subprocess, sys, threading, time, traceback
 
-SECONDS, WORKERS = 330, 4
+SECONDS, WORKERS = 200, 4
 OPENER = """<!doctype html><title>opener</title>
 <button id=popup>popup</button><button id=alone>alone</button>
 <script>
@@ -55,6 +55,43 @@ def record_wire():
     connection.json = Recording()
 
 
+def record_up():
+    """What our server tells the client, and what the client does with it, on the same clock as the wire."""
+    from invisible_playwright._juggler import dispatcher
+    from invisible_playwright._pw._impl import _frame
+    real_up = dispatcher.Server.send_up
+
+    def send_up(self, message):
+        method, p = str(message.get("method", "")), message.get("params") or {}
+        if method in ("navigated", "loadstate", "page", "popup", "frameAttached", "__create__"):
+            keep = {k: p[k] for k in ("url", "name", "add", "remove", "type") if k in p}
+            if method == "__create__":
+                keep["guid"] = p.get("guid")
+                init = p.get("initializer") or {}
+                keep.update({k: init[k] for k in ("url", "loadStates") if k in init})
+            if method == "__create__" and p.get("type") not in ("Frame", "Page"):
+                return real_up(self, message)
+            WIRE.append((next(ORDER), round(time.monotonic(), 4), "UP", method, dict(keep, on=str(message.get("guid"))[-12:], by=threading.current_thread().name[-26:])))
+        return real_up(self, message)
+
+    dispatcher.Server.send_up = send_up
+    states, moved = _frame.Frame._on_load_state, _frame.Frame._on_frame_navigated
+
+    def on_load_state(self, add=None, remove=None):
+        WIRE.append((next(ORDER), round(time.monotonic(), 4), "CLIENT", "loadstate", {"add": add, "remove": remove, "url": self._url[-10:], "had": sorted(self._load_states)}))
+        return states(self, add, remove)
+
+    def on_navigated(self, event):
+        WIRE.append((next(ORDER), round(time.monotonic(), 4), "CLIENT", "navigated", {"url": event.get("url"), "had": sorted(self._load_states)}))
+        return moved(self, event)
+
+    _frame.Frame._on_load_state, _frame.Frame._on_frame_navigated = on_load_state, on_navigated
+
+
+def mark(what):
+    WIRE.append((next(ORDER), round(time.monotonic(), 4), "TEST", what, {}))
+
+
 def analyse(wire):
     """The popup is the session that commits /popup. A document says DOMContentLoaded before load: a load after the commit
     with no DOMContentLoaded since it is of the document the frame left."""
@@ -70,13 +107,14 @@ def analyse(wire):
 def show(wire, session):
     base = wire[0][1] if wire else 0
     for n, t, s, method, p in wire:
-        if session is None or s == session or method == "Browser.attachedToTarget":
+        if session is None or s in (session, "UP", "CLIENT", "TEST") or method == "Browser.attachedToTarget":
             print("    %d +%.4f %s %s %s" % (n, t - base, s, method, json.dumps(p)[:170]))
 
 
 def worker(label, number):
     record_wire()
     from invisible_playwright import InvisiblePlaywright
+    record_up()
     server = http.server.ThreadingHTTPServer(("0.0.0.0", 0), Sites)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     address = "http://127.0.0.1:%d/" % server.server_address[1]
@@ -89,13 +127,16 @@ def worker(label, number):
                 context = browser.new_context(locale="de-DE", timezone_id="Asia/Tokyo")
                 page = context.new_page()
                 page.goto(address)
-                for button in ("popup", "alone"):
+                for button in ("popup", "popup", "popup"):
                     WIRE.clear()
                     with context.expect_page() as opened:
                         page.click("#" + button)
                     popup = opened.value
+                    mark("got the popup, url=" + popup.url[-10:])
                     popup.wait_for_url("**/popup", wait_until="load")
+                    mark("wait_for_url returned")
                     popup.wait_for_function("() => window.frames[0] && window.__first")
+                    mark("frames: " + " ".join(f.url[-10:] or "-" for f in popup.frames))
                     found = any(f.url.endswith("/frame") for f in popup.frames)
                     time.sleep(1.0)
                     wire = list(WIRE)
