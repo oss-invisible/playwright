@@ -1,4 +1,4 @@
-"""PROBE, never merged: (1) exact colours under the canvas noise, ours against retail; (2) a perturbation of the varyings, emulated in the page.
+"""PROBE, never merged: the noise born in the interpolators (emulated in the page), the pixel roads against retail, and the WebGPU canvas.
 
 Measurement only: no assertion about the product. Run: pytest tests/test_canvas_noise_reaches_every_pixel_road_e2e.py -m e2e -v
 """
@@ -64,95 +64,113 @@ function read(gl, w, h) {
   return out;
 }
 
-// ---- measurement 1: what a real GPU returns exactly
-const PLAIN_VS = 'attribute vec2 p; void main(){gl_Position=vec4(p,0.,1.);}';
-const COLOUR_VS = 'attribute vec2 p; attribute vec3 c; varying vec3 v; void main(){v=c;gl_Position=vec4(p,0.,1.);}';
-const UV_VS = 'attribute vec2 p; varying vec2 v; void main(){v=p*0.5+0.5;gl_Position=vec4(p,0.,1.);}';
-const BIG = [-1, -1, 3, -1, -1, 3];
 
-function scissorGrid(gl, n, data) {
-  gl.enable(gl.SCISSOR_TEST);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const i = (y * n + x) * 4;
-    gl.scissor(x, y, 1, 1); gl.clearColor(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-  }
-  gl.disable(gl.SCISSOR_TEST);
-}
-// n x n pixels in squares of side `cell`, each drawn with one constant colour, from a uniform or from a varying that is constant
-function shaderGrid(gl, n, cell, viaVarying) {
-  const k = n / cell, base = randomRGBA(k * k, 77 + n + cell, true), data = new Uint8Array(n * n * 4);
-  const pr = viaVarying ? program(gl, COLOUR_VS, 'precision mediump float; varying vec3 v; void main(){gl_FragColor=vec4(v,1.);}')
-                        : program(gl, PLAIN_VS, 'precision mediump float; uniform vec3 u; void main(){gl_FragColor=vec4(u,1.);}');
-  attrib(gl, 0, 2, BIG);
-  for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) {
-    const i = (y * k + x) * 4, rgb = [base[i] / 255, base[i + 1] / 255, base[i + 2] / 255];
-    if (viaVarying) gl.vertexAttrib3fv(1, rgb); else gl.uniform3fv(gl.getUniformLocation(pr, 'u'), rgb);
-    gl.viewport(x * cell, y * cell, cell, cell); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    for (let dy = 0; dy < cell; dy++) for (let dx = 0; dx < cell; dx++)
-      data.set(base.subarray(i, i + 4), ((y * cell + dy) * n + x * cell + dx) * 4);
-  }
-  return data;
-}
-function textured(gl, n, data, filter, fbo) {
-  if (fbo) {
-    const t = texture(gl, n, n, gl.UNSIGNED_BYTE, null, gl.NEAREST);
-    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-  }
-  program(gl, UV_VS, 'precision highp float; uniform sampler2D t; varying vec2 v; void main(){gl_FragColor=texture2D(t,v);}');
-  attrib(gl, 0, 2, BIG);
-  texture(gl, n, n, gl.UNSIGNED_BYTE, data, filter);
-  gl.viewport(0, 0, n, n); gl.drawArrays(gl.TRIANGLES, 0, 3);
-}
-function exact1() {
-  const kind = kind1(), out = {kind: kind, cases: {}};
-  const run = (name, n, canvasToo, f) => {
-    try {
-      const gl = ctx(n, n, kind);
-      const want = f(gl);
-      const got = {want: b64(want), readPixels: b64(read(gl, n, n)), n: n};
-      if (canvasToo) got.png = gl.canvas.toDataURL('image/png').split(',')[1];
-      got.glError = gl.getError();
-      out.cases[name] = got;
-    } catch (e) { out.cases[name] = {error: String(e).slice(0, 160)}; }
+const PLAIN_VS = 'attribute vec2 p; void main(){gl_Position=vec4(p,0.,1.);}';
+const SCALE = 8;
+
+async function webglCopy() {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const gl = drawGL(c, 'webgl2');
+  const direct = new Uint8Array(W * H * 4);
+  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, direct);
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, W, H, 0);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  // draw the copy into a framebuffer of the magnified size
+  const target = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, target);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W * SCALE, H * SCALE, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
+  const shader = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
   };
-  for (const n of [8, 64]) {
-    run('a scissor+clear ' + n, n, true, gl => { const d = randomRGBA(n * n, 11 + n, true); scissorGrid(gl, n, d); return d; });
-    run('b shader uniform ' + n, n, true, gl => shaderGrid(gl, n, 1, false));
-    run('b shader varying ' + n, n, true, gl => shaderGrid(gl, n, 1, true));
-  }
-  run('b shader squares 4px 64', 64, true, gl => shaderGrid(gl, 64, 4, false));
-  run('c texture NEAREST 64', 64, true, gl => { const d = randomRGBA(4096, 31, true); textured(gl, 64, d, gl.NEAREST); return d; });
-  run('c texture LINEAR 64', 64, true, gl => { const d = randomRGBA(4096, 31, true); textured(gl, 64, d, gl.LINEAR); return d; });
-  run('d data in user FBO 64', 64, false, gl => { const d = randomRGBA(4096, 41, false); textured(gl, 64, d, gl.NEAREST, true); return d; });
+  const pr = gl.createProgram();
+  gl.attachShader(pr, shader(gl.VERTEX_SHADER, 'attribute vec2 p; void main(){gl_Position=vec4(p,0.,1.);}'));
+  gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, 'precision highp float; uniform sampler2D t; uniform vec2 size;'
+    + ' void main(){gl_FragColor=texture2D(t, gl_FragCoord.xy / size);}'));
+  gl.linkProgram(pr); gl.useProgram(pr);
+  const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const p = gl.getAttribLocation(pr, 'p');
+  gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 8, 0);
+  gl.uniform2f(gl.getUniformLocation(pr, 'size'), W * SCALE, H * SCALE);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.viewport(0, 0, W * SCALE, H * SCALE);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const wide = new Uint8Array(W * SCALE * H * SCALE * 4);
+  gl.readPixels(0, 0, W * SCALE, H * SCALE, gl.RGBA, gl.UNSIGNED_BYTE, wide);
+  const copied = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      copied.set(wide.subarray(((y * SCALE + 4) * W * SCALE + x * SCALE + 4) * 4).subarray(0, 4), (y * W + x) * 4);
+  const errorCopy = gl.getError();
+
+  // the same pixels through blitFramebuffer: resolve the default framebuffer at its size, then enlarge with NEAREST
+  const c2 = document.createElement('canvas'); c2.width = W; c2.height = H;
+  const g2 = drawGL(c2, 'webgl2');
+  const framebuffer = (w, h) => {
+    const rb = g2.createRenderbuffer(); g2.bindRenderbuffer(g2.RENDERBUFFER, rb);
+    g2.renderbufferStorage(g2.RENDERBUFFER, g2.RGBA8, w, h);
+    const f = g2.createFramebuffer(); g2.bindFramebuffer(g2.FRAMEBUFFER, f);
+    g2.framebufferRenderbuffer(g2.FRAMEBUFFER, g2.COLOR_ATTACHMENT0, g2.RENDERBUFFER, rb);
+    return f;
+  };
+  const same = framebuffer(W, H), big = framebuffer(W * SCALE, H * SCALE);
+  g2.bindFramebuffer(g2.READ_FRAMEBUFFER, null); g2.bindFramebuffer(g2.DRAW_FRAMEBUFFER, same);
+  g2.blitFramebuffer(0, 0, W, H, 0, 0, W, H, g2.COLOR_BUFFER_BIT, g2.NEAREST);
+  g2.bindFramebuffer(g2.READ_FRAMEBUFFER, same); g2.bindFramebuffer(g2.DRAW_FRAMEBUFFER, big);
+  g2.blitFramebuffer(0, 0, W, H, 0, 0, W * SCALE, H * SCALE, g2.COLOR_BUFFER_BIT, g2.NEAREST);
+  g2.bindFramebuffer(g2.READ_FRAMEBUFFER, big);
+  const wide2 = new Uint8Array(W * SCALE * H * SCALE * 4);
+  g2.readPixels(0, 0, W * SCALE, H * SCALE, g2.RGBA, g2.UNSIGNED_BYTE, wide2);
+  const blitted = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      blitted.set(wide2.subarray(((y * SCALE + 4) * W * SCALE + x * SCALE + 4) * 4).subarray(0, 4), (y * W + x) * 4);
+  const errorBlit = g2.getError();
+  g2.bindFramebuffer(g2.READ_FRAMEBUFFER, null);
+  const direct2 = new Uint8Array(W * H * 4);
+  g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, direct2);
+
+  // the same pixels through a PIXEL_PACK_BUFFER
+  const pack = g2.createBuffer(); g2.bindBuffer(g2.PIXEL_PACK_BUFFER, pack);
+  g2.bufferData(g2.PIXEL_PACK_BUFFER, W * H * 4, g2.STREAM_READ);
+  g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, 0);
+  g2.finish();
+  const packed = new Uint8Array(W * H * 4);
+  g2.getBufferSubData(g2.PIXEL_PACK_BUFFER, 0, packed);
+  const errorPack = g2.getError();
+
+  return {direct: Array.from(direct), copied: Array.from(copied), blitted: Array.from(blitted), direct2: Array.from(direct2),
+          packed: Array.from(packed), errors: [errorCopy, errorBlit, errorPack]};
+}
+
+
+const BIG = [-1, -1, 3, -1, -1, 3];
+const UV_VS = 'attribute vec2 p; attribute vec4 c; varying vec2 v; varying vec4 k; void main(){v=p*0.5+0.5;k=c;gl_Position=vec4(p,0.,1.);}';
+const COLOUR_VS = 'attribute vec2 p; attribute vec3 c; varying vec3 v; void main(){v=c;gl_Position=vec4(p,0.,1.);}';
+// ---- the pm's formula: v + dFdx(v)*ex(p) + dFdy(v)*ey(p), ex and ey linear on the screen
+const HEAD = 'uniform vec3 uA, uB;\n#define P(v) ((v) + dFdx(v)*dot(uA,vec3(1.,gl_FragCoord.xy)) + dFdy(v)*dot(uB,vec3(1.,gl_FragCoord.xy)))\n';
+function fragment(body, on) {
+  return (on ? '#extension GL_OES_standard_derivatives : enable\n' : '') + 'precision highp float;\n' + (on ? HEAD : '#define P(v) (v)\n') + body;
+}
+function coefficients(seed, m, w, h) {
+  const r = rng(1000 + seed * 7919), u = () => ((r() / 4294967296) * 2 - 1) * m / 3;
+  for (let i = 0; i < 8; i++) r();
+  return [[u(), u() / w, u() / h], [u(), u() / w, u() / h]];
+}
+function sphere() {
+  const out = [], N = 24, at = (i, j) => { const t = Math.PI * i / N, f = 2 * Math.PI * j / N;
+    return [0.93 * Math.sin(t) * Math.cos(f), 0.93 * Math.cos(t), 0.93 * Math.sin(t) * Math.sin(f)]; };
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++)
+    for (const q of [at(i, j), at(i + 1, j), at(i, j + 1), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1)]) out.push(...q);
   return out;
 }
-async function webgpuExact() {
-  try {
-    const adapter = await navigator.gpu.requestAdapter();
-    const device = await adapter.requestDevice();
-    const out = {};
-    const format = navigator.gpu.getPreferredCanvasFormat();
-    for (const n of [8, 64]) {
-      const canvas = document.createElement('canvas'); canvas.width = n; canvas.height = n;
-      const context = canvas.getContext('webgpu');
-      context.configure({device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST});
-      const want = randomRGBA(n * n, 11 + n, true), up = want.slice();
-      if (format === 'bgra8unorm') for (let i = 0; i < up.length; i += 4) { up[i] = want[i + 2]; up[i + 2] = want[i]; }
-      device.queue.writeTexture({texture: context.getCurrentTexture()}, up, {bytesPerRow: n * 4}, [n, n]);
-      device.queue.submit([]);
-      out['e webgpu writeTexture ' + n] = {want: b64(want), png: canvas.toDataURL('image/png').split(',')[1], n: n, topDown: true};
-    }
-    return {cases: out};
-  } catch (e) { return {cases: {'e webgpu writeTexture': {error: String(e).slice(0, 160)}}}; }
-}
-
-// ---- measurement 2: every varying v read as v + dFdx(v)*ex + dFdy(v)*ey, emulated in the shader
-const P = '#define P(v) ((v) + dFdx(v)*uE.x + dFdy(v)*uE.y)\n';
-function fragment(body, on) {
-  return (on ? '#extension GL_OES_standard_derivatives : enable\n' : '') + 'precision highp float;\n'
-    + (on ? 'uniform vec2 uE;\n' + P : '#define P(v) (v)\n') + body;
-}
+const LIT_BODY = 'vec3 n=normalize(P(vn)); vec3 l=normalize(vec3(0.4,0.6,0.9)-P(vp)); float d=max(dot(n,l),0.0);'
+  + ' float s=pow(max(dot(reflect(-l,n),vec3(0.,0.,1.)),0.0),32.0); vec4 o=vec4(vec3(0.15,0.3,0.6)*d+vec3(s)+0.05,1.0);';
 const SCENES = {
   star: {w: 128, h: 128, aa: true, draw(gl, on) {
     const pr = program(gl, COLOUR_VS, fragment('varying vec3 v; void main(){gl_FragColor=vec4(P(v),1.);}', on));
@@ -167,85 +185,95 @@ const SCENES = {
     attrib(gl, 0, 2, [-0.2, -0.9, 0.4, -0.26, 0, 0.732134444]); gl.uniform2f(gl.getUniformLocation(pr, 'off'), 1, 1);
     return [pr, () => { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 3); }];
   }},
-  texturedQuad: {w: 128, h: 128, aa: true, draw(gl, on) {
-    const pr = program(gl, UV_VS, fragment('uniform sampler2D t; varying vec2 v; void main(){gl_FragColor=texture2D(t,P(v));}', on));
-    attrib(gl, 0, 2, BIG); texture(gl, 64, 64, gl.UNSIGNED_BYTE, randomRGBA(4096, 55, true), gl.LINEAR);
-    return [pr, () => gl.drawArrays(gl.TRIANGLES, 0, 3)];
+  litSphere: {w: 128, h: 128, aa: true, draw(gl, on) {
+    const pr = program(gl, 'attribute vec3 p; varying vec3 vn, vp; void main(){vn=p;vp=p;gl_Position=vec4(p.xy,p.z*0.5,1.);}',
+      fragment('varying vec3 vn, vp; void main(){' + LIT_BODY + ' gl_FragColor=o;}', on));
+    const d = sphere(); attrib(gl, 0, 3, d); gl.enable(gl.DEPTH_TEST);
+    return [pr, () => { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, d.length / 3); }];
   }},
 };
-function quadScene(seed, filter, fbo) {
-  return {w: 64, h: 64, aa: false, want: () => randomRGBA(4096, seed, !fbo), draw(gl, on) {
-    if (fbo) {
-      const t = texture(gl, 64, 64, gl.UNSIGNED_BYTE, null, gl.NEAREST);
+const floats = () => { const r = rng(91), a = new Float32Array(4096 * 4); for (let i = 0; i < a.length; i++) a[i] = (r() >>> 8) / 16777.216; return a; };
+
+// exactness: coordinates are not touched; every other varying is a constant and IS rewritten
+function textureScene(seed, filter, fbo, float) {
+  const data = () => float ? floats() : randomRGBA(4096, seed, !fbo);
+  return {w: 64, h: 64, aa: false, float: float, want: data, draw(gl, on) {
+    if (float) for (const e of ['OES_texture_float', 'OES_texture_float_linear', 'WEBGL_color_buffer_float'])
+      if (!gl.getExtension(e)) throw new Error('no ' + e);
+    if (fbo || float) {
+      const t = texture(gl, 64, 64, float ? gl.FLOAT : gl.UNSIGNED_BYTE, null, gl.NEAREST);
       const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
     }
-    const pr = program(gl, UV_VS, fragment('uniform sampler2D t; varying vec2 v; void main(){gl_FragColor=texture2D(t,P(v));}', on));
-    attrib(gl, 0, 2, BIG); texture(gl, 64, 64, gl.UNSIGNED_BYTE, this.want(), filter(gl));
+    const pr = program(gl, UV_VS, fragment('uniform sampler2D t; varying vec2 v; varying vec4 k; void main(){gl_FragColor=texture2D(t,v)*P(k);}', on));
+    attrib(gl, 0, 2, BIG); attrib(gl, 1, 4, new Array(12).fill(1));
+    texture(gl, 64, 64, float ? gl.FLOAT : gl.UNSIGNED_BYTE, data(), filter(gl));
     return [pr, () => gl.drawArrays(gl.TRIANGLES, 0, 3)];
   }};
 }
-const floats = () => { const r = rng(91), a = new Float32Array(4096 * 4); for (let i = 0; i < a.length; i++) a[i] = (r() >>> 8) / 16777.216; return a; };
 const EXACT = {
-  'b constant varying 64': {w: 64, h: 64, aa: false, draw(gl, on) {
-    const pr = program(gl, COLOUR_VS, fragment('varying vec3 v; void main(){gl_FragColor=vec4(P(v),1.);}', on));
-    attrib(gl, 0, 2, BIG);
-    const base = randomRGBA(4096, 78, true);
-    return [pr, () => { for (let y = 0; y < 64; y += 4) for (let x = 0; x < 64; x += 4) {
-      const i = (y * 64 + x) * 4; gl.vertexAttrib3f(1, base[i] / 255, base[i + 1] / 255, base[i + 2] / 255);
-      gl.viewport(x, y, 4, 4); gl.drawArrays(gl.TRIANGLES, 0, 3); } }];
+  'clear': {w: 64, h: 64, aa: false, draw(gl, on) {
+    const pr = program(gl, PLAIN_VS, fragment('void main(){gl_FragColor=vec4(0.);}', on));
+    return [pr, () => { gl.clearColor(77 / 255, 133 / 255, 201 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); }];
   }},
-  'c texture NEAREST 1:1': quadScene(31, gl => gl.NEAREST, false),
-  'c texture LINEAR 1:1': quadScene(31, gl => gl.LINEAR, false),
-  'd data in user FBO': quadScene(41, gl => gl.NEAREST, true),
-  'float texture LINEAR at texel centres': {w: 64, h: 64, aa: false, float: true, want: floats, draw(gl, on) {
-    for (const e of ['OES_texture_float', 'OES_texture_float_linear', 'WEBGL_color_buffer_float'])
-      if (!gl.getExtension(e)) throw new Error('no ' + e);
-    const t = texture(gl, 64, 64, gl.FLOAT, null, gl.NEAREST);
-    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-    const pr = program(gl, UV_VS, fragment('uniform sampler2D t; varying vec2 v; void main(){gl_FragColor=texture2D(t,P(v));}', on));
-    attrib(gl, 0, 2, BIG); texture(gl, 64, 64, gl.FLOAT, floats(), gl.LINEAR);
+  'uniform': {w: 64, h: 64, aa: false, draw(gl, on) {
+    const pr = program(gl, PLAIN_VS, fragment('uniform vec2 z; void main(){gl_FragColor=vec4(77./255.,133./255.,201./255.,1.+z.x);}', on));
+    attrib(gl, 0, 2, BIG);
     return [pr, () => gl.drawArrays(gl.TRIANGLES, 0, 3)];
   }},
+  'constant varying': {w: 64, h: 64, aa: false, draw(gl, on) { return constant(gl, on, [1, 1, 1]); }},
+  'constant varying in perspective': {w: 64, h: 64, aa: false, draw(gl, on) { return constant(gl, on, [1, 3, 7]); }},
+  'data in user FBO': textureScene(41, gl => gl.NEAREST, true),
+  'texture NEAREST 1:1': textureScene(31, gl => gl.NEAREST),
+  'texture LINEAR 1:1': textureScene(31, gl => gl.LINEAR),
+  'float LINEAR at texel centres': textureScene(91, gl => gl.LINEAR, false, true),
 };
+function constant(gl, on, ws) {
+  const pr = program(gl, 'attribute vec3 p; attribute vec3 c; varying vec3 v; void main(){v=c;gl_Position=vec4(p.xy*p.z,0.,p.z);}',
+    fragment('varying vec3 v; void main(){gl_FragColor=vec4(P(v),1.);}', on));
+  attrib(gl, 0, 3, [-1, -1, ws[0], 3, -1, ws[1], -1, 3, ws[2]]);
+  const base = randomRGBA(4096, 78, true);
+  attrib(gl, 1, 3, new Array(9).fill(0)); gl.disableVertexAttribArray(1);
+  return [pr, () => { for (let y = 0; y < 64; y += 4) for (let x = 0; x < 64; x += 4) {
+    const i = (y * 64 + x) * 4, rgb = [base[i] / 255, base[i + 1] / 255, base[i + 2] / 255];
+    gl.viewport(x, y, 4, 4);
+    attrib(gl, 1, 3, [...rgb, ...rgb, ...rgb]); gl.drawArrays(gl.TRIANGLES, 0, 3); } }];
+}
 function setup(s, on) {
   const gl = ctx(s.w, s.h, 'webgl', {preserveDrawingBuffer: true, antialias: s.aa});
   if (!gl.getExtension('OES_standard_derivatives')) throw new Error('no derivatives');
-  const [pr, draw] = s.draw(gl, on);
   gl.viewport(0, 0, s.w, s.h);
-  const image = (ex, ey) => {
-    if (on) gl.uniform2f(gl.getUniformLocation(pr, 'uE'), ex, ey);
+  const [pr, draw] = s.draw(gl, on);
+  const image = co => {
+    if (on) { gl.uniform3fv(gl.getUniformLocation(pr, 'uA'), co[0]); gl.uniform3fv(gl.getUniformLocation(pr, 'uB'), co[1]); }
     draw();
     const out = s.float ? new Float32Array(s.w * s.h * 4) : new Uint8Array(s.w * s.h * 4);
     gl.readPixels(0, 0, s.w, s.h, gl.RGBA, s.float ? gl.FLOAT : gl.UNSIGNED_BYTE, out);
-    return new Uint32Array(out.buffer);
+    return out;
   };
-  return {gl, image, draw};
+  return {gl, image};
 }
-// pixels of a that differ from b, a pixel being 1 word (bytes) or 4 words (floats)
-function diff(a, b, words) {
-  let n = 0;
-  for (let i = 0; i < a.length; i += words) for (let k = 0; k < words; k++) if (a[i + k] !== b[i + k]) { n++; break; }
-  return n;
-}
-function measure2() {
+function interpolators() {
   const out = {};
   for (const [group, scenes] of [['scene', SCENES], ['exact', EXACT]]) for (const [name, s] of Object.entries(scenes)) {
     try {
-      const words = s.float ? 4 : 1, base = setup(s, false).image(0, 0), p = setup(s, true);
-      const row = {group: group, pixels: s.w * s.h, zeroE_vs_base: diff(p.image(0, 0), base, words)};
-      if (s.want) { const w = s.want(); row.base_vs_written = diff(base, new Uint32Array(w.buffer), words); }
-      for (const k of [8, 10, 12]) {
+      const zero = [[0, 0, 0], [0, 0, 0]], base = setup(s, false).image(zero), p = setup(s, true);
+      const bits = a => new Uint32Array(a.buffer), b = bits(base), words = s.float ? 4 : 1;
+      const count = a => { let n = 0; for (let i = 0; i < b.length; i += words) for (let k = 0; k < words; k++) if (a[i + k] !== b[i + k]) { n++; break; } return n; };
+      const row = {group: group, pixels: s.w * s.h, zero_e: count(bits(p.image(zero)))};
+      if (s.want) row.base_vs_written = count(bits(s.want()));
+      for (const k of [10, 12, 14]) {
         const m = Math.pow(2, -k), counts = [], images = new Set();
-        for (let d = 0; d < 64; d++) {
-          const a = 2 * Math.PI * (d + 0.5) / 64, img = p.image(m * Math.cos(a), m * Math.sin(a));
-          counts.push(diff(img, base, words));
-          let h = 2166136261; for (let i = 0; i < img.length; i++) h = Math.imul(h ^ img[i], 16777619);
+        let delta = 0, same = 0;
+        for (let seed = 0; seed < 64; seed++) {
+          const img = p.image(coefficients(seed, m, s.w, s.h)), u = bits(img), n = count(u);
+          counts.push(n); if (!n) same++;
+          if (!s.float) for (let i = 0; i < img.length; i++) delta = Math.max(delta, Math.abs(img[i] - base[i]));
+          let h = 2166136261; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
           images.add(h >>> 0);
         }
         counts.sort((x, y) => x - y);
-        row['2^-' + k] = {min: counts[0], med: counts[32], max: counts[63], distinct: images.size};
+        row['2^-' + k] = {min: counts[0], med: counts[32], max: counts[63], distinct: images.size, same_as_base: same, max_level: delta};
       }
       row.glError = p.gl.getError();
       out[name] = row;
@@ -253,23 +281,95 @@ function measure2() {
   }
   return out;
 }
-function cost() {
-  const out = {};
-  for (const name of ['star', 'texturedQuad']) {
-    const s = Object.assign({}, SCENES[name], {w: 512, h: 512});
-    for (const on of [false, true]) {
-      const q = setup(s, on), one = new Uint8Array(4), times = [];
-      if (on) q.image(0.001, 0.001);
-      for (let r = 0; r < 7; r++) {
-        const t0 = performance.now();
-        for (let i = 0; i < 20; i++) q.draw();
-        q.gl.readPixels(0, 0, 1, 1, q.gl.RGBA, q.gl.UNSIGNED_BYTE, one);
-        times.push((performance.now() - t0) / 20);
-      }
-      times.sort((a, b) => a - b);
-      out[name + (on ? ' perturbed' : ' base')] = times[3];
+// the lit sphere drawn twice with one seed, each time read by every road
+function twice() {
+  const two = !!document.createElement('canvas').getContext('webgl2'), W = 128, H = 128;
+  const gl = ctx(W, H, two ? 'webgl2' : 'webgl', {preserveDrawingBuffer: true, antialias: true});
+  if (!two) gl.getExtension('OES_standard_derivatives');
+  const vs = 'attribute vec3 p; varying vec3 vn, vp; void main(){vn=p;vp=p;gl_Position=vec4(p.xy,p.z*0.5,1.);}';
+  const fs = fragment('varying vec3 vn, vp; void main(){' + LIT_BODY + ' gl_FragColor=o;}', true);
+  const pr = two ? program(gl, '#version 300 es\n' + vs.replace('attribute', 'in').replace('varying', 'out'),
+      '#version 300 es\nprecision highp float; out vec4 colour;\n' + HEAD + 'in vec3 vn, vp; void main(){' + LIT_BODY + ' colour=o;}')
+    : program(gl, vs, fs);
+  const d = sphere(); attrib(gl, 0, 3, d); gl.enable(gl.DEPTH_TEST);
+  const co = coefficients(5, Math.pow(2, -10), W, H);
+  gl.uniform3fv(gl.getUniformLocation(pr, 'uA'), co[0]); gl.uniform3fv(gl.getUniformLocation(pr, 'uB'), co[1]);
+  const read4 = () => { const o = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, o); return o; };
+  const out = {context: two ? 'webgl2' : 'webgl', draws: []};
+  for (let pass = 0; pass < 2; pass++) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, d.length / 3);
+    const roads = {readPixels: b64(read4())};
+    roads.png = gl.canvas.toDataURL('image/png').split(',')[1];
+    if (two) {
+      const pack = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, W * H * 4, gl.STREAM_READ);
+      gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.finish();
+      const o = new Uint8Array(W * H * 4); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, o); roads.PBO = b64(o);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     }
+    const t = texture(gl, W, H, gl.UNSIGNED_BYTE, null, gl.NEAREST);
+    gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, W, H, 0);
+    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    roads.copyTexImage2D = b64(read4());
+    if (two) {
+      const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, W, H);
+      const g = gl.createFramebuffer(); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, g);
+      gl.framebufferRenderbuffer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, g); roads.blit = b64(read4());
+    }
+    roads.glError = gl.getError();
+    out.draws.push(roads);
   }
+  return out;
+}
+// WebGPU: what the canvas holds after each way of writing it, and what each way of reading gives back
+async function webgpuRoads() {
+  const out = {};
+  try {
+    const adapter = await navigator.gpu.requestAdapter(), device = await adapter.requestDevice();
+    const format = navigator.gpu.getPreferredCanvasFormat(), n = 8;
+    out.format = format;
+    const want = randomRGBA(n * n, 19, true), up = want.slice();
+    if (format === 'bgra8unorm') for (let i = 0; i < up.length; i += 4) { up[i] = want[i + 2]; up[i + 2] = want[i]; }
+    out.want = b64(want); out.written = b64(up); out.cases = {};
+    const U = GPUTextureUsage;
+    for (const how of ['writeTexture', 'copyTextureToTexture', 'render clear']) for (const read of ['toDataURL', 'drawImage', 'toDataURL after onSubmittedWorkDone']) {
+      const canvas = document.createElement('canvas'); canvas.width = n; canvas.height = n; document.body.appendChild(canvas);
+      const context = canvas.getContext('webgpu');
+      context.configure({device, format, alphaMode: 'opaque', usage: U.RENDER_ATTACHMENT | U.COPY_DST | U.COPY_SRC});
+      device.pushErrorScope('validation');
+      const target = context.getCurrentTexture(), encoder = device.createCommandEncoder();
+      if (how === 'writeTexture') device.queue.writeTexture({texture: target}, up, {bytesPerRow: n * 4}, [n, n]);
+      if (how === 'copyTextureToTexture') {
+        const source = device.createTexture({size: [n, n], format, usage: U.COPY_SRC | U.COPY_DST});
+        device.queue.writeTexture({texture: source}, up, {bytesPerRow: n * 4}, [n, n]);
+        encoder.copyTextureToTexture({texture: source}, {texture: target}, [n, n]);
+      }
+      if (how === 'render clear') encoder.beginRenderPass({colorAttachments: [{view: target.createView(),
+        clearValue: {r: 200 / 255, g: 100 / 255, b: 50 / 255, a: 1}, loadOp: 'clear', storeOp: 'store'}]}).end();
+      const back = device.createBuffer({size: 256 * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
+      encoder.copyTextureToBuffer({texture: target}, {buffer: back, bytesPerRow: 256}, [n, n]);
+      device.queue.submit([encoder.finish()]);
+      const got = {};
+      try {
+        if (read === 'toDataURL after onSubmittedWorkDone') await device.queue.onSubmittedWorkDone();
+        if (read === 'drawImage') {
+          const flat = document.createElement('canvas'); flat.width = n; flat.height = n;
+          const two = flat.getContext('2d'); two.drawImage(canvas, 0, 0); got.rgba = b64(two.getImageData(0, 0, n, n).data);
+        } else got.png = canvas.toDataURL('image/png').split(',')[1];
+        await back.mapAsync(GPUMapMode.READ);
+        const raw = new Uint8Array(back.getMappedRange()), bytes = new Uint8Array(n * n * 4);
+        for (let y = 0; y < n; y++) bytes.set(raw.subarray(y * 256, y * 256 + n * 4), y * n * 4);
+        got.texture = b64(bytes);
+      } catch (e) { got.error = String(e).slice(0, 160); }
+      const invalid = await device.popErrorScope(); if (invalid) got.validation = invalid.message.slice(0, 200);
+      out.cases[how + ' / ' + read] = got;
+      canvas.remove();
+    }
+  } catch (e) { out.error = String(e).slice(0, 160); }
   return out;
 }
 """
@@ -280,64 +380,86 @@ HTML = cr.page_html(PAGE_JS)
 def _record(name: str, value) -> None:
     out = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "invpw-evidence"
     out.mkdir(parents=True, exist_ok=True)
-    (out / ("l07x-%s-%s.json" % (name, sys.platform))).write_text(json.dumps(value, sort_keys=True), encoding="utf-8")
-    print("L07X %s %s %s" % (name, sys.platform, json.dumps(value, sort_keys=True)))
+    (out / ("l07y-%s-%s.json" % (name, sys.platform))).write_text(json.dumps(value, sort_keys=True), encoding="utf-8")
 
 
-def _count(cases) -> dict:
-    """Pixels that are not the value written, by readPixels (bottom row first) and by toDataURL (top row first)."""
-    out = {}
-    for name, got in cases.items():
-        if "error" in got:
-            out[name] = got
-            continue
-        n = got["n"]
-        want = base64.b64decode(got["want"])
-        rows = [want[y * n * 4:(y + 1) * n * 4] for y in range(n)]
-        row = {"pixels": n * n}
-        if "readPixels" in got:
-            row["readPixels"] = cr.differing_pixels(want, base64.b64decode(got["readPixels"]))
-        if "png" in got:
-            image = pb.unfiltered(base64.b64decode(got["png"]))
-            top = want if got.get("topDown") else b"".join(reversed(rows))
-            row["toDataURL"] = cr.differing_pixels(top, cr.rgba_of_image(image))
-        if got.get("glError"):
-            row["glError"] = got["glError"]
-        out[name] = row
+def _twice(got) -> dict:
+    """Differing pixels of every road of both draws against readPixels of the first draw."""
+    first = base64.b64decode(got["draws"][0]["readPixels"])
+    top = b"".join(reversed([first[y * 512:(y + 1) * 512] for y in range(128)]))
+    out = {"context": got["context"]}
+    for number, roads in enumerate(got["draws"], 1):
+        for name, value in roads.items():
+            key = "draw %d %s" % (number, name)
+            if name == "glError":
+                out[key] = value
+            elif name == "png":
+                out[key] = cr.differing_pixels(top, cr.rgba_of_image(pb.unfiltered(base64.b64decode(value))))
+            else:
+                out[key] = cr.differing_pixels(first, base64.b64decode(value))
     return out
 
 
-def _ours(firefox_binary, noised):
-    with cr.launched(firefox_binary, HTML, noised=noised) as page:
-        first = cr.run(page, "exact1()")
-        second = cr.run(page, "webgpuExact()")
-    return {"context": first["kind"], **_count(first["cases"]), **_count(second["cases"])}
+def _copies(got) -> dict:
+    direct, direct2 = bytes(got["direct"]), bytes(got["direct2"])
+    return {"pixels": len(direct) // 4,
+            "copyTexImage2D_differ": cr.differing_pixels(direct, bytes(got["copied"])),
+            "blitFramebuffer_differ": cr.differing_pixels(direct2, bytes(got["blitted"])),
+            "pixel_pack_buffer_differ": cr.differing_pixels(direct2, bytes(got["packed"])),
+            "gl_errors_copy_blit_pack": got["errors"]}
 
 
-@pytest.mark.timeout(400, method="thread")
-def test_record_the_exact_colours(firefox_binary):
-    table = {"noise on": _ours(firefox_binary, True), "noise declared off": _ours(firefox_binary, False)}
-    try:
-        with cr.serve(HTML) as url, RetailSession(retail_executable(), 1.0) as session:
-            retail = RetailDriver(session)
-            retail.goto(url)
+def _webgpu(got) -> dict:
+    """The raw answers, and for each case the differing pixels of the texture and of the image against what was written."""
+    if "error" in got:
+        return got
+    want, written = base64.b64decode(got["want"]), base64.b64decode(got["written"])
+    clear_rgba = bytes((200, 100, 50, 255)) * 64
+    clear_stored = bytes((50, 100, 200, 255)) * 64 if got["format"] == "bgra8unorm" else clear_rgba
+    for name, case in got["cases"].items():
+        rgba, stored = (clear_rgba, clear_stored) if name.startswith("render") else (want, written)
+        if "texture" in case:
+            case["texture_differ"] = cr.differing_pixels(stored, base64.b64decode(case["texture"]))
+        if "png" in case:
+            image = cr.rgba_of_image(pb.unfiltered(base64.b64decode(case["png"])))
+            case["image_differ"] = cr.differing_pixels(rgba, image)
+            case["image_first"] = list(image[:16])
+        if "rgba" in case:
+            image = base64.b64decode(case["rgba"])
+            case["image_differ"] = cr.differing_pixels(rgba, image)
+            case["image_first"] = list(image[:16])
+        case["wanted_first"] = list(rgba[:16])
+    return got
 
-            def call(expression):
-                value = session.call("content", "WebDriver:ExecuteScript", {
-                    "script": "return Promise.resolve(%s).then(r => JSON.stringify(r));" % expression, "args": []})["value"]
-                return json.loads(value)
 
-            first, second = call("exact1()"), call("webgpuExact()")
-            table["retail 159"] = {"context": first["kind"], **_count(first["cases"]), **_count(second["cases"])}
-    except Exception as error:
-        table["retail 159"] = "no number: %s" % str(error)[:300]
-    for who, value in table.items():
-        _record("exact-%s" % who.replace(" ", "-"), value)
-
-
-@pytest.mark.timeout(400, method="thread")
-def test_record_the_perturbed_varyings(firefox_binary):
+@pytest.mark.timeout(500, method="thread")
+def test_record_the_interpolators(firefox_binary):
     with cr.launched(firefox_binary, HTML, noised=False) as page:
-        for name, row in cr.run(page, "measure2()", 300).items():
-            _record("perturb-%s" % name.replace(" ", "-").replace(":", ""), row)
-        _record("perturb-cost-ms-per-draw", cr.run(page, "cost()", 120))
+        _record("interpolators", cr.run(page, "interpolators()", 400))
+        _record("twice-ours", _twice(cr.run(page, "twice()")))
+        _record("copies-ours", _copies(cr.run(page, "webglCopy()")))
+
+
+@pytest.mark.timeout(400, method="thread")
+def test_record_the_retail_roads(firefox_binary):
+    with cr.serve(HTML) as url, RetailSession(retail_executable(), 1.0) as session:
+        retail = RetailDriver(session)
+        retail.goto(url)
+
+        def call(expression):
+            value = session.call("content", "WebDriver:ExecuteScript", {
+                "script": "return Promise.resolve(%s).then(r => JSON.stringify(r));" % expression, "args": []})["value"]
+            return json.loads(value)
+
+        for name, expression, table in (("twice", "twice()", _twice), ("copies", "webglCopy()", _copies)):
+            try:
+                _record(name + "-retail", table(call(expression)))
+            except Exception as error:
+                _record(name + "-retail", {"error": str(error)[:300]})
+
+
+@pytest.mark.timeout(400, method="thread")
+def test_record_the_webgpu_canvas(firefox_binary):
+    for noised in (False, True):
+        with cr.launched(firefox_binary, HTML, noised=noised) as page:
+            _record("webgpu-%s" % ("noise-on" if noised else "noise-off"), _webgpu(cr.run(page, "webgpuRoads()")))
