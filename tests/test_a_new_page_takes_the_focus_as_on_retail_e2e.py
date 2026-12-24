@@ -88,7 +88,7 @@ def test_a_new_page_of_the_context_takes_the_focus_and_the_close_gives_it_back(f
 
 
 def test_retail_reads_the_same(sites):
-    with RetailSession(retail_executable(), 1.0) as retail:
+    with RetailSession(retail_executable(), 1.0, reads_focus=True) as retail:
         def call(command: str, **params: Any) -> Any:
             return retail.call("content", command, params)
 
@@ -288,5 +288,5 @@ def test_ours_after_a_close(firefox_binary, sites, scenario):
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda scenario: scenario.__name__.strip("_"))
 def test_retail_after_a_close(sites, scenario):
-    with RetailSession(retail_executable(), 1.0) as session:
+    with RetailSession(retail_executable(), 1.0, reads_focus=True) as session:
         scenario(Retail(session, sites))

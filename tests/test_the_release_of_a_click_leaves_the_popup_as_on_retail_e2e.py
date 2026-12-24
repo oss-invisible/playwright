@@ -38,6 +38,6 @@ def test_the_release_of_a_click_leaves_the_popup_in_front_as_on_retail(firefox_b
     with Sites() as sites:
         sites.route("A", "/opener", OPENER % "mousedown")
         sites.route("A", "/popup", POPUP)
-        retail, ours = run_retail_twin(CASE, firefox_binary, _click_that_opens(sites.url("A", "/opener")))
+        retail, ours = run_retail_twin(CASE, firefox_binary, _click_that_opens(sites.url("A", "/opener")), reads_focus=True)
     assert retail["read"] == EXPECTED, "retail does not read what this file expects: %r" % retail
     assert ours["read"] == retail["read"], "ours %r, retail %r" % (ours, retail)
