@@ -431,7 +431,8 @@ jobs:
           rc=0
           python -m pytest "@$RUNNER_TEMP/unit_args.txt" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
           # A record of use of its own: with one file this run wrote over what the run above had asked GitHub.
-          GEOIP_USED_OUT="$GEOIP_USED_OUT.rest" python -m pytest tests/ "@$RUNNER_TEMP/unit_ignore.txt" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs || rc=$?
+          GEOIP_USED_OUT="$GEOIP_USED_OUT.rest" \
+            python -m pytest tests/ "@$RUNNER_TEMP/unit_ignore.txt" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs || rc=$?
           exit $rc
 
       # The leg ran with the pinned database, and the core never went past it to GitHub (tests/geoip_used.py wrote what it did).
