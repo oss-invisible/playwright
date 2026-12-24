@@ -161,6 +161,10 @@ def test_the_crash_of_the_tab_s_process_is_told_and_closes_the_tab(firefox_binar
             marionette.call("Marionette:SetContext", {"value": "chrome"})
             tabs = json.loads(marionette.call("WebDriver:ExecuteScript", {"script": PIDS, "args": []})["value"])
             assert len(tabs) == 1, "one tab with an iframe expected, the engine says %r" % (tabs,)
+            # the crashed tab's window closes with it and a script runs in the window the session is on: the tabs are
+            # counted from a window of its own
+            other = marionette.call("WebDriver:NewWindow", {"type": "window", "focus": False})["handle"]
+            marionette.call("WebDriver:SwitchToWindow", {"handle": other, "focus": False})
             count = lambda: marionette.call("WebDriver:ExecuteScript", {"script": TABS, "args": []})["value"]
             before = count()
 
