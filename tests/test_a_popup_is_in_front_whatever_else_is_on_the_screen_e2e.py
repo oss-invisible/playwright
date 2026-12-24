@@ -30,7 +30,8 @@ PAGE = b"""<!doctype html><meta charset=utf-8><title>opener</title><button id=b>
 window.__keys = [];
 function listen(w, name) {
   const note = e => window.__keys.push([name, e.type]);
-  w.addEventListener('keyup', note, true);
+  // Enter alone: the other application sends a key of its own to take the front.
+  w.addEventListener('keyup', e => { if (e.key === 'Enter') note(e); }, true);
   // The focus and blur of the window itself, not of an element in it.
   for (const type of ['focus', 'blur'])
     w.addEventListener(type, e => { if (e.target === w) note(e); }, true);
