@@ -260,7 +260,9 @@ await safe('surface.devices', async () => (await navigator.mediaDevices.enumerat
     'Scrollbar', 'ThreeDDarkShadow', 'ThreeDFace', 'ThreeDHighlight', 'ThreeDLightShadow', 'ThreeDShadow', 'Window', 'WindowFrame', 'WindowText',
     '-moz-buttonhoverface', '-moz-buttonhovertext', '-moz-cellhighlight', '-moz-dialog', '-moz-dialogtext', '-moz-oddtreerow'];
   const e = document.createElement('div'); document.body.appendChild(e); const C = {};
-  for (const c of SC) { e.style.color = ''; e.style.color = c; C[c] = getComputedStyle(e).color; } e.remove(); put('surface.systemColors', C);
+  for (const c of SC) { e.style.color = ''; e.style.color = c; C[c] = getComputedStyle(e).color; } put('surface.systemColors', C);
+  const D = {}; e.style.colorScheme = 'dark';
+  for (const c of SC) { e.style.color = ''; e.style.color = c; D[c] = getComputedStyle(e).color; } e.remove(); put('surface.systemColorsDark', D);
   const F = {}; const f = document.createElement('div'); document.body.appendChild(f);
   for (const k of ['caption', 'icon', 'menu', 'message-box', 'small-caption', 'status-bar', '-moz-button', '-moz-field', '-moz-list', '-moz-pull-down-menu', 'system-ui'])
     { f.style.font = ''; f.style.font = k === 'system-ui' ? '16px system-ui' : k; const cs = getComputedStyle(f); F[k] = [cs.fontFamily, cs.fontSize, cs.fontWeight, cs.fontStyle]; }

@@ -15,6 +15,8 @@ run 46828919060), which agree. ``scripts/extract_retail_syscolors.py`` now write
    ``matchMedia('(prefers-color-scheme: light|dark)').matches``, RetailCaptures ``pages/syscolors-1.html``, the reading of ``host_gate_page.html``). The script writes that key from them at every
    DPR; it refuses a capture without ``media``, one whose value is not a boolean, one that reads no scheme or two, and two captures that read two schemes.
 
+5. the same colors with `color-scheme: dark` on the element (`surface.systemColorsDark`), from `element.dark` of the captures: the gate held only the light scheme.
+
 Known-bad: a reference with a color or a scheme nobody read from a capture (the old file has no ``syscolors-source.json`` at all; the old ``prefers-color-scheme`` is ["dark"] against the captures'
 ["light"]). Green: the state of the repository.
 """
@@ -45,10 +47,14 @@ LIGHT = {"prefersLight": True, "prefersDark": False, "forcedColors": False, "pre
 _DEFAULT_MEDIA = object()
 
 
-def _result(colors: Dict[str, Any] = None, platform: str = "Win32", media: Any = _DEFAULT_MEDIA) -> Dict[str, Any]:
+DARK = {k: ("rgb(%d, %d, %d)" % (i, i, i), ok) for i, (k, (_, ok)) in enumerate(COLORS.items(), 20)}
+
+
+def _result(colors: Dict[str, Any] = None, platform: str = "Win32", media: Any = _DEFAULT_MEDIA, dark: Dict[str, Any] = None) -> Dict[str, Any]:
     colors = colors or COLORS
+    dark = dark or DARK
     out = {"env": {"platform": platform},
-           "element": {"light": {k: {"accepted": ok, "color": c, "backgroundColor": c, "group": "g"} for k, (c, ok) in colors.items()}, "dark": {}}}
+           "element": {scheme: {k: {"accepted": ok, "color": c, "backgroundColor": c, "group": "g"} for k, (c, ok) in read.items()} for scheme, read in (("light", colors), ("dark", dark))}}
     if media is _DEFAULT_MEDIA:
         media = LIGHT
     if media is not None:
@@ -82,6 +88,7 @@ def test_the_extraction_gives_the_colors_the_two_captures_read_with_the_sha256_o
     captures = _two(tmp_path)
     data = ex.build(captures, KEYWORDS, "abc123")
     assert data["values"] == {k: c for k, (c, _) in COLORS.items()} and list(data["values"]) == KEYWORDS
+    assert data["values_dark"] == {k: c for k, (c, _) in DARK.items()} and list(data["values_dark"]) == KEYWORDS
     assert data["retail_captures_commit"] == "abc123"
     assert [c["result_sha256"] for c in data["captures"]] == [ex.sha256_of(f / "result.json") for f in captures]
     assert [c["folder"] for c in data["captures"]] == ["captures/firefox-159.0/windows-a/syscolors/2026-12-01", "captures/firefox-159.0/windows-b/syscolors/2026-12-02"]
@@ -97,12 +104,17 @@ def test_a_result_that_is_not_the_file_the_capture_listed_is_refused(tmp_path):
 
 def test_two_captures_that_read_a_keyword_two_ways_are_refused_and_none_is_chosen(tmp_path):
     other = dict(COLORS, Highlight=("rgb(9, 9, 9)", True))
-    _refused(_two(tmp_path, result=_result(other)), "read Highlight two ways")
+    _refused(_two(tmp_path, result=_result(other)), "read Highlight of the light scheme two ways")
+
+
+def test_two_captures_that_read_a_dark_keyword_two_ways_are_refused_and_none_is_chosen(tmp_path):
+    other = dict(DARK, Highlight=("rgb(9, 9, 9)", True))
+    _refused(_two(tmp_path, result=_result(dark=other)), "read Highlight of the dark scheme two ways")
 
 
 def test_two_captures_that_disagree_on_whether_firefox_accepts_a_keyword_are_refused(tmp_path):
     other = dict(COLORS, **{"-moz-buttonhoverface": ("rgb(0, 0, 0)", True)})
-    _refused(_two(tmp_path, result=_result(other)), "read -moz-buttonhoverface two ways")
+    _refused(_two(tmp_path, result=_result(other)), "read -moz-buttonhoverface of the light scheme two ways")
 
 
 def test_a_capture_that_is_not_windows_is_refused(tmp_path):
@@ -135,6 +147,7 @@ def test_apply_changes_the_system_colors_and_the_scheme_alone_and_keeps_the_rest
     (out,) = ex.apply(ref, ex.build(_two(tmp_path), KEYWORDS, "abc123")).values()
     expected = copy.deepcopy(old)
     expected["items"][ex.ITEM] = {k: c for k, (c, _) in COLORS.items()}
+    expected["items"][ex.DARK_ITEM] = {k: c for k, (c, _) in DARK.items()}
     expected["items"][ex.MQ_ITEM][ex.MQ_KEY] = ["light"]
     assert out == expected
     assert list(out["items"][ex.MQ_ITEM]) == ["hover", ex.MQ_KEY, "pointer"], "the key order of surface.mq is the reference's"
@@ -184,8 +197,10 @@ def test_the_committed_reference_holds_exactly_the_colors_the_script_wrote_from_
     files = ex.reference_files()
     assert [p.name for p in files] == ["dpr1.0.json.gz", "dpr1.5.json.gz"], files
     for path in files:
-        held = json.loads(gzip.decompress(path.read_bytes()))["items"][ex.ITEM]
-        assert held == source["values"] and list(held) == list(source["values"]), "%s: surface.systemColors is not what scripts/extract_retail_syscolors.py wrote" % path.name
+        items = json.loads(gzip.decompress(path.read_bytes()))["items"]
+        for _, item, name in ex.SCHEME_ITEMS:
+            held = items.get(item)
+            assert held == source[name] and list(held) == list(source[name]), "%s: %s is not what scripts/extract_retail_syscolors.py wrote" % (path.name, item)
 
 
 def test_the_source_lists_two_captures_on_two_builds_with_the_sha256_of_what_was_read():
