@@ -131,7 +131,7 @@ def fragment_sums():
 
 def _collect():
     out = subprocess.run([sys.executable, "-m", "pytest", "tests", "--collect-only", "-q", "-m", "e2e", "-p", "no:cacheprovider", "-o", "addopts="],
-                         cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace")
+                         cwd=str(ROOT), env=dict(os.environ, PYTHONIOENCODING="utf-8"), capture_output=True, text=True, encoding="utf-8", errors="replace")
     if out.returncode != 0:
         raise SystemExit("the collection failed:\n" + out.stdout[-3000:] + out.stderr[-3000:])
     return [line.strip() for line in out.stdout.splitlines() if "::" in line and line.startswith("tests/")]

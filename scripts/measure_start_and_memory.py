@@ -85,7 +85,7 @@ def launch(exe: Path, seal: str, url: str) -> dict:
     env.pop("INVISIBLE_SEAL_FILE", None)
     if seal:
         env.update(INVISIBLE_SEAL_FILE=seal, INVISIBLE_CORE_PIN="allow", INVISIBLE_CORE_AUTOFIX="off")
-    done = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--child", str(exe), url], env=env, capture_output=True, text=True, encoding="utf-8", timeout=LAUNCH_LIMIT_S)
+    done = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--child", str(exe), url], env=dict(env, PYTHONUTF8="1"), capture_output=True, text=True, encoding="utf-8", timeout=LAUNCH_LIMIT_S)
     if done.returncode:
         raise SystemExit("FAIL the launch of %s ended with %d:\n%s%s" % (exe, done.returncode, done.stdout[-2000:], done.stderr[-4000:]))
     return json.loads(done.stdout.strip().splitlines()[-1])
