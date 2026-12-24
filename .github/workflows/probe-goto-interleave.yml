@@ -70,7 +70,7 @@ jobs:
         run: |
           mkdir -p wire/trace
           FF="$(cat "$RUNNER_TEMP/ff.txt" 2>/dev/null | tr -d '\r' || true)"
-          for load in 0 4; do MOZ_LOG="timestamp,sync,DocumentChannel:5,BCWebProgress:5,DocLoader:5,ProcessIsolation:5" MOZ_LOG_FILE="$GITHUB_WORKSPACE/wire/moz-load$load" python -u scripts/probe_goto/probe.py ${{ matrix.client }} "${{ matrix.client }}-load$load" $FF | cut -c1-600; done
+          for load in 0 4; do MOZ_LOG="timestamp,sync,DocumentChannel:5,BCWebProgress:5,DocLoader:5,ProcessIsolation:5" MOZ_LOG_FILE="$GITHUB_WORKSPACE/wire/moz-load$load-%PID" python -u scripts/probe_goto/probe.py ${{ matrix.client }} "${{ matrix.client }}-load$load" $FF | cut -c1-600; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
