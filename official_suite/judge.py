@@ -345,6 +345,8 @@ def main(argv) -> int:
             reds += shortened(read_stock(at(base, "official_suite/stock.tsv")), stock,
                               read_differences(at(base, "official_suite/differences.tsv")), differences,
                               read_groups(at(base, "official_suite/groups.tsv")), groups)
+    # A message can hold half a surrogate pair (a test about lone surrogates), and no file or console takes one.
+    reds, notes = ([line.encode("utf-8", "backslashreplace").decode() for line in lines] for lines in (reds, notes))
     proposed(out, stock, differences, results, fresh)
     (out / "red.txt").write_text("".join(line + "\n" for line in reds), encoding="utf-8")
     print(f"{len(stock)} tests expected, {len(differences)} listed differences, {len(reds)} red")
