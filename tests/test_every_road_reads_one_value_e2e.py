@@ -81,12 +81,17 @@ def _declared(seed: int, locale: str) -> dict:
     profile = generate_profile(seed=seed)
     screen = profile.screen
 
+    # Gecko lays out on a whole number of app units per device pixel (60 per CSS pixel, rounded from the scale:
+    # ``nsDeviceContext::ComputeAppUnitsPerDevPixelForWidgetScale``), so the scale a page lives is not always the one
+    # Windows names: at 225% it is 60/27, and the retail Firefox reads that too.
+    unit = max(1, int(60 / screen.dpr + 0.5))
+
     def css(*pixels):
         """The core declares the screen in device pixels; a page reads CSS pixels."""
-        return [round(p / screen.dpr) for p in pixels]
+        return [round(p * unit / 60) for p in pixels]
 
     # The GPU is not here: the renderer string a page reads is Firefox's own rendering of the declared card, not the declared string.
-    return {"screen.size": css(screen.width, screen.height), "win.dpr": screen.dpr,
+    return {"screen.size": css(screen.width, screen.height), "win.dpr": 60 / unit,
             "screen.avail": css(screen.avail_width, screen.avail_height, 0, 0), "screen.depth": [screen.color_depth, screen.color_depth],
             "nav.webdriver": False, "nav.maxTouchPoints": profile.hardware.max_touch_points,
             "nav.hardwareConcurrency": profile.hardware.concurrency,
