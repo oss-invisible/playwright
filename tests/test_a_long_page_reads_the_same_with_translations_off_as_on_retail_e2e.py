@@ -168,11 +168,11 @@ def _load(site: _Site, driver: Driver, same_page: bool, document: bool) -> Dict[
         site.n += 1
         number = site.n
         site.log.append((time.monotonic(), "GOTO", "r=%d" % number))
-        page.goto(site.url("/page?r=%d" % number))
+        page.goto(site.url("/page"))
         if same_page:
             wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
             site.log.append((time.monotonic(), "GOTO", "r=%db" % number))
-            page.goto(site.url("/page?r=%db" % number))
+            page.goto(site.url("/page"))
         ready = "window.probe.done" if document else "window.probe.snapshots.length >= 2"
         wait_until(lambda: page.eval(ready), DEADLINE_S, lambda: page.wait_for_timeout(100))
         out = page.eval(READ_JS)
@@ -185,12 +185,16 @@ def _probe(who: str, log: List[Any]) -> None:
     gotos = [e[2] for e in log if e[1] == "GOTO"]
     reqs = [e for e in log if e[1] == "REQ"]
     print("PROBE %s gotos %d requests %d" % (who, len(gotos), len(reqs)))
-    paths = [e[2] for e in reqs]
-    odd = {p for p in paths if paths.count(p) != 1 or not p.startswith("/page?r=")}
+    seen, last = 0, "before the first goto"
     for i, e in enumerate(log):
-        if e[1] == "REQ" and (e[2] in odd and e[2] != "/favicon.ico"):
-            for x in log[max(0, i - 3):i + 4]:
-                print("PROBE %s around %.3f %r" % (who, x[0] - base, x[1:]))
+        if e[1] == "GOTO":
+            seen, last = 0, e[2]
+        elif e[1] == "REQ" and e[2] != "/favicon.ico":
+            seen += 1
+            if seen > 1 or last == "before the first goto" or e[2] != "/page":
+                print("PROBE %s EXTRA after goto %s at %.3f %r" % (who, last, e[0] - base, e[1:]))
+                for x in log[max(0, i - 4):i + 3]:
+                    print("PROBE %s around %.3f %r" % (who, x[0] - base, x[1:3]))
     for e in reqs[:3]:
         print("PROBE %s first %.3f %r" % (who, e[0] - base, e[1:]))
     for e in log:
