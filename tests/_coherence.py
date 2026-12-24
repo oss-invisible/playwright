@@ -143,17 +143,24 @@ async function readHere(offscreen) {
     __try(out, 'css.media', () => ['(pointer: fine)', '(hover: hover)', '(any-pointer: coarse)', '(prefers-color-scheme: dark)', '(prefers-reduced-motion: reduce)',
       '(prefers-contrast: more)', '(forced-colors: active)', '(color-gamut: p3)', '(dynamic-range: high)', '(device-width: ' + screen.width + 'px)',
       '(device-height: ' + screen.height + 'px)', '(resolution: ' + devicePixelRatio + 'dppx)'].map(q => matchMedia(q).matches));
-    try {
-      self.__step = 'voices';
-      // a process that never asked has no list yet: it comes with `voiceschanged`
-      // no timer here: a list that never comes leaves the page without its readings, and the walk's deadline names the road
-      if (!speechSynthesis.getVoices().length) await new Promise(r => speechSynthesis.addEventListener('voiceschanged', r, {once: true}));
-      out['speech.voices'] = speechSynthesis.getVoices().map(v => [v.name, v.lang, +v.default, +v.localService].join('|'));
-    } catch (e) { out['speech.voices'] = 'error:' + e.name; }
-    try {
-      self.__step = 'devices';
-      out['media.devices'] = (await n.mediaDevices.enumerateDevices()).map(d => d.kind + '|' + d.label).sort();
-    } catch (e) { out['media.devices'] = 'error:' + e.name; }
+    // what a walk that never gets this document's readings prints: the focus of the document and, in ms of the document, when each of the two answered
+    const diag = self.__diag = {focusedAtStart: document.hasFocus(), focusAt: null, voicesAt: null, devicesAt: null};
+    addEventListener('focus', () => { diag.focusAt = Math.round(performance.now()); }, {once: true});
+    // the two that may never answer are asked side by side, so that the one that does is told apart from the one that does not
+    await Promise.all([(async () => {
+      try {
+        // a process that never asked has no list yet: it comes with `voiceschanged`
+        // no timer here: a list that never comes leaves the page without its readings, and the walk's deadline names the road
+        if (!speechSynthesis.getVoices().length) await new Promise(r => speechSynthesis.addEventListener('voiceschanged', r, {once: true}));
+        out['speech.voices'] = speechSynthesis.getVoices().map(v => [v.name, v.lang, +v.default, +v.localService].join('|'));
+      } catch (e) { out['speech.voices'] = 'error:' + e.name; }
+      diag.voicesAt = Math.round(performance.now());
+    })(), (async () => {
+      try {
+        out['media.devices'] = (await n.mediaDevices.enumerateDevices()).map(d => d.kind + '|' + d.label).sort();
+      } catch (e) { out['media.devices'] = 'error:' + e.name; }
+      diag.devicesAt = Math.round(performance.now());
+    })()]);
     __try(out, 'css.colors', () => {
       const el = document.createElement('div');
       (document.body || document.documentElement).appendChild(el);
@@ -372,9 +379,9 @@ def walk(driver, sites, top: str) -> dict:
                 return False
 
         ok = wait_until(holds, 60, lambda: driver.wait_for_timeout(200))
-        assert ok, "%s never held: state %r, roads %r, popup at [step, focus] %r, last error %r" % (
+        assert ok, "%s never held: state %r, roads %r, popup [focused now, what it saw] %r, last error %r" % (
             expression, driver.eval("window.__state || null"), driver.eval("Object.keys(window.__reads || {})"),
-            driver.eval("window.__popup && !window.__popup.closed ? [window.__popup.__step, window.__popup.document.hasFocus()] : null"),
+            driver.eval("window.__popup && !window.__popup.closed ? [window.__popup.document.hasFocus(), window.__popup.__diag || null] : null"),
             errors[-1:])
 
     seen = len(sites.requests)
