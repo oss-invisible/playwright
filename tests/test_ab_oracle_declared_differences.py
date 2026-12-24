@@ -180,7 +180,9 @@ def test_the_live_rows_of_the_mouse_offsets_are_the_same_set_in_another_order():
     live = ab.load_expected(FILE)
     assert all("accept_language." in r["leaf"] or r["leaf"] == "state.normal.events.mousemove" for r in live), "a new kind of exact row is judged with its own assertions here"
     assert [(r["os"], r["leaf"], r["channel_max"]) for r in ab.load_families(FILE)] == [("linux", "control.webgl[12]", 2), ("windows", "control.webgl[12]", 2)]
-    assert ab.load_digests(FILE) == []
+    digests = ab.load_digests(FILE)
+    assert {r["os"] for r in digests} == {"linux", "windows"} and {r["cause"] for r in digests} == {"the fonts of the 78 engine"}
+    assert all(r["leaf"].startswith("text.") and r["count"] > 0 and "study/textleaves" in r["reason"] for r in digests), "a digest row is a text leaf of the fonts with its measure"
     mine = [r for r in live if r["leaf"] == "state.normal.events.mousemove"]
     assert sorted((r["os"], r["seed"], r["dpr"]) for r in mine) == [(o, s, d) for o in ("linux", "windows") for s, d in ((10, 1.25), (323, 2.5))]
     for row in mine:
