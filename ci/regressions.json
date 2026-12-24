@@ -7332,5 +7332,27 @@
   "fix": "oss-invisible/playwright@7ff498965b219ec863a8a36f09472cd5698cb419",
   "pr": "oss-invisible/playwright#820",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ab_network.py::test_the_a_b_with_the_core_of_d31_on_the_published_side_is_green_and_says_which_defect",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "scripts/ci_ab_network.py judged the cores by the list of known Mozilla defects only in the A/A (exit_lines, control), so every time the published engine left the core of D31 (thread FSBroker at the exit of a -backgroundtask process) the A/B was red by construction: run 51581698206, ab_network-linux, core.FSBroker5467; the A/A of the same run excused it; now both sides of the A/A and of the A/B are judged by the same function and every other core stays red",
+  "fix": "oss-invisible/playwright@123bdc56cbea3c993c7d84542cb732830938e35b",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_known_mozilla_defects_in_crash_evidence.py::test_the_a_b_dump_with_the_core_of_d31_and_every_visit_is_not_red_and_names_the_defect",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "scripts/ci_ab_oracle.py had the same shape as the network oracle (dump_with_exits judged the cores only with control=True, the A/A): the core of D31 left by either engine of the A/B was red by construction (run 51581698206 showed it on the network oracle); now every dump judges its cores by the list and the A/B report says the known defects",
+  "fix": "oss-invisible/playwright@123bdc56cbea3c993c7d84542cb732830938e35b",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
