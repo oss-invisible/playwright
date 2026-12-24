@@ -213,8 +213,20 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
                     stays.request_gc()
                     _time.sleep(1)
                 got = _alive(_parent_log(logs), _all_logs(logs), name, windows_before)
-                wins = [(w, _ps.pid_exists(int(w.split()[1].split("/")[0]))) for w in got["windows"]]
-                out.append((phase, round(_time.monotonic() - start, 1), tuple(len(got[k]) for k in ("establishers", "attempts", "channels", "windows")), wins))
+                every = _all_logs(logs)
+                wins = []
+                for w in got['windows']:
+                    pid = int(w.split()[1].split('/')[0])
+                    if not _ps.pid_exists(pid):
+                        continue
+                    at = w.split()[1].split('/', 1)[1].split('/')[0]
+                    lines = [l[:260] for l in every.splitlines() if ('Child %d:' % pid) in l and at in l][:6]
+                    try:
+                        who = (_ps.Process(pid).name(), _ps.Process(pid).cmdline()[-3:], _ps.Process(pid).status())
+                    except _ps.Error as e:
+                        who = str(e)
+                    wins.append((w, who, lines))
+                out.append((phase, round(_time.monotonic() - start, 1), len(got['windows']), wins))
             look("pages closed", 20)
             pages_context.close()
             look("context closed", 20)
