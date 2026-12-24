@@ -11,13 +11,15 @@ FLOORS = 13
 ONE_PROCESS = {"memory": 40_000_000, "handles": 300, "threads": 30}
 
 
-def _run(per_action=0.0, processes=0):
-    """A run that grows 12 handles per action, plus ``per_action``, with ``processes`` content processes born at action 10."""
+def _run(per_action=0.0, processes=0, once=0, jitter=0):
+    """A run that grows 12 handles per action, plus ``per_action``, with ``processes`` content processes born at action 10, ``once``
+    handles taken at action 10 and kept, and floors that go ``jitter`` handles up and down."""
     floors = []
     for index in range(FLOORS):
         action = index * STEP
         born = processes if action >= 10 else 0
-        floors.append({"all_handles": 5000 + 12 * action + int(per_action * action) + born * ONE_PROCESS["handles"],
+        floors.append({"all_handles": 5000 + 12 * action + int(per_action * action) + born * ONE_PROCESS["handles"]
+                       + (once if action >= 10 else 0) + jitter * (index % 2),
                        "all_processes": 9 + born, "names": [], "content": ONE_PROCESS})
     return _load.growth_on_the_floor(floors, STEP)
 
@@ -41,3 +43,13 @@ def test_one_content_process_born_once_is_green():
 
 def test_a_second_content_process_born_once_is_red():
     assert [line.split(":")[0] for line in _judged(processes=2)] == ["all_handles, first half", "all_processes, first half"]
+
+
+@pytest.mark.parametrize("per_action", [1.0, 0.25], ids=["one-per-action", "one-in-four"])
+def test_a_handle_kept_is_red_on_a_stock_that_moves(per_action):
+    runs = [_run(jitter=1), _run(per_action), _run(jitter=2), _run(per_action)]
+    assert "all_handles" in [line.split(":")[0] for line in _load.judge("by hand", runs)]
+
+
+def test_handles_taken_once_with_no_new_process_are_red():
+    assert [line.split(":")[0] for line in _judged(once=ONE_PROCESS["handles"])] == ["all_handles, first half"]
