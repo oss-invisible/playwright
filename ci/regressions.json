@@ -7237,5 +7237,12 @@
   "fix": "oss-invisible/playwright@34b8173b0289c97ba2333d1af554124f61c9741f",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_host_gate_is_red_for_a_leg_that_left_no_dump.py::test_the_legs_with_a_dump_are_the_expected_ones",
+  "defect": "the host gate compared the legs it found: a leg that left no dump was compared with no one and passed in silence",
+  "fix": "oss-invisible/playwright@4c441a9b0b9c47fe96eab6ff887cca392f51758c",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
