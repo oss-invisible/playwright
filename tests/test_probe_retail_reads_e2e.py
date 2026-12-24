@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import warnings
@@ -125,13 +126,63 @@ def test_screen_under_zoom(firefox_binary, base):
         after = page.evaluate(SCREEN)
     with RetailSession(retail_executable(), 1.0) as session:
         session.call("content", "WebDriver:Navigate", {"url": base + "/blank"})
-        retail_before = json.loads(_retail_eval(session, "return JSON.stringify(window.wrappedJSObject.eval(%s))" % json.dumps("(%s)()" % SCREEN)))
+        retail_before = json.loads(_retail_eval(session, "return JSON.stringify((window.wrappedJSObject || window).eval(%s))" % json.dumps("(%s)()" % SCREEN)))
         _retail_eval(session, "Services.wm.getMostRecentWindow('navigator:browser').ZoomManager.zoom = %f; return 1" % (before["dpr"] and after["dpr"] / before["dpr"] if after["dpr"] != before["dpr"] else 1.5), "chrome")
         time.sleep(2)
-        retail_after = json.loads(_retail_eval(session, "return JSON.stringify(window.wrappedJSObject.eval(%s))" % json.dumps("(%s)()" % SCREEN)))
+        retail_after = json.loads(_retail_eval(session, "return JSON.stringify((window.wrappedJSObject || window).eval(%s))" % json.dumps("(%s)()" % SCREEN)))
     report = "B19 ours before=%s after=%s\nB19 retail before=%s after=%s" % (before, after, retail_before, retail_after)
     warnings.warn(report)
     assert after["dpr"] != before["dpr"], "B19 the keys did not zoom ours: " + report
     assert after["mq"] == retail_after["mq"] and after["mqh"] == retail_after["mqh"], report
     for key in ("w", "h", "aw", "ah"):
         assert abs(after[key] * after["dpr"] / before["dpr"] - before[key]) <= 1.5 or retail_after[key] == retail_before[key], report
+
+
+SAMPLES = 40
+#: A depth above it can only be the one of compiled frames: the interpreter's floor is about 6500 in a worker and 26000 at least on the main thread.
+TIERED = {"worker": 15000, "main": 35000}
+
+
+def _fisher(a, b, c, d):
+    """Two-sided p of the 2x2 table ((a, b), (c, d))."""
+    from math import comb
+
+    rows, cols, n = (a + b, c + d), a + c, a + b + c + d
+
+    def p(x):
+        return comb(rows[0], x) * comb(rows[1], cols - x) / comb(n, cols)
+
+    seen = p(a)
+    return min(1.0, sum(p(x) for x in range(max(0, cols - rows[1]), min(rows[0], cols) + 1) if p(x) <= seen * (1 + 1e-9)))
+
+
+def test_worker_tiers(firefox_binary, base):
+    """F346: every sample is a fresh document and a fresh worker; the two browsers take turns."""
+    got = {"ours": [], "retail": []}
+    with _ours(firefox_binary) as browser, RetailSession(retail_executable(), 1.0) as session:
+        page = browser.new_page()
+        for i in range(SAMPLES):
+            url = base + "/limits"
+            page.goto(url)
+            page.wait_for_function("() => document.body.dataset.result", timeout=60000)
+            got["ours"].append(json.loads(page.evaluate("() => document.body.dataset.result")))
+            session.call("content", "WebDriver:Navigate", {"url": url})
+            for _ in range(600):
+                raw = _retail_eval(session, RESULT)
+                if raw:
+                    break
+                time.sleep(0.1)
+            got["retail"].append(json.loads(raw))
+        cores = (page.evaluate("navigator.hardwareConcurrency"), _retail_eval(session, "return navigator.hardwareConcurrency"))
+    lines = ["F346 processors: ours declared %s, retail %s, the runner %s" % (cores[0], cores[1], os.cpu_count())]
+    for context in ("main", "worker"):
+        for name in ("ours", "retail"):
+            depths = [sample[context]["depth"] for sample in got[name]]
+            lines.append("F346 %s %s: samples with a tiered call %d of %d; tiered calls by position %s; lowest %d highest %d; first calls sorted %s" % (
+                context, name, sum(any(d[0] > TIERED[context] for d in five) for five in depths), len(depths),
+                [sum(five[k][0] > TIERED[context] for five in depths) for k in range(5)],
+                min(d[0] for five in depths for d in five), max(d[0] for five in depths for d in five), sorted(five[0][0] for five in depths)))
+        k = [sum(any(d[0] > TIERED[context] for d in s[context]["depth"]) for s in got[name]) for name in ("ours", "retail")]
+        lines.append("F346 %s Fisher two-sided p = %.3g" % (context, _fisher(k[0], SAMPLES - k[0], k[1], SAMPLES - k[1])))
+    warnings.warn("\n".join(lines))
+    assert len(got["ours"]) == len(got["retail"]) == SAMPLES
