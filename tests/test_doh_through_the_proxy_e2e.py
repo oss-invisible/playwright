@@ -610,6 +610,8 @@ def test_a_session_without_a_proxy_resolves_with_the_system_resolver(firefox_bin
 # These cases launch with a proxy and, unlike the ones above, do not run under the trap of the host's resolver: they read the names the gateway is given.
 #: Longer than a lookup is given (network.trr.request_timeout_ms, 1500), shorter than the confirmation of Firefox is given (network.trr.confirmation_timeout_ms, 6000).
 SLOW_S = 3.0
+#: Longer than the confirmation is given (6000 ms), for every answer: the DoH is not confirmed.
+LATE_S = 9.0
 #: Longer than any time the browser gives a DoH: the answer is never sent.
 NEVER_S = 600.0
 
@@ -651,9 +653,9 @@ def test_a_doh_slow_only_to_open_a_connection_leaves_the_road_by_address(firefox
 
 
 @pytest.mark.wall_clock
-@pytest.mark.parametrize("delay_s", [SLOW_S, NEVER_S], ids=["every-answer-slow", "never-answers"])
+@pytest.mark.parametrize("delay_s", [LATE_S, NEVER_S], ids=["every-answer-slow", "never-answers"])
 def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, watcher, tmp_path, engine_at_least, delay_s):
-    """A DoH whose every answer is slower than a lookup is given, or that never answers, is not confirmed: the proxy is given the name."""
+    """A DoH whose every answer is slower than the confirmation is given, or that never answers, is not confirmed: the proxy is given the name."""
     engine_at_least("firefox-78")
     doh.delay_s = delay_s
     gw1 = gateway("gw1")
