@@ -69,7 +69,7 @@ jobs:
           python probe/patch.py "$T/engine"
           INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o "$T/engine.seal.json"
           mkdir -p "$T/probe-log"
-          { echo "FF=$FF"; echo "INVISIBLE_SEAL_FILE=$T/engine.seal.json"; echo "INVPW_PROBE_DIR=$T/probe-log"; } >> "$GITHUB_ENV"
+          { echo "FF=$FF"; echo "INVISIBLE_SEAL_FILE=$T/engine.seal.json"; D="$T/probe-log"; command -v cygpath >/dev/null && D="$(cygpath -w "$D")"; echo "INVPW_PROBE_DIR=$D"; } >> "$GITHUB_ENV"
       - name: the two tests, three times
         timeout-minutes: 40
         env:
