@@ -6,6 +6,10 @@ minimum from the machine it ran on, so on Linux there was none, and on Windows a
 
 THE SOURCE OF THE EXPECTATION is, at scale 1.0 on Windows, retail Firefox 159 measured in the same run; at every scale, the core's formula of the minimum (win32kfull's).
 A scale other than the machine's has no retail reference: ``layout.css.devPixelsPerPx`` does not move the system's minimum track size.
+
+A popup as ``window.open`` opens it is not at the minimum height: Firefox raises a requested inner size below 100 CSS pixels to 100 (``nsWindowWatcher.cpp:2395``), so it reads
+``innerHeight`` 100 and that plus the popup's chrome and border outside; ``resizeTo`` and ``resizeBy`` do not have this floor. Retail 159 at scale 1.0 reads 120x100 inside and
+136x180 outside for ``width=1,height=1``, and 120x54 and 136x134 after ``resizeTo`` (GitHub run 51202954017).
 """
 from __future__ import annotations
 
@@ -92,6 +96,8 @@ def _hold(readings: Dict[str, Dict[str, Any]], scale: float) -> None:
     lowest = max(wf.min_track_height(dpi), round(95 * scale) + wf.popup_client_top(dpi) + border)
     low = round(lowest / scale)
     low_inner = round((lowest - wf.popup_ui(scale) - border) / scale)
+    # What window.open itself gives: an inner height of 100 (nsWindowWatcher's floor), more than the minimum above.
+    opened = (100, round((round(100 * scale) + wf.popup_ui(scale) + border) / scale))
     for features, seen in readings.items():
         frame_w, frame_h = seen["normal"][2] - seen["normal"][0], seen["normal"][3] - seen["normal"][1]
         assert abs(frame_w - 2 * border / scale) < 1, "%s at %s: the frame of the normal window is not two declared borders: %r" % (features, scale, seen["normal"])
@@ -101,7 +107,7 @@ def _hold(readings: Dict[str, Dict[str, Any]], scale: float) -> None:
         for step in ("opened", "to", "by"):
             inner_w, inner_h, outer_w, outer_h = seen[step]
             assert (inner_w, outer_w) == (narrow_inner, narrow), "%s %s at %s: the width is not the minimum track width: %r" % (features, step, scale, seen[step])
-            assert (inner_h, outer_h) == (low_inner, low), "%s %s at %s: the height is not the minimum height: %r" % (features, step, scale, seen[step])
+            assert (inner_h, outer_h) == (opened if step == "opened" else (low_inner, low)), "%s %s at %s: the height is not the expected one: %r" % (features, step, scale, seen[step])
         assert seen["to"] == seen["by"], "%s at %s: resizeTo(1,1) and resizeBy(-1000,-1000) stop at different sizes: %r %r" % (features, scale, seen["to"], seen["by"])
         assert seen["events"], "%s at %s: no resize event" % (features, scale)
         for inner_w, inner_h, outer_w, outer_h in seen["events"]:
