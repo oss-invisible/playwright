@@ -866,6 +866,7 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
         problems.append("only %d leaves were compared, fewer than the floor of %d: a run that saw less than it should passes anything" % (len(compared), floor))
     problems += ["a direct connection: " + d for d in direct]
     problems += ["a page on the browser's road: " + r for r in road]
+    problems += telemetry_problems(a, label_a) + telemetry_problems(b, label_b)
     notes: List[str] = []
     problems += exit_lines(a, label_a, "A", notes) + exit_lines(b, label_b, "B", notes)
     problems += invariants
@@ -879,7 +880,8 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
                  for d in differences]
     return {"format": DIFF_FORMAT, "verdict": "red" if problems else "green", "problems": problems, "differences": differences, "leaves": len(compared),
             "by_category": dict(sorted(by_category.items())), "excused": excused, "volatile": used, "stale": stale, "declared": explained, "stale_declared": [e["id"] for e in stale_declared], "direct": direct, "invariants": invariants, "unattributed_datagrams": unattributed, "floor": floor,
-            "a": label_a, "b": label_b, "known_defects": notes}
+            "a": label_a, "b": label_b, "known_defects": notes,
+            "telemetry_connects": {side: (t.get("evidence") or {}).get("telemetry_connects") or {} for side, t in ((label_a, a), (label_b, b))}}
 
 
 def propose_volatile(report: Dict[str, Any]) -> List[str]:
@@ -913,6 +915,10 @@ def print_report(report: Dict[str, Any], control: bool) -> None:
             print("FAIL " + problem)
     for note in report.get("known_defects") or []:
         print("NOTE " + note)
+    for side, seeds in sorted((report.get("telemetry_connects") or {}).items()):
+        total = sum(sum(launches.values()) for launches in seeds.values())
+        if total:
+            print("NOTE %s: %d CONNECTs to %s by the browser's parent, counted and not compared" % (side, total, TELEMETRY_TARGET))
     print("AB NETWORK %s %s: %d differences, %d problems" % ("A/A" if control else "A/B", "OK" if report["verdict"] == "green" else "FAILED", n, len(report["problems"])))
 
 
@@ -2577,13 +2583,36 @@ def sentinel_questions(lab: Lab) -> frozenset:
     return frozenset({PAGE_NAME, "_%d._https.%s" % (lab.site.port, PAGE_NAME)})
 
 
+#: The one CONNECT that is not a leaf: the ping the browser's parent sends to Mozilla's telemetry, through the proxy. The 77 and the 78 both ask the A and the AAAA of that name and the
+#: CONNECT leaves after the answer, inside or outside a window of a few seconds (77: 0 of 24 launches, 78: 3 of 12; runs 51558327726, 51581698206, 51585262718): no site can see it.
+#: Only this name, this port and this opener; the pingsender, another process, another name and a connection around the proxy (``direct``) stay compared. Counted per launch in
+#: ``transcript["evidence"]["telemetry_connects"]``; more than one in a launch is red (``telemetry_problems``).
+TELEMETRY_TARGET = "incoming.telemetry.mozilla.org:443"
+TELEMETRY_CONNECTS: Dict[str, Any] = {}
+
+
+def telemetry_connect(event: Dict[str, Any]) -> bool:
+    return event.get("kind") == "connect" and event.get("target") == TELEMETRY_TARGET and event.get("opener") == "browser:parent"
+
+
+def note_telemetry(lab: Lab, seed: int, launch_name: str) -> None:
+    count = sum(1 for e in lab.rec.events if telemetry_connect(e))
+    TELEMETRY_CONNECTS.setdefault(str(seed), {})[launch_name] = count
+
+
+def telemetry_problems(transcript: Dict[str, Any], side: str) -> List[str]:
+    found = (transcript.get("evidence") or {}).get("telemetry_connects") or {}
+    return ["%s, seed %s, launch %s: %d CONNECTs to %s by the browser's parent, more than one" % (side, seed, name, count, TELEMETRY_TARGET)
+            for seed, launches in sorted(found.items()) for name, count in sorted(launches.items()) if count > 1]
+
+
 def sentinel_signature(lab: Lab) -> Dict[str, Any]:
     """What the lab has seen that is not the sentinel: the destinations, the names, the datagram targets. Left out as the sentinel's: the CONNECTs to the page server (role ``page``)
     and the DoH questions of ``sentinel_questions``; left out as the lab's: the questions of the browser's own road (``connectivity_summary``, ``road_report``); everything else the lab saw is counted."""
     sentinel = lambda t: lab.norm.text(t).endswith(":page")  # noqa: E731
     own = sentinel_questions(lab)
     roads = roads_of(lab)
-    return {"connects": sorted({lab.norm.text(e["target"]) for e in lab.rec.events if e["kind"] == "connect" and not sentinel(e["target"])}),
+    return {"connects": sorted({lab.norm.text(e["target"]) for e in lab.rec.events if e["kind"] == "connect" and not sentinel(e["target"]) and not telemetry_connect(e)}),
             "dns": sorted({q.name for q, c in launch_questions(lab) if q.name not in own and not roads.of_the_browser(c)}),
             "udp": sorted({lab.norm.text(e["target"]) for e in lab.rec.events if e["kind"] == "udp"})}
 
@@ -2614,6 +2643,7 @@ def run_idle(binary: str, seed: int, condition: str, patch: Any) -> Dict[str, An
                         break
                     previous = now
             save_datareporting(session, seed, "idle-" + condition)
+        note_telemetry(lab, seed, "idle-" + condition)
         roads = road_report(lab)
         out.update(destinations=lab.norm.walk(sentinel_signature(lab)), connectivity=connectivity_summary(lab), page_on_browser_road=roads["page_on_browser_road"])
         BROWSER_DNS.setdefault(str(seed), {}).setdefault("idle", {})[condition] = roads["browser_dns"]
@@ -2705,7 +2735,7 @@ def run_exit_pings(binary: str, seed: int, patch: Any) -> Dict[str, Any]:
     the sessions closed in the first seconds."""
     from _leaks import Watcher
 
-    with open_lab(attribute_in=("exit",)) as lab:
+    with open_lab(attribute_in=("launch", "sentinel", "exit")) as lab:   # every stage: a second telemetry CONNECT must be counted
         trap = start_trap()
         watcher = Watcher(match=("firefox", Path(binary).stem.lower())).start()
         try:
@@ -2724,7 +2754,8 @@ def run_exit_pings(binary: str, seed: int, patch: Any) -> Dict[str, Any]:
             watcher.stop()
             if trap is not None:
                 trap.__exit__(None, None, None)
-        pings = [e for e in lab.rec.of("exit", "connect") if outside_the_lab(lab, e["target"])]
+        note_telemetry(lab, seed, "exit-pings")
+        pings = [e for e in lab.rec.of("exit", "connect") if outside_the_lab(lab, e["target"]) and not telemetry_connect(e)]
         out = exit_pings_summary([e["target"] for e in pings], lab.norm, [e.get("opener") for e in pings])
         out.update(glean)
         out["direct"] = direct_report(lab, watcher, trap)
@@ -2775,6 +2806,7 @@ def run(binary: str, label: str, seeds: Tuple[int, ...], out: Path, with_idle: b
         transcript["identity"] = engine_identity(binary, os.environ.get("INVISIBLE_SEAL_FILE"))
         EVIDENCE.clear()
         BROWSER_DNS.clear()
+        TELEMETRY_CONNECTS.clear()
         global RUN_LABEL
         RUN_LABEL = label
         for index, seed in enumerate(seeds):
@@ -2782,7 +2814,7 @@ def run(binary: str, label: str, seeds: Tuple[int, ...], out: Path, with_idle: b
             sys.stdout.flush()
             transcript["seeds"][str(seed)] = walk_seed(binary, seed, with_idle and index == 0, patch)
         crash.stop_probe()
-        transcript["evidence"] = {"format": EVIDENCE_FORMAT, "seeds": dict(EVIDENCE), "browser_dns": dict(BROWSER_DNS)}
+        transcript["evidence"] = {"format": EVIDENCE_FORMAT, "seeds": dict(EVIDENCE), "browser_dns": dict(BROWSER_DNS), "telemetry_connects": dict(TELEMETRY_CONNECTS)}
         transcript["exits"] = probe.document()
         probe.write()
         for line in crash.exit_problems(probe.launches, label, windows=sys.platform == "win32"):
@@ -3137,13 +3169,14 @@ def join_parts(folders: List[Path], seeds: Tuple[int, ...], with_candidate: bool
         for index, t in loaded[1:]:
             if (t["identity"], t["platform"]) != (head["identity"], head["platform"]):
                 problems.append("run %s: part %d ran %s on %s, part 1 ran %s on %s" % (label, index, t["identity"], t["platform"], head["identity"], head["platform"]))
-        whole = dict(head, seeds={}, evidence=dict(head["evidence"], seeds={}, browser_dns={}))
+        whole = dict(head, seeds={}, evidence=dict(head["evidence"], seeds={}, browser_dns={}, telemetry_connects={}))
         whole["exits"] = dict(head["exits"], launches=[], launches_without_connection=[],
                               stderr_said=" ".join(t["exits"].get("stderr_said") or "" for _i, t in loaded).strip() or head["exits"].get("stderr_said"))
         for _index, t in loaded:
             whole["seeds"].update(t["seeds"])
             whole["evidence"]["seeds"].update(t["evidence"].get("seeds") or {})
             whole["evidence"]["browser_dns"].update(t["evidence"].get("browser_dns") or {})
+            whole["evidence"]["telemetry_connects"].update(t["evidence"].get("telemetry_connects") or {})
             whole["exits"]["launches"] += t["exits"].get("launches") or []
             whole["exits"]["launches_without_connection"] += t["exits"].get("launches_without_connection") or []
         # The known Mozilla defects are judged by the engine version beside the binary: this machine has no engine, so it gets the version the parts recorded.
