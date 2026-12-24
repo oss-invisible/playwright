@@ -732,7 +732,7 @@ def test_the_wrapper_is_installed_exactly_once():
 
 
 @pytest.mark.unit
-def test_the_whole_approach_runs_before_the_action(stub_motion, monkeypatch):
+def test_the_whole_approach_runs_before_the_action():
     """This is the hover fix, stated as an assertion.
 
     The failure it replaces was an ordering failure: the path used to be drawn
@@ -741,6 +741,9 @@ def test_the_whole_approach_runs_before_the_action(stub_motion, monkeypatch):
     the element was covered. Here the path is finished, and the pointer is
     already on the target, before the action is even entered - so the only
     event inside the checked window is the action's own move.
+
+    The stroke is the generator's own: one of the stub ends a fifth of the way
+    short, so with it this held only for a seed whose hand makes a second one.
     """
     page, pointer = make_pointer(seed=99, max_seconds=1.0)
     observed = {}

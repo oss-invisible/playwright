@@ -10,7 +10,9 @@ in-process client's humanised pointer at commit 5d9ad70, when the walk was the
 client's (`_cursor._approach` and friends sending N `mouseMove` before the
 action), for the same seeds, page numbers, boxes and idle gaps. Its origin is
 written in the file and the script that made it is `tests/data/
-pointer_golden_origin.py`. These tests assert that a plain `Frame.click` (and
+pointer_golden_origin.py`. Its paths were drawn again when the core's generator
+changed (revision 3 there): what is still the old client's is which acts a session
+makes, on which points. These tests assert that a plain `Frame.click` (and
 hover, dblclick, tap, check) arriving at the server draws the SAME sequence of
 events - same coordinates, same instants - which is what makes a page see the
 same through any client. They fail on the old server, where the one
@@ -339,6 +341,42 @@ def test_an_explicit_mouse_move_is_not_walked(clock):
     assert [(e["x"], e["y"]) for e in page.log] == [(800.0, 500.0)]
     page.op_mouse_move({"x": 10.0, "y": 20.0, "steps": 1})
     assert len(page.log) == 2
+
+
+def _strokes_across(clock, y, *, held=False, seeds=range(40)):
+    """For each seed, the stroke of one marked `mouse.move` from (100, y) to (900, y): the points the engine received."""
+    out = []
+    for seed in seeds:
+        page = build_page(clock, _boxes_of("x"), seed=seed, number=0, budget=1.5)
+        page.op_mouse_move({"x": 100.0, "y": y})
+        if held:
+            page.op_mouse_down({})
+        del page.log[:]
+        page.op_mouse_move({"x": 900.0, "y": y, "humanise": True})
+        assert {e["buttons"] for e in page.log} == {int(held)}
+        out.append([(e["x"], e["y"]) for e in page.log])
+        assert out[-1][-1] == (900.0, y) and len(out[-1]) > 10
+    return out
+
+
+def test_a_stroke_near_a_border_does_not_slide_along_it(clock):
+    """A stroke that swings past the top of the page is drawn in as a whole. Cut point by point it was on one line of pixels,
+    the first of the page, for event after event: in 22 of these strokes, and for people in 0.5% of the movements."""
+    def slides(points):
+        return any(points[i][1] < 0.5 and points[i + 1][1] < 0.5 and points[i + 2][1] < 0.5 for i in range(len(points) - 2))
+
+    strokes = _strokes_across(clock, 12.0)
+    assert sum(map(slides, strokes)) <= 1
+    assert min(y for points in strokes for _, y in points) >= 0.0
+
+
+def test_a_hand_that_holds_a_button_is_steadier(clock):
+    """`mouse.down(); mouse.move(...)` is a drag, and people draw it 0.59 times as wide as a move of the same length."""
+    def width(strokes):
+        return sorted(max(abs(y - 360.0) for _, y in points) for points in strokes)[len(strokes) // 2]
+
+    free, held = (width(_strokes_across(clock, 360.0, held=held)) for held in (False, True))
+    assert 0.3 * free < held < 0.8 * free
 
 
 def test_a_marked_move_with_steps_is_the_callers_own_interpolation(clock):
