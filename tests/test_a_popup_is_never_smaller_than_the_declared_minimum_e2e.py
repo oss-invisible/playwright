@@ -76,7 +76,7 @@ def _ours(binary: str, case: str, url: str) -> Dict[str, Dict[str, Any]]:
 def _retail(url: str) -> Dict[str, Dict[str, Any]]:
     from _retail_reference import RetailDriver, RetailSession, retail_executable
 
-    with RetailSession(retail_executable(), 1.0) as session:
+    with RetailSession(retail_executable(), 1.0, reads_focus=True) as session:
         driver = RetailDriver(session)
         return {features: _read(driver, url, features) for features in FEATURES}
 

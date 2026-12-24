@@ -56,7 +56,7 @@ def test_a_position_lands_inside_the_border_as_on_stock(firefox_binary, monkeypa
     case = sorted(CASES)[0]
     face = ("@font-face{font-family:OneFont;ascent-override:100%%;descent-override:25%%;line-gap-override:0%%;"
             "src:url(data:font/ttf;base64,%s)}" % base64.b64encode(a_font_file(firefox_binary).read_bytes()).decode("ascii"))
-    stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(page, chrome, face))
+    stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(page, chrome, face), reads_focus=True)
     assert stock["measured"][0] == ["mousedown", "a", 25, 19], "BROKEN CONTROL: %r" % stock["measured"]
     assert stock["lines"] == 2 and stock["measured"][-1][1] == "l", "BROKEN CONTROL: %r" % (stock,)
     assert ours["measured"] == stock["measured"], both(case, stock, ours)

@@ -264,8 +264,8 @@ def end_session_processes(root_pid: Optional[int], profile: Optional[str], secon
 class RetailSession:
     """Retail Firefox 159 with Marionette, headed, one profile; closed with its whole tree."""
 
-    def __init__(self, executable: str, dpr: float) -> None:
-        self.executable, self.dpr = executable, dpr
+    def __init__(self, executable: str, dpr: float, reads_focus: bool = False) -> None:
+        self.executable, self.dpr, self.reads_focus = executable, dpr, reads_focus
         self._context: Optional[str] = None
         self._process: Optional[subprocess.Popen] = None
         self._profile: Optional[str] = None
@@ -277,7 +277,7 @@ class RetailSession:
 
         try:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
-            prefs = dict(PROFILE_PREFS, **RETAIL_FOCUS_PREFS)
+            prefs = dict(PROFILE_PREFS, **(RETAIL_FOCUS_PREFS if self.reads_focus else {}))
             prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
             Path(self._profile, "user.js").write_text(_user_js(prefs), encoding="utf-8")
             self._display = OwnDisplay().__enter__()
@@ -431,7 +431,7 @@ def size_by_content(session: Any, ours_inner: Any) -> Tuple[list, Dict[str, Any]
     return list(got["asked_outer"]), got
 
 
-def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]], reads_focus: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """(retail's record, ours): the same ``measure(driver)`` on our engine and on the retail reference, one browser at a time. Needs MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 for ours.
 
     Ours goes first, for its window: the retail window is given the SAME content area as ours (the maximized window of the case's declared screen, as ``launch_case`` makes it, read from the chrome
@@ -446,7 +446,7 @@ def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], 
             ours = measure(PlaywrightDriver(page, chrome))
         finally:
             chrome.close()
-    with RetailSession(executable, CASES[case][0]) as session:
+    with RetailSession(executable, CASES[case][0], reads_focus=reads_focus) as session:
         asked, got = size_by_content(session, ours["scales"]["chrome_inner"])
         if got.get("inner") != ours["scales"]["chrome_inner"]:
             raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail window was asked the outer size %r (the content area of ours %r plus its own frame; the outer size of ours is %r) and answers outer %r and inner %r; "

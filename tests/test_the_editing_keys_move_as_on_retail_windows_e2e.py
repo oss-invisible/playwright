@@ -78,7 +78,7 @@ def _ours(binary, url):
 def _retail(url):
     from _retail_reference import RetailDriver, RetailSession, retail_executable
 
-    with RetailSession(retail_executable(), 1.0) as session:
+    with RetailSession(retail_executable(), 1.0, reads_focus=True) as session:
         driver = RetailDriver(session)
         driver.goto(url)
 

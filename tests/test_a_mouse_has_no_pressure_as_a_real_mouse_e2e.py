@@ -197,7 +197,7 @@ def _values(records: Dict[str, List[List[Any]]]) -> Dict[Tuple[str, str, int], L
 def _retail(url: str, sites: Any) -> Dict[str, List[List[Any]]]:
     from _retail_reference import RetailDriver, RetailSession, retail_executable
 
-    with RetailSession(retail_executable(), 1.0) as session:
+    with RetailSession(retail_executable(), 1.0, reads_focus=True) as session:
         session.set_inner_size((800, 500))
         driver = RetailDriver(session)
         driver.goto(url)

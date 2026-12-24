@@ -4,7 +4,9 @@ Marionette sets ``focusmanager.testmode`` (``remote/shared/RecommendedPreference
 (``dom/base/nsFocusManager.cpp:3269``): a test then measures a browser no user runs. A call with ``extra_args`` that name Marionette, in a helper (its readers are elsewhere) or in a file that reads
 focus or input, passes ``PRODUCT_FOCUS_PREFS`` (``_stock_twin.py``) in ``extra_prefs``, or turns all of Marionette's prefs off (``remote.prefs.recommended``). A test that needs no Marionette
 starts none. A reference (retail or stock), launched with ``args=`` or by hand, has the recommended prefs of Marionette off (``RETAIL_FOCUS_PREFS``, or the pref written out), in the call or in the
-functions of its module that build the prefs; no file that reads focus or input asks a session to keep them (``marionette_recommended=True``).
+functions of its module that build the prefs; no file that reads focus or input asks a session to keep them (``marionette_recommended=True``). The shared references (``SHARED``) turn them off only for
+a test that says it reads focus: a file that reads focus or input and uses one passes ``reads_focus=True``. A test that does not read focus keeps the references as they are (with those prefs off, the
+translations panel of retail opens on a page in another language).
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ TESTS = Path(__file__).resolve().parent
 READS = re.compile(r"""hasFocus|activeElement|keyboard\.|mouse\.|\.focus\(|\.click\(|["'](?:focus|blur)["'](?!:)""")
 RESTORED = re.compile(r"""PRODUCT_FOCUS_PREFS|["']remote\.prefs\.recommended["']:\s*False""")
 OFF = re.compile(r"""RETAIL_FOCUS_PREFS|["']remote\.prefs\.recommended["']:\s*False""")
+SHARED = {"RetailSession", "run_retail_twin", "run_twin", "stock_user_prefs"}
 
 
 def _offenders(name: str, source: str) -> list[int]:
@@ -72,6 +75,11 @@ def _reference_offenders(name: str, source: str) -> list[int]:
             if reads and isinstance(keywords.get("marionette_recommended"), ast.Constant) and keywords["marionette_recommended"].value is True:
                 lines.append(call.lineno)
                 continue
+            said = keywords.get("reads_focus")
+            if reads and (getattr(call.func, "attr", None) or getattr(call.func, "id", None)) in SHARED:
+                if not (isinstance(said, ast.Constant) and said.value is True or isinstance(said, ast.Name) and said.id == "reads_focus"):
+                    lines.append(call.lineno)
+                continue
             if "extra_args" in keywords or "marionette" not in " ".join(map(ast.unparse, [*call.args, *keywords.values()])).lower():
                 continue
             called = getattr(call.func, "attr", None) or getattr(call.func, "id", None)
@@ -118,3 +126,10 @@ def test_the_check_sees_a_reference_that_keeps_the_recommended_prefs():
     kept = 'def test_x(page):\n    Session(exe, marionette_recommended=True)\n    page.keyboard.press("Enter")\n'
     assert _reference_offenders("test_x.py", kept) == [2]
     assert _reference_offenders("test_x.py", kept.replace("keyboard.press", "goto")) == []
+    shared = 'def test_x(page):\n    run_twin(case, binary, measure)\n    page.keyboard.press("Enter")\n'
+    for use in ("run_twin(case, binary, measure)", "run_retail_twin(case, binary, measure)", "retail.RetailSession(exe, 1.0)", "stock_user_prefs(case)"):
+        silent = shared.replace("run_twin(case, binary, measure)", use)
+        assert _reference_offenders("test_x.py", silent) == [2], use
+        assert _reference_offenders("test_x.py", silent.replace(use, use[:-1] + ", reads_focus=True)")) == [], use
+        assert _reference_offenders("test_x.py", silent.replace(use, use[:-1] + ", reads_focus=False)")) == [2], use
+        assert _reference_offenders("test_x.py", silent.replace("keyboard.press", "goto")) == [], use
