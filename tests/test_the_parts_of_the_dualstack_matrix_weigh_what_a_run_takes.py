@@ -260,8 +260,8 @@ def test_no_pair_that_runs_the_matrix_runs_the_four_steps_made_once_for_the_syst
 
 
 def test_each_extras_entry_of_the_linux_job_stays_in_the_limit_of_a_pair_with_the_limits_of_its_steps():
-    """What the job does besides its steps (``JOB_AROUND_THE_RUNS_S``) and the ``timeout-minutes`` of the steps that run in an entry that is no pair (read from the workflow) are within ``PAIR_LIMIT_SECONDS``, which is under the
-    ``timeout-minutes`` of the job: the three first steps in one entry (3 + 8 + 2 minutes and 120 s are 15 minutes) are not."""
+    """What the job does besides its steps (``JOB_AROUND_THE_RUNS_S``) and the ``timeout-minutes`` of the steps that run in an entry that is no pair (read from the workflow) are within the ``timeout-minutes`` of the job, so a step that
+    hangs ends by its own limit and says which one. The limit of a step is a hang detector (at least 10 minutes), not the time of its work: ``PAIR_LIMIT_SECONDS`` bounds the measured work of a pair."""
     extras = extras_entries()
     assert extras, "the matrix of the job has entries that are no pair, for the three steps made once for the system"
     assert PAIR_LIMIT_SECONDS < job_limit_seconds(LINUX_JOB)
@@ -270,8 +270,8 @@ def test_each_extras_entry_of_the_linux_job_stays_in_the_limit_of_a_pair_with_th
         limits = [(s["name"], s["timeout"]) for s in linux_steps() if s["timeout"] and runs_under(s["if"], entry)]
         assert limits, "the entry %r runs no step with a limit of its own" % entry
         total += len(limits)
-        assert 60 * sum(minutes for _name, minutes in limits) + JOB_AROUND_THE_RUNS_S <= PAIR_LIMIT_SECONDS, "the limits of the steps of the entry %r (%r) and %d s around them are over the %d s of a pair" % (
-            entry, limits, JOB_AROUND_THE_RUNS_S, PAIR_LIMIT_SECONDS)
+        assert 60 * sum(minutes for _name, minutes in limits) + JOB_AROUND_THE_RUNS_S <= job_limit_seconds(LINUX_JOB), "the limits of the steps of the entry %r (%r) and %d s around them are over the %d s of the job" % (
+            entry, limits, JOB_AROUND_THE_RUNS_S, job_limit_seconds(LINUX_JOB))
     assert total == len(EXTRAS_FILES), "each of the seven steps is in one entry"
 
 
