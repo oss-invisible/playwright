@@ -2,11 +2,15 @@
  "scripts/ci_ab_host.py": {
   "by-number": [
    3,
-   "the name and the birth time of a pid of the trace: the birth time is what tells two holders of one number apart; the tree is of a root the run holds"
+   "the birth time of a pid of the trace (it is what tells two holders of one number apart), the descendants of a root the run holds, and the name of a process outside the tree, read by number for the 'not compared' print only"
   ],
   "id": [
    2,
    "the objects of got['foreign_exits'] and exits are alive in the same call"
+  ],
+  "pid-exists": [
+   1,
+   "the default of 'alive' of the wait on the trace's tree; a number given again reads as alive and the wait goes on to its bound"
   ]
  },
  "scripts/ci_ab_network.py": {
@@ -20,6 +24,10 @@
   ]
  },
  "scripts/ci_crash_evidence.py": {
+  "by-number": [
+   1,
+   "the group or pid of a process the evidence run itself started"
+  ],
   "id": [
    3,
    "the entry is popped when the launch of that connection ends, while the connection is alive"
@@ -52,7 +60,7 @@
  "tests/_dualstack_machine_resolver.py": {
   "by-number": [
    2,
-   "reads of the command line and state of a process; ProcessTree records them by number for one run"
+   "command line and state of a process: a member is read again only when its birth time is unchanged in the reading just made (ProcessTree)"
   ]
  },
  "tests/_dualstack_proxies.py": {
@@ -93,8 +101,8 @@
  },
  "tests/_strace_stand_in.py": {
   "by-number": [
-   1,
-   "the stand-in of this test, alive while its pid file is read"
+   2,
+   "cleanup of the stand-in this test started, by its pid file and its group"
   ]
  },
  "tests/engine_process_tree.py": {
@@ -118,13 +126,13 @@
  "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py": {
   "by-number": [
    1,
-   "the cleanup of the processes this test started"
+   "cleanup only: kills by number the grandchild the test does not hold, which may already have ended"
   ]
  },
  "tests/test_ab_network.py": {
   "by-number": [
    2,
-   "the grandchild this test's guard starts; asked until it is gone"
+   "the grandchild the test does not hold: asked until it is gone, and a cleanup kill by number when it may already have ended"
   ],
   "pid-exists": [
    1,
