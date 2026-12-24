@@ -6108,5 +6108,16 @@
   "fix": "oss-invisible/core@e5f9b8f8987ec88c6832251f8df074c261b1858c",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_ab_network.py::test_the_ack_of_the_settings_may_go_before_or_after_the_first_request_and_a_missing_or_a_double_one_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The network A/B read a red when the ACK of the server's SETTINGS went before the first request on one engine and after it on the other, which is when the request arrived, and it did not count a second ACK",
+  "fix": "oss-invisible/playwright@ffd5a676837bd34d19c505b4434289b5f0991a01",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
