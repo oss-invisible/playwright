@@ -146,7 +146,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/t77"
           cp tests/_*.py tests/test_load_of_many_browsers_e2e.py "$RUNNER_TEMP/t77/"
-          printf 'import os\nimport pytest\n\n@pytest.fixture(scope="session")\ndef firefox_binary():\n    return os.environ["FF"]\n' > "$RUNNER_TEMP/t77/conftest.py"
+          cp tests/_dldiag_conftest.py "$RUNNER_TEMP/t77/conftest.py"
           cd "$RUNNER_TEMP/t77"
           red=0
           for i in $(seq 1 10); do
