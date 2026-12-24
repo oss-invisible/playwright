@@ -101,7 +101,7 @@ jobs:
       - name: 200 runs of the test
         timeout-minutes: 12
         run: |
-          cp probe/test_probe_f261.py suite/tests/async/
+          cp probe/case_f261.py suite/tests/async/test_probe_f261.py
           export F261_SIDE="${{ matrix.side }}" F261_OUT="$PWD/f261.txt"
           if [ "$F261_SIDE" = ours ]; then
             export PYTHONPATH="$(python -c 'import os,sys;print(os.pathsep.join(sys.argv[1:]))' "$PWD/probe" "$PWD/official_suite" "$PWD/official_suite/shim")"
@@ -111,8 +111,5 @@ jobs:
             EXTRA="-p plugin_f261"
           fi
           unset GITHUB_TOKEN
-          cd suite
-          RUN=(python -m pytest tests/async/test_probe_f261.py --browser firefox --timeout 90 -q --tb=line -p no:rerunfailures $EXTRA)
-          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}" || true; else "${RUN[@]}" || true; fi
-          cd ..
+          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python probe/run_one_file.py $EXTRA; else python probe/run_one_file.py $EXTRA; fi
           python probe/summary.py f261.txt
