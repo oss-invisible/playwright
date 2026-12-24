@@ -1,6 +1,6 @@
 {
  "os": "linux",
- "source": "GitHub Actions run 43661728392 (workflow page-bytes-reference-hunt, runner image ubuntu24 20261111.370.1), wrapper commit 455d5619e5, invisible-core 64.71.0, engine firefox-64_159.0_20261114003728, seed 42, locale en-US, timezone Europe/Rome, headless=True; 2 launches, every key below is equal in all of them. `pngs`: the PNG keys, compared on their length and decoded pixels because every PNG carries a per-launch chunk.",
+ "source": "GitHub Actions run 43661728392 (workflow page-bytes-reference-hunt, runner image ubuntu24 20261111.370.1), wrapper commit 455d5619e5, invisible-core 64.71.0, engine firefox-64_159.0_20261114003728, seed 42, locale en-US, timezone Europe/Rome, headless=True; 2 launches, every key below is equal in all of them. `pngs`: the PNG keys, compared on their length and decoded pixels because every PNG carries a per-launch chunk. The keys c2d.measure, c2d.text.* and dom.span_boxes are from GitHub Actions run 51527390354 (compositing-linux, engine 78), equal to run 51486927515: they follow the Windows 11 font files of the bundle and the DirectWrite code built on Linux.",
  "keys": {
   "c2d.composite.getImageData": {
    "h": "df65ebe03bf31",
@@ -31,8 +31,8 @@
    "n": 5659
   },
   "c2d.measure": {
-   "h": "14a71ef40cb01c",
-   "n": 9488
+   "h": "852ac4019f10c",
+   "n": 9461
   },
   "c2d.offscreen.getImageData": {
    "h": "5a93b1c32ab60",
@@ -67,16 +67,16 @@
    "n": 3287
   },
   "c2d.text.getImageData": {
-   "h": "e141df45718e",
+   "h": "1dff9ea0e852f4",
    "n": 856960
   },
   "c2d.text.jpeg": {
-   "h": "23b24c30781ee",
-   "n": 41751
+   "h": "1227f20a5409fb",
+   "n": 41579
   },
   "c2d.text.webp": {
-   "h": "1b0cc3c21c4f0f",
-   "n": 26215
+   "h": "b377bb1ba3d49",
+   "n": 26187
   },
   "dom.fonts_check": {
    "s": "[[\"16px sans-serif\",true],[\"20px serif\",true],[\"18px monospace\",true],[\"bold 16px Arial\",true],[\"italic 15px 'Segoe UI'\",true],[\"16px 'Times New Roman'\",true],[\"16px Calibri\",true],[\"14px Consolas\",true],[\"16px Verdana\",true],[\"16px Tahoma\",true],[\"17px Georgia\",true],[\"16px 'Segoe UI Emoji'\",true],[\"16px 'Microsoft YaHei'\",true],[\"16px 'Yu Gothic'\",true]]"
@@ -85,8 +85,8 @@
    "s": "[[\"16px sans-serif\",200,21],[\"15px 'Times New Roman'\",200,20],[\"14px Consolas\",200,19]]"
   },
   "dom.span_boxes": {
-   "h": "1435dcc5a321d6",
-   "n": 5864
+   "h": "1ca03238d42702",
+   "n": 5863
   },
   "dom.system_colors": {
    "s": "[[\"Canvas\",\"rgb(255, 255, 255)\"],[\"CanvasText\",\"rgb(0, 0, 0)\"],[\"ButtonFace\",\"rgb(233, 233, 237)\"],[\"ButtonText\",\"rgb(0, 0, 0)\"],[\"ButtonBorder\",\"rgb(129, 127, 132)\"],[\"Field\",\"rgb(255, 255, 255)\"],[\"FieldText\",\"rgb(0, 0, 0)\"],[\"Highlight\",\"rgb(0, 120, 212)\"],[\"HighlightText\",\"rgb(255, 255, 255)\"],[\"GrayText\",\"rgb(109, 109, 109)\"],[\"LinkText\",\"rgb(0, 0, 238)\"],[\"VisitedText\",\"rgb(85, 26, 139)\"],[\"ActiveText\",\"rgb(238, 0, 0)\"],[\"Mark\",\"rgb(255, 255, 0)\"],[\"MarkText\",\"rgb(0, 0, 0)\"],[\"AccentColor\",\"rgb(0, 96, 223)\"],[\"AccentColorText\",\"rgb(255, 255, 255)\"],[\"SelectedItem\",\"rgb(0, 120, 212)\"],[\"SelectedItemText\",\"rgb(255, 255, 255)\"]]"
@@ -378,18 +378,18 @@
    "sha256": "89ee57c100f4682099bd3a5f2de56c5b31091dae253bd7e3db4f254fb8b9e6a3"
   },
   "c2d.text.png": {
-   "n": 51610,
+   "n": 51006,
    "w": 520,
    "h": 412,
    "ct": 6,
-   "sha256": "1c56511f78721be0423bbcef100bf7b52e9997da498bd1f771d0d8348a791d3b"
+   "sha256": "fde404667706382c891b87e8250401fcb113e674d894de863ec96d94e96cdea9"
   },
   "c2d.text.toBlob": {
-   "n": 38691,
+   "n": 38237,
    "w": 520,
    "h": 412,
    "ct": 6,
-   "sha256": "1c56511f78721be0423bbcef100bf7b52e9997da498bd1f771d0d8348a791d3b"
+   "sha256": "fde404667706382c891b87e8250401fcb113e674d894de863ec96d94e96cdea9"
   },
   "gl1.triangle.toDataURL": {
    "n": 7470,
