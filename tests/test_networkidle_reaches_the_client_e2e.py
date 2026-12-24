@@ -17,7 +17,6 @@ import http.server
 import threading
 
 import pytest
-
 from _persona_live import stock_playwright
 from _popup_geometry import in_a_thread_of_its_own
 
