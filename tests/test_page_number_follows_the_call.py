@@ -247,7 +247,7 @@ class _Page:
     def wait_until_ready(self, timeout=None):
         pass          # the engine of this test says Page.ready at once
 
-    def settle_events(self, timeout=5.0):
+    def settle_events(self, timeout=None):
         pass
 
     def announce(self, context, replay):
