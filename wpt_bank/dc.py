@@ -191,6 +191,46 @@ def ours_apart(trust_model: Path, reports: Path) -> None:
     subprocess.run([sys.executable, "-c", code, str(Path(__file__).resolve().parent), str(trust_model), str(reports)], check=True)
 
 
+SENDER = """import socket, time
+group, loop = socket.inet_aton("224.0.0.251"), socket.inet_aton("127.0.0.1")
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("", 5353))
+s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, loop)
+s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, group + loop)
+query = bytes(5) + bytes([1]) + bytes(6) + bytes([11]) + b"invpw-probe" + bytes([5]) + b"local" + bytes([0, 0, 1, 0, 1])
+s.sendto(query, ("224.0.0.251", 5353))
+time.sleep(1)
+print("SENT")
+"""
+
+
+def cache(step: str) -> None:
+    """The IPv4 destination cache: the interface headers and the rows of the mDNS group."""
+    lines = mask(shell("netsh interface ipv4 show destinationcache")).splitlines()
+    kept = [" ".join(x.split()) for x in lines if x.startswith("Interface") or "224.0.0.251" in x]
+    print("CACHE %s %s" % (step, json.dumps(kept)), flush=True)
+
+
+def route(trigger: str, retail, trust_model: Path, reports: Path) -> None:
+    def measured(step):
+        with run.Retail(retail, 1, trust_model) as got:
+            print("LOAD %s %s" % (step, json.dumps(load(got.go, reports, SOURCE)[0])), flush=True)
+        cache("after-" + step)
+
+    cache("start")
+    measured("retail-before")
+    if trigger == "ours":
+        ours_apart(trust_model, reports)
+    else:
+        print(subprocess.run([sys.executable, "-c", SENDER], capture_output=True, text=True, check=True).stdout.strip(), flush=True)
+    cache("after-" + trigger)
+    measured("retail-after-" + trigger)
+    print("DELETE %s" % " ".join(shell("netsh interface ipv4 delete destinationcache").split()), flush=True)
+    cache("after-delete")
+    measured("retail-after-delete")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--wpt", required=True, type=Path)
@@ -218,6 +258,9 @@ def main() -> int:
             ours_apart(trust_model, reports)
         if mode == "3":
             cause(args.out, work, retail, trust_model, reports)
+            return 0
+        if mode in ("4", "5"):
+            route("ours" if mode == "4" else "sender", retail, trust_model, reports)
             return 0
         rounds = 0
         while time.monotonic() < start + args.minutes * 60 and rounds < 30:

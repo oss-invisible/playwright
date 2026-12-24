@@ -3,7 +3,7 @@ name: web-tests-hunt
 
 on:
   push:
-    branches: [probe/dc-close]
+    branches: [probe/dc-route]
 
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
       matrix:
         os: [windows-latest]
         engine: ['78c4']
-        job: [3]
+        job: [4, 5]
     defaults:
       run:
         shell: bash
