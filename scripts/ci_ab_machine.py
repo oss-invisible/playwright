@@ -12,8 +12,8 @@ InvisiblePlaywright. The published core and wrapper are not touched, and neither
                                      (`pin_keys()` when it has it, else `_PIN_GROUPS` and `_PIN_TOP`). A key that is a constant in both cores is not fixed: a release that changes a
                                      constant stays visible. A key the seed decides and the published core cannot pin goes by OVERLAY, a pref of extra_prefs: no row today.
                                      The GPU the candidate says in ONE pref (webgl.persona) is compared as the three prefs the published cores say it in (webgl.renderer, webgl.vendor, webgl.int_params: `split_persona`).
-                                     A pref that the candidate's core emits and the published core does not emit at all (NEW_PREFS) cannot be given to it (the published engine does not read it): it is
-                                     written under `derived` too, with published "<absent>", the candidate's value and the reason; see NEW_PREFS.
+                                     A pref that the candidate's core emits and the published core emits for no seed cannot be given to it (the published engine does not read it): it is
+                                     written under `derived`, with published "<absent>", the candidate's value and the reason (NEW_IN_CANDIDATE). No list of them is written by hand.
                                      Before any browser it launches nothing, but it checks: every pref of the machine (persona_cover's DIMENSIONS, the webgl.* prefs, EXCLUDED and DERIVED) must
                                      be equal on both sides, or it exits 2, "non è la stessa macchina", with the prefs and the values. It writes machine.json.
 
@@ -21,11 +21,10 @@ InvisiblePlaywright. The published core and wrapper are not touched, and neither
     python ci_ab_machine.py bridge --export FILE --out DIR [--varies-seeds 2000]                  (DIR/machine.json)
 
 `scripts/ci_host_gate.py dump --machine DIR/machine.json` launches each seed with the `pin` and the `extra_prefs` of its entry. Exit codes: 0 done, 1 an OVERLAY row that is stale (the published
-core can pin its key: remove the row; or a NEW_PREFS row whose pref the published core emits), 2 not the same machine, or a core that refuses a pin.
+core can pin its key: remove the row), 2 not the same machine, or a core that refuses a pin.
 
 STALE OVERLAY. Once the published core can pin the key of an OVERLAY row the row is red: "togli la voce di OVERLAY". The two rows of the 74 (`gpu.device`, `webgl.render_noise_seed`) went when the
 published core became the 77, whose `pin_keys()` has both; tests/test_ab_oracle.py is red on a stale row in the pull request that moves the published set, before the gate of a candidate.
-The same holds for a NEW_PREFS row once the published core emits its pref: "togli la voce di NEW_PREFS".
 """
 from __future__ import annotations
 
@@ -51,14 +50,9 @@ OVERLAY: dict = {}
 RENAMED = {"media.cubeb.force_sample_rate": personas.P + "audio.sample_rate"}
 #: What a pref reads as on a side that does not emit it.
 ABSENT = "<absent>"
-#: The prefs that the candidate's core emits and the published core does not, with the reason: no pin and no extra_pref can give them to the published side, whose engine does not read them.
-#: Only these, only while the published core does not emit them for any seed: any other pref that one side does not emit is still exit 2. A row whose pref the published core emits is stale.
-NEW_PREFS = {
-    personas.P + "screen.min_track_width": "F141: the smallest width Windows allows a window, a formula of the declared scale alone (window_frame.py of the core); new in the release of the candidate, "
-                                           "so the published core does not emit it and its engine does not read it",
-    personas.P + "screen.min_track_height": "F141: the smallest height Windows allows a window, a formula of the declared scale alone (window_frame.py of the core); new in the release of the "
-                                            "candidate, so the published core does not emit it and its engine does not read it",
-}
+#: Why a pref is written under `derived`. Which prefs are is not a list: they are the prefs of the machine that the candidate's core emits and the published core emits for no seed of the
+#: export (a new pref of the candidate, which the published engine does not read). A pref that the published core emits for any seed is compared.
+NEW_IN_CANDIDATE = "new in the candidate: the published core emits it for no seed, so its engine does not read it and it cannot be given to it"
 
 
 def _fpforge():
@@ -155,9 +149,11 @@ def split_persona(emitted: dict) -> dict:
     return out
 
 
-def machine_prefs(profile, extra_prefs=None) -> dict:
-    """The prefs of the machine that the core emits for `profile` (with the language and the zone of persona_cover), the GPU as the published cores say it (`split_persona`)."""
+def machine_prefs(profile, extra_prefs=None, names: set | None = None) -> dict:
+    """The prefs of the machine that the core emits for `profile` (with the language and the zone of persona_cover), the GPU as the published cores say it (`split_persona`); `names`, if given, gets the name of every pref emitted."""
     emitted = split_persona(_prefs_module().translate_profile_to_prefs(profile, locale=personas.LOCALE, timezone=personas.ZONE, extra_prefs=extra_prefs or None))
+    if names is not None:
+        names.update(emitted)
     return {k: _plain(emitted[k]) for k in sorted(machine_pref_keys(emitted))}
 
 
@@ -176,6 +172,7 @@ def export(seeds, varies_seeds: int = VARIES_SEEDS) -> dict:
     keys = pinnable(fp)
     doc = {"format": EXPORT_FORMAT, "core": core_version(), "locale": personas.LOCALE, "zone": personas.ZONE, "keys": list(keys),
            "varies": varying_keys(fp, keys, range(varies_seeds)), "varies_seeds": varies_seeds, "seeds": {}}
+    names = set()
     for seed in seeds:
         profile = fp.generate_profile(seed)
         pin = {}
@@ -183,7 +180,8 @@ def export(seeds, varies_seeds: int = VARIES_SEEDS) -> dict:
             value = read_key(profile, k)
             if value is not _NO:
                 pin[k] = _plain(value)
-        doc["seeds"][str(seed)] = {"pin": pin, "prefs": machine_prefs(profile)}
+        doc["seeds"][str(seed)] = {"pin": pin, "prefs": machine_prefs(profile, names=names)}
+    doc["names"] = sorted(names)
     return doc
 
 
@@ -192,16 +190,15 @@ class NotTheSameMachine(Exception):
 
 
 class StaleOverlay(Exception):
-    """The published core can pin the key of an OVERLAY row, or emits the pref of a NEW_PREFS row: the row has to go."""
+    """The published core can pin the key of an OVERLAY row: the row has to go."""
 
 
-def bridge(exported: dict, varies_seeds: int | None = None, overlay: dict | None = None, new_prefs: dict | None = None) -> dict:
+def bridge(exported: dict, varies_seeds: int | None = None, overlay: dict | None = None) -> dict:
     """The `pin` and the `extra_prefs` that give this core the machine of `exported`, for each seed of it; raises NotTheSameMachine when they do not."""
     overlay = OVERLAY if overlay is None else overlay
-    new_prefs = NEW_PREFS if new_prefs is None else new_prefs
-    # A core bridged to its own export is not a published side: what it emits is what the candidate emits, so no row of NEW_PREFS can be stale by it.
+    # A core bridged to its own export is not a published side: it emits what the candidate emits, so no pref is new to it.
     other_core = exported.get("core") != core_version()
-    emitted_new = set()
+    compared, emitted_here, names_here = [], set(), set()
     if exported.get("format") != EXPORT_FORMAT:
         raise SystemExit("the export is format %r, not %r" % (exported.get("format"), EXPORT_FORMAT))
     fp = _fpforge()
@@ -234,24 +231,20 @@ def bridge(exported: dict, varies_seeds: int | None = None, overlay: dict | None
             problems.append("seed %d: the core refuses the pin %s: %s" % (seed, json.dumps(pin, sort_keys=True), str(e)[:300]))
             continue
         try:
-            got = machine_prefs(profile, extra)
+            got = machine_prefs(profile, extra, names_here)
         except Exception as e:  # noqa: BLE001 - a published core that refuses the machine is a finding with the seed, not a crash of the bridge
             problems.append(f"seed {seed}: the core refuses the machine of the pin {json.dumps(pin, sort_keys=True)}: {str(e)[:300]}")
             continue
-        want = body["prefs"]
-        derived = {}
-        if other_core:
-            emitted_new.update(pref for pref in new_prefs if pref in got)
-        for pref, why in new_prefs.items():
-            if pref in want and pref not in got:
-                derived[pref] = {"published": ABSENT, "candidate": want[pref], "why": why}
+        emitted_here.update(got)
+        compared.append((seed_text, seed, pin, extra, moved, got, body["prefs"]))
+    for seed_text, seed, pin, extra, moved, got, want in compared:
+        derived = {pref: {"published": ABSENT, "candidate": want[pref], "why": NEW_IN_CANDIDATE} for pref in want if other_core and pref not in emitted_here}
         for pref in sorted(set(got) | set(want)):
             if pref not in derived and got.get(pref, ABSENT) != want.get(pref, ABSENT):
                 problems.append("seed %d: %s is %s here and %s in the candidate" % (seed, pref, json.dumps(got.get(pref, ABSENT), sort_keys=True), json.dumps(want.get(pref, ABSENT), sort_keys=True)))
         doc["seeds"][seed_text] = {"pin": pin, "extra_prefs": extra, "moved": sorted(moved), "derived": dict(sorted(derived.items()))}
-    if emitted_new:
-        names = ", ".join(sorted(emitted_new))
-        raise StaleOverlay("togli la voce di NEW_PREFS: %s (the core of this side emits %s: scripts/ci_ab_machine.py NEW_PREFS says the published core does not)" % (names, names))
+    # The other direction: a pref the published core emits under a name the candidate emits for no seed (removed, or renamed without a row of RENAMED). It is compared nowhere, so it is said.
+    doc["removed"] = sorted(names_here - set(exported["names"])) if other_core else []
     if problems:
         raise NotTheSameMachine("non è la stessa macchina: %d pref(s) of the machine differ after the pins\n" % len(problems) + "\n".join(problems[:200]))
     return doc
@@ -296,6 +289,8 @@ def main(argv=None) -> int:
         len(doc["seeds"]), doc["core"], doc["export_core"], len(doc["pinned"]), len(doc["overlay"]), ", ".join(moved) or "none"))
     if derived:
         print("derived (the two releases differ where no pin reaches: declared, not given): " + "; ".join(derived))
+    if doc["removed"]:
+        print("removed (the published core emits them and the candidate does not: a rename with no row of RENAMED, or a pref that went): " + ", ".join(doc["removed"]))
     return 0
 
 
