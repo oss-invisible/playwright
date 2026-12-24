@@ -1,5 +1,5 @@
 """What a red walk leaves about the focus, and a green one does not: the windows of the browser's hidden desktop (which is active, which has the keyboard
-focus) and the ``Focus`` log of the parent process. Diagnosis only: nothing here judges, and a part that cannot be read is said in the file and hides no red.
+focus) and the ``Focus`` and ``WindowsEvent`` (native window messages) logs of the parent process. Diagnosis only: nothing here judges, and a part that cannot be read is said in the file and hides no red.
 
 A frame asks for the media devices and is answered only while the window of the browser is active, so a popup that closes and leaves no window active
 stops the walk; the assertion alone does not say who has the activation."""
@@ -12,8 +12,11 @@ import shutil
 import sys
 import tempfile
 
-MOZ_LOG = "timestamp,sync,Focus:5"    # one file a process (%PID in the name): without it every process of the browser rewrites the same file
-KEPT_LINES = 1500
+MOZ_LOG = "timestamp,sync,Focus:5,WindowsEvent:4"    # one file a process (%PID in the name): without it every process of the browser rewrites the same file
+KEPT_LINES = 3000
+#: Of the native messages, only those that move the activation, the focus, the life of a window or a key.
+KEPT_MESSAGES = ("WM_ACTIVATE", "WM_NCACTIVATE", "WM_SETFOCUS", "WM_KILLFOCUS", "WM_MOUSEACTIVATE", "WM_CREATE",
+                 "WM_DESTROY", "WM_CLOSE", "WM_SHOWWINDOW", "WM_KEY")
 
 
 def _desktop_windows(desktop: int) -> list:
@@ -40,7 +43,7 @@ def _desktop_windows(desktop: int) -> list:
             thread = user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
             info = GuiThreadInfo(cbSize=ctypes.sizeof(GuiThreadInfo))
             user32.GetGUIThreadInfo(thread, ctypes.byref(info))
-            lines.append("hwnd=%s pid=%d class=%s title=%r visible=%s active=%s focus=%s thread_active=%s" % (
+            lines.append("hwnd=%08X pid=%d class=%s title=%r visible=%s active=%s focus=%s thread_active=%s" % (
                 hwnd, pid.value, kind.value, title.value, bool(user32.IsWindowVisible(window)),
                 info.hwndActive == hwnd, info.hwndFocus == hwnd, info.hwndActive))
         return True
@@ -51,16 +54,21 @@ def _desktop_windows(desktop: int) -> list:
 
 class _Focus:
     def __init__(self, name: str, folder: str) -> None:
-        self.name, self.folder, self.desktops = name, folder, []
+        self.name, self.folder, self.desktops, self.written = name, folder, [], False
 
     def parent_log(self) -> list:
         lines = []
         for path in sorted(glob.glob(os.path.join(self.folder, "focus*"))):
             with open(path, encoding="utf-8", errors="replace") as log:
-                lines += [line.rstrip() for line in log if "[Parent " in line]
+                lines += [line.rstrip() for line in log if "[Parent " in line and line.strip()
+                          and ("WindowsEvent" not in line or any(message in line for message in KEPT_MESSAGES))]
         return lines[-KEPT_LINES:]
 
     def write(self) -> None:
+        """Once: the first red is the closest to what made it."""
+        if self.written:
+            return
+        self.written = True
         base = os.environ.get("RUNNER_TEMP")
         out = []
         try:
@@ -69,7 +77,7 @@ class _Focus:
         except Exception as error:      # noqa: BLE001  the red of the test is the news, not this one
             out.append("the windows could not be read: %r" % error)
         log = self.parent_log()
-        out += ["Focus log of the parent, last %d lines:" % len(log)] + log
+        out += ["Focus and window messages of the parent, last %d lines:" % len(log)] + log
         text = "\n".join(out)
         if base:
             folder = os.path.join(base, "invpw-evidence", "focus")

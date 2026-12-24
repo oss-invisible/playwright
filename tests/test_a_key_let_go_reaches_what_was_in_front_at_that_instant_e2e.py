@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler
 
 import pytest
 
+from _focus_evidence import focus_evidence
 from _servers import LocalServer
 from _waits import wait_until
 
@@ -108,7 +109,7 @@ def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, 
     from invisible_playwright import InvisiblePlaywright
 
     wrong = []
-    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False) as browser:
+    with focus_evidence("let_go") as focus, InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False) as browser:
         context = browser.new_context()
         page = context.new_page()
         page.goto(site)
@@ -122,6 +123,7 @@ def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, 
             if wait_until(lambda: _heard(page, who, type_), WAIT_S, lambda: page.wait_for_timeout(50)):
                 return True
             wrong.append("%s: the %s heard no %s: %r" % (case, who, type_, page.evaluate("window.__keys")))
+            focus.write()
             return False
 
         def close_popup(case):
@@ -153,6 +155,8 @@ def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, 
                     read_hold = up[0][2] - down[0][2]
                     if read_hold < hold - SLACK_MS or read_hold > returned - before:
                         wrong.append("%s: keyup-keydown %.1f ms, the command took %.1f ms" % (case, read_hold, returned - before))
+                if wrong:
+                    focus.write()
                 close_popup(case)
 
         # The other side, on every machine: the release is sent once the popup has said it has the focus.
@@ -168,5 +172,7 @@ def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, 
                 ups = [k[0] for k in page.evaluate("window.__keys") if k[1] == "keyup"]
                 if ups != ["popup"]:
                     wrong.append("%s: the keyup reached %r" % (case, ups))
+            if wrong:
+                focus.write()
             close_popup(case)
     assert not wrong, "\n".join(wrong)
