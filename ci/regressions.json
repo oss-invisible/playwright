@@ -6551,5 +6551,16 @@
   "fix": "oss-invisible/playwright@289435944e0618033072aca3f3c53cbff2aa1565",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_observed_runs_of_the_dualstack_lab_come_back_from_a_model_profile.py::test_the_model_of_ours_does_not_stop_at_the_time_of_the_update_timer_it_waits_for_the_end_of_the_update_as_retail_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dualstack lab read the time of the update timer of Nimbus as the end of its first update and closed the browser with the update in flight: the model of retail had no enrollment (run 51464907043)",
+  "fix": "oss-invisible/playwright@69fcea250c9ec175fec4e5aaefcf65faf17fb035",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
