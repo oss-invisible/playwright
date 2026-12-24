@@ -311,7 +311,10 @@ def main(argv) -> int:
     reds = judge(stock, differences, groups, results, broken, fresh, release, notes)
     if "--base" in flags:
         base = flags[flags.index("--base") + 1]
-        if at(base, "official_suite/SHA") == (HERE / "SHA").read_text(encoding="utf-8"):
+        pinned = at(base, "official_suite/SHA")
+        if pinned is None and "--lists-required" in flags:
+            reds.append(f"the base commit {base} holds no official_suite lists, so nothing says they only shortened")
+        if pinned == (HERE / "SHA").read_text(encoding="utf-8"):
             reds += shortened(read_stock(at(base, "official_suite/stock.tsv")), stock,
                               read_differences(at(base, "official_suite/differences.tsv")), differences,
                               read_groups(at(base, "official_suite/groups.tsv")), groups)

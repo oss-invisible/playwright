@@ -400,3 +400,18 @@ def test_a_push_of_a_release_line_is_compared_with_the_commit_it_had():
     text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "official-suite.yml").read_text(encoding="utf-8")
     assert ("REF: ${{ github.event.pull_request.base.sha || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))"
             " && github.event.before) || 'main' }}") in text
+
+
+@pytest.mark.parametrize("flags, red", [(["--lists-required"], True), ([], False)], ids=["release line", "main"])
+def test_a_base_without_the_lists_is_red_where_the_base_has_to_hold_them(tmp_path, monkeypatch, flags, red):
+    monkeypatch.setattr(judge, "at", lambda base, path: None)
+    monkeypatch.setattr(judge, "raises_the_version", lambda base: False)
+    monkeypatch.setattr(judge, "read_reports", lambda root: ({}, []))
+    judge.main(["judge", str(tmp_path), str(tmp_path), "--base", "abc", *flags])
+    assert ("holds no official_suite lists" in (tmp_path / "red.txt").read_text(encoding="utf-8")) is red
+
+
+def test_the_workflow_asks_for_the_lists_on_a_release_line_and_takes_the_parent_on_its_first_push():
+    text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "official-suite.yml").read_text(encoding="utf-8")
+    assert 'case "${GITHUB_BASE_REF:-$GITHUB_REF_NAME}" in release/*) FLAGS+=(--lists-required) ;; esac' in text
+    assert 'git fetch --quiet --depth=2 origin "$GITHUB_SHA"' in text and "REF=FETCH_HEAD^" in text
