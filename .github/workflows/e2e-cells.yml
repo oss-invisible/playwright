@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       side:
-        description: linux or windows
+        description: linux, windows or both
         required: true
       linux_run:
         description: run that holds the linux readings
@@ -22,7 +22,7 @@ jobs:
       caller: cells
   linux-deps:
     name: linux-deps-seeds
-    if: inputs.side == 'linux'
+    if: inputs.side != 'windows'
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: e2e-seeds
@@ -31,7 +31,7 @@ jobs:
   linux:
     name: seeds (linux, block ${{ matrix.block }})
     needs: [core-on-index, linux-deps]
-    if: inputs.side == 'linux'
+    if: inputs.side != 'windows'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -142,7 +142,7 @@ jobs:
   windows:
     name: seeds (windows, block ${{ matrix.block }})
     needs: [core-on-index]
-    if: inputs.side == 'windows'
+    if: inputs.side != 'linux'
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -241,7 +241,7 @@ jobs:
   judge:
     name: linux against the retail of windows
     needs: [linux, windows]
-    if: always() && inputs.side == 'windows'
+    if: always() && inputs.side != 'linux'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -263,6 +263,7 @@ jobs:
         pattern: readings-*
         path: ${{ runner.temp }}/readings
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      if: inputs.side == 'windows'
       with:
         pattern: readings-linux-*
         path: ${{ runner.temp }}/readings
