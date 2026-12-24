@@ -6562,5 +6562,16 @@
   "fix": "oss-invisible/playwright@69fcea250c9ec175fec4e5aaefcf65faf17fb035",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_broken_gzip_body_ends_as_on_stock_e2e.py::test_a_broken_gzip_body_ends_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a response whose gzip stream is damaged was not cancelled at its first piece: Juggler let pass the refusal of the channel's real listener, so the page heard the error only when the whole body had arrived",
+  "fix": "oss-invisible/firefox_antidetect_patch@66a97c73b7904c04404bf13851c380be5971101a",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
  }
 ]
