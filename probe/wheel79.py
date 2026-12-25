@@ -28,6 +28,12 @@ PAGES = {
     "/held": TALL + "<script>addEventListener('wheel',e=>e.preventDefault(),{passive:false})</script>" + SEEN,
     "/busy": TALL + "<script>(function b(){const t=performance.now();while(performance.now()-t<40);requestAnimationFrame(b)})()</script>" + SEEN,
 }
+# F420: the two pages of the first sighting (selenium, probe 51799380651), cacheable as there ("plain") or "no-store" ("ns").
+PLAIN_TALL = "<!doctype html><div style='height:4000px'></div>"
+PLAIN_HELD = PLAIN_TALL + "<script>addEventListener('wheel', e => e.preventDefault(), {passive: false})</script>"
+for _kind in ("plain", "ns"):
+    PAGES["/%s-tall" % _kind] = PLAIN_TALL
+    PAGES["/%s-held" % _kind] = PLAIN_HELD
 READ = "return JSON.stringify({y: scrollY, seen: window.seen, now: performance.now()});"
 
 
@@ -36,7 +42,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = PAGES.get(self.path.split("?")[0])
         self.send_response(200 if body else 404)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
+        if not self.path.startswith("/plain"):
+            self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len((body or "").encode("utf-8"))))
         self.end_headers()
         self.wfile.write((body or "").encode("utf-8"))
 
@@ -84,7 +92,34 @@ def measure(driver, base):
         for _ in range(3):
             driver.notch()
 
-    if PART == "f420v":
+    if PART == "f420p":
+        driver.move(0)  # retail: the system pointer has to be on the page; ours: kept at the same place
+        for label, kind, before in (("fresh, plain pages", "plain", False), ("after tall, plain pages", "plain", True),
+                                    ("after tall, no-store pages", "ns", True), ("after tall, plain pages, again", "plain", True)):
+            ys, gaps = [], []
+            for rep in range(N):
+                rng = random.Random(rep)
+                time.sleep(2)
+                last = time.perf_counter()
+                if before:
+                    driver.goto(base + "/%s-tall" % kind)
+                    spin(rng)
+                    last = time.perf_counter()
+                    seen, y = None, -1
+                    while seen != y:
+                        time.sleep(0.1)
+                        seen, y = y, json.loads(driver.read())["y"]
+                driver.goto(base + "/%s-held" % kind)
+                gaps.append(round((time.perf_counter() - last) * 1000))
+                spin(rng)
+                time.sleep(0.8)
+                ys.append(json.loads(driver.read())["y"])
+            row = {"mode": MODE, "arm": ARM, "case": label, "n": N, "y": dict(collections.Counter(ys)),
+                   "ms_since_last_notch_med": sorted(gaps)[N // 2]}
+            print("R " + json.dumps(row), flush=True)
+            with open("wheel79-%s-%s-%s.jsonl" % (ARM, PART, MODE), "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"row": row, "ys": ys}) + "\n")
+    elif PART == "f420v":
         # (label, wheel on the tall page first, pointer at the corner as Selenium's scroll_by_amount, no pause between notches,
         # wait for the tall page to stop then go at once)
         cases = (("fresh", False, False, False, False), ("paced centre", True, False, False, False),
