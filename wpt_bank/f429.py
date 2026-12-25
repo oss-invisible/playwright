@@ -17,6 +17,7 @@ import contextlib
 import json
 import math
 import os
+import queue
 import random
 import shutil
 import statistics
@@ -233,6 +234,42 @@ def main() -> int:
         env.update({"MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1", "MOZ_CRASHREPORTER_DISABLE": "1"})
         return captured["executable"], profile, env
 
+    class Own:
+        """An arm of ours on a thread of its own: the sync API keeps one driver per thread, and the A/A pair needs two."""
+
+        def __init__(self, stack):
+            self.ask, self.answer = queue.Queue(), queue.Queue()
+            self.thread = threading.Thread(target=self.serve, daemon=True)
+            self.thread.start()
+            self.take()
+            stack.callback(self.stop)
+
+        def serve(self):
+            try:
+                with run.ours(None, 1.0) as go:
+                    self.answer.put(None)
+                    while (url := self.ask.get()) is not None:
+                        try:
+                            go(url)
+                            self.answer.put(None)
+                        except Exception as failure:  # noqa: BLE001  handed to the caller
+                            self.answer.put(failure)
+            except BaseException as failure:  # noqa: BLE001
+                self.answer.put(failure)
+
+        def take(self):
+            failure = self.answer.get(timeout=180)
+            if failure is not None:
+                raise failure
+
+        def go(self, url):
+            self.ask.put(url)
+            self.take()
+
+        def stop(self):
+            self.ask.put(None)
+            self.thread.join(60)
+
     args.out.mkdir(parents=True, exist_ok=True)
     harness = args.wpt / "resources" / "testharness.js"
     harness.write_bytes(harness.read_bytes() + CHILD.encode("utf-8"))
@@ -259,13 +296,13 @@ def main() -> int:
 
         def ours79():
             before = len(launches)
-            go = stack.enter_context(run.ours(None, 1.0))
+            go = Own(stack).go
             captured.append(launches[before])
             print(f"flags of ours: {[a for a in launches[before]['argv'] if a.startswith('-')]}", flush=True)
             return go
 
         makers = [("ours79", ours79), ("ff78", lambda: stack.enter_context(run.published(None, 1.0))),
-                  ("ours79bis", lambda: stack.enter_context(run.ours(None, 1.0))), ("retail", lambda: stack.enter_context(run.real(None, 1.0))),
+                  ("ours79bis", lambda: Own(stack).go), ("retail", lambda: stack.enter_context(run.real(None, 1.0))),
                   ("nojuggler79", lambda: driven(lambda: Driven(*without_juggler(captured[0]), hidden=True))),
                   ("retail-hidden", lambda: driven(retail_hidden))]
         makers = makers[args.shard % len(makers):] + makers[:args.shard % len(makers)]
