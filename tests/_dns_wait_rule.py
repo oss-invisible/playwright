@@ -27,5 +27,11 @@ def _modes(outcomes: Sequence[Outcome]) -> Set[Outcome]:
 
 
 def problems(ours: Sequence[Outcome], retail: Sequence[Outcome], studied: Iterable[Outcome]) -> List[str]:
-    """The rule the e2e had: one reading of ours against one of retail, equal or a finding."""
-    return [] if ours[0] == retail[0] else ["ours read %s, retail %s" % (ours[0], retail[0])]
+    """Why the readings of ours are not the ones of retail: the most frequent outcome differs, or a reading of ours is one retail never gave, in this run or in the study."""
+    found = []
+    if _modes(ours) != _modes(retail):
+        found.append("the most frequent outcome differs: ours %s, retail %s" % (sorted(_modes(ours)), sorted(_modes(retail))))
+    unseen = sorted(set(ours) - set(retail) - set(studied))
+    if unseen:
+        found.append("ours read %s, which retail gave neither in this run nor in the study" % unseen)
+    return found
