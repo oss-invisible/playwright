@@ -7813,7 +7813,7 @@
    "windows"
   ],
   "defect": "the test of the DNS phase behind a proxy compared one reading of ours with one reading of retail, so a rare outcome of retail made it red with the product unchanged",
-  "fix": "oss-invisible/playwright@e78d50e145e847d811e431f400ccb70896055171",
+  "fix": "oss-invisible/playwright@c647815bb98eb4499d20f7255cb6ea19c22d3338",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
  },
@@ -7849,5 +7849,6 @@
   "fix": "oss-invisible/playwright@2cbd63031ab2766812d2db4f1cb387271504fef6",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
- }
+ },
+  {"test": "tests/test_the_two_judges_of_the_suites_do_not_take_each_others_place.py::test_each_runner_gets_the_judge_of_its_own_folder", "os": ["linux", "windows"], "defect": "wpt_bank/ and official_suite/ each hold a judge.py imported by its bare name, so in the whole unit suite the web tests' runner got the other one and had no passes_of", "fix": "oss-invisible/playwright@b6dc3a295a6a84966289b3b921d1d56f73c6dd50", "pr": "oss-invisible/playwright#824", "added": "2026-12-25"}
 ]
