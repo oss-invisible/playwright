@@ -3,7 +3,8 @@
 # wpt_bank/judge.py gives the one verdict: a sub-test whose outcome is not the one retail gives is red unless retail itself does not
 # settle it (wpt_bank/unstable.tsv) or wpt_bank/differences.tsv lists it, a listed one that no longer differs is red, and the lists only
 # shorten (unstable.tsv grows only with the study of retail that proves the line). A sub-test red with mixed outcomes on a side puts its page in a
-# second round of 100 passes per side (at most 40 pages), and the verdict judges it on that sample alone. The rounds are web-tests-part.yml.
+# second round of 100 passes per side (at most 40 pages), and the verdict judges it on that sample alone; so does a page retail is
+# silent on in its one leading pass. The rounds are web-tests-part.yml.
 # Called by tests.yml, whose `gate` needs it, and by publish.yml before the upload.
 name: web-tests
 
