@@ -1,0 +1,75 @@
+name: probe load order
+on:
+  push:
+    branches: ["probe/79-load-order"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    name: arm ${{ matrix.arm }} ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [A, B, C]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - name: The artifacts of the candidate (engine, Linux packages, wheelhouse), each checked against its digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          fetch() {
+            api="https://api.github.com/repos/oss-invisible/firefox_antidetect_patch/actions/artifacts/$1"
+            want=$(curl -sSfL -H "Authorization: Bearer $GH_TOKEN" "$api" | python -c 'import json,sys; print(json.load(sys.stdin)["digest"].split(":")[1])')
+            curl -sSfL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -o "$RUNNER_TEMP/$1.zip" "$api/zip"
+            echo "$want  $RUNNER_TEMP/$1.zip" | sha256sum -c --quiet
+            mkdir -p "$2" && unzip -q "$RUNNER_TEMP/$1.zip" -d "$2" && rm "$RUNNER_TEMP/$1.zip"
+          }
+          fetch 17867517611 "$RUNNER_TEMP/art"
+          fetch 17868611673 /tmp/linux-deps
+          fetch 17868526529 "$RUNNER_TEMP/py-deps"
+      - name: Set up as the job of the candidate does
+        run: |
+          set -euo pipefail
+          python scripts/ci_lab_geoip.py build --pin ci/geoip.json
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          python -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"
+          python -m pip install --quiet --no-index --no-deps --find-links "$RUNNER_TEMP/py-deps" invisible_core invisible_playwright
+          read -r OS VER < /tmp/linux-deps/image.txt
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update -qq
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y -qq --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt) >/dev/null
+          mkdir -p "$RUNNER_TEMP/ff" && tar xzf "$RUNNER_TEMP"/art/firefox-*-stealth-linux-x86_64.tar.gz -C "$RUNNER_TEMP/ff"
+          echo "FF_EXE=$RUNNER_TEMP/ff/firefox" >> "$GITHUB_ENV"
+      - name: Probe arm ${{ matrix.arm }}
+        env:
+          PROBE_ARM: ${{ matrix.arm }}
+          PROBE_BUDGET_S: "360"
+        run: |
+          set -euo pipefail
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow PYTHONUNBUFFERED=1
+          python -m invisible_core seal --binary "$FF_EXE" --tag firefox-79 -o gate.seal.json
+          export INVISIBLE_SEAL_FILE="$PWD/gate.seal.json" INVPW_BINARY_PATH="$FF_EXE" STEALTHFOX_E2E_BINARY="$FF_EXE"
+          export MOZ_LOG="timestamp,sync,SOCKS-UDP:5,JugglerRollup:3" MOZ_LOG_FILE="$RUNNER_TEMP/moz-%PID.log"
+          export PROBE_OUT="$PWD/probe-${{ matrix.arm }}-${{ matrix.n }}.jsonl"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m pytest tests/test_zz_probe_load_order_e2e.py -o addopts='' -q -p no:cacheprovider -p no:rerunfailures > pytest.log 2>&1 || true
+          tail -3 pytest.log
+          python -c 'import json,os,sys; rows=[json.loads(l) for l in open(os.environ["PROBE_OUT"])]; c=[c for r in rows for c in r.get("cycles",[])]; print("pref", [r["pref"] for r in rows if "pref" in r]); print("rounds", sum("round" in r for r in rows), "cycles", len(c), "failed", sum(not x["ok"] for x in c), "click>=1s", sum((x["click_s"] or 0)>=1 for x in c))'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: probe-${{ matrix.arm }}-${{ matrix.n }}
+          path: |
+            probe-*.jsonl
+            pytest.log
+          retention-days: 5
