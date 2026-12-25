@@ -247,9 +247,15 @@ def marionette_diagnosis(port: int, profile: Optional[Path] = None) -> str:
         except (psutil.Error, OSError, ValueError, IndexError) as exc:
             out.append("engine pid %d unreadable: %r" % (proc.pid, exc))
     try:
-        holders = sorted({c.pid for c in psutil.net_connections(kind="tcp")
-                          if c.laddr and c.laddr.port == port and c.status == psutil.CONN_LISTEN})
+        listeners = [c for c in psutil.net_connections(kind="tcp")
+                     if c.laddr and c.laddr.port == port and c.status == psutil.CONN_LISTEN]
+        # Only these can answer the address dialled, 127.0.0.1: a listener on the same number at another address cannot.
+        answering = ("127.0.0.1", "0.0.0.0", "::", "::ffff:127.0.0.1")
+        holders = sorted({c.pid for c in listeners if c.laddr.ip in answering}, key=lambda pid: -1 if pid is None else pid)
         out.append("listening on %d: %s" % (port, holders or "nobody"))
+        others = sorted({"%s (pid %s)" % (c.laddr.ip, c.pid) for c in listeners if c.laddr.ip not in answering})
+        if others:
+            out.append("on other addresses: %s" % ", ".join(others))
     except (psutil.Error, OSError) as exc:
         out.append("the listeners of %d are unreadable: %r" % (port, exc))
     return "; ".join(out) + ("\n" + launch_log_report(profile) if profile is not None else "")
