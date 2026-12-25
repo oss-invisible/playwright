@@ -118,6 +118,10 @@ jobs:
             exit 1
           fi
 
+      - name: every row of the register has the number of its pull request
+        shell: bash
+        run: python -c 'import sys, pathlib; sys.path.insert(0, "scripts"); import release_line as r; r.refuse_unnumbered_rows(pathlib.Path(r.REGISTRY).read_text(encoding="utf-8"))'
+
       - name: the pinned invisible-core is ON THE INDEX
         shell: bash
         run: |

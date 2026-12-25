@@ -181,7 +181,8 @@ def test_the_core_workflow_hands_on_the_commit_of_the_core_it_built():
     declared = text[text.index("    outputs:\n"):text.index("\npermissions:")]
     assert "      core_sha:\n" in declared and "value: ${{ jobs.from-branch.outputs.core_sha }}" in declared, "core-on-index.yml does not answer `core_sha`"
     job = _jobs(text)["from-branch"]
-    assert "    outputs:\n      core_sha: ${{ steps.which.outputs.sha }}\n" in job, "the commit is the one the job checked the core out at, not a name that can move"
+    assert "    outputs:\n      core_sha: ${{ steps.which.outputs.sha || steps.signed.outputs.sha }}\n" in job, \
+        "the commit is the one the job checked the core out at, or the one whose line run built the wheel, not a name that can move"
     assert "ref: ${{ steps.which.outputs.sha }}" in job
 
 

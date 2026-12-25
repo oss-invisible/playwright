@@ -398,13 +398,12 @@ def test_the_branch_round_calls_both_rounds_when_no_pull_request_covers_the_comm
     assert _load(WORKFLOWS / "e2e.yml")["concurrency"]["group"].startswith("e2e-")
 
 
-def problems_promotion(spec: dict) -> list[str]:
+def problems_promotion(spec: dict, verify: str) -> list[str]:
     """Why the publication of a release line is not a promotion of what a line round proved."""
     out = []
     jobs = spec.get("jobs", {})
     if "python -m build\'" in str(spec) or "python -m build'" in str(spec):
         out.append("publish.yml: builds the package again instead of uploading the signed files")
-    verify = str(jobs.get("verify"))
     if "verify-verdict" not in verify or "refs/heads/engine/firefox-*" not in verify:
         out.append("publish.yml: `verify` must check the signed verdict of a line round (verify-verdict, refs/heads/engine/firefox-*)")
     if "gate" not in jobs.get("upload", {}).get("needs", []):
@@ -416,8 +415,14 @@ def problems_promotion(spec: dict) -> list[str]:
     return out
 
 
+def _verify_job() -> str:
+    """The text of the job `verify` of publish.yml: the loader of this file does not keep what is in `steps`."""
+    text = (WORKFLOWS / "publish.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
+    return re.split(r"(?m)^  \S", text.split("\n  verify:\n", 1)[1])[0]
+
+
 def test_a_release_line_is_published_from_what_its_line_round_signed():
-    assert problems_promotion(_load(WORKFLOWS / "publish.yml")) == []
+    assert problems_promotion(_load(WORKFLOWS / "publish.yml"), _verify_job()) == []
     assert "release/**" in triggers(_load(WORKFLOWS / "branch.yml"))["push"]["branches-ignore"]
 
 
@@ -430,7 +435,7 @@ def test_a_release_line_is_published_from_what_its_line_round_signed():
 def test_a_publication_that_skips_the_signed_verdict_is_caught(job, key, value, said):
     spec = _load(WORKFLOWS / "publish.yml")
     jobs = {**spec["jobs"], job: {**spec["jobs"].get(job, {}), key: value}}
-    problems = problems_promotion({**spec, "jobs": jobs})
+    problems = problems_promotion({**spec, "jobs": jobs}, "" if (job, key) == ("verify", "steps") else _verify_job())
     assert any(said in p for p in problems), problems
 
 
