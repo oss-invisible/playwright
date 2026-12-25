@@ -4,6 +4,9 @@ connect of the client takes it) and delivers each byte towards the site that lon
 ``python _probe_f370_relay.py <site port> <milliseconds>``: prints the port it listens on (IPv4 and IPv6, any address) and serves until its standard input ends. A connection goes to the address it
 was made to, at the site port."""
 import ctypes
+import itertools
+import json
+import os
 import socket
 import sys
 import threading
@@ -28,6 +31,8 @@ def main() -> None:
     ws2.WSAAccept.restype = ctypes.c_size_t
     ws2.WSAAccept.argtypes = [ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, COND, ctypes.c_size_t]
     stop_r, _stop_w = socket.socketpair()
+    numbers, lock = itertools.count(), threading.Lock()
+    out = open(os.environ["F370_TRACE"], "a", encoding="utf-8") if os.environ.get("F370_TRACE") else None
 
     def listener(family, host, port):
         sock = socket.socket(family, socket.SOCK_STREAM)
@@ -39,13 +44,24 @@ def main() -> None:
         return sock
 
     def carry(conn, family):
+        number, seen = next(numbers), [0]
+
+        def trace(direction, how, size):
+            if out is None or seen[0] >= 16:
+                return
+            seen[0] += 1
+            with lock:
+                out.write(json.dumps({"c": number, "f": 6 if family == socket.AF_INET6 else 4, "d": direction, "e": how, "n": size, "t": round(time.time() * 1000, 1)}) + "\n")
+                out.flush()
+
+        trace("-", "accept", 0)
         try:
             upstream = socket.socket(family, socket.SOCK_STREAM)
             upstream.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             upstream.connect((conn.getsockname()[0], site))
             try:
-                proxies.relay(conn, upstream, stop_r, delay)
+                proxies.relay(conn, upstream, stop_r, delay, trace)
             finally:
                 upstream.close()
         except OSError as failure:

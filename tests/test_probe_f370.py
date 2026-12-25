@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,15 @@ def _cell(proto):
     road = matrix.NO_UDP_V6_ROAD if proto == "socks" else matrix.road(proxies.HTTP, proxies.V6FIRST)
     return matrix.Cell("f370-proxy", "proxy", "clipx", road=road, workload="dual-only", prefs=matrix._ours_proxy_prefs(), ref_family=f94.DIRECT,
                        ref_outcome=matrix.retail_through("dual-only", road), expect_v6=matrix.road_expects_v6(road, f94.DIRECT), checks=("declaration", "atyp", "doh"))
+
+
+def _direct_cell():
+    base = next(c for c in matrix.cells_catalogue() if c.id == "direct-cli46")
+    return dataclasses.replace(base, id="f370-direct", workload="dual-only", ref_family=f94.DIRECT, checks=("declaration",))
+
+
+def _kind(arm):
+    return "ours" if arm.startswith("ours") else "retail"
 
 
 @contextlib.contextmanager
@@ -79,26 +89,28 @@ def _reading(world, models, proto, side, label, relay_port=None):
     logs.mkdir(parents=True, exist_ok=True)
     os.environ["MOZ_LOG"] = MODULES
     os.environ["MOZ_LOG_FILE"] = str(logs / (label + ".%PID.moz.log"))
-    if side == "retail":
-        ports = dataclasses.replace(world.ports, site=relay_port) if relay_port else world.ports
-        case = matrix.build_reference_case(f94.DIRECT, ports, str(world.ca_bundle), str(world.services_log), [str(p) for p in world.proxy_logs], e2e.machine_resolver(world))
-        if e2e.returns_reference(f94.DIRECT):
+    direct = side in ("retail", "oursd") and relay_port
+    ports = dataclasses.replace(world.ports, site=relay_port) if direct else world.ports
+    if _kind(side) == "retail":
+        ref = matrix.retail_through("dual-only", _cell(proto).road) if side == "retailp" else f94.DIRECT
+        case = matrix.build_reference_case(ref, ports, str(world.ca_bundle), str(world.services_log), [str(p) for p in world.proxy_logs], e2e.machine_resolver(world))
+        if e2e.returns_reference(ref):
             case["profile_model"] = str(models["retail"].directory)
-        data = e2e.execute(world, e2e._run_name(label), f94.DIRECT.executor, "retail", case, e2e._net(world, f94.DIRECT.net), [], watch=False)
+        data = e2e.execute(world, e2e._run_name(label), ref.executor, "retail", case, e2e._net(world, ref.net), [ref.road] if ref.road is not None else [], watch=False)
     else:
-        cell = _cell(proto)
-        case = matrix.build_case(cell, world.ports, str(world.ca_bundle), str(world.geoip), str(world.services_log), platform=world.platform,
+        cell = _direct_cell() if side == "oursd" else _cell(proto)
+        case = matrix.build_case(cell, ports, str(world.ca_bundle), str(world.geoip), str(world.services_log), platform=world.platform,
                                  proxy_logs=[str(p) for p in world.proxy_logs], resolver=e2e.machine_resolver(world))
         if e2e.returns_cell(cell):
             case["profile_model"] = str(models["ours"].directory)
-        data = e2e.execute(world, e2e._run_name(label), cell.executor, cell.side, case, e2e._net(world, cell.net), [cell.road], watch=True)
+        data = e2e.execute(world, e2e._run_name(label), cell.executor, cell.side, case, e2e._net(world, cell.net), [cell.road] if cell.road is not None else [], watch=True)
     for path in logs.glob(label + ".*"):
         if not path.name.endswith(".gz"):
             with open(path, "rb") as source, gzip.open(str(path) + ".gz", "wb") as target:
                 shutil.copyfileobj(source, target)
             path.unlink()
     rows = sorted((r for r in data.site_log if r.get("service") == "site" and r.get("event") == "accept"), key=lambda r: int(r.get("seq", 0)))
-    return rows, data.record.get("errors"), (relay_port if side == "retail" and relay_port else rows[0].get("port") if rows else None)
+    return rows, data.record.get("errors"), (relay_port if direct else rows[0].get("port") if rows else None)
 
 
 @pytest.fixture(scope="module")
@@ -109,21 +121,22 @@ def world_of_the_case(tmp_path_factory):
     catalogue = matrix.cells_catalogue
     kept = {matrix.RESOLUTION_DELAY_PREF: "the default of Firefox", matrix.ATTEMPT_DELAY_PREF: "the default of Firefox"}
     with pytest.MonkeyPatch.context() as patch, contextlib.ExitStack() as stack:
-        patch.setattr(matrix, "cells_catalogue", lambda: tuple(catalogue()) + (_cell(proto),))
+        extra = (_cell(proto), _direct_cell())
+        patch.setattr(matrix, "cells_catalogue", lambda: tuple(catalogue()) + extra)
         patch.setattr(matrix, "clock_choice", lambda *a, **k: ({}, dict(kept)))
-        if DISTANCE == "user" and "ours" in ARMS:
+        if DISTANCE == "user" and ("ours" in ARMS or "retailp" in ARMS):
             patch.setenv("F370_PROXY_DELAY_MS", CASE.split(":")[2])      # the proxies are a process of the lab and inherit it
         world = e2e.build_world(stack, tmp_path_factory.mktemp("f370-" + lab.ns_prefix()), lambda text: print(text, flush=True))
         relay_port = None
-        if DISTANCE == "user" and "retail" in ARMS:
+        if DISTANCE == "user" and ("retail" in ARMS or "oursd" in ARMS):
             assert sys.platform == "win32", "the relay of the direct browser is the Windows one"
             relay = subprocess.Popen([sys.executable, str(Path(__file__).with_name("_probe_f370_relay.py")), str(world.ports.site), CASE.split(":")[2]],
-                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=dict(os.environ, F370_TRACE=str(OUT / "relay.jsonl")))
             stack.callback(relay.wait, 15)
             stack.callback(relay.stdin.close)
             relay_port = int(relay.stdout.readline())
         models = {}
-        for side in ARMS:
+        for side in sorted({_kind(arm) for arm in ARMS}):
             direct = world.ports
             if side == "retail" and relay_port:
                 world.ports = dataclasses.replace(direct, site=relay_port)
@@ -145,8 +158,10 @@ def test_probe_f370(world_of_the_case):
         for index in range(READINGS):
             for side in ARMS:
                 label = "%s-%s-%s-%d-%02d" % (side, proto, place, milliseconds, index)
+                began = time.time() * 1000
                 with _distance(place, milliseconds, side):
                     rows, errors, port = _reading(world, models, proto, side, label, relay_port)
+                ended = time.time() * 1000
                 families = [r.get("family") for r in rows]
                 got = times.summary(times.reading(str(OUT), label, port), port) if port else None
                 if len(rows) > 1:
@@ -159,7 +174,7 @@ def test_probe_f370(world_of_the_case):
                     print("F370ERR", label, str(errors)[:600], flush=True)
                 else:
                     seen[side]["-".join(str(f) for f in families) or "none"] += 1
-                out.write(json.dumps({"label": label, "side": side, "case": CASE, "rows": rows, "errors": errors, "times": got}, default=str) + "\n")
+                out.write(json.dumps({"label": label, "side": side, "case": CASE, "rows": rows, "errors": errors, "times": got, "span": [round(began), round(ended)]}, default=str) + "\n")
                 out.flush()
     for side in ARMS:
         total = sum(seen[side].values())

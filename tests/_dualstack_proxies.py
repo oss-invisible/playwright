@@ -597,7 +597,8 @@ class _Outbox:
 class _Pipe:
     """One direction of a relay: what ``source`` says is read into the outbox of ``sink`` while that holds less than ``RELAY_BOUND`` bytes."""
 
-    def __init__(self, source: socket.socket, sink: socket.socket, delay: float = 0.0) -> None:
+    def __init__(self, source: socket.socket, sink: socket.socket, delay: float = 0.0, trace=None) -> None:
+        self.trace = trace
         self.source, self.sink = source, sink
         self.out = _Outbox(sink)
         self.open = True
@@ -615,6 +616,8 @@ class _Pipe:
             _, data = self.held.popleft()
             if data:
                 self.out.put(data)
+                if self.trace:
+                    self.trace("out", len(data))
             else:
                 self.open = False
 
@@ -639,13 +642,15 @@ class _Pipe:
             if not more:
                 break
             data += more
+        if self.trace:
+            self.trace("in", len(data))
         if self.delay:
             self.held.append((time.perf_counter() + self.delay, data))
         else:
             self.out.put(data)
 
 
-def relay(a: socket.socket, b: socket.socket, stop: socket.socket, delay: Optional[float] = None) -> None:
+def relay(a: socket.socket, b: socket.socket, stop: socket.socket, delay: Optional[float] = None, trace=None) -> None:
     """Carry bytes both ways between two connected sockets until both ends are done, or ``stop`` (the read end of a pair whose write end is closed to stop) is readable. An end that
     closes first is passed on as a half-close once the bytes owed to the other end are sent (a TLS end as the end of the relay: closing the sending side of a TLS socket would drop the TLS state).
 
@@ -653,7 +658,7 @@ def relay(a: socket.socket, b: socket.socket, stop: socket.socket, delay: Option
     each stops its own direction and never the other. The wait is one ``select`` on what each direction needs (readable or writable: a TLS read may want a write, a TLS write may want a read)."""
     a.setblocking(False)
     b.setblocking(False)
-    pipes = (_Pipe(a, b, F370_DELAY if delay is None else delay), _Pipe(b, a))
+    pipes = (_Pipe(a, b, F370_DELAY if delay is None else delay, trace and (lambda how, n: trace("up", how, n))), _Pipe(b, a, trace=trace and (lambda how, n: trace("down", how, n))))
     while True:
         for pipe in pipes:
             pipe.pump_in()
