@@ -232,6 +232,7 @@ def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road,
         ours = _visit(lab, site, evaluate, pause, goto)
     forms = sorted({(r.get("target_kind"), r.get("outcome")) for r in lab.proxy_log[begun:] if r.get("command") == "CONNECT" and r.get("port") == site.port})
     print("%s: ours %s; retail %s; the proxy was asked %s" % (road, ours, retail_visit, forms))
+    assert forms == [("name" if names_only else "lit4", "ok")], "the control: the %s road asks the proxy for %s (a name only on the road that takes names only)" % (road, forms)
     assert _verdict(ours) == _verdict(retail_visit), "behind the %s proxy the site does not have the connections retail direct gives it: ours %s, retail %s" % (road, ours, retail_visit)
 
 
