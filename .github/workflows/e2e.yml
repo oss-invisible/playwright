@@ -88,8 +88,11 @@ jobs:
           core-sha: aff0f26e3a6016c0af938ee9fb089fa9ffe7beb6
       - name: The GeoIP database
         run: python scripts/ci_lab_geoip.py build
+      - name: The retail Firefox 159.0
+        timeout-minutes: 4
+        uses: ./.github/actions/retail-firefox
       - name: The profiled sessions
-        timeout-minutes: 8
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
           F410_JOB: ${{ matrix.name }}
@@ -97,7 +100,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/f410-out"
           export F410_OUT="$RUNNER_TEMP/f410-out" FF
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u tests/_probe_f410_prof.py 2>&1 | tee "$RUNNER_TEMP/f410-out/run.log" | grep -aE "F410|Error|error" | cut -c1-400
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u tests/_probe_f410_stock.py 2>&1 | tee "$RUNNER_TEMP/f410-out/run.log" | grep -aE "F410|Error|error" | cut -c1-400
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
