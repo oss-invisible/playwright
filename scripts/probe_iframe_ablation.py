@@ -23,12 +23,13 @@ ARMS = "ABCDEF"
 STUB = "browsingContext.parent ? {onWindowEvent() {}, enterCache() {}, leaveCache() {}, dispose() {}} : new PageAgent(data.channel, data.frameTree)"
 PATCHES = {
     "C": {"juggler/components/Juggler.js": [("allFrames: true,", "allFrames: false,")]},
-    "D": {"juggler/JugglerFrameChild.sys.mjs": [("    let agents = topBrowingContextToAgents.get(this.browsingContext);\n    if (!agents) {",
-                                                 "    if (this.browsingContext.parent)\n      return;\n\n    let agents = topBrowingContextToAgents.get(this.browsingContext);\n    if (!agents) {")]},
+    "D": {"juggler/JugglerFrameChild.sys.mjs": [("    let agents = topBrowingContextToAgents.get(this.browsingContext);\n",
+                                                 "    if (this.browsingContext.parent)\n      return;\n\n    let agents = topBrowingContextToAgents.get(this.browsingContext);\n")]},
     "E": {"juggler/content/FrameTree.js": [
         ("      if (name)\n        this._createIsolatedContext(name);\n", "      if (name && this.domWindow().browsingContext.parent)\n        continue;\n      if (name)\n        this._createIsolatedContext(name);\n"),
         ("            frame._createIsolatedContext(worldName);", "            if (!frame.domWindow().browsingContext.parent)\n              frame._createIsolatedContext(worldName);"),
-        ("    if (worldName && !executionContext)\n      executionContext", "    if (worldName && !executionContext && !this.domWindow()?.browsingContext.parent)\n      executionContext")]},
+        ("    if (worldName && !executionContext)\n      executionContext", "    if (worldName && !executionContext && !this.domWindow()?.browsingContext.parent)\n      executionContext"),
+        ("      if (!executionContext) {\n        // A world declared", "      if (!executionContext && name && this.domWindow().browsingContext.parent)\n        continue;\n      if (!executionContext) {\n        // A world declared")]},
     "F": {"juggler/content/main.js": [("new PageAgent(data.channel, data.frameTree)", STUB)]},
 }
 
