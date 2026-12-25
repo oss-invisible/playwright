@@ -3,7 +3,7 @@ name: web-settle-probe
 
 on:
   push:
-    branches: [probe/79-published-arm]
+    branches: [probe/79-published-last]
 
 permissions:
   contents: read
