@@ -771,7 +771,7 @@ def browser(request, firefox_binary):
 
 # PROBE (branch probe/79-hdx only): past the deadline of the hunt nothing new starts.
 @pytest.hookimpl(tryfirst=True, specname="pytest_runtest_setup")
-def _probe_deadline(item):
+def pytest_probe_deadline(item):
     import time
     until = os.environ.get("PROBE_DEADLINE")
     if until and time.time() > float(until):
