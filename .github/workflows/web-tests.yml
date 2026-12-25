@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{"os":"ubuntu-24.04","shard":"w0","frequency":""},{"os":"ubuntu-24.04","shard":"w1","frequency":""},{"os":"ubuntu-24.04","shard":"w2","frequency":""},{"os":"ubuntu-24.04","shard":"w3","frequency":""},{"os":"ubuntu-24.04","shard":"w4","frequency":""},{"os":"ubuntu-24.04","shard":"w5","frequency":""},{"os":"ubuntu-24.04","shard":"w6","frequency":""},{"os":"ubuntu-24.04","shard":"w7","frequency":""},{"os":"ubuntu-24.04","shard":"w8","frequency":""},{"os":"ubuntu-24.04","shard":"w9","frequency":""}]
+        include: [{"os":"ubuntu-24.04","shard":"w0","frequency":""},{"os":"ubuntu-24.04","shard":"w1","frequency":""},{"os":"ubuntu-24.04","shard":"w2","frequency":""},{"os":"ubuntu-24.04","shard":"w3","frequency":""},{"os":"ubuntu-24.04","shard":"w4","frequency":""},{"os":"ubuntu-24.04","shard":"w5","frequency":""},{"os":"ubuntu-24.04","shard":"w6","frequency":""},{"os":"ubuntu-24.04","shard":"w7","frequency":""}]
     defaults:
       run:
         shell: bash
@@ -180,14 +180,15 @@ jobs:
           sudo mkswap /mnt/wpt-swap
           sudo swapon /mnt/wpt-swap
           free -h
-      - name: The three pages, retail with a tab and then retail with a window, ours in both
+      - name: The three pages, as today (A) and through a quiet page (B)
         timeout-minutes: 25
         run: |
           i="${{ matrix.shard }}"; i="${i#w}"
-          order="tab window"; [ $((i % 2)) = 1 ] && order="window tab"
-          for kind in $order; do
-            mkdir -p "out/$kind"
-            RETAIL_KIND=$kind xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out "out/$kind" --shards 1 --shard 0 --pages wpt_bank/probe-windows.tsv --repeats 10 || true
+          order="A B"; [ $((i % 2)) = 1 ] && order="B A"
+          for way in $order; do
+            mkdir -p "out/$way"
+            warm=""; [ $way = B ] && warm=1
+            WARM=$warm WARMLOG="$PWD/out/$way/warm.jsonl" xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out "out/$way" --shards 1 --shard 0 --pages wpt_bank/probe-windows.tsv --repeats 13 || true
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

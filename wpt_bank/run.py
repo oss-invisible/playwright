@@ -48,6 +48,24 @@ LANGUAGE = "en-US"  # the language of the retail build, and the one ours declare
 ENGINE = os.environ.get("INVPW_BINARY_PATH") or None
 
 
+def quiet_url(url: str) -> str:
+    """The page to rest on, in the origin of the test and isolated as the test is."""
+    name = "quiet-isolated" if "Worker-postMessage" in url else "quiet"
+    return "/".join(url.split("/")[:3]) + f"/_invpw/{name}.https.html"
+
+
+def rest_until_quiet(title, started: float) -> float:
+    state = ""
+    while not state.startswith("quiet") and time.monotonic() < started + 15:
+        time.sleep(0.05)
+        with contextlib.suppress(Exception):
+            state = title()
+    taken = time.monotonic() - started
+    with open(os.environ["WARMLOG"], "a") as log:
+        log.write(json.dumps({"state": state, "seconds": taken}) + "\n")
+    return taken
+
+
 class Retail(retail.RetailSession):
     """Retail Firefox as a user has it (no recommended prefs of Marionette), with the CA of the test server in its profile."""
 
@@ -69,7 +87,13 @@ class Retail(retail.RetailSession):
         tab = self.call("content", "WebDriver:NewWindow", {"type": os.environ.get("RETAIL_KIND", "tab"), "focus": True})["handle"]
         self.call("content", "WebDriver:CloseWindow", {})
         self.call("content", "WebDriver:SwitchToWindow", {"handle": tab, "focus": True})
+        taken = 0.0
+        if os.environ.get("WARM"):
+            started = time.monotonic()
+            self.call("content", "WebDriver:Navigate", {"url": quiet_url(url)})
+            taken = rest_until_quiet(lambda: self.call("content", "WebDriver:GetTitle", {})["value"], started)
         self.call("content", "WebDriver:Navigate", {"url": url})
+        return taken
 
     def __enter__(self) -> Self:
         try:
@@ -115,7 +139,13 @@ def ours(trust_model: Path, dpr: float):
                 page = context.new_page()
                 open_page.close()
                 open_page = page
+                taken = 0.0
+                if os.environ.get("WARM"):
+                    started = time.monotonic()
+                    page.goto(quiet_url(url), wait_until="commit", timeout=30000)
+                    taken = rest_until_quiet(page.title, started)
                 page.goto(url, wait_until="commit", timeout=30000)
+                return taken
 
             yield go
     finally:
@@ -219,6 +249,8 @@ def server(root: Path, venv: Path, reports: Path, log_path: Path):
     (root / "_invpw").mkdir(exist_ok=True)
     shutil.copyfile(HERE / "collect.py", root / "_invpw" / "collect.py")
     shutil.copyfile(HERE / "opening.https.html", root / "_invpw" / "opening.https.html")  # our own page of readings, for --pages
+    for name in ("quiet.js", "quiet.js.headers", "quiet.https.html", "quiet-isolated.https.html", "quiet-isolated.https.html.headers"):
+        shutil.copyfile(HERE / name, root / "_invpw" / name)
     (root / "_invpw" / "config.json").write_text(json.dumps({"ports": SERVE_PORTS}), encoding="utf-8")
     env = dict(os.environ, INVPW_WPT_REPORTS=str(reports))
     with open(log_path, "wb") as log:
@@ -281,7 +313,7 @@ def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Pat
                 started = time.monotonic()
                 outcome = None
                 try:
-                    go(address(test["url"]))
+                    started += go(address(test["url"])) or 0.0
                     end = started + judge.guard(test, retail_seconds)
                     while time.monotonic() < end and not report.exists():
                         time.sleep(0.02)
