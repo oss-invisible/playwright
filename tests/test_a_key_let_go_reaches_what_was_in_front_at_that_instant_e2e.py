@@ -17,6 +17,18 @@ its focus and before the opener's blur in 12 rounds of 120; a window with 100 to
 which only the keyup reached the popup (2 more, where it also got the keydown, are not counted). The key message is sent at input priority (``dom/ipc/PBrowser.ipdl:782-784``) and the activation that brings the
 focus at normal priority (``PBrowser.ipdl:666-668``), so in the content process the key can overtake it.
 
+The listeners of the popup are attached when ``window.open`` has returned, and the popup may have been given the focus before
+that. A window that has the focus when its listeners are attached (``document.hasFocus()``) is heard as ``had focus``, and counts
+as a window that said it has the focus.
+
+The walk runs on a desktop of its own (``headless=True``): retail's measures are of a Firefox with nothing else at work on the
+desktop. With another program's window in front when a popup window opens, gone 100 to 300 ms later, retail Firefox too gives the
+front back to the page that opened it, and the popup never says it has the focus (99 rounds of 126, run 51782015014 of
+oss-invisible/playwright). On a desktop of its own, 1,040 walks under the load of the gate saw the front go back to the opener 0
+times (run 51783493218), against 4 in 1,080 on the desktop the runner shares with the other tests (run 51778304000). The two
+stacks read there with breakpoints on the calls of user32 that move the front showed none made by the browser between the popup
+taking the front and the opener getting it back (run 51786404072).
+
 Red on the engine that chooses who receives a release when the command's turn comes: that turn is after the keydown's handler, so the
 popup is already in front and receives the keyup of a press of 0 ms.
 """
@@ -53,6 +65,8 @@ function listen(w, name) {
   // The focus and blur of the window itself, not of an element in it.
   for (const type of ['focus', 'blur'])
     w.addEventListener(type, e => { if (e.target === w) note(e); }, true);
+  // A window that already has the focus gave its focus event before these listeners, or gives none.
+  if (w.document.hasFocus()) window.__keys.push([name, 'had focus', w.performance.timeOrigin + w.performance.now()]);
 }
 listen(window, 'opener');
 document.getElementById('b').addEventListener('keydown', e => {
@@ -113,15 +127,22 @@ def _front_at_release(keys, hold):
     return _took_the_front_back(keys)
 
 
+def _heard_in(keys, who, type_):
+    """Whether ``who`` said ``type_``. A window that had the focus when its listeners were attached said ``focus`` there."""
+    said = (type_, "had focus") if type_ == "focus" else (type_,)
+    return any(k[0] == who and k[1] in said for k in keys)
+
+
 def _heard(page, who, type_):
-    return any(k[0] == who and k[1] == type_ for k in page.evaluate("window.__keys"))
+    return _heard_in(page.evaluate("window.__keys"), who, type_)
 
 
 def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, site):
     from invisible_playwright import InvisiblePlaywright
 
     wrong = []
-    with focus_evidence("let_go") as focus, InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False) as browser:
+    with focus_evidence("let_go") as focus, InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False,
+                                                                headless=True) as browser:
         context = browser.new_context()
         page = context.new_page()
         page.goto(site)
