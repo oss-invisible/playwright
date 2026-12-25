@@ -1,5 +1,6 @@
 name: hdx-hunt
-# PROBE (branch probe/79-hdx only): the hunt of the NS_BINDING_ABORTED of /hdx on the engine that carries the fix.
+# PROBE (branch probe/79-hdx only): the hunt of a goto interrupted on /hdx, on the engine of the candidate with the two
+# Juggler files of the change under test put into its omni.ja.
 on:
   push:
     branches: [probe/79-hdx]
@@ -25,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        lane: [1]
     defaults:
       run:
         shell: bash
@@ -123,8 +124,10 @@ jobs:
       # partition. tests/test_the_e2e_suite_is_accounted_for.py holds it whole, and the suites declared `linux_only` are left out of it by name.
       - name: The files of this part (the row of the suite, in ci/required-suites.json)
         run: python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.e2e.suite.windows.${{ 1 }}" --os windows > "$RUNNER_TEMP/e2e_args.txt"
+      - name: The Juggler of the change inside the omni.ja of the engine
+        run: python probe/inject.py "$FF"
       - name: The copies of the /hdx case, under the load of the part
-        run: python probe/copies.py "$RUNNER_TEMP/e2e_args.txt" ${{ matrix.lane }}
+        run: python probe/copies.py "$RUNNER_TEMP/e2e_args.txt" ${{ matrix.lane }} 4
       - name: Run this part of the e2e
         # The step has its own timeout, under the 40 minutes of the job, and the run goes through the memory guard (scripts/e2e_memory_guard.py): in run 48707505879
         # (job 149722355039, this leg, part 2) the job went past its 40 minutes, this step was still in_progress when the job ended, its log never existed and the
@@ -136,7 +139,7 @@ jobs:
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
         run: |
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/e2e_args.txt")
-          export PROBE_DEADLINE=$(( $(date +%s) + 630 ))
+          export PROBE_DEADLINE=$(( $(date +%s) + 690 ))
           python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/run_e2e.py "$FF" "${ARGS[@]}" 2>&1 | tee "$RUNNER_TEMP/e2e.log"
       - name: HUNT count
         if: always()
@@ -144,7 +147,7 @@ jobs:
           f="$RUNNER_TEMP/e2e.log"
           p=$(grep -cE '\] PASSED tests/test_zz_hunt_hdx' "$f" || true)
           x=$(grep -cE '\] FAILED tests/test_zz_hunt_hdx' "$f" || true)
-          echo "HUNT lane=${{ matrix.lane }} passed=$p failed=$x gotos=$((p*5))"
+          echo "HUNT lane=${{ matrix.lane }} passed=$p failed=$x gotos=$((p*5)) past-deadline=$(grep -c 'probe: past the deadline' "$f" || true)"
           grep -E '^FAILED ' "$f" | cut -c1-300 || true
       - name: The leg ran with the pinned GeoIP database
         if: always()
