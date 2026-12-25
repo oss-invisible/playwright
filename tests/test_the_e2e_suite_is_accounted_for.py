@@ -135,6 +135,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.tooltip (another file): the url of popups on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.bodies: the same steps on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_a_frame_of_another_site_starts_as_on_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.frame_start: the same frame of another site on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.translations: the same page on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py":
@@ -298,7 +300,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.coherence.4: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 120
+EXCLUDED_COUNT = 121
 
 
 @functools.lru_cache(maxsize=None)

@@ -573,6 +573,26 @@
   "note": "One file, one leg. The twin of what a page reads while the client holds the bodies of its responses (one display case), measured against RETAIL Firefox 159 driven by Marionette alone, headed (the leg sets INVPW_RETAIL_FIREFOX to its firefox.exe), the reference first and ours second, one browser at a time, on a local server of the test: storage.estimate() and the cache hit of a resource before and after the page takes 100 responses of 1 MiB must read as on the reference (the duration of the hit too: the mean of the lowest 90% of 200 hits the page makes alone must be less than the reference's plus one tick of the page's clock, 1 ms), and the load of the SMALL page of 100 scripts of 1 KiB (load_SMALL) on Linux and Windows, and the median time a body of 1 MiB takes to arrive (y) on Linux, must be longer on ours than on the reference over the 18 rounds by an exact one-sided rank-sum p of at most 1/1000, as the difference of the engine's network observer is declared (closes in 76); x, what 100 MiB of bodies add to a load, and, on Windows, y are recorded, not judged; a judged reading with p above 1/1000 is red, naming it, \"the difference is closed, take its declaration out of this test\"; the server makes every body before the browsers are launched. The verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py); the two records, with every raw time, are kept in invpw-evidence. The file is in no whole-suite row: the reference is installed only for this row's legs."
  },
  {
+  "id": "wrapper.e2e.stock_twin.frame_start",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 2,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_a_frame_of_another_site_starts_as_on_retail_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "One file, one leg. How long a frame of another site takes to start, on ours and on RETAIL Firefox 159 (driven by Marionette alone, headed): one frame per load, 40 rounds of one load on each, the browser that goes first alternating, on a local server of the test; two tests, the frame in a content process of its own site never used before and in one already running. Read: responseEnd of the frame to its first script and to domInteractive, and the message of its script to the load of the frame in the parent. The differences F372 declares are judged by the mean of the middle half of the per-round differences, red at or below a floor (gone) and above a ceiling (grown). The file is in no whole-suite row: the reference is installed only for this row's legs."
+ },
+ {
   "id": "wrapper.e2e.stock_twin.translations",
   "giro": "G2",
   "os": [
@@ -1130,6 +1150,7 @@
    "tests/test_the_first_page_of_remote_cli46_reads_the_rollouts_of_nimbus_as_retail_on_a_new_profile.py",
    "tests/test_the_floor_says_the_installer_of_this_environment.py",
    "tests/test_the_frame_evidence_never_changes_the_call_it_watches.py",
+   "tests/test_the_frame_start_verdict_sees_each_difference.py",
    "tests/test_the_gate_lock_follows_the_sources.py",
    "tests/test_the_gateway_changes_what_a_new_udp_associate_meets_from_an_instant_on.py",
    "tests/test_the_gateways_of_the_tests_carry_only_the_lab.py",
@@ -1714,6 +1735,7 @@
    "tests/test_the_first_page_of_remote_cli46_reads_the_rollouts_of_nimbus_as_retail_on_a_new_profile.py",
    "tests/test_the_floor_says_the_installer_of_this_environment.py",
    "tests/test_the_frame_evidence_never_changes_the_call_it_watches.py",
+   "tests/test_the_frame_start_verdict_sees_each_difference.py",
    "tests/test_the_gate_lock_follows_the_sources.py",
    "tests/test_the_gateway_changes_what_a_new_udp_associate_meets_from_an_instant_on.py",
    "tests/test_the_gateways_of_the_tests_carry_only_the_lab.py",
