@@ -18,14 +18,13 @@ jobs:
 
   probe:
     needs: core-on-index
-    name: ${{ matrix.arm }} ${{ matrix.n }}
+    name: probe ${{ matrix.n }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        arm: [control, onebrowser, server, inprocess]
-        n: [1, 2]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       SYSTEM: windows
       TEMP: D:\a\_temp
@@ -88,6 +87,11 @@ jobs:
           python -m pip install ".[dev]" -r wpt/tools/serve/requirements.txt -r wpt/tools/manifest/requirements.txt -r wpt/tools/webtransport/requirements.txt
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 3
       - name: The test server's names, and its list of tests
@@ -99,7 +103,20 @@ jobs:
           python wpt --skip-venv-setup --venv "$RUNNER_TEMP/venv" make-hosts-file > "$RUNNER_TEMP/hosts"
           if [ "$SYSTEM" = linux ]; then sudo tee -a /etc/hosts < "$RUNNER_TEMP/hosts" >/dev/null; else cat "$RUNNER_TEMP/hosts" >> /c/Windows/System32/drivers/etc/hosts; fi
           python wpt --skip-venv-setup --venv "$RUNNER_TEMP/venv" manifest --no-download -p "$RUNNER_TEMP/MANIFEST.json"
+      - name: The published version with its engine, the third arm of the frequency pages
+        env:
+          PIP_NO_CACHE_DIR: '1'
+        run: |
+          set -euo pipefail
+          TEMP_DIR="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+          python -m venv "$TEMP_DIR/published"
+          if [ "$SYSTEM" = windows ]; then PY="$TEMP_DIR/published/Scripts/python.exe"; else PY="$TEMP_DIR/published/bin/python"; fi
+          cd "$TEMP_DIR"
+          env -u INVPW_BINARY_PATH -u INVISIBLE_SEAL_FILE "$PY" -m pip install -q invisible-playwright
+          env -u INVPW_BINARY_PATH -u INVISIBLE_SEAL_FILE "$PY" -m invisible_playwright fetch
+          echo "PUBLISHED_PYTHON=$PY" >> "$GITHUB_ENV"
       - name: The probe
         run: |
           set -euo pipefail
-          python wpt_bank/probe_track.py ${{ matrix.arm }} wpt "$RUNNER_TEMP/venv" "$RUNNER_TEMP/out" 30
+          python -u wpt_bank/probe_track.py wpt "$RUNNER_TEMP/venv" "$RUNNER_TEMP/out" 20 "$PUBLISHED_PYTHON"
