@@ -6,12 +6,12 @@
   "seal_tag": "firefox-79",
   "systems": {
     "linux-x86_64": {
-      "artifact": "release-files",
-      "sha256": "1663b89d7635a808e7779b4f6032c0bb7f45f7023fa485d52b01b4b7fb12b690"
+      "artifact": "asset-linux-x86_64",
+      "sha256": "15c8cf9796750e45540777f6e4bd2196b1c1e2d38d0c84d600aaae30e566295e"
     },
     "win-x86_64": {
-      "artifact": "release-files",
-      "sha256": "1663b89d7635a808e7779b4f6032c0bb7f45f7023fa485d52b01b4b7fb12b690"
+      "artifact": "asset-win-x86_64",
+      "sha256": "c31129e36bf044d78cea232784906baed7b7bea4e405755026b41be3a35bcf31"
     }
   },
   "core_run": 51724971213,
