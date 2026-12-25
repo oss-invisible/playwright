@@ -12,8 +12,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        os: [windows-latest, ubuntu-latest]
+        kind: [ff77, d1one]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        exclude:
+          - {kind: d1one, shard: 5}
+          - {kind: d1one, shard: 6}
+          - {kind: d1one, shard: 7}
     defaults:
       run:
         shell: bash
@@ -22,7 +27,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: published wrapper 77.66.0 with its core and engine
+        if: matrix.kind == 'ff77'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python -m pip install -q invisible-playwright==77.66.0 pytest
+          python -m pip list 2>/dev/null | grep -i invisible
+          python -m invisible_playwright fetch
+          if [ "$RUNNER_OS" = Linux ]; then
+            python -m pip install -q "playwright==$(cat scripts/playwright_pin.txt)"
+            python -m playwright install-deps firefox > deps.log 2>&1 || { tail -20 deps.log; exit 1; }
+          fi
       - name: engine of D1, core of the line, wrapper
+        if: matrix.kind == 'd1one'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -47,14 +66,19 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           SEAL_TAG: firefox-79
+          KIND: ${{ matrix.kind }}
+          MODE: ${{ matrix.kind == 'd1one' && 'one' || '' }}
           MOZ_PURGE_CACHES: '1'
         run: |
-          FF="$(find "$PWD/engine" -type f \( -name firefox -o -name firefox.exe \) | head -1)"
-          [ -n "$FF" ] || { echo "no engine"; find asset engine | head; exit 1; }
+          FF=-
+          if [ "$KIND" = d1one ]; then
+            FF="$(find "$PWD/engine" -type f \( -name firefox -o -name firefox.exe \) | head -1)"
+            [ -n "$FF" ] || { echo "no engine"; find asset engine | head; exit 1; }
+          fi
           RUN=(python -u probe/iframe.py "$FF" "$INVPW_RETAIL_FIREFOX" "rows-$SHARD.jsonl")
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rows-${{ matrix.os }}-${{ matrix.shard }}
+          name: rows-${{ matrix.kind }}-${{ matrix.os }}-${{ matrix.shard }}
           path: rows-*.jsonl

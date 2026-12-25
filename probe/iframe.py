@@ -1,10 +1,11 @@
 """F290: how long after the message of a cross-site iframe's inline script its `load` comes in the parent, ours and retail."""
 import json, os, subprocess, sys, tempfile, threading, time
+ONE = os.environ.get("MODE") == "one"
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-N = 200
+N = 50 if ONE else 250
 TOP = """<!doctype html><body><script>
-const q = new URLSearchParams(location.search), N = +q.get('n'), cold = q.get('cold') === '1', out = [];
+const q = new URLSearchParams(location.search), N = +q.get('n'), cold = q.get('cold') === '1', K = +(q.get('k') || 0), out = [];
 const site = (k) => cold ? '127.0.' + (1 + Math.floor(k / 250)) + '.' + (1 + k % 250) : '127.0.0.1';
 function frame(src) { const f = document.createElement('iframe'); f.src = src; return f; }
 function trial(k) {
@@ -28,7 +29,7 @@ function trial(k) {
 }
 onload = async () => {
   if (!cold) await new Promise((r) => { const k = frame('http://127.0.0.1:' + location.port + '/keeper'); k.onload = r; document.body.appendChild(k); });
-  for (let i = 0; i < N; i++) out.push(await trial(i));
+  for (let i = 0; i < N; i++) out.push(await trial(K + i));
   await fetch('/report', {method: 'POST', body: JSON.stringify(out)});
 };
 </script>"""
@@ -37,7 +38,7 @@ const run = performance.now();
 parent.postMessage({k: 'msg'}, '*');
 addEventListener('load', () => setTimeout(() => {
   const n = performance.getEntriesByType('navigation')[0];
-  parent.postMessage({k: 'nav', run, re: n.responseEnd, dcl: n.domContentLoadedEventEnd, le: n.loadEventEnd}, '*');
+  parent.postMessage({k: 'nav', run, re: n.responseEnd, di: n.domInteractive, dcl: n.domContentLoadedEventEnd, le: n.loadEventEnd}, '*');
 }, 0));
 </script>"""
 got, result = threading.Event(), {}
@@ -80,27 +81,41 @@ def main():
     server = ThreadingHTTPServer(("0.0.0.0", 0), H)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
-    seal = os.path.join(tempfile.mkdtemp(), "ours.seal.json")
-    subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", engine, "--tag", os.environ["SEAL_TAG"], "-o", seal],
-                   check=True, env={**os.environ, "INVISIBLE_CORE_AUTOFIX": "off", "INVISIBLE_CORE_PIN": "allow"})
-    os.environ["INVISIBLE_SEAL_FILE"] = seal
-    arms = [(side, cold) for side in ("ours", "retail") for cold in (0, 1)]
+    published = engine == "-"
+    if not published:
+        seal = os.path.join(tempfile.mkdtemp(), "ours.seal.json")
+        subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", engine, "--tag", os.environ["SEAL_TAG"], "-o", seal],
+                       check=True, env={**os.environ, "INVISIBLE_CORE_AUTOFIX": "off", "INVISIBLE_CORE_PIN": "allow"})
+        os.environ["INVISIBLE_SEAL_FILE"] = seal
+    arms = [(side, cold) for side in ("ours", "retail") for cold in ((1,) if ONE else (0, 1))]
+
+    def urls(cold):
+        if ONE:
+            return ["http://localhost:%d/top?n=1&cold=1&k=%d" % (port, i) for i in range(N)]
+        return ["http://localhost:%d/top?n=%d&cold=%d" % (port, N, cold)]
+
+    def every(cold, go):
+        rows = []
+        for u in urls(cold):
+            if ONE:
+                time.sleep(1.5)
+            rows += wait(u, go)
+        return rows
     with open(out, "w") as log:
-        for arm in arms[shard % 4:] + arms[:shard % 4]:
+        for arm in arms[shard % len(arms):] + arms[:shard % len(arms)]:
             side, cold = arm
-            url = "http://localhost:%d/top?n=%d&cold=%d" % (port, N, cold)
             rows, err = [], ""
             try:
                 if side == "ours":
                     from invisible_playwright import InvisiblePlaywright
-                    with InvisiblePlaywright(seed=7, binary_path=engine, headless=True, humanize=False, show_cursor=False,
-                                             profile_dir=tempfile.mkdtemp(), locale="en-US", timezone="America/Los_Angeles") as context:
+                    with InvisiblePlaywright(seed=7, headless=True, humanize=False, show_cursor=False,
+                                             profile_dir=tempfile.mkdtemp(), locale="en-US", timezone="America/Los_Angeles", **({} if published else {"binary_path": engine})) as context:
                         page = context.new_page()
-                        rows = wait(url, lambda u: page.goto(u, wait_until="commit", timeout=30000))
+                        rows = every(cold, lambda u: page.goto(u, wait_until="commit", timeout=30000))
                 else:
                     import _retail_reference as reference
                     with reference.RetailSession(retail, 1.0) as session:
-                        rows = wait(url, lambda u: session.call("content", "WebDriver:Navigate", {"url": u}))
+                        rows = every(cold, lambda u: session.call("content", "WebDriver:Navigate", {"url": u}))
             except Exception as e:
                 err = "%s %s" % (type(e).__name__, str(e)[:300])
             log.write(json.dumps({"shard": shard, "side": side, "cold": cold, "err": err, "out": rows}) + "\n")
