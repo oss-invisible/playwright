@@ -195,51 +195,56 @@ def url_of(port, k, fresh, late):
     return "http://%s:%d/nav?i=%d&n=%d&alt=0&late=%d" % (host, port, k % 2, k % 2 + 1, late)
 
 
-def cells(go, port, first, n):
-    """For each trial one document opened by the client, the four cells taken in turn."""
-    out = {}
-    k = first
-    for _ in range(n):
-        for fresh in (0, 1):
-            for late in (0, 1):
-                got.clear()
-                result.clear()
-                k += 1
-                go(url_of(port, k, fresh, late))
-                got.wait(20)
-                out.setdefault("%s/%s" % ("new" if fresh else "used", "late" if late else "loading"), []).extend(result.get("out", []) or [{"lost": True}])
+def trials(go, after, port, first, n):
+    """n documents, each during its load on the used host (mode b: the loop of the test)."""
+    out = []
+    for k in range(first, first + n):
+        got.clear()
+        result.clear()
+        go(url_of(port, 2 * k + 1, 0, 0))
+        got.wait(20)
+        out.extend(result.get("out", []) or [{"lost": True}])
+        after()
     return out
 
 
-def run_ours(exe, seal, port, first, n, tabs):
+def run_ours(exe, seal, port, first, n, way):
     os.environ["INVISIBLE_SEAL_FILE"] = seal
     from invisible_playwright import InvisiblePlaywright
     with InvisiblePlaywright(seed=7, binary_path=exe, headless=True, humanize=False, show_cursor=False,
                              profile_dir=tempfile.mkdtemp(), locale="en-US", timezone="America/Los_Angeles") as context:
         current = [context.pages[0] if context.pages else context.new_page()]
+        old = []
 
         def go(u):
-            if tabs:
-                context.clear_cookies()
-                page = context.new_page()
+            context.clear_cookies()
+            page = context.new_page()
+            if way == "keep-old":            # the old tab is closed only after the trial
+                old.append(current[0])
+            else:
                 current[0].close()
-                current[0] = page
-            current[0].goto(u, wait_until="commit", timeout=30000)
+                if way == "close-then-wait":
+                    time.sleep(0.5)
+            current[0] = page
+            page.goto(u, wait_until="commit", timeout=30000)
 
-        return cells(go, port, first, n)
+        def after():
+            while old:
+                old.pop().close()
+
+        return trials(go, after, port, first, n)
 
 
-def run_retail(exe, port, first, n, tabs):
+def run_retail(exe, port, first, n):
     import _retail_reference as reference
     with reference.RetailSession(exe, 1.0) as session:
         def go(u):
-            if tabs:
-                tab = session.call("content", "WebDriver:NewWindow", {"type": "tab", "focus": True})["handle"]
-                session.call("content", "WebDriver:CloseWindow", {})
-                session.call("content", "WebDriver:SwitchToWindow", {"handle": tab, "focus": True})
+            tab = session.call("content", "WebDriver:NewWindow", {"type": "tab", "focus": True})["handle"]
+            session.call("content", "WebDriver:CloseWindow", {})
+            session.call("content", "WebDriver:SwitchToWindow", {"handle": tab, "focus": True})
             session.call("content", "WebDriver:Navigate", {"url": u})
 
-        return cells(go, port, first, n)
+        return trials(go, lambda: None, port, first, n)
 
 
 def main():
@@ -249,29 +254,35 @@ def main():
     server = ThreadingHTTPServer(("0.0.0.0", 0), H)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
-    seal = os.path.join(tempfile.mkdtemp(), "ours.seal.json")
-    subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", engine,
-                    "--tag", os.environ["SEAL_TAG"], "-o", seal], check=True,
-                   env={**os.environ, "INVISIBLE_CORE_AUTOFIX": "off", "INVISIBLE_CORE_PIN": "allow"})
-    arms = ["retail_tabs", "ours_tabs", "retail_same", "ours_same"]
+    work = tempfile.mkdtemp()
+    noinit = os.path.join(work, "noinit")
+    variant(os.path.dirname(engine), noinit, JUG["noinit"])
+    exes = {"engine": engine, "noinit": os.path.join(noinit, os.path.basename(engine))}
+    seals = {}
+    for name, exe in exes.items():
+        seals[name] = os.path.join(work, name + ".seal.json")
+        subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", exe,
+                        "--tag", os.environ["SEAL_TAG"], "-o", seals[name]], check=True,
+                       env={**os.environ, "INVISIBLE_CORE_AUTOFIX": "off", "INVISIBLE_CORE_PIN": "allow"})
+    arms = ["retail", "ours", "ours_noinit", "ours_keep-old", "ours_close-then-wait"]
     with open(out, "w") as log:
-        for block in range(3):
-            order = arms[(shard + block) % 4:] + arms[:(shard + block) % 4]
+        for block in range(2):
+            order = arms[(shard + block) % 5:] + arms[:(shard + block) % 5]
             for arm in order:
-                err, found = "", {}
+                err, rows = "", []
                 try:
-                    tabs = arm.endswith("tabs")
-                    if arm.startswith("retail"):
-                        found = run_retail(retail, port, block * 1000, 10, tabs)
+                    if arm == "retail":
+                        rows = run_retail(retail, port, block * 100, 30)
                     else:
-                        found = run_ours(engine, seal, port, block * 1000, 10, tabs)
+                        name = "noinit" if arm == "ours_noinit" else "engine"
+                        way = arm.split("_", 1)[1] if "_" in arm and arm != "ours_noinit" else "replace"
+                        rows = run_ours(exes[name], seals[name], port, block * 100, 30, way)
                 except Exception as e:
                     err = "%s %s" % (type(e).__name__, str(e)[:300])
-                for cell, rows in (found or {"-": []}).items():
-                    row = {"shard": shard, "block": block, "arm": "%s %s" % (arm, cell), "err": err, "out": rows}
-                    log.write(json.dumps(row) + "\n")
-                    print(summary([row]), flush=True)
+                row = {"shard": shard, "block": block, "arm": arm, "err": err, "out": rows}
+                log.write(json.dumps(row) + "\n")
                 log.flush()
+                print(summary([row]), flush=True)
 
 
 def pct(v, p):
