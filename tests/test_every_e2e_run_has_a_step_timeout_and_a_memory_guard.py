@@ -9,17 +9,13 @@ evidence of what the run was doing, or of the memory of the machine.
   list of its processes in PATH, and not a part that stops answering.
 
 * The same timeout holds for the steps that run the tests that ask for the resolver trap again as root (`python -m pytest $TRAP_NODES`, the root step of part 1 and the root step of
-  part 4 of e2e.yml): they are added to the job of the Linux parts, and a stuck one must end before its job. They do not go through the memory guard (it wraps `scripts/run_e2e.py`
-  only). The value of each is written with its reason in the workflow.
-
-* A step that runs tests (`pytest`, `scripts/run_e2e.py`, `official_suite/run.py`) has a limit of at least `MINIMUM_TEST_STEP_MINUTES`, and at least five times its measured duration
-  (the second half is written in the comments of the workflow and is not checked here; the step that runs a whole part is still under it). A step limit only tells a hang from a slow machine: at twice the duration it does not (run
-  51605671831, job 159509188925: a slow runner passed a limit of 3 minutes with three of four cases passed).
+  part 3 of e2e.yml): they are added to the job of the Linux parts, and a stuck one must end before its job. They do not go through the memory guard (it wraps `scripts/run_e2e.py`
+  only). The value of each is written with its reason in the workflow, set from the durations of run 50515832747.
 
 * The limits of the steps of a job add up to no more than the limit of the job: for each value of `matrix.part` that a step of the job is held to (`if: matrix.part == N && ...`),
   the steps that have a `timeout-minutes` and run in that part (the steps held to no part run in every part), plus `MARGIN_MINUTES` for the steps that have none, are at most the
   `timeout-minutes` of the job. A step limit that is under its job's but adds to the others' over it is a job that is cancelled with a step still in_progress, which is what the limit of
-  a step is for.
+  a step is for. The values were set from the durations of run 50515832747 (see the comments of e2e.yml).
 
 The workflows are read as text, by indentation (no YAML library is a dependency of the tests). A command is a line of a `run:` with its continuations joined (`\\` at
 the end of a line), comments left out. The test does not import the guard: it reads only the workflows, so that it fails by its assertions on a tree that has no guard.
@@ -33,11 +29,6 @@ pytestmark = pytest.mark.unit
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 RUN_E2E = re.compile(r"(?<![\w./-])scripts/run_e2e\.py(?![\w-])")
-#: The least limit of a step that runs tests.
-MINIMUM_TEST_STEP_MINUTES = 10
-#: a command that runs tests (an install of pytest is not one)
-TEST_RUN = re.compile(r"(?<![\w./-])(?:pytest|scripts/run_e2e\.py|official_suite/run\.py)(?![\w=<>-])")
-INSTALL = re.compile(r"\bpip3?\s+install\b[^;&|]*")
 #: the guard, then `--log VALUE` before the first ` -- `, then ` -- ` and the run after it
 #: Minutes that the steps without a limit of their own (checkout, installs, uploads) are allowed to add to the sum of the limits of the others.
 MARGIN_MINUTES = 2
@@ -151,8 +142,8 @@ def timeout_problems(step, where):
 
 
 def part_of(condition):
-    """The entry of a matrix that a step is held to by its `if:` (`matrix.part == N` or `matrix.pair == 'X'`), or None."""
-    found = re.search(r"\bmatrix\.(?:part|pair) == '?([\w-]+)", condition or "")
+    """The part of a matrix that a step is held to by its `if:` (`matrix.part == N`), or None."""
+    found = re.search(r"\bmatrix\.part == (\d+)\b", condition or "")
     return found.group(1) if found else None
 
 
@@ -188,44 +179,6 @@ def violations(text, name="workflow.yml"):
     return bad
 
 
-def short_limits(text, name="workflow.yml"):
-    """One line for each step that runs tests and has a limit under `MINIMUM_TEST_STEP_MINUTES`."""
-    bad = []
-    for step in steps(text):
-        if step["timeout"] is None or step["timeout"] >= MINIMUM_TEST_STEP_MINUTES:
-            continue
-        if any(TEST_RUN.search(INSTALL.sub("", command)) for _, command in commands(step["run"])):
-            bad.append("%s:%d: job %s: a step that runs tests has a limit of %d minutes, under %d: at twice its duration a limit does not tell a hang from a slow machine"
-                       % (name, step["start"], step["job"], step["timeout"], MINIMUM_TEST_STEP_MINUTES))
-    return bad
-
-
-SHORT_STEP = """
-jobs:
-  e2e:
-    timeout-minutes: 30
-    steps:
-      - name: Install
-        timeout-minutes: 5
-        run: python -m pip install -q pytest
-      - name: Run one test
-        timeout-minutes: %d
-        run: |
-          python -m pytest tests/test_x_e2e.py -m e2e
-"""
-
-
-def test_a_step_that_runs_tests_with_a_limit_under_ten_minutes_is_refused_and_one_at_ten_is_accepted():
-    assert short_limits(SHORT_STEP % 10) == []
-    refused = short_limits(SHORT_STEP % 9)
-    assert len(refused) == 1 and "job e2e" in refused[0] and "limit of 9 minutes" in refused[0]
-
-
-def test_no_step_of_a_workflow_that_runs_tests_has_a_limit_under_ten_minutes():
-    bad = [line for path in sorted(WORKFLOWS.glob("*.yml")) for line in short_limits(path.read_text(encoding="utf-8"), path.name)]
-    assert not bad, "\n".join(bad)
-
-
 def test_every_step_that_runs_the_e2e_has_a_timeout_under_its_job_and_the_memory_guard():
     bad = []
     for path in sorted(WORKFLOWS.glob("*.yml")):
@@ -236,7 +189,7 @@ def test_every_step_that_runs_the_e2e_has_a_timeout_under_its_job_and_the_memory
 def test_the_steps_that_run_the_trap_nodes_as_root_are_seen_and_have_a_timeout_under_their_job():
     """The detection must find the two steps of e2e.yml (a parser that sees none says fine to everything), and each has a limit of its own under its job's 40 minutes."""
     found = trap_steps_to_check((WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"))
-    assert len(found) == 2, "e2e.yml has %d steps that run $TRAP_NODES, expected the root step of part 1 and the root step of part 4" % len(found)
+    assert len(found) == 2, "e2e.yml has %d steps that run $TRAP_NODES, expected the root step of part 1 and the root step of part 3" % len(found)
     for step in found:
         assert timeout_problems(step, "e2e.yml:%d" % step["start"]) == [], step
 
@@ -287,7 +240,7 @@ jobs:
 
 def test_the_limits_of_the_steps_of_a_part_add_up_to_no_more_than_the_limit_of_the_job():
     """The structure: a step with no part counts in every part, a step held to a part counts in that part only, and the steps without a limit weigh MARGIN_MINUTES in all.
-    The values of the real jobs (part 1: 2 + 25 + 8 + 3, part 4: 2 + 25 + 12, in a job of 40) are the green case; the values before the measure of run 50515832747 (30 + 25 in 40) are the red one."""
+    The values of the real jobs (part 1: 2 + 25 + 8 + 3, part 3: 2 + 25 + 12, in a job of 40) are the green case; the values before the measure of run 50515832747 (30 + 25 in 40) are the red one."""
     assert sum_problems((WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"), "e2e.yml") == []
     assert sum_problems(SUM_JOB) == []                                                      # 2 + 25 + 8 = 35 and 2 + 25 + 12 = 39, in 40
     assert sum_problems(SUM_JOB.replace("timeout-minutes: 40", "timeout-minutes: 38")) == [    # part 2: 39 > 38

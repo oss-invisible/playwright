@@ -114,7 +114,7 @@ def test_every_job_that_runs_the_suite_sets_the_core_main_checker_before_it():
 
 def test_the_detection_finds_the_suite_of_the_publish_gate_and_of_the_tests_workflow():
     publish = jobs_without_the_checker(_load(WORKFLOWS / "publish.yml"))[1]
-    assert publish == [], "publish.yml runs a suite of its own, and it uploads what the signed run of tests.yml proved: %r" % publish
+    assert ("gate", "the suite") in publish, "the suite step of the gate of publish.yml is not found by the detection: %r" % publish
     tests = jobs_without_the_checker(_load(WORKFLOWS / "tests.yml"))[1]
     assert tests, "no step of tests.yml is found to run the suite: the detection is broken"
 

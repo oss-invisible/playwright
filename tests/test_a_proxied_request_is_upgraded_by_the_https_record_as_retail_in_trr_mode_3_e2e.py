@@ -26,21 +26,17 @@ StaticPrefList.yaml:5148) is true, but HTTPS-First upgrades only the default por
 
 The record. ``1 . alpn=http/1.1 port=<port of the TLS site of the lab>``: the TLS site of the lab (``Lab`` ``site_port``, made with ``site_alpn`` so that it selects ``http/1.1``: a browser told to use an ALPN abandons a connection whose server selects none) answers HTTP/1.1 and its certificate is ``*.<zone>`` (``Lab.site_certificate``, signed by the lab CA),
 so it covers every new name of the zone (the test checks the name is in the zone and the certificate's names). The origin of the navigation is the PLAIN page of the lab (``Lab.page_port``), so the upgrade makes the browser
-load the page over TLS, at the port of the record (the TLS site) or at the port of the origin, and ``location.port`` stays the port of the plain page.
-The port that served is not asserted, the attempt at the port of the record is (the proxy of our arm records it, whichever attempt wins): Happy Eyeballs tries the endpoints of the record first and the plain origin after them (third_party/rust/happy-eyeballs/src/lib.rs:1630-1643), and starts the next attempt in parallel when the
-first one is not through after ``network.http.happy_eyeballs_connection_attempt_delay`` (50 ms, modules/libpref/init/StaticPrefList.yaml:17361-17363), so on a slow handshake the port of the origin is reached too.
-A real https origin speaks TLS at that port, and so does the port of the plain page of this lab
-(``Lab`` ``page_speaks_tls``): the page is then served over TLS by it.
+connect to the port of the record and the page is served by the TLS site, and ``location.port`` stays the port of the plain page.
 
 The stimulus: the top-level navigation to ``http://<name>:<port of the plain page>/``, waited to its load.
 
 The reading, per arm: ``location.protocol`` of the loaded page, and the ``(scheme, port)`` of every request the plain page and the TLS site of the lab answered for the page (``Lab.requests``). A navigation that fails
 is the reading ``error: <the browser's message>``.
 
-The control. ``retail, record`` reads ``https:`` and was served over TLS, once, by the TLS site or by the port of the plain page, and ``retail, no record`` reads ``http:`` and was served by the plain page only; otherwise ``_stock_twin.BrokenControl`` is raised with
+The control. ``retail, record`` reads ``https:`` and was served by the TLS site only, and ``retail, no record`` reads ``http:`` and was served by the plain page only; otherwise ``_stock_twin.BrokenControl`` is raised with
 every reading in the message: the lab or the reference is broken, and that says nothing about ours.
 
-The verdict. Ours reads what retail read with the record: ``https:``, served over TLS once (the port is not compared, for the race above). The message of a failure lists every reading.
+The verdict. Ours reads what retail read with the record: ``https:``, served by the TLS site only. The message of a failure lists every reading.
 
 Where it runs. The row ``wrapper.e2e.doh`` of ci/required-suites.json (Linux and Windows, the legs that install retail), on the engine under test of the series' gate.
 """
@@ -54,7 +50,6 @@ import _proxy_lab as lab_of
 import _trr_columns as shared
 from _doh_servers import QTYPE_HTTPS
 from _dualstack_dns import encode_https
-from _lab_timeline import timeline
 from _proxy_lab import Lab, ours_tab, retail_tab
 from _stock_twin import BrokenControl
 
@@ -80,17 +75,12 @@ def _read(lab: Lab, goto: Any, evaluate: Any, name: str, record: bool) -> Dict[s
     return {"protocol": evaluate("location.protocol"), "served": served}
 
 
-def _secured(reading: Dict[str, Any]) -> Tuple[str, List[str]]:
-    """What a reading says without the port: the protocol of the page and the schemes of the servers that answered (``https``: served over TLS). The port is a race of Mozilla's (see the docstring of the module)."""
-    return reading["protocol"], [scheme for scheme, _port in reading["served"]]
-
-
 def _line(label: str, reading: Dict[str, Any]) -> str:
     return "%s: location.protocol %s, served by %s" % (label, reading["protocol"], reading["served"] or "no server of the lab")
 
 
 def test_a_navigation_to_an_http_origin_with_an_https_record_is_upgraded_behind_a_proxy_as_retail_does(tmp_path):
-    lab = Lab(tmp_path, site_alpn=[ALPN], page_speaks_tls=True)
+    lab = Lab(tmp_path, site_alpn=[ALPN])
     try:
         assert shared.certificate_covers(lab.site_certificate[0], shared.new_name(lab)), "the certificate of the TLS site of the lab does not cover a new name of the zone"
         names: List[Tuple[str, str]] = [(label, shared.new_name(lab)) for label in ("retail, record", "retail, no record", "ours, record")]
@@ -102,18 +92,13 @@ def test_a_navigation_to_an_http_origin_with_an_https_record_is_upgraded_behind_
             readings["retail, no record"] = _read(lab, goto, evaluate, names[1][1], False)
         listing = "; ".join(_line(label, readings[label]) for label in ("retail, record", "retail, no record"))
         with_record, without = readings["retail, record"], readings["retail, no record"]
-        if _secured(with_record) != ("https:", ["https"]) or without != {"protocol": "http:", "served": [("http", lab.page_port)]}:
-            raise BrokenControl("retail Firefox 159 in TRR mode 3 did not read https: from the page whose origin has the HTTPS record (served over TLS) and http: from the page whose origin has none (served by the plain page), "
-                                "so the lab or the reference is broken and this says nothing about ours. %s. TLS handshakes the servers of the lab saw fail: %s; certificate of the TLS site: %s\n  %s"
-                                % (listing, lab.tls_errors or "none", lab.site_certificate[0], timeline(lab.doh, [])))
-        with ours_tab(lab, "socks5", lab.trust_model(), tmp_path) as (evaluate, _pause, goto, proxy):
+        if with_record != {"protocol": "https:", "served": [("https", lab.site_port)]} or without != {"protocol": "http:", "served": [("http", lab.page_port)]}:
+            raise BrokenControl("retail Firefox 159 in TRR mode 3 did not read https: from the page whose origin has the HTTPS record (served by the TLS site) and http: from the page whose origin has none (served by the plain page), "
+                                "so the lab or the reference is broken and this says nothing about ours. %s" % listing)
+        with ours_tab(lab, "socks5", lab.trust_model(), tmp_path) as (evaluate, _pause, goto, _proxy):
             readings["ours, record"] = _read(lab, goto, evaluate, names[2][1], True)
-            seen = timeline(lab.doh, [proxy])
-            asked_ports = sorted({int(r["port"]) for r in proxy.records if r.get("port") in (lab.page_port, lab.site_port)})
-        assert lab.site_port in asked_ports, (
-            "ours behind a SOCKS5 proxy never asked the proxy for the port of the HTTPS record (%d), which Happy Eyeballs tries first; ports asked: %s\n  %s" % (lab.site_port, asked_ports, seen))
-        assert _secured(readings["ours, record"]) == _secured(with_record), (
-            "ours behind a SOCKS5 proxy did not load the page of an http origin with an HTTPS record as retail in TRR mode 3 does (retail: https:, served over TLS). %s; %s\n  %s"
-            % (listing, _line("ours, record", readings["ours, record"]), seen))
+        assert readings["ours, record"] == with_record, (
+            "ours behind a SOCKS5 proxy did not load the page of an http origin with an HTTPS record as retail in TRR mode 3 does (retail: https:, served by the TLS site). %s; %s"
+            % (listing, _line("ours, record", readings["ours, record"])))
     finally:
         lab.close()

@@ -70,19 +70,17 @@ def lab_exit_address(address: str = LAB_EXIT):
     """Hold ``address`` on the loopback interface for the length of the block (Linux, root: ``ip addr add``), so that a gateway can send
     from it and a browser reads it as a real exit. It FAILS, never skips, when it cannot (a missing root is a failure of the host the
     suite was given): the suite that uses it is listed for Linux only."""
-    six = ":" in address
-    prefix = "%s/128" % address if six else "%s/32" % address
-    listing = subprocess.run(["ip", "-6" if six else "-4", "-o", "addr", "show", "dev", "lo"], capture_output=True, text=True, check=False)
+    listing = subprocess.run(["ip", "-4", "-o", "addr", "show", "dev", "lo"], capture_output=True, text=True, check=False)
     held = (" %s/" % address) in listing.stdout
     if not held:
-        done = subprocess.run(["ip", "addr", "add", prefix, "dev", "lo"] + (["nodad"] if six else []), capture_output=True, text=True, check=False)
+        done = subprocess.run(["ip", "addr", "add", "%s/32" % address, "dev", "lo"], capture_output=True, text=True, check=False)
         if done.returncode != 0:
             raise RuntimeError("cannot hold %s on lo (needs root and iproute2 on Linux): %s" % (address, (done.stderr or done.stdout).strip()))
     try:
         yield address
     finally:
         if not held:
-            subprocess.run(["ip", "addr", "del", prefix, "dev", "lo"], capture_output=True, text=True, check=False)
+            subprocess.run(["ip", "addr", "del", "%s/32" % address, "dev", "lo"], capture_output=True, text=True, check=False)
 
 
 # ── STUN / TURN wire ───────────────────────────────────────────────────────────

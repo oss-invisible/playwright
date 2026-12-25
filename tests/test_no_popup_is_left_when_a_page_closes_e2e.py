@@ -19,7 +19,7 @@ from typing import Any, Callable, Dict, List
 
 import pytest
 from _fission_frames import Sites
-from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, Chrome
+from _stock_twin import MARIONETTE_ARGS, Chrome
 from _window_origin import DEADLINE_S, launch_case, wait_for
 from test_a_press_on_an_open_select_follows_windows_rollup_e2e import ANCHOR_CENTRE, BOX_CENTRE, INPUT_CENTRE, PAGE, STATES_JS
 
@@ -77,7 +77,7 @@ def _problems(before: Dict[str, Any], after: Dict[str, Any]) -> List[str]:
 @pytest.mark.parametrize("popup", sorted(POPUPS))
 def test_no_popup_is_left_when_a_page_closes(firefox_binary, monkeypatch, popup):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
-    with Sites() as sites, launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0}) as browser:
+    with Sites() as sites, launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
         sites.route("A", "/page", PAGE)
         other = browser.new_page()      # first: the window the chrome session waits for, and the second tab of the user that stays
         chrome = Chrome(other)

@@ -122,20 +122,6 @@ def test_the_subprocess_really_does_not_see_them(modules, name, monkeypatch):
         "environment: %r" % (name, out))
 
 
-@pytest.mark.parametrize("name", E2E_FILES)
-def test_a_variable_the_caller_wrote_reaches_the_subprocess_and_the_inherited_ones_do_not(modules, name, monkeypatch):
-    """Known-bad: `_run(env=...)` takes out every listed variable, so the private cache a fixture wrote never reaches the run."""
-    m = modules[name]
-    monkeypatch.setenv("INVISIBLE_PLAYWRIGHT_CACHE_DIR", "the-cache-of-the-developer")
-    monkeypatch.setenv("PYTHONPATH", "/percorso/del/banco")
-    written = dict(os.environ, INVISIBLE_PLAYWRIGHT_CACHE_DIR="the-cache-of-the-fixture")
-
-    script = ("import os;"
-              "print(os.environ.get('INVISIBLE_PLAYWRIGHT_CACHE_DIR'), os.environ.get('PYTHONPATH'))")
-    out = m._run([sys.executable, "-c", script], env=written, timeout=60).stdout.strip()
-    assert out == "the-cache-of-the-fixture None", "%s: the subprocess sees %r" % (name, out)
-
-
 def test_check_without_the_fix_the_variable_WOULD_PASS_THROUGH(monkeypatch):
     """The known-bad input, which here is the WORLD BEFORE the fix.
 

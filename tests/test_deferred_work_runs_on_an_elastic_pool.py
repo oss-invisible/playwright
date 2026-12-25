@@ -243,10 +243,8 @@ def test_a_command_taken_before_the_shutdown_still_begins_and_is_waited_for():
     assert not closers[0].is_alive(), "the shutdown never ended"
 
 
-def _through_a_transport(requests, written_by=None, navigated_by=None):
+def _through_a_transport(requests):
     """Send `requests(page)` ((message id, guid, method, params)) of one held page through a real transport; return (replies, threads the pool started)."""
-    written_by = [] if written_by is None else written_by
-
     async def scenario():
         loop = asyncio.get_running_loop()
         server = JugglerServer()
@@ -270,9 +268,6 @@ def _through_a_transport(requests, written_by=None, navigated_by=None):
                 wanted.append(msg_id)
             await asyncio.wait_for(asyncio.gather(*[got[i].wait() for i in wanted]), BOUND_S)
             started = server.answer_pool.started
-            written_by.extend(page.written_by)
-            if navigated_by is not None:
-                navigated_by.extend(page.navigated_by)
         finally:
             page.released.set()
             transport.request_stop()
@@ -282,21 +277,15 @@ def _through_a_transport(requests, written_by=None, navigated_by=None):
 
 
 @pytest.mark.timeout(120)
-def test_a_route_command_is_written_by_the_transport_worker_that_takes_it():
-    written_by = []
-    replies, _started = _through_a_transport(lambda page: [(1, page.route.guid, "continue", {})], written_by)
+def test_a_route_command_is_answered_without_a_thread_of_the_pool():
+    replies, started = _through_a_transport(lambda page: [(1, page.route.guid, "continue", {})])
     assert "error" not in replies[1], "Route.continue failed: %r" % replies[1]
-    assert len(written_by) == 1 and written_by[0].rsplit("-", 1)[0] == "juggler" and written_by[0].rsplit("-", 1)[1].isdigit(), (
-        "the answer of the route was written by %r, not by a transport worker: a navigation could hold it" % written_by)
+    assert started == 0, "Route.continue was answered from a thread of the pool (%d started): it is AT_ONCE" % started
 
 
 @pytest.mark.timeout(120)
 def test_a_navigation_is_answered_from_a_thread_of_the_pool():
-    navigated_by = []
     replies, started = _through_a_transport(lambda page: [
-        (1, page.frame.guid, "goto", {"url": "http://localhost/"}), (2, page.route.guid, "continue", {})],
-        navigated_by=navigated_by)
-    assert len(navigated_by) == 1 and not navigated_by[0].rsplit("-", 1)[-1].isdigit(), (
-        "Frame.goto ran on a transport worker: %r" % navigated_by)
+        (1, page.frame.guid, "goto", {"url": "http://localhost/"}), (2, page.route.guid, "continue", {})])
     assert replies[1].get("result") == {"response": None}, "Frame.goto replied %r" % replies[1]
     assert started >= 1, "Frame.goto was answered on a transport worker: no thread of the pool was ever started"

@@ -1,17 +1,18 @@
 """What the canvas-reader e2e tests share: one scene, the readers of a canvas, the page that serves them, and the comparison of bytes.
 
-The engine's canvas noise is in the drawing itself: a shader reads a float varying that no texture coordinate depends on a part of a pixel
-away, by an amount the noise seed decides (``fingerprint/webgl/interpolator-noise``). Nothing is rewritten when a page reads, so these tests
-ask that every road by which a page reads a canvas gives the same bytes, and they need one scene the noise touches, the same scene drawn
-through every API, and the same list of readers for every kind of canvas.
+The engine applies its canvas noise (``gfx::StealthProjectPixels``) to a WebGL or WebGPU canvas when a PAGE reads it, and only then. These
+tests ask whether every road by which a page reads such a canvas gives the same bytes, so they need one scene that the noise touches, the same
+scene drawn through every API, and the same list of readers for every kind of canvas.
 
 THE SCENE. Ten triangles with random vertex colours (a fixed generator, the same numbers in every launch and in every API: ``starVertices``)
-over a white clear. The colours are interpolated, so the noise moves some of them by one level; a flat clear is never touched. The 2D twin
-(``draw2D``) draws the same triangles with translucent fills and a shadow: a 2D canvas has no shader of the page and reads as drawn.
+over a white clear. The noise touches only an edge pixel whose 3x3 neighbourhood holds a THIRD colour besides a blend of two, so a flat clear
+is never touched; ten overlapping triangles make hundreds of such junctions, and the chance that two reads of a noised and an un-noised canvas
+differ nowhere is nil. The 2D twin (``draw2D``) draws the same triangles with translucent fills and a shadow: a canvas that WOULD be noised if
+the 2D road were projected, and is not (a 2D canvas reads as drawn).
 
-THE CONTROL. ``noised=False`` declares ``zoom.stealth.webgl.interpolator_noise`` false: the canvas noise is declared off and NOTHING else changes
+THE CONTROL. ``noised=False`` declares ``zoom.stealth.canvas.substitute_pixels`` false: the canvas noise is declared off and NOTHING else changes
 (same declared GPU, same antialiasing, same raster), so the difference between the two launches is the noise and nothing else, which is why
-the tests may ask that it moves no channel by more than one level. (A launch with ``hw_seed`` 0 would also change the declared GPU.)
+the tests may ask that it touches only the low bit of R, G and B. (A launch with ``hw_seed`` 0 would also change the declared GPU.)
 
 THE READERS (``readersOf``): the canvas's own read (``readPixels`` / ``getImageData``), ``drawImage`` onto a 2D canvas, ``createImageBitmap``, the
 PNG of ``toDataURL`` / ``toBlob`` / ``convertToBlob`` (decoded here, never by the browser, so the browser's image decoding is not a variable)
@@ -188,14 +189,14 @@ def serve(html: str):
 
 
 @contextlib.contextmanager
-def launched(firefox_binary, html: str, noised: bool = True, pin=None, viewport=None, hw_seed: int = HW_SEED):
+def launched(firefox_binary, html: str, noised: bool = True, pin=None, viewport=None):
     """The page open in a browser of the product: the engine on (a declared noise seed no runner has), and, when ``noised`` is false, the
     canvas noise declared off and nothing else. One browser, closed on leaving."""
     from invisible_playwright import InvisiblePlaywright
 
-    prefs = {"zoom.stealth.fpp.hw_seed": hw_seed}
+    prefs = {"zoom.stealth.fpp.hw_seed": HW_SEED}
     if not noised:
-        prefs["zoom.stealth.webgl.interpolator_noise"] = False
+        prefs["zoom.stealth.canvas.substitute_pixels"] = False
     with serve(html) as url:
         with InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True, extra_prefs=prefs, pin=pin) as browser:
             context = browser.new_context(viewport=viewport) if viewport else browser.new_context()
@@ -254,11 +255,6 @@ def only_the_low_bit_of_rgb(a: bytes, b: bytes) -> List[int]:
     """The pixels where ``a`` and ``b`` differ by more than the low bit of R, G and B (or in alpha): the noise writes nothing else."""
     return [i // 4 for i in range(0, len(a), 4)
             if (a[i] | 1, a[i + 1] | 1, a[i + 2] | 1, a[i + 3]) != (b[i] | 1, b[i + 1] | 1, b[i + 2] | 1, b[i + 3])]
-
-
-def more_than_one_level(a: bytes, b: bytes) -> List[int]:
-    """The pixels where a channel of ``a`` and ``b`` differs by more than one level: what the noise never does."""
-    return [i // 4 for i in range(0, len(a), 4) if any(abs(a[i + k] - b[i + k]) > 1 for k in range(4))]
 
 
 def distinct_colours(a: bytes) -> int:

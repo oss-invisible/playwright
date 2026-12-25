@@ -14,7 +14,7 @@ JUDGES = frozenset({"road_form_problems", "zone_name_problems", "page_target", "
 SHARED = frozenset({"PREFS", "_launch"})
 #: The tests that judge a slow or absent DoH while their session also reads a judge: they launch with ``PREFS_AS_THE_PRODUCT``.
 AS_THE_PRODUCT = {
-    ("test_doh_through_the_proxy_e2e.py", "_load_page_a"): "its callers judge whether a slow or absent DoH is confirmed inside the time of the product",
+    ("test_doh_under_stress_e2e.py", "test_a_slow_doh_still_resolves_the_name_of_a_proxied_context"): "it judges that a lookup does not end at the 1500 ms of mode 0",
 }
 
 

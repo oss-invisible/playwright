@@ -14,7 +14,6 @@ import json
 from typing import Any, Dict
 
 import pytest
-import sys
 
 from _fission_frames import Sites
 from _retail_reference import Driver, run_retail_twin
@@ -22,8 +21,7 @@ from _waits import open_by_key
 from _stock_twin import both, differences
 from _window_origin import CASES, DEADLINE_S, wait_for
 
-# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
-pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
+pytestmark = pytest.mark.e2e
 
 #: The blocker does not read the scale of the screen: one case of the retail runs.
 CASE = sorted(CASES)[0]
@@ -114,7 +112,7 @@ def test_a_window_opens_only_after_a_gesture_as_on_retail(firefox_binary, monkey
             asked.append(record["opened"])
             return record
 
-        retail, ours = run_retail_twin(CASE, firefox_binary, run, prefs={"remote.prefs.recommended": False}, reads_focus=True)
+        retail, ours = run_retail_twin(CASE, firefox_binary, run, prefs={"remote.prefs.recommended": False})
     print("window.open answered a window: retail %r, ours %r" % (retail["opened"], ours["opened"]))
     # the control of the reference: without it a retail that opens nothing, or everything, would make the two equal for nothing
     assert retail["blocker"] is True and retail["opened"]["second"][0] is True and retail["opened"]["onload"] is False, "BROKEN CONTROL, no finding about ours: %r" % (retail,)

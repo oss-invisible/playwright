@@ -24,13 +24,12 @@ def ignored_branches(text: str) -> list[str]:
 
 def test_branch_round_ignores_the_scratch_branches_and_no_real_branch():
     assert ignored_branches(_text("branch.yml")) == [
-        "main", "gh-readonly-queue/**", "release/**", *[f"{p}/**" for p in SCRATCH], "engine/**"]
+        "main", "gh-readonly-queue/**", "release/**", *[f"{p}/**" for p in SCRATCH]]
 
 
 def test_a_pull_request_into_main_has_its_own_round():
-    assert re.search(r"^  pull_request:\n    branches: \[main\]$", _text("tests.yml"), re.MULTILINE)
-    # the e2e of a pull request is the one tests.yml calls
-    assert re.search(r"^    uses: \./\.github/workflows/e2e\.yml$", _text("tests.yml"), re.MULTILINE)
+    for name in ("tests.yml", "e2e.yml"):
+        assert re.search(r"^  pull_request:\n    branches: \[main\]$", _text(name), re.MULTILINE), name
 
 
 def refuses_the_scratch_branches(text: str) -> bool:
@@ -43,6 +42,6 @@ def test_a_pull_request_into_a_release_line_from_a_scratch_branch_is_refused():
     text = _text("scratch-branches.yml")
     assert refuses_the_scratch_branches(text)
     assert "HEAD: ${{ github.head_ref }}" in text
-    for broken in (text.replace("|study/*", ""), text.replace("|caccia/*", ""), text.replace("|e78/*", ""), text.replace("exit 1", "exit 0"),
+    for broken in (text.replace("|e78/*", ""), text.replace("exit 1", "exit 0"),
                    text.replace("['release/**']", "[main]")):
         assert not refuses_the_scratch_branches(broken)

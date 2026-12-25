@@ -39,6 +39,14 @@
   "dom.span_boxes": {
    "why": "The span boxes of the same FONTS x TEXTS are not the same (hash only in the capture: ours 157207c863aeec, stock 1f5ac736066c06).",
    "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  },
+  "c2d.offscreen.getImageData": {
+   "why": "Bold 18px sans-serif on an OffscreenCanvas 2D is drawn with other bytes by ours than by stock (ours 1d9666b372acb1, stock 970eabfed469).",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  },
+  "c2d.offscreen.convertToBlob": {
+   "why": "Bold 18px sans-serif on an OffscreenCanvas 2D is drawn with other bytes by ours than by stock (ours 1d9666b372acb1, stock 970eabfed469).",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
   }
  }
 }

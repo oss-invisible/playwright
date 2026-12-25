@@ -14,8 +14,8 @@ blocklisted with FEATURE_FAILURE_VM_VENDOR, and on Windows the core sets `gfx.we
    operating system, tests/data/page_bytes_<os>.json. The reference was taken on the persona the generator before core issue #419 gave seed 42 (Intel HD, 8 threads, render noise seed 19), so this test pins
    those fields (REFERENCE_PERSONA) on seed 42; the rest of the persona is what the reference holds. On Windows 16 keys are the exception (tests/_page_bytes.py, HOST_KEYS): the 11 text keys
    are drawn by the dwrite.dll of the host and the 5 WebGL keys by its WARP, so they are compared with stock Firefox 159.0 launched in the same
-   job (tests/_page_bytes_stock.py): the 4 RGBA/UNSIGNED_BYTE texture keys and the text with stock's
-   value, read from ours, and the float target, whose values the noise of the engine moves, with stock's value read with that noise declared off. The text keys that ours draws with other bytes than stock are declared one by one, with the
+   job (tests/_page_bytes_stock.py): the 4 RGBA/UNSIGNED_BYTE texture keys with the projection that the engine applies to the bytes of stock, the
+   float target and the text with stock's value. The text keys that ours draws with other bytes than stock are declared one by one, with the
    measured reason and the work that closes them, in tests/data/page_bytes_windows_declared.json (it may only shorten against origin/main).
 
 Known-bad input: the engine with the core of firefox-64 before this declaration (64.71.0). On the Windows runner `gfx.webrender.software`
@@ -301,9 +301,10 @@ def test_the_bytes_a_page_reads_are_the_reference_of_the_system(firefox_binary):
             retail = _retail_reference.retail_executable()      # no retail Firefox 159: red (MissingReference), never a skip
             stock = _page_bytes_stock.stock_launches(retail, expression, url)
             raw = _page_bytes_stock.ours_launch(firefox_binary, expression, url, LAUNCH_REFERENCE, _page_bytes_stock.OURS_RAW_PREFS)
-            measured = _page_bytes_stock.ours_launch(firefox_binary, expression, url, LAUNCH_REFERENCE)
-            host_problems = _page_bytes.host_verdict(_page_bytes.load_declared().get("keys", {}), stock, measured, raw,
-                                                     _page_bytes.host_facts())
+            measured, projected = _page_bytes_stock.ours_and_projections(firefox_binary, expression, url, LAUNCH_REFERENCE,
+                                                                         {"stock": stock[0], "raw": raw})
+            host_problems = _page_bytes.host_verdict(_page_bytes.load_declared().get("keys", {}), stock, measured,
+                                                     projected["stock"], projected["raw"], _page_bytes.host_facts())
         else:
             with InvisiblePlaywright(binary_path=firefox_binary, **LAUNCH_REFERENCE) as browser:
                 page = browser.new_page()

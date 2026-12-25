@@ -76,7 +76,7 @@ class _Injected:
     def evaluate(self, frame, expression, **kw):
         return {"w": 1280, "h": 800}
 
-    def scroll_into_view(self, frame, element, rect=None):
+    def scroll_into_view(self, frame, element):
         return False
 
     def check_hit_target(self, frame, element, point):

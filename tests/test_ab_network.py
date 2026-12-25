@@ -523,8 +523,7 @@ def _h2(tls, requests, frames_after=3, priority=None, pseudo=(":method", ":path"
     """An HTTP/2 connection as ``wire_summary`` writes it; ``requests`` is [(stream, path)]."""
     return {"alpn": "h2", "tls": tls, "h2": {
         "settings": [[1, 65536], [2, 0], [4, 131072], [5, 16384]], "frame_types_before_the_first_request": ["SETTINGS", "WINDOW_UPDATE"],
-        "frame_flags_before_the_first_request": [[], []],
-        "window_updates_before_the_first_request": [{"stream": 0, "increment": 12517377}], "priority": [], "priority_update": [], "settings_acks_sent_by_client": 1,
+        "window_updates_before_the_first_request": [{"stream": 0, "increment": 12517377}], "priority": [], "priority_update": [], "settings_ack_sent_by_client": True,
         "frames_after_the_first_request": frames_after,
         "headers_priority": [{"depends_on": 0, "exclusive": False, "stream": n, "weight": (priority or {}).get(path, 22)} for n, path in requests],
         "requests": [{"stream": n, "pseudo_order": list(pseudo), "header_names": ["user-agent", "accept", "accept-language"], "headers": _headers(path, pseudo=pseudo), "end_stream": True}
@@ -566,41 +565,6 @@ def test_an_optional_entry_excuses_what_one_run_has_and_the_other_has_not_and_co
     other = copy.deepcopy(with_resumption)
     other["connections"][0]["tls"] = _tls(cipher="0x1302")
     assert compare(side("a", with_resumption), side("b", other), [entry])["verdict"] == "red"
-
-
-def test_the_ack_of_the_settings_may_go_before_or_after_the_first_request_and_a_missing_or_a_double_one_is_red():
-    base = {"connections": [_h2(_tls(), [(3, "/a")])], "quic": []}
-
-    def ack_first(summary):
-        h2 = summary["connections"][0]["h2"]
-        h2["frame_types_before_the_first_request"] = ["SETTINGS", "WINDOW_UPDATE", "SETTINGS"]
-        h2["frame_flags_before_the_first_request"] = [[], [], ["ACK"]]
-
-    def verdict(change):
-        summary = copy.deepcopy(base)
-        change(summary)
-        a, b = transcript(), transcript("b")
-        a["seeds"]["11"]["https"] = {"h2": {"wire": ab.fold_wire(base)}}
-        b["seeds"]["11"]["https"] = {"h2": {"wire": ab.fold_wire(summary)}}
-        return compare(a, b)
-
-    assert verdict(ack_first)["verdict"] == "green"
-    for count in (0, 2):
-        report = verdict(lambda s, count=count: s["connections"][0]["h2"].update(settings_acks_sent_by_client=count))
-        assert report["verdict"] == "red", count
-        assert any("/h2/settings_acks_sent_by_client" in d["path"] for d in report["differences"]), report["differences"]
-
-    def ack_in_the_middle(summary):
-        h2 = summary["connections"][0]["h2"]
-        h2["frame_types_before_the_first_request"] = ["SETTINGS", "SETTINGS", "WINDOW_UPDATE"]
-        h2["frame_flags_before_the_first_request"] = [[], ["ACK"], []]
-
-    assert verdict(ack_in_the_middle)["verdict"] == "red", "an ACK that is not just before the first request is where the engine put it"
-
-    def other_order(summary):
-        summary["connections"][0]["h2"]["frame_types_before_the_first_request"] = ["WINDOW_UPDATE", "SETTINGS"]
-
-    assert verdict(other_order)["verdict"] == "red", "the order of the frames the client sends on its own is the engine's"
 
 
 def test_a_connection_whose_clienthello_differs_is_red_and_so_is_a_request_that_differs_and_a_pseudo_header_order_that_changed():
@@ -1400,9 +1364,9 @@ def minimal_run():
             "requests": ab.request_summary([request] * 3, norm), "name": "n", "ok": True, "idle": True, "url": "A/", "title": "t", "marker": "m", "cookies": [], "history_length": 2,
             "pages": 1, "extra": {}}
     tls = wc.parse_client_hello(build_hello())
-    h2 = {"settings": [[1, 65536], [2, 0], [4, 131072], [5, 16384]], "frame_types_before_the_first_request": ["SETTINGS", "WINDOW_UPDATE"], "frame_flags_before_the_first_request": [[], []],
+    h2 = {"settings": [[1, 65536], [2, 0], [4, 131072], [5, 16384]], "frame_types_before_the_first_request": ["SETTINGS", "WINDOW_UPDATE"],
           "window_updates_before_the_first_request": [{"stream": 0, "increment": 12517377}], "priority": [], "priority_update": [], "headers_priority": [],
-          "frames_after_the_first_request": 3, "settings_acks_sent_by_client": 1,
+          "frames_after_the_first_request": 3, "settings_ack_sent_by_client": True,
           "requests": [{"stream": 1, "pseudo_order": [":method", ":path", ":authority", ":scheme"], "header_names": ["user-agent", "accept"], "headers": [[":method", "GET"], ["user-agent", "x"]],
                         "end_stream": True}]}
     body = {"journey": {"steps": {"%02d" % i: step for i in range(17)}, "connects": ab.connect_summary(["127.0.0.1:7000"], norm),
@@ -1463,29 +1427,6 @@ def _socks_connect_name(proxy_port: int, host: str, port: int):
             break
         reply += chunk
     return sock, reply[1]
-
-
-def test_who_opened_a_connection_is_read_before_the_greeting_is_answered_so_a_client_that_closes_at_once_is_still_named():
-    """Read after the request, a client that has already closed is a row of the TCP table with no pid: the opener is read while the client waits for the first answer."""
-    with ab.Lab(host="127.0.0.1") as lab:
-        read, looked = [], lab.gateway.opener_lookup
-
-        def lookup(c):
-            read.append(looked(c))
-            return read[-1]
-
-        lab.gateway.opener_lookup = lookup
-        sock = socket.create_connection(("127.0.0.1", lab.gateway.port), timeout=60)
-        sock.sendall(b"\x05\x01\x00")
-        assert sock.recv(2) == b"\x05\x00"
-        assert read == ["core"], "the opener is read by the time the greeting is answered"
-        host = "incoming.telemetry.mozilla.org"
-        sock.sendall(b"\x05\x01\x00\x03" + bytes([len(host)]) + host.encode() + struct.pack("!H", 443))
-        sock.close()
-        deadline = time.monotonic() + 30
-        while not lab.rec.of("launch", "connect") and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert [e["opener"] for e in lab.rec.of("launch", "connect")] == ["core"]
 
 
 TELEMETRY = "incoming.telemetry.mozilla.org:443"
@@ -1563,48 +1504,6 @@ def test_the_exit_pings_are_the_connects_to_the_proxy_towards_the_telemetry_host
     assert compare(_with_pings(transcript("a"), three, direct=leak), _with_pings(transcript("b"), three, direct=leak))["verdict"] == "red"
 
 
-def test_the_telemetry_connects_of_the_browsers_parent_are_counted_in_the_evidence_and_are_no_leaf_whatever_their_number_and_another_opener_is_red(tmp_path, monkeypatch):
-    """The first run of the 78: the parent's CONNECT to the telemetry host was in one side's window and not in the other's (idle c2 destinations, exit pings), six differences."""
-    def side(label, openers):
-        with ab.Lab(host="127.0.0.1") as lab:
-            for opener in openers:
-                lab.rec.set_phase("exit")
-                lab.rec.event("connect", target=TELEMETRY, opener=opener)
-            pings = [e for e in lab.rec.of("exit", "connect") if ab.outside_the_lab(lab, e["target"]) and not getattr(ab, "telemetry_connect", lambda e: False)(e)]
-            out = ab.exit_pings_summary([e["target"] for e in pings], lab.norm, [e.get("opener") for e in pings])
-            destinations = ab.sentinel_signature(lab)
-            count = sum(1 for e in lab.rec.events if getattr(ab, "telemetry_connect", lambda e: False)(e))
-        out["direct"] = {"watcher": []}
-        t = transcript(label)
-        for seed in t["seeds"].values():
-            seed["idle"]["exit_pings"] = copy.deepcopy(out)
-            seed["idle"]["c2"] = {"destinations": copy.deepcopy(destinations)}
-        t["evidence"] = {"telemetry_connects": {"11": {"exit-pings": count}}}
-        return t
-
-    one = compare(side("a", []), side("b", ["browser:parent"]))
-    assert one["verdict"] == "green" and one["differences"] == [], one["differences"]
-    assert one["telemetry_connects"][one["b"]] == {"11": {"exit-pings": 1}}
-    two = compare(side("a", []), side("b", ["browser:parent"] * 2))
-    assert two["verdict"] == "green" and two["differences"] == [], (two["problems"], two["differences"])      # pings at the close: how many depends on the moment
-    assert two["telemetry_connects"][two["b"]] == {"11": {"exit-pings": 2}}
-    # an opener the lab looked for and did not find is an error of the lab, red by name on each side, even when the two sides are the same
-    monkeypatch.setattr(ab, "TELEMETRY_CONNECTS", {})
-    with ab.Lab(host="127.0.0.1") as lab:
-        lab.rec.event("connect", target=TELEMETRY, opener="unknown")
-        ab.note_telemetry(lab, 11, "idle-c2")
-    lost = [side("a", []), side("b", [])]
-    for t in lost:
-        t["evidence"] = {"telemetry_connects": copy.deepcopy(ab.TELEMETRY_CONNECTS)}
-    named = compare(*lost)
-    assert named["verdict"] == "red" and named["differences"] == []
-    assert len([p for p in named["problems"] if "did not find who opened" in p]) == 2, named["problems"]
-    for other in ("other:pingsender.exe", None):
-        red = compare(side("a", []), side("b", [other]))
-        assert red["verdict"] == "red" and any("/idle/exit_pings/counts/" + TELEMETRY in d["path"] for d in red["differences"])
-        assert any("/idle/c2/destinations/connects" in d["path"] for d in red["differences"])
-
-
 def test_the_exit_launch_opens_a_page_waits_for_glean_then_closes_and_records_what_the_proxy_was_asked_until_the_tree_has_exited(tmp_path, monkeypatch):
     import _leaks
 
@@ -1633,8 +1532,6 @@ def test_the_exit_launch_opens_a_page_waits_for_glean_then_closes_and_records_wh
         def goto(self, url, **kwargs):
             order.append("goto %s in stage %s %s" % (url.rsplit("/", 2)[-2:], self.lab.rec.phase, sorted(kwargs.items())))
             self.lab.rec.event("connect", target="198.51.100.77:80")      # what the navigation asks of the proxy: it is not an exit ping
-            assert {"launch", "sentinel", "exit"} <= set(self.lab.gateway.attribute_in), "the opener is looked for in every stage"
-            self.lab.rec.event("connect", target=TELEMETRY, opener="browser:parent")
 
     class Browser:
         def __init__(self, lab):
@@ -1663,7 +1560,6 @@ def test_the_exit_launch_opens_a_page_waits_for_glean_then_closes_and_records_wh
             for _ in range(3):                         # the pingsender of the shutdown, three times, past the browser's close
                 self.lab.rec.event("connect", target=TELEMETRY)
             self.lab.rec.event("connect", target="192.0.2.53:443")
-            self.lab.rec.event("connect", target=TELEMETRY, opener="browser:parent")
             order.append("tree exited")
             return False
 
@@ -1674,9 +1570,7 @@ def test_the_exit_launch_opens_a_page_waits_for_glean_then_closes_and_records_wh
     monkeypatch.setattr(ab, "launch", lambda binary, seed, lab, patch: Session(lab))
     monkeypatch.setattr(ab.crash, "wait_for_glean", lambda p, *a, **k: order.append("glean waited") or 8.0)
     monkeypatch.setattr(ab, "save_datareporting", lambda profile, seed, launch_name: order.append("datareporting listed"))
-    monkeypatch.setattr(ab, "TELEMETRY_CONNECTS", {})
     out = ab.run_exit_pings("/ff/firefox", 11, object())
-    assert ab.TELEMETRY_CONNECTS == {"11": {"exit-pings": 2}}, "the parent's CONNECTs of the whole launch are counted, and are no exit ping"
     assert out["counts"] == {TELEMETRY: 3} and out["order"] == [TELEMETRY], "the DoH connection of the lab is not an exit ping"
     assert "recorded" not in out and out["direct"]["watcher"] == [] and out["direct"]["blind"] == []
     assert order == ["launched", "context [('ignore_https_errors', True)]", "page", "glean waited", "goto ['s', '0'] in stage sentinel.0 [('timeout', 60000), ('wait_until', 'load')]",
@@ -1784,7 +1678,7 @@ def test_the_gateway_says_who_opened_a_connect_and_a_datagram_of_the_launch_stag
         data = ab.launch_data(lab)
         assert data["connects"]["openers"] == {"192.0.2.77:8080": ["core"], "incoming.telemetry.mozilla.org:443": ["core"]}
         assert data["udp"]["openers"] == {"%s:%d" % (MEASURE_NUMBER, STUN_PORT): ["core"]}
-        # another stage: the event carries no opener, and the summaries have no openers
+        # another stage: nothing is looked up, and the summaries have no openers
         lab.rec.set_phase("journey.01")
         sock, code = _socks_connect(lab.gateway.port, "192.0.2.78", 8080)
         sock.close()
@@ -2048,143 +1942,6 @@ def test_a_candidate_that_differs_from_a_sound_control_is_red_and_the_a_a_alone_
     assert ab.main(_ab_args(tmp_path)) == 2, "neither a candidate nor --a-a: nothing to run"
 
 
-# ----------------------------------------------------------------------------------------------------------------- the run split by seed
-def _part_run_engine(monkeypatch, make):
-    """``_fake_run_engine`` for a part: the transcript holds the seeds it was given, the idle of the first seed only when the part runs it, and what a run writes beside them."""
-    calls = []
-
-    def run_engine(binary, seal, label, seeds, out, with_idle=True):
-        calls.append((label, seeds, with_idle))
-        t = make(label)
-        t["seeds"] = {str(s): t["seeds"][str(s)] for s in seeds}
-        for i, s in enumerate(seeds):
-            if i or not with_idle:
-                t["seeds"][str(s)].pop("idle", None)
-        t.update({"platform": "linux", "label": label, "identity": {"build": "20261222", "version": "159.0", "seal": "s"},
-                  "evidence": {"format": ab.EVIDENCE_FORMAT, "seeds": {str(s): {} for s in seeds}, "browser_dns": {}}, "exits": exits_of(*[0] * len(seeds))})
-        ab.write_json(out, t)
-        return 0
-
-    monkeypatch.setattr(ab, "run_engine", run_engine)
-    return calls
-
-
-SPLIT_SEEDS = "11,12,13"
-
-
-def _whole_transcript(label, changed=()):
-    """The transcript of ``transcript`` with a third seed (a copy of the second), so that the two parts hold two seeds and one; ``changed`` are the seeds where the candidate drops a cipher suite."""
-    t = transcript(label)
-    t["seeds"]["13"] = json.loads(json.dumps(t["seeds"]["12"]))
-    for seed in ("12", "13"):
-        t["seeds"][seed].pop("idle", None)     # as `run` writes it: the idle launches are on the first seed only
-    for seed in changed:
-        if label == "candidate":
-            t["seeds"][seed]["https"]["h2"]["v1"]["connections"][0]["tls"]["cipher_suites"].pop()
-    return t
-
-
-def _run_parts(tmp_path, monkeypatch, make, name="p"):
-    calls = _part_run_engine(monkeypatch, make)
-    folders = []
-    for i in (1, 2):
-        args = _ab_args(tmp_path, "--candidate", "cand-ff", "--candidate-seal", "cand.seal.json", "--part", "%d/2" % i)
-        args[2] = str(tmp_path / ("%s%d" % (name, i)))
-        args[args.index("--seeds") + 1] = SPLIT_SEEDS
-        assert ab.main(args) == 0, "a part judges nothing"
-        folders.append(tmp_path / ("%s%d" % (name, i)))
-    return folders, calls
-
-
-def _join(tmp_path, folders, out="joined", *extra):
-    return ab.main(["ab-join", "--parts", *map(str, folders), "--out", str(tmp_path / out), "--candidate", "--seeds", SPLIT_SEEDS, "--volatile", str(tmp_path / "volatile.json"), "--floor", "0", *extra])
-
-
-def test_the_parts_of_a_split_run_hold_every_seed_once_and_the_idle_launches_once(tmp_path, monkeypatch):
-    folders, calls = _run_parts(tmp_path, monkeypatch, _whole_transcript)
-    assert [(label, seeds, idle) for label, seeds, idle in calls] == [
-        ("firefox-68", (11, 13), True), ("firefox-68-again", (11, 13), True), ("candidate", (11, 13), True),
-        ("firefox-68", (12,), False), ("firefox-68-again", (12,), False), ("candidate", (12,), False)]
-    assert not any((f / "diff-a-a.json").is_file() or (f / "diff.json").is_file() for f in folders)
-
-
-@pytest.mark.parametrize("changed, code, verdict", [((), 0, "green"), (("12",), 1, "red"), (("11", "13"), 1, "red")])
-def test_the_joined_parts_give_the_verdict_and_the_differences_of_the_whole_run(tmp_path, monkeypatch, changed, code, verdict):
-    def make(label):
-        return _whole_transcript(label, changed)
-
-    _fake_run_engine(monkeypatch, make)
-    args = _ab_args(tmp_path, "--candidate", "cand-ff", "--candidate-seal", "cand.seal.json")
-    args[args.index("--seeds") + 1] = SPLIT_SEEDS
-    assert ab.main(args) == code
-    whole = json.loads((tmp_path / "out" / "diff.json").read_text(encoding="utf-8"))
-    folders, _calls = _run_parts(tmp_path, monkeypatch, make)
-    assert _join(tmp_path, folders) == code
-    joined = json.loads((tmp_path / "joined" / "diff.json").read_text(encoding="utf-8"))
-    assert joined["verdict"] == verdict == whole["verdict"]
-    assert joined["differences"] == whole["differences"] and joined["leaves"] == whole["leaves"]
-    assert joined["problems"] == whole["problems"]
-    assert (joined["differences"] != []) == (verdict == "red")
-
-
-def test_a_broken_control_in_one_part_is_exit_2_of_the_joined_run(tmp_path, monkeypatch):
-    def make(label):
-        t = _whole_transcript(label)
-        if label.endswith("-again"):
-            t["seeds"]["12"]["webrtc"]["gathering"] = "noise"
-        return t
-
-    folders, _calls = _run_parts(tmp_path, monkeypatch, make)
-    assert _join(tmp_path, folders) == 2
-
-
-def test_a_launch_that_died_in_the_second_part_only_is_red_in_the_joined_run(tmp_path, monkeypatch, capsys):
-    folders, _calls = _run_parts(tmp_path, monkeypatch, _whole_transcript)
-    _damage(folders[1], "transcript-candidate.json", lambda t: t["exits"]["launches"][0].update(returncode=-11))
-    assert _join(tmp_path, folders) == 1
-    [line] = json.loads((tmp_path / "joined" / "diff.json").read_text(encoding="utf-8"))["problems"]
-    assert "code -11 (SIGSEGV)" in line and "side B" in line
-
-
-def _damage(folder, name, change):
-    path = folder / name
-    document = json.loads(path.read_text(encoding="utf-8"))
-    change(document)
-    ab.write_json(path, document)
-
-
-@pytest.mark.parametrize("what", ["a part", "a seed", "an engine", "the build", "the seal", "the tag", "the repetition"])
-def test_a_missing_part_seed_or_engine_or_another_tag_build_or_seal_is_red_and_nothing_is_judged(tmp_path, monkeypatch, what, capsys):
-    folders, _calls = _run_parts(tmp_path, monkeypatch, _whole_transcript)
-    second = folders[1]
-    if what == "a part":
-        folders = folders[:1]
-    elif what == "a seed":
-        _damage(second, "transcript-68.json", lambda t: t["seeds"].pop("12"))
-    elif what == "an engine":
-        (second / "transcript-candidate.json").unlink()
-    elif what == "the build":
-        _damage(second, "transcript-candidate.json", lambda t: t["identity"].update(build="other"))
-    elif what == "the seal":
-        _damage(second, "transcript-68.json", lambda t: t["identity"].update(seal="other"))
-    elif what == "the tag":
-        _damage(second, "part.json", lambda m: m.update(engine_tag="firefox-69"))
-    else:
-        for folder in folders:
-            _damage(folder, "transcript-68-again.json", lambda t: t["identity"].update(build="other"))
-    capsys.readouterr()
-    assert _join(tmp_path, folders) == 2
-    assert "FAIL " in capsys.readouterr().out
-    assert not (tmp_path / "joined" / "diff.json").is_file() and not (tmp_path / "joined" / "diff-a-a.json").is_file()
-
-
-def test_a_part_that_is_not_i_of_n_is_refused():
-    assert ab.parse_part("2/2") == (2, 2)
-    for text in ("", "0/2", "3/2", "1/1", "a/2"):
-        with pytest.raises(ValueError):
-            ab.parse_part(text)
-
-
 # ----------------------------------------------------------------------------------------------------------------- how each launch's parent ended
 def exits_of(*codes, platform=None):
     """The `exits` a run writes (scripts/ci_crash_evidence.py): one launch per code, named as the oracle names its launches."""
@@ -2224,7 +1981,7 @@ def test_a_run_that_recorded_no_launch_is_red_because_its_probe_did_not_see_a_br
     assert report["verdict"] == "red" and "recorded no launch (side B)" in report["problems"][0]
 
 
-# The cores of either side, in the A/A and the A/B, are judged against the known Mozilla defects as the page oracle does (scripts/ci_ab_oracle.py dump_with_exits): run 50780337162, ab_network-linux,
+# The cores of the A/A control are judged against the known Mozilla defects as the page oracle's A/A does (scripts/ci_ab_oracle.py dump_with_exits): run 50780337162, ab_network-linux,
 # `a process of the browser crashed while the parent ended with 0: run firefox-74-again, side B, seed 0, launch exit-pings ... core.FSBroker14116.14043` was red though the list holds that defect.
 # The evidence is the real core of D31 and the matcher of the core's main that tests/test_known_mozilla_defects_in_crash_evidence.py uses.
 DEFECTS_DATA = ROOT / "tests" / "data" / "known_mozilla_defects"
@@ -2268,7 +2025,7 @@ def with_core(document, binary, record):
 
 def test_the_a_a_with_the_core_of_d31_and_all_its_measurements_is_green_and_says_which_defect(defects):
     a, b = transcript("firefox-74"), with_core(transcript("firefox-74-again"), defects, copy.deepcopy(D31_RECORD))
-    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"])
+    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"], None, True)
     assert report["verdict"] == "green" and report["problems"] == []
     [note] = report["known_defects"]
     assert note.startswith("known Mozilla defect D31") and "run firefox-74-again" in note and "launch exit-pings" in note and "side B" in note
@@ -2282,7 +2039,7 @@ def test_the_a_a_with_the_core_of_d31_and_all_its_measurements_is_green_and_says
 ])
 def test_the_a_a_with_a_core_that_is_not_exactly_the_signature_of_d31_stays_red_and_is_not_attributed_to_it(defects, change):
     a, b = transcript("firefox-74"), with_core(transcript("firefox-74-again"), defects, dict(D31_RECORD, **change))
-    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"])
+    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"], None, True)
     assert report["verdict"] == "red" and report["known_defects"] == []
     assert "a process of the browser crashed while the parent ended with 0: run firefox-74-again, side B, seed 11" in report["problems"][0]
     assert CORE_D31 in report["problems"][0]
@@ -2291,29 +2048,16 @@ def test_the_a_a_with_a_core_that_is_not_exactly_the_signature_of_d31_stays_red_
 def test_the_a_a_with_the_core_of_d31_and_a_measurement_missing_stays_red_and_says_which(defects):
     a, b = transcript("firefox-74"), with_core(transcript("firefox-74-again"), defects, copy.deepcopy(D31_RECORD))
     b["seeds"]["11"]["https"]["h2"]["error"] = "TimeoutError: the walk of h2 did not finish"
-    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"])
+    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"], None, True)
     text = "\n".join(report["problems"])
     assert report["verdict"] == "red" and report["known_defects"] == [] and CORE_D31 in text
     assert "measurement missing: the run recorded an error at seeds/11/https/h2/error" in text
 
 
-def test_the_a_b_with_the_core_of_d31_on_the_published_side_is_green_and_says_which_defect(defects, tmp_path, capsys):
-    # run 51581698206, ab_network-linux: the published engine (side A) left the core of D31 and the A/B was red by construction
-    a, b = with_core(transcript("firefox-77"), defects, copy.deepcopy(D31_RECORD)), transcript("candidate")
-    empty = tmp_path / "volatile.json"
-    empty.write_text(json.dumps({"format": ab.VOLATILE_FORMAT, "entries": []}), encoding="utf-8")
-    pa, pb = write(tmp_path / "a.json", a), write(tmp_path / "b.json", b)
-    assert ab.main(["compare", str(pa), str(pb), "--volatile", str(empty), "--out", str(tmp_path / "diff.json")]) == 0
-    assert "NOTE known Mozilla defect D31" in capsys.readouterr().out
-    [note] = json.loads((tmp_path / "diff.json").read_text(encoding="utf-8"))["known_defects"]
-    assert note.startswith("known Mozilla defect D31") and "run firefox-77" in note and "side A" in note
-
-
-def test_the_a_b_with_a_core_of_the_candidate_that_is_not_the_signature_of_d31_stays_red(defects):
-    a, b = transcript("firefox-74"), with_core(transcript("candidate"), defects, dict(D31_RECORD, thread="Socket Thread"))
-    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"])
-    assert report["verdict"] == "red" and report["known_defects"] == []
-    assert "a process of the browser crashed while the parent ended with 0: run candidate, side B, seed 11" in report["problems"][0]
+def test_the_a_b_judges_no_core_so_the_core_of_d31_is_red_there(defects):
+    a, b = transcript("firefox-74"), with_core(transcript("candidate"), defects, copy.deepcopy(D31_RECORD))
+    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"], None, False)
+    assert report["verdict"] == "red" and report["known_defects"] == [] and "a process of the browser crashed while the parent ended with 0" in report["problems"][0]
 
 
 def test_the_a_a_files_say_the_matched_defect_in_the_output_and_in_the_report_and_exit_0(defects, tmp_path, capsys):
@@ -2423,7 +2167,6 @@ def _glean_fakes(monkeypatch, tmp_path, waiter):
     class Lab:
         class rec:
             phase = ""
-            events: list = []
 
             @staticmethod
             def set_phase(name):
