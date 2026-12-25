@@ -1,19 +1,19 @@
 {
-  "line": "engine/firefox-79-prova",
-  "run_id": 51735735887,
-  "series_sha": "376e65db6984fefdc38447213f5297f9fa3812cd",
-  "core_sha": "40b4b4fe8eda7223ea61faa9f799c3fd0ded6fb9",
+  "line": "engine/firefox-79",
+  "run_id": 51782158086,
+  "series_sha": "ab7174035256b777391aaa10a3e53ecee92beee4",
+  "core_sha": "038043f9106ad78998db755ed5b9da112026543a",
   "seal_tag": "firefox-79",
   "systems": {
     "linux-x86_64": {
       "artifact": "asset-linux-x86_64",
-      "sha256": "5de131b3360b43789582a790a3473f1ef425d5bb08cfd7ec3522921fae43e543"
+      "sha256": "defeecb9f9af0e29caab0c680901d84ba99f84cd1dda116a24405f59c45be7a9"
     },
     "win-x86_64": {
       "artifact": "asset-win-x86_64",
-      "sha256": "69b7307116d4687d087f1e94e76f20aec26fb53a5ec1855cece60ee5e06fd37b"
+      "sha256": "bd2fdbcfebc0067ed319bc03c3884b2db65aaef12ca0ee8197b29d3544465d6b"
     }
   },
-  "core_run": 51724971213,
-  "core_commit": "7e9f0eb736c786578672a1c9d6828f44b03e1725"
+  "core_run": 51787713137,
+  "core_commit": "bb8b34db885ca9beceb5427a564378b0c2c6510d"
 }

@@ -1,0 +1,340 @@
+"""Probe F415, temporary and never merged: where the milliseconds between loadstart and loadedmetadata are on a warm browser (Windows).
+
+The arms differ in one thing each: the retail build on the visible desktop and on a hidden one; ours hidden (what headless=True is
+on Windows) and visible; our binary with the profile of ours but no Juggler, driven by Marionette (c); the same without a group of
+the prefs of ours (d1 media, d2 network, d3 composition). Each navigation loads a video (or fetches the same file) while the page
+is parsed, after its load, and from the HTTP cache.
+"""
+import argparse
+import contextlib
+import json
+import os
+import queue
+import shutil
+import statistics
+import sys
+import tempfile
+import threading
+import time
+import uuid
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+PAGE = r"""<!DOCTYPE html>
+<meta charset="utf-8">
+<title>f415</title>
+<script src="/common/media.js"></script>
+<script src="/resources/testharness.js"></script>
+<body>
+<video id="v">
+<track default>
+<script>
+"use strict";
+var q = new URLSearchParams(location.search), mode = q.get("mode"), n = q.get("n");
+var out = {url: location.pathname + location.search, mode: mode, visibility: document.visibilityState, focus: document.hasFocus(), phases: {}};
+var src = getVideoURI("/media/counting");
+var EVENTS = ["loadstart", "progress", "suspend", "loadedmetadata", "loadeddata", "stalled", "waiting", "error"];
+function timing(url) {
+  return performance.getEntriesByName(new URL(url, location.href).href).map(function (e) {
+    return {start: e.startTime, request: e.requestStart, response: e.responseStart, end: e.responseEnd, size: e.transferSize};
+  });
+}
+function phase(name, url, video) {
+  return new Promise(function (resolve) {
+    var t = {t0: performance.now()}, over = false, guard;
+    function done() {
+      if (over) return;
+      over = true;
+      clearTimeout(guard);
+      setTimeout(function () { t.timing = timing(url); out.phases[name] = t; resolve(); }, 100);
+    }
+    guard = setTimeout(function () { t.timeout = true; done(); }, 6000);
+    if (mode === "video") {
+      EVENTS.forEach(function (e) {
+        video.addEventListener(e, function () { if (!(e in t)) t[e] = performance.now(); if (e === "loadeddata" || e === "error") done(); });
+      });
+      video.src = url;
+    } else {
+      fetch(url).then(function (r) { t.response = performance.now(); return r.arrayBuffer(); })
+        .then(function (b) { t.body = performance.now(); t.bytes = b.byteLength; done(); }, function (e) { t.error = String(e); done(); });
+    }
+  });
+}
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function fresh() { var v = document.createElement("video"); document.body.appendChild(v); return v; }
+var parsing = phase("parse", src + "?p=" + n, document.getElementById("v"));
+</script>
+</video>
+<script>
+parsing
+  .then(function () { return new Promise(function (r) { if (document.readyState === "complete") r(); else addEventListener("load", function () { r(); }); }); })
+  .then(function () { return wait(300); })
+  .then(function () { return phase("loaded", src + "?l=" + n, fresh()); })
+  .then(function () {
+    var u = src + "?pipe=header(Cache-Control,max-age=3600)&c=" + n;
+    return fetch(u).then(function (r) { return r.arrayBuffer(); }).then(function () { return wait(200); })
+      .then(function () { performance.clearResourceTimings(); return phase("cached", u, fresh()); });
+  })
+  .then(function () { return fetch("/_invpw/collect.py", {method: "POST", body: JSON.stringify(out)}); });
+</script>
+"""
+
+
+def cells_of(line: dict) -> dict:
+    """{(phase, measure): milliseconds} of one navigation."""
+    found = {}
+    for phase, t in line["report"]["phases"].items():
+        if line["mode"] == "video":
+            for name, a, b in (("set>loadstart", "t0", "loadstart"), ("ls>meta", "loadstart", "loadedmetadata"), ("meta>data", "loadedmetadata", "loadeddata"), ("ls>data", "loadstart", "loadeddata")):
+                if a in t and b in t:
+                    found[phase, name] = t[b] - t[a]
+        else:
+            for name, a, b in (("set>response", "t0", "response"), ("set>body", "t0", "body")):
+                if a in t and b in t:
+                    found[phase, name] = t[b] - t[a]
+        if t.get("timing"):
+            e = t["timing"][0]
+            if e["request"]:
+                found[phase, "rt queue"] = e["request"] - e["start"]
+                found[phase, "rt ttfb"] = e["response"] - e["request"]
+            found[phase, "rt body"] = e["end"] - e["response"] if e["response"] else 0.0
+            found[phase, "rt total"] = e["end"] - e["start"]
+            found[phase, "rt from_cache"] = 1.0 if e["size"] == 0 else 0.0
+    return found
+
+
+def summarize(folder: Path) -> None:
+    lines = [json.loads(text) for path in sorted(folder.rglob("results-*.jsonl")) for text in path.read_text(encoding="utf-8").splitlines()]
+    measured = [line for line in lines if line["round"] >= 0]
+    arms = list(dict.fromkeys(line["arm"] for line in lines))
+    values: dict = {}
+    for line in measured:
+        if line["report"]:
+            for (phase, name), value in cells_of(line).items():
+                values.setdefault((line["mode"], phase, name, line["arm"]), []).append(value)
+    for arm in arms:
+        mine = [line for line in measured if line["arm"] == arm]
+        hidden = sum(1 for line in mine if line["report"] and line["report"]["visibility"] != "visible")
+        bad = sum(1 for line in mine if not line["report"] or any(t.get("timeout") or t.get("error") for t in line["report"]["phases"].values()))
+        print(f"ARM {arm}: navigations {len(mine)}, without report or with a timeout/error {bad}, page hidden {hidden}")
+    print("median ms (n) | " + " | ".join(arms))
+    for mode, phase, name in sorted(dict.fromkeys((m, p, k) for m, p, k, _ in values)):
+        cells = []
+        for arm in arms:
+            got = values.get((mode, phase, name, arm), [])
+            if name == "rt from_cache":
+                cells.append(f"{sum(got):.0f}/{len(got)}" if got else "-")
+            else:
+                cells.append(f"{statistics.median(got):.2f} ({len(got)})" if got else "-")
+        print(f"{mode} {phase} {name} | " + " | ".join(cells))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--summarize", type=Path)
+    parser.add_argument("--wpt", type=Path)
+    parser.add_argument("--venv", type=Path)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--shard", type=int, default=0)
+    parser.add_argument("--rounds", type=int, default=10)
+    args = parser.parse_args()
+    if args.summarize:
+        summarize(args.summarize)
+        return 0
+
+    sys.path.insert(0, str(HERE.parent / "tests"))
+    sys.path.insert(0, str(HERE))
+    import _retail_reference as retail
+    import collect
+    import run
+    import webfont_probe
+    from invisible_core._headless import _WindowsVirtualDesktop
+    from invisible_core.juggler import connection
+    from invisible_playwright import InvisiblePlaywright
+
+    spawn = connection._spawn_windows
+    launches: dict = {}
+
+    def spy(executable, argv, env):
+        """What the core hands to the browser at a launch, with a copy of the profile as it is before the browser writes in it."""
+        profile = argv[argv.index("-profile") + 1]
+        snapshot = Path(tempfile.mkdtemp(prefix="invpw-f415-snapshot-"))
+        shutil.copytree(profile, snapshot, dirs_exist_ok=True)
+        launches[os.path.normcase(profile)] = {"executable": executable, "argv": list(argv), "env": dict(env), "profile": profile, "snapshot": snapshot}
+        return spawn(executable, argv, env)
+
+    connection._spawn_windows = spy
+
+    class Driven:
+        """A Firefox driven by Marionette, spawned by the spawner of the core, on this desktop or on a hidden one of its own."""
+
+        def __init__(self, executable, profile, env, hidden):
+            self.executable, self.profile, self.env, self.hidden = executable, profile, env, hidden
+            self.desktop = self.process = self.marionette = self.context = None
+
+        def start(self):
+            env = dict(self.env)
+            env.pop("INVPW_DESKTOP", None)
+            if self.hidden:
+                self.desktop = _WindowsVirtualDesktop()
+                self.desktop.start()
+                env.update(self.desktop.launch_env())
+            argv = ["-no-remote", "-wait-for-browser", "-foreground", "-profile", str(self.profile), "-marionette", "-remote-allow-system-access", "about:blank"]
+            self.process = spawn(self.executable, argv, env)[2]
+            threading.Thread(target=self.process.stdout.read, daemon=True).start()
+            self.marionette = webfont_probe._Marionette(webfont_probe.marionette_active_port(Path(self.profile), timeout=120))
+            self.marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {"pageLoadStrategy": "none"}}})
+
+        def call(self, context, command, params):
+            if self.context != context:
+                self.marionette.call("Marionette:SetContext", {"value": context})
+                self.context = context
+            return self.marionette.call(command, params)
+
+        go = run.Retail.go
+
+        def stop(self):
+            if self.marionette is not None:
+                self.marionette.close()
+            if self.process is not None:
+                self.process.tree.end(grace=0, timeout=10)
+            if self.desktop is not None:
+                self.desktop.stop()
+
+    class Ours:
+        """Ours as a user drives it, in a thread of its own: the sync API takes one instance per thread."""
+
+        def __init__(self, headless):
+            self.headless = headless
+            self.profile = Path(tempfile.mkdtemp(prefix="invpw-f415-ours-"))
+            self.asked, self.answered = queue.Queue(), queue.Queue()
+            self.thread = threading.Thread(target=self.serve, daemon=True)
+
+        def serve(self):
+            try:
+                with InvisiblePlaywright(seed=run.SEED, binary_path=run.ENGINE, headless=self.headless, humanize=False, show_cursor=False, profile_dir=self.profile, timezone=run.ZONE, locale=run.LANGUAGE) as context:
+                    page = context.pages[0] if context.pages else context.new_page()
+                    self.answered.put(("ready", page.evaluate("devicePixelRatio")))
+                    while (url := self.asked.get()) is not None:
+                        try:
+                            context.clear_cookies()
+                            fresh = context.new_page()
+                            page.close()
+                            page = fresh
+                            page.goto(url, wait_until="commit", timeout=30000)
+                            self.answered.put(("ok", None))
+                        except Exception as failure:  # noqa: BLE001
+                            self.answered.put(("failed", repr(failure)[:300]))
+            except BaseException as failure:  # noqa: BLE001
+                self.answered.put(("dead", repr(failure)[:600]))
+
+        def start(self):
+            self.thread.start()
+            state, value = self.answered.get(timeout=180)
+            if state != "ready":
+                raise RuntimeError(f"ours did not start: {value}")
+            self.dpr = value
+
+        def go(self, url):
+            self.asked.put(url)
+            state, value = self.answered.get(timeout=60)
+            if state != "ok":
+                raise RuntimeError(value)
+
+        def stop(self):
+            self.asked.put(None)
+            self.thread.join(60)
+
+    def profile_of(prefix, lines):
+        profile = Path(tempfile.mkdtemp(prefix=prefix))
+        Path(profile, "user.js").write_text(lines, encoding="utf-8")
+        return profile
+
+    def without_juggler(captured, drop):
+        """(executable, profile, env) of our binary as ours launches it, for Marionette: the profile of ours, less the prefs of <drop>."""
+        profile = Path(tempfile.mkdtemp(prefix="invpw-f415-bare-"))
+        shutil.copytree(captured["snapshot"], profile, dirs_exist_ok=True)
+        user = profile / "user.js"
+        kept, dropped = [], 0
+        for line in user.read_text(encoding="utf-8").splitlines():
+            name = line.split('"')[1] if line.startswith('user_pref("') else ""
+            if drop and name.startswith(drop):
+                dropped += 1
+            else:
+                kept.append(line)
+        names = {line.split('"')[1] for line in kept if line.startswith('user_pref("')}
+        extra = {key: value for key, value in retail.PROFILE_PREFS.items() if key not in names}
+        extra.update({"marionette.port": 0, "remote.prefs.recommended": False})
+        user.write_text("\n".join(kept) + "\n" + retail._user_js(extra), encoding="utf-8")
+        print(f"prefs of ours: {len(names)} kept, {dropped} dropped {drop or ''}", flush=True)
+        old = captured["profile"]
+        env = {key: value.replace(old, str(profile)) for key, value in captured["env"].items()}
+        env.update({"MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1", "MOZ_CRASHREPORTER_DISABLE": "1"})
+        return captured["executable"], profile, env
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.wpt / "_invpw").mkdir(exist_ok=True)
+    (args.wpt / "_invpw" / "f415.html").write_text(PAGE, encoding="utf-8")
+    reports = Path(tempfile.mkdtemp(prefix="invpw-f415-reports-"))
+    arms: dict = {}
+    started = time.monotonic()
+    with run.server(args.wpt.resolve(), args.venv, reports, args.out / f"server-{args.shard}.log"):
+        try:
+            arms["ours-hidden"] = Ours(True)
+            arms["ours-hidden"].start()
+            captured = next(iter(launches.values()))  # the first launch is this one
+            dpr = arms["ours-hidden"].dpr
+            print(f"dpr {dpr}; flags of ours: {[a for a in captured['argv'] if a.startswith('-')]}; env names added by ours: {sorted(set(captured['env']) - set(os.environ))}", flush=True)
+            arms["ours-visible"] = Ours(False)
+            arms["ours-visible"].start()
+            prefs = dict(retail.PROFILE_PREFS)
+            prefs.update({"remote.prefs.recommended": False, "layout.css.devPixelsPerPx": str(dpr), "media.navigator.streams.fake": True, "media.cubeb.force_sample_rate": 48000,
+                          "widget.windows.window_occlusion_tracking.enabled": False})
+            env = dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1")
+            for name, hidden in (("retail-visible", False), ("retail-hidden", True)):
+                arms[name] = Driven(retail.retail_executable(), profile_of("invpw-f415-retail-", retail._user_js(prefs)), env, hidden)
+                arms[name].start()
+            for name, drop in (("c-nojuggler", None), ("d1-nomedia", ("media.",)), ("d2-nonetwork", ("network.",)), ("d3-nogfx", ("gfx.", "layers.", "webrender.", "webgl.", "layout.frame_rate", "widget.windows."))):
+                arms[name] = Driven(*without_juggler(captured, drop), hidden=True)
+                arms[name].start()
+            names = ["retail-visible", "retail-hidden", "ours-hidden", "ours-visible", "c-nojuggler", "d1-nomedia", "d2-nonetwork", "d3-nogfx"]
+            with open(args.out / f"results-{args.shard}.jsonl", "w", encoding="utf-8") as results:
+                for number in range(-2, args.rounds):
+                    turn = (number + args.shard) % len(names)
+                    for name in names[turn:] + names[:turn]:
+                        for mode in ("video", "fetch") if (number + args.shard) % 2 else ("fetch", "video"):
+                            url = run.address(f"/_invpw/f415.html?mode={mode}&n={uuid.uuid4().hex}")
+                            report = reports / (collect.key_of(url) + ".json")
+                            found, outcome = None, None
+                            try:
+                                arms[name].go(url)
+                                end = time.monotonic() + 30
+                                while time.monotonic() < end and not report.exists():
+                                    time.sleep(0.02)
+                                if report.exists():
+                                    found = json.loads(run.written(report))
+                                else:
+                                    outcome = "no report"
+                            except Exception as failure:  # noqa: BLE001
+                                outcome = f"{type(failure).__name__}: {str(failure)[:300]}"
+                            if outcome:
+                                print(f"round {number} {name} {mode}: {outcome}", flush=True)
+                            results.write(json.dumps({"arm": name, "round": number, "mode": mode, "report": found, "outcome": outcome}) + "\n")
+                            results.flush()
+                    print(f"round {number} done at {time.monotonic() - started:.0f} s", flush=True)
+        finally:
+            for arm in arms.values():
+                with contextlib.suppress(Exception):
+                    arm.stop()
+    summarize(args.out)
+    lines = [json.loads(text) for text in (args.out / f"results-{args.shard}.jsonl").read_text(encoding="utf-8").splitlines()]
+    short = [name for name in arms if sum(1 for line in lines if line["arm"] == name and line["round"] >= 0 and line["report"]) < args.rounds]
+    if len(arms) != 8 or short:
+        print(f"arms with missing reports: {short}, arms started: {len(arms)}", flush=True)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
