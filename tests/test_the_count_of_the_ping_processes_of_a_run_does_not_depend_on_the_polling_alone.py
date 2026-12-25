@@ -9,6 +9,7 @@ The reader of the tree (``ProcessTree``) sees a process only if it is alive at a
 """
 from __future__ import annotations
 
+import calendar
 import ctypes
 import subprocess
 import sys
@@ -247,3 +248,109 @@ def test_a_run_leaves_the_process_of_the_tests_no_adopter_of_the_orphans_of_the_
         tree.start()
         assert root.pid in tree.stop()
     assert adopts_orphans() is False, "the detached git of another test would be a child of this process from now on (job 157899939958)"
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the line of a process that ended before it was read comes from the record of its birth
+
+GENERATOR_LINE = ["firefox", "-headless", "-no-remote", "-profile", "G"]
+
+
+def born(pid: int, at: float, command: List[str], name: str = "firefox") -> Any:
+    return mr.Birth(pid, name, at, tuple(command))
+
+
+def test_a_process_that_ended_before_it_was_read_takes_its_command_line_from_the_record_of_its_birth():
+    table = [(EXECUTOR, 1, "python", 10.0), (BROWSER, EXECUTOR, "firefox", 11.0), (PING, BROWSER, "firefox", 12.0)]
+    asked: List[int] = []
+
+    def births() -> List[Any]:
+        asked.append(1)
+        return [born(PING, 12.001, LINES[PING])]
+
+    tree = mr.ProcessTree(EXECUTOR, read=lambda: table, read_command=lambda pid: None if pid == PING else LINES.get(pid), births=births)
+    tree.observe()
+    tree.stop()
+    assert len(asked) == 1, "read once, at the end of the run"
+    assert tree.process_counts() == {mr.ROLE_PING: 1, mr.ROLE_GENERATOR: 0, mr.UNREAD: 0} and tree.roles() == {PING: mr.ROLE_PING}
+    assert tree.filled == 1 and tree.unread_processes() == []
+    whole = mr.ProcessTree(EXECUTOR, read=lambda: table, read_command=lambda pid: LINES.get(pid), births=lambda: pytest.fail("no process lacks its line: the log is not read"))
+    whole.observe()
+    whole.stop()
+    assert whole.filled == 0
+
+
+def test_two_processes_that_had_the_same_number_take_each_its_own_command_line():
+    first = [(EXECUTOR, 1, "python", 10.0), (PING, EXECUTOR, "firefox", 11.0)]
+    second = [(EXECUTOR, 1, "python", 10.0), (PING, EXECUTOR, "firefox", 20.0)]
+    tables = iter([first, second, second])
+    tree = mr.ProcessTree(EXECUTOR, read=lambda: next(tables), read_command=lambda pid: LINES.get(pid) if pid == EXECUTOR else None,
+                          births=lambda: [born(PING, 20.0, GENERATOR_LINE), born(PING, 11.0, LINES[PING])])
+    tree.observe()
+    tree.observe()
+    found = tree.stop()
+    assert [life.role for life in found.lives[PING]] == [mr.ROLE_PING, mr.ROLE_GENERATOR] and tree.unread() == 0 and tree.filled == 2
+
+
+def test_a_process_with_no_record_of_its_birth_stays_unread():
+    table = [(EXECUTOR, 1, "python", 10.0), (PING, EXECUTOR, "firefox", 12.0)]
+    others = [born(PING, 2.0, LINES[PING]), born(PING, 12.0, LINES[PING], name="other.exe"), born(BROWSER, 12.0, LINES[PING])]      # another life of the number, another image, another number
+
+    def failing() -> List[Any]:
+        raise mr.lab.LabError("the log could not be read")
+
+    for births in (lambda: others, failing):
+        tree = mr.ProcessTree(EXECUTOR, read=lambda: table, read_command=lambda pid: LINES.get(pid) if pid == EXECUTOR else None, births=births)
+        tree.observe()
+        tree.stop()
+        assert tree.process_counts() == {mr.ROLE_PING: 0, mr.ROLE_GENERATOR: 0, mr.UNREAD: 1} and tree.filled == 0
+    assert tree.births_failure == "the log could not be read"
+
+
+#: An event 4688 in the form ``wevtutil qe Security /f:xml`` writes it.
+BIRTH_EVENT = ("<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><EventID>4688</EventID><TimeCreated SystemTime='2026-12-25T10:11:12.5000000Z'/><EventRecordID>41</EventRecordID>"
+               "<Execution ProcessID='4' ThreadID='8'/></System><EventData><Data Name='NewProcessId'>0x1a2c</Data><Data Name='NewProcessName'>C:\\Program Files\\x\\firefox.exe</Data>"
+               "<Data Name='ProcessId'>0x10</Data><Data Name='CommandLine'>%s</Data></EventData></Event>")
+
+
+def test_the_event_of_a_birth_is_read_with_the_number_the_image_the_time_and_the_command_line():
+    events = mr.parse_events(BIRTH_EVENT % "firefox.exe --backgroundtask pingsender" + BIRTH_EVENT % "")
+    found = mr.births_of(events, split=str.split)
+    assert found == [mr.Birth(0x1a2c, "firefox.exe", calendar.timegm((2026, 12, 25, 10, 11, 12)) + 0.5, ("firefox.exe", "--backgroundtask", "pingsender"))], "an event with no command line fills nothing"
+
+
+def test_the_births_are_read_until_the_one_of_a_process_started_at_the_reading_is_there():
+    markers: List[str] = []
+    reads: List[int] = []
+
+    def read(after: int) -> List[Any]:
+        reads.append(after)
+        early = [born(PING, 12.0, LINES[PING])]
+        return early if len(reads) < 2 else early + [born(SERVER, 13.0, ["cmd", "/d", "/c", "rem", markers[0]], name="cmd.exe")]
+
+    assert mr.read_births(40, read=read, start=markers.append) == [born(PING, 12.0, LINES[PING])]
+    assert reads == [40, 40], "read again while the process of the reading is not in the log"
+    with pytest.raises(mr.lab.LabError) as failure:
+        mr.read_births(40, deadline_s=0.0, read=lambda after: [], start=lambda marker: None)
+    assert mr.SECURITY_LOG in str(failure.value)
+
+
+def test_an_audit_that_gives_no_birth_is_a_lab_error_and_the_state_before_is_put_back(monkeypatch):
+    calls: List[Any] = []
+
+    def no_birth(after: int) -> Any:
+        raise mr.lab.LabError("no birth in the log")
+
+    monkeypatch.setattr(mr, "_auditpol", lambda argv: calls.append(argv[0]) or "")
+    monkeypatch.setattr(mr, "_audit_value", lambda: None)
+    monkeypatch.setattr(mr, "_set_audit_value", lambda value: calls.append(value))
+    monkeypatch.setattr(mr, "last_birth_record_id", lambda: 40)
+    monkeypatch.setattr(mr, "read_births", no_birth)
+    with pytest.raises(mr.lab.LabError) as failure:
+        mr.enable_process_audit()
+    assert "no birth in the log" in str(failure.value)
+    assert calls == ["/backup", 1, "/set", None, "/restore"], "turned on, read back, and put back as it was"
+    monkeypatch.setattr(mr, "read_births", lambda after: [])
+    del calls[:]
+    previous = mr.enable_process_audit()
+    mr.restore_process_audit(previous)
+    assert calls == ["/backup", 1, "/set", None, "/restore"]

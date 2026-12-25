@@ -65,8 +65,10 @@ import contextlib
 import dataclasses
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -214,15 +216,20 @@ def type_name(number: int) -> str:
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the event log of Windows
 
-def _wevtutil(argv: Sequence[str]) -> str:
-    """The output of ``wevtutil`` with ``argv``; ``lab.LabError`` with what it said when it cannot run or exits with an error."""
+def _tool(tool: str, argv: Sequence[str]) -> str:
+    """The output of ``tool`` with ``argv``; ``lab.LabError`` with what it said when it cannot run or exits with an error."""
     try:
-        done = subprocess.run(["wevtutil"] + list(argv), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=COMMAND_DEADLINE_S)
+        done = subprocess.run([tool] + list(argv), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=COMMAND_DEADLINE_S)
     except (OSError, subprocess.TimeoutExpired) as failure:
-        raise lab.LabError("wevtutil %s could not run: %s" % (" ".join(argv), failure)) from failure
+        raise lab.LabError("%s %s could not run: %s" % (tool, " ".join(argv), failure)) from failure
     if done.returncode != 0:
-        raise lab.LabError("wevtutil %s exited %d: %s %s" % (" ".join(argv), done.returncode, done.stdout.strip(), done.stderr.strip()))
+        raise lab.LabError("%s %s exited %d: %s %s" % (tool, " ".join(argv), done.returncode, done.stdout.strip(), done.stderr.strip()))
     return done.stdout
+
+
+def _wevtutil(argv: Sequence[str]) -> str:
+    """``_tool`` for ``wevtutil``."""
+    return _tool("wevtutil", argv)
 
 
 def channel_state(text: str) -> Dict[str, Any]:
@@ -361,6 +368,165 @@ def read_queries(after: int) -> Queries:
 def read_channel() -> Dict[str, Any]:
     """The state of the channel now (``channel_state``): the one a run is read with, kept in its record."""
     return channel_state(_wevtutil(["gl", CHANNEL]))
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the births of the processes, from the Security log of Windows
+
+# A process that lives a few milliseconds has ended before its command line is asked of it: reading more often does not win that race. The system writes the line when the process is born, in the event 4688 of the Security log
+# ("Process Creation", with the value ``ProcessCreationIncludeCmdLine_Enabled``), and ``ProcessTree`` takes from there the lines it could not read.
+
+SECURITY_LOG = "Security"
+EVENT_PROCESS_BIRTH = 4688
+#: The subcategory "Process Creation" of the audit policy by its GUID: ``auditpol`` wants its name in the language of the system.
+AUDIT_PROCESS_CREATION = "{0CCE922B-69AE-11D9-BED3-505054503030}"
+#: The value that makes the event 4688 carry the command line, under ``HKEY_LOCAL_MACHINE``.
+AUDIT_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit"
+AUDIT_VALUE = "ProcessCreationIncludeCmdLine_Enabled"
+#: How far the time of the event may be from the birth of the process it is of: the two are two readings of the clock during the creation of one process. A number the system gave again is another life, born later.
+BIRTH_MATCH_S = 0.5
+BIRTHS_DEADLINE_S = 60.0
+
+
+@dataclasses.dataclass(frozen=True)
+class Birth:
+    """One event 4688: the number, the image name, the time and the command line of a process that was born."""
+    pid: int
+    name: str
+    time: float
+    command: Tuple[str, ...]
+
+
+def split_command_line(line: str) -> List[str]:
+    """The arguments of a command line of Windows, by ``CommandLineToArgvW``, as ``psutil`` reads the line of a living process."""
+    import ctypes
+    from ctypes import wintypes
+
+    shell, kernel = ctypes.WinDLL("shell32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    shell.CommandLineToArgvW.argtypes, shell.CommandLineToArgvW.restype = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)], ctypes.POINTER(wintypes.LPWSTR)
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    count = ctypes.c_int()
+    found = shell.CommandLineToArgvW(line, ctypes.byref(count))
+    if not found:
+        raise OSError("CommandLineToArgvW failed: %d" % ctypes.get_last_error())
+    try:
+        return [found[index] for index in range(count.value)]
+    finally:
+        kernel.LocalFree(found)
+
+
+def births_of(events: Sequence[Dict[str, Any]], split: Callable[[str], List[str]] = split_command_line) -> List[Birth]:
+    """The ``Birth`` of each event 4688 that says when it was written and has a command line."""
+    found = []
+    for event in events:
+        data = event["data"]
+        line = data.get("CommandLine", "").strip()
+        if event["event"] != EVENT_PROCESS_BIRTH or event["time"] is None or not line:
+            continue
+        name = data.get("NewProcessName", "").rsplit("\\", 1)[-1]
+        found.append(Birth(int(data.get("NewProcessId") or "0", 0), name, event["time"], tuple(split(line))))
+    return found
+
+
+def birth_of(births: Sequence[Birth], pid: int, name: str, created: float) -> Optional[Birth]:
+    """The record of the birth of the process ``(pid, created)``: the same number and image, written within ``BIRTH_MATCH_S`` of its birth, the nearest of those; None when there is none (the line of another life of the number is not this one's)."""
+    same = [birth for birth in births if birth.pid == pid and birth.name.lower() == name.lower() and abs(birth.time - created) <= BIRTH_MATCH_S]
+    return min(same, key=lambda birth: abs(birth.time - created), default=None)
+
+
+def last_birth_record_id() -> int:
+    """The id of the last event of the Security log (0 when it is empty): the mark the births of a run are read from."""
+    events = parse_events(_wevtutil(["qe", SECURITY_LOG, "/c:1", "/rd:true", "/f:xml"]))
+    return max([e["record"] for e in events] or [0])
+
+
+def _births_after(after: int) -> List[Birth]:
+    text = _wevtutil(["qe", SECURITY_LOG, "/q:*[System[(EventID=%d) and (EventRecordID>%d)]]" % (EVENT_PROCESS_BIRTH, after), "/f:xml"])
+    try:
+        return births_of(parse_events(text))
+    except (ET.ParseError, ValueError, OSError) as failure:
+        raise lab.LabError("the events %d of the log %s were not understood: %s" % (EVENT_PROCESS_BIRTH, SECURITY_LOG, type(failure).__name__)) from failure
+
+
+def _start_marker(marker: str) -> None:
+    """A process born now whose command line holds ``marker``."""
+    try:
+        subprocess.run(["cmd", "/d", "/c", "rem", marker], capture_output=True, timeout=COMMAND_DEADLINE_S, check=True)
+    except (OSError, subprocess.SubprocessError) as failure:
+        raise lab.LabError("the process of the mark could not run: %s" % failure) from failure
+
+
+def read_births(after: int, deadline_s: float = BIRTHS_DEADLINE_S, read: Optional[Callable[[int], List[Birth]]] = None, start: Optional[Callable[[str], None]] = None) -> List[Birth]:
+    """The births the Security log holds after the event ``after``. The reading starts a process of its own and reads until that birth is there, with its line: the log is written in the order of the events, so what was born before is there too.
+    ``lab.LabError`` when it is not there at the guard."""
+    marker = "born-%s" % uuid.uuid4().hex
+    (start or _start_marker)(marker)
+    end = time.monotonic() + deadline_s
+    while True:
+        births = (read or _births_after)(after)
+        if any(marker in birth.command for birth in births):
+            return [birth for birth in births if marker not in birth.command]
+        if time.monotonic() >= end:
+            raise lab.LabError("a process started now is not in the log %s with its command line after %.0f s (%d births read)" % (SECURITY_LOG, deadline_s, len(births)))
+        time.sleep(0.2)
+
+
+def _auditpol(argv: Sequence[str]) -> str:
+    return _tool("auditpol", argv)
+
+
+def _audit_value() -> Optional[int]:
+    """``AUDIT_VALUE`` as it is, None when the machine does not have it."""
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, AUDIT_KEY, 0, winreg.KEY_QUERY_VALUE | winreg.KEY_WOW64_64KEY) as key:
+            return int(winreg.QueryValueEx(key, AUDIT_VALUE)[0])
+    except FileNotFoundError:
+        return None
+
+
+def _set_audit_value(value: Optional[int]) -> None:
+    """Writes ``AUDIT_VALUE``; None takes it away."""
+    import winreg
+
+    with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, AUDIT_KEY, 0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY) as key:
+        if value is not None:
+            winreg.SetValueEx(key, AUDIT_VALUE, 0, winreg.REG_DWORD, value)
+        else:
+            with contextlib.suppress(FileNotFoundError):
+                winreg.DeleteValue(key, AUDIT_VALUE)
+
+
+def enable_process_audit() -> Dict[str, Any]:
+    """The Security log records each process that is born with its command line; the state before (``restore_process_audit``). ``lab.LabError`` when it cannot be turned on, or when a process started after it is not in the log with its line;
+    what was changed is put back first."""
+    folder = tempfile.mkdtemp(prefix="process-audit-")
+    previous: Optional[Dict[str, Any]] = None
+    try:
+        backup = os.path.join(folder, "policy.csv")
+        _auditpol(["/backup", "/file:%s" % backup])
+        previous = {"folder": folder, "policy": backup, "command_line": _audit_value()}
+        _set_audit_value(1)
+        _auditpol(["/set", "/subcategory:%s" % AUDIT_PROCESS_CREATION, "/success:enable"])
+        read_births(last_birth_record_id())      # read back with a process of its own: a log that holds no birth, or no line, would fill nothing in silence
+    except (lab.LabError, OSError) as failure:
+        if previous is not None:
+            with contextlib.suppress(lab.LabError, OSError):      # the error to report is the one that could not turn it on
+                restore_process_audit(previous)
+        shutil.rmtree(folder, ignore_errors=True)
+        raise lab.LabError("the audit of the creation of processes (event %d) could not be turned on: %s" % (EVENT_PROCESS_BIRTH, failure)) from failure
+    return previous
+
+
+def restore_process_audit(previous: Dict[str, Any]) -> None:
+    """The audit policy and ``AUDIT_VALUE`` as they were before ``enable_process_audit``. ``lab.LabError`` when that cannot be done."""
+    try:
+        _set_audit_value(previous["command_line"])
+        _auditpol(["/restore", "/file:%s" % previous["policy"]])
+    except OSError as failure:
+        raise lab.LabError("the audit of the creation of processes could not be put back: %s" % failure) from failure
+    finally:
+        shutil.rmtree(previous["folder"], ignore_errors=True)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the processes of a run
@@ -586,8 +752,13 @@ class ProcessTree:
 
     def __init__(self, root_pid: int, read: Callable[[], List[Tuple[int, int, str, float]]] = _read_processes, step_s: float = TREE_STEP_S,
                  read_command: Optional[Callable[[int], Optional[List[str]]]] = None, adopter_pid: Optional[int] = None, reap: Optional[Callable[[int], None]] = None,
-                 release: Optional[Callable[[], Any]] = None, read_state: Optional[Callable[[int], str]] = None, clock: Callable[[], float] = time.time, hold: Optional[Callable[[int], Any]] = None) -> None:
+                 release: Optional[Callable[[], Any]] = None, read_state: Optional[Callable[[int], str]] = None, clock: Callable[[], float] = time.time, hold: Optional[Callable[[int], Any]] = None,
+                 births: Optional[Callable[[], Sequence[Birth]]] = None) -> None:
         self.root_pid = root_pid
+        self._births = births
+        #: How many processes got their command line from the record of their birth, and why the records could not be read.
+        self.filled = 0
+        self.births_failure: Optional[str] = None
         self._read = read
         self._read_command = read_command if read_command is not None else (_read_command if read is _read_processes else (lambda pid: None))
         self._read_state = read_state if read_state is not None else (_read_state if read is _read_processes else (lambda pid: STATE_ALIVE))
@@ -705,6 +876,7 @@ class ProcessTree:
                     self._reap(pid)
             finally:
                 self._release()
+            self._fill_from_births()
             roles = self._roles_of_lives()
             found = Processes({pid: member.name for pid, member in self._of_the_run()},
                               {pid: [Life(m.created, m.name, m.of_the_run, roles.get((pid, m.created)), m.ended) for m in lives] for pid, lives in self._members.items()},
@@ -714,6 +886,25 @@ class ProcessTree:
             raise
         self._holds = {}      # the handles are of ``found`` now: ``Processes.close``
         return found
+
+    def _fill_from_births(self) -> None:
+        """Each process of the browser of the run with no command line takes it from the record of its birth (``births``: on Windows ``read_births``), matched by number, image and time of birth (``birth_of``). The records are asked once, and only
+        when there is such a process. One with no record of its birth stays unread."""
+        blank = [(pid, index) for pid, lives in self._members.items() for index, member in enumerate(lives)
+                 if member.of_the_run and not member.command and member.name.lower().startswith(BROWSER_IMAGE_PREFIX)]
+        if not blank or self._births is None:
+            return
+        try:
+            births = self._births()
+        except lab.LabError as failure:
+            self.births_failure = str(failure)
+            return
+        for pid, index in blank:
+            member = self._members[pid][index]
+            birth = birth_of(births, pid, member.name, member.created)
+            if birth is not None:
+                self._members[pid][index] = dataclasses.replace(member, command=list(birth.command), state=None)
+                self.filled += 1
 
     def _of_the_run(self) -> List[Tuple[int, _Member]]:
         """``(pid, life)`` of each process of the run, in the order of their births."""
