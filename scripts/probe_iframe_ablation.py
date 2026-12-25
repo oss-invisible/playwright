@@ -14,6 +14,7 @@ import subprocess
 import sys
 import zipfile
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.join(os.getcwd(), "tests"))
 import test_a_frame_of_another_site_starts_as_on_retail_e2e as t  # noqa: E402
@@ -114,6 +115,8 @@ def main():
     for warm in (False, True):
         sites = {a: t._Site() for a in ARMS}
         browsers, drivers = [], {}
+        # One thread per browser of ours: the sync client of Playwright is one per thread.
+        hands = {a: ThreadPoolExecutor(max_workers=1) for a in ARMS}
         session = t.RetailSession(t.retail_executable(), t.CASES[t.CASE][0], prefs=t.RETAIL_FOCUS_PREFS)
         try:
             for a in ARMS:
@@ -122,21 +125,27 @@ def main():
             drivers["A"] = t.RetailDriver(session)
             for a in ARMS[1:]:
                 os.environ["INVPW_BINARY_PATH"], os.environ["INVISIBLE_SEAL_FILE"] = engines[a], seals[a]
-                launched = t.launch_case(engines[a], t.CASE)
-                browser = launched.__enter__()
-                browsers.append(launched)
-                page = browser.new_context().new_page()
-                if not warm:
-                    result["reach"][a] = reach(page, sites[a].url(2000, False))
-                    print("reach", a, result["reach"][a], flush=True)
-                drivers[a] = t.PlaywrightDriver(page, None)
+
+                def start(a=a):
+                    launched = t.launch_case(engines[a], t.CASE)
+                    browser = launched.__enter__()
+                    browsers.append((a, launched))
+                    page = browser.new_context().new_page()
+                    if not warm:
+                        result["reach"][a] = reach(page, sites[a].url(2000, False))
+                        print("reach", a, result["reach"][a], flush=True)
+                    drivers[a] = t.PlaywrightDriver(page, None)
+
+                hands[a].submit(start).result()
             for n in range(t.LOADS):
                 k = n % len(ARMS)
                 for a in ARMS[k:] + ARMS[:k]:
-                    result["rows"].append(dict(t._load(drivers[a], sites[a].url(n, warm), warm), arm=a, warm=warm, round=n))
+                    load = (drivers[a], sites[a].url(n, warm), warm)
+                    read = t._load(*load) if a == "A" else hands[a].submit(t._load, *load).result()
+                    result["rows"].append(dict(read, arm=a, warm=warm, round=n))
         finally:
-            for launched in browsers:
-                launched.__exit__(None, None, None)
+            for a, launched in browsers:
+                hands[a].submit(launched.__exit__, None, None, None).result()
             session.__exit__(None, None, None)
             for a in ARMS:
                 sites[a].__exit__()
