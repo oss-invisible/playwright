@@ -3,7 +3,7 @@
 What a page reads. Retail Firefox 159 connected directly serves six requests made at once to a name it has never asked for on one connection (it opens more, and the ones that find that the first is
 ready are recognised as doubles by a key made of the address of the site, their requests move and they close with none), and it serves a second name with the same address and a certificate that
 covers it on that connection too, with a connect time of 0 in Resource Timing. Behind a proxy Mozilla makes no such key: the page reads a connect time on each of the six, and another for the second
-name. A third name of the same certificate that the server does not serve on that connection (421, Misdirected Request) is asked again on a connection of its own.
+name. A third name of the same certificate that the server does not serve on that connection (421, Misdirected Request) is asked again; where that retry lands is not judged.
 
 The server is one HTTP/2 site on loopback for every name, with one certificate for the three names of a round. It numbers its connections and records, for each request, the connection and the name of
 the handshake (SNI), so what the browser shared is read by the server; the page reads the connect time.
@@ -194,18 +194,20 @@ def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any)
     if len(conns) != AT_ONCE or len(_conns(site, second)) != 1:
         pytest.fail("LAB FAILURE: the site recorded %d and %d requests for the two names, %d and 1 are needed" % (len(conns), len(_conns(site, second)), AT_ONCE), pytrace=False)
     third_streams = site.streams_of(third)
+    print("the site, streams (name, conn, sni, status): %s" % [(s["host"][:6], s["conn"], s["sni"][:6], s["status"]) for n in (first, second, third) for s in site.streams_of(n)])
     return {
         "burst_connections": len(set(conns)),
         "burst_opened": sum(1 for r in burst if r["timing"]["connect"] >= CONNECT_HOLD_MS - 1),
         "second_on_the_first": _conns(site, second)[0] in conns,
         "second_opened": then["timing"]["connect"] >= CONNECT_HOLD_MS - 1,
-        "third_statuses": [s["status"] for s in third_streams],
-        "third_served_on_the_connection_that_named_it": [s["sni"] == third for s in third_streams if s["status"] == 200],
+        "third_refused_first": third_streams[0]["status"] == 421,
+        "third_asked_again": len(third_streams) > 1,
         "connect": [round(r["timing"]["connect"], 1) for r in burst] + [round(then["timing"]["connect"], 1), round(elsewhere["timing"]["connect"], 1)],
     }
 
 
-#: What a visit reads of retail connected directly, and so of ours. ``third_statuses`` is compared with retail's own.
+#: What a visit reads of retail connected directly, and so of ours. Not the status the 421 retry ends with: Mozilla may give the retry a spare connection another name opened (retail 159 reads [421, 421] then),
+#: and whether one is idle at that moment is a matter of timing.
 def _verdict(read: Dict[str, Any]) -> Dict[str, Any]:
     return {key: value for key, value in read.items() if key != "connect"}
 
@@ -215,9 +217,9 @@ def retail_visit(lab, site):
     with retail_tab(lab) as (evaluate, pause, goto):
         read = _visit(lab, site, evaluate, pause, goto)
     print("retail, direct: %s" % read)
-    if read["burst_connections"] != 1 or not read["second_on_the_first"] or read["second_opened"] or 200 not in read["third_statuses"] or not all(read["third_served_on_the_connection_that_named_it"]):
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 connected directly does not serve six requests and a second name of the certificate on one connection, or does not serve the "
-                            "421 name on a connection of its own: %s" % read)
+    if read["burst_connections"] != 1 or not read["second_on_the_first"] or read["second_opened"] or not read["third_refused_first"] or not read["third_asked_again"]:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 connected directly does not serve six requests and a second name of the certificate on one connection, or does not ask "
+                            "the 421 name on it first and then again: %s" % read)
     return read
 
 
