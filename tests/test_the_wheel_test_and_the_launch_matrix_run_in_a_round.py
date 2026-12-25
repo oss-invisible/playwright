@@ -244,7 +244,7 @@ _PULL = "  pull_request:\n    paths:\n      - '.github/workflows/firefox-launch-
 LAUNCH_BREAKS = {
     "the matrix cannot be called": (LAUNCH, None, "  workflow_call:\n", "  workflow_gone:\n"),
     "the round does not call it": (TESTS, "launch-matrix", "uses: ./.github/workflows/firefox-launch-matrix.yml", "uses: ./.github/workflows/fakeweb.yml"),
-    "the gate does not wait for it": (TESTS, "gate", ", launch-matrix,", ","),
+    "the gate does not wait for it": (TESTS, "gate", "[build, real-sites, launch-matrix,", "[build, real-sites,"),
     "no pull_request": (LAUNCH, None, _PULL, ""),
     "the pull_request is on another path": (LAUNCH, None, _PULL, "  pull_request:\n    paths:\n      - 'README.md'\n"),
     "the smoke installs the checkout": (LAUNCH, "smoke", 'pip install "$BUILT_WHEEL"', "pip install ."),
