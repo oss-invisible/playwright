@@ -24,7 +24,7 @@ def ignored_branches(text: str) -> list[str]:
 
 def test_branch_round_ignores_the_scratch_branches_and_no_real_branch():
     assert ignored_branches(_text("branch.yml")) == [
-        "main", "gh-readonly-queue/**", "release/**", *[f"{p}/**" for p in SCRATCH]]
+        "main", "gh-readonly-queue/**", "release/**", *[f"{p}/**" for p in SCRATCH], "engine/**"]
 
 
 def test_a_pull_request_into_main_has_its_own_round():
