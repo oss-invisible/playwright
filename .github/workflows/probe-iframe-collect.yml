@@ -1,0 +1,64 @@
+name: probe-iframe-collect
+on:
+  push:
+    branches: [probe/79-iframe-collect]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  lab:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 40
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: engine of D1, core of the line, wrapper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset=asset-linux-x86_64; [ "$RUNNER_OS" = Windows ] && asset=asset-win-x86_64
+          gh run download 51735735887 -R oss-invisible/firefox_antidetect_patch -n $asset -D asset
+          gh run download 51732487352 -R oss-invisible/core -n package-dist -D core-dist
+          mkdir engine
+          for a in asset/*.tar.* asset/*.zip; do
+            [ -f "$a" ] || continue
+            case "$a" in *.zip) python -m zipfile -e "$a" engine ;; *) tar -xf "$a" -C engine ;; esac
+          done
+          python -m pip install -q "$(find core-dist -name '*.whl' | head -1)"
+          python -m pip install -q -e . pytest
+          if [ "$RUNNER_OS" = Linux ]; then
+            python -m pip install -q "playwright==$(cat scripts/playwright_pin.txt)"
+            python -m playwright install-deps firefox > deps.log 2>&1 || { tail -20 deps.log; exit 1; }
+          fi
+      - uses: ./.github/actions/retail-firefox
+        timeout-minutes: 5
+      - name: collect
+        timeout-minutes: 15
+        env:
+          SEAL_TAG: firefox-79
+          MOZ_PURGE_CACHES: '1'
+          INVISIBLE_CORE_AUTOFIX: 'off'
+          INVISIBLE_CORE_PIN: allow
+        run: |
+          FF="$(find "$PWD/engine" -type f \( -name firefox -o -name firefox.exe \) | head -1)"
+          [ -n "$FF" ] || { echo "no engine"; find asset engine | head; exit 1; }
+          python -m invisible_core seal --binary "$FF" --tag "$SEAL_TAG" -o "$PWD/ours.seal.json"
+          export INVPW_BINARY_PATH="$FF" INVISIBLE_SEAL_FILE="$PWD/ours.seal.json"
+          RUN=(python -m pytest -q -p no:cacheprovider tests/test_a_frame_of_another_site_starts_as_on_retail_e2e.py)
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24" "${RUN[@]}"; else "${RUN[@]}"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rows-${{ matrix.os }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/invpw-evidence/*.json
