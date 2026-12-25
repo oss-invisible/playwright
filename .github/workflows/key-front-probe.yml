@@ -24,31 +24,20 @@ jobs:
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true'
     runs-on: windows-latest
-    timeout-minutes: 22
+    timeout-minutes: 16
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
     strategy:
       fail-fast: false
       matrix:
-        arm: [d3, v77, v78, retail]
-        traced: ['', traced]
-        n: [1, 2, 3, 4, 5]
-        exclude:
-          - { arm: v77, traced: traced, n: 2 }
-          - { arm: v77, traced: traced, n: 3 }
-          - { arm: v77, traced: traced, n: 4 }
-          - { arm: v77, traced: traced, n: 5 }
-          - { arm: v78, traced: traced, n: 2 }
-          - { arm: v78, traced: traced, n: 3 }
-          - { arm: v78, traced: traced, n: 4 }
-          - { arm: v78, traced: traced, n: 5 }
-          - { arm: v77, traced: '', n: 5 }
-          - { arm: v78, traced: '', n: 5 }
-          - { arm: retail, traced: traced }
-          - { arm: retail, traced: '', n: 4 }
-          - { arm: retail, traced: '', n: 5 }
-          - { arm: d3, traced: '', n: 5 }
+        arm: [d3, v78, retail]
+        traced: ['']
+        n: [1, 2, 3, 4, 5, 6]
+        include:
+          - { arm: d3, traced: traced, n: 1 }
+          - { arm: d3, traced: traced, n: 2 }
+          - { arm: retail, traced: traced, n: 1 }
     defaults:
       run:
         shell: bash
@@ -100,7 +89,7 @@ jobs:
           clean "$PY" -m invisible_playwright fetch
           clean "$PY" -m pip list 2>/dev/null | grep -i invisible
       - name: The rounds
-        timeout-minutes: 12
+        timeout-minutes: 6
         env:
           ARM: ${{ matrix.arm }}
           TRACED: ${{ matrix.traced }}
@@ -109,14 +98,13 @@ jobs:
           PY=python
           if [ -x "$RUNNER_TEMP/arm/Scripts/python.exe" ]; then PY="$RUNNER_TEMP/arm/Scripts/python.exe"; fi
           extra=()
-          conditions=plain,foreign,neighbors
           if [ "$TRACED" = traced ]; then extra+=(--traced); fi
-          if [ "$ARM" = retail ]; then extra+=(--retail); conditions=plain,foreign; fi
-          "$PY" -u scripts/kf_probe.py --arm "$ARM" --seconds 150 --conditions "$conditions" --out out "${extra[@]+"${extra[@]}"}"
+          if [ "$ARM" = retail ]; then extra+=(--retail); fi
+          "$PY" -u scripts/kf_close_probe.py --arm "$ARM" --seconds 120 --out out "${extra[@]+"${extra[@]}"}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: kf-${{ matrix.arm }}-${{ matrix.traced || 'quiet' }}-${{ matrix.n }}
+          name: kfc-${{ matrix.arm }}-${{ matrix.traced || 'quiet' }}-${{ matrix.n }}
           path: |
             out
             !out/**/moz/**
