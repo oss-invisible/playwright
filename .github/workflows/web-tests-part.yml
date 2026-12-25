@@ -127,6 +127,17 @@ jobs:
             service-workers/service-worker/resources
       - name: The folders of the suite that folders.json names
         run: git -C wpt sparse-checkout add $(python wpt_bank/folders.py list | tr -d '\r')
+      - name: Probe, the order of the violations of one page
+        run: |
+          python - <<'PY'
+          p = "wpt/content-security-policy/img-src/img-src-none-blocks-css-background-image.html"
+          t = open(p, encoding="utf-8").read()
+          mark = 'var t_spv = async_test('
+          log = ('var seen = []; window.addEventListener("securitypolicyviolation", function(e) { seen.push(e.blockedURI.split("/").slice(3).join("/") + "@" + Math.round(e.timeStamp)); });\n'
+                 '      var t_log = async_test("zz log"); t_log.step_timeout(function() { test(function() {}, "order " + seen.join(" > ")); t_log.done(); }, 3000);\n      ')
+          assert t.count(mark) == 1
+          open(p, "w", encoding="utf-8", newline="").write(t.replace(mark, log + mark))
+          PY
       - name: the core built from the branch (a branch round whose pin is not on the index yet)
         uses: ./.github/actions/core-from-branch
         with:

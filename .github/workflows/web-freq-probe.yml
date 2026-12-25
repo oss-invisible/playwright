@@ -3,7 +3,7 @@ name: web-freq-probe
 
 on:
   push:
-    branches: [probe/79-freq-d1-a, probe/79-freq-d1-b]
+    branches: [probe/79-img-order]
 
 permissions:
   contents: read
@@ -22,21 +22,7 @@ jobs:
       - run: |
           mkdir list
           printf '%s\t%s\n' linux '/content-security-policy/img-src/img-src-none-blocks-css-background-image.html' >> list/settle.txt
-          printf '%s\t%s\n' linux '/fetch/api/redirect/redirect-keepalive.https.any.html' >> list/settle.txt
-          printf '%s\t%s\n' linux '/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html' >> list/settle.txt
-          printf '%s\t%s\n' linux '/fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html' >> list/settle.txt
-          printf '%s\t%s\n' linux '/html/semantics/embedded-content/media-elements/track/track-element/track-cue-mutable-fragment.html' >> list/settle.txt
-          printf '%s\t%s\n' linux '/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html' >> list/settle.txt
-          printf '%s\t%s\n' linux '/webrtc/RTCDataChannel-close.html' >> list/settle.txt
-          printf '%s\t%s\n' linux '/webrtc/RTCIceTransport.html?rest' >> list/settle.txt
           printf '%s\t%s\n' windows '/content-security-policy/img-src/img-src-none-blocks-css-background-image.html' >> list/settle.txt
-          printf '%s\t%s\n' windows '/fetch/api/redirect/redirect-keepalive.https.any.html' >> list/settle.txt
-          printf '%s\t%s\n' windows '/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html' >> list/settle.txt
-          printf '%s\t%s\n' windows '/fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html' >> list/settle.txt
-          printf '%s\t%s\n' windows '/html/semantics/embedded-content/media-elements/track/track-element/track-cue-mutable-fragment.html' >> list/settle.txt
-          printf '%s\t%s\n' windows '/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html' >> list/settle.txt
-          printf '%s\t%s\n' windows '/webrtc/RTCDataChannel-close.html' >> list/settle.txt
-          printf '%s\t%s\n' windows '/webrtc/RTCIceTransport.html?rest' >> list/settle.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: freq-list
