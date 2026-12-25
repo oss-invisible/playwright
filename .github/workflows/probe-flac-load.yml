@@ -32,7 +32,12 @@ jobs:
           python -m pip install -q "git+https://github.com/oss-invisible/core@2e1e26a0bb275b39962543b2799ba89528e12de0"
           python -m pip list | grep -i invisible
       - name: Install wrapper + test deps
-        run: python -m pip install -q ".[dev]"
+        # The wrapper pins the core of the sealed 78, which no index holds yet: the probe
+        # installs the same code under the number that commit builds (this checkout only).
+        run: |
+          sed -i 's/invisible_core==78.93.0/invisible_core==77.93.0/' pyproject.toml
+          python -m pip install -q ".[dev]"
+          python -m pip list | grep -i invisible
       - name: The published 77 in an environment of its own
         run: |
           python -m venv "$RUNNER_TEMP/v77"
