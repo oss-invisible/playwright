@@ -33,6 +33,7 @@ const q = new URLSearchParams(location.search), i = +q.get('i'), N = +q.get('n')
 const mode = i % 2 ? 'b' : 'a';
 let born, worker;
 async function next(v) {
+  v.focus = document.hasFocus(); v.vis = document.visibilityState; v.outer = outerWidth + 'x' + outerHeight; v.inner = innerWidth + 'x' + innerHeight;
   await fetch('/row', {method: 'POST', body: JSON.stringify(v)});
   if (i + 1 >= N) { await fetch('/report', {method: 'POST', body: '{}'}); return; }
   const host = alt ? (location.hostname === 'localhost' ? '127.0.0.1' : 'localhost') : location.hostname;
@@ -235,11 +236,11 @@ def run_ours(exe, seal, port, first, n, way):
         return trials(go, after, port, first, n)
 
 
-def run_retail(exe, port, first, n):
+def run_retail(exe, port, first, n, kind):
     import _retail_reference as reference
     with reference.RetailSession(exe, 1.0) as session:
         def go(u):
-            tab = session.call("content", "WebDriver:NewWindow", {"type": "tab", "focus": True})["handle"]
+            tab = session.call("content", "WebDriver:NewWindow", {"type": kind, "focus": True})["handle"]
             session.call("content", "WebDriver:CloseWindow", {})
             session.call("content", "WebDriver:SwitchToWindow", {"handle": tab, "focus": True})
             session.call("content", "WebDriver:Navigate", {"url": u})
@@ -254,29 +255,21 @@ def main():
     server = ThreadingHTTPServer(("0.0.0.0", 0), H)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
-    work = tempfile.mkdtemp()
-    noinit = os.path.join(work, "noinit")
-    variant(os.path.dirname(engine), noinit, JUG["noinit"])
-    exes = {"engine": engine, "noinit": os.path.join(noinit, os.path.basename(engine))}
-    seals = {}
-    for name, exe in exes.items():
-        seals[name] = os.path.join(work, name + ".seal.json")
-        subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", exe,
-                        "--tag", os.environ["SEAL_TAG"], "-o", seals[name]], check=True,
-                       env={**os.environ, "INVISIBLE_CORE_AUTOFIX": "off", "INVISIBLE_CORE_PIN": "allow"})
-    arms = ["retail", "ours", "ours_noinit", "ours_keep-old", "ours_close-then-wait"]
+    seal = os.path.join(tempfile.mkdtemp(), "ours.seal.json")
+    subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", engine,
+                    "--tag", os.environ["SEAL_TAG"], "-o", seal], check=True,
+                   env={**os.environ, "INVISIBLE_CORE_AUTOFIX": "off", "INVISIBLE_CORE_PIN": "allow"})
+    arms = ["retail_tab", "retail_window", "ours"]
     with open(out, "w") as log:
         for block in range(2):
-            order = arms[(shard + block) % 5:] + arms[:(shard + block) % 5]
+            order = arms[(shard + block) % 3:] + arms[:(shard + block) % 3]
             for arm in order:
                 err, rows = "", []
                 try:
-                    if arm == "retail":
-                        rows = run_retail(retail, port, block * 100, 30)
+                    if arm == "ours":
+                        rows = run_ours(engine, seal, port, block * 100, 40, "replace")
                     else:
-                        name = "noinit" if arm == "ours_noinit" else "engine"
-                        way = arm.split("_", 1)[1] if "_" in arm and arm != "ours_noinit" else "replace"
-                        rows = run_ours(exes[name], seals[name], port, block * 100, 30, way)
+                        rows = run_retail(retail, port, block * 100, 40, arm.split("_")[1])
                 except Exception as e:
                     err = "%s %s" % (type(e).__name__, str(e)[:300])
                 row = {"shard": shard, "block": block, "arm": arm, "err": err, "out": rows}
@@ -301,6 +294,11 @@ def summary(rows):
         lines.append("%-26s a n=%d med=%s p90=%s >0.3ms=%d ready=%s | b hung=%d/%d | lost=%d %s" % (
             arm, len(a), pct(lat, .5), pct(lat, .9), sum(v > .3 for v in lat), pct(ready, .5),
             sum(x["hung"] for x in b), len(b), sum(bool(x.get("lost")) for x in t), errs[:1] if errs else ""))
+        seen = {}
+        for x in t:
+            key = "focus=%s vis=%s outer=%s inner=%s" % (x.get("focus"), x.get("vis"), x.get("outer"), x.get("inner"))
+            seen[key] = seen.get(key, 0) + 1
+        lines.append("%-26s %s" % ("", seen))
     return "\n".join(lines)
 
 
