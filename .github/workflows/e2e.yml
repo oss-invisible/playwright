@@ -27,8 +27,11 @@ jobs:
   f370:
     name: f370 ${{ matrix.name }}
     needs: linux-deps
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -47,11 +50,13 @@ jobs:
           python -m pip install -q --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_SHA}"
           python -m pip show invisible-core | grep -E "^(Name|Version)"
       - name: The Linux packages
+        if: runner.os == 'Linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.linux-deps.outputs.artifact }}
           path: /tmp/linux-deps
       - name: System deps
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -61,6 +66,13 @@ jobs:
           sudo apt-get -qq $APT update
           sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
           sudo apt-get -qq $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt) > /dev/null
+      - name: The Windows runner as the dual-stack jobs prepare it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          "TEMP=D:\a\_temp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TMP=D:\a\_temp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: The security state
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
@@ -93,6 +105,7 @@ jobs:
         shell: bash
         run: python scripts/ci_lab_geoip.py build
       - name: The core's retail scripts
+        if: runner.os == 'Linux'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
@@ -104,7 +117,11 @@ jobs:
             scripts/retail/
             captures/runner/
           sparse-checkout-cone-mode: false
+      - name: The retail Firefox 159.0 (Windows)
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/retail-firefox
       - name: The retail Firefox 159.0
+        if: runner.os == 'Linux'
         run: |
           sudo mkdir -p /opt/retail
           sudo chown "$(id -u):$(id -g)" /opt/retail
@@ -112,8 +129,10 @@ jobs:
           chmod -R go+rX /opt/retail
           python scripts/dualstack_probe.py retail-env --work /opt/retail >> "$GITHUB_ENV"
       - name: netem
+        if: runner.os == 'Linux'
         run: sudo modprobe -a sch_netem sch_prio cls_u32
       - name: The readings, as root
+        if: runner.os == 'Linux'
         timeout-minutes: 18
         env:
           PYTHONUNBUFFERED: "1"
@@ -121,6 +140,7 @@ jobs:
           F370_N: ${{ matrix.n }}
           F370_ARMS: ${{ matrix.arms }}
           F370_ENGINE: ${{ matrix.engine }}
+          F370_DISTANCE: ${{ matrix.distance }}
         run: |
           sudo rm -rf /opt/ff
           sudo cp -a "$(dirname "$FF")" /opt/ff
@@ -130,8 +150,22 @@ jobs:
           mkdir -p "$RUNNER_TEMP/f370-out"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-f370.json" F370_OUT="$RUNNER_TEMP/f370-out" \
             python -u -m pytest tests/test_probe_f370.py -m e2e -s -q -o addopts= -p no:cacheprovider -p no:rerunfailures
+      - name: The readings, as administrator (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 22
+        env:
+          PYTHONUNBUFFERED: "1"
+          F370_CASE: ${{ matrix.case }}
+          F370_N: ${{ matrix.n }}
+          F370_ARMS: ${{ matrix.arms }}
+          F370_ENGINE: ${{ matrix.engine }}
+          F370_DISTANCE: ${{ matrix.distance }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/f370-out"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" F370_OUT="$RUNNER_TEMP/f370-out" python -u -m pytest tests/test_probe_f370.py -m e2e -s -q -o addopts= -p no:cacheprovider -p no:rerunfailures
       - name: The lab torn down and the files readable
-        if: always()
+        if: always() && runner.os == 'Linux'
         run: |
           sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python scripts/dualstack_probe.py cleanup --prefix ds
           sudo chmod -R a+rX "$RUNNER_TEMP/f370-out" || true

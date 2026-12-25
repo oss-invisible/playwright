@@ -97,6 +97,12 @@ import _dualstack_dns as dns  # noqa: E402
 import _dualstack_lab as lab  # noqa: E402
 from _tcp_nodelay import no_delay  # noqa: E402
 
+# Probe F370 (this branch only): the distance between the proxy and what it dials, in user space. Each connect and each name resolution waits it, and each byte towards the site is delivered that long after it arrived.
+F370_DELAY = float(os.environ.get("F370_PROXY_DELAY_MS") or 0) / 1000.0
+if F370_DELAY and sys.platform == "win32":
+    import ctypes
+    ctypes.WinDLL("winmm").timeBeginPeriod(1)
+
 try:      # HTTP/2 needs the h2 package, a development dependency of the wrapper: a proxy without ``h2`` does not need it
     import h2.config as h2_config
     import h2.connection as h2_connection
@@ -591,17 +597,29 @@ class _Outbox:
 class _Pipe:
     """One direction of a relay: what ``source`` says is read into the outbox of ``sink`` while that holds less than ``RELAY_BOUND`` bytes."""
 
-    def __init__(self, source: socket.socket, sink: socket.socket) -> None:
+    def __init__(self, source: socket.socket, sink: socket.socket, delay: float = 0.0) -> None:
         self.source, self.sink = source, sink
         self.out = _Outbox(sink)
         self.open = True
         self.done = False
         self.read_wants = "r"
+        self.delay = delay
+        self.held: Deque[Tuple[float, bytes]] = deque()      # (when it is due, the bytes; b"" is the end of the source)
+        self.ended = False
 
     def reading(self) -> bool:
-        return self.open and len(self.out) < RELAY_BOUND
+        return self.open and not self.ended and len(self.out) + sum(len(d) for _, d in self.held) < RELAY_BOUND
+
+    def release(self) -> None:
+        while self.held and self.held[0][0] <= time.perf_counter():
+            _, data = self.held.popleft()
+            if data:
+                self.out.put(data)
+            else:
+                self.open = False
 
     def pump_in(self) -> None:
+        self.release()
         if not self.reading():
             return
         data, wants = _recv(self.source, RELAY_CHUNK)
@@ -610,17 +628,24 @@ class _Pipe:
             return
         self.read_wants = "r"
         if not data:
-            self.open = False
+            if self.delay:
+                self.ended = True
+                self.held.append((time.perf_counter() + self.delay, b""))
+            else:
+                self.open = False
             return
         while isinstance(self.source, ssl.SSLSocket) and self.source.pending():
             more, _ = _recv(self.source, self.source.pending())
             if not more:
                 break
             data += more
-        self.out.put(data)
+        if self.delay:
+            self.held.append((time.perf_counter() + self.delay, data))
+        else:
+            self.out.put(data)
 
 
-def relay(a: socket.socket, b: socket.socket, stop: socket.socket) -> None:
+def relay(a: socket.socket, b: socket.socket, stop: socket.socket, delay: Optional[float] = None) -> None:
     """Carry bytes both ways between two connected sockets until both ends are done, or ``stop`` (the read end of a pair whose write end is closed to stop) is readable. An end that
     closes first is passed on as a half-close once the bytes owed to the other end are sent (a TLS end as the end of the relay: closing the sending side of a TLS socket would drop the TLS state).
 
@@ -628,7 +653,7 @@ def relay(a: socket.socket, b: socket.socket, stop: socket.socket) -> None:
     each stops its own direction and never the other. The wait is one ``select`` on what each direction needs (readable or writable: a TLS read may want a write, a TLS write may want a read)."""
     a.setblocking(False)
     b.setblocking(False)
-    pipes = (_Pipe(a, b), _Pipe(b, a))
+    pipes = (_Pipe(a, b, F370_DELAY if delay is None else delay), _Pipe(b, a))
     while True:
         for pipe in pipes:
             pipe.pump_in()
@@ -657,7 +682,8 @@ def relay(a: socket.socket, b: socket.socket, stop: socket.socket) -> None:
                 (readers if pipe.out.wants == "r" else writers).append(pipe.sink)
         if buffered:
             continue
-        ready, _, _ = select.select(readers, writers, [])
+        due = [max(0.0, pipe.held[0][0] - time.perf_counter()) for pipe in pipes if pipe.held]
+        ready, _, _ = select.select(readers, writers, [], min(due) if due else None)
         if stop in ready:
             return
 
@@ -1038,6 +1064,7 @@ class Proxy:
             source = self.exit_source(family, address, port)
             if source is not None:
                 sock.bind((source, 0))
+            time.sleep(F370_DELAY)
             sock.connect((address, port))
             sock.settimeout(None)
         except BaseException:
@@ -1226,6 +1253,7 @@ class Proxy:
         numeric = address_of(name)
         if numeric is not None:
             return [numeric]
+        time.sleep(F370_DELAY)
         return list(self.resolve(name))
 
     def _candidates(self, host: str, declared_name: bool) -> Tuple[Dial, List[Tuple[int, str]]]:
