@@ -15,6 +15,9 @@ import time
 
 #: SetWindowPos and ShowWindow are the frequent ones; the others are rare. A job can ask for fewer (KF_CALLS), to perturb the timing less.
 CALLS = ("SetFocus", "SetActiveWindow", "SetForegroundWindow", "BringWindowToTop", "SetWindowPos", "ShowWindow", "SwitchToThisWindow")
+#: Where each of them has code. user32 forwards the other ones to win32u, and a breakpoint on a forwarder does not resolve (run 51785971168).
+SYMBOLS = {"SetFocus": "win32u!NtUserSetFocus", "SetActiveWindow": "win32u!NtUserSetActiveWindow",
+           "SetWindowPos": "win32u!NtUserSetWindowPos", "ShowWindow": "win32u!NtUserShowWindow"}
 
 
 def note(arm: str, copy: int, wrong: list) -> None:
@@ -65,7 +68,7 @@ class _Watch:
             for name in calls:
                 hit = self.work / ("hit-%s.dbg" % name)
                 hit.write_text(".echo HIT %s\n~.\n.time\nr rcx,rdx,r8,r9\nk 25\ng\n" % name, encoding="ascii")
-                lines.append('bu user32!%s "$$><%s"' % (name, hit.as_posix()))
+                lines.append('bu %s "$$><%s"' % (SYMBOLS.get(name, "user32!" + name), hit.as_posix()))
             lines += [".echo KF-READY", "g"]
             script.write_text("\n".join(lines) + "\n", encoding="ascii")
             process = subprocess.Popen([cdb, "-p", str(pid), "-pd", "-G", "-logo", str(log), "-cf", str(script)],

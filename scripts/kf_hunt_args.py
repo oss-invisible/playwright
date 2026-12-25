@@ -7,7 +7,7 @@ import sys
 
 NAME = "tests/test_a_key_let_go_reaches_what_was_in_front_at_that_instant_e2e.py"
 args_file, arm = pathlib.Path(sys.argv[1]), sys.argv[2]
-copies_wanted = {"a": 40, "b": 30}[arm]
+copies_wanted = {"a": 40, "b": 15}[arm]
 files = [a for a in args_file.read_text(encoding="utf-8").split() if a != NAME]
 source = pathlib.Path(NAME).read_text(encoding="utf-8")
 

@@ -21,6 +21,7 @@ try:
     hits = sum(line.startswith("HIT SetFocus") for line in log.splitlines())
     print("SMOKE hits=%d" % hits)
     assert hits >= 3, "the debugger script printed %d hits of a call made twice a second" % hits
+    assert "Couldn't resolve" not in log, "a breakpoint of the script did not resolve"
 finally:
     child.kill()
     for process in watching.debuggers:
