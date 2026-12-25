@@ -275,8 +275,8 @@ def test_two_contexts_with_the_same_proxy_never_share_a_connection(road, lab, si
 
 @pytest.mark.parametrize("road", ["http", "socks5-names"])
 def test_a_host_past_the_proxy_and_one_through_it_never_share_a_connection(road, lab, site, trust_model, tmp_path):
-    """Both orders: a connection made through the proxy first and a bypassed host after, and the reverse. The roads whose proxy is asked names, so the server of the lab can say the bypassed host never
-    reached it."""
+    """Both orders: a connection made through the proxy first and a bypassed host after, and the reverse. The connections of the site judge both roads; what the proxy of the lab was asked can name the
+    bypassed host only where the road asks it names (socks5-names; http asks it an address)."""
     kind, names_only = ROADS[road]
     through, past, control = _names(lab, site, 3)
     past_first, through_after = _names(lab, site, 2)  # a certificate of its own: no connection through the proxy exists when the one past it is made
@@ -297,7 +297,7 @@ def test_a_host_past_the_proxy_and_one_through_it_never_share_a_connection(road,
     assert not [r["error"] for r in reads if "error" in r], "LAB FAILURE or a fetch that failed: %s" % reads
     conn = {name: _conns(site, name)[0] for name in (through, past, control, past_first, through_after)}
     asked = [str(r.get("target")) for r in lab.proxy_log if r.get("command") == "CONNECT" and r.get("port") == site.port]
-    assert not [t for t in asked if past in t or past_first in t], "the control: a bypassed host does not reach the proxy (%s)" % asked
+    assert not [t for t in asked if past in t or past_first in t], "the control: the proxy is never asked the name of a bypassed host (%s)" % asked
     assert conn[past] != conn[through], "a host past the proxy was served by the connection made through it (%s)" % conn
     assert conn[through_after] != conn[past_first], "a host through the proxy was served by the connection made past it (%s)" % conn
     assert conn[control] == conn[through], "the positive control (isolation above holds): two names of the certificate through the proxy are on one connection (%s)" % conn
