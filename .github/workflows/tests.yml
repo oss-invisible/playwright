@@ -960,6 +960,9 @@ jobs:
           declared-skips: |
             # the copies of a suite run only when the version is raised; refused above when it was and one did not run
             copy-2, copy-3, copy 2, copy 3
+            # the second round of the web tests runs only when the first leaves pages to settle; a skip with pages to settle is refused
+            # by "Every part ran to its end" of web-tests / verdict
+            web-tests / settle
             *engine cost (*
             *e2e (windows-11-arm, fonts against retail)
             *e2e (page oracle, is it touched)
