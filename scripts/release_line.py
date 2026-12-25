@@ -12,6 +12,9 @@ judges the gates as for any tag.
 from, or the default branch), makes the commit on the head of that branch and refuses a commit that touches anything
 but PUBLISHED.json and the date `record` sets in CHANGELOG.md.
 
+`covered` runs in the build job of tests.yml, on the round of a line: the ledger of the line records every version the
+index serves. publish.yml refuses the same gap, when the browser of the release is already public.
+
 `released` runs first in publish.yml. It names the commit that is released: HEAD without the commits an earlier publication
 wrote on top of it (the ledger entry and the published set). Their trees were never proved, so a run by hand after the
 upload judges and tags the commit under them.
@@ -26,6 +29,8 @@ import os
 import re
 import subprocess
 import sys
+import time
+import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -33,6 +38,9 @@ from pathlib import Path
 LEDGER = "PUBLISHED.json"
 REGISTRY = "ci/regressions.json"
 CHANGELOG = "CHANGELOG.md"
+#: How many times `covered` asks the index, and the seconds between two questions.
+TRIES = 4
+PAUSE = 15
 #: What to do when a version already has its tag and did not reach the index.
 RAISE = "If its publish.yml run was red, raise the number: a tagged version is never reused."
 
@@ -112,6 +120,35 @@ def on_index(package: str, version: str) -> bool:
         raise Refused(f"the index answered {exc.code} for {package} {version}") from exc
     except OSError as exc:
         raise Refused(f"the index was not read ({exc})") from exc
+
+
+def index_versions(package: str) -> set:
+    """Every version the index serves for `package`. Only a list of releases is an answer: an index that was not read is
+    a refusal, never an empty index."""
+    said = ""
+    for attempt in range(TRIES):
+        if attempt:
+            time.sleep(PAUSE)
+        try:
+            with urllib.request.urlopen(f"https://pypi.org/pypi/{package}/json", timeout=60) as reply:
+                releases = json.load(reply).get("releases")
+        except (OSError, ValueError) as exc:
+            said = str(exc)
+            continue
+        if releases:
+            return set(releases)
+        said = "no releases in the answer"
+    raise Refused(f"the releases of {package} were not read from the index after {TRIES} tries ({said})")
+
+
+def cmd_covered(args) -> None:
+    package = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["name"]
+    missing = sorted(index_versions(package) - published_versions(Path(LEDGER).read_text(encoding="utf-8")))
+    if missing:
+        raise Refused(f"the index serves {package} {', '.join(missing)} and {LEDGER} does not record it: publish.yml would refuse "
+                      "this line after the browser of its release is public. Merge into the line the branch that holds the record "
+                      "(release/N.x or main).")
+    print(f"{LEDGER} records every version of {package} that the index serves")
 
 
 def refuse_unnumbered_rows(text: str) -> None:
@@ -217,11 +254,13 @@ def main(argv=None) -> int:
     d.add_argument("--sha", required=True)
     sub.add_parser("asks")
     sub.add_parser("released")
+    sub.add_parser("covered")
     ledger = sub.add_parser("ledger")
     ledger.add_argument("--default", required=True)
     args = ap.parse_args(argv)
     try:
-        {"decide": cmd_decide, "asks": cmd_asks, "released": cmd_released, "ledger": cmd_ledger}[args.cmd](args)
+        {"decide": cmd_decide, "asks": cmd_asks, "released": cmd_released, "ledger": cmd_ledger,
+         "covered": cmd_covered}[args.cmd](args)
     except Refused as why:
         print(f"::error::{why}")
         return 1

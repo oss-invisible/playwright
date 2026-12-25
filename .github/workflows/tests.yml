@@ -743,6 +743,9 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
+      # publish.yml refuses a ledger that misses a version the index serves, and it asks after the browser of the release is public.
+      - name: the ledger of the line records every version the index serves
+        run: python scripts/release_line.py covered
       # A LINE DOES NOT WAIT FOR THE VERDICT OF THE ROUND ABOVE IT: it checks, before anything else, who built the core wheel it runs on
       # (signer the core's ci.yml, source digest the commit the pointer names). The verdict of the core's round is judged before the upload.
       - name: the core wheel of this line was built by the core's workflow from the commit the pointer names
