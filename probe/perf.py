@@ -19,7 +19,7 @@ from shadow_probe import BASE_SHA, read_jar  # noqa: F401  (same folder)
 import hashlib
 import zipfile
 
-ARMS = {"base": None, "new": "FrameTree.js", "disp": "FrameTree.disp.js", "fn": "FrameTree.fn.js"}
+ARMS = {"fn": "FrameTree.fn.js"}
 
 
 def patch(engine_dir, source):
@@ -130,6 +130,13 @@ def run(part, arm, binary, out_file):
                 say("a_%d_r%d" % (n, roots), {"elements": got["n"], "found": got["k"] // 7,
                                               "first_ms": round(times[0], 2),
                                               "median_rest_ms": round(statistics.median(times[1:]), 2)})
+            # does the list itself answer, host by host, with the Xray identity of the walker?
+            page.goto(base + "/p?n=1000&r=100")
+            time.sleep(1)
+            say("map", world("(() => { const m = closedShadowRoots(); const hosts = Array.from(document.querySelectorAll('div'))"
+                             ".slice(0, 100); return [m.size, hosts.filter(h => m.get(h) && m.get(h).host === h).length,"
+                             " hosts.filter(h => m.get(h) && m.get(h).mode === 'closed').length,"
+                             " openOrClosedShadowRoot(hosts[0]) === m.get(hosts[0])].join(' '); })()"))
             page.goto(base + "/born")
             say("window_names", page.evaluate("() => document.documentElement.getAttribute('data-w')"))
         else:
