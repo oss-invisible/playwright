@@ -677,3 +677,51 @@ def test_the_command_writes_the_list_of_the_second_round(tmp_path):
     (tmp_path / "again-windows-0.json").write_text(json.dumps({"system": "windows", "tests": ["/a.html"]}), encoding="utf-8")
     assert judge.main(["--settle-list", str(tmp_path), str(tmp_path / "settle.txt")]) == 0
     assert (tmp_path / "settle.txt").read_text(encoding="utf-8") == "windows\t/a.html\n"
+
+
+SILENT_PAGE = {"(harness)": ("NO_RESULT", "")}
+
+
+def silent_round(systems=("windows",)):
+    """Retail gives nothing in the one pass that leads the page, so no other pass of it says more: ours answers."""
+    keys = [(system, "/a.html") for system in systems]
+    results = {key: {("retail", 0): SILENT_PAGE, ("ours", 0): PASS} for key in keys}
+    return {"pages": {key: 0 for key in keys}, "results": results, "again": set(), "muted": set(),
+            "suite": {SUITE}, "retail": {RETAIL}, "systems": set(systems), "images": {s: {i} for s, i in IMAGES.items()}, "left_out": {}}
+
+
+def second_of(ours_silent, retail_silent, systems=("windows",), passes=judge.FREQUENCY_PASSES):
+    got = nothing_ran() | {"suite": {SUITE}, "retail": {RETAIL}, "systems": set(systems)}
+    for system in systems:
+        got["results"][system, "/a.html"] = {(side, n): SILENT_PAGE if n < silent else PASS
+                                             for side, silent in (("ours", ours_silent), ("retail", retail_silent)) for n in range(passes)}
+    return got
+
+
+def test_a_page_silent_in_one_pass_of_retail_goes_to_the_second_round():
+    got = silent_round()
+    assert judge.unheard(lists(), got) == {("windows", "/a.html")}
+    assert judge.unheard(lists(muted=[("windows", "/a.html")]), got) == set()
+    assert [line for line in reds(lists(), got) if "gives nothing in retail" in line]
+    counted = []
+    assert reds(lists(), got, settled=second_of(3, 5), counted=counted) == []
+    assert ("(harness)" in [row[2] for row in counted])
+
+
+def test_a_page_silent_in_all_the_passes_of_the_second_round_is_red_as_giving_nothing():
+    assert reds(lists(), silent_round(), settled=second_of(0, judge.FREQUENCY_PASSES)) == ["windows /a.html: gives nothing in retail and muted.tsv does not list it"]
+    found = reds(lists(), silent_round(), settled=second_of(0, 0, passes=99))
+    assert [line for line in found if "gives nothing" in line] and [line for line in found if line.startswith("missing in the second round")], found
+
+
+def test_a_silent_page_is_judged_on_the_harness_as_often_as_it_comes():
+    found = reds(lists(), silent_round(), settled=second_of(40, 2))
+    assert [line for line in found if "(harness)" in line and "NO_RESULT comes 40 of 100" in line], found
+
+
+def test_a_linux_page_judged_against_a_silent_windows_retail_runs_again_with_it():
+    got = silent_round(("windows", "linux"))
+    got["results"]["linux", "/a.html"]["retail", 0] = PASS
+    assert judge.unheard(lists(), got) == {("windows", "/a.html"), ("linux", "/a.html")}
+    assert reds(lists(), got, settled=second_of(0, 0, ("windows", "linux"))) == []
+    assert [line for line in reds(lists(), got, settled=second_of(30, 0, ("windows", "linux"))) if line.startswith("second round, linux")]
