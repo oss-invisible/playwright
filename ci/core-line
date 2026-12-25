@@ -1,4 +1,4 @@
 # The branch of oss-invisible/core this release line of the wrapper is run against when the core it pins is not on the index yet and the
 # round has no twin branch and declares none (scripts/ci_core_branch.py). Change this line when the core line of the release changes, and
 # delete it when the line is merged. Exactly one line that is not a comment.
-r78/final-reds
+release/78.x
