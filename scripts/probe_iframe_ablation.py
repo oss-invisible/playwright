@@ -1,0 +1,152 @@
+"""TEMPORARY probe, never merged: which part of Juggler makes a frame of another site start later than on retail.
+
+    python scripts/probe_iframe_ablation.py <our firefox> <out dir>
+
+Arms, alternated round by round in one launch of the machine: A retail; B ours as built; C no JugglerFrame actor in a
+sub-frame; D the actor without initialize; E initialize without isolated worlds; F initialize without PageAgent.
+C to F change only what a sub-frame's process does: the page is driven from the top document.
+"""
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import zipfile
+import zlib
+
+sys.path.insert(0, os.path.join(os.getcwd(), "tests"))
+import test_a_frame_of_another_site_starts_as_on_retail_e2e as t  # noqa: E402
+
+ARMS = "ABCDEF"
+STUB = "browsingContext.parent ? {onWindowEvent() {}, enterCache() {}, leaveCache() {}, dispose() {}} : new PageAgent(data.channel, data.frameTree)"
+PATCHES = {
+    "C": {"juggler/components/Juggler.js": [("allFrames: true,", "allFrames: false,")]},
+    "D": {"juggler/JugglerFrameChild.sys.mjs": [("    let agents = topBrowingContextToAgents.get(this.browsingContext);\n    if (!agents) {",
+                                                 "    if (this.browsingContext.parent)\n      return;\n\n    let agents = topBrowingContextToAgents.get(this.browsingContext);\n    if (!agents) {")]},
+    "E": {"juggler/content/FrameTree.js": [
+        ("      if (name)\n        this._createIsolatedContext(name);\n", "      if (name && this.domWindow().browsingContext.parent)\n        continue;\n      if (name)\n        this._createIsolatedContext(name);\n"),
+        ("            frame._createIsolatedContext(worldName);", "            if (!frame.domWindow().browsingContext.parent)\n              frame._createIsolatedContext(worldName);"),
+        ("    if (worldName && !executionContext)\n      executionContext", "    if (worldName && !executionContext && !this.domWindow()?.browsingContext.parent)\n      executionContext")]},
+    "F": {"juggler/content/main.js": [("new PageAgent(data.channel, data.frameTree)", STUB)]},
+}
+
+
+def entries(path):
+    """(name, bytes) of omni.ja: Mozilla puts the central directory at offset 4, which zipfile does not read."""
+    with open(path, "rb") as fh:
+        blob = fh.read()
+    if blob[4:8] != b"PK\x01\x02":
+        with zipfile.ZipFile(path) as z:
+            return [(i.filename, z.read(i.filename)) for i in z.infolist()]
+    out, pos = [], 4
+    while blob[pos:pos + 4] == b"PK\x01\x02":
+        method, csize = struct.unpack_from("<H", blob, pos + 10)[0], struct.unpack_from("<I", blob, pos + 20)[0]
+        n, extra, comment = struct.unpack_from("<HHH", blob, pos + 28)
+        local = struct.unpack_from("<I", blob, pos + 42)[0]
+        name = blob[pos + 46:pos + 46 + n].decode("utf-8")
+        ln, lx = struct.unpack_from("<HH", blob, local + 26)
+        data = blob[local + 30 + ln + lx:local + 30 + ln + lx + csize]
+        out.append((name, zlib.decompress(data, -15) if method == 8 else data))
+        pos += 46 + n + extra + comment
+    return out
+
+
+def patch(engine_dir, arm):
+    """Apply the changes of one arm to the omni.ja that holds each file; fail if an anchor is not there."""
+    wanted = PATCHES.get(arm, {})
+    done = set()
+    for omni in [os.path.join(engine_dir, "omni.ja"), os.path.join(engine_dir, "browser", "omni.ja")]:
+        found = entries(omni)
+        hit = [s for s in wanted if any(n.endswith(s) for n, _ in found)]
+        if not hit:
+            continue
+        with zipfile.ZipFile(omni + ".new", "w", zipfile.ZIP_STORED) as new:
+            for name, data in found:
+                for suffix in hit:
+                    if name.endswith(suffix):
+                        text = data.decode("utf-8").replace("\r\n", "\n")
+                        for before, after in wanted[suffix]:
+                            assert text.count(before) == 1, (arm, name, before, text.count(before))
+                            text = text.replace(before, after)
+                        data = text.encode("utf-8")
+                        done.add(suffix)
+                        print("arm %s: replaced %s" % (arm, name), flush=True)
+                new.writestr(name, data)
+        os.replace(omni + ".new", omni)
+    if done != set(wanted):
+        names = [n for o in [os.path.join(engine_dir, "omni.ja")] for n, _ in entries(o) if "juggler" in n.lower()]
+        raise SystemExit("FAIL arm %s: replaced %s of %s; juggler entries: %s" % (arm, sorted(done), sorted(wanted), names))
+
+
+def reads(call):
+    try:
+        call()
+        return "yes"
+    except Exception:       # noqa: BLE001
+        return "no"
+
+
+def reach(page, url):
+    """What the client can do in the frame: the proof that the change of an arm is the one running."""
+    page.goto(url)
+    page.wait_for_function("window.result !== undefined", timeout=30000)
+    frames = [f for f in page.frames if f != page.main_frame]
+    if not frames:
+        return {"frames": 0}
+    f = frames[0]
+    return {"frames": len(frames), "main": reads(lambda: f.wait_for_function("1", timeout=3000)),
+            "utility": reads(lambda: f.locator("body").inner_html(timeout=3000))}
+
+
+def main():
+    exe, out = sys.argv[1], os.path.abspath(sys.argv[2])
+    os.makedirs(out, exist_ok=True)
+    engines, seals = {}, {}
+    for arm in ARMS[1:]:
+        copy = os.path.join(os.path.dirname(out), "engine-" + arm)
+        shutil.copytree(os.path.dirname(exe), copy, symlinks=True)
+        patch(copy, arm)
+        engines[arm] = os.path.join(copy, os.path.basename(exe))
+        seals[arm] = os.path.join(out, "seal-%s.json" % arm)
+        subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", engines[arm], "--tag", os.environ["SEAL_TAG"], "-o", seals[arm]], check=True)
+    result = {"reach": {}, "rows": []}
+    for warm in (False, True):
+        sites = {a: t._Site() for a in ARMS}
+        browsers, drivers = [], {}
+        session = t.RetailSession(t.retail_executable(), t.CASES[t.CASE][0], prefs=t.RETAIL_FOCUS_PREFS)
+        try:
+            for a in ARMS:
+                sites[a].__enter__()
+            session.__enter__()
+            drivers["A"] = t.RetailDriver(session)
+            for a in ARMS[1:]:
+                os.environ["INVPW_BINARY_PATH"], os.environ["INVISIBLE_SEAL_FILE"] = engines[a], seals[a]
+                launched = t.launch_case(engines[a], t.CASE)
+                browser = launched.__enter__()
+                browsers.append(launched)
+                page = browser.new_context().new_page()
+                if not warm:
+                    result["reach"][a] = reach(page, sites[a].url(2000, False))
+                    print("reach", a, result["reach"][a], flush=True)
+                drivers[a] = t.PlaywrightDriver(page, None)
+            for n in range(t.LOADS):
+                k = n % len(ARMS)
+                for a in ARMS[k:] + ARMS[:k]:
+                    result["rows"].append(dict(t._load(drivers[a], sites[a].url(n, warm), warm), arm=a, warm=warm, round=n))
+        finally:
+            for launched in browsers:
+                launched.__exit__(None, None, None)
+            session.__exit__(None, None, None)
+            for a in ARMS:
+                sites[a].__exit__()
+            with open(os.path.join(out, "rows.json"), "w") as fh:
+                json.dump(result, fh)
+    for warm in (False, True):
+        for a in ARMS:
+            sel = [r for r in result["rows"] if r["arm"] == a and r["warm"] == warm]
+            print("warm=%d arm %s n=%d %s" % (warm, a, len(sel), {k: sorted(r[k] for r in sel)[len(sel) // 2] for k in t.TIMES} if sel else {}), flush=True)
+
+
+if __name__ == "__main__":
+    main()

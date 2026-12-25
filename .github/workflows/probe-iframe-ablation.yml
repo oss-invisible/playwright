@@ -1,20 +1,20 @@
-name: probe-iframe-collect
+name: probe-iframe-ablation
 on:
   push:
-    branches: [probe/79-iframe-collect]
+    branches: [probe/80-iframe-ablation]
 permissions:
   contents: read
   actions: read
 jobs:
   lab:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 40
+      max-parallel: 24
       matrix:
         os: [windows-latest, ubuntu-latest]
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     defaults:
       run:
         shell: bash
@@ -43,22 +43,21 @@ jobs:
           fi
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 5
-      - name: collect
-        timeout-minutes: 15
+      - name: ablation
+        timeout-minutes: 22
         env:
           SEAL_TAG: firefox-79
           MOZ_PURGE_CACHES: '1'
           INVISIBLE_CORE_AUTOFIX: 'off'
           INVISIBLE_CORE_PIN: allow
+          MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1'
         run: |
           FF="$(find "$PWD/engine" -type f \( -name firefox -o -name firefox.exe \) | head -1)"
           [ -n "$FF" ] || { echo "no engine"; find asset engine | head; exit 1; }
-          python -m invisible_core seal --binary "$FF" --tag "$SEAL_TAG" -o "$PWD/ours.seal.json"
-          export INVPW_BINARY_PATH="$FF" INVISIBLE_SEAL_FILE="$PWD/ours.seal.json"
-          RUN=(python -m pytest -q -p no:cacheprovider -m e2e -rA tests/test_a_frame_of_another_site_starts_as_on_retail_e2e.py)
+          RUN=(python scripts/probe_iframe_ablation.py "$FF" out)
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: rows-${{ matrix.os }}-${{ matrix.shard }}
-          path: ${{ runner.temp }}/invpw-evidence/*.json
+          path: out/*.json
