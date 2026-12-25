@@ -4,6 +4,8 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import time
 
 from _fission_frames import Sites
 from invisible_core import environment, persona_file
@@ -58,6 +60,18 @@ def read(path):
         return str(exc)
 
 
+def keep_the_browser_profile(path, real, stop):
+    """A background task the browser starts while it shuts down inherits the variables and writes its own short profile over the same path:
+    the browser's own file is moved away as soon as it is large (the move keeps the file that is still being written)."""
+    while not stop.is_set():
+        try:
+            if os.path.getsize(path) > 5_000_000:
+                os.replace(path, real)
+        except OSError:
+            pass
+        time.sleep(0.02)
+
+
 def session(tag, profiled, out, ff):
     for key in PROF:
         os.environ.pop(key, None)
@@ -68,6 +82,9 @@ def session(tag, profiled, out, ff):
                            "MOZ_PROFILER_STARTUP_INTERVAL": "5", "MOZ_PROFILER_SHUTDOWN": path})
     period = 1000.0 / translate_profile_to_prefs(generate_profile(1), timezone="America/New_York")["layout.frame_rate"]
     before = list(polls)
+    real, stop = os.path.join(out, "prof-%s.real.json" % tag), threading.Event()
+    watcher = threading.Thread(target=keep_the_browser_profile, args=(path, real, stop))
+    watcher.start()
     with Sites() as sites:
         sites.route("A", "/still", PAGE)
         with InvisiblePlaywright(seed=1, headless=True, binary_path=ff) as browser:
@@ -80,6 +97,10 @@ def session(tag, profiled, out, ff):
             machine = {"cpu": next((x.split(":", 1)[1].strip() for x in read("/proc/cpuinfo").splitlines() if x.startswith("model name")), "?"),
                        "nproc": os.cpu_count(), "meminfo": read("/proc/meminfo").splitlines()[:3], "loadavg": read("/proc/loadavg").strip(),
                        "psi": {k: read("/proc/pressure/" + k).strip() for k in ("memory", "cpu", "io")}, "kernel": os.uname().release}
+    time.sleep(3)
+    stop.set()
+    watcher.join()
+    path = real if os.path.exists(real) else path
     def whole(rows):
         rows = [r for r in rows if r[4] - r[3] <= 1.5 * period]
         return [sum(r[4] - r[3] >= 0.9 * period for r in rows), len(rows)]
