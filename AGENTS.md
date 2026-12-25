@@ -12,7 +12,7 @@ naming the test that fails when the code breaks it; the list is `docs/decisions/
 
 ```
 python -m pytest <test file>               # the test file you changed; the job `unit` of `.github/workflows/tests.yml` runs the default suite (no browser, excludes `slow` and `e2e`)
-python scripts/run_e2e.py <firefox-binary> # the driver of the browser suites; `.github/workflows/e2e.yml` calls it on pull requests (INVPW_BINARY_PATH names the binary)
+python scripts/run_e2e.py <firefox-binary> # the driver of the browser suites; `.github/workflows/e2e.yml` calls it (INVPW_BINARY_PATH names the binary)
 invisible-playwright fetch                 # check the engine the core's seal names, download it if needed, print where it is
 invisible-playwright version               # the wrapper, core and engine versions
 git config core.hooksPath .githooks        # the pre-push hook: name scan, disclosure scan, identity check; it runs no test (policy in invisible_core)
@@ -21,8 +21,9 @@ git config core.hooksPath .githooks        # the pre-push hook: name scan, discl
 ## Every change
 
 1. A branch, the change and its test. A defect is closed by a test that fails on the old code and passes on the fix.
-2. Push the branch and open a pull request: the `gate` job of `.github/workflows/tests.yml` decides, and the browser
-   suites run in `.github/workflows/e2e.yml`. The suites a candidate engine must pass are listed in
+2. Push the branch and open a pull request: the `gate` job of `.github/workflows/tests.yml` decides. It waits for the
+   unit suite, the checks and the workflows `tests.yml` calls (`e2e.yml`, `fakeweb.yml`, `linux-images.yml`,
+   `web-tests.yml`, `official-suite.yml`). The suites a candidate engine must pass are listed in
    `ci/required-suites.json`. While writing, `python -m pytest <test file>` runs the file you changed.
 3. A behaviour that belongs to the core (the fingerprint, the prefs, the launch, the protocol client) changes in
    invisible_core, not here.

@@ -19,24 +19,9 @@
 name: fakeweb
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'tests/fakeweb/**'
-      - 'tests/test_fakeweb_*.py'
-      - 'scripts/run_fakeweb.py'
-      - 'scripts/fakeweb_p4_report.py'
-      - 'scripts/playwright_pin.txt'
-      - '.github/workflows/fakeweb.yml'
-  pull_request:
-    paths:
-      - 'tests/fakeweb/**'
-      - 'tests/test_fakeweb_*.py'
-      - 'scripts/run_fakeweb.py'
-      - 'scripts/fakeweb_p4_report.py'
-      - 'scripts/playwright_pin.txt'
-      - '.github/workflows/fakeweb.yml'
   workflow_dispatch:
+  # tests.yml calls this file: `gate` waits for its four legs.
+  workflow_call:
 
 permissions:
   contents: read
@@ -45,7 +30,7 @@ permissions:
 
 # A newer push to a pull request cancels the older run of THIS workflow on that pull request, and nothing else cancels (the same group as e2e.yml).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  group: fakeweb-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The engine download goes through the release API with the token of the job (anonymous requests are the ones GitHub drops first).

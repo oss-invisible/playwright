@@ -16,22 +16,6 @@
 name: e2e
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'LICENSE'
-  pull_request:
-    branches: [main]
-    # The same filter as `push` above, which had it and this one did not. A
-    # docs-only PR (#54, deleting the Pages site) therefore spun up the full
-    # browser bench, hung, and burned the whole 40-minute timeout on a change no
-    # test can observe. The filter belongs on BOTH triggers or it is not a filter.
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'LICENSE'
   workflow_dispatch:
     inputs:
       only:
@@ -59,8 +43,8 @@ on:
         required: false
         default: false
         type: boolean
-  # branch.yml runs this file on the push of a branch that has no pull request;
-  # the inputs of the dispatch read as empty there, as on a push.
+  # tests.yml calls this file on every push of main and every pull request (and branch.yml, release-line.yml and core-follow.yml call it through
+  # tests.yml): `gate` waits for it. The inputs of the dispatch read as empty there.
   # tests.yml calls it twice more on a pull request that raises the version (scripts/ci_hunt.py): `copy` keeps the artifacts and the concurrency group
   # of the two copies apart, they are in one run.
   workflow_call:

@@ -3,7 +3,13 @@
 name: linux-images
 
 on:
-  pull_request:
+  # tests.yml calls this file with the pairs (`set: pr`): `gate` waits for it.
+  workflow_call:
+    inputs:
+      set:
+        description: 'pr (the pairs) or all (every cell)'
+        type: string
+        default: pr
   workflow_dispatch:
     inputs:
       set:
@@ -16,7 +22,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  group: linux-images-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -110,7 +116,7 @@ jobs:
   engine:
     name: engine starts
     needs: core-on-index
-    if: github.event_name != 'pull_request'
+    if: inputs.set != 'pr'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

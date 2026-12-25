@@ -4,7 +4,7 @@ name: core-follow
 #
 # On the timer this reads the index and nothing else: with the pin already at the newest core of the line's engine nothing
 # more happens. With a newer core it commits the pin, the number, the changelog entry and the gate lock on a `follow/` branch and starts
-# this workflow on it, where tests.yml and e2e.yml run whole on that commit. Green, the line is fast-forwarded to the
+# this workflow on it, where tests.yml runs whole on that commit (the workflows of the browser with it). Green, the line is fast-forwarded to the
 # commit, which is then tagged and published as any release of the line. Red, the branch stays and the line does not move.
 on:
   schedule:
@@ -56,16 +56,9 @@ jobs:
       contents: read
       actions: read
 
-  e2e:
-    if: startsWith(github.ref_name, 'follow/')
-    uses: ./.github/workflows/e2e.yml
-    permissions:
-      contents: read
-      actions: read
-
   # No `if` of its own, so a red or skipped round skips it.
   advance:
-    needs: [tests, e2e]
+    needs: [tests]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -8,23 +8,25 @@ the files themselves:
      matches feature branches (an unfiltered push, `**`, or a wildcard).
   2. The push triggers the release reads are still there. `publish.yml` asks the
      checks API for the `e2e` check-run of the commit being tagged
-     (scripts/e2e_is_green.py), so `e2e.yml` must run on every push to main with
-     the job name `e2e (linux, xvfb)`, and the required `gate` context of
-     `tests.yml` keeps its name.
+     (scripts/e2e_is_green.py), so `tests.yml`, which starts on every push to
+     main and on every pull request, must call `e2e.yml` with no condition, the
+     job name stays `e2e (linux, xvfb)`, and the required `gate` context of
+     `tests.yml` keeps its name. `e2e.yml` has no push or pull request trigger
+     of its own.
   3. A workflow that runs on pull requests has a concurrency group that cancels
      on pull requests and on nothing else. The group used to be keyed on the
      ref, which is `refs/heads/main` for every push to main: the next push
      cancelled the run of the commit before it, and a cancelled e2e refuses a
      release (`cancelled` is not in e2e_is_green.FINE). Publishing and scheduled
      workflows never cancel.
-  3b. The branch round (branch.yml) starts the rounds of tests.yml and e2e.yml
-     on the push of every branch but main, so a push of the same branch may
+  3b. The branch round (branch.yml) starts the round of tests.yml, which calls
+     e2e.yml, on the push of every branch but main, so a push of the same branch may
      cancel the round it supersedes: its group is keyed on the ref and cancels,
      and its `push` trigger ignores main (so it cannot cancel a run of main) and
      has no `branches` list. The called files key their groups on their own
      names (`tests-`, `e2e-`): in a called workflow `github.workflow` is the
      caller's, and the two would share one group.
-  3c. A push to a release line (`release/**`) runs tests.yml and e2e.yml whole,
+  3c. A push to a release line (`release/**`) runs tests.yml whole, e2e.yml in it,
      through release-line.yml, which starts on nothing else, has no group,
      cancels nothing and answers with one verdict. branch.yml ignores the line,
      or the commit would run twice.
@@ -362,11 +364,17 @@ def test_no_workflow_runs_twice_for_a_commit_of_a_pull_request():
     assert not problems, "\n".join(problems)
 
 
+def called_without_condition(spec: dict, called: str) -> bool:
+    """The workflow calls `called` in every one of its runs."""
+    return any(job.get("uses") == "./.github/workflows/" + called and "if" not in job and "needs" not in job
+               for job in spec.get("jobs", {}).values())
+
+
 def test_the_push_triggers_the_release_reads_are_still_there():
-    e2e = triggers(_load(WORKFLOWS / "e2e.yml"))
-    assert e2e["push"]["branches"] == ["main"], \
+    assert called_without_condition(_load(WORKFLOWS / "tests.yml"), "e2e.yml"), \
         "scripts/e2e_is_green.py needs the e2e of the push to main on the tagged commit"
-    assert "pull_request" in e2e
+    e2e = triggers(_load(WORKFLOWS / "e2e.yml"))
+    assert "workflow_call" in e2e and "push" not in e2e and "pull_request" not in e2e
     tests = triggers(_load(WORKFLOWS / "tests.yml"))
     assert tests["push"]["branches"] == ["main"] and "pull_request" in tests
     publish = triggers(_load(WORKFLOWS / "publish.yml"))
@@ -377,12 +385,13 @@ def test_the_branch_round_calls_both_rounds_when_no_pull_request_covers_the_comm
     branch = _load(WORKFLOWS / "branch.yml")
     assert branch["name"] == "branch" and "pull_request" not in triggers(branch)
     jobs = branch["jobs"]
-    for job, called in (("tests", "tests.yml"), ("e2e", "e2e.yml")):
-        assert jobs[job]["uses"] == "./.github/workflows/" + called and jobs[job]["needs"] == "route"
-        assert jobs[job]["if"] == "needs.route.outputs.run == 'true'"
+    assert jobs["tests"]["uses"] == "./.github/workflows/tests.yml" and jobs["tests"]["needs"] == "route"
+    assert jobs["tests"]["if"] == "needs.route.outputs.run == 'true'"
+    assert called_without_condition(_load(WORKFLOWS / "tests.yml"), "e2e.yml")
+    for called in ("tests.yml", "e2e.yml"):
         assert "workflow_call" in triggers(_load(WORKFLOWS / called)), called
     verdict = jobs["verdict"]
-    assert verdict["needs"] == ["route", "tests", "e2e"] and verdict["if"] == "always()"
+    assert verdict["needs"] == ["route", "tests"] and verdict["if"] == "always()"
     # called, `github.workflow` is the caller's name: each file keys its group on its own
     assert _load(WORKFLOWS / "tests.yml")["concurrency"]["group"].startswith("tests-")
     assert _load(WORKFLOWS / "e2e.yml")["concurrency"]["group"].startswith("e2e-")
@@ -397,7 +406,7 @@ def problems_release_line(spec: dict) -> list[str]:
     if "concurrency" in spec:
         out.append("release-line.yml: every commit of a line keeps its round, so it takes no concurrency group")
     used = {job.get("uses"): job for job in spec.get("jobs", {}).values()}
-    for called in ("tests.yml", "e2e.yml"):
+    for called in ("tests.yml",):
         job = used.get("./.github/workflows/" + called)
         if job is None or "if" in job or "needs" in job:
             out.append(f"release-line.yml: must call {called} on every push of the line")
@@ -409,7 +418,8 @@ def test_a_push_to_a_release_line_runs_the_rounds_of_main():
     assert problems_release_line(spec) == []
     # ONE ANSWER for the push, and branch.yml leaves the line to this file
     verdict = spec["jobs"]["verdict"]
-    assert verdict["needs"] == ["tests", "e2e"] and verdict["if"] == "always()"
+    assert verdict["needs"] == ["tests"] and verdict["if"] == "always()"
+    assert called_without_condition(_load(WORKFLOWS / "tests.yml"), "e2e.yml")
     assert "release/**" in triggers(_load(WORKFLOWS / "branch.yml"))["push"]["branches-ignore"]
 
 

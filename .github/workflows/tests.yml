@@ -245,8 +245,24 @@ jobs:
           git show origin/main:pyproject.toml > "$RUNNER_TEMP/main-pyproject.toml"
           python3 scripts/ci_hunt.py raised --head pyproject.toml --main "$RUNNER_TEMP/main-pyproject.toml" $HUNT
 
-  # The second and the third e2e of a pull request that raises the version; the first is the run of e2e.yml itself. The names do not start with `e2e`:
-  # scripts/e2e_is_green.py reads the check-runs of a commit by that prefix.
+  # The workflows of the browser, called here so that the one verdict (`gate`) waits for them: they have no trigger of their own on a push or a pull request.
+  # The job is named `e2e`: scripts/e2e_is_green.py reads the check-runs of a commit by that word.
+  e2e:
+    uses: ./.github/workflows/e2e.yml
+    secrets: inherit
+
+  fakeweb:
+    uses: ./.github/workflows/fakeweb.yml
+    secrets: inherit
+
+  # The pairs of the distributions; `all` and the start of a published engine are a hand run of linux-images.yml.
+  linux-images:
+    uses: ./.github/workflows/linux-images.yml
+    with:
+      set: pr
+    secrets: inherit
+
+  # The second and the third e2e of a pull request that raises the version; the first is the job `e2e` above. The names do not start with `e2e`.
   copy-2:
     name: copy 2
     needs: version-raised
@@ -707,7 +723,7 @@ jobs:
       core_sha: ${{ needs.core-on-index.outputs.core_sha }}
 
   gate:
-    needs: [core-on-index, version-raised, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests]
+    needs: [core-on-index, version-raised, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -718,15 +734,10 @@ jobs:
           RAISED_RESULT: ${{ needs.version-raised.result }}
           RAISED: ${{ needs.version-raised.outputs.raised }}
           UNIT: ${{ needs.unit.result }}
+          E2E: ${{ needs.e2e.result }}
           COPY_2: ${{ needs.copy-2.result }}
           COPY_3: ${{ needs.copy-3.result }}
         run: python3 scripts/ci_hunt.py gate
-      # The first e2e is another workflow, which `needs` cannot name: its run for this head is waited for and read.
-      - name: the first e2e of a version raised is green too
-        if: "!cancelled() && needs.version-raised.outputs.raised == 'true' && github.event_name == 'pull_request'"
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/ci_hunt.py first-e2e --repo "${{ github.repository }}" --sha "${{ github.event.pull_request.head.sha }}"
       - name: the test, the copy and the leg of every red
         if: failure() && needs.version-raised.outputs.raised == 'true'
         env:
@@ -748,6 +759,19 @@ jobs:
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
           echo "list-against-main: ${{ needs.list-against-main.result }}"
           echo "official:      ${{ needs.official.result }}"
+          echo "e2e:           ${{ needs.e2e.result }}"
+          echo "fakeweb:       ${{ needs.fakeweb.result }}"
+          echo "linux-images:  ${{ needs.linux-images.result }}"
+          # The workflows of the browser run on every event of this one: success is the only green.
+          for result in "${{ needs.e2e.result }}" "${{ needs.fakeweb.result }}" "${{ needs.linux-images.result }}"; do
+            if [ "$result" != "success" ]; then
+              echo "a workflow of the browser (e2e, fakeweb, linux-images) is not green"; exit 1
+            fi
+          done
+          # A round that builds the core from its branch and has none would skip the suites above and read green.
+          if [ "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}" = "true" ] && [ "${{ needs.core-on-index.outputs.available }}" != "true" ]; then
+            echo "no core for this round: the suites did not run"; exit 1
+          fi
           case "${{ needs.changed-tests.result }}" in
             failure|cancelled) echo "a changed test file is red"; exit 1 ;;
           esac

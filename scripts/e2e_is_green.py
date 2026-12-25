@@ -61,7 +61,8 @@ def verdict(runs, pattern):
     Separated from the fetching so its known-bad cases can run without a token,
     a repository or a network, which is what `--selftest` exercises.
     """
-    ours = [c for c in runs if str(c.get("name", "")).startswith(pattern)]
+    # A called workflow's check-run is "<caller job> / <job>", one segment per level (`tests / e2e / e2e (linux, xvfb)` on a release line).
+    ours = [c for c in runs if any(part.startswith(pattern) for part in str(c.get("name", "")).split(" / "))]
     if not ours:
         return REFUSED_ABSENT, (
             "no check-run whose name starts with %r exists for this commit.\n"
