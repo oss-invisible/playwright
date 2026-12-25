@@ -42,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A call in progress when a page crashes says "Page crashed", not that the page was closed.
 - Behind a proxy, requests to a new site, and to a second name of its certificate, share one HTTP/2 connection, as on a direct connection.
 - `event.timeStamp` of a mouse, wheel or key event is the moment the event was born, also when the machine pauses.
 - A frame or a page that moves to another process is always reported to the client, and its `goto` ends with the page it loaded.

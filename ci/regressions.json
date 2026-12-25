@@ -7703,8 +7703,30 @@
    "windows"
   ],
   "defect": "request.response() sent before a page crashed and taken by a worker after the page had gone said the target was closed where stock says the page crashed: the refusal of a disposed guid did not ask the object why it went (run 51710497383, 11 of 870)",
-  "fix": "oss-invisible/playwright@143619c5654004fd2abf732359f448950e328a9c",
+  "fix": "oss-invisible/playwright@aed11fe469550994a2f5a90a2fb05730d298b97e",
   "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_proxied_connection_uses_no_ech_and_a_direct_one_keeps_it_e2e.py::test_behind_a_proxy_no_ech_is_sent_and_a_direct_connection_of_the_same_browser_keeps_it[socks5]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy the browser used the ECH configuration of the HTTPS record of a site, so the ClientHello carried the outer name of the configuration where retail Firefox behind a proxy, which resolves no name there, carries the name of the page: a proxy that reads the ClientHello and does not know that name refused the tunnel and the page failed with SSL_ERROR_RX_RECORD_TOO_LONG",
+  "fix": "oss-invisible/firefox_antidetect_patch@cf17e67df490c3f5c7d503267d0b1086b6e6c7a3",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_proxied_connection_uses_no_ech_and_a_direct_one_keeps_it_e2e.py::test_behind_a_proxy_no_ech_is_sent_and_a_direct_connection_of_the_same_browser_keeps_it[http]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy the browser used the ECH configuration of the HTTPS record of a site, so the ClientHello carried the outer name of the configuration where retail Firefox behind a proxy, which resolves no name there, carries the name of the page: a proxy that reads the ClientHello and does not know that name refused the tunnel and the page failed with SSL_ERROR_RX_RECORD_TOO_LONG",
+  "fix": "oss-invisible/firefox_antidetect_patch@cf17e67df490c3f5c7d503267d0b1086b6e6c7a3",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
   "added": "2026-12-25"
  }
 ]
