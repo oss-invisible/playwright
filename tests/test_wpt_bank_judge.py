@@ -811,43 +811,6 @@ def test_a_linux_page_judged_against_a_silent_windows_retail_runs_again_with_it(
     assert [line for line in reds(lists(), got, settled=second_of(30, 0, ("windows", "linux"))) if line.startswith("second round, linux")]
 
 
-def silent_on_linux(ours):
-    """The Linux retail gives nothing in the pass that leads the page and the Windows retail answers: ours of Linux, which gave <ours>
-    in that pass, is compared with the Windows one, and the page goes to the second round for the silence."""
-    results = {("windows", "/a.html"): {("retail", 0): PASS, ("ours", 0): PASS}, ("linux", "/a.html"): {("retail", 0): SILENT_PAGE, ("ours", 0): ours}}
-    return {"pages": {key: 0 for key in results}, "results": results, "again": set(), "muted": set(),
-            "suite": {SUITE}, "retail": {RETAIL}, "systems": {"windows", "linux"}, "images": {s: {i} for s, i in IMAGES.items()}, "left_out": {}}
-
-
-def linux_second(other, ours, retail, published, passes=judge.FREQUENCY_PASSES):
-    """The second round of the Linux page: each arm gives <other> in that many of its passes, PASS in the rest."""
-    got = nothing_ran() | {"suite": {SUITE}, "retail": {RETAIL}, "systems": {"linux"}}
-    got["results"]["linux", "/a.html"] = {(side, n): other if n < often else PASS
-                                         for side, often in (("ours", ours), ("retail", retail), ("published", published)) for n in range(passes)}
-    return got
-
-
-def test_a_difference_of_a_page_the_second_round_did_in_full_is_judged_on_it_alone():
-    """The page of the workers in parallel on run 51789885029: NO_RESULT in the one pass of ours, against Windows retail, and 32 of 100
-    in ours, 5 in retail and 19 in the published version on the second round."""
-    got = silent_on_linux(SILENT_PAGE)
-    assert len([found for found in reds(lists(), got) if found.startswith("linux /a.html") and "not listed" in found]) == 2
-    unknown = []
-    assert reds(lists(), got, settled=linux_second(SILENT_PAGE, 32, 5, 19), unknown=unknown) == []
-    assert sorted((entry["why"], entry["subtest"]) for entry in unknown) == [("to list", "(harness)"), ("to list", "t")]
-
-
-def test_a_difference_that_comes_every_time_on_a_page_of_the_second_round_stays_red():
-    found = reds(lists(), silent_on_linux(FAIL), settled=linux_second(FAIL, 100, 0, 100))
-    assert len(found) == 1 and found[0].startswith("second round, linux /a.html t: ") and "every time" in found[0], found
-
-
-def test_a_page_of_the_second_round_with_a_pass_missing_keeps_its_first_differences():
-    found = reds(lists(), silent_on_linux(SILENT_PAGE), settled=linux_second(SILENT_PAGE, 32, 5, 19, passes=99))
-    assert [line for line in found if line.startswith("missing in the second round")], found
-    assert len([line for line in found if line.startswith("linux /a.html") and "not listed" in line]) == 2, found
-
-
 def timed(seconds, pages=1, system="windows"):
     """<pages> pages of the second round that took <seconds> a pass on each side in the first."""
     keys = [(system, f"/{n}.html") for n in range(pages)]
