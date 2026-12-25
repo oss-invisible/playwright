@@ -14,11 +14,12 @@ import tempfile
 
 import pytest
 
-MOZ_LOG = "timestamp,sync,Focus:5,WindowsEvent:4"    # one file a process (%PID in the name): without it every process of the browser rewrites the same file
+MOZ_LOG = "timestamp,sync,Focus:5,WindowsEvent:5"    # one file a process (%PID in the name): without it every process of the browser rewrites the same file
 KEPT_LINES = 3000
-#: Of the native messages, only those that move the activation, the focus, the life of a window or a key.
+#: Of the native messages, only those that move the activation, the focus, the place or the life of a window, or a key.
 KEPT_MESSAGES = ("WM_ACTIVATE", "WM_NCACTIVATE", "WM_SETFOCUS", "WM_KILLFOCUS", "WM_MOUSEACTIVATE", "WM_CREATE",
-                 "WM_DESTROY", "WM_CLOSE", "WM_SHOWWINDOW", "WM_KEY")
+                 "WM_DESTROY", "WM_CLOSE", "WM_SHOWWINDOW", "WM_KEY",
+                 "WM_WINDOWPOSCHANG")
 
 
 def _desktop_windows(desktop: int) -> list:

@@ -6,9 +6,10 @@ go before the popup has the front (a popup window: held 0, 30 and 100 ms; a tab:
 (a window: 400 ms; a tab: 30, 100 and 400 ms). Measures: repository oss-invisible/TextInput, note ``notes/popup-keyup.md``.
 
 ``keyboard.press(delay=)`` sends the press and the release as one stroke, each with its instant. How soon the popup has the front
-depends on the machine, so the side of a held key is not written here. A key held 0 ms goes to the opener on every machine (the
+depends on the machine, so the side of a held key is not written here. With its popup open the opener hears no focus again: nothing in
+the walk brings it to the front. A key held 0 ms goes to the opener on every machine (the
 popup is opened by the handler of that keydown), the opener receives no release born after its blur, and a key let go after the
-popup has said it has the focus goes to the popup.
+popup has said it has the focus goes to the popup. A popup whose button is held 400 ms says it has the focus.
 
 The popup may receive the keyup before it has said it has the focus, and retail does: with the machine loaded (two busy processes
 per CPU, 60 rounds a case, run 51578689240 of oss-invisible/playwright) a tab with a key held 20 ms gave the popup the keyup before
@@ -86,19 +87,30 @@ def site():
         srv.server_close()
 
 
-def _front_at_release(keys, hold):
-    """What is wrong with where the keyup went, read from what the two pages heard, in the order they heard it.
+def _took_the_front_back(keys):
+    """Said when the opener hears focus after its blur, with its popup still open."""
+    lost = next((n for n, k in enumerate(keys) if k[:2] == ["opener", "blur"]), None)
+    if lost is not None and ["opener", "focus"] in [k[:2] for k in keys[lost:]]:
+        return "the opener took the front back with its popup open: %r" % keys
+    return None
 
-    The opener keeps a release let go before it lost the front, so its keyup is not born after its blur. A key held 0 ms is let go
-    before there is a popup in front. No order is asked between the popup's keyup and its focus: retail has both.
+
+def _front_at_release(keys, hold):
+    """What is wrong with where the keyup went and with the front, read from what the two pages heard, in the order they heard it.
+
+    Who had the front at the instant of the release is the opener's last focus or blur before the keyup: a keyup of the opener born
+    after its blur went to a page that was not in front. A key held 0 ms is let go before there is a popup in front. No order is
+    asked between the popup's keyup and its focus: retail has both. An opener that took the front back is red by that name.
     """
     up = next(k for k in keys if k[1] == "keyup")
     if up[0] == "popup":
         if hold == 0:
             return "the keyup of a key held 0 ms reached the popup, retail gives it to the opener"
-    elif any(k[0] == "opener" and k[1] == "blur" and k[2] < up[2] for k in keys):
-        return "the opener received a keyup born after it had lost the front: %r" % keys
-    return None
+    else:
+        front = [k[1] for k in keys if k[0] == "opener" and k[1] in ("focus", "blur") and k[2] < up[2]]
+        if front and front[-1] == "blur":
+            return "the opener received a keyup born after it had lost the front: %r" % keys
+    return _took_the_front_back(keys)
 
 
 def _heard(page, who, type_):
@@ -142,6 +154,9 @@ def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, 
                 returned = page.evaluate(NOW)
                 wait_until(lambda: any(k[1] == "keyup" for k in page.evaluate("window.__keys")), WAIT_S,
                            lambda: page.wait_for_timeout(50))
+                # Held this long, the popup has the front, before the release or after it.
+                if hold == 400:
+                    read("popup", "focus", case)
                 keys = page.evaluate("window.__keys")
                 down = [k for k in keys if k[1] == "keydown"]
                 up = [k for k in keys if k[1] == "keyup"]
@@ -172,6 +187,9 @@ def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, 
                 ups = [k[0] for k in page.evaluate("window.__keys") if k[1] == "keyup"]
                 if ups != ["popup"]:
                     wrong.append("%s: the keyup reached %r" % (case, ups))
+                taken = _took_the_front_back(page.evaluate("window.__keys"))
+                if taken:
+                    wrong.append("%s: %s" % (case, taken))
             if wrong:
                 focus.write()
             close_popup(case)
