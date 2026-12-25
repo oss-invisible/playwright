@@ -158,7 +158,9 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
 def ours(base):
     from invisible_playwright import InvisiblePlaywright
 
-    with InvisiblePlaywright(headless=False, humanize=False) as browser:
+    binary = os.environ.get("INVPW_BINARY_PATH")
+    kwargs = {"binary_path": binary} if binary else {}
+    with InvisiblePlaywright(headless=False, humanize=False, **kwargs) as browser:
         context = browser.new_context(viewport={"width": 800, "height": 500})
         page = context.new_page()
 
