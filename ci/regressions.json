@@ -7651,5 +7651,49 @@
    "fix": "oss-invisible/playwright@ed96d8749905e9d1f5bc5d530368f9529d30f1bf",
    "pr": "oss-invisible/playwright#824",
    "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct[http]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy a page read a connection of its own for each of six requests to a new name and for a second name of the same certificate, where retail connected directly reads one (F405)",
+  "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct[socks5]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy a page read a connection of its own for each of six requests to a new name and for a second name of the same certificate, where retail connected directly reads one (F405)",
+  "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct[socks5-names]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy a page read a connection of its own for each of six requests to a new name and for a second name of the same certificate, where retail connected directly reads one (F405)",
+  "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_first_frames_after_a_still_page_fall_on_the_display_grid_e2e.py::test_the_second_interval_after_a_still_page_is_what_is_left_of_a_period",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after a still page the second animation frame did not fall one display interval after the first, where on Windows Firefox it ticks on the display grid (F410)",
+  "fix": "oss-invisible/firefox_antidetect_patch@e429b79a68ab1df26dc15d05c0ad669c13cfa0f8",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
  }
 ]

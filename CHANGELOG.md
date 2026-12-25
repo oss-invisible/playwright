@@ -42,6 +42,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Behind a proxy, requests to a new site, and to a second name of its certificate, share one HTTP/2 connection, as on a direct connection.
+- `event.timeStamp` of a mouse, wheel or key event is the moment the event was born, also when the machine pauses.
+- A frame or a page that moves to another process is always reported to the client, and its `goto` ends with the page it loaded.
+- A page brought to the front draws.
+- After a still moment, `requestAnimationFrame` ticks on the display grid, as in Firefox on Windows.
 - Sites that use ECH open behind a proxy that refuses its outer name: behind a proxy no ECH is sent, a direct connection keeps it.
 - A click, a hover or a check on an element that a scrolling list or panel hides now scrolls it into view first. It timed out,
   because the element counted as visible when its place was inside the window.
@@ -115,6 +120,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The audio noise. An offline audio render now reads the same under every seed, as on two installs of Firefox on the same PC.
 
 ### Known limits
+- Behind an HTTPS or MASQUE proxy, connections to a site are not shared this way.
 - On Linux, the bold of a font family that has no bold face is made by FreeType, so its text metrics differ slightly from those of
   Firefox on Windows.
 - Asking for a variable font family (Sitka, Segoe UI Variable) before one of its optical-size names does not make that name fall back,
