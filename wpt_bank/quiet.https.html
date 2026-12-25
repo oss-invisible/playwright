@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>waiting</title>
+<script>
+// The page a tab rests on before the test: its title turns to "quiet" when 20 rounds in a row with a worker take under 0.3 ms
+// (isolated: each round, by Atomics; not isolated: the 20 together under 6 ms, by messages), or to "quiet-timeout" after 5 s.
+(async () => {
+  const end = performance.now() + 5000;
+  const worker = new Worker("quiet.js");
+  const next = () => new Promise((r) => { worker.onmessage = (e) => r(e.data); });
+  const pause = () => new Promise((r) => setTimeout(r, 0));
+  let good = 0, seq = 0;
+  if (self.crossOriginIsolated) {
+    const sab = new Int32Array(new SharedArrayBuffer(8));
+    const up = next();
+    worker.postMessage({sab: sab.buffer});
+    await up;
+    while (good < 20 && performance.now() < end) {
+      await pause();
+      const start = performance.now();
+      Atomics.store(sab, 0, ++seq);
+      Atomics.notify(sab, 0);
+      while (Atomics.load(sab, 1) !== seq && performance.now() < end) {}
+      good = performance.now() - start < 0.3 ? good + 1 : 0;
+    }
+  } else {
+    let got = next();
+    worker.postMessage({n: 0});
+    await got;
+    while (good < 20 && performance.now() < end) {
+      await pause();
+      const start = performance.now();
+      for (let i = 0; i < 20; i++) { got = next(); worker.postMessage({n: i}); await got; }
+      good = performance.now() - start < 6 ? 20 : 0;
+    }
+  }
+  document.title = good >= 20 ? "quiet" : "quiet-timeout";
+})();
+</script>

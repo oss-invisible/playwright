@@ -5,6 +5,7 @@ seconds after the first had answered, and every page of the part read a network 
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import io
 import json
@@ -84,3 +85,64 @@ def test_a_server_with_one_port_silent_is_not_ready(root, tmp_path, monkeypatch)
     with pytest.raises(RuntimeError, match="did not start"):
         with run.server(root, tmp_path / "venv", tmp_path, tmp_path / "server.log"):
             pass
+
+
+@pytest.mark.parametrize("path, headers, isolated", [
+    ("/a/plain.https.html", None, False),
+    ("/a/b.https.html?x#y", "a/b.https.html.headers", True),
+    ("/a/b.https.html", "a/__dir__.headers", True),
+    ("/a/b.https.window.html", "a/b.https.window.js.headers", True),
+    ("/a/b.https.any.worker.html", "a/b.https.any.js.headers", True),
+])
+def test_the_quiet_page_is_of_the_origin_of_the_test_and_isolated_as_it_is(tmp_path, path, headers, isolated):
+    if headers:
+        (tmp_path / headers).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / headers).write_text("Cross-Origin-Embedder-Policy: require-corp\n", encoding="utf-8")
+    name = "quiet-isolated" if isolated else "quiet"
+    assert run.quiet_address(tmp_path, path) == f"https://web-platform.test:8443/_invpw/{name}.https.html"
+
+
+def test_the_files_of_the_quiet_pages_are_served(root, tmp_path, monkeypatch):
+    monkeypatch.setattr(run, "listening", lambda port: True, raising=False)
+    with run.server(root, tmp_path / "venv", tmp_path, tmp_path / "server.log"):
+        pass
+    for name in run.QUIET_FILES:
+        assert (root / "_invpw" / name).is_file(), name
+
+
+@pytest.mark.parametrize("titles, late", [(["waiting", "quiet"], False), (["waiting", "quiet-timeout"], True), (["waiting"], True)])
+def test_a_pass_that_waits_goes_on_when_the_quiet_page_says_so_or_counts_itself_late(monkeypatch, titles, late):
+    clock = [0.0]
+
+    def sleep(seconds):
+        clock[0] += 1.0
+
+    own_time(monkeypatch, run, sleep=sleep, monotonic=lambda: clock[0])
+    said = list(titles)
+    assert run.waited(lambda: said.pop(0) if len(said) > 1 else said[0]) is late
+
+
+@pytest.mark.parametrize("waits", [False, True])
+def test_a_pass_that_waits_loads_its_page_in_the_tab_that_waited_for_the_machine(tmp_path, monkeypatch, waits):
+    calls, lines, reports = [], [], tmp_path / "reports"
+    reports.mkdir()
+    url = "/a/plain.https.html"
+
+    def load(how):
+        def loaded(address):
+            calls.append((how, address))
+            (reports / (run.collect.key_of(address) + ".json")).write_text('{"harness": [0, null], "tests": []}', encoding="utf-8")
+        return loaded
+
+    @contextlib.contextmanager
+    def side(trust_model, dpr):
+        def settle(quiet):
+            calls.append(("settle", quiet))
+            return True, load("same tab")
+        yield load("new tab"), settle
+
+    monkeypatch.setitem(run.SIDES, "ours", side)
+    run.one_pass("ours", [{"url": url, "timeout": "normal"}], tmp_path, 1.0, reports, lambda *line: lines.append(line), {}, tmp_path if waits else None)
+    wanted = [("settle", run.quiet_address(tmp_path, url)), ("same tab", run.address(url))] if waits else [("new tab", run.address(url))]
+    assert calls == wanted
+    assert [line[-1] for line in lines] == [True if waits else None]

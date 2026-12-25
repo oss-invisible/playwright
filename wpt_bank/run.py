@@ -15,6 +15,7 @@ import contextlib
 import json
 import os
 import platform
+import re
 import shutil
 import signal
 import socket
@@ -42,6 +43,9 @@ from _stock_twin import MARIONETTE_ARGS, OwnDisplay
 SEED = 1
 REPEATS = 3
 UNKNOWN_S = 0.3
+QUIET_S = 10.0  # for a quiet page that never answers: by itself it says within 5 s that the machine was not still
+# the pages a frequency pass rests on (_invpw/): each says "quiet" or "quiet-timeout" in its title
+QUIET_FILES = ("quiet.https.html", "quiet-isolated.https.html", "quiet-isolated.https.html.headers", "quiet.js", "quiet.js.headers")
 ZONE = "America/Los_Angeles"  # the time zone ours declares; the workflow sets the runner to it, so retail reads the same
 LANGUAGE = "en-US"  # the language of the retail build, and the one ours declares
 # the engine of the round (.github/actions/engine): on a round of a line it is the candidate, which nothing can download
@@ -61,6 +65,13 @@ class Retail(retail.RetailSession):
             with contextlib.suppress(OSError):
                 shutil.copyfile(webfont_probe.launch_log_path(self._profile), os.path.join(keep, f"retail-{time.monotonic_ns()}.log"))
         super().__exit__(*exc)
+
+    def settle(self, quiet: str) -> tuple:
+        """(True if the machine was not still, what loads a page in this tab): a new tab with the quiet page in it, left there until
+        it says the machine is still."""
+        self.go(quiet)
+        late = waited(lambda: self.call("content", "WebDriver:GetTitle", {})["value"])
+        return late, lambda url: self.call("content", "WebDriver:Navigate", {"url": url})
 
     def go(self, url: str) -> None:
         """The page in a tab of its own, with no cookie of an earlier page: what a page leaves behind (history, session storage, focus,
@@ -109,15 +120,22 @@ def ours(trust_model: Path, dpr: float):
         with InvisiblePlaywright(seed=SEED, binary_path=ENGINE, headless=True, humanize=False, show_cursor=False, profile_dir=profile, timezone=ZONE, locale=LANGUAGE) as context:
             open_page = context.pages[0] if context.pages else context.new_page()
 
+            def load(url):
+                open_page.goto(url, wait_until="commit", timeout=30000)
+
             def go(url):
                 nonlocal open_page
                 context.clear_cookies()
                 page = context.new_page()
                 open_page.close()
                 open_page = page
-                page.goto(url, wait_until="commit", timeout=30000)
+                load(url)
 
-            yield go
+            def settle(quiet):
+                go(quiet)
+                return waited(open_page.title), load
+
+            yield go, settle
     finally:
         shutil.rmtree(profile, ignore_errors=True)
 
@@ -125,7 +143,7 @@ def ours(trust_model: Path, dpr: float):
 @contextlib.contextmanager
 def real(trust_model: Path, dpr: float):
     with Retail(retail.retail_executable(), dpr, trust_model) as session:
-        yield session.go
+        yield session.go, session.settle
 
 
 SIDES = {"ours": ours, "retail": real}
@@ -219,6 +237,8 @@ def server(root: Path, venv: Path, reports: Path, log_path: Path):
     (root / "_invpw").mkdir(exist_ok=True)
     shutil.copyfile(HERE / "collect.py", root / "_invpw" / "collect.py")
     shutil.copyfile(HERE / "opening.https.html", root / "_invpw" / "opening.https.html")  # our own page of readings, for --pages
+    for name in QUIET_FILES:
+        shutil.copyfile(HERE / name, root / "_invpw" / name)
     (root / "_invpw" / "config.json").write_text(json.dumps({"ports": SERVE_PORTS}), encoding="utf-8")
     env = dict(os.environ, INVPW_WPT_REPORTS=str(reports))
     with open(log_path, "wb") as log:
@@ -267,11 +287,33 @@ def free_memory() -> str:
     return next((f"{int(line.split()[1]) // 1024} MiB" for line in lines if line.startswith("MemAvailable:")), "unknown")
 
 
-def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Path, record, retail_seconds: dict) -> None:
+def quiet_address(root: Path, url: str) -> str:
+    """The quiet page to rest on before <url>: of its origin and cross-origin isolated as it is (the .headers files of the suite say
+    so), so the navigation to the test changes no process."""
+    path = url.split("?")[0].split("#")[0].lstrip("/")
+    source = re.sub(r"\.(any|window|worker)(\.[\w-]+)?\.html$", r".\1.js", path)  # a generated test reads the headers of its source
+    files = [root / (name + ".headers") for name in (path, source)] + [root / parent / "__dir__.headers" for parent in Path(path).parents]
+    isolated = any("Cross-Origin-Embedder-Policy" in file.read_text(encoding="utf-8", errors="replace") for file in files if file.is_file())
+    origin = "/".join(address(url).split("/")[:3])
+    return f"{origin}/_invpw/quiet{'-isolated' if isolated else ''}.https.html"
+
+
+def waited(title) -> bool:
+    """True if the quiet page did not say "quiet": the pass goes on, and the verdict counts it."""
+    end = time.monotonic() + QUIET_S
+    while time.monotonic() < end:
+        said = title()
+        if said.startswith("quiet"):
+            return said != "quiet"
+        time.sleep(0.02)
+    return True
+
+
+def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Path, record, retail_seconds: dict, quiet: Path | None = None) -> None:
     rest = list(tests)
     while rest:
         with contextlib.ExitStack() as stack:
-            go = stack.enter_context(SIDES[side](trust_model, dpr))
+            go, settle = stack.enter_context(SIDES[side](trust_model, dpr))
             while rest:
                 test = rest.pop(0)
                 report = reports / (collect.key_of(address(test["url"])) + ".json")
@@ -279,18 +321,22 @@ def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Pat
                 # written before the page opens: the last line of a job that dies names the page it was on
                 print(f"{side} {address(test['url'])} free {free_memory()}".encode("ascii", "backslashreplace").decode(), flush=True)
                 started = time.monotonic()
-                outcome = None
+                outcome = late = None
                 try:
-                    go(address(test["url"]))
+                    load = go
+                    if quiet is not None:  # the root of the suite: rest on the quiet page first
+                        late, load = settle(quiet_address(quiet, test["url"]))
+                        started = time.monotonic()  # the time of the page starts when the machine is still
+                    load(address(test["url"]))
                     end = started + judge.guard(test, retail_seconds)
                     while time.monotonic() < end and not report.exists():
                         time.sleep(0.02)
                 except Exception as failure:  # noqa: BLE001  the failure of one page is its outcome
                     outcome = f"{type(failure).__name__}: {str(failure)[:300]}"
                 if report.exists():
-                    record(test["url"], time.monotonic() - started, json.loads(written(report)), None)
+                    record(test["url"], time.monotonic() - started, json.loads(written(report)), None, late)
                     continue
-                record(test["url"], time.monotonic() - started, None, outcome or "NO_RESULT")
+                record(test["url"], time.monotonic() - started, None, outcome or "NO_RESULT", late)
                 break  # a new browser for what is left
         # leaving the stack closed the browser
 
@@ -362,8 +408,10 @@ def main() -> int:
                 return
             begun = time.monotonic()
 
-            def record(url, seconds, report, outcome):
+            def record(url, seconds, report, outcome, late):
                 line = {"system": system, "side": side, "pass": number, "url": url, "seconds": round(seconds, 2), "report": report, "outcome": outcome}
+                if late is not None:
+                    line["late"] = late
                 results.write(json.dumps(line) + "\n")
                 results.flush()
                 if args.frequency is not None and side == "retail" and report is not None:
@@ -373,7 +421,7 @@ def main() -> int:
                     if side == "retail" and report is not None:
                         retail_seconds[url] = seconds
 
-            one_pass(side, pages, trust_model, dpr, reports, record, retail_seconds)
+            one_pass(side, pages, trust_model, dpr, reports, record, retail_seconds, args.wpt.resolve() if args.frequency is not None else None)
             print(f"pass {number} {side}: {len(pages)} pages, {time.monotonic() - begun:.0f} s", flush=True)
 
         def statuses(side, url):

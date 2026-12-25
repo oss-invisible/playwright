@@ -15,6 +15,13 @@ failing 0% of the times, ours from 23%; retail 10%, ours from 49%; retail 50%, o
 them, `judge.py --sum <artifacts> <artifacts> ...` adds the counts of several rounds of one suite, retail and runner images and applies
 the same test.
 
+A pass by frequency (frequency.tsv and the second round) first opens a quiet page of ours (run.py quiet_address) and loads the test in that tab only
+once the machine is still, on both sides alike. A load that starts right after a page is opened reads two things at once, the page and
+the difference F372 (ours is longer there; with the page already open the sides are equal): F372 is declared and held by
+test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py, arm new-page, and is not what this round measures. The
+first round of the whole suite does not wait. A side whose quiet page gave up after its 5 s (the machine was not still) in more than QUIET_LATE of its
+passes is said in summary.txt.
+
 A page that is not in frequency.tsv and turns up unstable in a round is not judged on the pass or few that found it. A difference that
 no list explains and whose outcomes are mixed on a side (ours or retail gave more than one over its passes) puts its page, with the
 system where it was mixed, in the list of the second round (`judge.py --settle-list <reports> <file>`), at most SETTLE_PAGES (40)
@@ -75,6 +82,7 @@ HARNESS = {0: "OK", 1: "ERROR", 2: "TIMEOUT", 3: "PRECONDITION_FAILED"}
 STUDY_PASSES = 11  # a study runs a page once and ten times more
 SIGNIFICANT = 0.001  # below this, a sub-test that ours fails more often than retail is a defect, not a sub-test retail does not settle
 SUCCESS = ("PASS", "OK")
+QUIET_LATE = 0.05  # the share of the passes of a side that may start with the machine not still before the verdict says so
 FREQUENCY_PASSES = 100  # per side and system, of a page of frequency.tsv
 FREQUENCY_JOBS = 20  # that share them on each system
 FREQUENCY_P = 1e-4
@@ -162,7 +170,7 @@ def read_lists(read) -> dict:
 def gather(source: pathlib.Path) -> dict:
     """What the jobs wrote: the pages of each, and every result by (system, url) and (side, pass)."""
     got = {"pages": {}, "results": collections.defaultdict(dict), "again": set(), "muted": set(), "suite": set(), "retail": set(), "systems": set(),
-           "images": collections.defaultdict(set), "left_out": {}}
+           "images": collections.defaultdict(set), "left_out": {}, "quiet": collections.Counter()}
     for path in sorted(source.rglob("list-*.json")):
         listing = json.loads(path.read_text(encoding="utf-8"))
         system = listing["system"]
@@ -180,7 +188,21 @@ def gather(source: pathlib.Path) -> dict:
         for text in path.read_text(encoding="utf-8").splitlines():
             line = json.loads(text)
             got["results"][(line["system"], line["url"])][(line["side"], line["pass"])] = outcomes(line)
+            if "late" in line:
+                got["quiet"][line["system"], line["side"], line["late"]] += 1
     return got
+
+
+def late_lines(*rounds: dict) -> list:
+    """One line for each system and side whose quiet page was late in more than QUIET_LATE of its passes: the frequencies of that side
+    were read with the machine not still."""
+    seen = collections.Counter()
+    for got in rounds:
+        seen.update(got["quiet"])
+    return ["{} {}: the machine was not still before {} of {} passes, more than {:.0%}: the frequencies of this side are read with it busy".format(
+        system, side, seen[system, side, True], seen[system, side, True] + seen[system, side, False], QUIET_LATE)
+        for system, side in sorted({key[:2] for key in seen})
+        if seen[system, side, True] > QUIET_LATE * (seen[system, side, True] + seen[system, side, False])]
 
 
 def skipped(lists: dict, system: str, current: bool) -> tuple:
@@ -712,6 +734,7 @@ def main(argv) -> int:
         f"pages settled by the second round, one for each system, {len(settle_pages(lists, differences, unheard(lists, got))) if settled is not None else 0}, sub-tests counted in settled.tsv {len(counted)}",
         f"accepted as the Linux retail of the job (not red) {len(shared)}",
         *shared,
+        *late_lines(got, *([settled] if settled is not None else [])),
     ]
     (out / "summary.txt").write_text("\n".join(head + reds) + "\n", encoding="utf-8")
     print("\n".join(head + reds[:200]))

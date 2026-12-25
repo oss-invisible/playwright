@@ -725,3 +725,13 @@ def test_a_linux_page_judged_against_a_silent_windows_retail_runs_again_with_it(
     assert judge.unheard(lists(), got) == {("windows", "/a.html"), ("linux", "/a.html")}
     assert reds(lists(), got, settled=second_of(0, 0, ("windows", "linux"))) == []
     assert [line for line in reds(lists(), got, settled=second_of(30, 0, ("windows", "linux"))) if line.startswith("second round, linux")]
+
+
+def test_a_side_whose_machine_was_not_still_in_more_than_a_twentieth_of_its_passes_is_said():
+    def quiet(late, still):
+        return {"quiet": {("linux", "ours", True): late, ("linux", "ours", False): still, ("linux", "retail", False): 100}}
+
+    assert judge.late_lines(quiet(5, 95)) == []
+    said = judge.late_lines(quiet(6, 94))
+    assert len(said) == 1 and said[0].startswith("linux ours: ") and "6 of 100" in said[0], said
+    assert judge.late_lines(quiet(6, 94), quiet(0, 100)) == []  # the rounds of one verdict are counted together
