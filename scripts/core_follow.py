@@ -1,12 +1,11 @@
-"""A release line follows invisible-core by itself: the pin, the number, a changelog entry and the gate lock, nothing else.
+"""A release line follows invisible-core by itself: it proposes the pin, the number, a changelog entry and the gate lock in a pull request, nothing else.
 
 `propose` runs in core-follow.yml on a timer, on the checked out line. It reads the index and nothing else: when the
 newest invisible-core of the line's engine is the one already pinned it does nothing. When it is newer it commits the
-changes (the lock compiled by ci_py_lock.py against the core at its tag) on a branch of its own, `follow/core-<version>-<head of the line>`, and names it in $GITHUB_OUTPUT.
-
-`advance` runs on that branch after tests.yml and e2e.yml are green on its commit. It refuses a commit that is not one
-step ahead of the line, or that differs by any line from what `follow` writes and from the lock compiled again, and then fast-forwards the line to it.
-The tag is cut afterwards by `release_line.py decide`, on that same commit.
+changes (the lock compiled by ci_py_lock.py against the core at its tag) on a branch of its own, `follow/core-<version>-<head of the line>`.
+It writes two lines to $GITHUB_OUTPUT: `proposed=<branch>`, the branch that stands for the newer core (the workflow opens its
+pull request into the line when there is none), and `branch=<branch>`, the branch that still needs its round started.
+The line moves only when that pull request is merged: the follow neither pushes to the line, nor tags, nor publishes.
 """
 from __future__ import annotations
 
@@ -70,19 +69,6 @@ def follow(pyproject: str, changelog: str, core: str, date: str) -> tuple[str, s
             changelog.replace(UNRELEASED, section, 1), number)
 
 
-def only_the_follow(names: list, line: tuple, head: tuple) -> None:
-    """Refuse a commit whose pin, number and changelog entry are not exactly what `follow` writes.
-    `line` and `head` are (pyproject, changelog); the lock is compared by `only_the_lock`."""
-    if sorted(names) != sorted(TOUCHED):
-        raise Refused(f"the follow commit touches {TOUCHED}, and touches {names}")
-    old, core = pinned(line[0]), pinned(head[0])
-    if key(core) <= key(old) or core.split(".")[0] != old.split(".")[0]:
-        raise Refused(f"the pin goes from {old} to {core}: only a newer core of the same engine is followed")
-    dated = re.search(rf"{re.escape(UNRELEASED)}\n## \[[0-9.]+\] - (\d{{4}}-\d{{2}}-\d{{2}})\n", head[1])
-    if dated is None or follow(line[0], line[1], core, dated.group(1))[:2] != tuple(head):
-        raise Refused("the follow commit differs from the pin, the number and the changelog entry")
-
-
 def compiled_lock(pyproject: str, core: str, playwright_pin: str, line_in: str) -> tuple[str, str]:
     """(gate.in, gate.txt) of this pyproject on the core at its tag, resolved with the date of the line's lock."""
     try:
@@ -98,11 +84,6 @@ def compiled_lock(pyproject: str, core: str, playwright_pin: str, line_in: str) 
         raise Refused(f"the lock was not compiled ({getattr(exc, 'stderr', None) or exc})") from exc
 
 
-def only_the_lock(head: tuple, compiled: tuple) -> None:
-    if tuple(head) != tuple(compiled):
-        raise Refused(f"{LOCK_IN} and {LOCK_TXT} of the follow commit differ from the lock compiled from its pyproject.toml")
-
-
 def git(*args: str) -> str:
     done = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", check=False)
     if done.returncode:
@@ -114,17 +95,18 @@ def read(path: str) -> str:
     return Path(path).read_text(encoding="utf-8")
 
 
-def answer(branch: str) -> None:
-    print(f"branch={branch}")
+def answer(branch: str, proposed: str = "") -> None:
+    text = f"branch={branch}\nproposed={proposed}\n"
+    print(text, end="")
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
         with open(out, "a", encoding="utf-8") as fh:
-            fh.write(f"branch={branch}\n")
+            fh.write(text)
 
 
 def last_round(branch: str) -> dict | None:
-    """The newest core-follow run of the branch, or None when none was started."""
-    done = subprocess.run(["gh", "run", "list", "--workflow", "core-follow.yml", "--branch", branch, "--limit", "1",
+    """The newest tests.yml run of the branch, or None when none was started."""
+    done = subprocess.run(["gh", "run", "list", "--workflow", "tests.yml", "--branch", branch, "--limit", "1",
                            "--json", "status,conclusion,url"], capture_output=True, text=True, encoding="utf-8", check=False)
     if done.returncode:
         raise Refused(f"the round of {branch} was not read: {done.stderr.strip()}")
@@ -134,12 +116,12 @@ def last_round(branch: str) -> dict | None:
 
 def proposed_again(branch: str, run: dict | None) -> str:
     """The branch to start a round on when it is already proposed: "" while its round answers for it. A round that
-    ended without moving the line is refused, so the timer is red until someone looks at it."""
+    ended red is refused, so the timer is red until someone looks at it."""
     if run is None:
         print(f"{branch} is proposed and no round was started")
         return branch
     if run["status"] == "completed" and run["conclusion"] != "success":
-        raise Refused(f"the round of {branch} ended {run['conclusion']} and the line does not move: {run['url']}")
+        raise Refused(f"the round of {branch} ended {run['conclusion']}: {run['url']}")
     print(f"{branch} is already proposed: its round answers for it")
     return ""
 
@@ -161,7 +143,7 @@ def cmd_propose(args) -> None:
         return answer("")
     branch = f"follow/core-{core}-{git('rev-parse', '--short=8', 'HEAD').strip()}"
     if git("ls-remote", "--heads", "origin", branch).strip():
-        return answer(proposed_again(branch, last_round(branch)))
+        return answer(proposed_again(branch, last_round(branch)), branch)
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     new_pyproject, new_changelog, number = follow(pyproject, changelog, core, today)
     Path(PYPROJECT).write_text(new_pyproject, encoding="utf-8", newline="\n")
@@ -172,33 +154,16 @@ def cmd_propose(args) -> None:
     git("checkout", "--quiet", "-b", branch)
     git("commit", "--quiet", "-m", f"release {number}: requires invisible-core {core}", "--", *TOUCHED)
     git("push", "--quiet", "origin", branch)
-    answer(branch)
-
-
-def cmd_advance(args) -> None:
-    git("fetch", "--quiet", "origin", args.line)
-    base = f"origin/{args.line}"
-    if git("rev-parse", "HEAD^@").split() != [git("rev-parse", base).strip()]:
-        raise Refused(f"the commit is not one step ahead of {args.line}: the line moved, the next timer proposes again")
-    only_the_follow(git("diff", "--name-only", base, "HEAD").split(),
-                    (git("show", f"{base}:{PYPROJECT}"), git("show", f"{base}:{CHANGELOG}")),
-                    (git("show", f"HEAD:{PYPROJECT}"), git("show", f"HEAD:{CHANGELOG}")))
-    pyproject = git("show", f"HEAD:{PYPROJECT}")
-    only_the_lock((git("show", f"HEAD:{LOCK_IN}"), git("show", f"HEAD:{LOCK_TXT}")),
-                  compiled_lock(pyproject, pinned(pyproject), git("show", f"{base}:{PLAYWRIGHT_PIN}"), git("show", f"{base}:{LOCK_IN}")))
-    git("push", "--quiet", "origin", f"HEAD:refs/heads/{args.line}")
-    print(f"{args.line} advanced")
+    answer(branch, branch)
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("propose")
-    advance = sub.add_parser("advance")
-    advance.add_argument("--line", required=True)
     args = ap.parse_args(argv)
     try:
-        (cmd_propose if args.cmd == "propose" else cmd_advance)(args)
+        cmd_propose(args)
     except Refused as why:
         print(f"::error::{why}")
         return 1

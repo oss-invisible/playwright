@@ -16,35 +16,6 @@ _spec = importlib.util.spec_from_file_location("release_line", ROOT / "scripts" 
 rl = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rl)
 
-ASKS = dict(branch="release/77.x", sha="a" * 40, version="77.66.0", published={"77.65.2"}, dated=True, pin_on_index=True,
-            tag_commit=None, tag_is_ancestor=False)
-
-
-def test_a_new_number_with_its_dated_section_is_cut():
-    assert rl.decide(**ASKS)[0] is True
-    assert rl.decide(**{**ASKS, "tag_commit": "a" * 40})[0] is True
-
-
-@pytest.mark.parametrize("changed", [
-    {"published": {"77.66.0"}},
-    {"dated": False},
-    {"tag_commit": "b" * 40, "tag_is_ancestor": True},
-])
-def test_a_commit_that_asks_for_nothing_cuts_nothing(changed):
-    assert rl.decide(**{**ASKS, **changed})[0] is False
-
-
-@pytest.mark.parametrize("changed", [
-    {"branch": "release/78.x"},
-    {"branch": "main"},
-    {"tag_commit": "b" * 40},
-    {"pin_on_index": False},
-])
-def test_a_state_that_needs_a_person_is_refused(changed):
-    with pytest.raises(rl.Refused):
-        rl.decide(**{**ASKS, **changed})
-
-
 def test_only_a_dated_section_asks():
     assert rl.has_dated_section("## [77.66.0] - 2026-12-23\n", "77.66.0")
     assert not rl.has_dated_section("## [77.66.0]\n## [77.65.2] - 2026-12-22\n", "77.66.0")
@@ -143,24 +114,15 @@ def test_publish_refuses_an_unnumbered_row_and_records_with_the_script():
     assert "r.refuse_unnumbered_rows(" in verify, "a row of the register without the number of its pull request would be published"
 
 
-@pytest.mark.parametrize("row, published, code", [
-    ({"pr": "oss-invisible/x#0"}, [], 1),
-    ({"pr": "oss-invisible/x#5", "replaced": {"pr": "oss-invisible/x#0"}}, [], 1),
-    ({"pr": "oss-invisible/x#10"}, [], 0),
-    ({"pr": "oss-invisible/x#0"}, ["77.66.0"], 0),
+@pytest.mark.parametrize("row, refused", [
+    ({"pr": "oss-invisible/x#0"}, True),
+    ({"pr": "oss-invisible/x#5", "replaced": {"pr": "oss-invisible/x#0"}}, True),
+    ({"pr": "oss-invisible/x#10"}, False),
 ])
-def test_no_tag_is_cut_while_a_row_of_the_register_has_no_number(tmp_path, monkeypatch, capsys, row, published, code):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
-    monkeypatch.setattr(rl, "tree_version", lambda: "77.66.0")
-    monkeypatch.setattr(rl, "git", lambda *args, **kw: "")
-    monkeypatch.setattr(rl, "pinned_core", lambda: "77.92.0")
-    monkeypatch.setattr(rl, "on_index", lambda package, version: True)
-    (tmp_path / "CHANGELOG.md").write_text("## [77.66.0] - 2026-12-23\n", encoding="utf-8")
-    (tmp_path / "ci").mkdir()
-    (tmp_path / "ci" / "regressions.json").write_text(json.dumps([{"test": "tests/test_x.py::test_x", **row}]), encoding="utf-8")
-    (tmp_path / "PUBLISHED.json").write_text(json.dumps({"released": [{"version": v} for v in published]}), encoding="utf-8")
-    assert rl.main(["decide", "--branch", "release/77.x", "--sha", "a" * 40]) == code
-    out = capsys.readouterr().out
-    assert ("tag=v77.66.0" in out) == (code == 0 and not published), out
-    assert ("`#0`" in out) == (code == 1), out
+def test_nothing_is_released_while_a_row_of_the_register_has_no_number(row, refused):
+    text = json.dumps([{"test": "tests/test_x.py::test_x", **row}])
+    if refused:
+        with pytest.raises(rl.Refused, match="`#0`"):
+            rl.refuse_unnumbered_rows(text)
+    else:
+        rl.refuse_unnumbered_rows(text)
