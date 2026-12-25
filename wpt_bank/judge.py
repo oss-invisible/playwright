@@ -6,10 +6,14 @@ it with the Linux retail. One listed for linux is not compared on Linux either.
 Against Windows retail a Linux sub-test is compared by what the page reads; how often it fails is compared with the Linux retail of
 the same job (as_the_runner): a test that both fail now and then on those machines is not a difference.
 
-The pages of frequency.tsv are judged by how often, not by which outcomes: each runs FREQUENCY_PASSES (100) times per side and system,
-alternating in the same job (split over jobs, the same number per side in each, the counts summed), against the retail of the same
-machines, on Linux too. A sub-test is red when the times of one outcome differ between the sides: Fisher's exact test, two-sided,
-p < FREQUENCY_P (1e-4). Over 39 sub-tests a red by chance is at most 39 x 1e-4 = 0.4% a round. What it sees with 99% probability: retail
+The pages of frequency.tsv are judged by how often, not by which outcomes: each runs FREQUENCY_PASSES (100) times per arm and system,
+alternating in the same job (split over jobs, the same number per arm in each, the counts summed), on Linux too. The arms are retail of
+the same machines, ours, and the published version (the latest wrapper of the package index with its engine). A sub-test differs from
+retail when the times of one outcome differ between the sides: Fisher's exact test, two-sided,
+p < FREQUENCY_P (1e-4). It is red when ours also fails more often than the published version (one-sided, p < SIGNIFICANT), of all the
+outcomes that are not a success or of one of them, or when ours and retail each give one outcome every time. Else the published version
+has it too: it is not red and it is never silent, known-frequency.tsv and the summary name it with the counts of the three arms.
+Over 39 sub-tests a red by chance is at most 39 x 1e-4 = 0.4% a round. What it sees with 99% probability: retail
 failing 0% of the times, ours from 23%; retail 10%, ours from 49%; retail 50%, ours at most 10% or at least 90%; retail 76%, ours at most
 32% or 100%. Smaller gaps are invisible in one round and no threshold can give both no red by chance and no difference hidden: to see
 them, `judge.py --sum <artifacts> <artifacts> ...` adds the counts of several rounds of one suite, retail and runner images and applies
@@ -23,9 +27,10 @@ muted or not comparable), the way the pages of frequency.tsv run (FREQUENCY_PASS
 as many jobs as the seconds of the first round ask, FREQUENCY_JOBS to SECOND_JOBS_MAX per system; a page that does not fit the most is
 red by its name and not run), against the retail
 of the same machines) and the verdict (`--settled <reports of the second round>`) judges those sub-tests, and the others of those pages
-that differences.tsv does not list, on that second sample ONLY, never added to the first, which was chosen for being red: red if a pass
-is missing, if ours fails more often than retail (one-sided Fisher, p < SIGNIFICANT) or if one outcome does not come as often in the
-two (two-sided, p < FREQUENCY_P). Otherwise the page is green and settled.tsv holds the counts of the two sides. A difference with one
+that differences.tsv does not list, on that second sample ONLY, never added to the first, which was chosen for being red. It is red if a
+pass is missing. A sub-test differs from retail if ours fails more often than retail (one-sided Fisher, p < SIGNIFICANT) or if one
+outcome does not come as often in the two (two-sided, p < FREQUENCY_P), and such a difference is red or known against the published
+version as above. settled.tsv holds the counts of the three arms. A difference with one
 outcome on each side is red at once: it is not settled by a second round.
 
 A page that gives nothing in the retail pass that leads it and that muted.tsv does not list has one pass of proof too: it goes in the
@@ -34,7 +39,7 @@ NO_RESULT and TIMEOUT as any outcome. It is red as giving nothing only if retail
 
 `judge.py <reports> <out> [--base <commit>] [--release] [--settled <reports>]` is red when:
 
-- a page of frequency.tsv lacks one of its passes, or one of its sub-tests differs in frequency;
+- a page of frequency.tsv lacks one of its passes of one arm, or one of its sub-tests differs in frequency and is not known as above;
 - the list of the second round is not empty and one of its pages lacks a pass in it, or ours fails or differs in it as above;
 
 - a pass that had to run is missing;
@@ -77,13 +82,15 @@ HARNESS = {0: "OK", 1: "ERROR", 2: "TIMEOUT", 3: "PRECONDITION_FAILED"}
 STUDY_PASSES = 11  # a study runs a page once and ten times more
 SIGNIFICANT = 0.001  # below this, a sub-test that ours fails more often than retail is a defect, not a sub-test retail does not settle
 SUCCESS = ("PASS", "OK")
-FREQUENCY_PASSES = 100  # per side and system, of a page of frequency.tsv
+FREQUENCY_PASSES = 100  # per arm and system, of a page of frequency.tsv
 FREQUENCY_JOBS = 20  # that share them on each system
 # The second round shares its pages among as many jobs as their measured seconds ask, per system, so that the step limit of a job holds.
 SECOND_JOBS_MAX = 50
 SECOND_JOB_S = 12 * 60  # seconds of pages a job is given
 SECOND_JOB_LIMIT_S = 20 * 60  # above it at SECOND_JOBS_MAX jobs a page does not fit: the step of the part ends at 25 minutes
 FREQUENCY_P = 1e-4
+# The arms of a page judged by how often: retail, ours, and ours as published (the latest version of the package index with its engine).
+ARMS = ("ours", "retail", "published")
 SETTLE_PAGES = 40  # more pages with mixed outcomes than this are not the chance of an unstable page: the round stays red as it is
 # the test server hands out ports of its own, and some sub-tests carry them in their name
 PORT = re.compile(r"(\bport |:)\d{4,5}\b")
@@ -168,7 +175,7 @@ def read_lists(read) -> dict:
 def gather(source: pathlib.Path) -> dict:
     """What the jobs wrote: the pages of each, and every result by (system, url) and (side, pass)."""
     got = {"pages": {}, "results": collections.defaultdict(dict), "again": set(), "muted": set(), "suite": set(), "retail": set(), "systems": set(),
-           "images": collections.defaultdict(set), "left_out": {}, "seconds": collections.defaultdict(lambda: collections.defaultdict(list))}
+           "images": collections.defaultdict(set), "published": set(), "left_out": {}, "seconds": collections.defaultdict(lambda: collections.defaultdict(list))}
     for path in sorted(source.rglob("list-*.json")):
         listing = json.loads(path.read_text(encoding="utf-8"))
         system = listing["system"]
@@ -176,6 +183,8 @@ def gather(source: pathlib.Path) -> dict:
         got["suite"].add(listing["suite"])
         got["retail"].add(listing["retail"])
         got["images"][system].add(listing.get("image", ""))
+        if listing.get("published"):
+            got["published"].add(listing["published"])
         got["muted"].update((system, url) for url in listing["muted"])
         got["pages"].update({(system, url): listing["repeats"] for url in listing["tests"]})
         got["left_out"] = listing["left_out"]
@@ -346,30 +355,56 @@ def two_sided(ours: int, ours_total: int, retail: int, retail_total: int) -> flo
 
 
 def frequency_counts(lists: dict, got: dict) -> tuple:
-    """((system, url, sub-test) -> (times of each outcome in ours, in retail), the pages that lack passes) for the pages of frequency.tsv."""
+    """((system, url, sub-test) -> (times of each outcome in ours, in retail, in the published version), the pages that lack passes)
+    for the pages of frequency.tsv."""
     counts, missing = {}, []
     for system in sorted(got["systems"]):
         for url in sorted(lists.get("frequency", ())):
             results = got["results"].get((system, url), {})
-            sides = {side: [results[side, n] for n in range(FREQUENCY_PASSES) if (side, n) in results] for side in ("ours", "retail")}
+            sides = {side: [results[side, n] for n in range(FREQUENCY_PASSES) if (side, n) in results] for side in ARMS}
             if any(len(found) != FREQUENCY_PASSES for found in sides.values()):
-                missing.append("{} {}: {} passes of ours and {} of retail, not {} each".format(system, url, len(sides["ours"]), len(sides["retail"]), FREQUENCY_PASSES))
+                missing.append("{} {}: {} passes of ours, {} of retail and {} of the published version, not {} each".format(
+                    system, url, len(sides["ours"]), len(sides["retail"]), len(sides["published"]), FREQUENCY_PASSES))
                 continue
             for name in sorted({name for found in sides.values() for result in found for name in result}):
-                counts[system, url, name] = tuple(collections.Counter(result.get(name, ("MISSING", ""))[0] for result in sides[side]) for side in ("ours", "retail"))
+                counts[system, url, name] = tuple(collections.Counter(result.get(name, ("MISSING", ""))[0] for result in sides[side]) for side in ARMS)
     return counts, missing
 
 
-def frequency_reds(counts: dict) -> list:
-    """The sub-tests in which one outcome does not come as often in ours as in retail."""
-    reds = []
-    for key, (ours, retail) in sorted(counts.items()):
+def worsened(ours: dict, published: dict) -> float:
+    """The p that ours fails more often than the published version, one tail: of all the outcomes that are not a success, or of one of
+    them (a failure that becomes another one is new too). 1.0 when it does not."""
+    total = sum(published.values())
+    found = [worse(published, ours)]
+    for status in set(ours) - set(SUCCESS):
+        one = lambda side: {status: side.get(status, 0), "PASS": sum(side.values()) - side.get(status, 0)}  # noqa: E731
+        found.append(worse(one(published), one(ours)) if total else 1.0)
+    return min(found)
+
+
+def frequency_judged(counts: dict, second: bool = False) -> tuple:
+    """(the reds, the known differences) of the sub-tests whose frequency is not retail's: one outcome does not come as often in ours
+    as in retail (two-sided), or, on a page of the second round, ours fails more often than retail. Such a difference is red when ours
+    fails more often than the published version too, or when ours and retail each give one outcome every time. Else it is known: it
+    was already in the published version, and it is written with the counts of the three arms."""
+    reds, known = [], []
+    for key, (ours, retail, published) in sorted(counts.items()):
         totals = sum(ours.values()), sum(retail.values())
-        found = min((two_sided(ours[status], totals[0], retail[status], totals[1]), status) for status in set(ours) | set(retail))
-        if found[0] < FREQUENCY_P:
-            reds.append("{}: {} comes {} of {} times in ours and {} of {} in retail (p {:.2g})".format(
-                " ".join(key), found[1], ours[found[1]], totals[0], retail[found[1]], totals[1], found[0]))
-    return reds
+        p, status = min((two_sided(ours[status], totals[0], retail[status], totals[1]), status) for status in set(ours) | set(retail))
+        more = worse(retail, ours) if second else 1.0
+        if p >= FREQUENCY_P and more >= SIGNIFICANT:
+            continue
+        text = "{}: {} comes {} of {} times in ours and {} of {} in retail (p {:.2g})".format(
+            " ".join(key), status, ours[status], totals[0], retail[status], totals[1], p)
+        if len(+ours) == 1 and len(+retail) == 1 and set(+ours) != set(+retail):
+            reds.append(text + ", every time")
+            continue
+        against = worsened(ours, published)
+        if against < SIGNIFICANT:
+            reds.append("{}, and more often than in the published version: {} against {} (p {:.2g})".format(text, failed_of(ours), failed_of(published), against))
+        else:
+            known.append((*key, status, f"{ours[status]}/{totals[0]}", f"{retail[status]}/{totals[1]}", f"{published[status]}/{sum(published.values())}", f"{p:.2g}"))
+    return reds, known
 
 
 def mixed(lists: dict, differences: dict) -> set:
@@ -396,7 +431,8 @@ def page_seconds(got: dict, key: tuple) -> float:
     """The seconds that the passes of both sides of one page of the second round take, from those of the first round; a side that did
     not run takes what the other took."""
     means = {side: sum(found) / len(found) for side, found in got.get("seconds", {}).get(key, {}).items() if found}
-    return FREQUENCY_PASSES * sum(means.get(side, means.get(other, GUARD_S[None])) for side, other in (("ours", "retail"), ("retail", "ours")))
+    # The published version takes the time of ours.
+    return FREQUENCY_PASSES * sum(means.get(side, means.get(other, GUARD_S[None])) for side, other in (("ours", "retail"), ("retail", "ours"), ("ours", "retail")))
 
 
 def second_jobs(got: dict, pages: list) -> tuple:
@@ -421,7 +457,7 @@ def settle_urls(text: str, system: str) -> list:
     return [url for where, url in (line.split("\t", 1) for line in pages_of(text)) if where == system]
 
 
-def settle(lists: dict, got: dict, differences: dict, settled: dict) -> tuple:
+def settle(lists: dict, got: dict, differences: dict, settled: dict, known: list = None) -> tuple:
     """(the reds of the second round, the counts of each sub-test it judged, the differences of the first round it replaces, the pages
     silent in the first round that retail answered in it)"""
     silent = unheard(lists, got)
@@ -431,7 +467,7 @@ def settle(lists: dict, got: dict, differences: dict, settled: dict) -> tuple:
     slow = second_jobs(got, sorted(pages))[1]
     pages -= set(slow)
     reds = ["{} {}: too slow for the second round, {:.0f} s for its {} passes and {} jobs of {} s of pages hold less: not run".format(
-        *key, seconds, 2 * FREQUENCY_PASSES, SECOND_JOBS_MAX, SECOND_JOB_LIMIT_S) for key, seconds in sorted(slow.items())]
+        *key, seconds, len(ARMS) * FREQUENCY_PASSES, SECOND_JOBS_MAX, SECOND_JOB_LIMIT_S) for key, seconds in sorted(slow.items())]
     if not pages:
         return reds, [], set(), set()
     replaced = {key for key in mixed(lists, differences) if key[:2] in pages}
@@ -449,13 +485,12 @@ def settle(lists: dict, got: dict, differences: dict, settled: dict) -> tuple:
             (judged if any(map(answered, passes)) else mute).add(key)
     counts = {key: value for key, value in counts.items() if key not in lists["differences"] and key[:2] not in mute}
     reds += [f"missing in the second round: {line}" for line in lacking]
-    for key, (ours, retail) in sorted(counts.items()):
-        p = worse(retail, ours)
-        if p < SIGNIFICANT:
-            reds.append("{}: second round, ours fails more often than retail, {} against {} (p {:.2g})".format(" ".join(key), failed_of(ours), failed_of(retail), p))
-    reds += ["second round, " + line for line in frequency_reds(counts)]
+    found, already = frequency_judged(counts, second=True)
+    reds += ["second round, " + line for line in found]
+    if known is not None:
+        known += already
     written = lambda found: " ".join(f"{status}:{found[status]}" for status in sorted(found))  # noqa: E731
-    return reds, [(*key, written(ours), written(retail)) for key, (ours, retail) in sorted(counts.items())], replaced, judged
+    return reds, [(*key, written(ours), written(retail), written(published)) for key, (ours, retail, published) in sorted(counts.items())], replaced, judged
 
 
 def summed(lists: dict, rounds: list) -> list:
@@ -467,10 +502,10 @@ def summed(lists: dict, rounds: list) -> list:
     for got in rounds:
         found, missing = frequency_counts(lists, got)
         reds += [f"missing: {line}" for line in missing]
-        for key, (ours, retail) in found.items():
-            before = counts.get(key, (collections.Counter(), collections.Counter()))
-            counts[key] = (before[0] + ours, before[1] + retail)
-    return reds + frequency_reds(counts)
+        for key, arms in found.items():
+            before = counts.get(key, tuple(collections.Counter() for _ in ARMS))
+            counts[key] = tuple(old + new for old, new in zip(before, arms))
+    return reds + frequency_judged(counts)[0]
 
 
 def failed_of(counts: dict) -> str:
@@ -528,8 +563,9 @@ def unstable_reds(lists: dict, got: dict) -> list:
     return reds
 
 
-def judge(lists: dict, got: dict, release: bool = False, shared: list = None, settled: dict = None, counted: list = None) -> tuple:
-    """(the reds, the differences, the pages that gave nothing); <settled> is the second round, <counted> takes its counts"""
+def judge(lists: dict, got: dict, release: bool = False, shared: list = None, settled: dict = None, counted: list = None, known: list = None) -> tuple:
+    """(the reds, the differences, the pages that gave nothing); <settled> is the second round, <counted> takes its counts, <known> the
+    differences of frequency that the published version has too"""
     differences, mute, judged, missing = compare(got, lists, shared)
     reds = [f"missing: {line}" for line in missing]
     if len(got["suite"]) != 1 or len(got["retail"]) != 1:
@@ -537,7 +573,7 @@ def judge(lists: dict, got: dict, release: bool = False, shared: list = None, se
     now = header(*got["suite"], *got["retail"])
     if lists["header"] != now:
         reds.append("muted.tsv is for '{}', this round is '{}': copy the lists of the verdict".format(lists["header"], now))
-    second, rows, replaced, again = settle(lists, got, differences, settled)
+    second, rows, replaced, again = settle(lists, got, differences, settled, known)
     mute = {key: reason for key, reason in mute.items() if key not in again}
     judged |= again
     reds += ["{} {}: gives nothing in retail and muted.tsv does not list it".format(*key) for key in sorted(mute) if key not in lists["muted"]]
@@ -562,7 +598,13 @@ def judge(lists: dict, got: dict, release: bool = False, shared: list = None, se
             reds.append("{}: no longer differs: remove its line from differences.tsv".format(" ".join(key)))
     reds += unstable_reds(lists, got)
     counts, lacking = frequency_counts(lists, got)
-    reds += [f"missing: {line}" for line in lacking] + frequency_reds(counts)
+    found, already = frequency_judged(counts)
+    reds += [f"missing: {line}" for line in lacking] + found
+    if known is not None:
+        known += already
+    versions = got.get("published", set())
+    if len(versions) > 1:
+        reds.append("the jobs do not run one published version: {}".format(sorted(versions)))
     if "linux" in got["systems"]:
         reds += [f"{url}: listed for windows in not_comparable.tsv and not judged on Linux" for system, url in sorted(lists["not_comparable"])
                  if system == "windows" and ("linux", url) not in judged and ("linux", url) not in lists["not_comparable"]]
@@ -740,15 +782,16 @@ def main(argv) -> int:
     if not got["pages"]:
         print("no job wrote its list of pages")
         return 1
-    shared, counted = [], []
+    shared, counted, known = [], [], []
     settled = gather(pathlib.Path(flags[flags.index("--settled") + 1])) if "--settled" in flags else None
-    reds, differences, mute = judge(lists, got, release, shared, settled, counted)
+    reds, differences, mute = judge(lists, got, release, shared, settled, counted, known)
     if base is not None and at(base, "wpt_bank/muted.tsv") is not None:
         reds += shortened(read_lists(lambda name: at(base, "wpt_bank/" + name) or ""), lists)
     out.mkdir(parents=True, exist_ok=True)
     replaced = settle(lists, got, differences, settled)[2]
     proposed(out, lists, got, {key: value for key, value in differences.items() if key not in replaced}, mute)
-    write(out / "settled.tsv", [], ("system", "url", "subtest", "ours", "retail"), counted)
+    write(out / "settled.tsv", [], ("system", "url", "subtest", "ours", "retail", "published"), counted)
+    write(out / "known-frequency.tsv", [], ("system", "url", "subtest", "outcome", "ours", "retail", "published", "p"), known)
     write_durations(source, out / "durations.json")
     times = sorted(json.loads(p.read_text(encoding="utf-8"))["seconds"] for p in source.rglob("time-*.json"))
     head = [
@@ -758,6 +801,8 @@ def main(argv) -> int:
         f"pages settled by the second round, one for each system, {len(settle_pages(lists, differences, unheard(lists, got))) if settled is not None else 0}, sub-tests counted in settled.tsv {len(counted)}",
         f"accepted as the Linux retail of the job (not red) {len(shared)}",
         *shared,
+        f"frequencies that differ from retail as in the published version (not red, known-frequency.tsv) {len(known)}",
+        *("{} {} {}: {} ours {}, retail {}, published {} (p {})".format(*row) for row in known),
     ]
     (out / "summary.txt").write_text("\n".join(head + reds) + "\n", encoding="utf-8")
     print("\n".join(head + reds[:200]))

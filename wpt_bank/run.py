@@ -128,7 +128,54 @@ def real(trust_model: Path, dpr: float):
         yield session.go
 
 
-SIDES = {"ours": ours, "retail": real}
+# The python of the environment that holds the published version, set by --published.
+PUBLISHED = None
+
+
+def published_environment() -> dict:
+    """The environment of the job without the engine of the round: the published version runs its own."""
+    return {name: value for name, value in os.environ.items() if name not in ("INVPW_BINARY_PATH", "INVISIBLE_SEAL_FILE")}
+
+
+@contextlib.contextmanager
+def published(trust_model: Path, dpr: float):
+    profile = Path(tempfile.mkdtemp(prefix="invpw-published-profile-"))
+    try:
+        cells.copy_trust_model(trust_model, profile)
+        process = subprocess.Popen([PUBLISHED, str(HERE / "published_arm.py"), str(profile), ZONE, LANGUAGE, str(SEED)],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", env=published_environment())
+
+        def answer() -> str:
+            line = process.stdout.readline()
+            if not line:
+                raise RuntimeError(f"the published version ended with code {process.wait(30)}")
+            return line.strip()
+
+        try:
+            if answer() != "ready":
+                raise RuntimeError("the published version did not start")
+
+            def go(url):
+                process.stdin.write(url + "\n")
+                process.stdin.flush()
+                reply = answer()
+                if reply != "ok":
+                    raise RuntimeError(reply)
+
+            yield go
+        finally:
+            with contextlib.suppress(OSError):
+                process.stdin.close()
+            try:
+                process.wait(60)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(30)
+    finally:
+        shutil.rmtree(profile, ignore_errors=True)
+
+
+SIDES = {"ours": ours, "retail": real, "published": published}
 
 
 def manifest_tests(manifest: dict, folders: list) -> tuple:
@@ -296,10 +343,11 @@ def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Pat
 
 
 def frequency_order(passes):
-    """(pass, side) in the order a job runs them: the sides alternate, and every job begins with retail, whose time on a page sets
-    the guard of both."""
+    """(pass, arm) in the order a job runs them: each pass begins with the next arm, and every job begins with retail, whose time on a
+    page sets the guard of all."""
+    arms = ("retail", "ours", "published")
     for turn, number in enumerate(passes):
-        for side in ("ours", "retail") if turn % 2 else ("retail", "ours"):
+        for side in arms[turn % 3:] + arms[:turn % 3]:
             yield number, side
 
 
@@ -316,7 +364,12 @@ def main() -> int:
     parser.add_argument("--frequency", type=int, help="this job is one of the judge.FREQUENCY_JOBS that run the pages of frequency.tsv, and only them")
     parser.add_argument("--jobs", type=int, default=judge.FREQUENCY_JOBS, help="with --frequency: how many jobs share the passes")
     parser.add_argument("--settle", type=Path, help="with --frequency: the pages of this file (the second round of the judge) instead of those of frequency.tsv")
+    parser.add_argument("--published", help="with --frequency: the python of the environment that holds the published version, the third arm")
     args = parser.parse_args()
+    if args.frequency is not None and not args.published:
+        parser.error("--frequency needs --published")
+    global PUBLISHED
+    PUBLISHED = args.published
     started = time.monotonic()
     args.out.mkdir(parents=True, exist_ok=True)
     system = platform.system().lower()
@@ -346,6 +399,10 @@ def main() -> int:
         unrun = unrun | (set() if args.pages else lists["frequency"])
         mine = deal([test for test in tests if test["url"] not in unrun], costs, args.shards)[args.shard]
     listing = {"system": system, "suite": suite, "retail": version, "repeats": args.repeats, "image": os.environ.get("ImageOS", ""), "tests": [] if args.frequency is not None else [t["url"] for t in mine], "muted": muted, "left_out": left_out}
+    if args.published:
+        listing["published"] = subprocess.run([args.published, "-c", "from importlib.metadata import version as v; print(v('invisible-playwright'), v('invisible-core'))"],
+                                              check=True, capture_output=True, text=True, env=published_environment()).stdout.strip()
+        print(f"published arm: {listing['published']}", flush=True)
     (args.out / (f"list-{tag}.json")).write_text(json.dumps(listing), encoding="utf-8")
     print(f"{len(tests)} tests in the folders, {len(muted)} of them muted, {len(mine)} in this job", flush=True)
 

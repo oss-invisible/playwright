@@ -93,5 +93,7 @@ def test_every_job_of_frequencies_begins_with_retail(jobs):
         passes = list(run.judge.passes_of(job, jobs))
         order = list(run.frequency_order(passes))
         assert order[0] == (passes[0], "retail")
-        assert sorted(order) == sorted((number, side) for number in passes for side in ("ours", "retail"))
-        assert [side for _, side in order[::2]] == ["retail", "ours"] * (len(passes) // 2) + ["retail"] * (len(passes) % 2)
+        arms = ("retail", "ours", "published")
+        assert sorted(order) == sorted((number, side) for number in passes for side in arms)
+        # each pass begins with the next arm, so that none of them always follows the same one
+        assert [side for _, side in order[::3]] == [arms[turn % 3] for turn in range(len(passes))]
