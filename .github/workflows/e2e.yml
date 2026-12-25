@@ -45,7 +45,7 @@ jobs:
           python -m pip install -q "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_SHA}"
           python -m pip install -q ".[dev]"
           python -m pip install -q --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_SHA}"
-          python -m pip show invisible-core | head -2
+          python -m pip show invisible-core | grep -E "^(Name|Version)"
       - name: The Linux packages
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
