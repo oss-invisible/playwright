@@ -7,6 +7,10 @@ ARG SETUP
 ARG DEPS
 ARG PY
 ARG ROOT
+# dnf's own way past a slow mirror: a transfer under `minrate` bytes a second for `timeout` seconds is left and the next mirror is taken. As shipped the
+# floor is 1000 bytes a second, so a mirror at some tens of KB a second was never left and a part of the e2e ran out of its time in this build. Only the
+# settings of the image: the packages a user installs are the ones of images.json.
+RUN if [ -f /etc/dnf/dnf.conf ]; then printf 'minrate=300000\ntimeout=10\n' >> /etc/dnf/dnf.conf; fi
 RUN eval "$SETUP"
 RUN eval "$DEPS"
 ENV INVISIBLE_PLAYWRIGHT_CACHE_DIR="${ROOT}/cache" PROBE_ROOT="${ROOT}"
