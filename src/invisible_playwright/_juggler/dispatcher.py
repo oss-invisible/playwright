@@ -280,7 +280,8 @@ def _raise(failure: BaseException) -> None:
     raise failure
 
 
-#: Where `Server.admit` leaves in a message the call it will be: its log, and the page it is of (None for a call of no page).
+#: Where `Server.admit` leaves in a message the call it will be: its log, the page it is of (None for a call of no page), and the
+#: object it is a call of.
 ADMITTED = "__admitted__"
 
 
@@ -495,6 +496,18 @@ class Dispatcher:
     def of_page(self) -> "Optional[Dispatcher]":
         """The page this object's calls are calls of (the page, its frames, its elements), or None."""
         return None
+
+    def ending_page(self) -> "Optional[Dispatcher]":
+        """The page whose end is this object's end (its own page, a request of it, a dialog of it), or None."""
+        return self.of_page()
+
+    def gone_error(self) -> Exception:
+        """What a call says that was asked of this object while it was there and finds it gone: the crash of its page, which is told
+        before the page goes (`Page.crashed`), else the closed target."""
+        page = self.ending_page()
+        if page is not None and page.crashed:
+            return ProtocolException("Page crashed")
+        return TargetClosedError("Target page, context or browser has been closed")
 
     def may_send_now(self, method: str) -> bool:
         """Whether a `SENT_AT_ONCE` call may be written by the worker that takes it, asked when it takes it."""
@@ -908,7 +921,10 @@ class Server:
     # ── the entry point ─────────────────────────────────────────────────────
     def admit(self, message: Dict) -> None:
         """Called by the thread that reads a connection's messages, IN THE CLIENT'S ORDER, before any worker takes `message`: a call of a
-        page is among that page's `unwritten` ones from here to its end, so a later `Page.close` sees it whichever worker is first."""
+        page is among that page's `unwritten` ones from here to its end, so a later `Page.close` sees it whichever worker is first.
+
+        The object a call is of is noted here too: a call that arrived while its object was there and was taken after it had gone is
+        refused by that object (`gone_error`), as Playwright's server ends the operations in progress on a page that crashes."""
         with self._lock:
             obj = self._objects.get(message.get("guid"))
         if obj is None:
@@ -918,15 +934,15 @@ class Server:
         page = obj.of_page()
         if page is not None and not (obj is page and method == "close"):
             page.unwritten.add(log)
-        message[ADMITTED] = (log, page)
+        message[ADMITTED] = (log, page, obj)
 
     def handle(self, message: Dict) -> Any:
         if ADMITTED not in message:
             self.admit(message)        # a caller with no queue of its own
-        log, page = message.pop(ADMITTED, None) or (None, None)
+        log, page, admitted = message.pop(ADMITTED, None) or (None, None, None)
         answer = None
         try:
-            answer = self._handle(message, log)
+            answer = self._handle(message, log, admitted)
             return answer
         finally:
             if page is not None:
@@ -935,7 +951,7 @@ class Server:
                 else:
                     page.unwritten.discard(log)
 
-    def _handle(self, message: Dict, log: Optional[CallLog]) -> Any:
+    def _handle(self, message: Dict, log: Optional[CallLog], admitted: "Optional[Dispatcher]" = None) -> Any:
         guid = message.get("guid")
         method = message.get("method")
         params = message.get("params") or {}
@@ -944,6 +960,9 @@ class Server:
         with self._lock:
             obj = self._objects.get(guid)
         if obj is None:
+            # A close asked of what has gone meanwhile stays the closed-target error, which the client's `close` takes as done.
+            if admitted is not None and method != "close":
+                raise admitted.gone_error()
             # A guid this server made and disposed is a closed target whatever is asked of it: an artifact's `pathAfterFinished` after its
             # context closed is one, and its name is also on the perimeter (tracing hands back an artifact too).
             with self._lock:

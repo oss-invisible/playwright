@@ -1157,6 +1157,8 @@ PROCESS_PROVIDER, PROCESS_KEYWORD = "Microsoft-Windows-Kernel-Process", "0x10"  
 
 ACCESS_DENIED = (5, 0x80070005)  # ERROR_ACCESS_DENIED, as a Win32 code and as an HRESULT: the only failure that says "it needs an administrator"
 SESSION_GONE_LIMIT = 120.0  # the guard of the wait for a stopped session to leave the list of the sessions (a fence, not a pace: the wait is a condition read every 0.25 s)
+#: How many times `logman create trace` is asked before the trace is said not taken.
+SESSION_CREATE_ATTEMPTS = 3
 
 
 class TraceError(RuntimeError):
@@ -1726,7 +1728,7 @@ class WindowsTrace:
         # trace without them says nothing.
         providers = self.work / ("providers-%s.txt" % self.name)
         providers.write_text(providers_file_text(), encoding="utf-8")
-        _tool(["logman", "create", "trace", self.name, "-pf", str(providers), "-o", str(self.etl), "-ets", "-bs", "1024", "-nb", "64", "256"])
+        self._create_session(["logman", "create", "trace", self.name, "-pf", str(providers), "-o", str(self.etl), "-ets", "-bs", "1024", "-nb", "64", "256"], sleep)
         self.session = True
         self.exits_ok = True
         # The provider is enabled a moment after the session exists (the first canary of the first launch of run 44963364060 was not seen): the canaries are written
@@ -1737,6 +1739,31 @@ class WindowsTrace:
             self._expect_running(sleep, now, limit)
             self._start_canary = self._canary("start%d" % n)
         self._expect_processes(sleep, now, limit)
+
+    def _create_session(self, argv, sleep) -> None:
+        """Creates the session, at most `SESSION_CREATE_ATTEMPTS` times: Windows refused one create with 0x80070103 and the side had no trace at all. Only the
+        creation is asked again, before the browser is launched; a measure is never taken twice. Between two attempts the name is stopped (a create that
+        failed may have left a session) and the sessions are printed, so the log says what was there."""
+        failures = []
+        for attempt in range(1, SESSION_CREATE_ATTEMPTS + 1):
+            try:
+                _tool(argv)
+                return
+            except TraceError as e:
+                failures.append(e)
+                print("the trace session %s was not created, attempt %d of %d: %s" % (self.name, attempt, SESSION_CREATE_ATTEMPTS, e), flush=True)
+            try:
+                _stop_trace(self.name)
+            except TraceError as e:
+                print("stop of %s by name: %s" % (self.name, e), flush=True)
+            try:
+                print("the sessions of the machine: %s" % sorted(self._sessions().items()), flush=True)
+            except TraceError as e:
+                print("the sessions of the machine could not be read: %s" % e, flush=True)
+            sleep(1.0)
+        codes = ", ".join("none" if e.code is None else "0x%08X" % e.code for e in failures)
+        raise TraceError("the trace was not taken: the session was not created in %d attempts (codes %s), the last error: %s"
+                         % (len(failures), codes, failures[-1]), failures[-1].code)
 
     def _expect_processes(self, sleep, now, limit) -> None:
         """The process provider is recording: a process of the oracle that started and ended is in the trace (run 51122545704: the file provider was, this one

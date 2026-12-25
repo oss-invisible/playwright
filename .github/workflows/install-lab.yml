@@ -52,6 +52,22 @@ jobs:
         uses: ./.github/actions/core-from-branch
         with:
           artifact: ${{ inputs.artifact }}
+      # On a line the engine of the train has no release yet: the server of the tests serves the archive of the run the pointer names.
+      - name: The engine of the train (a line round)
+        if: startsWith(github.ref, 'refs/heads/engine/') && hashFiles('ci/engine-candidate.json') != ''
+        uses: oss-invisible/core/.github/actions/engine-candidate@66cb65080154ebf399509193b32ed6e692c6dc4c # core r79, the engine-candidate action
+      - name: The archives the server of the tests serves (a line round)
+        if: startsWith(github.ref, 'refs/heads/engine/') && hashFiles('ci/engine-candidate.json') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEMP_DIR="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+          {
+            echo "INVPW_E2E_ENGINE_ARCHIVES=$TEMP_DIR/engine-candidate/engine/art"
+            echo "INVISIBLE_SEAL_FILE="
+            echo "INVPW_BINARY_PATH="
+          } >> "$GITHUB_ENV"
       - name: the wheel of this tree
         shell: bash
         run: |

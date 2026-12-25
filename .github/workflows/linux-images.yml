@@ -67,15 +67,27 @@ jobs:
         uses: ./.github/actions/core-from-branch
         with:
           artifact: ${{ needs.core-on-index.outputs.artifact }}
+      # On a line the engine of the train has no release for `fetch` to download: its tree, from the run the pointer names, is mounted into the image.
+      - name: The engine of the train (a line round)
+        id: line
+        if: startsWith(github.ref, 'refs/heads/engine/') && hashFiles('ci/engine-candidate.json') != ''
+        uses: oss-invisible/core/.github/actions/engine-candidate@66cb65080154ebf399509193b32ed6e692c6dc4c # core r79, the engine-candidate action
       - name: a crashed browser leaves its core where the probe reads it
         run: echo '/tmp/census-cores/core.%p' | sudo tee /proc/sys/kernel/core_pattern
       - name: the user's image, our browser and the official one
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CELL: ${{ matrix.cell }}
+          LINE_MODE: ${{ steps.line.outputs.mode }}
+          LINE_FF: ${{ steps.line.outputs.ff }}
+          LINE_CORE: ${{ steps.line.outputs.core-dist }}
         run: |
           shopt -s nullglob
           wheels=("$RUNNER_TEMP"/core-wheel/invisible_core-*.whl)
+          if [ "$LINE_MODE" = candidate ]; then
+            export INVPW_ENGINE_DIR="$(dirname "$LINE_FF")"
+            wheels=("$LINE_CORE"/invisible_core-*.whl)
+          fi
           [ "${#wheels[@]}" = 0 ] || export INVPW_CORE_WHEEL="${wheels[0]}"
           python3 ci/linux-images/lab.py cell "$CELL" result.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

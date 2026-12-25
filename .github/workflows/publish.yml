@@ -24,15 +24,21 @@ env:
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
-  # Whether the version of this tree is on the index, and whether its tag exists.
+  # The commit that is released, whether its version is on the index, and whether its tag exists.
   already-published:
     runs-on: ubuntu-latest
     outputs:
       present: ${{ steps.probe.outputs.present }}
       tagged: ${{ steps.probe.outputs.tagged }}
       version: ${{ steps.probe.outputs.version }}
+      sha: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      # The head of the line without what an earlier publication of it wrote on top: that is what was proved and is tagged.
+      - id: commit
+        run: python3 scripts/release_line.py released
       - id: probe
         shell: bash
         env:
@@ -72,6 +78,8 @@ jobs:
       VERSION: ${{ needs.already-published.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          ref: ${{ needs.already-published.outputs.sha }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
@@ -83,10 +91,10 @@ jobs:
           repository: oss-invisible/firefox_antidetect_patch
           ref: main
           path: .series
+          # The whole of tools/ and of the decisions: open_defects.py imports its neighbours, and a failure names a decision file.
           sparse-checkout: |
-            tools/open_defects.py
-            tools/open-defects.json
-            tools/regressions.json
+            tools/
+            docs/decisions/
           sparse-checkout-cone-mode: false
       - name: open-defects (no known defect is open)
         shell: bash
@@ -138,7 +146,8 @@ jobs:
             echo "install resolves; in the other one none of them do." >&2
             exit 1
           fi
-          echo "::notice::invisible-core $WANT is on the index"
+          # The SIMPLE index, which the install below reads: the JSON API answers minutes before it does.
+          python scripts/ci_index_wait.py "invisible-core==$WANT" || { echo "Publish the core FIRST, then this package." >&2; exit 1; }
 
       - name: version gate
         run: |
@@ -177,7 +186,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: verify (the signed verdict, field by field)
-        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d # core r79, the verify-verdict action
         with:
           repo: ${{ github.repository }}
           workflow: .github/workflows/tests.yml
@@ -307,6 +316,9 @@ jobs:
           VERSION: ${{ needs.already-published.outputs.version }}
           DIGESTS: ${{ needs.verify.outputs.digests }}
         run: python scripts/built_wheel.py on-index invisible-playwright "$VERSION" "$DIGESTS"
+      # What installs after this run (the parts that pin this one) reads the simple index, which lags the JSON API.
+      - name: the simple index lists this version
+        run: python scripts/ci_index_wait.py --self
 
   published-set:
     needs: [already-published, upload, on-index]
@@ -354,6 +366,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          ref: ${{ needs.already-published.outputs.sha }}
       - uses: ./.github/actions/built-wheel
         with:
           digests: ${{ needs.verify.outputs.digests }}
@@ -363,6 +377,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.already-published.outputs.version }}
+          SHA: ${{ needs.already-published.outputs.sha }}
         run: |
           set -euo pipefail
           TAG="v$VERSION"
@@ -374,7 +389,7 @@ jobs:
           if [ -z "$(tr -d '[:space:]' < /tmp/notes.md)" ]; then
             printf '%s\n' "invisible-playwright $VERSION is on PyPI." "" "Artifacts and checksums: https://pypi.org/project/invisible-playwright/$VERSION/" > /tmp/notes.md
           fi
-          if gh release create "$TAG" dist/*.whl dist/*.tar.gz --target "$GITHUB_SHA" --title "$TAG" --notes-file /tmp/notes.md; then
+          if gh release create "$TAG" dist/*.whl dist/*.tar.gz --target "$SHA" --title "$TAG" --notes-file /tmp/notes.md; then
             echo "::notice::tag $TAG and its release created"
             exit 0
           fi

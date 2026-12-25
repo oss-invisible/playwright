@@ -235,7 +235,9 @@ def download(url, sha256, target):
 
 def cell(cell_id, out, engine=None, seal=None, core=None):
     """`engine`: a folder with a `firefox` to run instead of the one the package fetches, with its `seal` file when it is not the package's own.
-    `core`: the wheel of an `invisible_core` to run instead of the one the package pins (the core under test of a candidate)."""
+    `core`: the wheel of an `invisible_core` to run instead of the one the package pins (the core under test of a candidate).
+    INVPW_ENGINE_DIR in the environment: the `engine` of a line round, the archive of the train before it is a release."""
+    engine = engine or os.environ.get("INVPW_ENGINE_DIR") or None
     spec = cells()[cell_id]
     image, conditions, reference = CONFIG["images"][spec["image"]], spec["conditions"], CONFIG["reference"]
     root = ROOTS[conditions["path"]]

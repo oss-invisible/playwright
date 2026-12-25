@@ -249,11 +249,11 @@ def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road,
 
 
 def test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own(lab, site, retail_visit, trust_model, tmp_path):
-    """The open difference (no key behind an HTTPS proxy): retail direct reads one connection for the six requests, ours more than one, and the second name a connection of its own. Red when that changes."""
+    """The open difference (no key behind an HTTPS proxy): retail direct reads one connection for the six requests, ours more than one, and the second name a connection of its own. Red when that changes. stock-test: tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own"""
     with ours_tab(lab, "https", trust_model, tmp_path) as (evaluate, pause, goto, _proxy):
         ours = _visit(lab, site, evaluate, pause, goto)
     print("https: ours %s; retail %s" % (ours, retail_visit))
-    assert ours["burst_connections"] > 1 and not ours["second_on_the_first"], "behind an HTTPS proxy the difference from retail is gone (ours %s): declare it closed here and in the row of the ledger" % ours
+    assert ours["burst_connections"] > 1 and not ours["second_on_the_first"], "behind an HTTPS proxy the difference from retail is gone (ours %s): declare it closed here and in the row of the ledger (stock-test: tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own)" % ours
 
 
 @pytest.mark.parametrize("road", sorted(ROADS))
