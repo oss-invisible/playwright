@@ -8,7 +8,11 @@ on:
         required: true
         type: string
       end:
-        description: "epoch seconds after which no session starts"
+        description: "epoch seconds at which every run is stopped"
+        required: true
+        type: string
+      last:
+        description: "epoch seconds after which no repetition starts"
         required: true
         type: string
 
@@ -31,8 +35,8 @@ jobs:
   f410:
     name: f410 ${{ matrix.name }}
     needs: linux-deps
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 14
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
     defaults:
       run:
         shell: bash
@@ -58,6 +62,7 @@ jobs:
           python -m pip install -q "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_SHA}"
           python -m pip install -q ".[dev]"
           python -m pip install -q --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_SHA}"
+          python -m pip install -q "playwright==$(cat scripts/playwright_pin.txt)"
       - name: The Linux packages
         if: runner.os == 'Linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -83,18 +88,44 @@ jobs:
           core-sha: aff0f26e3a6016c0af938ee9fb089fa9ffe7beb6
       - name: The GeoIP database
         run: python scripts/ci_lab_geoip.py build
-      - name: The hunt
-        timeout-minutes: 10
+      - name: The add-on of the redirect e2e
+        run: python scripts/ci_lab_addon.py fetch
+      - name: The retail Firefox for part 5
+        if: matrix.full == 1
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
+      - name: The wall_clock group of part 5
+        timeout-minutes: 15
         env:
           PYTHONUNBUFFERED: "1"
+          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
           F410_JOB: ${{ matrix.name }}
-          F410_LOAD: ${{ matrix.load }}
+          F410_FULL: ${{ matrix.full }}
           F410_END: ${{ inputs.end }}
+          F410_LAST: ${{ inputs.last }}
         run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/f410-out"
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/f410-out" "$RUNNER_TEMP/invpw-evidence"
           export F410_OUT="$RUNNER_TEMP/f410-out"
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u tests/_probe_f410_hunt.py
+          python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.e2e.suite.linux.5" --os linux > "$RUNNER_TEMP/e2e_args.txt"
+          cat > "$RUNNER_TEMP/f410.sh" <<'EOS'
+          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/e2e_args.txt")
+          export INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF"
+          left() { local l=$(( F410_END - $(date +%s) )); [ "$l" -lt 1 ] && l=1; echo "$l"; }
+          first=1
+          if [ "$F410_FULL" = 1 ]; then
+            F410_REP=1 timeout "$(left)" python -u scripts/run_e2e.py "$FF" "${ARGS[@]}" > "$RUNNER_TEMP/f410-out/full.log" 2>&1
+            echo "F410 full rc=$? at $(date -u +%T)"
+            grep -aE "passed|failed|\[run_e2e\] -m" "$RUNNER_TEMP/f410-out/full.log" | tail -6 | cut -c1-200
+            first=2
+          fi
+          for rep in $(seq $first 3); do
+            if [ "$(date +%s)" -gt "$F410_LAST" ]; then echo "F410 rep $rep not started, out of time"; break; fi
+            echo "F410 rep $rep starts $(date -u +%T)"
+            F410_REP=$rep timeout "$(left)" python -u -m pytest -m "e2e and wall_clock" -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/f410-out/junit-$rep.xml" --timeout 420 --timeout-method thread -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=399 -p no:cacheprovider -v --tb=short "${ARGS[@]}" 2>&1 | grep -aE "still_page|FAILED|passed|failed|rror" | cut -c1-200
+          done
+          EOS
+          python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/f410.sh"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

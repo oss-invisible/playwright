@@ -9,6 +9,11 @@ with a probability under 1e-20. A sample whose second interval is over 1.5 perio
 """
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import time
+
 import pytest
 from _fission_frames import Sites
 from invisible_core._fpforge import generate_profile
@@ -27,6 +32,7 @@ PAGE = """<!doctype html><meta charset=utf-8><title>still</title><p>still</p>
 <script>
 window.__out = [];
 window.__taken = 0;
+window.__raw = [];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const frame = () => new Promise(r => requestAnimationFrame(r));
 window.run = async (valid, attempts, longest) => {
@@ -34,9 +40,12 @@ window.run = async (valid, attempts, longest) => {
   while (window.__out.length < valid && window.__taken < attempts) {
     window.__taken++;
     // Long enough for the frames to stop, and of a random length so the frame is asked at any phase.
-    await sleep(80 + Math.random() * 170);
+    const pause = 80 + Math.random() * 170;
+    await sleep(pause);
+    const asked = performance.now();
     const s = [];
     for (let k = 0; k < 3; k++) s.push(await frame());
+    window.__raw.push([pause, asked, s[0], s[1], s[2]]);
     if (s[2] - s[1] <= longest) window.__out.push(s);
   }
   window.__done = true;
@@ -60,7 +69,14 @@ def test_the_second_interval_after_a_still_page_is_what_is_left_of_a_period(fire
         page.goto(sites.url("A", "/still"))
         page.evaluate("([v, a, l]) => { window.run(v, a, l); }", [SAMPLES, ATTEMPTS, LOST * period])
         page.wait_for_function("window.__done === true", timeout=300_000)
-        samples, taken = page.evaluate("[window.__out, window.__taken]")
+        samples, taken, raw, origin = page.evaluate("[window.__out, window.__taken, window.__raw, performance.timeOrigin]")
+        out = os.environ.get("F410_OUT")
+        if out:
+            alive = subprocess.run(["ps", "-eo", "pid,ppid,comm,times,pcpu"], capture_output=True, text=True).stdout
+            name = "wc-%s-%d.json" % (os.environ["F410_JOB"], time.time_ns())
+            with open(os.path.join(out, name), "w") as f:
+                json.dump({"job": os.environ["F410_JOB"], "rep": os.environ.get("F410_REP"), "full": os.environ.get("F410_FULL"),
+                           "period": period, "origin": origin, "taken": taken, "raw": raw, "ps": alive}, f)
     if len(samples) < SAMPLES:
         pytest.fail("runner too loaded: %d valid of %d samples, no verdict on the browser" % (len(samples), taken))
     second = sorted(s[2] - s[1] for s in samples)
