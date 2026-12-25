@@ -52,7 +52,7 @@ jobs:
             d="$RUNNER_TEMP/e$v"; mkdir -p "$d/app"
             gh release download "firefox-$v" -R oss-invisible/firefox_antidetect_patch -D "$d" -p '*win-x86_64.zip' -p checksums.txt
             (cd "$d" && sha256sum --ignore-missing -c checksums.txt)
-            unzip -q "$d"/*win-x86_64.zip -d "$d/app"
+            python -m zipfile -e "$d"/*win-x86_64.zip "$d/app"
             exe=$(find "$d/app" -name firefox.exe | head -1)
             grep -h "^BuildID=" "$(dirname "$exe")/application.ini"
             echo "FF_$v=$(cygpath -w "$exe")" >> "$GITHUB_ENV"
