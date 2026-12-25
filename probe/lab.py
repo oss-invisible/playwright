@@ -1,4 +1,4 @@
-"""F413 probe: latency of a dedicated worker and the spin loop of the WPT test, arm by arm, on one machine."""
+"""F413 probe (round 5: tabs or same tab, new or used process, during load or after it): latency of a dedicated worker and the spin loop of the WPT test, arm by arm, on one machine."""
 import json, os, random, shutil, subprocess, sys, tempfile, threading, time, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -31,15 +31,17 @@ onload = async () => {
 NAV = """<!doctype html><script>
 const q = new URLSearchParams(location.search), i = +q.get('i'), N = +q.get('n'), alt = +q.get('alt');
 const mode = i % 2 ? 'b' : 'a';
-const born = performance.now();
-const worker = new Worker('/worker.js');
+let born, worker;
 async function next(v) {
   await fetch('/row', {method: 'POST', body: JSON.stringify(v)});
   if (i + 1 >= N) { await fetch('/report', {method: 'POST', body: '{}'}); return; }
   const host = alt ? (location.hostname === 'localhost' ? '127.0.0.1' : 'localhost') : location.hostname;
   location.replace('http://' + host + ':' + location.port + '/nav?i=' + (i + 1) + '&n=' + N + '&alt=' + alt);
 }
-worker.onmessage = () => {
+function start() {
+  born = performance.now();
+  worker = new Worker('/worker.js');
+  worker.onmessage = () => {
   const ready = performance.now() - born;
   const sab = new Uint8Array(new SharedArrayBuffer(16));
   const t0 = performance.now();
@@ -55,7 +57,9 @@ worker.onmessage = () => {
     next({mode: 'b' + alt, d: 0, ready, ms, hung: ms >= 199});
   }
 };
-worker.postMessage('init');
+  worker.postMessage('init');
+}
+if (+q.get('late')) addEventListener('load', () => setTimeout(start, 500)); else start();
 </script>"""
 
 TRIAL = """<!doctype html><script>
@@ -185,70 +189,89 @@ def run_raw(exe, url):
     return ok
 
 
-def one_round(go_factory, url, n):
-    """One document for each trial, opened by the client; rows gather in `rows`."""
-    rows = []
-    for k in range(n):
-        got.clear()
-        result.clear()
-        wait = go_factory(url + "/nav?i=%d&n=%d&alt=0" % (k, k + 1))
-        deadline = time.time() + 30
-        while not got.is_set() and time.time() < deadline:
-            wait()
-        rows += result.get("out", [])
-    return rows
+def url_of(port, k, fresh, late):
+    # a host of its own for a trial is a site of its own, so a process that has no other document; 127.0.0.1 is the used one
+    host = "127.0.%d.%d" % (1 + k // 200, 2 + k % 200) if fresh else "127.0.0.1"
+    return "http://%s:%d/nav?i=%d&n=%d&alt=0&late=%d" % (host, port, k % 2, k % 2 + 1, late)
 
 
-def run_driven(exe, seal, url, headless, tabs, n):
+def cells(go, port, first, n):
+    """For each trial one document opened by the client, the four cells taken in turn."""
+    out = {}
+    k = first
+    for _ in range(n):
+        for fresh in (0, 1):
+            for late in (0, 1):
+                got.clear()
+                result.clear()
+                k += 1
+                go(url_of(port, k, fresh, late))
+                got.wait(20)
+                out.setdefault("%s/%s" % ("new" if fresh else "used", "late" if late else "loading"), []).extend(result.get("out", []) or [{"lost": True}])
+    return out
+
+
+def run_ours(exe, seal, port, first, n, tabs):
     os.environ["INVISIBLE_SEAL_FILE"] = seal
     from invisible_playwright import InvisiblePlaywright
-    with InvisiblePlaywright(seed=7, binary_path=exe, headless=headless, humanize=False, show_cursor=False,
+    with InvisiblePlaywright(seed=7, binary_path=exe, headless=True, humanize=False, show_cursor=False,
                              profile_dir=tempfile.mkdtemp(), locale="en-US", timezone="America/Los_Angeles") as context:
         current = [context.pages[0] if context.pages else context.new_page()]
 
         def go(u):
-            # tabs: as wpt_bank/run.py does, a new tab for each page and the old one closed
             if tabs:
                 context.clear_cookies()
                 page = context.new_page()
                 current[0].close()
                 current[0] = page
             current[0].goto(u, wait_until="commit", timeout=30000)
-            return lambda: time.sleep(0.02)
 
-        return one_round(go, url, n)
+        return cells(go, port, first, n)
+
+
+def run_retail(exe, port, first, n, tabs):
+    import _retail_reference as reference
+    with reference.RetailSession(exe, 1.0) as session:
+        def go(u):
+            if tabs:
+                tab = session.call("content", "WebDriver:NewWindow", {"type": "tab", "focus": True})["handle"]
+                session.call("content", "WebDriver:CloseWindow", {})
+                session.call("content", "WebDriver:SwitchToWindow", {"handle": tab, "focus": True})
+            session.call("content", "WebDriver:Navigate", {"url": u})
+
+        return cells(go, port, first, n)
 
 
 def main():
+    sys.path[:0] = ["tests", "scripts"]
     engine, retail, out = sys.argv[1], sys.argv[2], sys.argv[3]
     shard = int(os.environ.get("SHARD", "0"))
-    server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    server = ThreadingHTTPServer(("0.0.0.0", 0), H)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    base = "http://127.0.0.1:%d" % server.server_address[1]
+    port = server.server_address[1]
     seal = os.path.join(tempfile.mkdtemp(), "ours.seal.json")
     subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", engine,
                     "--tag", os.environ["SEAL_TAG"], "-o", seal], check=True,
                    env={**os.environ, "INVISIBLE_CORE_AUTOFIX": "off", "INVISIBLE_CORE_PIN": "allow"})
-    arms = ["retail_chain", "tabs_headless", "tabs_headed", "goto_headless"]
+    arms = ["retail_tabs", "ours_tabs", "retail_same", "ours_same"]
     with open(out, "w") as log:
-        for block in range(4):
+        for block in range(3):
             order = arms[(shard + block) % 4:] + arms[:(shard + block) % 4]
             for arm in order:
-                err, rows = "", []
+                err, found = "", {}
                 try:
-                    if arm == "retail_chain":
-                        got.clear()
-                        result.clear()
-                        run_raw(retail, base + "/nav?i=0&n=100&alt=0")
-                        rows = result.get("out", [])
+                    tabs = arm.endswith("tabs")
+                    if arm.startswith("retail"):
+                        found = run_retail(retail, port, block * 1000, 10, tabs)
                     else:
-                        rows = run_driven(engine, seal, base, arm.endswith("headless"), arm.startswith("tabs"), 100)
+                        found = run_ours(engine, seal, port, block * 1000, 10, tabs)
                 except Exception as e:
                     err = "%s %s" % (type(e).__name__, str(e)[:300])
-                row = {"shard": shard, "block": block, "arm": arm, "err": err, "out": list(rows)}
-                log.write(json.dumps(row) + "\n")
+                for cell, rows in (found or {"-": []}).items():
+                    row = {"shard": shard, "block": block, "arm": "%s %s" % (arm, cell), "err": err, "out": rows}
+                    log.write(json.dumps(row) + "\n")
+                    print(summary([row]), flush=True)
                 log.flush()
-                print(summary([row]), flush=True)
 
 
 def pct(v, p):
@@ -261,15 +284,12 @@ def summary(rows):
     for arm in sorted({r["arm"] for r in rows}):
         t = [x for r in rows if r["arm"] == arm for x in r.get("out", [])]
         errs = [r["err"] for r in rows if r["arm"] == arm and r["err"]]
-        parts = []
-        for alt, label in ((0, "same-process"), (1, "new-process")):
-            a = [x for x in t if x["mode"] == "a%d" % alt]
-            b = [x for x in t if x["mode"] == "b%d" % alt]
-            lat, ready = [x["ms"] for x in a], [x["ready"] for x in a + b]
-            parts.append("%s a n=%d med=%s p90=%s p99=%s >0.3ms=%d ready=%s b hung=%d/%d" % (
-                label, len(a), pct(lat, .5), pct(lat, .9), pct(lat, .99), sum(v > .3 for v in lat), pct(ready, .5),
-                sum(x["hung"] for x in b), len(b)))
-        lines.append("%-9s %s %s" % (arm, " | ".join(parts), errs[:2] if errs else ""))
+        a = [x for x in t if x.get("mode", "")[:1] == "a"]
+        b = [x for x in t if x.get("mode", "")[:1] == "b"]
+        lat, ready = [x["ms"] for x in a], [x["ready"] for x in a + b]
+        lines.append("%-26s a n=%d med=%s p90=%s >0.3ms=%d ready=%s | b hung=%d/%d | lost=%d %s" % (
+            arm, len(a), pct(lat, .5), pct(lat, .9), sum(v > .3 for v in lat), pct(ready, .5),
+            sum(x["hung"] for x in b), len(b), sum(bool(x.get("lost")) for x in t), errs[:1] if errs else ""))
     return "\n".join(lines)
 
 
