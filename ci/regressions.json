@@ -7660,7 +7660,7 @@
   ],
   "defect": "behind a proxy a page read a connection of its own for each of six requests to a new name and for a second name of the same certificate, where retail connected directly reads one (F405)",
   "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -7671,7 +7671,7 @@
   ],
   "defect": "behind a proxy a page read a connection of its own for each of six requests to a new name and for a second name of the same certificate, where retail connected directly reads one (F405)",
   "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -7682,7 +7682,7 @@
   ],
   "defect": "behind a proxy a page read a connection of its own for each of six requests to a new name and for a second name of the same certificate, where retail connected directly reads one (F405)",
   "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -7693,7 +7693,7 @@
   ],
   "defect": "after a still page the second animation frame did not fall one display interval after the first, where on Windows Firefox it ticks on the display grid (F410)",
   "fix": "oss-invisible/firefox_antidetect_patch@e429b79a68ab1df26dc15d05c0ad669c13cfa0f8",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -7715,7 +7715,7 @@
   ],
   "defect": "behind a proxy the browser used the ECH configuration of the HTTPS record of a site, so the ClientHello carried the outer name of the configuration where retail Firefox behind a proxy, which resolves no name there, carries the name of the page: a proxy that reads the ClientHello and does not know that name refused the tunnel and the page failed with SSL_ERROR_RX_RECORD_TOO_LONG",
   "fix": "oss-invisible/firefox_antidetect_patch@cf17e67df490c3f5c7d503267d0b1086b6e6c7a3",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -7726,7 +7726,7 @@
   ],
   "defect": "behind a proxy the browser used the ECH configuration of the HTTPS record of a site, so the ClientHello carried the outer name of the configuration where retail Firefox behind a proxy, which resolves no name there, carries the name of the page: a proxy that reads the ClientHello and does not know that name refused the tunnel and the page failed with SSL_ERROR_RX_RECORD_TOO_LONG",
   "fix": "oss-invisible/firefox_antidetect_patch@cf17e67df490c3f5c7d503267d0b1086b6e6c7a3",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
