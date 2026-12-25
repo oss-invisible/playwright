@@ -7869,7 +7869,7 @@
   ],
   "defect": "The round of a line did not compare its PUBLISHED.json with the index: a line whose ledger missed a published version was green, and publish.yml refused it only after the browser of its release was public",
   "fix": "oss-invisible/playwright@410c18e137477f7af04ff9188c6e079a1793e311",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#828",
   "added": "2026-12-25"
  }
 ]
