@@ -36,7 +36,7 @@ jobs:
             case "$a" in *.zip) python -m zipfile -e "$a" engine ;; *) tar -xf "$a" -C engine ;; esac
           done
           python -m pip install -q "$(find core-dist -name '*.whl' | head -1)"
-          python -m pip install -q -e . pytest
+          python -m pip install -q -e ".[dev]"
           if [ "$RUNNER_OS" = Linux ]; then
             python -m pip install -q "playwright==$(cat scripts/playwright_pin.txt)"
             python -m playwright install-deps firefox > deps.log 2>&1 || { tail -20 deps.log; exit 1; }
