@@ -2,6 +2,7 @@
 (scripts/ci_hunt.py, the jobs `version-raised`, `unit`, `copy-2`, `copy-3` and `gate` of tests.yml). No network: the answers of GitHub are written here."""
 from __future__ import annotations
 
+import fnmatch
 import pathlib
 import json
 import re
@@ -190,3 +191,45 @@ def test_every_e2e_run_prints_its_failures():
     text = _workflow("e2e.yml")
     assert re.findall(r"(?<= )-rs(?=\s)", text) == [] and "-rfEs" in text
 
+
+
+def _declared_skips_on_the_line() -> list:
+    """The patterns of the verdict step of `gate` as the action gets them on a push to engine/*, split as its `names` splits them: a comment after `#`, one pattern per line or per comma."""
+    block = _step(_jobs("tests.yml")["gate"], "declared-skips: |").split("declared-skips: |\n", 1)[1]
+    text = []
+    for line in block.splitlines():
+        if line.strip() and not line.startswith(" " * 12):
+            break
+        for expression in re.findall(r"\$\{\{(.*?)\}\}", line):
+            # a push to engine/*: not main, and `!startsWith(..., 'refs/heads/engine/')` is false
+            said = "" if "== 'refs/heads/main' &&" in expression or "!startsWith" in expression else re.search(r"&& '([^']*)'", expression).group(1)
+            line = line.replace("${{" + expression + "}}", said)
+        text += [part.strip() for part in line.split("#", 1)[0].split(",") if part.strip()]
+    return text
+
+
+def _admitted(name: str, patterns: list) -> bool:
+    """The action's `matches`: fnmatch on the whole name, `[` plain, and a pattern without `*` also names each leg."""
+    return any(fnmatch.fnmatchcase(name, p.replace("[", "[[]")) or ("*" not in p and name.startswith((p + " (", p + " / "))) for p in patterns)
+
+
+def test_no_declared_skip_of_the_gate_admits_a_job_that_has_to_run():
+    """The action splits the block on commas: a job name with a comma gave two patterns, and one of them was a lone `*` that admitted every skip."""
+    patterns = _declared_skips_on_the_line()
+    # jobs and needs of a line round that must never be skipped, as the API names them
+    must_run = [
+        "unit", "e2e", "web-tests", "official", "build",
+        "pytest (windows-latest, py3.11)", "official / plan", "build", "real-geoip-database",
+        "web-tests / verdict", "web-tests / linux part 0", "e2e / e2e (windows, part 1)", "e2e / e2e (dualstack, linux, pair 1)",
+        "the suite list against main", "the README promises nothing it cannot support",
+    ]
+    assert [n for n in must_run if _admitted(n, patterns)] == []
+    # and each skip of a line round that leaves the version alone is still declared, the names with a comma included
+    skipped = [
+        "version", "web-tests / settle", "linux-images / engine starts", "real-sites / admission report",
+        "real-sites / admit (${{ matrix.os }}, pass ${{ matrix.repeat }})", "e2e / engine cost (${{ matrix.os }})",
+        "e2e / e2e (windows-11-arm, fonts against retail)", "e2e / e2e (page oracle, is it touched)",
+        "e2e / e2e (page oracle, final seeds ${{ matrix.shard }}/5, linux)", "copy 2 / e2e (dualstack, windows, seconds of each run)",
+        "copy 3 / engine cost (${{ matrix.os }})",
+    ]
+    assert [n for n in skipped if not _admitted(n, patterns)] == []
