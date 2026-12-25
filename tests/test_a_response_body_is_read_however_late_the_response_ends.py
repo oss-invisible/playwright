@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from invisible_playwright._juggler.dispatcher import Deferred, ProtocolException, Server, TargetClosedError, may_answer_later
-from invisible_playwright._juggler.server import PageDispatcher, ResponseDispatcher
+from invisible_playwright._juggler.server import FrameDispatcher, PageDispatcher, ResponseDispatcher
 
 
 class _Page:
@@ -142,6 +142,51 @@ def test_the_response_waited_for_when_the_page_crashes_is_the_crash_error():
     page.dispose()
     assert asking.over()
     assert type(asking.failure) is ProtocolException and str(asking.failure) == "Page crashed", (asking.failure, asking.answer)
+
+
+def _admitted_then_gone(page, guid, method, params, gone):
+    """The message is read while its object is there, and a worker takes it after the page has gone."""
+    message = {"guid": guid, "method": method, "params": params}
+    page.server.admit(message)
+    if gone == "the page crashes":
+        page._on_juggler_event("Page.crashed", {})
+    page.dispose()
+    return message
+
+
+@pytest.mark.parametrize("method", ["response", "rawRequestHeaders"])
+@pytest.mark.parametrize("gone, error, said", [
+    ("the page crashes", ProtocolException, "Page crashed"),
+    ("the page closes", TargetClosedError, "Target page, context or browser has been closed"),
+])
+def test_a_call_asked_before_the_page_goes_says_why_it_went(gone, error, said, method):
+    """As Playwright's server, which ends the operations in progress on a crashed page with the crash. Never an answer read from the
+    object, which has let go of what it held."""
+    page = _Page_of_events()
+    message = _admitted_then_gone(page, page._requests["1"].guid, method, {}, gone)
+    with pytest.raises(error) as raised:
+        page.server.handle(message)
+    assert type(raised.value) is error and str(raised.value) == said
+
+
+def test_a_call_of_a_frame_asked_before_the_page_crashes_says_the_crash():
+    page = _Page_of_events()
+    frame = FrameDispatcher.__new__(FrameDispatcher)
+    frame.server, frame.guid, frame.parent, frame.disposed, frame.page = page.server, "frame@1", page, False, page
+    page.server.register(frame)
+    message = _admitted_then_gone(page, "frame@1", "evaluateExpression", {"expression": "1"}, "the page crashes")
+    with pytest.raises(ProtocolException) as raised:
+        page.server.handle(message)
+    assert str(raised.value) == "Page crashed"
+
+
+def test_a_call_that_arrives_after_the_page_has_crashed_is_the_closed_target_error():
+    page = _Page_of_events()
+    guid = page._requests["1"].guid
+    page._on_juggler_event("Page.crashed", {})
+    page.dispose()
+    with pytest.raises(TargetClosedError):
+        page.server.handle({"guid": guid, "method": "response", "params": {}})
 
 
 def test_the_response_is_waited_for_off_the_worker():
