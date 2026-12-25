@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        os: [ubuntu-24.04, windows-latest]
     defaults:
       run:
         shell: bash
@@ -92,4 +92,4 @@ jobs:
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The times of the input events of a document never go back
         timeout-minutes: 12
-        run: python -m pytest -p no:cacheprovider -m e2e -vv tests/test_the_times_of_input_events_never_go_back_e2e.py
+        run: python -m pytest -p no:cacheprovider -m e2e -vv -s tests/test_the_times_of_input_events_never_go_back_e2e.py

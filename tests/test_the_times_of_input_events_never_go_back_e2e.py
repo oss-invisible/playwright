@@ -20,9 +20,11 @@ from _fission_frames import Sites, assert_other_process
 
 pytestmark = pytest.mark.e2e
 
-#: Times each document gets: click, key, click, key, wheel. Over the two documents that is 400 pairs click->key, 200 key->click
-#: and 200 wheel turns.
+#: Times each document gets: click, key, click, key, click, wheel, key. In each of the two documents that is 200 pairs click->key,
+#: 299 key->click, 100 click->wheel and 100 wheel->key.
 ROUNDS = 100
+
+KINDS = ("mousedown", "mouseup", "click", "keydown", "keyup", "wheel")
 
 LISTEN = """<script>window.__r = [];
 for (const t of ['mousedown', 'mouseup', 'click', 'keydown', 'keyup', 'wheel'])
@@ -36,6 +38,26 @@ STYLE = ("<!doctype html><meta charset=utf-8><style>html,body{margin:0;width:100
 def times_that_go_back(rows):
     """The pairs of consecutive events, in the order the document got them, whose time goes back."""
     return [(a[0], b[0], b[1] - a[1]) for a, b in zip(rows, rows[1:]) if b[1] < a[1]]
+
+
+def the_table(rows):
+    """Per pair of consecutive events, how many times the second is born before the first, of how many; and per event, how far behind the handler it
+    is born (median and largest, in ms). The assertion carries it, so a red run says which pairs and by how much."""
+    pairs = {}
+    for a, b in zip(rows, rows[1:]):
+        seen = pairs.setdefault(a[0] + ">" + b[0], [0, 0, 0.0])
+        seen[1] += 1
+        if b[1] < a[1]:
+            seen[0] += 1
+            seen[2] = min(seen[2], b[1] - a[1])
+    behind = {}
+    for kind in KINDS:
+        of_kind = sorted(r[2] - r[1] for r in rows if r[0] == kind)
+        if of_kind:
+            behind[kind] = (round(of_kind[len(of_kind) // 2], 1), round(of_kind[-1], 1))
+    lines = ["pair %s: %d of %d back, worst %.1f" % (name, n, total, worst) for name, (n, total, worst) in sorted(pairs.items())]
+    lines += ["behind the handler %s: median %s max %s" % ((kind,) + behind[kind]) for kind in KINDS if kind in behind]
+    return "\n".join(lines)
 
 
 def test_the_judge_sees_a_key_that_is_born_before_its_click():
@@ -66,17 +88,22 @@ def test_the_times_of_clicks_keys_and_wheel_turns_never_go_back_in_a_document_or
                         page.mouse.down()
                         page.mouse.up()
                         page.keyboard.press(key)
+                    page.mouse.down()
+                    page.mouse.up()
                     page.mouse.wheel(0, 10)
                     # a wheel is not answered by its command: the next act waits until the document has it
                     document.wait_for_function("n => window.__r.filter(r => r[0] === 'wheel').length >= n", arg=turn + 1)
+                    page.keyboard.press("c")
                 seen[name] = document.evaluate("() => window.__r.slice()")
 
+    tables = "".join("\n[%s]\n%s" % (name, the_table(rows)) for name, rows in seen.items())
+    print(tables)
     for name, rows in seen.items():
-        counts = {kind: sum(1 for r in rows if r[0] == kind)
-                  for kind in ("mousedown", "mouseup", "click", "keydown", "keyup", "wheel")}
-        assert counts == {"mousedown": 2 * ROUNDS, "mouseup": 2 * ROUNDS, "click": 2 * ROUNDS,
-                          "keydown": 2 * ROUNDS, "keyup": 2 * ROUNDS, "wheel": ROUNDS}, (name, counts)
+        counts = {kind: sum(1 for r in rows if r[0] == kind) for kind in KINDS}
+        assert counts == {"mousedown": 3 * ROUNDS, "mouseup": 3 * ROUNDS, "click": 3 * ROUNDS,
+                          "keydown": 3 * ROUNDS, "keyup": 3 * ROUNDS, "wheel": ROUNDS}, (name, counts)
+    for name, rows in seen.items():
         back = times_that_go_back(rows)
-        assert not back, (name, "%d events born before the one before them, the first %s" % (len(back), back[:8]))
+        assert not back, "%s: %d events born before the one before them, the first %s%s" % (name, len(back), back[:8], tables)
         late = [(r[0], r[1] - r[2]) for r in rows if r[1] > r[2]]
-        assert not late, (name, "%d events born after their handler ran, the first %s" % (len(late), late[:8]))
+        assert not late, "%s: %d events born after their handler ran, the first %s%s" % (name, len(late), late[:8], tables)
