@@ -123,7 +123,16 @@ def _thread():
     return None
 
 
-def _wait(condition, what):
+def _wait(condition, seconds=3.0):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.002)
+    return condition()
+
+
+def _wait_or_blocked(condition, what):
     deadline = time.monotonic() + BLOCKED_AFTER_S
     while time.monotonic() < deadline:
         if condition():
@@ -222,7 +231,7 @@ def _run(events, placement):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 conn.attach(opener_target, context.context_id)
-                _wait(gates.reached[0].is_set, "the adoption thread to start")
+                _wait_or_blocked(gates.reached[0].is_set, "the adoption thread to start")
                 for i in range(5):                       # parked at gate i
                     if i > 0:
                         advance_until(lambda *, i=i: parked(i) or any(gates.reached[j].is_set() for j in range(i + 1, 6)),
@@ -283,7 +292,7 @@ def _check(events, placement):
                 problems.append("events %r for a target with neither ready nor detach" % (trace,))
             # its context closes: the wait ends, still nothing announced
             browser.server.handle({"guid": context.guid, "method": "close", "params": {}})
-            _wait(lambda: _thread() is None, "the wait of the adoption to end with its context")
+            _wait_or_blocked(lambda: _thread() is None, "the wait of the adoption to end with its context")
             if trace.count("page"):
                 problems.append("announced after its context closed")
         return label, problems
