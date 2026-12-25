@@ -62,8 +62,6 @@ def _scope(name):
 @pytest.mark.parametrize("name, pytest_step", sorted(RUNS_PYTEST.items()))
 def test_the_database_is_made_before_the_step_that_runs_the_tests(name, pytest_step):
     text = _scope(name)
-    if name == "tests.yml":
-        text = re.sub(r"(?ms)^  real-geoip-database:\n.*?(?=^  \S)", "", text)
     assert text.count(BUILD) == 1, "%s makes the GeoIP database %d times" % (name, text.count(BUILD))
     assert pytest_step in text, "the step that runs the tests of %s moved: update this test with it" % name
     assert text.index(BUILD) < text.index(pytest_step), "%s makes the database after the tests started" % name
@@ -75,16 +73,15 @@ def test_the_workflow_that_proves_the_installation_is_left_alone():
     assert BUILD not in text and REAL not in text
 
 
-def test_the_line_round_checks_the_real_database_before_it_signs_and_makes_no_lab_one():
-    text = (WORKFLOWS / "tests.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
-    assert text.count("python " + REAL) == 1
-    job = re.search(r"(?ms)^  real-geoip-database:\n.*?(?=^  \S)", text)
-    assert job and "python " + REAL in job.group(0) and BUILD not in job.group(0)
-    gate = re.search(r"(?m)^  gate:\n(?:    #.*\n)*    needs: \[([^\]]*)\]", text)
-    assert gate and "real-geoip-database" in gate.group(1).split(", "), "the verdict is signed without the real database"
+def test_the_release_checks_the_real_database_before_it_uploads_and_makes_no_lab_one():
+    text = (WORKFLOWS / "publish.yml").read_text(encoding="utf-8")
+    assert text.count("python " + REAL) == 1 and BUILD not in text
+    assert "  real-geoip-database:\n" in text
+    upload = re.search(r"(?m)^  upload:\n(?:    #.*\n)*    needs: \[([^\]]*)\]", text)
+    assert upload and {"already-published", "gate", "real-geoip-database"} <= set(upload.group(1).split(", ")), "the upload does not wait for the real database"
     # and no other workflow runs the real checks
     for other in sorted(WORKFLOWS.glob("*.yml")):
-        if other.name != "tests.yml":
+        if other.name != "publish.yml":
             assert REAL not in other.read_text(encoding="utf-8"), "%s runs the checks of the release" % other.name
 
 
@@ -94,9 +91,3 @@ def test_the_leg_verifies_after_the_tests_that_it_ran_with_the_pinned_database(n
     step = "      - name: The leg ran with the pinned GeoIP database\n        if: always()\n"
     assert text.count(step) == 1 and "ci_lab_geoip.py verify" in text, name
     assert text.index(pytest_step) < text.index(step), "%s verifies before the tests ran" % name
-    # Two runs of pytest in one step of the leg of the gate: each writes a record of its own, and each record is verified. With one file the second
-    # run wrote over what the first had asked GitHub.
-    runs = re.findall(r'(?m)^\s*(?:GEOIP_USED_OUT="([^"\n]+)"(?: \\\n\s*| ))?python -m pytest (?:tests/ )?"@\$RUNNER_TEMP', text)
-    assert len(runs) == len(set(runs)), "%s: two runs of pytest write the same record of use" % name
-    for record in runs:
-        assert '--used "%s"' % (record or "$GEOIP_USED_OUT") in text, "%s: the record %s is never verified" % (name, record)

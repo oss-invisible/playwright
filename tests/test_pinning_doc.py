@@ -46,10 +46,6 @@ _NOT_PINNABLE = {
 #: move a label and nothing a page reads. A field with no pin key is either a
 #: decision or an omission, and only one of those should pass.
 _NOT_PINNABLE_FIELDS = {
-    "hardware.disk_size_gb": ("The size the system disk is sold with, which the core draws the volume from. No pref reads it. "
-                              "Pin hardware.disk_capacity_kib, the volume."),
-    "hardware.disk_reserved_mib": ("What the other partitions take of the disk. No pref reads it. "
-                                   "Pin hardware.disk_capacity_kib, the volume."),
     "gpu.persona": ("The vendor and the renderer as the one value the core draws them as. "
                     "Pin gpu.vendor and gpu.renderer, its two parts."),
     "screen.panel": ("The width, the height and the scale as the one value the core draws them as. "

@@ -22,8 +22,7 @@ class Pages:
             def do_GET(self):  # noqa: N802
                 host = self.headers.get("Host", "")
                 outer.hits.append((host, self.path))
-                # No icon to fetch: the server speaks HTTP/1.0, so /favicon.ico after the load would be a second connection of the page, at any time.
-                body = ('<!doctype html><title>page</title><link rel="icon" href="data:,"><body>HOST=%s</body>' % host).encode()
+                body = ("<!doctype html><title>page</title><body>HOST=%s</body>" % host).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))

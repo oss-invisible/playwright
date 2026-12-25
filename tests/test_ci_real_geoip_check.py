@@ -60,12 +60,11 @@ def test_a_database_that_agrees_passes_the_comparison_and_the_zones(tmp_path, ca
 
 def test_a_zone_that_differs_is_said_with_the_network(tmp_path):
     changed = dict(lab.NETWORKS)
-    # a difference a page sees: two zones that Windows shows under one name (Tokyo and Seoul) are one to the core
-    changed[lab.net(1, 32, 239)] = ("US", "America/Chicago", 34.0, -118.0)
+    changed[lab.net(1, 0, 16)] = ("JP", "Asia/Seoul", 35.0, 139.0)
     real = _database(tmp_path, "real.mmdb", changed)
     ours = _database(tmp_path, "lab.mmdb")
     problems = check.check_lab_agrees(real, ours)
-    assert len(problems) == 1 and lab.net(1, 32, 239) in problems[0] and "America/Chicago" in problems[0]
+    assert len(problems) == 1 and lab.net(1, 0, 16) in problems[0] and "Asia/Seoul" in problems[0]
 
 
 def test_a_network_the_real_database_does_not_have_is_said(tmp_path):

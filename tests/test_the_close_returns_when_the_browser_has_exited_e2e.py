@@ -71,25 +71,11 @@ def _profile_of(proc):
     return None
 
 
-#: A sender with a process of its own: it starts it when the test says so (by then it is in the launch's tree, so the child
-#: is born in it), and the child's command line says nothing of the task. The child leaves when the sender's end closes its pipe.
-_SENDER_WITH_A_PROCESS = textwrap.dedent("""
-    import subprocess, sys
-    sys.stdout.write("up\\n")
-    sys.stdout.flush()
-    sys.stdin.readline()
-    child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
-    sys.stdout.write("%d\\n" % child.pid)
-    sys.stdout.flush()
-    sys.stdin.read()
-""")
-
-
-def _start_sender_in(tree, code=_SENDER):
+def _start_sender_in(tree):
     """A process the core takes for the sender of the shutdown pings, and a member of ``tree``: it lives until its stdin is closed."""
     from invisible_core.process import outlives_the_browser
 
-    argv = [sys.executable, "-c", code, "--backgroundtask", "pingsender"]
+    argv = [sys.executable, "-c", _SENDER, "--backgroundtask", "pingsender"]
     assert outlives_the_browser(argv), "the core would not take this command line for the sender's: %r" % (argv,)
     if sys.platform == "win32":
         import ctypes
@@ -168,7 +154,7 @@ def test_the_close_returns_while_the_sender_lives_and_the_reaper_leaves_nothing(
 
 
 #: An address that answers nothing (TEST-NET-1): the shutdown pings stay unanswered, so each sender of the engine lives for
-#: tens of seconds.
+#: tens of seconds, with the processes it starts.
 UNANSWERED = {"network.dns.forceResolve": "192.0.2.1"}
 
 
@@ -198,63 +184,34 @@ def _ended(proc):
 
 
 def test_a_close_behind_an_unanswered_ping_destination_waits_for_no_process_of_a_sender(firefox_binary):
-    """`close()` returns while the engine's own senders are ALIVE, and while a process that a sender started is alive: its
-    command line says nothing of the task, so only its ancestor tells what it is (red on the core that took such a process,
-    the socket process of the task, for a process of the browser). The engine's task starts no process of its own
-    (tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py), so the sender that has one is the test's."""
-    _the_core_has_a_reaper()
-    import psutil
+    """The engine's own senders, not a stand-in: each is a background task with processes of its own, whose command lines
+    say nothing of the task. `close()` returns while senders are ALIVE (red on the core that took their socket process
+    for a process of the browser: there the close returns once they are all gone). A sender that is ended takes its
+    processes with it (seen while the other senders live, so it is not the reaper's doing), and the reaper leaves nothing."""
     from _waits import wait_until
-
-    from invisible_core.process import SessionToken, find_processes, outlives_the_browser, registered_trees, wait_until_gone
+    from invisible_core.process import SessionToken, find_processes, wait_until_gone
     from invisible_playwright import InvisiblePlaywright
     from invisible_playwright._juggler._reaped import wait_reaped
 
-    sender = None
-    released_by_the_timer = threading.Event()
-
-    def release() -> None:
-        try:
-            sender.stdin.close()
-        except Exception:
-            pass
-
-    def release_after_the_safety_period() -> None:
-        released_by_the_timer.set()
-        release()
-
-    timer = None
     session = InvisiblePlaywright(seed=7105, binary_path=firefox_binary, humanize=False, headless=True,
                                   extra_prefs=UNANSWERED)
-    try:
-        with session as browser:
-            browser.new_page().set_content("<p>a page</p>")
-            token = SessionToken(session._session_token.value)
-            trees = registered_trees(token)
-            assert trees, "the launch registered no tree for its token"
-            sender = _start_sender_in(trees[0], _SENDER_WITH_A_PROCESS)
-            sender.stdin.write(b"go\n")
-            sender.stdin.flush()
-            started = psutil.Process(int(sender.stdout.readline()))
-            assert started.pid in {p.pid for p in trees[0].members()}, "the sender's process is not a member of the launch's tree"
-            assert not outlives_the_browser(started.cmdline()), "the command line of the sender's process says what it is"
-            timer = threading.Timer(SAFETY_RELEASE_S, release_after_the_safety_period)
-            timer.daemon = True
-            timer.start()
-        # The session is closed: the browser has exited.
-        assert sender.poll() is None and not _ended(started), (
-            "close() returned only after the sender and its process were gone (%s): it waited for a process of a sender"
-            % ("released by the test's safety timer" if released_by_the_timer.is_set() else "ended by the grace of the removal"))
-        own = [s for s in _senders_of(find_processes(token)) if s.pid != sender.pid]
-        assert own, "close() returned with no sender of the engine alive: it waited for what outlives the browser"
-    finally:
-        if timer is not None:
-            timer.cancel()
-        if sender is not None:
-            release()
+    with session as browser:
+        browser.new_page().set_content("<p>a page</p>")
+        token = SessionToken(session._session_token.value)
 
-    sender.wait(timeout=30)
-    assert wait_until(lambda: _ended(started), 30, lambda: time.sleep(0.01)), "the sender's process outlived its sender"
+    senders = _senders_of(find_processes(token))
+    assert senders, "close() returned with no sender alive: it waited for what outlives the browser"
+    assert wait_until(lambda: any(s.children() for s in senders if not _ended(s)), 30, lambda: time.sleep(0.05)), (
+        "no sender started a process of its own: the case this test is for did not happen")
+    chosen = next(s for s in senders if not _ended(s) and s.children())
+    others = [s for s in senders if s.pid != chosen.pid]
+    started = chosen.children(recursive=True)
+    chosen.kill()
+    assert wait_until(lambda: all(_ended(p) for p in started), 30, lambda: time.sleep(0.01)), (
+        "processes of a sender that was ended are still alive: %r" % [p.pid for p in started if not _ended(p)])
+    assert not others or any(not _ended(s) for s in others), (
+        "every sender had ended by then: it is not shown that the processes left with their own sender")
+
     assert wait_reaped(token, timeout=60), "the reaper did not finish within 60 s"
     assert wait_until_gone(token, timeout=30), "processes of the session after the reaper: %s" % [
         (p.pid, p.name()) for p in find_processes(token)]

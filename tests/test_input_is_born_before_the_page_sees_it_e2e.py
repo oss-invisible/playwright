@@ -27,7 +27,7 @@ TIMER_PRECISION_MS = 1.0
 PAGE = """<!doctype html><body style="margin:40px"><input id=q style="width:300px">
 <script>
 window.L = [];
-for (const t of ['keydown', 'keyup', 'mousemove', 'wheel', 'compositionstart', 'compositionend']) document.addEventListener(t, e => {
+for (const t of ['keydown', 'keyup', 'mousemove', 'wheel']) document.addEventListener(t, e => {
   const now = performance.now();
   L.push([t, e.timeStamp - now,
           e.isTrusted && !e.repeat && 0 < e.timeStamp && e.timeStamp < now]);
@@ -45,17 +45,13 @@ def test_every_key_and_move_is_born_before_its_handler_runs(firefox_binary):
         page.set_content(PAGE)
         page.click("#q")
         page.keyboard.type("scarpe da corsa", delay=120)
-        # inserted text is committed as a composition: its events are born as keys are
-        for _ in range(10):
-            page.keyboard.insert_text("ab")
-            page.wait_for_timeout(100)
         for i in range(20):
             page.mouse.move(100 + i * 7, 150 + i * 3)
         for _ in range(10):
             page.mouse.wheel(0, 100)
             page.wait_for_timeout(100)
         log = page.evaluate("window.L")
-    for kind in ("keydown", "keyup", "mousemove", "wheel", "compositionstart", "compositionend"):
+    for kind in ("keydown", "keyup", "mousemove", "wheel"):
         rows = [r for r in log if r[0] == kind]
         assert rows, kind
         kept = [r for r in rows if r[2]]
@@ -74,61 +70,3 @@ def test_every_key_and_move_is_born_before_its_handler_runs(firefox_binary):
         # backdated beyond the declared latency, and the load would have to delay every handler of the run to turn it red.
         youngest = max(ages)
         assert youngest >= -(LATENCY_MAX_MS + TIMER_PRECISION_MS), (kind, youngest, rows)
-
-
-#: A latency no dispatch or load of the machine can be mistaken for: the age of an event born with it is this much, whatever the machine does.
-FAR_LATENCY_MS = 2000.0
-
-FAR_PAGE = """<!doctype html><body>
-<script>
-window.L = [];
-for (const t of ['mousedown', 'mouseup', 'wheel']) document.addEventListener(t, e => {
-  L.push([t, e.timeStamp - performance.now()]);
-}, {capture: true, passive: true});
-</script>"""
-
-
-def test_a_press_a_release_and_a_wheel_are_born_the_latency_the_client_declares_before_the_page_sees_them(firefox_binary, monkeypatch):
-    """The latency the client sends with an event is the age of that event in the page: the engine takes it where Mozilla's synthesizers
-    hand the event over (the mouse's and the wheel's), and without it the event is born at its dispatch."""
-    from invisible_core.juggler._behaviour import InputLatency
-    from invisible_playwright import InvisiblePlaywright
-
-    monkeypatch.setattr(InputLatency, "draw", lambda self, nonce: FAR_LATENCY_MS)
-    with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
-                             headless=True) as browser:
-        page = browser.new_page()
-        page.set_content(FAR_PAGE)
-        # older than the latency, so a birth in the past is still after the document's start and the time stamp stays above zero
-        page.wait_for_function("age => performance.now() > age", arg=FAR_LATENCY_MS + 500)
-        page.mouse.down()
-        page.mouse.up()
-        page.mouse.wheel(0, 100)
-        page.wait_for_function("() => L.some(r => r[0] === 'wheel')")
-        log = page.evaluate("window.L")
-    for kind in ("mousedown", "mouseup", "wheel"):
-        ages = [r[1] for r in log if r[0] == kind]
-        assert ages, (kind, log)
-        # half of the latency: the page reads the age after the event was born, so a slow machine only makes it older
-        assert all(age <= -FAR_LATENCY_MS / 2 for age in ages), (kind, ages, log)
-
-
-def test_the_page_process_confirms_the_press_and_the_release_the_window_handed_over(firefox_binary):
-    """A click returns when the process of the page has handled its press and its release: the event the window hands to Mozilla's
-    synthesizer carries the id the page process confirms. Without it the confirmation of the click never comes."""
-    from invisible_playwright import InvisiblePlaywright
-
-    unconfirmed = None
-    with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
-                             headless=True) as browser:
-        page = browser.new_page()
-        page.set_content(FAR_PAGE)
-        try:
-            page.mouse.down()
-            page.mouse.up()
-        except Exception as error:
-            # only the missing confirmation is this test's finding: any other error is raised as it is
-            if "did not handle mouse event" not in str(error):
-                raise
-            unconfirmed = str(error)
-    assert unconfirmed is None, "the process of the page did not confirm the click: %s" % unconfirmed

@@ -665,14 +665,10 @@ def test_the_workflow_runs_stock_and_ours_and_never_reruns_or_forgives():
     assert WORKFLOW.index("scripts/ci_lab_geoip.py build") < first_run and WORKFLOW.index("scripts/ci_lab_security_state.py set") < WORKFLOW.index("uses: ./.github/actions/engine")
 
 
-def test_the_workflow_starts_in_every_round_of_tests_and_by_hand():
+def test_the_workflow_starts_on_the_fake_web_files_of_a_pull_request_and_of_main_and_by_hand():
     on = WORKFLOW.split("\npermissions:", 1)[0]
-    assert "  workflow_call:" in on and "  workflow_dispatch:" in on
-    # no filter of its own: tests.yml calls it on every pull request and push, whatever the files
-    assert "  push:" not in on and "  pull_request:" not in on and "paths:" not in on
-    tests = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
-    job = tests.split("\n  fakeweb:\n", 1)[1].split("\n\n", 1)[0]
-    assert "uses: ./.github/workflows/fakeweb.yml" in job and "\n    if:" not in job and "\n    needs:" not in job
+    assert "  push:\n    branches: [main]\n    paths:" in on and "  pull_request:\n    paths:" in on and "  workflow_dispatch:" in on
+    assert on.count("'tests/fakeweb/**'") == 2 and on.count("'.github/workflows/fakeweb.yml'") == 2
 
 
 def test_both_legs_of_the_journey_keep_the_same_input_log_and_the_environment_is_put_back(tmp_path, monkeypatch):

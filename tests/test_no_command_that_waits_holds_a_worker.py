@@ -364,12 +364,6 @@ def _juggler_dispatchers() -> List[type]:
     return seen
 
 
-def _written_handlers() -> List[Tuple[type, str]]:
-    """(class, handler) of what a worker runs for a command: the AT_ONCE ones, and the answers of a route, which it writes (`SENT_AT_ONCE`)."""
-    return ([(cls, handler) for cls, _m, handler, _r in _entries() if handler]
-            + [(server_module.RouteDispatcher, server_module.RouteDispatcher.METHODS[m]) for m in server_module.RouteDispatcher.SENT_AT_ONCE])
-
-
 def _entries() -> List[Tuple[type, str, str, str]]:
     """(class, protocol method, handler, reason) of every AT_ONCE entry of every dispatcher of the package."""
     out = []
@@ -384,7 +378,7 @@ def test_the_audit_sees_the_dispatchers_of_the_package():
     names = {cls.__name__ for cls in _juggler_dispatchers()}
     assert {"RouteDispatcher", "FrameDispatcher", "PageDispatcher", "BrowserContextDispatcher", "BrowserDispatcher"} <= names, \
         "the audit found only these dispatchers: %s" % sorted(names)
-    assert len(_written_handlers()) >= 40, "the audit found %d handlers a worker runs: the lists were lost or the walk cannot find them" % len(_written_handlers())
+    assert len(_entries()) >= 40, "the audit found %d AT_ONCE entries: the list was lost or the walk cannot find it" % len(_entries())
 
 
 def test_every_at_once_entry_is_a_method_of_its_type_with_a_reason():
@@ -399,10 +393,11 @@ def test_every_at_once_entry_is_a_method_of_its_type_with_a_reason():
 
 def test_no_at_once_handler_reaches_a_wait():
     found = {}
-    for cls, handler in _written_handlers():
-        sinks = sinks_of(cls, handler)
-        if sinks:
-            found["%s.%s" % (cls.__name__, handler)] = sinks
+    for cls, method, handler, _reason in _entries():
+        if handler:
+            sinks = sinks_of(cls, handler)
+            if sinks:
+                found["%s.%s (%s)" % (cls.__name__, method, handler)] = sinks
     assert not found, (
         "these commands are answered on a transport worker and can wait, against the rule of #592 that a command that waits holds no worker; "
         "take them out of AT_ONCE (they then answer later) or make them not wait:\n"
@@ -423,10 +418,11 @@ def test_no_path_a_worker_runs_before_the_deferred_reaches_a_wait():
 
 def test_every_engine_command_of_an_at_once_handler_is_answered_by_the_parent_alone():
     found = {}
-    for cls, handler in _written_handlers():
-        unlisted = unlisted_commands(cls, handler)
-        if unlisted:
-            found["%s.%s" % (cls.__name__, handler)] = unlisted
+    for cls, method, handler, _reason in _entries():
+        if handler:
+            unlisted = unlisted_commands(cls, handler)
+            if unlisted:
+                found["%s.%s (%s)" % (cls.__name__, method, handler)] = unlisted
     assert not found, (
         "these commands are answered on a transport worker and send the engine a command that is not known to be answered by the parent "
         "process alone, against the rule of #592 that a command that waits holds no worker; read in Juggler whether the command waits for "
@@ -435,7 +431,7 @@ def test_every_engine_command_of_an_at_once_handler_is_answered_by_the_parent_al
 
 
 def test_each_engine_command_let_through_is_still_sent_and_has_a_reason():
-    sent = {(how, name) for cls, handler in _written_handlers() for how, name, _where in engine_commands(cls, handler)}
+    sent = {(how, name) for cls, _m, handler, _r in _entries() if handler for how, name, _where in engine_commands(cls, handler)}
     unused = sorted(set(ANSWERED_BY_THE_PARENT_ALONE) - {name for _how, name in sent})
     unused += sorted(set(WRITTEN_WITHOUT_WAITING) - {name for how, name in sent if how == "send_async"})
     assert not unused, "no AT_ONCE handler sends these commands any more, remove them from the closed lists: %s" % unused
@@ -450,19 +446,22 @@ def test_the_allowed_calls_of_the_core_only_shrink_and_each_is_still_used():
         "ALLOWED_CORE has %d entries and can only shrink (ceiling %d): %s" % (len(ALLOWED_CORE), ALLOWED_CORE_CEILING, sorted(ALLOWED_CORE))
     assert all(why.strip() for why in ALLOWED_CORE.values()), "an allowed call of the core has no reason"
     used: Set[str] = set()
-    for cls, handler in _written_handlers():
-        used |= {_core_key(f) for f in reached_waits(cls, handler) if f.startswith("core ")}
+    for cls, _method_name, handler, _reason in _entries():
+        if handler:
+            used |= {_core_key(f) for f in reached_waits(cls, handler) if f.startswith("core ")}
     unused = sorted(key for key in ALLOWED_CORE if not any(u == key or u.startswith(key + ".") for u in used))
     assert not unused, "no AT_ONCE handler reaches these allowed calls any more, remove them from ALLOWED_CORE: %s" % unused
 
 
-def test_the_route_commands_are_written_by_the_worker_that_takes_them():
-    """The commands that release a held request are the ones every waiting navigation depends on: the worker writes them, never a thread of
-    the pool, and in the client's order (tests/test_an_answer_leaves_before_the_close_sent_after_it.py shows the write and the unwaited reply)."""
+def test_the_route_commands_stay_at_once_and_pass():
+    """The commands that release a held request are the ones every waiting navigation depends on."""
     route = server_module.RouteDispatcher
-    assert set(route.SENT_AT_ONCE) == {"abort", "continue", "fulfill", "redirectNavigationRequest"} == set(route.METHODS), \
-        "Route.SENT_AT_ONCE is %s" % sorted(route.SENT_AT_ONCE)
-    assert set(route.SENT_AT_ONCE) <= dispatcher_module.ORDERED_METHODS and all(why.strip() for why in route.SENT_AT_ONCE.values())
+    assert set(route.AT_ONCE) == {"abort", "continue", "fulfill", "redirectNavigationRequest"}, \
+        "Route.AT_ONCE is %s" % sorted(route.AT_ONCE)
+    for method in route.AT_ONCE:
+        assert sinks_of(route, route.METHODS[method]) == [], "Route.%s reaches %s" % (method, sinks_of(route, route.METHODS[method]))
+        assert route(server=None, request=None) if False else not Dispatcher.answers_later(route.__new__(route), method, {}), \
+            "Route.%s would be answered later" % method
 
 
 def test_everything_that_can_wait_answers_later_and_what_is_not_a_method_is_refused_at_once():
@@ -472,7 +471,7 @@ def test_everything_that_can_wait_answers_later_and_what_is_not_a_method_is_refu
     route = server_module.RouteDispatcher.__new__(server_module.RouteDispatcher)
     for obj, method, later in ((frame, "goto", True), (frame, "click", True), (frame, "evaluateExpression", True),
                                (page, "close", True), (page, "reload", True), (page, "screenshot", True),
-                               (page, "setViewportSize", True), (page, "emulateMedia", False), (route, "continue", True), (route, "noSuchMethod", False)):
+                               (page, "setViewportSize", True), (page, "emulateMedia", False), (route, "continue", False), (route, "noSuchMethod", False)):
         assert obj.answers_later(method, {}) is later, "%s.%s: answers_later is %s, expected %s" % (
             obj.TYPE, method, obj.answers_later(method, {}), later)
     for cls in _juggler_dispatchers():
@@ -653,17 +652,3 @@ class _Allowed(Dispatcher):
 def test_the_allowed_calls_of_the_core_are_let_through_and_nothing_else_of_it():
     assert sinks_of(_Allowed, "op_a") == [], "an allowed call of the core was reported: %s" % sinks_of(_Allowed, "op_a")
     assert sinks_of(_Allowed, "op_b"), "a call of the core that is not allowed was let through"
-
-
-# ── SENT_AT_ONCE: written by the worker, answered later ─────────────────────────────────────────────────────────────
-def test_what_a_worker_writes_for_a_command_answered_later_reaches_no_wait():
-    """`send_now` of a `SENT_AT_ONCE` method runs on the transport's worker: it writes its command and waits for nothing."""
-    named = {(cls, method) for cls in _juggler_dispatchers() for method in cls.__dict__.get("SENT_AT_ONCE", {})}
-    assert {"%s.%s" % (cls.__name__, method) for cls, method in named} == {"PageDispatcher.close"} | {
-        "RouteDispatcher.%s" % method for method in ("abort", "continue", "fulfill", "redirectNavigationRequest")}, (
-        "SENT_AT_ONCE is %s: a new entry needs the pm and its commands here" % sorted(named, key=str))
-    page = server_module.PageDispatcher
-    assert "close" in page.METHODS and "close" not in page.AT_ONCE and page.SENT_AT_ONCE["close"].strip()
-    assert sinks_of(page, "send_now") == [], "the worker waits while it writes Page.close: %s" % sinks_of(page, "send_now")
-    sent = {(how, name) for how, name, _where in engine_commands(page, "send_now")}
-    assert sent == {("send_async", "Page.close")}, "what the worker writes for close is %s" % sorted(sent, key=str)

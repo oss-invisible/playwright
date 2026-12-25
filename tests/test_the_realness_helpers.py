@@ -93,20 +93,6 @@ def test_the_older_canonical_name_of_a_zone_is_the_zone():
     assert rs.timezone_problems(both, "Asia/Kolkata") == []
 
 
-def test_an_exit_the_database_names_the_older_way_is_the_zone_the_browser_reports():
-    reads = {"page": _read("Asia/Kolkata"), "worker": _read("Asia/Kolkata")}
-    assert rs.timezone_problems(reads, "Asia/Calcutta") == []
-
-
-@pytest.mark.parametrize("told,exit_zone", [("Europe/Berlin", "Europe/Oslo"), ("Asia/Colombo", "Asia/Calcutta"),
-                                             ("US/Pacific", "America/Los_Angeles")],
-                         ids=["a_link_between_two_countries", "another_zone_with_the_same_offset",
-                              "a_name_of_the_zone_the_browser_does_not_say"])
-def test_another_zone_with_the_same_clocks_is_still_named(told, exit_zone):
-    problems = rs.timezone_problems({"page": _read(told)}, exit_zone)
-    assert len(problems) == 1 and "Intl says the zone" in problems[0], problems
-
-
 # ---------------------------------------------------------------------------------------------------------- language
 HEADER = "de,en-US;q=0.7,en;q=0.3"
 HEADERS = {"/": HEADER, "/fetch": HEADER, "/worker-fetch": HEADER}

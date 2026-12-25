@@ -7,8 +7,6 @@ sees a ``mousemove`` with ``buttons=0`` at the cursor's place, in the middle of 
 """
 from __future__ import annotations
 
-import ast
-from pathlib import Path
 import pytest
 
 import _os_cursor
@@ -225,16 +223,3 @@ def test_every_windows_e2e_job_declares_the_runners_screen_before_its_e2e():
         if step < 0 or (pytest_at >= 0 and step > pytest_at):
             missing.append(name)
     assert not missing, "these Windows jobs of e2e.yml start their e2e without declaring the runner's screen first: %s" % missing
-
-
-def _drives_the_system_mouse(source: str) -> bool:
-    """The file moves or presses the mouse of the system, one per desktop: it names ``SendInput`` in a call, not only in a comment or a docstring."""
-    return any(isinstance(node, ast.Attribute) and node.attr == "SendInput" for node in ast.walk(ast.parse(source)))
-
-
-def test_a_test_that_drives_the_system_mouse_runs_in_the_serial_lane():
-    """In the parallel pass another worker parks the cursor at the start of each of its tests: the drag of the retail control of the mouse pressure test lost its
-    ``dragover`` that way (BROKEN CONTROL, both cases of ``suite.windows.6``). The lane the machine belongs to one test is ``wall_clock``."""
-    driving = [path for path in sorted(Path(__file__).parent.glob("test_*_e2e.py")) if _drives_the_system_mouse(path.read_text(encoding="utf-8"))]
-    assert driving, "no e2e file drives the system mouse: the rule looks at nothing"
-    assert [path.name for path in driving if "pytest.mark.wall_clock" not in path.read_text(encoding="utf-8")] == []

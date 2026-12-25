@@ -9,7 +9,6 @@ runs of ONE engine are the noise (ci/ab-network-volatile.json), and they are bor
   changes a file of this oracle (``AB_NETWORK_PR_SEEDS``, exported by the step of e2e.yml that runs scripts/ci_ab_pr_seeds.py). It saves both transcripts, the diff and a proposal of the volatile
   entries under ``$AB_ORACLE_OUT/network`` or, on a runner, ``$RUNNER_TEMP/invpw-evidence/ab-network`` (which the e2e jobs upload), on Linux and on Windows. A difference is a BROKEN CONTROL and red,
   until the list holds it: the first run is red on purpose, and its evidence (uploaded whatever the verdict) is what the list is filled from, with the run id.
-* With ``AB_NETWORK_PART=i/n`` (a leg of the gate that splits the run): the seeds of part i of n, every engine, and nothing judged; the job that joins the parts judges them.
 * With a candidate (``INVPW_BINARY_PATH`` and ``INVISIBLE_SEAL_FILE`` as the gate's ab_oracle leg sets them): the A/A first, then the published engine against the candidate on every seed of
   ci/persona-seeds.json (key ``candidate``) or, without the file, the seeds of the A/B oracle of the page. The A/A is the control: if it is broken the A/B is not run.
 
@@ -35,8 +34,9 @@ import ci_ab_network as oracle  # noqa: E402
 import ci_crash_evidence as crash  # noqa: E402
 from ci_ab_pr_seeds import pr_seed_count  # noqa: E402
 
-#: The fewest leaves a comparison holds, per system (the script's: `ab-join` uses the same).
-FLOOR = oracle.FLOOR
+#: The fewest leaves a comparison holds, per system. A minimal but complete run of ONE seed (one request on each road, tests/test_ab_network.py) holds about 670; a real one holds several times that. A floor of
+#: 500 says "the run saw something on every road" and nothing more: it is raised to a fraction of the measured count once the A/A has measured it.
+FLOOR = {"linux": 500, "win32": 500}
 
 #: The hang guard of the test, sized from what it will run: the slowest launches MEASURED, plus a declared margin of 25%. It is a guard against a launch that hangs, never a
 #: verdict and never a threshold of the product (the pull request's default of 420 s killed the xdist worker of a 5-seed A/A: run 44963364060).
@@ -57,19 +57,11 @@ def budget_s(seeds: int, engine_runs: int) -> int:
     return math.ceil(MARGIN * (MEASURED_SETUP_S + engine_runs * (MEASURED_IDLE_S + seeds * MEASURED_MAIN_S)))
 
 
-#: ``i/n``: this job runs the seeds of one part of the split run and judges nothing; the job that joins the parts (``ci_ab_network.py ab-join``) judges them. Set by the gate's leg.
-PART_ENV = "AB_NETWORK_PART"
-
-
 def plan() -> tuple:
     """(seeds, engine runs) this run of the test will make, from the environment as the test reads it."""
     seal = os.environ.get("INVISIBLE_SEAL_FILE")
     if seal and Path(seal).is_file():
-        seeds = oracle.default_seeds()
-        part = os.environ.get(PART_ENV)
-        if part:
-            seeds = oracle.part_seeds(seeds, *oracle.parse_part(part))
-        return len(seeds), 3
+        return len(oracle.default_seeds()), 3
     return min(len(oracle.default_seeds()), pr_seed_count("AB_NETWORK_PR_SEEDS", 1)), 2
 
 
@@ -98,8 +90,6 @@ def test_the_network_a_a_is_the_control_and_the_candidate_puts_on_the_wire_what_
     command = [sys.executable, "-u", str(SCRIPT), "ab", "--out", str(out), "--floor", str(floor)]
     if candidate:
         command += ["--candidate", firefox_binary, "--candidate-seal", seal]
-        if os.environ.get(PART_ENV):
-            command += ["--part", os.environ[PART_ENV]]
     else:
         command += ["--a-a", "--published-binary", firefox_binary, "--seeds", ",".join(str(s) for s in oracle.default_seeds()[:plan()[0]])]
     # Output in files and the whole tree killed at the limit: `subprocess.run(capture_output=True, timeout=...)` killed the python child alone, the firefox grandchild held the pipe
@@ -108,10 +98,6 @@ def test_the_network_a_a_is_the_control_and_the_candidate_puts_on_the_wire_what_
     (out / "oracle.log").write_text(done.stdout + "\n--- stderr\n" + done.stderr, encoding="utf-8")
     assert not done.timed_out, done.timeout_message("the network oracle", TIMEOUT_S) + ":\n" + "\n".join(done.stdout.splitlines()[-30:]) + "\n" + done.stderr[-1500:]
     verdict = [line for line in done.stdout.splitlines() if line.startswith(("DIFF ", "FAIL ", "AB NETWORK", "ERROR "))]
-    if candidate and os.environ.get(PART_ENV):
-        # A part judges nothing: it has to have written its transcripts and its manifest; the job that joins the parts runs the comparisons (`ci_ab_network.py ab-join`).
-        assert done.returncode == 0 and (out / oracle.PART_FILE).is_file(), "the part did not run to its end (exit %s):\n%s\n%s" % (done.returncode, "\n".join(verdict[:40]), done.stderr[-1500:])
-        return
     control = out / "diff-a-a.json"
     assert control.is_file(), "the A/A did not run to its end (exit %s):\n%s\n%s" % (done.returncode, "\n".join(verdict[:40]), done.stderr[-1500:])
     aa = json.loads(control.read_text(encoding="utf-8"))

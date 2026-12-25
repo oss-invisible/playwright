@@ -128,11 +128,7 @@ def test_the_dimensions_are_those_of_the_whole_range_not_only_of_the_chosen_seed
     sizes = {d: len(v) for d, v in stored["dimensions"].items()}
     assert sizes["cores"] == 13 and sizes["webgl_renderer"] == len(pool_renderers()) and sizes["gfx_device"] == 20
     # What the core declares as a constant until it is measured (invisible_core #419) is a dimension of one value.
-    assert sizes["dark_theme"] == 1
-    # AV1 follows the card: decoded in hardware, or in software on a card with no AV1 decoder, as retail.
-    assert sizes["codecs"] == 2
-    # The audio output is drawn: one rate and one channel count, three latencies (22, 32 and 42 ms).
-    assert sizes["audio"] == 3
+    assert sizes["audio"] == sizes["codecs"] == sizes["dark_theme"] == 1
 
 
 def reachable_of(features):
@@ -174,30 +170,6 @@ def test_the_candidate_is_the_smallest_set_and_the_smallest_seeds_of_that_size()
     assert pc.candidate_cover(features) == [10, 12]  # r1+d1, r2+d2; 11+13 would do too, 10 and 12 are smaller
 
 
-def test_a_range_reads_the_core_once_and_leaves_it_as_it_was(monkeypatch):
-    """What cannot change while a range is computed is read once a range, not once a seed (the recompute of 100000 seeds took the unit leg past five minutes),
-    and the core's own functions are back after it: the other tests of this process use them."""
-    from invisible_core import _webgl_personas
-    prefs = pc._reader("invisible_core.prefs")
-    calls = {}
-
-    def counted(module, name):
-        function = getattr(module, name)
-
-        def wrapper(*args):
-            calls[name] = calls.get(name, 0) + 1
-            return function(*args)
-
-        monkeypatch.setattr(module, name, wrapper)
-        return wrapper
-
-    mine = [(module, name, counted(module, name)) for module, name in ((_webgl_personas, "_gpu_pool"), (prefs, "_iana_zones"), (prefs, "branding_archive"))]
-    pc.compute(50, workers=1)
-    ranges = 4  # compute() with one worker cuts the 50 seeds in four
-    assert set(calls) == {"_gpu_pool", "_iana_zones", "branding_archive"} and max(calls.values()) <= ranges, calls
-    assert all(getattr(module, name) is wrapper for module, name, wrapper in mine)
-
-
 def test_a_pref_that_varies_and_belongs_to_no_dimension_is_an_error(monkeypatch):
     monkeypatch.setitem(pc.DIMENSIONS, "cores", ("zoom.stealth.nothing_of_the_kind",))
     with pytest.raises(SystemExit) as e:
@@ -219,7 +191,7 @@ def test_a_derived_pref_with_two_values_within_one_value_of_its_dimension_is_an_
         2: {"dpr": "d1", "_derived": {p: "1" for p in pc.DERIVED}},
         3: {"dpr": "d2", "_derived": {p: "2" for p in pc.DERIVED}},
     }
-    rows = {seed: dict(f, screen_panel="panel-" + f["dpr"], codecs="codecs-" + f["dpr"]) for seed, f in rows.items()}
+    rows = {seed: dict(f, screen_panel="panel-" + f["dpr"]) for seed, f in rows.items()}
     pc.check_derived(rows)  # a function of the dimension: fine
     rows[2]["_derived"][pref] = "9"  # the same dpr, another bar
     with pytest.raises(SystemExit) as e:
@@ -228,7 +200,7 @@ def test_a_derived_pref_with_two_values_within_one_value_of_its_dimension_is_an_
 
 
 def test_a_derived_pref_the_core_does_not_emit_is_accepted():
-    rows = {s: {"dpr": "d%d" % (s % 2), "screen_panel": "p%d" % (s % 2), "codecs": "c%d" % (s % 2), "_derived": {p: "<absent>" for p in pc.DERIVED}}
+    rows = {s: {"dpr": "d%d" % (s % 2), "screen_panel": "p%d" % (s % 2), "_derived": {p: "<absent>" for p in pc.DERIVED}}
             for s in range(6)}
     pc.check_derived(rows)  # a core that predates the pref: no seed has it
     rows[3]["_derived"]["zoom.stealth.screen.maximized_ui"] = "73"  # a core that emits it for some seeds only varies

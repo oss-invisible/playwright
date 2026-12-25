@@ -127,20 +127,24 @@ def _steps(body):
     return out
 
 
-def test_the_tag_is_cut_only_after_the_upload_is_on_the_index():
-    job = _job("publish.yml", "tag")
-    head = job.split("\n    steps:\n", 1)[0] + "\n"
-    assert "    needs: [already-published, verify, gate, upload, on-index]\n" in head
-    assert "needs.gate.result == 'success'" in head and "needs.on-index.result == 'success'" in head
-    assert "    permissions:\n      contents: write\n" in head
-    assert "gh release create" in job and "dist/*.whl dist/*.tar.gz" in job
+def test_the_tag_is_cut_only_after_the_round_and_starts_publish_on_it():
+    job = _job("release-line.yml", "tag")
+    head = job.split("\n    steps:\n", 1)[0]
+    assert "    needs: [tests, e2e, verdict]\n" in head + "\n" and not re.search(r"(?m)^    if:", head)
+    assert re.search(r"(?m)^    permissions:\n      contents: write\n      actions: write\n(?!      )", head + "\n")
+    assert "release_line.py decide" in job and 'gh workflow run publish.yml --ref "$TAG"' in job
 
 
-def test_publish_refuses_an_unnumbered_row_and_records_with_the_script():
+def test_publish_judges_a_tag_started_by_hand_and_records_with_the_script():
     text = (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
     assert "release_line.py ledger" in text
-    verify = _job("publish.yml", "verify")
-    assert "r.refuse_unnumbered_rows(" in verify, "a row of the register without the number of its pull request would be published"
+    gate = _job("publish.yml", "gate")
+    by_name = _steps(gate)
+    # A dispatch on a tag must be judged like a pushed tag: the condition is on the ref.
+    for name in ("the tag names the version being built", "the e2e is GREEN on the commit being tagged"):
+        assert "\n        if: startsWith(github.ref, 'refs/tags/')\n" in by_name[name], name
+    assert not re.search(r"(?m)^\s+if:.*event_name == 'push'", gate)
+    assert "does not name the version" in by_name["the tag names the version being built"]
 
 
 @pytest.mark.parametrize("row, published, code", [

@@ -165,7 +165,7 @@ def test_the_real_rows_against_the_workflow_without_the_jobs_that_take_the_rows_
     end = e2e.index("\n  e2e-fakeweb:\n")
     found = problems(_rows(), [e2e[:start] + e2e[end:], tests])
     named = {line.split(" the file ")[1].split()[0] for line in found}
-    assert "tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py" in named and "tests/test_the_zone_follows_the_exit_against_retail_e2e.py" in named, found
+    assert "tests/test_a_windows_host_below_the_declared_builds_is_refused_e2e.py" in named and "tests/test_the_zone_follows_the_exit_against_retail_e2e.py" in named, found
     assert CONNECT_FILE in e2e, "the step that runs the file of the CONNECT is gone from e2e.yml"
 
 

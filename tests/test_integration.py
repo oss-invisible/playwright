@@ -44,8 +44,8 @@ _REQUIRED_PREFS_KEYS = (
     "layout.css.devPixelsPerPx",
     "layout.css.devPixelsPerPx",
     "zoom.stealth.hw_concurrency",
-    "zoom.stealth.storage.disk_capacity_kib",
-    "media.cubeb.force_sample_rate",
+    "zoom.stealth.storage.quota_mb",
+    "zoom.stealth.audio.sample_rate",
     "zoom.stealth.audio.output_latency_ms",
     "zoom.stealth.audio.max_channel_count",
     "media.av1.enabled",
@@ -56,6 +56,7 @@ _REQUIRED_PREFS_KEYS = (
     "zoom.stealth.fpp.hw_seed",
     "zoom.stealth.webgl.persona",
     "webgl.msaa-samples",
+    "zoom.stealth.canvas.edge_tolerance",
     # baseline sanity
     "privacy.resistFingerprinting",
     "media.peerconnection.enabled",
@@ -164,7 +165,7 @@ def test_multiple_pins_all_visible_in_prefs():
     assert prefs["zoom.stealth.screen.width"] == 3840
     assert prefs["zoom.stealth.screen.height"] == 2160
     assert prefs["zoom.stealth.hw_concurrency"] == 16
-    assert prefs["media.cubeb.force_sample_rate"] == 48000
+    assert prefs["zoom.stealth.audio.sample_rate"] == 48000
 
 
 # ──────────────────────────────────────────────────────────────────────

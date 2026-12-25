@@ -33,7 +33,7 @@ import pytest
 from _evidence_on_failure import FailureEvidence
 from _fission_frames import Sites
 from _retail_reference import PlaywrightDriver
-from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, Chrome
+from _stock_twin import MARIONETTE_ARGS, Chrome
 from _window_origin import DEADLINE_S, launch_case, observe, wait_for
 from test_a_select_dropdown_opens_at_its_element_e2e import CLOSE_JS, FRAME, POPUP_STATE_JS, SELECTS, TOP, _wait_state
 
@@ -69,7 +69,7 @@ def _state(driver: PlaywrightDriver) -> str:
 def _page(firefox_binary: str, monkeypatch) -> Iterator[Tuple[Any, Chrome, PlaywrightDriver, Sites]]:
     """Our browser on ``CASE`` with the pages of the select twin served: ``(page, chrome, driver, sites)``, on the A page."""
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
-    with Sites() as sites, launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0}) as browser:
+    with Sites() as sites, launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
         sites.route("A", "/page", lambda handler: TOP % sites.url("B", "/select") + RECORD)
         sites.route("B", "/select", FRAME + RECORD)
         page = browser.new_page()       # first: the window the chrome session waits for

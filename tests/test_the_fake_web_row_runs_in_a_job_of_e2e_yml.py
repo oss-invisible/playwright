@@ -1,6 +1,6 @@
 """The row `wrapper.e2e.fakeweb` of ci/required-suites.json runs in a job of e2e.yml, on both systems, exactly as the row says (no browser here).
 
-The row (seven files, the fragments that add to its minimum, `stock_firefox: true`) was run by one place only: the gate of the candidate of the engine, on the engine under
+The row (five files, the fragments that add to its minimum, `stock_firefox: true`) was run by one place only: the gate of the candidate of the engine, on the engine under
 test. No job of this repository's own rounds ran it: the whole-suite rows (`wrapper.e2e.suite.*`) leave out the file of the fake web behind a double of a proxy BY NAME
 (tests/test_the_e2e_suite_is_accounted_for.py: it needs Playwright's own Firefox, which the whole-suite jobs do not install), and fakeweb.yml runs the two profiles' walks
 (`scripts/run_fakeweb.py`, the row's extra step `fakeweb_profiles`), not these tests. So a change that broke the third file was green in every round until a candidate. The jobs
@@ -170,7 +170,7 @@ def test_the_jobs_of_the_network_cells_have_the_same_if_as_the_job_of_the_networ
 
 def test_the_effective_minimum_of_the_row_is_the_list_plus_its_fragments():
     row = _row()
-    assert row["min_tests"] > 0 and len(row["tests"]) == 10
+    assert row["min_tests"] > 0 and len(row["tests"]) == 7
     base = next(r for r in ci_verdict.read_required(ROOT / "ci" / "required-suites.json").base if r["id"] == ROW)
     assert row["min_tests"] >= base["min_tests"], "the effective minimum is the list plus its fragments, never less"
 
@@ -195,7 +195,7 @@ def test_the_effective_minimum_of_the_row_is_the_list_plus_its_fragments():
         ("linux", lambda j: j.replace('"skipped": 0}', '"skipped": counts["skipped"]}', 1), "refuse failures, errors and skips"),
         ("linux", lambda j: j.replace("    runs-on: ubuntu-24.04\n", "    runs-on: ubuntu-latest\n", 1), "does not run on ubuntu-24.04"),
         ("linux", lambda j: j.replace("    timeout-minutes: 35\n", "    timeout-minutes: 35\n    continue-on-error: true\n", 1), "forgives something"),
-        ("linux", lambda j: j.replace(" && inputs.only != 'dualstack' && inputs.only != 'font-package'\n    runs-on", " && inputs.only != 'font-package'\n    runs-on", 1), "the `if:` of e2e-fakeweb"),
+        ("linux", lambda j: j.replace(" && inputs.only != 'dualstack'\n    runs-on", "\n    runs-on", 1), "the `if:` of e2e-fakeweb"),
         ("linux", lambda j: j.replace("      - name: Upload the junit of the run\n        if: always()\n", "      - name: Upload the junit of the run\n", 1), "is not `if: always()`"),
         ("linux", lambda j: j.replace("      - name: The leg ran with the pinned GeoIP database\n        if: always()\n", "      - name: The leg ran with the pinned GeoIP database\n", 1), "GeoIP evidence"),
         ("windows", lambda j: j.replace("    runs-on: windows-latest\n", "    runs-on: ubuntu-24.04\n", 1), "does not run on windows-latest"),

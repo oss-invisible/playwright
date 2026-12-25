@@ -217,15 +217,11 @@ READY_JS = """(() => {
 })()"""
 
 #: (b): what a load is, as the page reads it. ``durations`` are ``responseEnd - responseStart`` of each script, ``sizes`` the distinct ``encodedBodySize`` (one value when the 100 are alike).
-#: ``doubled`` is for the message and the record only, never judged: empty when the page has ``count`` entries, else every entry whose name it has more than once, with what tells who asked for it.
 LOAD_JS = """(() => {
   const nav = performance.getEntriesByType('navigation')[0];
   const res = performance.getEntriesByType('resource').filter(e => e.name.includes(%(marker)s));
-  const doubled = res.length === %(count)d ? [] : res.filter(e => res.filter(o => o.name === e.name).length > 1).map(e => ({
-    name: new URL(e.name).pathname, startTime: e.startTime, initiatorType: e.initiatorType, transferSize: e.transferSize, encodedBodySize: e.encodedBodySize,
-    requestStart: e.requestStart, responseStart: e.responseStart, responseEnd: e.responseEnd}));
   return {load: nav.loadEventStart, count: res.length, sizes: [...new Set(res.map(e => e.encodedBodySize))].sort((a, b) => a - b),
-          durations: res.map(e => e.responseEnd - e.responseStart), doubled: doubled};
+          durations: res.map(e => e.responseEnd - e.responseStart)};
 })()"""
 
 #: (a): the collections of Remote Settings that a new profile of Firefox 159 has empty and that a consumer of the browser reads at start-up with ``get()`` and no options (module docstring,
@@ -284,7 +280,6 @@ class _Site:
 
     def __init__(self) -> None:
         self._seen: Counter = Counter()
-        self._paths: Counter = Counter()        # the same requests by whole path: what a load with a count that is not BODIES is told with
         self._lock = threading.Lock()
         self._server: Optional[LocalServer] = None
         # Every body the server sends, made here once and never in a request (module docstring, THE SERVER): ``(first segment of the path, index)`` to its bytes.
@@ -318,7 +313,6 @@ class _Site:
         kind, _, rest = path.lstrip("/").partition("/")
         with self._lock:
             self._seen[kind] += 1
-            self._paths[path] += 1
         number = rest.split(".", 1)[0]
         index = int(number) if number.isdigit() else -1
         if path == "/page-a":
@@ -340,11 +334,6 @@ class _Site:
     def seen(self, kind: str) -> int:
         with self._lock:
             return self._seen[kind]
-
-    def asked(self) -> Counter:
-        """How many requests arrived for each path so far (a copy)."""
-        with self._lock:
-            return Counter(self._paths)
 
     def url(self, path: str) -> str:
         assert self._server is not None
@@ -449,17 +438,9 @@ def _held(site: _Site, driver: Driver) -> Dict[str, Any]:
 def _load(site: _Site, driver: Driver, kind: str) -> Dict[str, Any]:
     """(b): one load of the page with 100 scripts of ``kind`` (``small`` or ``big``) in a page of its own: the load event and the entry of each script, as the page reads them."""
     marker = json.dumps("/script-%s/" % kind)
-    before = site.asked()
     driver.goto(site.url("/page-%s" % kind))
     _until(driver, lambda: driver.eval(READY_JS % {"marker": marker, "count": BODIES}), "the load event and the %d entries of the %s scripts" % (BODIES, kind))
-    load = driver.eval(LOAD_JS % {"marker": marker, "count": BODIES})
-    if load["count"] != BODIES:     # who the extra (or missing) entry is, and how many requests the server saw for it in THIS load
-        asked = site.asked() - before
-        for entry in load["doubled"]:
-            entry["server_requests"] = asked[entry["name"]]
-        paths = ["/script-%s/%d.js" % (kind, index) for index in range(BODIES)]
-        load["server_not_once"] = {path: asked[path] for path in paths if asked[path] != 1}
-    return load
+    return driver.eval(LOAD_JS % {"marker": marker})
 
 
 def _low_mean(values: List[float]) -> float:
@@ -520,13 +501,6 @@ def _twin(firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> T
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------
 #  The verdict
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------
-def _which(load: Dict[str, Any]) -> str:
-    """What a LARGE or SMALL load with a count that is not ``BODIES`` adds to its line: the doubled entries and what the server saw (nothing for a record that has neither)."""
-    if "server_not_once" not in load:
-        return ""
-    return "; doubled entries %s; paths the server did not see exactly once in this load %s" % (json.dumps(load["doubled"], sort_keys=True), json.dumps(load["server_not_once"], sort_keys=True))
-
-
 def _own_problems(record: Dict[str, Any]) -> List[str]:
     """What is wrong with the record of ONE browser, whatever the other reads: the readings the comparison rests on."""
     out: List[str] = []
@@ -544,9 +518,9 @@ def _own_problems(record: Dict[str, Any]) -> List[str]:
             out.append("the page read %d cache hits of %s %s the bodies (%d expected)" % (len(record["cache_hit"][stage]), CACHED, stage, CACHE_HITS))
     for number, row in enumerate(record["rounds"]):
         if row["big"]["count"] != BODIES or row["big"]["sizes"] != [MIB]:
-            out.append("round %d, LARGE page: %d script entries of encodedBodySize %r (%d of %d expected)%s" % (number, row["big"]["count"], row["big"]["sizes"], BODIES, MIB, _which(row["big"])))
+            out.append("round %d, LARGE page: %d script entries of encodedBodySize %r (%d of %d expected)" % (number, row["big"]["count"], row["big"]["sizes"], BODIES, MIB))
         if row["small"]["count"] != BODIES:
-            out.append("round %d, SMALL page: %d script entries (%d expected)%s" % (number, row["small"]["count"], BODIES, _which(row["small"])))
+            out.append("round %d, SMALL page: %d script entries (%d expected)" % (number, row["small"]["count"], BODIES))
     return out
 
 

@@ -1,13 +1,14 @@
 """The verdict of the host keys of the page-bytes probe (tests/_page_bytes.py, HOST_KEYS), on known inputs, with no browser.
 
 On Windows, test 3 of tests/test_software_compositing_is_declared_e2e.py compares 16 keys with stock Firefox 159.0 launched in the same job: the 11 text keys
-(drawn by the dwrite.dll of the host), the 4 RGBA/UNSIGNED_BYTE texture keys of WebGL (stock's value: what is sampled is left exact) and the float target,
-whose values the noise of the engine moves (stock's value, read with that noise declared off; with the noise on it must read another). The text keys that
-ours draws with other bytes are declared, one by one, in tests/data/page_bytes_windows_declared.json. The verdict is RED when:
+(drawn by the dwrite.dll of the host), the 4 RGBA/UNSIGNED_BYTE texture keys of WebGL (stock's bytes with the projection the engine applies: the engine's own
+projection, drawn in our browser) and the float target (stock's value). The text keys that ours draws with other bytes are declared, one by one, in
+tests/data/page_bytes_windows_declared.json. The verdict is RED when:
 
   (a) a host key that is not declared is not what is expected;       (b) a declared key is what is expected (the declaration must shorten);
   (c) stock is not stable: its two launches differ on a host key;    (d) stock, or a host key in stock or in ours, is missing;
-  (e) a declared key is not a host key;                              (f) a key that the noise moves reads the same with the noise on and declared off.
+  (e) a declared key is not a host key;                              (f) the control fails: the projection of the bytes of our engine with the
+                                                                         projection off is not what our engine returns (the formula is not the engine's).
 
 Every problem prints ours, what is expected, and the host (the build of Windows, the sha256 of dwrite.dll and d3d10warp.dll). The declaration file may only
 shorten against origin/main (the first version is free); that rule is tested here with injected contents of main, and against the real origin/main in
@@ -32,8 +33,7 @@ pytestmark = pytest.mark.unit
 
 HOST = pb.describe_host("26100.33828", {"dwrite.dll": "a" * 64, "d3d10warp.dll": "b" * 64})
 PNG_KEYS = [k for k in pb.HOST_KEYS if pb.is_png_key(k)]
-SAMPLED = list(pb.HOST_WEBGL_SAMPLED_KEYS)
-COMPUTED = list(pb.HOST_WEBGL_COMPUTED_KEYS)
+PROJECTED = list(pb.HOST_WEBGL_PROJECTED_KEYS)
 
 
 def _chunk(tag: bytes, data: bytes) -> bytes:
@@ -54,18 +54,18 @@ def value(key: str, variant: str, **png: Any) -> Dict[str, Any]:
     if pb.is_png_key(key):
         data = _png(variant, **png)
         return {"h": "x", "n": len(data), "b64": base64.b64encode(data).decode()}
-    if key in SAMPLED:
+    if key in PROJECTED:
         return {"h": "%s-%s" % (key[:3], variant), "n": 16384, "w": 64, "bpp": 4, "b64": "AAAA"}
     return {"h": "%s-%s" % (key, variant), "n": 100}
 
 
 def scenario(**changes: Any) -> Dict[str, Any]:
-    """Everything the verdict reads, green: stock's two launches equal, ours with the noise off the same as stock, ours with the noise on the same as stock but for
-    the keys the noise moves (variant `n`). `changes` replace a part."""
+    """Everything the verdict reads, green: stock's two launches equal, ours the same as stock (for the text and the float), the projected keys the projection of
+    stock's bytes (variant `p`), the control equal to ours. `changes` replace a part."""
     stock_launch = {k: value(k, "s") for k in pb.HOST_KEYS}
-    ours = {k: value(k, "n" if k in COMPUTED else "s") for k in pb.HOST_KEYS}
+    ours = {k: value(k, "p" if k in PROJECTED else "s") for k in pb.HOST_KEYS}
     state = dict(declared={}, stock=[dict(stock_launch), dict(stock_launch)], ours=ours,
-                 ours_raw={k: value(k, "s") for k in pb.HOST_KEYS}, host=HOST)
+                 projected_stock={k: value(k, "p") for k in PROJECTED}, projected_raw={k: value(k, "p") for k in PROJECTED}, host=HOST)
     state.update(changes)
     return state
 
@@ -82,7 +82,7 @@ def declared_entry() -> Dict[str, str]:
 
 def test_the_host_keys_are_16_text_and_webgl_keys_of_the_windows_reference():
     assert len(pb.HOST_KEYS) == 16 == len(set(pb.HOST_KEYS))
-    assert (len(pb.HOST_TEXT_KEYS), len(pb.HOST_WEBGL_SAMPLED_KEYS), len(pb.HOST_WEBGL_COMPUTED_KEYS)) == (11, 4, 1)
+    assert (len(pb.HOST_TEXT_KEYS), len(pb.HOST_WEBGL_PROJECTED_KEYS), len(pb.HOST_WEBGL_RAW_KEYS)) == (11, 4, 1)
     reference = json.loads(pb.reference_path("windows").read_text(encoding="utf-8"))
     assert set(pb.HOST_KEYS) <= set(reference["keys"]) | set(reference["pngs"])
 
@@ -98,11 +98,11 @@ def test_the_host_keys_are_taken_out_of_the_reference_and_out_of_the_launch_and_
 
 # --------------------------------------------------------------------------------------------------------------- the verdict
 
-def test_a_launch_that_reads_what_stock_reads_but_for_what_the_noise_moves_is_green():
+def test_a_launch_that_reads_what_stock_reads_and_the_projection_of_its_bytes_is_green():
     assert verdict() == []
 
 
-@pytest.mark.parametrize("key", [k for k in pb.HOST_KEYS if k not in COMPUTED])
+@pytest.mark.parametrize("key", [k for k in pb.HOST_KEYS if k not in PROJECTED])
 def test_a_host_key_that_is_not_declared_and_is_not_stock_s_is_red_with_both_values(key):
     ours = scenario()["ours"]
     ours[key] = value(key, "other")
@@ -111,23 +111,25 @@ def test_a_host_key_that_is_not_declared_and_is_not_stock_s_is_red_with_both_val
     assert pb._show(pb.comparable(key, ours[key])) in found[0] and pb._show(pb.comparable(key, value(key, "s"))) in found[0], found
 
 
-def test_the_float_target_with_the_noise_off_is_stock_s_value():
-    key = COMPUTED[0]
-    raw = scenario()["ours_raw"]
-    raw[key] = value(key, "other")
-    found = verdict(ours_raw=raw)
-    assert len(found) == 1 and "expected" in found[0] and "stock" in found[0] and found[0].startswith(key + ": "), found
-
-
-def test_the_float_target_with_the_noise_on_must_not_read_what_it_reads_with_the_noise_off():
-    key = COMPUTED[0]
+def test_a_projected_key_is_the_projection_of_the_bytes_of_stock_and_not_the_bytes_of_stock():
+    key = PROJECTED[0]
     ours = scenario()["ours"]
-    ours[key] = value(key, "s")
+    ours[key] = value(key, "s")                                   # the bytes of stock, with no projection (the control agrees: the engine projects nothing)
+    raw = {k: value(k, "p") for k in PROJECTED}
+    raw[key] = value(key, "s")
+    found = verdict(ours=ours, projected_raw=raw)
+    assert len(found) == 1 and "the projection of the bytes of stock" in found[0] and key in found[0], found
+    projected = {k: value(k, "p") for k in PROJECTED}
+    projected[key] = value(key, "s")                              # a projection that leaves the bytes as they are: ours, the projected ones, differs from it
+    assert len(verdict(projected_stock=projected)) == 1
+
+
+def test_the_float_target_is_stock_s_value_not_a_projection():
+    key = pb.HOST_WEBGL_RAW_KEYS[0]
+    ours = scenario()["ours"]
+    ours[key] = value(key, "other")
     found = verdict(ours=ours)
-    assert len(found) == 1 and "the noise is not in the drawing" in found[0] and found[0].startswith(key + ": "), found
-    del ours[key]
-    found = verdict(ours=ours)
-    assert len(found) == 1 and "with the noise on did not return it" in found[0] and found[0].startswith(key + ": "), found
+    assert len(found) == 1 and "expected" in found[0] and "stock" in found[0] and "projection" not in found[0], found
 
 
 def test_a_declared_key_that_differs_is_green():
@@ -141,9 +143,9 @@ def test_a_declared_key_that_is_what_is_expected_is_red_and_says_to_drop_it():
     assert len(found) == 1 and "must shorten" in found[0] and "drop c2d.measure from tests/data/page_bytes_windows_declared.json" in found[0], found
 
 
-def test_a_declared_texture_key_that_is_what_is_expected_is_red_too():
-    found = verdict(declared={SAMPLED[1]: declared_entry()})
-    assert len(found) == 1 and "must shorten" in found[0] and SAMPLED[1] in found[0], found
+def test_a_declared_projected_key_that_is_what_is_expected_is_red_too():
+    found = verdict(declared={PROJECTED[1]: declared_entry()})
+    assert len(found) == 1 and "must shorten" in found[0] and PROJECTED[1] in found[0], found
 
 
 def test_stock_that_is_not_stable_is_red_on_the_key_it_differs_in_and_declared_or_not():
@@ -205,20 +207,37 @@ def test_a_host_key_missing_in_stock_or_in_ours_is_red_never_equal():
     assert len(pb.host_verdict(**both)) == 2
 
 
+def test_the_bytes_that_cannot_be_projected_are_red():
+    key = PROJECTED[2]
+    found = verdict(projected_stock={k: (None if k == key else value(k, "p")) for k in PROJECTED})
+    assert len(found) == 1 and "could not be projected" in found[0] and found[0].startswith(key + ": "), found
+    found = verdict(projected_raw={k: ({"error": "no webgl2 context"} if k == key else value(k, "p")) for k in PROJECTED})
+    assert any("no webgl2 context" in line and line.startswith(key + ": ") for line in found), found
+
+
 def test_a_declared_key_that_is_not_a_host_key_is_red():
     found = verdict(declared={"env.ua": declared_entry(), "c2d.text.png": declared_entry()})
     assert any(line.startswith("env.ua: ") and "not a host key" in line for line in found), found
     assert len([line for line in found if "not a host key" in line]) == 1, found
 
 
+def test_a_control_that_fails_is_red_whatever_the_projection_of_stock_says():
+    key = PROJECTED[3]
+    ours = scenario()["ours"]
+    raw = {k: value(k, "p") for k in PROJECTED}
+    raw[key] = value(key, "other")
+    found = verdict(projected_raw=raw)
+    assert len(found) == 1 and "the control fails" in found[0] and "the formula is not the engine's" in found[0] and found[0].startswith(key + ": "), found
+    assert ours[key]["h"] in found[0] and "other" in found[0], found
+
+
 def test_every_problem_prints_ours_what_is_expected_the_build_and_the_hashes_of_the_libraries():
     ours = scenario()["ours"]
     ours["c2d.measure"] = value("c2d.measure", "o")
-    raw = scenario()["ours_raw"]
-    raw["gl2.float_target.readPixels"] = value("gl2.float_target.readPixels", "o")
+    ours["gl2.float_target.readPixels"] = value("gl2.float_target.readPixels", "o")
     second = {k: value(k, "s") for k in pb.HOST_KEYS}
     second["dom.span_boxes"] = value("dom.span_boxes", "u")
-    found = verdict(ours=ours, ours_raw=raw, stock=[scenario()["stock"][0], second], declared={"c2d.text.jpeg": declared_entry(), "nope": declared_entry()})
+    found = verdict(ours=ours, stock=[scenario()["stock"][0], second], declared={"c2d.text.jpeg": declared_entry(), "nope": declared_entry()})
     assert len(found) == 5, found
     for line in found:
         assert "26100.33828" in line and "dwrite.dll sha256 " + "a" * 64 in line and "d3d10warp.dll sha256 " + "b" * 64 in line, line
@@ -241,11 +260,10 @@ def test_the_host_of_a_machine_that_is_not_windows_says_so(monkeypatch):
 
 # ------------------------------------------------------------------------------------------------------ the declaration file
 
-def test_the_committed_declaration_has_its_fields_and_declares_the_9_text_keys_only():
+def test_the_committed_declaration_has_its_fields_and_declares_the_11_text_keys_only():
     raw = pb.load_declared()
     assert pb.declared_shape_problems(raw) == []
-    # The two OffscreenCanvas keys are stock's bytes on Windows (oss-invisible/firefox_antidetect_patch run 51585262718, job 159438131563, core 06b0f9af): no longer declared, so a difference in them is red.
-    assert set(raw["keys"]) == set(pb.HOST_TEXT_KEYS) - {"c2d.offscreen.getImageData", "c2d.offscreen.convertToBlob"}
+    assert set(raw["keys"]) == set(pb.HOST_TEXT_KEYS)
     assert raw["stock_test"] == "tests/test_software_compositing_is_declared_e2e.py::test_the_bytes_a_page_reads_are_the_reference_of_the_system"
     assert all(entry["closes"].startswith("phase 4: text from idwr") for entry in raw["keys"].values())
 
@@ -326,6 +344,15 @@ def test_the_file_is_read_from_the_ref_origin_main_at_its_relative_path():
 
 # ------------------------------------------------------------------------------------------- the helper that drives the browsers
 
+def test_the_bytes_of_a_texture_are_handed_to_the_page_with_their_size_and_the_kind_of_their_context():
+    value64 = {"h": "x", "n": 16384, "w": 64, "bpp": 4, "b64": "AAAA"}
+    assert stock_helper.bytes_to_project("gl1.texture.mip.readPixels", value64) == {"kind": "webgl", "b64": "AAAA", "w": 64, "h": 64}
+    assert stock_helper.bytes_to_project("gl2.texture.linear.readPixels", value64)["kind"] == "webgl2"
+    assert stock_helper.bytes_to_project("gl2.texture.linear.readPixels", dict(value64, n=20, w=6)) is None      # not a whole number of rows
+    for missing in (None, {"h": "x", "n": 16384, "w": 64}, {"h": "x", "n": 16384, "b64": "AAAA"}):
+        assert stock_helper.bytes_to_project("gl1.texture.mip.readPixels", missing) is None
+
+
 def test_the_profile_of_stock_gets_the_pref_for_webgl_and_is_given_back_as_it_was():
     import _retail_reference as rr
 
@@ -333,7 +360,7 @@ def test_the_profile_of_stock_gets_the_pref_for_webgl_and_is_given_back_as_it_wa
     with stock_helper._profile_prefs(stock_helper.RETAIL_PREFS):
         assert rr.PROFILE_PREFS["webgl.force-enabled"] is True and all(rr.PROFILE_PREFS[k] == v for k, v in before.items())
     assert rr.PROFILE_PREFS == before and "webgl.force-enabled" not in rr.PROFILE_PREFS
-    assert stock_helper.OURS_RAW_PREFS == {"zoom.stealth.webgl.interpolator_noise": False}
+    assert stock_helper.OURS_RAW_PREFS == {"zoom.stealth.canvas.substitute_pixels": False}
 
 
 def test_stock_of_the_host_key_test_reads_the_settled_font_fallback_and_no_other_profile_of_stock_has_the_pref(monkeypatch):
@@ -371,3 +398,9 @@ def test_stock_of_the_host_key_test_reads_the_settled_font_fallback_and_no_other
     # no other profile of stock is changed
     assert pref not in rr.PROFILE_PREFS and pref not in proxy_lab.RETAIL_PREFS and pref not in ab_retail.RETAIL_PREFS
     assert pref not in dualstack.lab_retail_prefs(1.0)
+
+
+def test_the_projection_the_page_applies_reads_the_texture_with_a_nearest_filter_and_returns_the_form_of_a_probe_value():
+    js = stock_helper.PROJECT_JS
+    assert "gl.NEAREST" in js and "gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out)" in js and "preserveDrawingBuffer: true, antialias: false" in js
+    assert "return { h: hashBytes(out), n: out.length, w, bpp: 4, b64: b64(out) }" in js

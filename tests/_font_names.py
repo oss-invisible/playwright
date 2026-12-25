@@ -49,7 +49,7 @@ class Manifest:
                 self.aliases[fields[1]] = fields[2]
             elif fields[0] == "f" and current is not None and len(fields) >= 19:
                 self.faces[current].append({
-                    "file": fields[1], "index": int(fields[2]), "psname": fields[8], "max_weight": int(fields[4]),
+                    "file": fields[1], "index": int(fields[2]), "psname": fields[8],
                     "upem": int(fields[9]), "ascent": int(fields[10]), "descent": int(fields[11]),
                 })
 
@@ -72,15 +72,6 @@ class Manifest:
         names |= {alias.lower() for alias in self.aliases}
         names |= {face["psname"].lower() for faces in self.faces.values() for face in faces}
         return names
-
-
-#: Colour emoji fonts: one face of weight 400, and no bold is made of them.
-_COLOUR = {"Segoe UI Emoji", "Twemoji Mozilla"}
-
-
-def synthetic_bold_families(manifest: Manifest, families: Iterable[str]) -> List[str]:
-    """The families a page asks at 700 and gets a bold made by the font library: no face of weight 600 or more, and not a colour font."""
-    return [f for f in families if f not in _COLOUR and max(face["max_weight"] for face in manifest.faces[f]) < 600]
 
 
 def bundle_manifest() -> Manifest:

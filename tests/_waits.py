@@ -21,17 +21,6 @@ import time
 from collections import Counter
 from typing import Any, Callable, Iterable, List, Optional, Tuple
 
-def round_trip(context: Any) -> Callable[[], Any]:
-    """A ``pump`` for :func:`wait_until` where no page can be asked (a crashed one). A sync client hears its events only inside its own
-    calls: a wait that just sleeps between two looks never sees them, so it cannot pass for an event that must come and cannot fail
-    for one that must not. ``context.cookies()`` goes to the engine and back, whatever became of the pages."""
-    def pump() -> None:
-        context.cookies()
-        time.sleep(0.05)
-
-    return pump
-
-
 #: Test-only prefs for a test that opens a popup with a click. A page may open a popup only for 5 s after the PRESS of the mouse
 #: (`dom.user_activation.transient.timeout`; the release does not renew it), and past them the popup blocker of Firefox stops it. A browser
 #: that stands still for longer between the press and the release (5.75 s and 5.94 s, seen on loaded Windows runners) makes no popup at all,

@@ -22,7 +22,6 @@ FETCH = {"e2e.yml": "      - name: The engine of the round\n",
 RUNS_PYTEST = {
     "regressions-prove.yml": "      - name: Every row this change adds fails on the code before its fix\n",
     "tests.yml": "      - name: Run pytest\n",
-    "install-lab.yml": "      - name: Run the first installs",
     "e2e.yml": "      - name: Run this part of the e2e under a virtual display, without the root ones\n",
     "e2e.yml#windows": "      - name: Run this part of the e2e\n",
     "e2e.yml#control-a": "      - name: The keyboard shortcut selects all",

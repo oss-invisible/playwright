@@ -1,6 +1,6 @@
 {
  "os": "windows",
- "source": "GitHub Actions run 43661728392 (workflow page-bytes-reference-hunt, runner image win22 20261112.366.7), wrapper commit 455d5619e5, invisible-core 64.71.0, engine firefox-64_159.0_20261114003728, seed 42, locale en-US, timezone Europe/Rome, headless=True; 2 launches, every key below is equal in all of them. `pngs`: the PNG keys, compared on their length and decoded pixels because every PNG carries a per-launch chunk. The keys listed in host_keys are not from that run: their entries and their source are in host_keys. The gl* keys of the blend, math and triangle scenes are not from that run: they are read with the interpolator noise of the engine on, from run 51529735099 (engine run 51519461973, core b78feea18429, two launches of two reads, all equal), where the same scenes with the noise off are byte for byte retail Firefox 159.0 on the same runner. The readback noise the older values held is gone.",
+ "source": "GitHub Actions run 43661728392 (workflow page-bytes-reference-hunt, runner image win22 20261112.366.7), wrapper commit 455d5619e5, invisible-core 64.71.0, engine firefox-64_159.0_20261114003728, seed 42, locale en-US, timezone Europe/Rome, headless=True; 2 launches, every key below is equal in all of them. `pngs`: the PNG keys, compared on their length and decoded pixels because every PNG carries a per-launch chunk. The keys listed in host_keys are not from that run: their entries and their source are in host_keys.",
  "keys": {
   "c2d.composite.getImageData": {
    "h": "df65ebe03bf31",
@@ -136,7 +136,7 @@
    "s": "{\"alpha\":true,\"antialias\":true,\"depth\":true,\"failIfMajorPerformanceCaveat\":false,\"powerPreference\":\"default\",\"premultipliedAlpha\":true,\"preserveDrawingBuffer\":true,\"stencil\":false}"
   },
   "gl1.blend.readPixels": {
-   "h": "18f2ba2cc6cf21",
+   "h": "1e61b0c76b34d",
    "n": 16384
   },
   "gl1.depth_stencil.readPixels": {
@@ -154,11 +154,11 @@
    "n": 16384
   },
   "gl1.math.highp.readPixels": {
-   "h": "108adce6666136",
+   "h": "85fe168c6de19",
    "n": 16384
   },
   "gl1.math.mediump.readPixels": {
-   "h": "108adce6666136",
+   "h": "85fe168c6de19",
    "n": 16384
   },
   "gl1.params": {
@@ -180,15 +180,15 @@
    "n": 16384
   },
   "gl1.triangle.drawImage": {
-   "h": "3c5b50fe6ee17",
+   "h": "1f2476721e653d",
    "n": 36864
   },
   "gl1.triangle.readPixels": {
-   "h": "17811ff70fe021",
+   "h": "e35b6ac5b7d59",
    "n": 36864
   },
   "gl1.triangle.toDataURL_jpeg": {
-   "s": "data:image/jpeg;base64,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"
+   "s": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCABgAGADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDxKiiivTPOCiiigAopDwOaro5MpfnB7e1enl+V1ceqjp/ZV/V9vnqJuyuWaKKK81pp2YwooopAFFFFABRRRQAUUUUAMlPy4HU0RR05U3NmrMUdfdZXbBYZR6vV/wBeR1VaHJTV9yMxHZkdqjrTijqre25hYMPuN+h9K8LOKMZT9vDrv/n/AJnl0qtpezl8itRRRXhHUFFFFABRRRQAUqjJxSVYt4+MnvW+GipVE3sjvy7CvE1kui1YsUdW4o6WKOrcUdevUx3mehjqe4kUdWTbrLEyOPlYYp8UdW4o64KuNvofG46DTujj7y3a1uGifnHIOOoqGu01LTRfW2wELIpyjEd/Q+1cYysjFXBVgcEEYINeepxk9DfB4pV42fxLf/MSiiimdgUUUUAOiQu4UfjWpFHjFQafD8pc9+BWnFHWM8Uqd0j7zJsv9hg1Vkvenr8un+fzEijq3FHSxR1bijriqY7zPPx1PcSKOrcUdLFHVuKOuCpjvM+Nx1PcSKOsHxdpDPF9ugUl0GJVUD7v978On0+ldTFHVuKOuVZk6U1JHys608LVVWHT8Txyit/xboR0m7WSBXNnL91jyEb+7n9Rn9cGsCvp6FeFeCqU3dM+qoV4YimqlN6MKdGhkdUXqTim1p6PAGLSnnHyipxNdYek6jPaybLpZljIYdbPf0W/9dy/DEFAAHAGBVuKOlijqYyQQsFmmjRsZwzAGvk54yU3Zas/VsfCFOOtkvuJIo6txR1SbUrCDbvuYzn+5838s0kniHT4du1pJc9didPzxWXLiqnwU2/kz4jH1qKuudfebMUdW4o65iTxbaogMFtM755DkKMfUZqGbxpNsAtrKNHzyZHLjH0GKn+zsfU2hb1a/wA7nyOLUZ/CzuIo6txR15rL4z1N4ika20THo6ISR+ZI/Sqc3ijWZomja+cKepRVQ/mACKa4fx1T4nFfN/oj53EZXUrbNI9XvtNh1KwltLkMYpRg7TgjnII+hArx3W9Mn0jUprS4VgVPyMRjeueGH1/+t2ok1fUpI2jk1C8eNgVZWnYgg9QRmqNe7lGWYjAOSnUTi+luve9/0Ncsy6rgpSvO8X0t17hUiTyooVJZFA7BiKjor25RUlaSue3TqzpO9OTT8tB0kjyHMjs5xjLHNNooppJKyJlJzfNJ3YUUUUCCiiigAooooAKKKKAP/9k="
   },
   "gl1.unmasked": {
    "s": "[\"Google Inc. (Intel)\",\"ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar\"]"
@@ -214,7 +214,7 @@
    "s": "{\"alpha\":true,\"antialias\":true,\"depth\":true,\"failIfMajorPerformanceCaveat\":false,\"powerPreference\":\"default\",\"premultipliedAlpha\":true,\"preserveDrawingBuffer\":true,\"stencil\":false}"
   },
   "gl2.blend.readPixels": {
-   "h": "18f2ba2cc6cf21",
+   "h": "1e61b0c76b34d",
    "n": 16384
   },
   "gl2.depth_stencil.readPixels": {
@@ -236,11 +236,11 @@
    "n": 16384
   },
   "gl2.math.highp.readPixels": {
-   "h": "108adce6666136",
+   "h": "85fe168c6de19",
    "n": 16384
   },
   "gl2.math.mediump.readPixels": {
-   "h": "108adce6666136",
+   "h": "85fe168c6de19",
    "n": 16384
   },
   "gl2.msaa_resolve.readPixels": {
@@ -266,15 +266,15 @@
    "n": 16384
   },
   "gl2.triangle.drawImage": {
-   "h": "3c5b50fe6ee17",
+   "h": "1f2476721e653d",
    "n": 36864
   },
   "gl2.triangle.readPixels": {
-   "h": "17811ff70fe021",
+   "h": "e35b6ac5b7d59",
    "n": 36864
   },
   "gl2.triangle.toDataURL_jpeg": {
-   "s": "data:image/jpeg;base64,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"
+   "s": "data:image/jpeg;base64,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"
   },
   "gl2.unmasked": {
    "s": "[\"Google Inc. (Intel)\",\"ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar\"]"
@@ -392,18 +392,18 @@
    "sha256": "93d6fc37d2263e52e7b1b46f77c65d9e607faf577eb7c255dc38cbce8b7d7602"
   },
   "gl1.triangle.toDataURL": {
-   "ct": 6,
+   "n": 7474,
+   "w": 96,
    "h": 96,
-   "n": 7034,
-   "sha256": "3e29fd41bc924c65ec35517c68780b0c9423c5fa024033134271da734d0a6e14",
-   "w": 96
+   "ct": 6,
+   "sha256": "9989d00c92e8ae035dede9b81b1c9942223799c0ccc4d4875c8eca9efaca776c"
   },
   "gl2.triangle.toDataURL": {
-   "ct": 6,
+   "n": 7474,
+   "w": 96,
    "h": 96,
-   "n": 7034,
-   "sha256": "3e29fd41bc924c65ec35517c68780b0c9423c5fa024033134271da734d0a6e14",
-   "w": 96
+   "ct": 6,
+   "sha256": "9989d00c92e8ae035dede9b81b1c9942223799c0ccc4d4875c8eca9efaca776c"
   }
  },
  "host_keys": {
