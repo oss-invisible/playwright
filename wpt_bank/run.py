@@ -325,8 +325,9 @@ def main() -> int:
     share = judge.FREQUENCY_PASSES // judge.FREQUENCY_JOBS
     if args.frequency is not None:
         tag = f"{system}-frequency-{args.frequency}"
-        mine = [test for test in tests if test["url"] in lists["frequency"]]
-        if len(mine) != len(lists["frequency"]):
+        here = {line.split("\t")[1] for line in (HERE / "probe-pages.tsv").read_text(encoding="utf-8").splitlines() if line.split("\t")[0] == system}
+        mine = [test for test in tests if test["url"] in here]
+        if len(mine) != len(here):
             raise RuntimeError("frequency.tsv names pages that are not among the tests: " + ", ".join(sorted(lists["frequency"] - {t["url"] for t in mine})))
     else:
         unrun = unrun | (set() if args.pages else lists["frequency"])

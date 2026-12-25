@@ -60,7 +60,7 @@ STUDY_PASSES = 11  # a study runs a page once and ten times more
 SIGNIFICANT = 0.001  # below this, a sub-test that ours fails more often than retail is a defect, not a sub-test retail does not settle
 SUCCESS = ("PASS", "OK")
 FREQUENCY_PASSES = 100  # per side and system, of a page of frequency.tsv
-FREQUENCY_JOBS = 20  # that share them on each system
+FREQUENCY_JOBS = 25  # that share them on each system
 FREQUENCY_P = 1e-4
 # the test server hands out ports of its own, and some sub-tests carry them in their name
 PORT = re.compile(r"(\bport |:)\d{4,5}\b")
