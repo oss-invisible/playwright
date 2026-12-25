@@ -7642,15 +7642,15 @@
   "added": "2026-12-24"
  },
  {
-   "test": "tests/test_ci_regressions_prove.py::test_the_retail_firefox_is_installed_for_a_row_of_a_suite_that_declares_it",
-   "os": [
-     "linux",
-     "windows"
-   ],
-   "defect": "the job that proves the new rows of the registry never installed the retail Firefox, so a row whose test compares with it was red on the code of the change (MissingReference)",
-   "fix": "oss-invisible/playwright@ed96d8749905e9d1f5bc5d530368f9529d30f1bf",
-   "pr": "oss-invisible/playwright#824",
-   "added": "2026-12-24"
+  "test": "tests/test_ci_regressions_prove.py::test_the_retail_firefox_is_installed_for_a_row_of_a_suite_that_declares_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the job that proves the new rows of the registry never installed the retail Firefox, so a row whose test compares with it was red on the code of the change (MissingReference)",
+  "fix": "oss-invisible/playwright@ed96d8749905e9d1f5bc5d530368f9529d30f1bf",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct[http]",
@@ -7759,6 +7759,17 @@
   ],
   "defect": "The web tests called a page mute, a red, on the one pass of retail that leads it: a page that answers most of the times was red by chance and ours was never compared on it",
   "fix": "oss-invisible/playwright@d45c9a3457c427a214a40ab33c011e26ca27657b",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_the_second_round_takes_as_many_jobs_as_the_seconds_of_its_pages_ask",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the second round of the web tests had 20 jobs whatever its pages took: with two slow pages three jobs ended at their 25 minutes and the round had no verdict",
+  "fix": "oss-invisible/playwright@11e5bd618e712d6badd7b72e9e63fe70a52a0409",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
  }
