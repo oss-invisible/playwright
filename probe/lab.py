@@ -28,6 +28,36 @@ onload = async () => {
 };
 </script><body></body>"""
 
+NAV = """<!doctype html><script>
+const q = new URLSearchParams(location.search), i = +q.get('i'), N = +q.get('n'), alt = +q.get('alt');
+const mode = i % 2 ? 'b' : 'a';
+const born = performance.now();
+const worker = new Worker('/worker.js');
+async function next(v) {
+  await fetch('/row', {method: 'POST', body: JSON.stringify(v)});
+  if (i + 1 >= N) { await fetch('/report', {method: 'POST', body: '{}'}); return; }
+  const host = alt ? (location.hostname === 'localhost' ? '127.0.0.1' : 'localhost') : location.hostname;
+  location.replace('http://' + host + ':' + location.port + '/nav?i=' + (i + 1) + '&n=' + N + '&alt=' + alt);
+}
+worker.onmessage = () => {
+  const ready = performance.now() - born;
+  const sab = new Uint8Array(new SharedArrayBuffer(16));
+  const t0 = performance.now();
+  worker.postMessage({sab, d: 0});
+  if (mode === 'a') {
+    const end = t0 + 2000;
+    while (Atomics.load(sab, 0) != 1 && performance.now() < end);
+    next({mode: 'a' + alt, d: 0, ready, ms: performance.now() - t0});
+  } else {
+    const end = performance.now() + 200;
+    while (sab[0] != 1 && performance.now() < end);
+    const ms = performance.now() - t0;
+    next({mode: 'b' + alt, d: 0, ready, ms, hung: ms >= 199});
+  }
+};
+worker.postMessage('init');
+</script>"""
+
 TRIAL = """<!doctype html><script>
 const q = new URLSearchParams(location.search), mode = q.get('mode'), d = +q.get('d');
 const born = performance.now();
@@ -83,7 +113,9 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path.startswith("/trial"):
+        if self.path.startswith("/nav"):
+            self.reply(NAV, "text/html")
+        elif self.path.startswith("/trial"):
             self.reply(TRIAL, "text/html")
         elif self.path.startswith("/worker.js"):
             self.reply(WORKER, "text/javascript")
@@ -91,8 +123,12 @@ class H(BaseHTTPRequestHandler):
             self.reply(TOP, "text/html")
 
     def do_POST(self):
-        result.update(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.reply("ok", "text/plain")
+        if self.path == "/row":
+            result.setdefault("out", []).append(body)
+            return
+        result.update(body)
         got.set()
 
 
@@ -156,13 +192,6 @@ def run_driven(exe, seal, url):
                              timezone="Europe/Rome") as browser:
         page = browser.new_page()
         # Proof that the edit of omni.ja took: does a console message of a worker still reach the client?
-        base = url.split("?")[0]
-        said = []
-        page.on("console", lambda m: said.append(m.text))
-        page.goto(base + "trial?mode=n")
-        page.evaluate("() => { window.w = new Worker('/worker.js?hello') }")
-        page.wait_for_timeout(1500)
-        print("juggler-in-worker", os.path.basename(os.path.dirname(exe)), "hello" in said, flush=True)
         page.goto(url)
         deadline = time.time() + 240
         while not got.is_set() and time.time() < deadline:
@@ -175,7 +204,7 @@ def main():
     shard = int(os.environ.get("SHARD", "0"))
     server = ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = "http://127.0.0.1:%d/?n=50" % server.server_address[1]
+    url = "http://127.0.0.1:%d/nav?i=0&n=100" % server.server_address[1]
     root = os.path.dirname(engine)
     exes = {"ours": engine}
     work = tempfile.mkdtemp()
@@ -188,28 +217,30 @@ def main():
         subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", exe,
                         "--tag", os.environ["SEAL_TAG"], "-o", seals[name]], check=True,
                        env={**os.environ, "INVISIBLE_CORE_AUTOFIX": "off", "INVISIBLE_CORE_PIN": "allow"})
-    arms = ["retail", "ours_raw"] + list(exes)
+    arms = ["retail", "ours_raw", "ours", "noinit"]
     with open(out, "w") as log:
         for block in range(4):
             order = arms[(shard + block) % len(arms):] + arms[:(shard + block) % len(arms)]
             for arm in order:
-                got.clear()
-                result.clear()
-                t = time.time()
-                try:
-                    if arm == "retail":
-                        ok = run_raw(retail, url)
-                    elif arm == "ours_raw":
-                        ok = run_raw(engine, url)
-                    else:
-                        ok = run_driven(exes[arm], seals[arm], url)
-                    err = "" if ok else "no report"
-                except Exception as e:
-                    err = "%s %s" % (type(e).__name__, str(e)[:300])
-                row = {"shard": shard, "block": block, "arm": arm, "err": err, "s": round(time.time() - t, 1), **result}
-                log.write(json.dumps(row) + "\n")
-                log.flush()
-                print(summary([row]), flush=True)
+                for alt in (0, 1):
+                    u = url + "&alt=%d" % alt
+                    got.clear()
+                    result.clear()
+                    t = time.time()
+                    try:
+                        if arm == "retail":
+                            ok = run_raw(retail, u)
+                        elif arm == "ours_raw":
+                            ok = run_raw(engine, u)
+                        else:
+                            ok = run_driven(exes[arm], seals[arm], u)
+                        err = "" if ok else "no report"
+                    except Exception as e:
+                        err = "%s %s" % (type(e).__name__, str(e)[:300])
+                    row = {"shard": shard, "block": block, "arm": arm, "err": err, "s": round(time.time() - t, 1), **result}
+                    log.write(json.dumps({"shard": shard, "block": block, "arm": arm, "err": err, **result}) + "\n")
+                    log.flush()
+                    print(summary([{"arm": arm, "err": err, **result}]), flush=True)
 
 
 def pct(v, p):
@@ -222,18 +253,15 @@ def summary(rows):
     for arm in sorted({r["arm"] for r in rows}):
         t = [x for r in rows if r["arm"] == arm for x in r.get("out", [])]
         errs = [r["err"] for r in rows if r["arm"] == arm and r["err"]]
-        a = [x for x in t if x["mode"] == "a" and not x.get("lost")]
-        b = [x for x in t if x["mode"] == "b" and not x.get("lost")]
-        c = [x for x in t if x["mode"] == "c" and not x.get("lost")]
-        n = [x["n"] for x in t if x["mode"] == "n" and not x.get("lost")]
-        lat = [x["ms"] for x in a]
-        ready = [x["ready"] for x in a]
-        delays = " ".join("%g:%d/%d" % (d, sum(x["hung"] for x in c if x["d"] == d), sum(x["d"] == d for x in c))
-                          for d in sorted({x["d"] for x in c}))
-        lines.append("%-10s a n=%d med=%s p90=%s p99=%s max=%s | ready med=%s p90=%s | b hung=%d/%d | c %s | now/50ms=%s | lost=%d %s"
-                     % (arm, len(a), pct(lat, .5), pct(lat, .9), pct(lat, .99), pct(lat, 1), pct(ready, .5), pct(ready, .9),
-                        sum(x["hung"] for x in b), len(b), delays, pct(n, .5),
-                        sum(bool(x.get("lost")) for x in t), errs[:2] if errs else ""))
+        parts = []
+        for alt, label in ((0, "same-process"), (1, "new-process")):
+            a = [x for x in t if x["mode"] == "a%d" % alt]
+            b = [x for x in t if x["mode"] == "b%d" % alt]
+            lat, ready = [x["ms"] for x in a], [x["ready"] for x in a + b]
+            parts.append("%s a n=%d med=%s p90=%s p99=%s >0.3ms=%d ready=%s b hung=%d/%d" % (
+                label, len(a), pct(lat, .5), pct(lat, .9), pct(lat, .99), sum(v > .3 for v in lat), pct(ready, .5),
+                sum(x["hung"] for x in b), len(b)))
+        lines.append("%-9s %s %s" % (arm, " | ".join(parts), errs[:2] if errs else ""))
     return "\n".join(lines)
 
 
