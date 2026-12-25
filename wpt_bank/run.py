@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import configparser
 import contextlib
+import importlib.util
 import json
 import os
 import platform
@@ -35,9 +36,19 @@ import _dualstack_cells as cells
 import _retail_reference as retail
 import collect
 import folders
-import judge
 import webfont_probe
 from _stock_twin import MARIONETTE_ARGS, OwnDisplay
+
+
+def _judge():
+    """wpt_bank/judge.py under a name of its own: the other suite holds a judge.py too, and one process imports both."""
+    spec = importlib.util.spec_from_file_location("wpt_bank_judge", HERE / "judge.py")
+    module = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+judge = sys.modules.get("wpt_bank_judge") or _judge()
 
 SEED = 1
 REPEATS = 3

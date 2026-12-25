@@ -7,6 +7,7 @@ and its servers are public, with invented credentials. The file goes into the ar
 """
 import collections
 import functools
+import importlib.util
 import json
 import os
 import pathlib
@@ -14,8 +15,18 @@ import re
 import sys
 import time
 
-import judge
 from run import test_name
+
+
+def _judge():
+    """official_suite/judge.py under a name of its own: the web tests hold a judge.py too, and one process imports both."""
+    spec = importlib.util.spec_from_file_location("official_suite_judge", pathlib.Path(__file__).resolve().with_name("judge.py"))
+    module = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+judge = sys.modules.get("official_suite_judge") or _judge()
 
 KEPT = 400
 LARGEST = 20000     # a longer message from the engine (a screenshot) is kept as its size only
