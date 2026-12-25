@@ -7827,5 +7827,16 @@
   "fix": "oss-invisible/playwright@fa70ca8a536e3ef6591d66d3cd6447f50ea0463d",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_frame_start_verdict_sees_each_difference.py::test_a_reading_outside_the_declaration_is_red[grown-load_after_message]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a frame of another site starts later on ours than on retail Firefox 159 (responseEnd to its first script and to domInteractive, and its load after the message of its script), and no test compared it with retail, so the difference could grow or go without a red",
+  "fix": "oss-invisible/playwright@9e12d55ca5e8a7073e30c0b8becc6b640dce2039",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]
