@@ -200,13 +200,14 @@ def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any)
         "burst_opened": sum(1 for r in burst if r["timing"]["connect"] >= CONNECT_HOLD_MS - 1),
         "second_on_the_first": _conns(site, second)[0] in conns,
         "second_opened": then["timing"]["connect"] >= CONNECT_HOLD_MS - 1,
-        "third_statuses": [s["status"] for s in third_streams],
-        "third_served_on_the_connection_that_named_it": [s["sni"] == third for s in third_streams if s["status"] == 200],
+        "third_refused_first": third_streams[0]["status"] == 421,
+        "third_asked_again": len(third_streams) > 1,
         "connect": [round(r["timing"]["connect"], 1) for r in burst] + [round(then["timing"]["connect"], 1), round(elsewhere["timing"]["connect"], 1)],
     }
 
 
-#: What a visit reads of retail connected directly, and so of ours. ``third_statuses`` is compared with retail's own.
+#: What a visit reads of retail connected directly, and so of ours. Not the status the 421 retry ends with: Mozilla may give the retry a spare connection another name opened (retail 159 reads [421, 421] then),
+#: and whether one is idle at that moment is a matter of timing.
 def _verdict(read: Dict[str, Any]) -> Dict[str, Any]:
     return {key: value for key, value in read.items() if key != "connect"}
 
@@ -216,9 +217,9 @@ def retail_visit(lab, site):
     with retail_tab(lab) as (evaluate, pause, goto):
         read = _visit(lab, site, evaluate, pause, goto)
     print("retail, direct: %s" % read)
-    if read["burst_connections"] != 1 or not read["second_on_the_first"] or read["second_opened"] or 200 not in read["third_statuses"] or not all(read["third_served_on_the_connection_that_named_it"]):
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 connected directly does not serve six requests and a second name of the certificate on one connection, or does not serve the "
-                            "421 name on a connection of its own: %s" % read)
+    if read["burst_connections"] != 1 or not read["second_on_the_first"] or read["second_opened"] or not read["third_refused_first"] or not read["third_asked_again"]:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 connected directly does not serve six requests and a second name of the certificate on one connection, or does not ask "
+                            "the 421 name on it first and then again: %s" % read)
     return read
 
 
