@@ -295,6 +295,14 @@ def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Pat
         # leaving the stack closed the browser
 
 
+def frequency_order(passes):
+    """(pass, side) in the order a job runs them: the sides alternate, and every job begins with retail, whose time on a page sets
+    the guard of both."""
+    for turn, number in enumerate(passes):
+        for side in ("ours", "retail") if turn % 2 else ("retail", "ours"):
+            yield number, side
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--wpt", required=True, type=Path)
@@ -389,9 +397,8 @@ def main() -> int:
             return system == "linux" and judge.borrows(url, lists, listed_muted)
 
         if args.frequency is not None:
-            for number in judge.passes_of(args.frequency, args.jobs):
-                for side in ("retail", "ours") if number % 2 else ("ours", "retail"):
-                    run(side, number, mine)
+            for number, side in frequency_order(judge.passes_of(args.frequency, args.jobs)):
+                run(side, number, mine)
             (args.out / (f"time-{tag}.json")).write_text(json.dumps({"job": tag, "seconds": round(time.monotonic() - started)}), encoding="utf-8")
             return 0
         run("retail", 0, [test for test in mine if test["url"] not in unasked])
