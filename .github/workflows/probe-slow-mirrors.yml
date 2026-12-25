@@ -1,0 +1,31 @@
+name: probe-slow-mirrors
+
+on:
+  push:
+    branches: [probe/79-slow-mirrors]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.variant }} ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [asis, fix]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v4
+      - name: the dnf settings of this half
+        if: matrix.variant == 'fix'
+        run: |
+          sed -i '/^RUN eval "\$SETUP"/i RUN if [ -f /etc/dnf/dnf.conf ]; then printf '"'"'minrate=300000\\ntimeout=10\\n'"'"' >> /etc/dnf/dnf.conf; cat /etc/dnf/dnf.conf; fi' ci/linux-images/Dockerfile
+          grep -n -B2 'eval "\$SETUP"' ci/linux-images/Dockerfile
+      - name: build the image of fedora-43.deps
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        timeout-minutes: 18
+        run: python3 -u ci/linux-images/lab.py cell fedora-43.deps result.json 2>&1 | while IFS= read -r l; do printf '%s %s\n' "$(date -u +%T)" "$l"; done
