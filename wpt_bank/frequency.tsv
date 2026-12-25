@@ -8,3 +8,5 @@ url
 /webrtc/RTCDataChannel-close.html
 /webrtc/RTCIceTransport.html?rest
 /workers/Worker-postMessage-happens-in-parallel.https.html
+/html/semantics/embedded-content/media-elements/track/track-element/track-cue-mutable-fragment.html
+/html/semantics/embedded-content/media-elements/track/track-element/track-mode-disabled.html
