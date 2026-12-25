@@ -1,0 +1,39 @@
+# Temporary, never merged: the probe F415 (loadstart -> loadedmetadata on a warm browser). One job first, then eight.
+name: web-f415c-probe
+
+on:
+  push:
+    branches: [probe/79-f415c]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  core-on-index:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: true
+      caller: web-f415c-probe
+
+  eight:
+    needs: core-on-index
+    uses: ./.github/workflows/web-f415-part.yml
+    with:
+      core_artifact: ${{ needs.core-on-index.outputs.artifact }}
+      core_source: ${{ needs.core-on-index.outputs.source }}
+      core_sha: ${{ needs.core-on-index.outputs.core_sha }}
+      shards: '[1, 2, 3, 4, 5]'
+      rounds: '16'
+      extra: --juggler
+
+  table:
+    needs: eight
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { pattern: f415-16-*, path: got }
+      - run: python3 wpt_bank/f415.py --summarize got

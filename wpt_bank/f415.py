@@ -90,25 +90,10 @@ parsing
 NET = "NetworkObserver.js"
 CHILD = "JugglerFrameChild.sys.mjs"
 PATCHES = {
-    "b-listener-first": [
-        (NET, "    this._sendOnRequest(false);\n    this._originalListener.onStartRequest(aRequest);\n",
-              "    this._originalListener.onStartRequest(aRequest);\n    this._sendOnRequest(false);\n"),
-        (NET, "    this._sendOnResponse(false);\n\n    // Stealthfox 2026-12-13",
-              "    try { this._handOver(aRequest, aInputStream, aOffset, aCount); } finally { this._sendOnResponse(false); }\n  }\n\n"
-              "  _handOver(aRequest, aInputStream, aOffset, aCount) {\n    // Stealthfox 2026-12-13"),
-    ],
+    # the third probe: the hook per request, one of its two parts at a time (e1: no JS listener in the data path; e2: the callbacks of the channel left alone)
     "c-nohook": [(NET, "  _onRequest(channel, topic) {\n", "  _onRequest(channel, topic) {\n    return;\n")],
-    "d-late-init": [
-        (CHILD, "    let agents = topBrowingContextToAgents.get(this.browsingContext);\n    traceFrameChild(",
-                "    let agents = topBrowingContextToAgents.get(this.browsingContext);\n"
-                "    if (!agents && this.document.documentURI.startsWith('http') && this.document.readyState !== 'complete') {\n"
-                "      this._late = true;\n      return;\n    }\n    traceFrameChild("),
-        (CHILD, "    const agents = this._agents();\n    if (['DOMWindowCreated'",
-                "    if (this._late && aEvent.type === 'load' && aEvent.target === this.document) {\n"
-                "      this._late = false;\n      const born = initialize(this.browsingContext, this.docShell);\n"
-                "      topBrowingContextToAgents.set(this.browsingContext, born);\n      born.channel.bindToActor(this);\n"
-                "      born.actor = this;\n      return;\n    }\n    const agents = this._agents();\n    if (['DOMWindowCreated'"),
-    ],
+    "e1-nolistener": [(NET, "    this._originalListener = httpChannel.setNewListener(this);\n", "    this._originalListener = null;\n")],
+    "e2-nocallbacks": [(NET, "    httpChannel.notificationCallbacks = this;\n", "")],
 }
 
 
@@ -393,7 +378,7 @@ def main() -> int:
             # a group of prefs the engine cannot start without ends that arm alone: the others go on. d1b keeps the declarations of codecs
             for name, drop, keep in (("c-nojuggler", None, ()), ("d1-nomedia", ("media.",), ()), ("d1b-nomedia-codecs-kept", ("media.",), ("media.decod", "media.encoder", "media.peerconnection")),
                                      ("d2-nonetwork", ("network.",), ()), ("d3-nogfx", ("gfx.", "layers.", "webrender.", "webgl.", "layout.frame_rate", "widget.windows."), ())):
-                if args.juggler and name != "c-nojuggler":
+                if args.juggler:
                     continue
                 arm = Driven(*without_juggler(captured, drop, keep), hidden=True)
                 try:
@@ -441,7 +426,7 @@ def main() -> int:
                     arm.stop()
     summarize(args.out)
     lines = [json.loads(text) for text in (args.out / f"results-{args.shard}.jsonl").read_text(encoding="utf-8").splitlines()]
-    wanted = ("retail-visible", "c-nojuggler", "a-asis") if args.juggler else ("retail-visible", "retail-hidden", "ours-hidden", "ours-visible", "c-nojuggler")
+    wanted = ("retail-visible", "a-asis") if args.juggler else ("retail-visible", "retail-hidden", "ours-hidden", "ours-visible", "c-nojuggler")
     short = [name for name in wanted if sum(1 for line in lines if line["arm"] == name and line["round"] >= 0 and line["report"]) < args.rounds]
     if short:
         print(f"arms with missing reports: {short}, arms started: {len(arms)}", flush=True)
