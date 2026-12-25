@@ -6,7 +6,12 @@ being replaced and ended with NS_BINDING_ABORTED "Process Switch Abort: replaced
 The engine waits for the move to end before it starts the load (`SwitchGate`, juggler/TargetRegistry.js).
 
 What the server reads is checked too: one request for each address, as for a user who types an address a moment after
-the page moved, and the same requests as Playwright's own Firefox.
+the page moved. Ours is held to all of them, in every round, with no goto failing. Playwright's own Firefox is the
+reference only for the rounds where its goto succeeded: it has the very abort this test is about (its goto ends with
+"interrupted by another navigation"), and in such a round its request for ``/next`` may or may not reach the server, so
+that round says nothing. In the others its requests are the same as ours. When its goto fails in every round of a delay
+where the abort is not known (the settled one, after the change of process is over), the reference is broken and the
+test says so.
 
 What the page in between reports while it is replaced (``pagehide``, ``visibilitychange``, ``unload``) is not asserted:
 Firefox does not guarantee it when the page changes process, the old process may end first. Of 1000 pages on Windows that
@@ -76,10 +81,10 @@ class Sites:
 
 
 def rounds(context, sites):
-    """``(failures, requests, expected requests, address of each page in between)`` of
+    """``(failures, requests, expected requests, address of each page in between, rounds whose goto failed)`` of
     every round on one context. Each round has a page of its own, so no navigation of a round that went wrong can
     interrupt or swallow one of the next."""
-    failures, expected, between = [], collections.Counter(), {}
+    failures, expected, between, failed = [], collections.Counter(), {}, set()
     sites.requests.clear()
     for round_ in range(ROUNDS):
         for delay in (SETTLED,) + DELAYS_MS:
@@ -98,10 +103,29 @@ def rounds(context, sites):
                 assert response.url == page.url == target
             except Exception as error:  # every round is told, not the first one only
                 failures.append("%s ms: %s" % (delay, str(error).splitlines()[0]))
+                failed.add((round_, delay))
             between[(round_, delay)] = moved
             expected.update(("127.0.0.1 /start" + key, "localhost /moved" + key, "127.0.0.1 /next" + key))
             page.close()
-    return failures, collections.Counter(sites.requests), expected, between
+    return failures, collections.Counter(sites.requests), expected, between, failed
+
+
+def of_the_rounds_it_made(requests, failed):
+    """``requests`` without the addresses of the rounds ``failed``, a set of ``(round, delay)``."""
+    skipped = {"n=%d-%s" % which for which in failed}
+    return collections.Counter(
+        {address: count for address, count in requests.items() if address.split("?", 1)[-1] not in skipped})
+
+
+def check_requests(failures, requests, expected, stock_requests, stock_failed, stock_failures):
+    """Ours against all of ``expected``; the reference only in the rounds where its goto succeeded."""
+    assert failures == []
+    assert requests == expected
+    broken = [delay for delay in (SETTLED,) + DELAYS_MS
+              if delay not in DELAYS_MS and all((round_, delay) in stock_failed for round_ in range(ROUNDS))]
+    assert broken == [], "broken reference: its goto failed in every round of these delays: %r" % stock_failures
+    assert of_the_rounds_it_made(stock_requests, stock_failed) == of_the_rounds_it_made(expected, stock_failed), (
+        "stock failures: %r" % stock_failures)
 
 
 def on_stock(sites):
@@ -122,15 +146,14 @@ def test_a_goto_right_after_a_cross_site_replace_is_not_aborted(firefox_binary):
     sites = Sites()
     try:
         # stock first and closed before ours starts: one browser at a time
-        stock_failures, stock_requests, expected, _ = on_stock(sites)
+        stock_failures, stock_requests, expected, _, stock_failed = on_stock(sites)
         with FailureEvidence("a-goto-during-a-change-of-process") as evidence:
             evidence.arm()
             with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, headless=True) as browser:
-                failures, requests, _, between = rounds(browser.new_context(), sites)
+                failures, requests, _, between, _ = rounds(browser.new_context(), sites)
                 lines = read_trace(evidence.trace_dir)
             stayed = [which for which, url in between.items() if not moved_lines(lines, navigation_ids_of(lines, url))]
             assert stayed == [], "broken test: no change of process in these rounds"
-            assert failures == []
-            assert requests == stock_requests == expected, "stock failures: %r" % stock_failures
+            check_requests(failures, requests, expected, stock_requests, stock_failed, stock_failures)
     finally:
         sites.close()
