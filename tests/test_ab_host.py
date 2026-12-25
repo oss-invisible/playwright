@@ -811,7 +811,8 @@ def logman_list(sessions):
 class FakeTools:
     """`_tool` of a Windows machine: the audit, the registry, the Security log, logman and tracerpt, with a record of what was asked."""
 
-    def __init__(self, work, tree, files, canaries=("start", "end"), still_listed=0, list_failures=0, session=None, unseen_probes=0):
+    def __init__(self, work, tree, files, canaries=("start", "end"), still_listed=0, list_failures=0, session=None, unseen_probes=0, create_failures=0):
+        self.create_failures = create_failures  # the first `logman create` fail with 0x80070103; -1: every one
         self.unseen_probes = unseen_probes  # the first reads of the live session that hold no process start (the provider is not enabled yet); -1: never one
         self.work, self.tree, self.files, self.canaries, self.calls = work, tree, files, canaries, []
         self.session = session  # the events of the session as the test writes them (the starts, the opens, the stops); None: a start for every process of the audit, its opens after it
@@ -823,6 +824,9 @@ class FakeTools:
         tool = argv[0]
         if tool == "logman":
             if argv[1] == "create":
+                if self.create_failures != 0:
+                    self.create_failures -= 1 if self.create_failures > 0 else 0
+                    raise host.TraceError("logman create trace failed with 0x80070103 (2147942659): No more data is available.", 2147942659)
                 self.sessions[argv[3]] = "Running"
                 Path(argv[argv.index("-o") + 1]).write_bytes(b"")
             elif argv[1] == "query" and argv[2:] == ["-ets"]:
@@ -861,6 +865,30 @@ class FakeTools:
             Path(argv[argv.index("-o") + 1]).write_text(text, encoding="utf-8")
             Path(argv[argv.index("-summary") + 1]).write_text("Events Lost: 0\n", encoding="utf-8")
         return ""
+
+
+def test_a_session_that_logman_did_not_create_once_is_created_again_before_the_launch(tmp_path, monkeypatch, capsys):
+    fake = FakeTools(tmp_path, TREE, TREE_FILES, create_failures=1)
+    monkeypatch.setattr(host, "_tool", fake)
+    trace = host.WindowsTrace(tmp_path)
+    trace.start(sleep=lambda s: None)
+    names = [tuple(c[:2]) for c in fake.calls]
+    first = names.index(("logman", "create"))
+    assert names.count(("logman", "create")) == 2 and names[first + 1] == ("ControlTraceW", "stop") and trace.session
+    assert "attempt 1 of 3" in capsys.readouterr().out
+    got = trace.finish({100}, alive=lambda pid: False, sleep=lambda s: None)
+    trace.cleanup()
+    assert got["problems"] == []
+
+
+def test_a_session_that_logman_never_creates_is_a_trace_not_taken(tmp_path, monkeypatch):
+    fake = FakeTools(tmp_path, TREE, TREE_FILES, create_failures=-1)
+    monkeypatch.setattr(host, "_tool", fake)
+    trace = host.WindowsTrace(tmp_path)
+    with pytest.raises(host.TraceError, match="the trace was not taken: .*3 attempts .*0x80070103") as raised:
+        trace.start(sleep=lambda s: None)
+    assert raised.value.code == 2147942659 and not trace.session
+    assert [tuple(c[:2]) for c in fake.calls].count(("logman", "create")) == 3
 
 
 def a_windows_run(tmp_path, monkeypatch, files, canaries=("start", "end")):
