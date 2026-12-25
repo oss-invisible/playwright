@@ -12,8 +12,12 @@ What is held, with no browser, no lab and no event log of Windows:
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
+import os
+import subprocess
+import sys
 import types
 import zipfile
 from pathlib import Path
@@ -261,8 +265,8 @@ class Machine:
     def ends(self, pid: int) -> None:
         self.rows = [r for r in self.rows if r[0] != pid]
 
-    def tree(self) -> Any:
-        return machine_resolver().ProcessTree(ROOT, read=lambda: list(self.rows), read_command=lambda pid: self.lines.get(pid))
+    def tree(self, **more: Any) -> Any:
+        return machine_resolver().ProcessTree(ROOT, read=lambda: list(self.rows), read_command=lambda pid: self.lines.get(pid), **more)
 
 
 def asked_at(name: str, kind: str, pid: int, at: Optional[float], flagged: bool = False) -> Dict[str, Any]:
@@ -999,3 +1003,114 @@ def test_a_run_of_ours_whose_ping_processes_opened_no_connection_to_the_proxy_is
                                                    "and put 0 questions to the resolver of the machine")
     assert "(2 connections arrived, 1 of them from a process that was not read) and put 1 questions" in found.ping_road_problem(record([3, None], questions=[{}]))
     assert found.ping_road_problem(record([], pings=0)) is None and found.ping_road_problem({"processes": {found.ROLE_PING: 2}}) is None and found.ping_road_problem(None) is None
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the numbers of the run are held until the events are read
+
+
+class Held:
+    """The handle of a process, with no Windows: its birth, its end (None while it runs) and whether it was closed."""
+
+    def __init__(self, born: float, ended: Optional[float] = None) -> None:
+        self._born, self.exit, self.closed = born, ended, False
+
+    def born(self) -> float:
+        return self._born
+
+    def ended(self) -> Optional[float]:
+        assert not self.closed, "the end is read before the handle is closed"
+        return self.exit
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def held_run(**held: Held) -> Any:
+    """A run whose browser 200 (born at 11.0) is held by ``held["p200"]``, stopped."""
+    machine = Machine()
+    machine.born(200, ROOT, "firefox.exe", 11.0, BROWSING)
+    handles = {ROOT: Held(10.0), 200: held["p200"]}
+    tree = machine.tree(hold=handles.__getitem__, clock=lambda: 15.0)
+    tree.observe()
+    machine.ends(200)      # it ends, and whoever takes its number later is in no reading
+    return tree.stop(), tree.roles(), handles
+
+
+def test_an_event_after_the_end_of_a_process_of_the_run_is_not_given_to_the_browser():
+    read, roles, handles = held_run(p200=Held(11.0))
+    assert not any(handle.closed for handle in handles.values()), "the numbers are held until the events are read"
+    handles[200].exit = 20.0
+    sought = read_of(read, roles, asked_at("own.test", "A", 200, 19.0), asked_at("login.live.com", "A", 200, 25.0))
+    assert sought["counts"]["browser"] == {"own.test/A": 1}, "a question put after the end of the browser is not the browser's: %s" % sought["counts"]
+    assert sought["other"] == ["login.live.com/A 200"] and sought[machine_resolver().KEPT_OUT] == ["login.live.com/A 200: 5.000 s after the end of firefox.exe"]
+    assert sought[machine_resolver().GIVEN_TO] == [{"name": "own.test", "type": "A", "pid": 200, "image": "firefox.exe", "time": 19.0, "born": 11.0, "ended": 20.0}]
+
+
+@pytest.mark.parametrize("opened, end", [(Held(12.0), 12.0), (ProcessLookupError(), 15.0)], ids=["number-given-again", "no-process"])
+def test_a_process_that_ended_before_its_handle_was_open_has_an_end(opened, end):
+    def hold(pid: int) -> Any:
+        if pid != 200:
+            return Held(10.0)
+        if isinstance(opened, Exception):
+            raise opened
+        return opened
+
+    machine = Machine()
+    machine.born(200, ROOT, "firefox.exe", 11.0, BROWSING)
+    tree = machine.tree(hold=hold, clock=lambda: 15.0)
+    tree.observe()
+    read, roles = stopped(tree)
+    assert read.lives[200][0].ended == end
+    assert isinstance(opened, Exception) or opened.closed, "the handle of another process is not kept"
+    sought = read_of(read, roles, asked_at("login.live.com", "A", 200, end + 1.0))
+    assert sought["counts"]["browser"] == {} and sought["other"] == ["login.live.com/A 200"], sought["counts"]
+
+
+@pytest.mark.parametrize("failure", [None, RuntimeError("the channel"), KeyboardInterrupt()], ids=["read", "failed", "cut"])
+def test_the_handles_of_a_run_are_closed_however_the_reading_of_its_questions_ends(monkeypatch, failure):
+    import test_dualstack_matrix_e2e as e2e
+
+    read, roles, handles = held_run(p200=Held(11.0))
+
+    def read_until(*args: Any) -> Any:
+        if failure is not None:
+            raise failure
+        return []
+
+    monkeypatch.setattr(e2e.machine_questions_read, "read_until", read_until)
+    monkeypatch.setattr(e2e.machine_questions_read, "send_end_probes", lambda: [])
+    monkeypatch.setattr(e2e.machine_questions_read, "read_channel", lambda: {})
+    world = types.SimpleNamespace(platform=e2e.WINDOWS, dns_log=None, proxy_logs=[], since=lambda marks, path: [])
+    with contextlib.suppress(KeyboardInterrupt):
+        e2e.machine_questions(world, "net", {}, 1, PROBE, None, read, roles)
+    assert all(handle.closed for handle in handles.values()), "a handle left open keeps the number of an ended process"
+
+
+def test_the_handles_are_closed_when_the_last_reading_of_the_processes_fails():
+    reading = [[(ROOT, 1, "python.exe", 10.0)]]
+    handle = Held(10.0)
+    tree = machine_resolver().ProcessTree(ROOT, read=lambda: reading.pop(0), hold=lambda pid: handle)
+    tree.observe()
+    with pytest.raises(IndexError):
+        tree.stop()
+    assert handle.closed
+
+
+def test_a_number_of_windows_whose_process_is_held_stays_of_that_process_after_it_ends():
+    found = machine_resolver()
+    if sys.platform != "win32":      # Linux reads the questions by its trap, and its tree holds nothing
+        assert found.ProcessTree(os.getpid())._hold(os.getpid()) is None
+        return
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    held = found._ProcessHandle(child.pid)
+    pid, born = child.pid, held.born()
+    try:
+        child.wait()
+        del child      # the handle of ``Popen`` goes: ours is the one that is left
+        again = found._ProcessHandle(pid)
+        try:
+            assert again.born() == born and again.ended() >= born, "the number still names the process that ended"
+        finally:
+            again.close()
+    finally:
+        held.close()

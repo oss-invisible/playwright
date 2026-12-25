@@ -557,6 +557,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
             assert process.stdin is not None
             process.stdin.close()
     if mark_failures:
+        getattr(processes, "close", lambda: None)()
         return _not_launched(world, run_id, side, "lab error, no finding about ours: the fake proxies were not marked at the launch of the run: %s" % "; ".join(mark_failures))
     if mozlog.selected(run_id) or observed:
         world.mozlogs[run_id] = mozlog.compress(run_id, log_folder, only=mozlog.observed_cut(run_id))
@@ -626,6 +627,8 @@ def machine_questions(world: World, net: str, marks: Dict[Path, int], mark_id: i
         return found
     except Exception as failure:      # a reading that fails is the lab's error, never the end of the run
         return machine_questions_read.failed_record(probe, "%s: %s" % (type(failure).__name__, failure))
+    finally:
+        getattr(tree, "close", lambda: None)()      # the numbers of the run go back to the system once its events are read
 
 
 def machine_resolver(world: World) -> Optional[matrix.MachineResolver]:
