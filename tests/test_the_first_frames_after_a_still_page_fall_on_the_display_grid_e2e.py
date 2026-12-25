@@ -5,7 +5,8 @@ We declare the refresh rate (``layout.frame_rate``), so the software vsync drive
 Red on an engine whose software vsync starts its phase again when it is enabled.
 
 The pause before each sample has to be long enough for the clock to stop. After a composition Mozilla keeps the vsync running until more than ``gfx.vsync.compositor.unobserve-count`` ticks have had nothing to compose,
-so after a shorter pause a sound browser too can give a whole period.
+so after a shorter pause a sound browser too can give a whole period. Whatever draws in the window during the pause (on some runners something does, once a second) keeps the clock on too: a sample counts only
+if its first two frames came together, which is how a clock that was stopped starts (it ticks at once). With the clock already running the second frame falls anywhere in a period.
 
 With the phase of the pause at random, at 60 Hz 84 intervals in 100 are under 0.9 periods on the grid and none when the phase starts again. Half of them is asked: of 200, a sound browser gives under 100
 with a probability under 1e-20. A sample whose second interval is over 1.5 periods lost a frame to a busy runner: it counts neither way, and samples are taken until 200 count. If too many are lost the test says that the runner is loaded, not that the browser is wrong.
@@ -32,6 +33,9 @@ STOPS_AFTER = UNOBSERVE_COUNT + 2
 # The pause in periods: half as long again as the clock needs to stop, plus a random part of whole periods so the frame is asked at any phase.
 PAUSE = STOPS_AFTER * 3 // 2
 RANDOM_PART = 6
+# The clock was stopped when the first two frames are at most this many milliseconds apart: SoftwareVsyncSource::EnableVsync ticks at once. A clock that was running and still passes
+# has a whole period as its second interval, so it counts against the browser, never for it.
+AT_ONCE_MS = 2.0
 
 PAGE = """<!doctype html><meta charset=utf-8><title>still</title><p>still</p>
 <script>
@@ -39,7 +43,7 @@ window.__out = [];
 window.__taken = 0;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const frame = () => new Promise(r => requestAnimationFrame(r));
-window.run = async (valid, attempts, longest, pause, random) => {
+window.run = async (valid, attempts, longest, pause, random, atOnce) => {
   await sleep(1500);
   while (window.__out.length < valid && window.__taken < attempts) {
     window.__taken++;
@@ -47,7 +51,7 @@ window.run = async (valid, attempts, longest, pause, random) => {
     await sleep(pause + Math.random() * random);
     const s = [];
     for (let k = 0; k < 3; k++) s.push(await frame());
-    if (s[2] - s[1] <= longest) window.__out.push(s);
+    if (s[1] - s[0] <= atOnce && s[2] - s[1] <= longest) window.__out.push(s);
   }
   window.__done = true;
 };
@@ -68,11 +72,11 @@ def test_the_second_interval_after_a_still_page_is_what_is_left_of_a_period(fire
     with InvisiblePlaywright(seed=SEED, headless=True, binary_path=firefox_binary) as browser:
         page = browser.new_page()
         page.goto(sites.url("A", "/still"))
-        page.evaluate("([v, a, l, p, r]) => { window.run(v, a, l, p, r); }", [SAMPLES, ATTEMPTS, LOST * period, PAUSE * period, RANDOM_PART * period])
+        page.evaluate("([v, a, l, p, r, o]) => { window.run(v, a, l, p, r, o); }", [SAMPLES, ATTEMPTS, LOST * period, PAUSE * period, RANDOM_PART * period, AT_ONCE_MS])
         page.wait_for_function("window.__done === true", timeout=300_000)
         samples, taken = page.evaluate("[window.__out, window.__taken]")
     if len(samples) < SAMPLES:
-        pytest.fail("runner too loaded: %d valid of %d samples, no verdict on the browser" % (len(samples), taken))
+        pytest.fail("%d valid of %d samples: the runner is too loaded, or the clock of the frames does not stop on a still page or does not tick at once when it starts again" % (len(samples), taken))
     second = sorted(s[2] - s[1] for s in samples)
     shorter = sum(interval < 0.9 * period for interval in second)
     assert shorter >= SAMPLES // 2, "period %.3f ms: %d of %d second intervals under 0.9 periods (p05 %.2f, median %.2f, p95 %.2f)" % (
