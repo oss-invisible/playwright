@@ -311,7 +311,12 @@ def test_networkidle_is_reached_on_the_page_that_replaced_ours(page, site, path,
 
 @pytest.mark.parametrize("path", ["/hdr", "/hdx"])
 def test_networkidle_is_reached_only_on_the_page_that_replaced_a_document_still_arriving(page, site, path,
-                                                                                         engine_reaches):
+                                                                                         engine_reaches, evidence):
+    with _on_failure(evidence):
+        _hdx_case(page, site, path, engine_reaches)
+
+
+def _hdx_case(page, site, path, engine_reaches):
     """The document is held open while its script moves the page (`_replace_while_the_document_is_held`): its request
     is in flight until the move and it never has its `load`, so `networkidle` cannot be reached on it, whatever the
     machine. `goto` answers on the round's landing, and nothing else: our document committed, so nothing stopped ours.
