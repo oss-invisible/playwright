@@ -19,7 +19,7 @@ from shadow_probe import BASE_SHA, read_jar  # noqa: F401  (same folder)
 import hashlib
 import zipfile
 
-ARMS = {"fn": "FrameTree.fn.js"}
+ARMS = {"base": (None, ""), "new": ("plain", "CORE_NEW")}
 
 
 def patch(engine_dir, source):
@@ -140,8 +140,8 @@ def run(part, arm, binary, out_file):
             page.goto(base + "/born")
             say("window_names", page.evaluate("() => document.documentElement.getAttribute('data-w')"))
         else:
-            for n in (10000, 50000):
-                page.goto(base + "/p?n=%d" % n)
+            for n, roots in ((10000, 0), (10000, 100), (50000, 0)):
+                page.goto(base + "/p?n=%d&r=%d" % (n, roots))
                 time.sleep(1)
                 for what, action in (("count", lambda: page.locator("button").count()),
                                      ("click", lambda: page.locator("button").click())):
@@ -155,38 +155,35 @@ def run(part, arm, binary, out_file):
                         time.sleep(0.2)
                         send("p-read")
                         gaps.append(float(page.evaluate("() => document.documentElement.getAttribute('data-gap')")))
-                    say("b_%s_%d" % (what, n), {"ms": round(statistics.median(spent), 1),
+                    say("b_%s_%d_r%d" % (what, n, roots), {"ms": round(statistics.median(spent), 1),
                                                 "raf_gap_ms": round(statistics.median(gaps), 1)})
-            born = []
-            for i in range(40):
-                page.goto(base + "/born?i=%d" % i)
-                born.append(float(page.evaluate("() => document.documentElement.getAttribute('data-born')")))
-            born = sorted(born[5:])
-            say("c_born", {"median_ms": round(statistics.median(born), 3), "p25": born[len(born) // 4],
-                           "p75": born[3 * len(born) // 4]})
     server.shutdown()
     pathlib.Path(out_file).write_text(json.dumps(out))
 
 
 def drive(part):
+    from d5_probe import patch as patch_engine
+
     ff = os.environ["FF"]
+    here = str(pathlib.Path(__file__).parent)
     work = pathlib.Path(os.environ["RUNNER_TEMP"]) / "f386-perf"
     work.mkdir(parents=True, exist_ok=True)
     binaries = {}
-    for arm, source in ARMS.items():
+    for arm, (kind, _) in ARMS.items():
         folder = work / ("ff-" + arm)
         shutil.copytree(os.path.dirname(ff), folder, symlinks=True)
-        if source:
-            patch(folder, source)
+        if kind:
+            patch_engine(folder, kind)
         binaries[arm] = str(folder / os.path.basename(ff))
     lines = []
     for round_ in (1, 2):
-        for arm in ARMS:
+        for arm, (_, core) in ARMS.items():
             out = work / ("%s-%s-%d.json" % (part, arm, round_))
             env = dict(os.environ, INVPW_BINARY_PATH=binaries[arm])
+            env["PYTHONPATH"] = os.pathsep.join(([os.environ[core]] if core else []) + [here])
             try:
                 subprocess.run([sys.executable, "-u", __file__, "run", part, arm, binaries[arm], str(out)],
-                               env=env, timeout=150, check=True)
+                               env=env, timeout=180, check=True)
                 for name, value in json.loads(out.read_text()).items():
                     lines.append("%s r%d %s %s %s" % (sys.platform, round_, arm, name, json.dumps(value)))
             except Exception as error:  # a probe: a failed arm is a reading
