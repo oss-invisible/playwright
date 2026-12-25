@@ -15,6 +15,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 N = int(os.environ.get("N", "20"))
+MODE = os.environ.get("MODE", "headed")
 ARM = os.environ["ARM"]
 PART = os.environ["PART"]
 CENTRE = (300, 250)
@@ -50,7 +51,7 @@ def serve():
 
 
 def measure(driver, base):
-    """driver: goto(path), move(dx) pointer to the centre plus dx, notch(), read()."""
+    """driver: goto(path), move(dx, dy) pointer to the centre plus (dx, dy), notch(), read()."""
     def settle():
         driver.goto(base + "/tall")
         time.sleep(0.3)
@@ -68,7 +69,7 @@ def measure(driver, base):
     def report(label, runs):
         med = lambda xs: sorted(xs)[len(xs) // 2] if xs else None
         row = {
-            "arm": ARM, "case": label, "n": len(runs),
+            "mode": MODE, "arm": ARM, "case": label, "n": len(runs),
             "y": dict(collections.Counter(r["y"] for r in runs)),
             "events": dict(collections.Counter(len(r["seen"]) for r in runs)),
             "prevented_of_events": dict(collections.Counter("".join("P" if s[2] else ("c" if s[1] else "-") for s in r["seen"]) for r in runs)),
@@ -76,10 +77,47 @@ def measure(driver, base):
             "ms_after_load_or_wheel_med": med([r["dt"] for r in runs]),
         }
         print("R " + json.dumps(row), flush=True)
-        with open("wheel79-%s-%s.jsonl" % (ARM, PART), "a", encoding="utf-8") as fh:
+        with open("wheel79-%s-%s-%s.jsonl" % (ARM, PART, MODE), "a", encoding="utf-8") as fh:
             fh.write(json.dumps({"row": row, "runs": runs}) + "\n")
 
-    if PART == "f420":
+    def spin_burst(rng):
+        for _ in range(3):
+            driver.notch()
+
+    if PART == "f420v":
+        # (label, wheel on the tall page first, pointer at the corner as Selenium's scroll_by_amount, no pause between notches,
+        # wait for the tall page to stop then go at once)
+        cases = (("fresh", False, False, False, False), ("paced centre", True, False, False, False),
+                 ("burst centre", True, False, True, False), ("burst corner", True, True, True, False),
+                 ("burst corner, go at scroll end", True, True, True, True))
+        for label, before, corner, burst, at_end in cases:
+            runs = []
+            turn = spin_burst if burst else spin
+            for rep in range(N):
+                rng = random.Random(rep)
+                settle()
+                if corner:
+                    driver.move(2 - CENTRE[0], 2 - CENTRE[1])
+                    time.sleep(1.7)
+                if before:
+                    turn(rng)
+                last = time.perf_counter()
+                if at_end:
+                    seen, y = None, -1
+                    while seen != y:
+                        time.sleep(0.1)
+                        seen, y = y, json.loads(driver.read())["y"]
+                else:
+                    time.sleep(0.2)
+                driver.goto(base + "/held")
+                dt = round((time.perf_counter() - last) * 1000)
+                turn(rng)
+                time.sleep(1.2)
+                got = json.loads(driver.read())
+                got["dt"] = dt
+                runs.append(got)
+            report(label, runs)
+    elif PART == "f420":
         for label, pause, wheel_before in (("fresh", 0.2, False), ("held pause 0.2", 0.2, True), ("held pause 1", 1.0, True),
                                            ("held pause 2", 2.0, True), ("held pause 5", 5.0, True)):
             runs = []
@@ -143,8 +181,8 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
             def goto(self, url):
                 marionette.goto(url)
 
-            def move(self, dx):
-                move((origin["x"] + CENTRE[0] + dx) * dpr, (origin["y"] + CENTRE[1]) * dpr)
+            def move(self, dx, dy=0):
+                move((origin["x"] + CENTRE[0] + dx) * dpr, (origin["y"] + CENTRE[1] + dy) * dpr)
 
             def notch(self):
                 notch()
@@ -160,7 +198,7 @@ def ours(base):
 
     binary = os.environ.get("INVPW_BINARY_PATH")
     kwargs = {"binary_path": binary} if binary else {}
-    with InvisiblePlaywright(headless=False, humanize=False, **kwargs) as browser:
+    with InvisiblePlaywright(headless=MODE == "headless", humanize=False, **kwargs) as browser:
         context = browser.new_context(viewport={"width": 800, "height": 500})
         page = context.new_page()
 
@@ -168,8 +206,8 @@ def ours(base):
             def goto(self, url):
                 page.goto(url, wait_until="load")
 
-            def move(self, dx):
-                page.mouse.move(CENTRE[0] + dx, CENTRE[1])
+            def move(self, dx, dy=0):
+                page.mouse.move(CENTRE[0] + dx, CENTRE[1] + dy)
 
             def notch(self):
                 page.mouse.wheel(0, 100)
