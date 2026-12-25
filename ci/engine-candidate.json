@@ -1,19 +1,19 @@
 {
   "line": "release/79.x",
-  "run_id": 51698951448,
-  "series_sha": "12839c1e8bd603b2ee1421d1b5d87e227377a926",
-  "core_sha": "34f2de5efbf6747467ff2f36b89dac1173ec5f8d",
-  "seal_tag": "firefox-79-candidate",
+  "run_id": 51717192889,
+  "series_sha": "890dc150568c696063822ed5a4a756be05b0f136",
+  "core_sha": "40b4b4fe8eda7223ea61faa9f799c3fd0ded6fb9",
+  "seal_tag": "firefox-79",
   "systems": {
     "linux-x86_64": {
       "artifact": "asset-linux-x86_64",
-      "sha256": "c8d7bd93f78684cdb00937df413ad4fb3ed46ab321a747913e048c652c2d5e50"
+      "sha256": "54cb2d719a06361d9d4001f726517d9604bc8dd5b44f14370c002099f4c55675"
     },
     "win-x86_64": {
       "artifact": "asset-win-x86_64",
-      "sha256": "48d83a04ab51e9ed79abf83ec055f734ae649eb99ec54325547646c376e291b3"
+      "sha256": "b39abf4cfa92ac87238b2ac1a1ada9ecc5a3f44a3487c1348fff7ce182a70e85"
     }
   },
-  "core_run": 51704920848,
-  "core_commit": "9f48c09e64955e12fc4b0113c5f59eacf8773d1e"
+  "core_run": 51724971213,
+  "core_commit": "7e9f0eb736c786578672a1c9d6828f44b03e1725"
 }
