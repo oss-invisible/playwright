@@ -23,7 +23,7 @@ import release_line  # noqa: E402
 
 def _commit(repo: Path, subject: str, *names: str) -> str:
     def git(*args: str) -> str:
-        return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+        return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=publish-again-test", *args],
                               check=True, capture_output=True, text=True).stdout.strip()
 
     if not (repo / ".git").exists():
