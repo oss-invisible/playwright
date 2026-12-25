@@ -29,7 +29,7 @@ on:
     # is not matched. The merge queue branches are rounds of their own.
     # e78/**: those branches ask for the engine of the next line, so a round here is red on the released one by construction;
     # they are proved in the gate of the series, with their own engine.
-    branches-ignore: [main, "gh-readonly-queue/**", "release/**", "probe/**", "proof/**", "study/**", "caccia/**", "tmp/**", "retail/**", "e78/**"]
+    branches-ignore: [main, "gh-readonly-queue/**", "release/**", "probe/**", "proof/**", "study/**", "caccia/**", "tmp/**", "retail/**", "e78/**", "engine/**"]
 
 permissions:
   contents: read
@@ -89,6 +89,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      id-token: write
+      attestations: write
 
   # The one verdict of this workflow. Green when a pull request covers the
   # commit (the round was skipped on purpose) or when the round is

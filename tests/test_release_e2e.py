@@ -301,6 +301,10 @@ def isolated_cache_env(workspace: Path) -> dict:
     env = os.environ.copy()
     env["INVISIBLE_PLAYWRIGHT_CACHE_DIR"] = str(cache)
     env["XDG_CACHE_HOME"] = str(cache)
+    # On the line (`.github/actions/line-engine`) the engine of the train is not published: it is already in a store, under the seal of the core wheel, and
+    # `fetch` adopts it. Set here and not inherited, so `_clean_env` leaves it.
+    if os.environ.get("INVPW_E2E_ENGINE_STORE"):
+        env["INVISIBLE_PLAYWRIGHT_ENGINE_DIR"] = os.environ["INVPW_E2E_ENGINE_STORE"]
     return env
 
 

@@ -80,6 +80,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 # Only a new push to a ledger pull request cancels the run it supersedes. The
 # weekly schedule and a manual run (both on main) never cancel each other.
@@ -127,6 +128,9 @@ jobs:
       # A rule test of the unit suite (the install job has every module its tests import) holds every third-party module the tests import to that lock.
       - name: Test harness only
         run: python -m pip install --require-hashes -r ci/py-lock/gate.txt
+      - name: The engine of the line, where fetch looks (a line round)
+        if: startsWith(github.ref, 'refs/heads/engine/')
+        uses: ./.github/actions/line-engine
 
       # ⛔ THE VERSION OF A LEDGER PULL REQUEST IS THE ONE IT ADDS TO PUBLISHED.json, NOT THE ONE THE TREE DECLARES.
       # The ledger PR of a release is merged after this job is green, and the next release's tree can already be on main: ledger #534 recorded

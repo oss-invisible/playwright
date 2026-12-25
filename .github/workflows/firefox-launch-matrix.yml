@@ -74,7 +74,7 @@ jobs:
   core-on-index:
     uses: ./.github/workflows/core-on-index.yml
     with:
-      from-branch: ${{ inputs.digests == '' && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') }}
+      from-branch: ${{ startsWith(github.ref, 'refs/heads/engine/') || (inputs.digests == '' && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main')) }}
       caller: launch-matrix
 
   smoke:

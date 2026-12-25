@@ -83,6 +83,7 @@ jobs:
     uses: ./.github/workflows/user-install.yml
     permissions:
       contents: read
+      actions: read
     with:
       digests: ${{ needs.build.outputs.digests }}
 
