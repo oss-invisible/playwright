@@ -1,13 +1,13 @@
 {
   "line": "engine/firefox-79-prova",
-  "run_id": 51726938765,
-  "series_sha": "7f86820c128c176b6c0522def0cea03a34fc8307",
+  "run_id": 51735735887,
+  "series_sha": "376e65db6984fefdc38447213f5297f9fa3812cd",
   "core_sha": "40b4b4fe8eda7223ea61faa9f799c3fd0ded6fb9",
   "seal_tag": "firefox-79",
   "systems": {
     "linux-x86_64": {
       "artifact": "asset-linux-x86_64",
-      "sha256": "b6ca079a26398d38dcd93ccef046a5bbafc8a93457c3a06461db31a57ebef320"
+      "sha256": "5de131b3360b43789582a790a3473f1ef425d5bb08cfd7ec3522921fae43e543"
     },
     "win-x86_64": {
       "artifact": "asset-win-x86_64",
