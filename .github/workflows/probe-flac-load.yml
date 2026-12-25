@@ -56,6 +56,12 @@ jobs:
             exe=$(find "$d/app" -name firefox.exe | head -1)
             grep -h "^BuildID=" "$(dirname "$exe")/application.ini"
             echo "FF_$v=$(cygpath -w "$exe")" >> "$GITHUB_ENV"
+            if [ "$v" = 78 ]; then
+              # the installed core is sealed to the engine before this one: a seal for this build.
+              seal="$(cygpath -w "$RUNNER_TEMP")\\s78.json"
+              python -m invisible_core seal --binary "$(cygpath -w "$exe")" --tag firefox-78 -o "$seal"
+              echo "SEAL_78=$seal" >> "$GITHUB_ENV"
+            fi
           done
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json

@@ -55,6 +55,8 @@ def log_lines(folder):
 
 def launch(side, url, folder):
     env = dict(os.environ, MOZ_LOG="PlatformDecoderModule:5,sync", MOZ_LOG_FILE=str(folder / "pdm"))
+    if side == "ours78":
+        env["INVISIBLE_SEAL_FILE"] = os.environ["SEAL_78"]
     python = os.environ["PY77"] if side == "ours77" else sys.executable
     try:
         done = subprocess.run([python, __file__, "one", side, url], env=env, capture_output=True, text=True, timeout=LAUNCH_TIMEOUT_S)
@@ -63,6 +65,9 @@ def launch(side, url, folder):
     for line in done.stdout.splitlines():
         if line.startswith("RESULT "):
             return json.loads(line[7:])
+    if not (folder.parent / ("shown-error-" + side)).exists():
+        (folder.parent / ("shown-error-" + side)).touch()
+        print("STDERR", side, done.stderr[-3000:], flush=True)
     return "error-%s" % (done.stderr.strip().splitlines() or ["no output"])[-1][:200]
 
 
