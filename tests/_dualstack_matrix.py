@@ -257,6 +257,11 @@ class Reference:
         """The order the network of the run is declared to answer in (``AAAA_FIRST``): the same function as the one of ``Cell.aaaa_first``, written to the lab with ``held`` (``test_dualstack_matrix_e2e.World.set_network``)."""
         return aaaa_first(self.net, self.held, self.road, ipv6_off=ipv6_off_in_the_browser(self.prefs), sync=self.id in sync_reference_ids())
 
+    @property
+    def https_after_addresses(self) -> bool:
+        """``https_after_addresses`` of this retail run, written to the lab with ``held``."""
+        return https_after_addresses(self.net, self.road, ipv6_off=ipv6_off_in_the_browser(self.prefs), holds_https=holds_https(self), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
+
 
 def home_twin(r: Road) -> Road:
     """The same double as ``r`` (kind, exit policy, options) hosted where the dual-stack home reaches it (``WHERE_CTX``, the namespace ``pxa``), so a retail run in ``cli46`` can go through it."""
@@ -420,6 +425,11 @@ class Cell:
     def aaaa_first(self) -> bool:
         """The order the network of the cell is declared to answer in (``AAAA_FIRST``): the same function as the one of ``Reference.aaaa_first``, written to the lab with ``held`` (``test_dualstack_matrix_e2e.World.set_network``)."""
         return aaaa_first(self.net, self.held, self.road, contexts=self.contexts, ipv6_off=ipv6_off_in_the_browser(self.prefs, self.declaration), sync=self.sync)
+
+    @property
+    def https_after_addresses(self) -> bool:
+        """``https_after_addresses`` of this cell, written to the lab with ``held``."""
+        return https_after_addresses(self.net, self.road, contexts=self.contexts, ipv6_off=ipv6_off_in_the_browser(self.prefs, self.declaration), holds_https=holds_https(self), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
 
     @property
     def doh_aaaa_first(self) -> bool:
@@ -3660,6 +3670,13 @@ def aaaa_first(net: str, held: Optional[str], road: Optional[Road], *, contexts:
     run is not a race on purpose (``sync``). The one function ``Cell.aaaa_first`` and ``Reference.aaaa_first`` call, and the one ``declared_family`` takes the order from."""
     families = lab.client(net).families
     return held is None and road is None and not any(c.road is not None for c in contexts) and 4 in families and 6 in families and not ipv6_off and not sync
+
+
+def https_after_addresses(net: str, road: Optional[Road], *, contexts: Sequence[Context] = (), ipv6_off: bool = False, holds_https: bool, happy_eyeballs: bool) -> bool:
+    """Whether the network of a run holds the HTTPS record of a name until its A and AAAA questions arrived: the browser resolves the names itself, asks both families (a client with both, IPv6 on), has Happy Eyeballs on and keeps its
+    wait for the preferred address (``holds_https``), which the HTTPS answer alone would start. A run that is a race on purpose (``sync``) is one of these: the race is between the families, not with the HTTPS answer."""
+    families = lab.client(net).families
+    return road is None and not any(c.road is not None for c in contexts) and 4 in families and 6 in families and not ipv6_off and holds_https and happy_eyeballs
 
 
 def doh_order_problems(ours: RunData) -> List[str]:

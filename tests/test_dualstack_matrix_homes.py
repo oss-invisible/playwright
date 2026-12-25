@@ -342,7 +342,7 @@ class Session:
         self.events.append(("model", world.home, side))
         return e2e.Model(side, self.tmp_path / ("model-%s-%s" % (side, world.home)), {"name": "pref", "branch": "default", "value": True})
 
-    def execute(self, world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: Optional[str] = None, aaaa_first: bool = False, probe_udp: bool = False, probe_relay_of: Any = None, doh_aaaa_first: bool = False, tls_after_ipv6: bool = False) -> matrix.RunData:
+    def execute(self, world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: Optional[str] = None, aaaa_first: bool = False, probe_udp: bool = False, probe_relay_of: Any = None, doh_aaaa_first: bool = False, tls_after_ipv6: bool = False, https_after_addresses: bool = False) -> matrix.RunData:
         self.events.append(("run", world.home, run_id))
         self.runs[run_id] = {"home": world.home, "case": case, "side": side, "held": held, "aaaa_first": aaaa_first, "doh_aaaa_first": doh_aaaa_first, "tls_after_ipv6": tls_after_ipv6}
         return matrix.RunData(record={"launch": {"ok": True}, "errors": []})
