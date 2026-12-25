@@ -1,0 +1,183 @@
+"""Study only (F420, F421): the same pages and the same three notches on retail Firefox 159 (SendInput) and on ours. No verdict.
+
+F420: a wheel on a tall page, a pause, then a page that cancels the wheel: how far does the second page scroll?
+F421: a page that is busy from its load, the wheel right after the load: how many notches arrive?
+"""
+import collections
+import ctypes
+import http.server
+import json
+import os
+import random
+import sys
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+N = int(os.environ.get("N", "20"))
+ARM = os.environ["ARM"]
+PART = os.environ["PART"]
+CENTRE = (300, 250)
+
+TALL = "<!doctype html><meta charset=utf-8><body style='margin:0'><div style='height:6000px'></div>"
+SEEN = ("<script>window.seen=[];addEventListener('wheel',e=>seen.push([Math.round(e.timeStamp),e.cancelable,"
+        "e.defaultPrevented,Math.round(e.deltaY)]),{passive:true})</script>")
+PAGES = {
+    "/tall": TALL + SEEN,
+    "/held": TALL + "<script>addEventListener('wheel',e=>e.preventDefault(),{passive:false})</script>" + SEEN,
+    "/busy": TALL + "<script>(function b(){const t=performance.now();while(performance.now()-t<40);requestAnimationFrame(b)})()</script>" + SEEN,
+}
+READ = "return JSON.stringify({y: scrollY, seen: window.seen, now: performance.now()});"
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = PAGES.get(self.path.split("?")[0])
+        self.send_response(200 if body else 404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write((body or "").encode("utf-8"))
+
+    def log_message(self, *args):
+        pass
+
+
+def serve():
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return "http://127.0.0.1:%d" % server.server_address[1]
+
+
+def measure(driver, base):
+    """driver: goto(path), move(dx) pointer to the centre plus dx, notch(), read()."""
+    def settle():
+        driver.goto(base + "/tall")
+        time.sleep(0.3)
+        driver.move(3)
+        time.sleep(0.15)
+        driver.move(0)
+        time.sleep(1.7)  # past mousewheel.transaction.timeout of the run before
+
+    def spin(rng):
+        for i in range(3):
+            if i:
+                time.sleep(rng.uniform(0.018, 0.045))
+            driver.notch()
+
+    def report(label, runs):
+        med = lambda xs: sorted(xs)[len(xs) // 2] if xs else None
+        row = {
+            "arm": ARM, "case": label, "n": len(runs),
+            "y": dict(collections.Counter(r["y"] for r in runs)),
+            "events": dict(collections.Counter(len(r["seen"]) for r in runs)),
+            "prevented_of_events": dict(collections.Counter("".join("P" if s[2] else ("c" if s[1] else "-") for s in r["seen"]) for r in runs)),
+            "deltaY": dict(collections.Counter(s[3] for r in runs for s in r["seen"])),
+            "ms_after_load_or_wheel_med": med([r["dt"] for r in runs]),
+        }
+        print("R " + json.dumps(row), flush=True)
+        with open("wheel79-%s-%s.jsonl" % (ARM, PART), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"row": row, "runs": runs}) + "\n")
+
+    if PART == "f420":
+        for label, pause, wheel_before in (("fresh", 0.2, False), ("held pause 0.2", 0.2, True), ("held pause 1", 1.0, True),
+                                           ("held pause 2", 2.0, True), ("held pause 5", 5.0, True)):
+            runs = []
+            for rep in range(N):
+                rng = random.Random(rep)
+                settle()
+                if wheel_before:
+                    spin(rng)
+                last = time.perf_counter()
+                time.sleep(pause)
+                driver.goto(base + "/held")
+                dt = round((time.perf_counter() - last) * 1000)
+                spin(rng)
+                time.sleep(1.2)
+                got = json.loads(driver.read())
+                got["dt"] = dt
+                runs.append(got)
+            report(label, runs)
+    else:
+        for label, wait in (("busy right after load", 0.0), ("busy 1 s after load", 1.0)):
+            runs = []
+            for rep in range(N):
+                rng = random.Random(rep)
+                settle()
+                driver.goto(base + "/busy")
+                loaded = time.perf_counter()
+                time.sleep(wait)
+                dt = round((time.perf_counter() - loaded) * 1000)
+                spin(rng)
+                time.sleep(2.5)
+                got = json.loads(driver.read())
+                got["dt"] = dt
+                runs.append(got)
+            report(label, runs)
+
+
+def retail(base):
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    sys.path.insert(0, os.path.join(ROOT, "tests"))
+    from ime_retail_measure import mouse_click, user32
+    from wheel_retail_measure import clear_the_desktop, move, notch, script
+    from _retail_reference import RetailDriver, RetailSession, retail_executable
+
+    user32.SetProcessDPIAware()
+    with RetailSession(retail_executable(), 1.0) as session:
+        session.set_inner_size((800, 500))
+        marionette = RetailDriver(session)
+        marionette.goto(base + "/tall")
+        origin = marionette.chrome.script("""
+const win = Services.wm.getMostRecentWindow("navigator:browser");
+win.focus();
+const b = win.gBrowser.selectedBrowser.getBoundingClientRect();
+return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY + b.top, dpr: win.devicePixelRatio});
+""")
+        dpr = origin["dpr"]
+        clear_the_desktop()
+        mouse_click((origin["x"] + 700) * dpr, (origin["y"] + 450) * dpr)
+        time.sleep(1)
+
+        class Driver:
+            def goto(self, url):
+                marionette.goto(url)
+
+            def move(self, dx):
+                move((origin["x"] + CENTRE[0] + dx) * dpr, (origin["y"] + CENTRE[1]) * dpr)
+
+            def notch(self):
+                notch()
+
+            def read(self):
+                return script(session, READ)
+
+        measure(Driver(), base)
+
+
+def ours(base):
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(headless=False, humanize=False) as browser:
+        context = browser.new_context(viewport={"width": 800, "height": 500})
+        page = context.new_page()
+
+        class Driver:
+            def goto(self, url):
+                page.goto(url, wait_until="load")
+
+            def move(self, dx):
+                page.mouse.move(CENTRE[0] + dx, CENTRE[1])
+
+            def notch(self):
+                page.mouse.wheel(0, 100)
+
+            def read(self):
+                return page.evaluate("() => { %s }" % READ)
+
+        print("BROWSER " + browser.version, flush=True)
+        measure(Driver(), base)
+
+
+if __name__ == "__main__":
+    (retail if ARM == "retail" else ours)(serve())

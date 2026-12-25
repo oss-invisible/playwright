@@ -1,680 +1,75 @@
 name: tests
 
+# Study only, on the branch probe/79-wheel (never merged): F420 and F421, retail 159 with the system wheel against ours.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
-  # branch.yml runs this file on the push of a branch that has no pull request.
-  workflow_call:
 
 permissions:
   contents: read
-  # actions: read, because .github/actions/core-from-branch lists and downloads the artifact of this run with `gh run download` (scripts/ci_download_artifact.sh).
   actions: read
 
-# One run of this workflow per branch at a time. A newer push cancels the older
-# in-flight run as a whole, cleanly, instead of leaving its queued jobs to be
-# cancelled one by one - which left the run marked failed even though nothing
-# had actually failed. Keyed by workflow + ref so tests and e2e never cancel
-# each other; only an older run of THIS workflow on the same branch is replaced.
-# The group says `tests` and not `${{ github.workflow }}`: in a workflow that is
-# called, `github.workflow` is the caller's name, and tests and e2e called from
-# branch.yml would share one group and wait for each other.
-# A newer push to a pull request cancels the run it supersedes. Never on main:
-# outside a pull request the group is unique to the run (`github.run_id`), so
-# every commit of main keeps its own finished run (see e2e.yml for why).
-concurrency:
-  group: tests-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-# Engine and GeoIP downloads go through the release API with this token.
-# Anonymous requests share a 60-an-hour limit per runner address and are the
-# ones GitHub drops first when it is degraded (2026-11-08: timeouts for
-# unauthenticated users failed the gates three times). user-install.yml stays
-# anonymous on purpose: it is the user's path.
 env:
   GITHUB_TOKEN: ${{ github.token }}
+  PYTHONUNBUFFERED: "1"
+  PYTHONIOENCODING: "utf-8"
 
 jobs:
-  # The gate was written FOR this repository on 2026-08-27, after 549 lines of
-  # Italian shipped here in one subsystem and 852 more were found in 33 files
-  # that were already public. It had been wired nowhere: not into tests.yml, not
-  # into the pre-push hook. Both sibling packages copied the script AND the CI
-  # step; this one kept only the script, so the one repository the rule exists
-  # for is the one that never checked. Measured 2026-09-03, the first time
-  # anybody ran it here: four files, red. It runs in this job, and only here:
-  # the pre-push hook keeps the name scan, the disclosure scan and the identity
-  # check, and runs no check that GitHub runs.
-  #
-  # Its own job, and deliberately NOT behind core-on-index. Reading files needs
-  # no install, and hanging a language check off the availability of a package on
-  # an index would silently skip it during exactly the window when releases are
-  # being made.
-  english:
-    name: the repository is English
-    # ⛔ The gate is `invisible_core.english` since core 30.23.0, not a script of
-    # this repository: the script was a COPY, one here and one in AIHawk, and the
-    # copies drifted - this one never gained the `.js/.css/.html` coverage the
-    # other did. So this job needs the pinned core on the index, like `unit`.
-    needs: core-on-index
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
-        with:
-          python-version: "3.12"
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - name: install the pinned core, which carries the gate
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e .
-      - name: check the prose
-        # --selftest first: a language gate that has only ever printed "clean" is
-        # the same non-gate as any other, and this one can go blind from a single
-        # edit to its word list. What this repository exempts is declared in
-        # `[tool.invisible.english]` in pyproject.toml, and an exclusion that
-        # names nothing is refused.
-        run: |
-          python -m invisible_core.english --selftest
-          python -m invisible_core.english
-
-  # A README that promises to beat everything was live here on 2026-09-22 ("it
-  # passes every bot detection test"), and the check that found it ran by hand,
-  # from outside the repository, after the text was public. The logic is
-  # `invisible_core.claims` since core 34.29.0, shared with the MCP server's
-  # repository; what this one reads is declared in `[tool.invisible.claims]`,
-  # and without a declaration it is the README, which is also what PyPI shows.
-  claims:
-    name: the README promises nothing it cannot support
-    needs: core-on-index
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
-        with:
-          python-version: "3.12"
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - name: install the pinned core, which carries the gate
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e .
-      - name: check the claims
-        # --selftest first, for the same reason as the language gate: a check
-        # that has only ever printed "clean" may have gone blind.
-        run: |
-          python -m invisible_core.claims --selftest
-          python -m invisible_core.claims
-
-  # The way in is uv (the owner, 2026-09-06 and "uv everywhere" on 2026-10-17),
-  # and on that day this repository still taught pip in its README, its
-  # CONTRIBUTING, its docs and the messages its code prints, with nothing
-  # comparing any of them with the decision. `invisible_core.way_in` since core
-  # 49.45.0 refuses an install instruction that is not uv, in the tracked
-  # Markdown, the issue templates and the string literals of src/.
-  way-in:
-    name: every install instruction is uv
-    needs: core-on-index
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
-        with:
-          python-version: "3.12"
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - name: install the pinned core, which carries the gate
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e .
-      - name: check the way in
-        # --selftest first: a check that has only ever printed "clean" may
-        # have gone blind.
-        run: |
-          python -m invisible_core.way_in --selftest
-          python -m invisible_core.way_in
-
-  # The user-install job installs what was published, as a user would. It ran
-  # on `release: published`, which never fires: the Release is created with
-  # GITHUB_TOKEN, and an event that token causes starts no other workflow
-  # ([B347], core 50.48.0). `invisible_core.install_job` judges this tree: the
-  # job runs on the ledger pull request, its wait for the index is scoped to it
-  # and bounded, and every test file it runs keeps out, in a `_LEAKS`, every
-  # variable the pinned core's library reads.
-  install-job:
-    name: the user-install job runs on the ledger pull request
-    needs: core-on-index
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
-        with:
-          python-version: "3.12"
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - name: install the pinned core, which carries the gate
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e .
-      - name: check the install job
-        run: |
-          python -m invisible_core.install_job --selftest
-          python -m invisible_core.install_job
-
-  # `pip install -e ".[dev]"` below resolves `invisible-core==N.M.0` from the
-  # package index. The core is published BEFORE this package, so between the
-  # first push of this repo and that upload there is a window in which no
-  # install here can succeed. This gate answers "is it on the index?" and the
-  # unit job depends on the answer: during the window that job is SKIPPED (grey
-  # in the checks list, with the reason written into the run summary), never
-  # faked green; once the core is published it runs exactly as before. Full
-  # reasoning, including why `|| true`, `--no-deps` and a git fallback were all
-  # rejected, is in .github/workflows/core-on-index.yml.
-  #
-  # A BRANCH ROUND (a pull request, or a push or a manual run of a branch other than main) does not stop at a pin that the index lacks: the core is
-  # built from the branch of oss-invisible/core with the same name as this one (or the one the pull request's body declares with a `core-ref: <branch>`
-  # line) and must build EXACTLY the pinned version, and every job below that installs this package installs that wheel first
-  # (.github/actions/core-from-branch, from the `artifact` output). A push to main keeps the rule above. See core-on-index.yml.
-  core-on-index:
-    uses: ./.github/workflows/core-on-index.yml
-    with:
-      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
-      caller: tests
-
-  # Every commit and tag this change makes public must carry a GitHub noreply
-  # email (author, committer, tagger). The judge lives in oss-invisible/core and
-  # is read from its main, never from this branch.
-  noreply-identity:
-    uses: oss-invisible/core/.github/workflows/noreply-identity.yml@1baf9479b288a2563010945ca9233c8b1db91202 # core main, the last change of noreply-identity.yml
-
-  unit:
-    name: pytest (${{ matrix.os }}, py${{ matrix.python }})
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
-    runs-on: ${{ matrix.os }}
-    # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
-    # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
-    env:
-      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
-      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        # Every version `requires-python = ">=3.11"` promises. Two of them were
-        # untested until 2026-08-01, and the user who opened issue #51 was on
-        # 3.14. test_marker_vocabulary.py compares this list to the floor.
-        python: ["3.11", "3.12", "3.13", "3.14"]
-        # The FULL Python range on ubuntu; Windows on the two ends of the range,
-        # 3.11 and 3.14 (Federico, 12/11: every test on Linux AND Windows; the
-        # ends are where a version-specific difference shows first). The runners
-        # are free for this public repository; the account runs 20 jobs at once.
-        # The python LIST above stays complete so test_marker_vocabulary still
-        # sees every version.
-        exclude:
-          - { os: windows-latest, python: "3.12" }
-          - { os: windows-latest, python: "3.13" }
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-
-      - name: Set up Python ${{ matrix.python }}
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
-        with:
-          python-version: ${{ matrix.python }}
-          cache: pip
-
-      # main, for the tests that compare a list of this change with the list of main (tests/test_the_e2e_tests_do_not_wait_on_clocks.py: the debt of
-      # the e2e tests only shrinks). The checkout is one commit deep; without this the comparison has nothing to read and the test says so.
-      - name: main, to compare the lists that may only shrink
-        shell: bash
-        run: python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
-
-      # The third-party packages of the unit suite come from the hashed lock of the wrapper (ci/py-lock/gate.txt, ci-03), the one the install job reads, and not from whatever the index
-      # holds the minute the job runs: a new release of a dependency (hyperframe 6.2.0 on 20/12, 38 minutes after a green round on 6.1.0) turned a test of the h2 reader red in every
-      # branch round with no change of ours. It goes BEFORE the wheel of the core and before the package, so that what they ask for (`h2>=4,<5`, `cryptography>=41`, ...) is already
-      # there at the version of the lock and the install of the package below adds only the package itself.
-      - name: the third-party packages from the lock
-        run: python -m pip install --require-hashes -r ci/py-lock/gate.txt
-
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - name: Install package + dev extras
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
-
-      - name: arm the pre-push gates
-        # A fresh clone has no core.hooksPath, and the suite says so - the
-        # reminder moved into `invisible_core.testing` on 2026-07-28 and all
-        # three repos that existed then made the assertion (two now, since
-        # invisible_firefox was deleted on 2026-08-18), but only the core's CI
-        # had this step, so both consumers went red on it. Do here what a
-        # developer does once. It also means `python -m invisible_core.hooks install` is exercised on
-        # every runner instead of only on the one machine that ever ran it by
-        # hand.
-        run: python -m invisible_core.hooks install
-
-      - name: undefined names and duplicate definitions
-        # F821 (undefined name) and F811 (redefinition) only. Not a style pass:
-        # these two are the rules that catch a name that cannot resolve, which
-        # `from __future__ import annotations` hides in an annotation and which
-        # a suite only finds if it happens to execute that line. Both bit on
-        # 2026-07-28 - a `throwaway_venv` used and imported nowhere took a
-        # user-install job red at RUNTIME, and six annotations named a type that
-        # was defined in no module at all.
-        #
-        # Zero violations in all three repos when this was added, so it is a
-        # gate rather than a cleanup backlog. Keep it that way.
-        run: |
-          python -m ruff check --select F821,F811,F601 --no-cache --output-format concise .
-
-      - name: closures made in a loop bind the loop variables they read
-        # B023 only, on tests/ and scripts/. The defect it forbids is a closure
-        # made in a loop that reads a loop variable when it is called later, so
-        # it reads the value of a later turn: the DNS server of the dual-stack
-        # lab held an answer and then sent it to the client of the last
-        # question it had read (tests/_dualstack_dns.py, a lambda over the
-        # loop's `peer` called by a timer).
-        #
-        # Zero violations when this was added, so it is a gate rather than a
-        # cleanup backlog. Keep it that way.
-        run: python -m ruff check --select B023 --no-cache --output-format concise tests scripts
-
-      # The security state is a ready directory of the repository (ci/security-state/, a result with no data, the sha256 in ci/security-state.pin.json): with
-      # STEALTHFOX_SECURITY_STATE set the core neither downloads nor generates one.
-      - name: The security state (a fixed directory of the repository)
-        shell: bash
-        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-
-      # The GeoIP database is made by the repository (scripts/ci_lab_geoip.py: the same bytes on every run, the sha256 in ci/geoip.json), never a
-      # site and never a licensed file: without STEALTHFOX_GEOIP_MMDB the core asks GitHub which database is the latest on every call
-      # (run 43211837926). The variable reaches every later step of the job.
-      - name: The GeoIP database (made by the repository, same bytes every run)
-        shell: bash
-        run: python scripts/ci_lab_geoip.py build
-
-      # The regression checker of the core's main (rule ci-14), on every leg: the tests of this repository run it on registries they write
-      # (tests/test_the_regression_registry_is_checked_in_the_pr_round.py reads its path from INVISIBLE_CORE_MAIN_CHECKER and fails when it is absent), and the
-      # step "Check the regression registry" below runs it on ci/regressions.json. Sparse: the checker and its sibling, nothing else. It is moved out of the
-      # workspace (the lint above and the tests walk the workspace; the core's files are not this repository's).
-      - name: The core's main (the regression checker)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-        with:
-          repository: oss-invisible/core
-          ref: main
-          path: .core-main
-          sparse-checkout: |
-            scripts/ci_regressions.py
-            scripts/ci_skips.py
-          sparse-checkout-cone-mode: false
-
-      - name: The regression checker of the core's main (a core main without it is red)
-        shell: bash
-        run: |
-          if [ ! -f .core-main/scripts/ci_regressions.py ] || [ ! -f .core-main/scripts/ci_skips.py ]; then
-            echo "FAIL the core's main has no scripts/ci_regressions.py or scripts/ci_skips.py. Fix: merge the core's change that adds the regression checker first; this check is never skipped. Rule: ci-14 regression registry"
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/core-main"
-          cp .core-main/scripts/ci_regressions.py .core-main/scripts/ci_skips.py "$RUNNER_TEMP/core-main/"
-          rm -rf .core-main
-          echo "INVISIBLE_CORE_MAIN_CHECKER=$RUNNER_TEMP/core-main/ci_regressions.py" >> "$GITHUB_ENV"
-
-      # Every pytest run of this job goes on four workers, one FILE to a worker (`-n 4 --dist loadfile --max-worker-restart 0`): the runners of this public repository have four
-      # cores, and the suite (about 10000 tests in 450 files) ran in one process for 16 to 26 minutes. The same files, the same marker, the same junit and judge:
-      # a file is never split between workers, so the state of a module stays in one process. A worker that dies is not replaced (`--max-worker-restart 0`): the replacement would get a file already run and nothing after, and the run would stand still until the limit of the job. tests/test_the_unit_legs_run_on_four_workers_by_file.py holds it.
-      - name: Run pytest
-        if: matrix.python != '3.11'
-        shell: bash
-        run: |
-          set -o pipefail   # or tee would swallow pytest's exit code
-          pytest tests/ -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rs | tee tests-report.txt
-
-      # The legs of Python 3.11 (the version the engine series' gate runs, on both of its systems) run the suite the way that gate does: the files and the
-      # marker of the row wrapper.unit.all.<os> of ci/required-suites.json (printed by scripts/ci_verdict.py args), one junit, and the judge below reads
-      # it. Until 2026-11-24 this workflow ran `pytest tests/` with a floor of 380 and nothing judged the exact counts the gate holds: PR #590 added a test
-      # without raising min_tests, this workflow was green, and the gate went red on main's next series run ("the suite is exact").
-      # No test runs twice: the row leaves out the files of the environment (a clone with its hooks armed, one with origin/main, the package index, ...: named,
-      # each with its reason, in tests/test_the_unit_suite_is_accounted_for.py), so a second pytest, with --ignore for every file of the row, runs those
-      # and any file that is in no row: together the two runs are what `pytest tests/` ran.
-      - name: Run pytest (the selection of the gate, then the files outside the row)
-        if: matrix.python == '3.11'
-        shell: bash
-        env:
-          SUITE_OS: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
-        run: |
-          unset PYTEST_ADDOPTS
-          python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --with-marker | tr -d '\r' > "$RUNNER_TEMP/unit_args.txt"
-          mapfile -t ARGS < "$RUNNER_TEMP/unit_args.txt"
-          IGNORE=()
-          for a in "${ARGS[@]}"; do
-            case "$a" in tests/*::*) ;; tests/*) IGNORE+=("--ignore=$a") ;; esac
-          done
-          rc=0
-          python -m pytest "${ARGS[@]}" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
-          python -m pytest tests/ "${IGNORE[@]}" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rs || rc=$?
-          exit $rc
-
-      # The leg ran with the pinned database, and the core never went past it to GitHub (tests/geoip_used.py wrote what it did).
-      - name: The leg ran with the pinned GeoIP database
-        if: always()
-        shell: bash
-        run: |
-          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
-          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
-
-      # This repo has the largest suite of the three and was the only one with
-      # no floor. pytest's exit code cannot distinguish "everything passed"
-      # from "the marker expression deselected everything", and `addopts`
-      # already filters on two markers - one more, or a typo in one, silently
-      # turns 726 tests into 0 and reports success.
-      - name: Refuse a run in which the suite deselected itself
-        if: matrix.python != '3.11'
-        shell: bash
-        run: |
-          python - <<'PY'
-          import pathlib, re, sys
-          text = pathlib.Path("tests-report.txt").read_text(encoding="utf-8", errors="ignore")
-          m = re.search(r"(\d+) passed", text)
-          passed = int(m.group(1)) if m else 0
-          # FLOOR, not a target. It exists because a mis-wired selection runs
-          # almost nothing and still exits 0 - the exit code cannot see it.
-          #
-          # Was 600 until 2026-07-27, when 322 tests MOVED to invisible_core:
-          # they covered core modules and reached them through this package's
-          # four-line back-compat shims, so six real breaks in core code were
-          # surviving the core's own suite. Nothing shrank; the tests are in the
-          # package they test. This suite runs ~420 now.
-          #
-          # Keep it a little under the real count. It is a tripwire for "the
-          # selection collapsed", not an assertion about how many tests exist.
-          if passed < 380:
-              print(f"only {passed} test(s) ran (expected 380+) - the selection "
-                    f"dropped most of the suite and the exit code cannot see it",
-                    file=sys.stderr)
-              sys.exit(1)
-          print(f"{passed} tests ran")
-          PY
-
-      # The judge of the engine series' gate on the junit of the step above: the exact count of the row (not one test more, not one less), no skip, every
-      # file of the row passed, and the list only grows against main. The judge and the list it compares with are read from main, never from the branch under
-      # judgment (a branch that edits its own judge or its own list cannot pass itself): a PR that adds a test and does not add its fragment is red here.
-      # The suite launches no browser, so --binary names the interpreter that ran it (the judge wants a file to hash; nothing reads that hash: no --out).
-      - name: Judge the suite wrapper.unit.all (the exact count, with the judge and the list of main)
-        if: always() && matrix.python == '3.11'
-        shell: bash
-        env:
-          SUITE_OS: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/main"
-          git show origin/main:scripts/ci_verdict.py > "$RUNNER_TEMP/main/ci_verdict.py"
-          git show origin/main:ci/required-suites.json > "$RUNNER_TEMP/main/required-suites.json"
-          if git cat-file -e origin/main:ci/retired-tests.json; then git show origin/main:ci/retired-tests.json > "$RUNNER_TEMP/main/retired-tests.json"; fi
-          # The floor of a row is the list plus the fragments of the folder next to it, so main's folder goes next to main's list. While main has no
-          # folder nothing is copied: the judge of main does not know it yet (and once it does, a list with no folder is red there).
-          if git cat-file -e origin/main:ci/required-suites.d; then
-            mkdir -p "$RUNNER_TEMP/main-fragments"
-            # tar is given no path: on Windows RUNNER_TEMP is D:\a\_temp, which tar cannot open as its -C directory, with or without --force-local
-            # (wrapper #645's and #646's rounds: "Cannot open"); bash's cd takes it, and tar extracts the archive from its stdin where it stands.
-            git archive origin/main ci/required-suites.d | (cd "$RUNNER_TEMP/main-fragments" && tar -x)
-            mv "$RUNNER_TEMP/main-fragments/ci/required-suites.d" "$RUNNER_TEMP/main/required-suites.d"
-          fi
-          python "$RUNNER_TEMP/main/ci_verdict.py" judge --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --junit "$RUNNER_TEMP/unit-junit.xml" --binary "$(python -c 'import sys; print(sys.executable)')" --main-required "$RUNNER_TEMP/main/required-suites.json"
-
-      # RULE ci-14: every defect that was seen once is closed by a test that failed on the old code, and that test is on a list nobody can shorten
-      # (ci/regressions.json). The checker is the core's, read from the core's main (the step above that names it) and never from this branch (a branch
-      # that edits its own judge passes itself); the registry of main is read from origin/main (fetched above), so the list only grows. The check does not
-      # depend on the system, so it runs on the Linux leg of Python 3.11 only. A core main without the checker made the step above FAIL: a check that does
-      # not run is red.
-      - name: Check the regression registry
-        if: always() && matrix.python == '3.11' && startsWith(matrix.os, 'ubuntu')
-        shell: bash
-        run: |
-          main_args=()
-          if git cat-file -e origin/main:ci/regressions.json 2>/dev/null; then
-            git show origin/main:ci/regressions.json > "$RUNNER_TEMP/main-regressions.json"
-            main_args=(--main-registry "$RUNNER_TEMP/main-regressions.json")
-          else
-            echo "ci/regressions.json is not on main yet: the registry is checked without the comparison with main"
-          fi
-          python "$INVISIBLE_CORE_MAIN_CHECKER" check --registry ci/regressions.json "${main_args[@]}" --root . --suites ci/required-suites.json
-
-  # ONE SINGLE CONTEXT FOR BRANCH PROTECTION. Measured 2026-08-13: this
-  # repo's protection required `pytest (windows-latest, py3.11)`, which the
-  # matrix explicitly EXCLUDES a few lines up - a context no job can ever
-  # produce, so a protection that could never be satisfied. With
-  # `enforce_admins` set to false every push went through anyway and nobody
-  # noticed. Same shape in the core and in the manager.
-  #
-  # A list of matrix names drifts every time the matrix changes, and that is
-  # exactly how it got here. This job depends on the whole matrix and its
-  # name never changes.
-  #
-  # SKIPPED IS NOT FAILED, and that is the part specific to this repo. `unit`
-  # is skipped on purpose when `core-on-index` says the pin is not yet on the
-  # index: during that window no install can succeed, and the workflow chose
-  # to SKIP instead of faking green. A gate that required `success` would
-  # turn that choice into a red and push toward dropping the protection on
-  # release day of all days. So it refuses on `failure` and `cancelled`,
-  # never on `skipped`.
-  # The guides are the surface a stranger copies first, and until 2026-09-08
-  # nothing read them: one page published `page.accessibility.snapshot()`, which
-  # this fork does not have, so anybody who ran that block got an AttributeError.
-  # A broken test is seen by whoever runs the suite; a broken guide is seen once,
-  # by a reader who then leaves.
-  #
-  # It needs the package importable, because it asks the REAL classes what they
-  # have rather than carrying a list that would drift from them - so it takes
-  # core-on-index's answer exactly as `unit` does, and is SKIPPED during the
-  # window rather than faked green.
-  docs-api:
-    name: the guides name an API that exists
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
-        with:
-          python-version: "3.12"
-          cache: pip
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - name: Install package
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e .
-      - name: check the guides against the API
-        # --selftest first, for the same reason the English gate does it: this
-        # one goes blind from a single edit to the list of names it inspects.
-        run: |
-          python scripts/check_docs_api_surface.py --selftest
-          python scripts/check_docs_api_surface.py
-
-  # THE TEST OF THE WHEEL RUNS HERE, and nowhere else. `tests/test_build.py` is marked `slow` (it builds the wheel, which is minutes in a cold environment),
-  # `addopts` of pyproject.toml deselects `slow`, and no workflow passed `-m slow`: the case that says "the wheel has no duplicate entry, PyPI rejects it"
-  # never ran in any round, and a case that never runs is indistinguishable from one that passes (its own comment found a stale assertion in it that had
-  # asked for something that does not exist for six weeks). It runs on both systems the package is built on by users.
-  #
-  # The step after it counts, because pytest's exit code cannot tell "the one test passed" from "the marker deselected it" (exit 0 with `1 deselected`, or
-  # with a skip): fewer tests passed than the file holds, or one skipped, is red. The count of the file is read from its own collection, never written here.
   wheel:
-    name: the built wheel has no duplicate entry (${{ matrix.os }})
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
-    runs-on: ${{ matrix.os }}
-    # In run 50522743335 this job took 25 to 60 seconds per system; a job that outlives 10 minutes is stuck, and red under its name.
-    timeout-minutes: 10
-    # TEMP and TMP on D:\a\_temp on Windows, as the unit job: the build runs in a temporary folder of the runner (tests/test_ci_windows_temp_is_on_d.py).
-    env:
-      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
-      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    name: wheel (${{ matrix.arm }}, ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
-        with:
-          python-version: "3.12"
-          cache: pip
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
-      # `[dev]` carries `build`, which `python -m build` of the test needs; the build itself fetches hatchling in its own isolated environment.
-      - name: Install package + dev extras
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
-      - name: Run the slow tests of the wheel (tests/test_build.py)
+        arm: [retail, d4b, e77]
+        part: [f420, f421]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
         shell: bash
-        run: |
-          set -o pipefail   # or tee would swallow pytest's exit code
-          python -m pytest tests/test_build.py -m slow -v -rs -p no:rerunfailures | tee wheel-report.txt
-      - name: Refuse a run that passed fewer tests than the file holds, or skipped one
-        if: always()
-        shell: bash
-        run: |
-          python - <<'PY'
-          import pathlib, re, subprocess, sys
-          collected = subprocess.run(
-              [sys.executable, "-m", "pytest", "tests/test_build.py", "-o", "addopts=", "--collect-only", "-q", "-p", "no:cacheprovider"],
-              capture_output=True, text=True, check=True).stdout
-          held = [line for line in collected.splitlines() if "::" in line]
-          if not held:
-              print("tests/test_build.py has no test: the count below would compare with nothing", file=sys.stderr)
-              sys.exit(1)
-          report = pathlib.Path("wheel-report.txt")
-          text = report.read_text(encoding="utf-8", errors="ignore") if report.exists() else ""
-          summary = text.strip().splitlines()[-1] if text.strip() else ""
-          def count(word):
-              found = re.search(r"(\d+) %s" % word, summary)
-              return int(found.group(1)) if found else 0
-          passed, skipped = count("passed"), count("skipped")
-          if skipped:
-              print(f"{skipped} test(s) of tests/test_build.py skipped: a skip is red here ({summary})", file=sys.stderr)
-              sys.exit(1)
-          if passed < len(held):
-              print(f"{passed} test(s) passed and tests/test_build.py holds {len(held)}: the marker or the selection dropped some ({summary})", file=sys.stderr)
-              sys.exit(1)
-          print(f"{passed} of {len(held)} test(s) of the wheel passed")
-          PY
-
-  # `gate` is the ONLY context main requires, so a check this job does not wait
-  # for is a check the branch protection cannot see. It waited for three of the
-  # five, and the two it left out are not minor ones: `english` is the gate
-  # written FOR this repository after 549 lines of Italian shipped here in one
-  # subsystem, and `version` is what stands between a forgotten bump and a
-  # release that publishes nothing and reports success. Either could go red
-  # while this job went green and the push landed on main regardless - which is
-  # the decorative protection this project has already met once, on the branch
-  # rules that required job names no job produced any more.
-  #
-  # `skipped` is not a failure and must not be treated as one: `version` runs on
-  # pull requests only and is skipped on every push to main, and `unit` and
-  # `docs-api` are skipped during the window when the pinned core is not on the
-  # index yet. The case arms name failure and cancelled, so a skip passes on
-  # purpose. That is also why each arm carries its own sentence: a gate that
-  # exits 1 without saying which of five inputs went red is a gate somebody has
-  # to open five tabs to read.
-  gate:
-    needs: [core-on-index, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity]
-    if: always()
-    runs-on: ubuntu-latest
     steps:
-      - name: refuse unless nothing failed
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - if: matrix.arm == 'retail'
+        name: Wrapper and test deps
         run: |
-          echo "core-on-index: ${{ needs.core-on-index.result }}"
-          echo "unit:          ${{ needs.unit.result }}"
-          echo "wheel:         ${{ needs.wheel.result }}"
-          echo "docs-api:      ${{ needs.docs-api.result }}"
-          echo "english:       ${{ needs.english.result }}"
-          echo "claims:        ${{ needs.claims.result }}"
-          echo "way-in:        ${{ needs.way-in.result }}"
-          echo "version:       ${{ needs.version.result }}"
-          echo "install-job:   ${{ needs.install-job.result }}"
-          echo "noreply-identity: ${{ needs.noreply-identity.result }}"
-          case "${{ needs.unit.result }}" in
-            failure|cancelled) echo "the suite did not pass"; exit 1 ;;
-          esac
-          case "${{ needs.wheel.result }}" in
-            failure|cancelled) echo "the built wheel has a duplicate entry, or its test did not run"; exit 1 ;;
-          esac
-          case "${{ needs.core-on-index.result }}" in
-            failure|cancelled) echo "the index check did not run"; exit 1 ;;
-          esac
-          case "${{ needs.docs-api.result }}" in
-            failure|cancelled) echo "the guides name something that does not exist"; exit 1 ;;
-          esac
-          case "${{ needs.english.result }}" in
-            failure|cancelled) echo "the repository is not English"; exit 1 ;;
-          esac
-          case "${{ needs.claims.result }}" in
-            failure|cancelled) echo "the README promises what no measurement supports"; exit 1 ;;
-          esac
-          case "${{ needs.way-in.result }}" in
-            failure|cancelled) echo "an install instruction is not uv"; exit 1 ;;
-          esac
-          case "${{ needs.version.result }}" in
-            failure|cancelled) echo "the version this change proposes is already taken"; exit 1 ;;
-          esac
-          case "${{ needs.install-job.result }}" in
-            failure|cancelled) echo "the user-install job would not run on a release, or leaks"; exit 1 ;;
-          esac
-          # Unlike the checks above this one must be `success`: it runs on every
-          # event this workflow has, so a skip would mean the check never ran.
-          if [ "${{ needs.noreply-identity.result }}" != "success" ]; then
-            echo "a commit or tag of this change has an email that is not a GitHub noreply address"; exit 1
-          fi
-          echo "ok"
-
-  # Measured 2026-09-04: 0.10.0 was on the index while main sat on 0.10.0 with
-  # FIFTEEN commits of different content on top of the tag - 39 files, 841
-  # insertions, the screenshot clip fix among them. A release from there would
-  # have published NOTHING and reported success, because publish.yml treats an
-  # already-present version as a deliberate no-op: right for a re-pushed tag,
-  # indistinguishable from somebody forgetting to bump. The fix could not have
-  # reached anybody, and nothing would have said so.
-  #
-  # Pull requests only: on main straight after a release the version IS the
-  # published one until somebody bumps, and a gate that is red at rest is one
-  # people learn to skip. Bumping publishes nothing - publishing happens on a
-  # tag push - so main on an unreleased version is the normal state between
-  # releases and the rule costs one line.
-  version:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-        with:
-          # The gate diffs the tree against the tag of the published
-          # version; a shallow clone has no tags and cannot tell.
-          fetch-depth: 0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
-        with:
-          python-version: "3.12"
-      - name: the version this change proposes is still free
+          python -m pip install -q ".[dev]"
+          python -m pip install -q "playwright==$(cat scripts/playwright_pin.txt)"
+      - if: matrix.arm == 'retail'
+        uses: ./.github/actions/retail-firefox
+        timeout-minutes: 15
+      - if: matrix.arm == 'd4b'
+        name: Core and wrapper of the line, engine of the candidate 51782158086
         env:
-          IPW_CHECK_VERSION: "1"
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python -m pip install --upgrade pip
-          pip install pytest
-          python -m pytest -q tests/test_version_is_not_taken.py
+          python -m pip install -q "git+https://github.com/oss-invisible/core@bb8b34db885ca9beceb5427a564378b0c2c6510d"
+          python -m pip install -q --no-deps "git+https://github.com/oss-invisible/playwright@aa97b606faba4fd7e685abc57c9828a9d1839456"
+          python -m pip install -q psutil "pyee>=13,<14" "greenlet>=3.1.1,<4.0.0"
+          T="$(cygpath -m "$RUNNER_TEMP")"
+          gh run download 51782158086 -R oss-invisible/firefox_antidetect_patch -n asset-win-x86_64 -D "$T/asset"
+          for z in "$T"/asset/*.zip; do [ -f "$z" ] && unzip -q "$z" -d "$T/engine"; done
+          FF="$(find "$T/engine" "$T/asset" -name firefox.exe 2>/dev/null | head -1)"
+          [ -f "$FF" ] || { echo "no firefox.exe"; ls -R "$T/asset" | head; exit 1; }
+          cd "$T"
+          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-79 -o "$T/engine.seal.json"
+          { echo "INVPW_BINARY_PATH=$FF"; echo "INVISIBLE_SEAL_FILE=$T/engine.seal.json"; echo "INVISIBLE_CORE_AUTOFIX=off"; echo "INVISIBLE_CORE_PIN=allow"; } >> "$GITHUB_ENV"
+      - if: matrix.arm == 'e77'
+        name: The published wrapper and engine 77
+        run: |
+          python -m pip install -q "invisible-playwright==77.66.0"
+          cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1
+          python -m pip list 2>/dev/null | grep -i invisible
+      - name: Measure
+        env:
+          ARM: ${{ matrix.arm }}
+          PART: ${{ matrix.part }}
+          N: "20"
+        run: timeout 1500 python probe/wheel79.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: wheel79-${{ matrix.arm }}-${{ matrix.part }}
+          path: wheel79-*.jsonl
+          if-no-files-found: warn
