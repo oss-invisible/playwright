@@ -63,12 +63,14 @@ class Retail(retail.RetailSession):
         super().__exit__(*exc)
 
     def go(self, url: str) -> None:
-        """The page in a tab of its own, with no cookie of an earlier page: what a page leaves behind (history, session storage, focus,
-        cookies) does not reach the next one. The order of the pages differs between the two systems, so a leftover would be a difference."""
+        """The page in a window of its own, with no cookie of an earlier page: what a page leaves behind (history, session storage, focus,
+        cookies) does not reach the next one. The order of the pages differs between the two systems, so a leftover would be a difference.
+        A window and not a tab: ours opens each page with new_page(), which is a window, and the two sides have to pay the same cost while
+        the page starts, or a page that measures time reads the window of one side."""
         self.call("chrome", "WebDriver:ExecuteScript", {"script": "Services.cookies.removeAll();", "args": []})
-        tab = self.call("content", "WebDriver:NewWindow", {"type": "tab", "focus": True})["handle"]
+        window = self.call("content", "WebDriver:NewWindow", {"type": "window", "focus": True})["handle"]
         self.call("content", "WebDriver:CloseWindow", {})
-        self.call("content", "WebDriver:SwitchToWindow", {"handle": tab, "focus": True})
+        self.call("content", "WebDriver:SwitchToWindow", {"handle": window, "focus": True})
         self.call("content", "WebDriver:Navigate", {"url": url})
 
     def __enter__(self) -> Self:
