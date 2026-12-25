@@ -2,7 +2,7 @@ name: hdx-hunt
 # PROBE (branch probe/79-hdx-old only): the hunt of the NS_BINDING_ABORTED of /hdx on the engine that carries the fix.
 on:
   push:
-    branches: [probe/79-hdx-old]
+    branches: [probe/79-hdx-old-b]
 jobs:
   core-old:
     name: the core of the old probe, built
@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [1, 2, 3, 4, 5, 6]
+        lane: [7, 8, 9, 10, 11, 12]
     defaults:
       run:
         shell: bash
