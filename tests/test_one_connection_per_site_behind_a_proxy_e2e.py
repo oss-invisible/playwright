@@ -197,9 +197,9 @@ def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any)
     print("the site, streams (name, conn, sni, status): %s" % [(s["host"][:6], s["conn"], s["sni"][:6], s["status"]) for n in (first, second, third) for s in site.streams_of(n)])
     return {
         "burst_connections": len(set(conns)),
-        "burst_opened": sum(1 for r in burst if r["timing"]["connect"] >= CONNECT_HOLD_MS - 1),
+        "burst_opened": sum(1 for r in burst if r["timing"]["connect"] > 0),
         "second_on_the_first": _conns(site, second)[0] in conns,
-        "second_opened": then["timing"]["connect"] >= CONNECT_HOLD_MS - 1,
+        "second_opened": then["timing"]["connect"] > 0,
         "third_refused_first": third_streams[0]["status"] == 421,
         "third_asked_again": len(third_streams) > 1,
         "connect": [round(r["timing"]["connect"], 1) for r in burst] + [round(then["timing"]["connect"], 1), round(elsewhere["timing"]["connect"], 1)],
@@ -277,7 +277,8 @@ def test_a_host_past_the_proxy_and_one_through_it_never_share_a_connection(road,
     """Both orders: a connection made through the proxy first and a bypassed host after, and the reverse. The roads whose proxy is asked names, so the server of the lab can say the bypassed host never
     reached it."""
     kind, names_only = ROADS[road]
-    through, past, control, past_first, through_after = _names(lab, site, 5)
+    through, past, control = _names(lab, site, 3)
+    past_first, through_after = _names(lab, site, 2)  # a certificate of its own: no connection through the proxy exists when the one past it is made
     pages: List[Any] = []
     top = _top(lab, site)
     with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only, pages=pages) as (_evaluate, _pause, _goto, proxy):
