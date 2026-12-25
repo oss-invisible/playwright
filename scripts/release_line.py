@@ -1,4 +1,10 @@
-"""The two steps of a release that nobody takes by hand: ask for the checks of the built package, write the ledger.
+"""The two steps of a release of a line that nobody takes by hand: cut the tag, write the ledger.
+
+`decide` runs in release-line.yml after the rounds of a push to `release/N.x` are green. It answers whether that commit
+asks for a release, and the workflow then creates the tag and starts publish.yml on it. A commit asks for one when its
+version is not in PUBLISHED.json and CHANGELOG.md has its dated section: the release pull request writes both. The
+invisible-core it pins must be on the index, so that a release asked before its core is red and not silent. publish.yml
+judges the gates as for any tag.
 
 `asks` runs in release-pr.yml: whether the tree of a pull request asks for a release.
 
@@ -29,6 +35,25 @@ RAISE = "If its publish.yml run was red, raise the number: a tagged version is n
 
 class Refused(Exception):
     """The state needs a person: the step is red."""
+
+
+def decide(*, branch: str, sha: str, version: str, published: set, dated: bool, pin_on_index: bool, tag_commit: str | None,
+           tag_is_ancestor: bool) -> tuple[bool, str]:
+    """(cut, why). Pure: every fact is an argument."""
+    major = version.split(".")[0]
+    if branch != f"release/{major}.x":
+        raise Refused(f"the tree says {version} and the branch is {branch}: a line releases its own number only")
+    if version in published:
+        return False, f"{version} is in {LEDGER}: nothing to release"
+    if not dated:
+        return False, f"{CHANGELOG} has no dated section for {version}: no release is asked"
+    if tag_commit not in (None, sha):
+        if tag_is_ancestor:
+            return False, f"the tag v{version} was cut at {tag_commit}, before this commit: its publish.yml run answers for it. {RAISE}"
+        raise Refused(f"the tag v{version} is on {tag_commit}, which is not in this line, and {version} is not in {LEDGER}. {RAISE}")
+    if not pin_on_index:
+        raise Refused(f"{version} is asked and the invisible-core it pins is not on the index: publish the core first")
+    return True, f"{version} is not published and its section is dated"
 
 
 def ledger_branch(*, version: str, default: str, on_default: bool, on_line: bool) -> str:
@@ -103,6 +128,21 @@ def answer(**values: str) -> None:
             fh.write(text)
 
 
+def cmd_decide(args) -> None:
+    version = tree_version()
+    tag = f"v{version}"
+    commit = git("rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}", check=False) or None
+    published = published_versions(Path(LEDGER).read_text(encoding="utf-8"))
+    asked = version not in published and has_dated_section(Path(CHANGELOG).read_text(encoding="utf-8"), version)
+    cut, why = decide(branch=args.branch, sha=args.sha, version=version, published=published, dated=asked,
+                      pin_on_index=asked and on_index("invisible-core", pinned_core()), tag_commit=commit,
+                      tag_is_ancestor=bool(commit) and is_ancestor(commit, args.sha))
+    if cut:
+        refuse_unnumbered_rows(Path(REGISTRY).read_text(encoding="utf-8"))
+    print(why)
+    answer(tag=tag if cut else "")
+
+
 def cmd_asks(args) -> None:
     """Does this tree ask for a release? The pull request that raises the number runs the checks of the built package."""
     version = tree_version()
@@ -146,12 +186,15 @@ def cmd_ledger(args) -> None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    d = sub.add_parser("decide")
+    d.add_argument("--branch", required=True)
+    d.add_argument("--sha", required=True)
     sub.add_parser("asks")
     ledger = sub.add_parser("ledger")
     ledger.add_argument("--default", required=True)
     args = ap.parse_args(argv)
     try:
-        {"asks": cmd_asks, "ledger": cmd_ledger}[args.cmd](args)
+        {"decide": cmd_decide, "asks": cmd_asks, "ledger": cmd_ledger}[args.cmd](args)
     except Refused as why:
         print(f"::error::{why}")
         return 1

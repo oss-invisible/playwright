@@ -16,6 +16,9 @@ _spec.loader.exec_module(cf)
 
 PYPROJECT = '[project]\nversion = "77.12.0"\ndependencies = [\n    "invisible_core==77.91.0",\n]\n'
 CHANGELOG = "# Changelog\n\n## [Unreleased]\n\n### Added\n- a thing\n\n## [77.12.0] - 2026-12-22\n"
+LINE = (PYPROJECT, CHANGELOG)
+HEAD = cf.follow(PYPROJECT, CHANGELOG, "77.92.0", "2026-12-24")[:2]
+NAMES = ["CHANGELOG.md", "ci/py-lock/gate.in", "ci/py-lock/gate.txt", "pyproject.toml"]
 WHEEL = [{"filename": "x.whl", "yanked": False}]
 
 
@@ -34,6 +37,31 @@ def test_the_newest_core_is_of_the_same_engine_and_installable():
     assert cf.newest(releases, "79") is None
 
 
+def test_the_commit_that_is_the_follow_passes():
+    cf.only_the_follow(NAMES, LINE, HEAD)
+
+
+@pytest.mark.parametrize("names, head", [
+    (NAMES + ["src/x.py"], HEAD),
+    (["CHANGELOG.md", "pyproject.toml"], HEAD),
+    (NAMES, (HEAD[0] + "# one more line\n", HEAD[1])),
+    (NAMES, (HEAD[0], HEAD[1] + "- one more line\n")),
+    (NAMES, (HEAD[0].replace("77.13.0", "77.20.0"), HEAD[1])),
+    (NAMES, (HEAD[0].replace("77.92.0", "78.1.0"), HEAD[1])),
+    (NAMES, (HEAD[0].replace("77.92.0", "77.90.0"), HEAD[1])),
+])
+def test_any_other_line_stops_it(names, head):
+    with pytest.raises(cf.Refused):
+        cf.only_the_follow(names, LINE, head)
+
+
+@pytest.mark.parametrize("head", [("in\n# more\n", "txt\n"), ("in\n", "txt\nrequests==0.0.1\n")])
+def test_a_lock_that_is_not_the_compiled_one_stops_it(head):
+    cf.only_the_lock(("in\n", "txt\n"), ("in\n", "txt\n"))
+    with pytest.raises(cf.Refused):
+        cf.only_the_lock(head, ("in\n", "txt\n"))
+
+
 def test_a_proposed_branch_is_left_to_its_round_and_a_red_round_is_refused():
     run = {"status": "completed", "conclusion": "success", "url": "u"}
     assert cf.proposed_again("b", None) == "b"
@@ -44,9 +72,15 @@ def test_a_proposed_branch_is_left_to_its_round_and_a_red_round_is_refused():
             cf.proposed_again("b", dict(run, conclusion=ended))
 
 
-def test_the_follow_only_proposes_a_pull_request():
+def test_the_line_moves_only_after_both_rounds_and_the_tag_after_the_line():
     text = (ROOT / ".github" / "workflows" / "core-follow.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
-    run = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-    assert 'gh pr create --base "$LINE"' in run and 'gh workflow run tests.yml --ref "$BRANCH"' in run
-    for never in ("publish.yml", "git/refs", "refs/tags", "git push", "core_follow.py advance", "gh pr merge"):
-        assert never not in run, never
+    head, steps = text.split("\n  advance:\n", 1)[1].split("\n    steps:\n", 1)
+    assert "needs: [tests]" in head and not re.search(r"(?m)^    if:", head)
+    order = [steps.index(s) for s in ("core_follow.py advance", "release_line.py decide", "gh workflow run publish.yml")]
+    assert order == sorted(order)
+    job = text.split("\n  tests:\n", 1)[1].split("\n\n", 1)[0]
+    assert "startsWith(github.ref_name, 'follow/')" in job
+    # the second round is inside the first: tests.yml calls e2e.yml with no condition
+    tests = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
+    e2e = tests.split("\n  e2e:\n", 1)[1].split("\n\n", 1)[0]
+    assert "uses: ./.github/workflows/e2e.yml" in e2e and not re.search(r"(?m)^    (if|needs):", e2e)
