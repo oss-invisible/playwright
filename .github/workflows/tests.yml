@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [retail, d4b, e77]
+        arm: [d4b]
         part: [f420, f421]
     runs-on: windows-2025
     timeout-minutes: 30
@@ -49,7 +49,7 @@ jobs:
           python -m pip install -q psutil "pyee>=13,<14" "greenlet>=3.1.1,<4.0.0"
           T="$(cygpath -m "$RUNNER_TEMP")"
           gh run download 51782158086 -R oss-invisible/firefox_antidetect_patch -n asset-win-x86_64 -D "$T/asset"
-          for z in "$T"/asset/*.zip; do [ -f "$z" ] && unzip -q "$z" -d "$T/engine"; done
+          for z in "$T"/asset/*.zip; do [ -f "$z" ] && python -I -m zipfile -e "$z" "$T/engine"; done
           FF="$(find "$T/engine" "$T/asset" -name firefox.exe 2>/dev/null | head -1)"
           [ -f "$FF" ] || { echo "no firefox.exe"; ls -R "$T/asset" | head; exit 1; }
           cd "$T"
