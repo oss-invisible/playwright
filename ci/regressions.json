@@ -7783,5 +7783,16 @@
   "fix": "oss-invisible/playwright@2cbd63031ab2766812d2db4f1cb387271504fef6",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_a_page_of_frequencies_is_red_when_it_is_worse_than_the_published_version_or_fixed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The web tests asked ours to be as retail on every unstable page of every round, so each round turned a new page red for a difference the published version already had, and no list of declared pages could end it",
+  "fix": "oss-invisible/playwright@c04462e8b31addd6c2996edc59dd0172a8a8cb26",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]
