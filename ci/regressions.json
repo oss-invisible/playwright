@@ -7816,5 +7816,16 @@
   "fix": "oss-invisible/playwright@e78d50e145e847d811e431f400ccb70896055171",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_dualstack_lab_holds_an_https_record_until_the_address_questions_arrived.py::test_the_https_record_goes_out_after_the_a_and_the_aaaa_questions_arrived",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dualstack lab answered HTTPS before the client's A and AAAA questions had arrived, so the resolution delay of a new connection started at an HTTPS answer that no address could follow in time and cell e4-sym read it by chance",
+  "fix": "oss-invisible/playwright@fa70ca8a536e3ef6591d66d3cd6447f50ea0463d",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]

@@ -42,7 +42,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Un
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _dualstack_lab as lab  # noqa: E402
-from _dualstack_latency import (ACCEPT, AFTER_AAAA, RELEASED_BY_ACCEPT, RELEASED_BY_GUARD, RELEASED_BY_STOP, RELEASING_FAMILIES, Profile, Waiter)  # noqa: E402
+from _dualstack_latency import (ACCEPT, ADDRESSES, AFTER_AAAA, HELD_A, HELD_AAAA, RELEASED_BY_ACCEPT, RELEASED_BY_GUARD, RELEASED_BY_STOP, RELEASING_FAMILIES, Profile, Waiter)  # noqa: E402
 from _dualstack_heorder import https_owner  # noqa: E402
 
 TYPES = {1: "A", 28: "AAAA", 65: "HTTPS", 2: "NS", 5: "CNAME", 6: "SOA", 15: "MX", 16: "TXT", 12: "PTR", 255: "ANY"}
@@ -168,7 +168,7 @@ class _Exchange:
 
 
 class _Hold:
-    """An answer the network holds until an event: what it waits for (``kind``: ``ACCEPT`` or ``AFTER_AAAA``), the guard in seconds that lets it go when nothing releases it, and ``ready`` (whether the event came: for the A
+    """An answer the network holds until an event: what it waits for (``kind``: ``ACCEPT``, ``AFTER_AAAA`` or ``ADDRESSES``), the guard in seconds that lets it go when nothing releases it, and ``ready`` (whether the event came: for the A
     that waits for an AAAA, whether an AAAA of its name was sent to its client in its run)."""
 
     def __init__(self, kind: str, guard: float, ready: Callable[[], bool]) -> None:
@@ -212,6 +212,8 @@ class ZoneServer:
         #: is written before each of them (``_dualstack_latency.Profile.generation``), so an AAAA of a run that was left behind never releases the A of the next one.
         self._order_lock = threading.Lock()
         self._aaaa_sent: Set[Tuple[Any, str, str]] = set()
+        #: The address questions that arrived for a name whose HTTPS answer waits for them: (generation of the profile, client, name, type).
+        self._asked_addresses: Set[Tuple[Any, str, str, str]] = set()
         #: The records of the answers sent, in the order they were handed over, and the thread that passes them to ``log``; no thread and no queue work when ``log`` is None.
         self._records: "queue.Queue[Union[Dict[str, object], threading.Event, object]]" = queue.Queue()
         self._writer: Optional[threading.Thread] = None
@@ -374,7 +376,9 @@ class ZoneServer:
                     self._waiters.discard(waiter)
         record = exchange.record
         if record is not None:
-            if hold.kind == ACCEPT:
+            if hold.kind == ADDRESSES:
+                record["held_for"], record["released_on"] = ADDRESSES, ADDRESSES if reason == RELEASED_BY_ACCEPT else reason
+            elif hold.kind == ACCEPT:
                 record["released_on"] = reason
             else:
                 record["order"] = "after-aaaa" if reason != RELEASED_BY_STOP else "stopped"
@@ -457,6 +461,10 @@ class ZoneServer:
         if query.type_name == "AAAA" and self.latency.aaaa_first(query.name) and exchange is not None:
             key = (generation, client, query.name)
             exchange.after_send = lambda: self._note_aaaa_sent(key)
+        if query.type_name in (HELD_A, HELD_AAAA) and self.latency.https_after_addresses(query.name):
+            with self._order_lock:
+                self._asked_addresses.add((generation, client, query.name, query.type_name))
+            self._wake_the_waiters()
         has_https = self._has_https(query)
         kind = self.latency.release_of(query.name, query.type_name, has_https)
         if kind is None:
@@ -466,6 +474,9 @@ class ZoneServer:
             families, accepts = RELEASING_FAMILIES[query.type_name], self.latency.accepts
             mark = sum(accepts.count(client, family) for family in families)
             return _Hold(kind, guard, lambda: sum(accepts.count(client, family) for family in families) > mark)
+        if kind == ADDRESSES:
+            asked = {(generation, client, https_owner(query.name), family) for family in (HELD_A, HELD_AAAA)}
+            return _Hold(kind, guard, lambda: asked <= self._asked_addresses)
         key = (generation, client, query.name)
         return _Hold(kind, guard, lambda: key in self._aaaa_sent)
 
