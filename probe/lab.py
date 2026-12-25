@@ -185,18 +185,38 @@ def run_raw(exe, url):
     return ok
 
 
-def run_driven(exe, seal, url):
+def one_round(go_factory, url, n):
+    """One document for each trial, opened by the client; rows gather in `rows`."""
+    rows = []
+    for k in range(n):
+        got.clear()
+        result.clear()
+        wait = go_factory(url + "/nav?i=%d&n=%d&alt=0" % (k, k + 1))
+        deadline = time.time() + 30
+        while not got.is_set() and time.time() < deadline:
+            wait()
+        rows += result.get("out", [])
+    return rows
+
+
+def run_driven(exe, seal, url, headless, tabs, n):
     os.environ["INVISIBLE_SEAL_FILE"] = seal
     from invisible_playwright import InvisiblePlaywright
-    with InvisiblePlaywright(seed=7, binary_path=exe, headless=False, locale="en-US",
-                             timezone="Europe/Rome") as browser:
-        page = browser.new_page()
-        # Proof that the edit of omni.ja took: does a console message of a worker still reach the client?
-        page.goto(url)
-        deadline = time.time() + 240
-        while not got.is_set() and time.time() < deadline:
-            page.wait_for_timeout(500)
-        return got.is_set()
+    with InvisiblePlaywright(seed=7, binary_path=exe, headless=headless, humanize=False, show_cursor=False,
+                             profile_dir=tempfile.mkdtemp(), locale="en-US", timezone="America/Los_Angeles") as context:
+        current = [context.pages[0] if context.pages else context.new_page()]
+
+        def go(u):
+            # tabs: as wpt_bank/run.py does, a new tab for each page and the old one closed
+            if tabs:
+                context.clear_cookies()
+                page = context.new_page()
+                current[0].close()
+                current[0] = page
+            current[0].goto(u, wait_until="commit", timeout=30000)
+            return lambda: time.sleep(0.02)
+
+        return one_round(go, url, n)
 
 
 def main():
@@ -204,43 +224,31 @@ def main():
     shard = int(os.environ.get("SHARD", "0"))
     server = ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = "http://127.0.0.1:%d/nav?i=0&n=100" % server.server_address[1]
-    root = os.path.dirname(engine)
-    exes = {"ours": engine}
-    work = tempfile.mkdtemp()
-    for name, edits in JUG.items():
-        variant(root, os.path.join(work, name), edits)
-        exes[name] = os.path.join(work, name, os.path.basename(engine))
-    seals = {}
-    for name, exe in exes.items():
-        seals[name] = os.path.join(work, name + ".seal.json")
-        subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", exe,
-                        "--tag", os.environ["SEAL_TAG"], "-o", seals[name]], check=True,
-                       env={**os.environ, "INVISIBLE_CORE_AUTOFIX": "off", "INVISIBLE_CORE_PIN": "allow"})
-    arms = ["retail", "ours_raw", "ours", "noinit"]
+    base = "http://127.0.0.1:%d" % server.server_address[1]
+    seal = os.path.join(tempfile.mkdtemp(), "ours.seal.json")
+    subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", engine,
+                    "--tag", os.environ["SEAL_TAG"], "-o", seal], check=True,
+                   env={**os.environ, "INVISIBLE_CORE_AUTOFIX": "off", "INVISIBLE_CORE_PIN": "allow"})
+    arms = ["retail_chain", "tabs_headless", "tabs_headed", "goto_headless"]
     with open(out, "w") as log:
         for block in range(4):
-            order = arms[(shard + block) % len(arms):] + arms[:(shard + block) % len(arms)]
+            order = arms[(shard + block) % 4:] + arms[:(shard + block) % 4]
             for arm in order:
-                for alt in (0, 1):
-                    u = url + "&alt=%d" % alt
-                    got.clear()
-                    result.clear()
-                    t = time.time()
-                    try:
-                        if arm == "retail":
-                            ok = run_raw(retail, u)
-                        elif arm == "ours_raw":
-                            ok = run_raw(engine, u)
-                        else:
-                            ok = run_driven(exes[arm], seals[arm], u)
-                        err = "" if ok else "no report"
-                    except Exception as e:
-                        err = "%s %s" % (type(e).__name__, str(e)[:300])
-                    row = {"shard": shard, "block": block, "arm": arm, "err": err, "s": round(time.time() - t, 1), **result}
-                    log.write(json.dumps({"shard": shard, "block": block, "arm": arm, "err": err, **result}) + "\n")
-                    log.flush()
-                    print(summary([{"arm": arm, "err": err, **result}]), flush=True)
+                err, rows = "", []
+                try:
+                    if arm == "retail_chain":
+                        got.clear()
+                        result.clear()
+                        run_raw(retail, base + "/nav?i=0&n=100&alt=0")
+                        rows = result.get("out", [])
+                    else:
+                        rows = run_driven(engine, seal, base, arm.endswith("headless"), arm.startswith("tabs"), 100)
+                except Exception as e:
+                    err = "%s %s" % (type(e).__name__, str(e)[:300])
+                row = {"shard": shard, "block": block, "arm": arm, "err": err, "out": list(rows)}
+                log.write(json.dumps(row) + "\n")
+                log.flush()
+                print(summary([row]), flush=True)
 
 
 def pct(v, p):
