@@ -7783,5 +7783,16 @@
   "fix": "oss-invisible/playwright@a3b67174597c58bd14b9688a9c00ef3bff14eaf3",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_reference_of_a_goto_during_a_change_of_process.py::test_a_request_missing_from_a_failed_goto_of_the_reference_says_nothing",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the goto e2e compared ours with the reading of Playwright's own Firefox in the rounds where its own goto had failed: a request of /next it never sent turned a run with every request of ours red",
+  "fix": "oss-invisible/playwright@5b7cc60c0ade9521e824224510bb4c94eeb98181",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]
