@@ -84,3 +84,17 @@ def test_a_server_with_one_port_silent_is_not_ready(root, tmp_path, monkeypatch)
     with pytest.raises(RuntimeError, match="did not start"):
         with run.server(root, tmp_path / "venv", tmp_path, tmp_path / "server.log"):
             pass
+
+
+def test_retail_opens_each_page_in_a_window_as_ours_does():
+    asked = []
+
+    class Driven:
+        def call(self, context, command, parameters):
+            asked.append((command, parameters))
+            return {"handle": "next"}
+
+    run.Retail.go(Driven(), "https://web-platform.test:8443/a.html")
+    assert asked[1:] == [("WebDriver:NewWindow", {"type": "window", "focus": True}), ("WebDriver:CloseWindow", {}),
+                         ("WebDriver:SwitchToWindow", {"handle": "next", "focus": True}),
+                         ("WebDriver:Navigate", {"url": "https://web-platform.test:8443/a.html"})]
