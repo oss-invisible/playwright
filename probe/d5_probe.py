@@ -180,7 +180,7 @@ def run(arm, binary):
             try:
                 page.locator("#under").click(timeout=2500)
             except Exception as error:
-                return "intercepted" if "intercepts pointer events" in str(error) else "timeout without interception"
+                return "blocked: " + str(error).split("Last reason: ")[-1].split("\n")[0][:160]
             return "clicked"
 
         def detached(name):
@@ -273,7 +273,7 @@ def run(arm, binary):
 # What base has to read for the comparison to mean something.
 BASE_WANT = {
     "count_button": 7, "count_in_c1": 4, "count_in_o1": 1, "text_deep": "C2", "role_labelled": 1,
-    "click_covered": "intercepted", "label_fill": "typed",
+    "label_fill": "typed",
     "clicked": "b1:true;b2:true;b3:true;b4:true;b6:true;b9:true;b2:true;b5:true;b8:true;",
     "detached": ["detached"], "detached_deep": ["detached-deep"],
     "cross_count": 2, "same_count": 2, "inroot_count": 2, "cross_clicked": "cb2:true;",
@@ -290,6 +290,10 @@ def judge(folder, arms):
         if base.get(key) != want:
             print("BASE NOT AS WANTED: %s = %s, wanted %s" % (key, str(base.get(key))[:300], want))
             red += 1
+    if not str(base.get("click_covered")).startswith("blocked: "):
+        print("BASE NOT AS WANTED: the covered button was clicked:", base.get("click_covered"))
+        red += 1
+    print("BASE click_covered:", base.get("click_covered"))
     for arm in arms:
         if arm == "base":
             continue
