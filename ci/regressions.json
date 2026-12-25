@@ -7813,7 +7813,7 @@
    "windows"
   ],
   "defect": "the test of the DNS phase behind a proxy compared one reading of ours with one reading of retail, so a rare outcome of retail made it red with the product unchanged",
-  "fix": "oss-invisible/playwright@e78d50e145e847d811e431f400ccb70896055171",
+  "fix": "oss-invisible/playwright@c647815bb98eb4499d20f7255cb6ea19c22d3338",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
  },
