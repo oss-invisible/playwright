@@ -53,15 +53,19 @@ class _Watch:
     def __init__(self, copy: int, work: pathlib.Path):
         self.copy, self.work, self.debuggers = copy, work, []
 
-    def attach(self) -> None:
+    def attach(self, pids=None) -> None:
         cdb = os.environ["KF_CDB"]
-        pids = _browser_pids()
+        pids = pids or _browser_pids()
         assert pids, "no browser window of this worker to attach the debugger to"
         for pid in pids:
             log, script = self.work / ("cdb-%d.log" % pid), self.work / ("cdb-%d.txt" % pid)
             lines = ["lm m xul"]
             calls = os.environ.get("KF_CALLS", "").split() or CALLS
-            lines += ['bu user32!%s ".echo HIT %s; ~.; .time; r rcx,rdx,r8,r9; k 25; g"' % (name, name) for name in calls]
+            # cdb cuts a -cf script at every semicolon, quoted or not (run 51783493218): each hit runs a file of its own.
+            for name in calls:
+                hit = self.work / ("hit-%s.dbg" % name)
+                hit.write_text(".echo HIT %s\n~.\n.time\nr rcx,rdx,r8,r9\nk 25\ng\n" % name, encoding="ascii")
+                lines.append('bu user32!%s "$$><%s"' % (name, hit.as_posix()))
             lines += [".echo KF-READY", "g"]
             script.write_text("\n".join(lines) + "\n", encoding="ascii")
             process = subprocess.Popen([cdb, "-p", str(pid), "-pd", "-G", "-logo", str(log), "-cf", str(script)],

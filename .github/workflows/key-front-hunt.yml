@@ -4,7 +4,7 @@ name: key-front-hunt
 
 on:
   push:
-    branches: [probe/79-key-hunt]
+    branches: [probe/79-key-hunt-b]
 
 permissions:
   contents: read
@@ -35,32 +35,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arm: a, n: 1 }
-          - { arm: a, n: 2 }
-          - { arm: a, n: 3 }
-          - { arm: a, n: 4 }
-          - { arm: a, n: 5 }
-          - { arm: a, n: 6 }
-          - { arm: a, n: 7 }
-          - { arm: a, n: 8 }
-          - { arm: a, n: 9 }
-          - { arm: a, n: 10 }
-          - { arm: a, n: 11 }
-          - { arm: a, n: 12 }
-          - { arm: a, n: 13 }
-          - { arm: a, n: 14 }
-          - { arm: a, n: 15 }
-          - { arm: a, n: 16 }
-          - { arm: a, n: 17 }
-          - { arm: a, n: 18 }
-          - { arm: a, n: 19 }
-          - { arm: a, n: 20 }
-          - { arm: a, n: 21 }
-          - { arm: a, n: 22 }
-          - { arm: a, n: 23 }
-          - { arm: a, n: 24 }
-          - { arm: a, n: 25 }
-          - { arm: a, n: 26 }
           - { arm: b, n: 1 }
           - { arm: b, n: 2 }
           - { arm: b, n: 3 }
@@ -73,8 +47,6 @@ jobs:
           - { arm: b, n: 10 }
           - { arm: b, n: 11 }
           - { arm: b, n: 12 }
-          - { arm: b, n: 13 }
-          - { arm: b, n: 14 }
     defaults:
       run:
         shell: bash
@@ -166,8 +138,11 @@ jobs:
           $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
           if (-not (Test-Path $cdb)) { Write-Error "no cdb.exe at $cdb"; exit 1 }
           "KF_CDB=$cdb" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          # Jobs 8 to 14 stop only at the three rare calls, so that a slower walk does not hide the red.
-          if ([int]"${{ matrix.n }}" -gt 7) { "KF_CALLS=SetFocus SetActiveWindow SetForegroundWindow" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          # Jobs 7 to 12 stop only at the three rare calls, so that a slower walk does not hide the red.
+          if ([int]"${{ matrix.n }}" -gt 6) { "KF_CALLS=SetFocus SetActiveWindow SetForegroundWindow" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+      - name: The debugger script prints a hit and goes on
+        if: matrix.arm == 'b'
+        run: python scripts/kf_cdb_smoke.py
       - name: Run this part of the e2e
         # The step has its own timeout, under the 40 minutes of the job, and the run goes through the memory guard (scripts/e2e_memory_guard.py): in run 48707505879
         # (job 149722355039, this leg, part 2) the job went past its 40 minutes, this step was still in_progress when the job ended, its log never existed and the
