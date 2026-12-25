@@ -26,7 +26,8 @@ DECLARED DIFFERENCE (F372), what is left of it: ours is longer than retail from 
 new page under Windows and Linux, on the same page under Windows). Juggler's modules are imported at the birth of a content process, not at its first document; with that, in run 51581376226 (24 loads of a new page per browser,
 medians, ms) retail read 26.5 from ``responseEnd`` to ``domContentLoadedEventEnd`` on Linux and 32 on Windows, ours 34.5 and 37 (47 and 47 without it); the gap 12 and 10.5, ours 14 and 14. A
 declared reading is judged on all ``LOADS`` rounds, by the difference ours minus retail of each round, and of those differences the mean of the middle half. It is green from just above the floor to
-the ceiling of ``DECLARED`` and red outside: at or below the floor the difference is gone (the declaration then goes), above the ceiling it has grown.
+the ceiling of ``DECLARED`` and red outside: at or below the floor the difference is gone (the declaration then goes; with a floor under zero, ours is shorter than retail by more than the
+machines spread), above the ceiling it has grown.
 stock-test: tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py::test_a_long_page_in_another_language_reads_as_on_retail
 
 DECLARED DIFFERENCE (F383): retail sends the load in the background of a page that was visited many times and ours does not. In run 51609069431 each of the four jobs saw exactly one from retail,
@@ -41,7 +42,13 @@ one machine each: correlation 0.83 between the difference of ``loadEventEnd`` an
 machines a run can get (gate 51610741143 was red at 21.9, 34.0 and 17.1 ms against 13, 13 and 7). The ceiling is there a ``Share`` of the median of retail over the loads of the same run: the
 mean plus 3.09 standard deviations (99.9% of a normal distribution) of difference over median of retail in 25 jobs, those 24 and the job of that gate, rounded to the nearest 0.05: 0.60, 0.75, 1.30.
 8 jobs with the published engine 77, whose content processes import Juggler at their first document (run 51616303405), read from 0.75 to 1.22 for ``domContentLoadedEventEnd`` and
-from 0.76 to 1.06 for ``loadEventEnd``: losing the import at birth is red on both, not on the gap (0.54 to 1.29). The ceilings on Linux new page are in ms, from the bootstrap of run 51581376226, and held in 8 Linux jobs of run 51614764635 (at
+from 0.76 to 1.06 for ``loadEventEnd``: losing the import at birth is red on both, not on the gap (0.54 to 1.29).
+The gap of a new page under Windows has its floor there too, a ``Share``, by the same rule downwards: the difference of the gap grows with the machine as the others do (correlation 0.77 with the
+median of retail; 6.0 ms, sd 3.6, from -0.15 to 14.1), and as a share it is closer to a normal one than in ms. 28 jobs of the engine 78 and 79, one machine each, the 24 of run 51614764635 and that
+arm of the gates 51698951448, 51717192889, 51720888204 and 51726938765: mean of the middle half of each job over the median of retail, mean 0.457 (sd 0.228, from -0.014 to 0.940; skewness 0.42,
+Jarque-Bera 0.9), mean -3.09 standard deviations -0.249, rounded to the nearest 0.05: -0.25. A floor of 0 was 2 standard deviations under the mean, and the job of gate 51726938765 read -0.15 ms
+against a retail of 11: red for its machine. With this floor the loss of the difference of the gap alone is not told on a new page under Windows; the floors of 0 of the other two readings are
+there for it (over the same 28 jobs they sit 3.50 and 3.06 standard deviations of the share under its mean). The ceilings on Linux new page are in ms, from the bootstrap of run 51581376226, and held in 8 Linux jobs of run 51614764635 (at
 most 6.8, 7.7 and 3.6 ms against 17, 17 and 7); those of the same page on Linux come from run 51577868939. On the same page under Windows the difference does not grow with the machine (retail
 reads a longest gap of 6 or 7 ms in every job), so floor and ceiling are in ms, from all the 27 jobs of the engine 78 we have, one machine each: 24 of run 51620968407 and that
 arm of three gates (runs 51608221270, 51610741143 and 51617357981, the last one red on the gap with the rank-sum criterion): mean of the middle half of each job, then mean +-3.09 standard deviations
@@ -84,13 +91,13 @@ TIMES = {"dom_content_loaded": "responseEnd to domContentLoadedEventEnd",
          "longest_gap": "the longest gap between two turns of the zero-delay timer chain in the first 2 s",
          "long_tasks": "the total duration of the long tasks"}
 class Share(float):
-    """A ceiling given as a share of the median of retail over the loads of the run, for a difference that grows with how slow the machine is."""
+    """A floor or a ceiling given as a share of the median of retail over the loads of the run, for a difference that grows with how slow the machine is."""
 
 
-#: What F372 declares, per (system, arm): for each declared reading the floor in ms and the ceiling, in ms or a ``Share``, of the mean of the middle half of the per-round differences ours minus
+#: What F372 declares, per (system, arm): for each declared reading the floor and the ceiling, each in ms or a ``Share``, of the mean of the middle half of the per-round differences ours minus
 #: retail (module docstring).
 DECLARED = {
-    ("win32", False): {"dom_content_loaded": (0, Share(0.60)), "load": (0, Share(0.75)), "longest_gap": (0, Share(1.30))},
+    ("win32", False): {"dom_content_loaded": (0, Share(0.60)), "load": (0, Share(0.75)), "longest_gap": (Share(-0.25), Share(1.30))},
     ("linux", False): {"dom_content_loaded": (0, 17), "load": (0, 17), "longest_gap": (-1, 7)},
     ("win32", True): {"dom_content_loaded": (0, 6.8), "load": (0, 8.0), "longest_gap": (-0.9, 1.8)},
     ("linux", True): {"dom_content_loaded": (0, 7), "load": (0, 7)},
@@ -267,11 +274,10 @@ def _verdict(retail: Dict[str, Any], ours: Dict[str, Any], declared: Dict[str, T
         theirs = [load["times"][name] for load in retail["loads"]]
         mine = [load["times"][name] for load in ours["loads"]]
         if name in declared:
-            floor, ceiling = declared[name]
-            limit = ceiling * statistics.median(theirs) if isinstance(ceiling, Share) else ceiling
+            floor, limit = (bound * statistics.median(theirs) if isinstance(bound, Share) else bound for bound in declared[name])
             middle = _middle_mean([m - t for m, t in zip(mine, theirs)])
             if middle <= floor:
-                out.append("%s (%s): what F372 declares is gone, ours minus retail %.1f ms, floor %s: ours %r, retail %r" % (name, what, middle, floor, mine, theirs))
+                out.append("%s (%s): what F372 declares is gone, ours minus retail %.1f ms, floor %.1f ms: ours %r, retail %r" % (name, what, middle, floor, mine, theirs))
             elif middle > limit:
                 out.append("%s (%s): what F372 declares has grown, ours minus retail %.1f ms, ceiling %.1f ms: ours %r, retail %r" % (name, what, middle, limit, mine, theirs))
             continue
