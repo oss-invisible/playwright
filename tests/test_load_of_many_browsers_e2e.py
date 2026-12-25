@@ -92,7 +92,8 @@ def test_browsers_of_one_loop_finish_every_action(firefox_binary):
         await context.close()
 
     async def one(base):
-        async with InvisiblePlaywright(seed=20260723, binary_path=firefox_binary, headless=True) as browser:
+        prefs = {"dom.ipc.processHangMonitor": False} if __import__("os").environ.get("PROBE_MONITOR") == "off" else None
+        async with InvisiblePlaywright(seed=20260723, binary_path=firefox_binary, headless=True, extra_prefs=prefs) as browser:
             await asyncio.gather(*(cycle(browser, base) for _ in range(CYCLES)))
 
     async def many(base):

@@ -17,15 +17,8 @@ jobs:
       packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools libavcodec60 openbox
       playwright_wrapper_ref: ${{ github.sha }}
 
-  # THE e2e ON LINUX, IN PARTS. One job ran the whole Linux e2e in 24.6 minutes on a normal runner and 35.7 on a slow one (the same tests, every
-  # one slower by the same 1.44x), close to the 40-minute ceiling. The files of each part are the rows `wrapper.e2e.suite.linux.1` to `.6` of
-  # ci/required-suites.json, written by scripts/plan_e2e_parts.py from the measured seconds, the same partition the gate of the candidate runs on the engine under test (tests/test_the_e2e_suite_is_accounted_for.py
-  # holds it whole), read the way the Windows parts read theirs. The rows leave out by name the tests of `wrapper.e2e.udp.exit` (root) and
-  # `wrapper.e2e.udp.sandbox` (user namespaces): part 1 runs them in their own steps
-  # after its run, and no other part does. The job `e2e (linux, xvfb)` below waits for every part and is the one check the release and the
-  # branch protection read.
   e2e-load:
-    name: load hunt (${{ matrix.shard }})
+    name: lock probe (hang monitor ${{ matrix.monitor }}, ${{ matrix.shard }})
     needs: [linux-deps-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -33,6 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        monitor: ["on", "off"]
         shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -81,76 +75,35 @@ jobs:
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
-      - name: The one test, 10 times, stop at the first red
+      - name: The probe in the Juggler of the engine
+        shell: bash
+        run: python probe/omni.py "$FF" strict
+      - name: The one test, 10 times, the probe and the two log modules
         timeout-minutes: 40
         env:
           PYTHONUNBUFFERED: "1"
+          MOZ_LOG: "timestamp,PresShell:4,nsRefreshDriver:4"
+          PROBE_MONITOR: ${{ matrix.monitor }}
         run: |
+          set -o pipefail
           red=0
+          keep="$RUNNER_TEMP/probe"; mkdir -p "$keep"
           for i in $(seq 1 10); do
             echo "=== repetition $i"
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_load_of_many_browsers_e2e.py::test_browsers_of_one_loop_finish_every_action -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -v -s --timeout 900 --timeout-method thread || red=$((red+1))
+            d="$RUNNER_TEMP/rep$i"; mkdir -p "$d"
+            export MOZ_LOG_FILE="$d/ml" LOCKPROBE_OUT="$d/lock.jsonl"
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_load_of_many_browsers_e2e.py::test_browsers_of_one_loop_finish_every_action -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -v -s --timeout 900 --timeout-method thread 2>&1 | tee "$d/test.log" | grep -v "^DL DIAG gap" || red=$((red+1))
+            if [ -s "$d/lock.jsonl" ]; then
+              echo "--- lock probe, repetition $i"; cat "$d/lock.jsonl"
+              tar -C "$RUNNER_TEMP" -czf "$keep/rep$i.tgz" "rep$i"
+            fi
+            rm -rf "$d"
           done
           echo "reds: $red of 10"; [ "$red" = 0 ]
-  e2e-load-77:
-    name: published 77 (${{ matrix.shard }})
-    needs: [linux-deps-e2e]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 50
-    # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6]
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { fetch-depth: 1 }
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.11' }
-      - name: Install wrapper + test deps, and the stock Playwright client
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install "invisible-playwright==77.66.0" pytest pytest-timeout psutil "playwright==$(cat scripts/playwright_pin.txt)"
-          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
-      - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
-          path: /tmp/linux-deps
-      - name: System deps (xvfb + Firefox runtime libs; the repository of the linux-deps-e2e job)
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
-          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
-          read -r OS VER < /tmp/linux-deps/image.txt
-          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
-          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
-          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
-          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
-          sudo apt-get $APT update
-          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
-          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
-      - name: The engine of the published 77
-        shell: bash
-        run: |
-          FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
-          [ -n "$FF" ] || exit 1
-          echo "FF=$FF" >> "$GITHUB_ENV"
-          python scripts/ci_lab_geoip.py build
-          python -m pip list 2>/dev/null | grep -i invisible
-      - name: The one test against the published 77, 10 times
-        timeout-minutes: 40
-        env:
-          PYTHONUNBUFFERED: "1"
-        run: |
-          mkdir "$RUNNER_TEMP/t77"
-          cp tests/_*.py tests/test_load_of_many_browsers_e2e.py "$RUNNER_TEMP/t77/"
-          cp tests/_dldiag_conftest.py "$RUNNER_TEMP/t77/conftest.py"
-          cd "$RUNNER_TEMP/t77"
-          red=0
-          for i in $(seq 1 10); do
-            echo "=== repetition $i"
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=. python -u -m pytest test_load_of_many_browsers_e2e.py::test_browsers_of_one_loop_finish_every_action -c /dev/null --rootdir=. -p no:cacheprovider -v -s --timeout 900 --timeout-method thread || red=$((red+1))
-          done
-          echo "reds: $red of 10"; [ "$red" = 0 ]
+          name: lock-probe-${{ matrix.monitor }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/probe
+          if-no-files-found: ignore
+          retention-days: 5
