@@ -233,6 +233,28 @@ def download(url, sha256, target):
         raise SystemExit("LAB: %s has sha256 %s, expected %s" % (url, got, sha256))
 
 
+def build_log_path(cell_id, out):
+    """Where the output of the image build of a cell is written: in a job, the folder the e2e workflows upload whatever the step did."""
+    temp = os.environ.get("RUNNER_TEMP")
+    folder = os.path.join(temp, "invpw-evidence", "linux-images") if temp else os.path.dirname(os.path.abspath(out))
+    return os.path.join(folder, "%s.build.log" % cell_id)
+
+
+def build_image(command, log, env=None):
+    """`docker build`, each line on disk as it comes: a step cut by its time limit leaves what the build was doing, which the output pytest
+    captures loses."""
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    with open(log, "w", encoding="utf-8") as handle:
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env)
+        for line in process.stdout:
+            handle.write(line)
+            handle.flush()
+            print(line, end="", flush=True)
+        code = process.wait()
+    if code:
+        raise subprocess.CalledProcessError(code, command)
+
+
 def cell(cell_id, out, engine=None, seal=None, core=None):
     """`engine`: a folder with a `firefox` to run instead of the one the package fetches, with its `seal` file when it is not the package's own.
     `core`: the wheel of an `invisible_core` to run instead of the one the package pins (the core under test of a candidate).
@@ -268,7 +290,7 @@ def cell(cell_id, out, engine=None, seal=None, core=None):
     build = ["docker", "build", "--progress=plain", "-t", "census", "--secret", "id=gh,env=GITHUB_TOKEN"]
     for key, value in args.items():
         build += ["--build-arg", "%s=%s" % (key, value)]
-    subprocess.run(build + [context], check=True, env=dict(os.environ, DOCKER_BUILDKIT="1"))
+    build_image(build + [context], build_log_path(cell_id, out), env=dict(os.environ, DOCKER_BUILDKIT="1"))
 
     flags = []
     for name, value in conditions.items():
