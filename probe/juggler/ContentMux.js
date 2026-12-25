@@ -53,6 +53,10 @@ const windowToTell = actor => {
   return manager && !manager.isInitialDocument ? manager.innerWindowId ?? null : null;
 };
 
+// The message of a process that tells the client the document of the window global `innerWindowId` is there.
+const tellsDocumentOf = innerWindowId => (namespace, methodName, params) =>
+  namespace === 'frames' && DOCUMENT_NEWS.has(methodName) && params?.[0]?.innerWindowId === innerWindowId;
+
 // The same as RootTransport.sys.mjs:32 (MAX_RETRY_ATTEMPTS) in the BiDi transport.
 export const MAX_RETRY_ATTEMPTS = 10;
 
@@ -149,7 +153,7 @@ export class ContentMux {
     if (endpoint.actor !== actor) {
       // A process replaced before it told its document owes it: what the next one says waits for it (letPeerLeave).
       if (endpoint.actor)
-        endpoint.channel.letPeerLeave(isDocumentCommit, {owes: endpoint.untold !== null});
+        endpoint.channel.letPeerLeave(isDocumentCommit, {owes: endpoint.untold === null ? null : tellsDocumentOf(endpoint.untold)});
       endpoint.untold = windowToTell(actor);
     }
     endpoint.actor = actor;

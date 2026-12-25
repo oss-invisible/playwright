@@ -117,11 +117,13 @@ var SimpleChannel = class SimpleChannel {
    * `heard(namespace, methodName)` accepts are handled; the rest is dropped, for it would arrive after what the next peer
    * announces. All of it is answered to that peer, never to the next one.
    *
-   * `owes`: it has a document that has not been told. The next peer is bound and can be spoken to at once, but what it
-   * says waits until this one has left, so that a document is told before what came after it. No timer: a process that
-   * hangs before it has said its document holds back the next one until Firefox destroys it.
+   * `owes(namespace, methodName, params)`: given when it has a document that has not been told, and true for the
+   * message that tells it. The next peer is bound and can be spoken to at once, but what it says waits until that
+   * message is handled, or until this one has left, so that a document is told before what came after it. Not for
+   * the answer to the last question: a process busy after its document was said holds back nothing. No timer: a
+   * process that hangs before it has said its document holds back the next one until Firefox destroys it.
    */
-  letPeerLeave(heard, {owes = false} = {}) {
+  letPeerLeave(heard, {owes = null} = {}) {
     const actor = this._actor;
     if (!actor)
       return;
@@ -132,7 +134,8 @@ var SimpleChannel = class SimpleChannel {
       if (SIMPLE_CHANNEL_BESIDE_MESSAGE_NAMES.has(message.name))
         return peer.own.call(actor, message);
       const data = message.data;
-      if (data?.responseId) {
+      // An acknowledgement carries the number of a request of that process, not of this end: it answers nothing.
+      if (data?.responseId && !data.ack) {
         this._sendToLeaving(actor, {ack: 'RESPONSE_ACK', responseId: data.responseId, uid: this._uid});
         if (data.responseId === lastQuestion)
           this.peerGone(actor);
@@ -147,7 +150,7 @@ var SimpleChannel = class SimpleChannel {
   // one bound, what it had said and still waits keeps its place, and goes to no next peer.
   peerGone(actor) {
     if (actor === this._actor && this._held.length)
-      this._addLeaving(actor, {owes: false, ended: true});
+      this._addLeaving(actor, {owes: null, ended: true});
     this._stopHearing(actor);
     this._advance();
   }
@@ -177,7 +180,7 @@ var SimpleChannel = class SimpleChannel {
   }
 
   // What the peer bound now says waits while something said before it is not handled, or a peer that owes a document has
-  // not left.
+  // neither said it nor left.
   _isHeld() {
     return this._held.length > 0 || this._leaving.some(peer => peer.owes || peer.queue.length);
   }
@@ -195,7 +198,7 @@ var SimpleChannel = class SimpleChannel {
   }
 
   // Handles what waits, in the order the peers were bound: what each one had said, and nothing after a peer that owes a
-  // document until it has left.
+  // document until it has said it or left.
   _advance() {
     // A handler may end a peer while this runs: the run under way takes it.
     if (this._advancing)
@@ -204,7 +207,11 @@ var SimpleChannel = class SimpleChannel {
     while (!this._disposed) {
       const peer = this._leaving.find(known => known.queue.length || known.ended || known.owes);
       if (peer?.queue.length) {
-        this._onMessageInternal(peer.queue.shift(), peer);
+        const data = peer.queue.shift();
+        this._onMessageInternal(data, peer);
+        // The handler has run up to its first wait: the document is told, what comes next does not wait for the rest.
+        if (peer.owes?.(data.namespace, data.methodName, data.params))
+          peer.owes = null;
       } else if (peer?.ended) {
         this._leaving.splice(this._leaving.indexOf(peer), 1);
         peer.done();

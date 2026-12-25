@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [1]
+        lane: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
     defaults:
       run:
         shell: bash
@@ -127,7 +127,7 @@ jobs:
       - name: The Juggler of the change inside the omni.ja of the engine
         run: python probe/inject.py "$FF"
       - name: The copies of the /hdx case, under the load of the part
-        run: python probe/copies.py "$RUNNER_TEMP/e2e_args.txt" ${{ matrix.lane }} 4
+        run: python probe/copies.py "$RUNNER_TEMP/e2e_args.txt" ${{ matrix.lane }} 22
       - name: Run this part of the e2e
         # The step has its own timeout, under the 40 minutes of the job, and the run goes through the memory guard (scripts/e2e_memory_guard.py): in run 48707505879
         # (job 149722355039, this leg, part 2) the job went past its 40 minutes, this step was still in_progress when the job ended, its log never existed and the
