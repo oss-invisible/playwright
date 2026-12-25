@@ -218,6 +218,7 @@ def server(root: Path, venv: Path, reports: Path, log_path: Path):
     shutil.copyfile(HERE / "report.js", root / "resources" / "testharnessreport.js")
     (root / "_invpw").mkdir(exist_ok=True)
     shutil.copyfile(HERE / "collect.py", root / "_invpw" / "collect.py")
+    shutil.copyfile(HERE / "focus.https.html", root / "_invpw" / "focus.https.html")
     shutil.copyfile(HERE / "opening.https.html", root / "_invpw" / "opening.https.html")  # our own page of readings, for --pages
     (root / "_invpw" / "config.json").write_text(json.dumps({"ports": SERVE_PORTS}), encoding="utf-8")
     env = dict(os.environ, INVPW_WPT_REPORTS=str(reports))

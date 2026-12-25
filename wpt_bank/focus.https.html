@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<title>What a page sees of the focus, the visibility and the window it was opened in</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<input id="auto" autofocus>
+<input id="other">
+<div id="log"></div>
+<script>
+// Every value is written in the failure message, so the two browsers can be read side by side.
+const seen = [];
+for (const type of ["focus", "blur", "visibilitychange", "resize"])
+  addEventListener(type, event => { if (event.target === window || event.target === document) seen.push(type); });
+const atScript = [document.hasFocus(), document.visibilityState, outerWidth, outerHeight, innerWidth, innerHeight].join(" ");
+const state = () => [document.hasFocus(), document.visibilityState, document.hidden, document.activeElement.id || document.activeElement.localName].join(" ");
+const later = new Promise(resolve => addEventListener("load", () => step_timeout(resolve, 1000)));
+const read = [
+  ["at the script: hasFocus, visibility, outer, inner", () => atScript],
+  ["after load: hasFocus, visibility, hidden, active element", () => state()],
+  ["events of window and document until then", () => seen.join(" ") || "none"],
+  ["the autofocus input matches :focus", () => document.getElementById("auto").matches(":focus")],
+  ["focus() of an input: events, active, :focus", () => {
+    const box = document.getElementById("other");
+    let events = 0;
+    box.addEventListener("focus", () => events++);
+    box.focus();
+    return [events, document.activeElement.id, box.matches(":focus")].join(" ");
+  }],
+  ["a frame runs within 1 s", () => new Promise(r => { requestAnimationFrame(() => r(true)); step_timeout(() => r(false), 1000); })],
+  ["screenX screenY", () => screenX + " " + screenY],
+  ["outer and inner size", () => [outerWidth, outerHeight, innerWidth, innerHeight].join(" ")],
+  ["history.length, opener, name", () => [history.length, window.opener === null, JSON.stringify(window.name)].join(" ")],
+  ["userActivation.hasBeenActive", () => navigator.userActivation.hasBeenActive],
+];
+for (const [name, call] of read) {
+  promise_test(() => later.then(call).then(value => assert_equals(String(value), "", "read")), name);
+}
+</script>
