@@ -1,4 +1,5 @@
 # Temporary hunt of the branch probe/79-key-hunt, never merged: the red of «e2e (windows, part 3)» under the load of that part, with the held-key test repeated.
+# Arm a: headless=True, a desktop for each session. Arm b: headed, with a debugger on the parent.
 name: key-front-hunt
 
 on:
@@ -20,7 +21,7 @@ jobs:
       caller: key-front-hunt
 
   hunt:
-    name: hunt ${{ matrix.n }}
+    name: hunt ${{ matrix.arm }} ${{ matrix.n }}
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true'
     runs-on: windows-latest
@@ -33,7 +34,47 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]
+        include:
+          - { arm: a, n: 1 }
+          - { arm: a, n: 2 }
+          - { arm: a, n: 3 }
+          - { arm: a, n: 4 }
+          - { arm: a, n: 5 }
+          - { arm: a, n: 6 }
+          - { arm: a, n: 7 }
+          - { arm: a, n: 8 }
+          - { arm: a, n: 9 }
+          - { arm: a, n: 10 }
+          - { arm: a, n: 11 }
+          - { arm: a, n: 12 }
+          - { arm: a, n: 13 }
+          - { arm: a, n: 14 }
+          - { arm: a, n: 15 }
+          - { arm: a, n: 16 }
+          - { arm: a, n: 17 }
+          - { arm: a, n: 18 }
+          - { arm: a, n: 19 }
+          - { arm: a, n: 20 }
+          - { arm: a, n: 21 }
+          - { arm: a, n: 22 }
+          - { arm: a, n: 23 }
+          - { arm: a, n: 24 }
+          - { arm: a, n: 25 }
+          - { arm: a, n: 26 }
+          - { arm: b, n: 1 }
+          - { arm: b, n: 2 }
+          - { arm: b, n: 3 }
+          - { arm: b, n: 4 }
+          - { arm: b, n: 5 }
+          - { arm: b, n: 6 }
+          - { arm: b, n: 7 }
+          - { arm: b, n: 8 }
+          - { arm: b, n: 9 }
+          - { arm: b, n: 10 }
+          - { arm: b, n: 11 }
+          - { arm: b, n: 12 }
+          - { arm: b, n: 13 }
+          - { arm: b, n: 14 }
     defaults:
       run:
         shell: bash
@@ -116,7 +157,17 @@ jobs:
       - name: The files of this part (the row of the suite, in ci/required-suites.json)
         run: python scripts/ci_verdict.py args --required ci/required-suites.json --suite wrapper.e2e.suite.windows.3 --os windows > "$RUNNER_TEMP/e2e_args.txt"
       - name: This test repeated among the files of part 3
-        run: python scripts/kf_hunt_args.py "$RUNNER_TEMP/e2e_args.txt"
+        run: python scripts/kf_hunt_args.py "$RUNNER_TEMP/e2e_args.txt" "${{ matrix.arm }}"
+      # The debuggers of the Windows SDK: the image of windows-latest installs them (actions/runner-images, Install-VisualStudio.ps1).
+      - name: The debugger of the Windows SDK (arm b)
+        if: matrix.arm == 'b'
+        shell: pwsh
+        run: |
+          $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+          if (-not (Test-Path $cdb)) { Write-Error "no cdb.exe at $cdb"; exit 1 }
+          "KF_CDB=$cdb" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # Jobs 8 to 14 stop only at the three rare calls, so that a slower walk does not hide the red.
+          if ([int]"${{ matrix.n }}" -gt 7) { "KF_CALLS=SetFocus SetActiveWindow SetForegroundWindow" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
       - name: Run this part of the e2e
         # The step has its own timeout, under the 40 minutes of the job, and the run goes through the memory guard (scripts/e2e_memory_guard.py): in run 48707505879
         # (job 149722355039, this leg, part 2) the job went past its 40 minutes, this step was still in_progress when the job ended, its log never existed and the
@@ -144,7 +195,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: hunt-${{ matrix.n }}
+          name: hunt-${{ matrix.arm }}-${{ matrix.n }}
           path: |
             ${{ runner.temp }}/invpw-evidence/focus
             ${{ runner.temp }}/e2e-junit-*.xml
