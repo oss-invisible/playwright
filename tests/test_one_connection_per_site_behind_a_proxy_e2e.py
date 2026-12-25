@@ -18,7 +18,7 @@ that within one context the two names do share.
 from __future__ import annotations
 
 import json
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Tuple
 
 import pytest
 
@@ -174,6 +174,18 @@ def _fetch(evaluate: Callable[[str], Any], pause: Callable[[], Any], urls: List[
     return [seen[url] for url in urls]
 
 
+def _page_tools(page: Any) -> Tuple[Callable[[str], Any], Callable[[], Any]]:
+    """``(evaluate, pause)`` for :func:`_fetch` on a page this file opens itself: ``pause`` is the step of the poll that waits for the answers."""
+
+    def evaluate(expression: str) -> Any:
+        return page.evaluate("() => (%s)" % expression)
+
+    def pause() -> None:
+        page.wait_for_timeout(50)
+
+    return evaluate, pause
+
+
 def _conns(site: CoalescingSite, name: str) -> List[int]:
     """The numbers of the connections that carried a request for ``name`` and answered it 200."""
     return [s["conn"] for s in site.streams_of(name) if s["status"] == 200]
@@ -253,12 +265,7 @@ def test_two_contexts_with_the_same_proxy_never_share_a_connection(road, lab, si
     with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only, pages=pages) as (evaluate, pause, goto, proxy):
         context = pages[0].context.browser.new_context(proxy={"server": "%s://127.0.0.1:%d" % (kind, proxy.port)}, ignore_https_errors=True)
         other = context.new_page()
-
-        def other_evaluate(expression: str) -> Any:
-            return other.evaluate("() => (%s)" % expression)
-
-        def other_pause() -> None:
-            other.wait_for_timeout(50)
+        other_evaluate, other_pause = _page_tools(other)
 
         goto(top)
         other.goto(top, wait_until="load", timeout=45000)
@@ -285,12 +292,7 @@ def test_a_host_past_the_proxy_and_one_through_it_never_share_a_connection(road,
     with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only, pages=pages) as (_evaluate, _pause, _goto, proxy):
         context = pages[0].context.browser.new_context(proxy={"server": "%s://127.0.0.1:%d" % (kind, proxy.port), "bypass": "%s,%s" % (past, past_first)}, ignore_https_errors=True)
         page = context.new_page()
-
-        def evaluate(expression: str) -> Any:
-            return page.evaluate("() => (%s)" % expression)
-
-        def pause() -> None:
-            page.wait_for_timeout(50)
+        evaluate, pause = _page_tools(page)
 
         page.goto(top, wait_until="load", timeout=45000)
         reads = [_fetch(evaluate, pause, [_url(site, name)])[0] for name in (through, past, control, past_first, through_after)]
