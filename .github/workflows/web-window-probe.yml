@@ -1,0 +1,26 @@
+# Temporary, never merged: the whole web suite with retail in a window, on the engine of the candidate C.
+name: web-window-probe
+
+on:
+  push:
+    branches: [probe/79-web-window-all]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  core-on-index:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+      caller: web-window-probe
+
+  study:
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    uses: ./.github/workflows/web-tests.yml
+    with:
+      core_artifact: ${{ needs.core-on-index.outputs.artifact }}
+      core_source: ${{ needs.core-on-index.outputs.source }}
+      core_sha: ${{ needs.core-on-index.outputs.core_sha }}
