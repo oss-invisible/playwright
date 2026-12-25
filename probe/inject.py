@@ -36,15 +36,18 @@ def read_jar(jar):
     return entries
 
 
-done = []
+done, present = [], []
 for jar in [ff / "omni.ja", ff / "browser" / "omni.ja"]:
     entries = read_jar(jar)
     hit = False
     for entry in [e for e in entries if "juggler" in e and not e.startswith("jsloader/") and e.rsplit("/", 1)[-1] in OLD]:
         leaf = entry.rsplit("/", 1)[-1]
         text = entries[entry].decode("utf-8")
-        assert norm(text) == OLD[leaf], f"{entry}: not the file of the engine's source commit"
         new = (here / leaf).read_text(encoding="utf-8").replace("\r\n", "\n")
+        if norm(text) == norm(new):
+            present.append(entry)  # the engine of the round already carries the change: nothing is replaced
+            continue
+        assert norm(text) == OLD[leaf], f"{entry}: neither the change under test nor the file it was made from"
         entries[entry] = new.encode("utf-8")
         done.append(entry)
         hit = True
@@ -53,5 +56,5 @@ for jar in [ff / "omni.ja", ff / "browser" / "omni.ja"]:
             for entry, body in entries.items():
                 if not (entry.startswith("jsloader/") and "juggler" in entry):
                     out.writestr(entry, body)
-print("replaced", done)
-assert sorted(e.rsplit("/", 1)[-1] for e in done) == sorted(OLD), done
+print("replaced", done, "already present", present)
+assert sorted(e.rsplit("/", 1)[-1] for e in done + present) == sorted(OLD), (done, present)
