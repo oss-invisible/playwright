@@ -7761,5 +7761,16 @@
   "fix": "oss-invisible/playwright@d45c9a3457c427a214a40ab33c011e26ca27657b",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_wpt_bank_server.py::test_retail_opens_each_page_in_a_window_as_ours_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The web tests opened each page of retail in a tab and each page of ours in a window: the cost of the window took processor time from the page of ours alone, and the pages that measure time came out as differences",
+  "fix": "oss-invisible/playwright@711df7569298c300de7ace850b2330372d9335f7",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]
