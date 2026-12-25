@@ -177,7 +177,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: verify (the signed verdict, field by field)
-        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d # core r79, the verify-verdict action
         with:
           repo: ${{ github.repository }}
           workflow: .github/workflows/tests.yml

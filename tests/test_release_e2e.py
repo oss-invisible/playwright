@@ -90,6 +90,10 @@ def _clean_env(base=None):
     # Only what was INHERITED: a value the caller wrote over the inherited one (the private cache of the fixture) is the
     # subject of the run, and taking it out sends the run back to the developer's real cache.
     removed = [k for k in _LEAKS if k in env and (base is None or env[k] == os.environ.get(k))]
+    # On the line the store of the engine of the train (.github/actions/line-engine writes both names) stays: the engine is not published, `fetch` adopts it.
+    store = os.environ.get("INVPW_E2E_ENGINE_STORE")
+    if store and env.get("INVISIBLE_PLAYWRIGHT_ENGINE_DIR") == store and "INVISIBLE_PLAYWRIGHT_ENGINE_DIR" in removed:
+        removed.remove("INVISIBLE_PLAYWRIGHT_ENGINE_DIR")
     for k in removed:
         env.pop(k, None)
     return env, removed

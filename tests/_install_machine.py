@@ -53,7 +53,10 @@ def github(venv_python, tmp_path_factory):
     tag, asset = _ask(venv_python, "import platform, sys\nfrom invisible_core.seal import active_seal\ns = active_seal()\n"
                       "print(s.tag, s.asset_for(sys.platform, platform.machine()).name)", _env()).split()
     geoip_asset = _ask(venv_python, "from invisible_core.constants import GEOIP_ASSET as a; print(a)", _env())
-    releases = [lab.gh_release(ENGINE_REPO, asset, supply / "engine", tag), lab.gh_release(GEOIP_REPO, geoip_asset, supply / "geoip")]
+    # A line round has no release of the engine yet: the archive is the one of the run the pointer names (install-lab.yml).
+    archives = os.environ.get("INVPW_E2E_ENGINE_ARCHIVES")
+    engine = lab.Release(ENGINE_REPO, tag, [Path(archives) / asset]) if archives else lab.gh_release(ENGINE_REPO, asset, supply / "engine", tag)
+    releases = [engine, lab.gh_release(GEOIP_REPO, geoip_asset, supply / "geoip")]
     root, cert, key = lab.make_root(supply / "tls")
     with lab.serving(releases, cert, key) as server, lab.redirected():
         server.engine, server.root = asset, root
