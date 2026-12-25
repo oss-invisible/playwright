@@ -3,7 +3,7 @@
 What a page reads. Retail Firefox 159 connected directly serves six requests made at once to a name it has never asked for on one connection (it opens more, and the ones that find that the first is
 ready are recognised as doubles by a key made of the address of the site, their requests move and they close with none), and it serves a second name with the same address and a certificate that
 covers it on that connection too, with a connect time of 0 in Resource Timing. Behind a proxy Mozilla makes no such key: the page reads a connect time on each of the six, and another for the second
-name. A third name of the same certificate that the server does not serve on that connection (421, Misdirected Request) is asked again on a connection of its own.
+name. A third name of the same certificate that the server does not serve on that connection (421, Misdirected Request) is asked again; where that retry lands is not judged.
 
 The server is one HTTP/2 site on loopback for every name, with one certificate for the three names of a round. It numbers its connections and records, for each request, the connection and the name of
 the handshake (SNI), so what the browser shared is read by the server; the page reads the connect time.
@@ -194,12 +194,12 @@ def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any)
     if len(conns) != AT_ONCE or len(_conns(site, second)) != 1:
         pytest.fail("LAB FAILURE: the site recorded %d and %d requests for the two names, %d and 1 are needed" % (len(conns), len(_conns(site, second)), AT_ONCE), pytrace=False)
     third_streams = site.streams_of(third)
-    print("streams (name, conn, sni, status): %s" % [(s["host"][:6], s["conn"], s["sni"][:6], s["status"]) for n in (first, second, third) for s in site.streams_of(n)])
+    print("the site, streams (name, conn, sni, status): %s" % [(s["host"][:6], s["conn"], s["sni"][:6], s["status"]) for n in (first, second, third) for s in site.streams_of(n)])
     return {
         "burst_connections": len(set(conns)),
-        "burst_opened": sum(1 for r in burst if r["timing"]["connect"] >= CONNECT_HOLD_MS - 1),
+        "burst_opened": sum(1 for r in burst if r["timing"]["connect"] > 0),
         "second_on_the_first": _conns(site, second)[0] in conns,
-        "second_opened": then["timing"]["connect"] >= CONNECT_HOLD_MS - 1,
+        "second_opened": then["timing"]["connect"] > 0,
         "third_refused_first": third_streams[0]["status"] == 421,
         "third_asked_again": len(third_streams) > 1,
         "connect": [round(r["timing"]["connect"], 1) for r in burst] + [round(then["timing"]["connect"], 1), round(elsewhere["timing"]["connect"], 1)],
@@ -232,6 +232,7 @@ def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road,
         ours = _visit(lab, site, evaluate, pause, goto)
     forms = sorted({(r.get("target_kind"), r.get("outcome")) for r in lab.proxy_log[begun:] if r.get("command") == "CONNECT" and r.get("port") == site.port})
     print("%s: ours %s; retail %s; the proxy was asked %s" % (road, ours, retail_visit, forms))
+    assert forms == [("name" if names_only else "lit4", "ok")], "the control: the %s road asks the proxy for %s (a name only on the road that takes names only)" % (road, forms)
     assert _verdict(ours) == _verdict(retail_visit), "behind the %s proxy the site does not have the connections retail direct gives it: ours %s, retail %s" % (road, ours, retail_visit)
 
 
@@ -277,7 +278,8 @@ def test_a_host_past_the_proxy_and_one_through_it_never_share_a_connection(road,
     """Both orders: a connection made through the proxy first and a bypassed host after, and the reverse. The roads whose proxy is asked names, so the server of the lab can say the bypassed host never
     reached it."""
     kind, names_only = ROADS[road]
-    through, past, control, past_first, through_after = _names(lab, site, 5)
+    through, past, control = _names(lab, site, 3)
+    past_first, through_after = _names(lab, site, 2)  # a certificate of its own: no connection through the proxy exists when the one past it is made
     pages: List[Any] = []
     top = _top(lab, site)
     with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only, pages=pages) as (_evaluate, _pause, _goto, proxy):
