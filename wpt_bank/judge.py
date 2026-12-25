@@ -39,8 +39,8 @@ NO_RESULT and TIMEOUT as any outcome. It is red as giving nothing only if retail
 - a page gives nothing in the retail of its job (and, when it ran in the second round, in all its passes there) and muted.tsv does not list it, or muted.tsv lists a page that the folders do not hold;
 - an outcome differs between the two sides and differences.tsv does not list it, lists other outcomes, or lists one that no longer differs (remove the line);
 - a line of frequency-declared.tsv is crossed: it names a difference of frequency that is known and published (system, url, sub-test,
-  outcome, class, cap). Its outcome counts as a success on both sides only while ours gives it more often than retail by at most <cap>
-  points out of 100; above the cap the sub-test is red, and every other outcome, sub-test or system is judged as if the line were not
+  outcome, class, cap, direction). Its outcome counts as a success on both sides only while ours gives it more often (direction `more`)
+  or less often (`less`) than retail, as measured, by at most <cap> points out of 100; above the cap the sub-test is red, and every other outcome, sub-test or system is judged as if the line were not
   there. It is red too if its class does not name the test that compares the difference with retail (the fifth column of classes.tsv);
 - a line names a class that classes.tsv does not hold, or, on a release, a class that is still open;
 - a page listed for windows in not_comparable.tsv is neither judged on Linux nor listed for linux;
@@ -165,14 +165,16 @@ def read_lists(read) -> dict:
 
 
 def declared_of(rows: list) -> dict:
-    """(system, url, sub-test) -> (outcome, class, cap) of the lines of frequency-declared.tsv."""
+    """(system, url, sub-test) -> (outcome, class, cap, direction) of the lines of frequency-declared.tsv."""
     declared = {}
-    for system, url, name, outcome, cls, cap in rows:
+    for system, url, name, outcome, cls, cap, direction in rows:
         if (system, url, name) in declared:
             raise ValueError(f"frequency-declared.tsv: two lines for {system} {url} {name}")
         if outcome in SUCCESS or not 0 < int(cap) < 100:
             raise ValueError(f"frequency-declared.tsv: {system} {url} {name}: a failing outcome and a cap of 1 to 99 points, not {outcome} {cap}")
-        declared[system, url, name] = (outcome, cls, int(cap))
+        if direction not in ("more", "less"):
+            raise ValueError(f"frequency-declared.tsv: {system} {url} {name}: the direction is more or less, not {direction}")
+        declared[system, url, name] = (outcome, cls, int(cap), direction)
     return declared
 
 
@@ -376,8 +378,10 @@ def allowed(declared: dict, key: tuple, ours: dict, retail: dict) -> tuple:
     totals = sum(ours.values()), sum(retail.values())
     if line is None or not all(totals):
         return ours, retail, None
-    outcome, cls, cap = line
+    outcome, cls, cap, direction = line
     over = ours.get(outcome, 0) * totals[1] - retail.get(outcome, 0) * totals[0]
+    if direction == "less":
+        over = -over
     if over <= 0:
         return ours, retail, None
     if over * 100 > cap * totals[0] * totals[1]:
@@ -395,7 +399,7 @@ def allowed(declared: dict, key: tuple, ours: dict, retail: dict) -> tuple:
 def declared_reds(lists: dict, release: bool) -> list:
     """The lines of frequency-declared.tsv whose class does not hold them."""
     reds = []
-    for key, (_, cls, _) in sorted(lists.get("declared", {}).items()):
+    for key, (_, cls, _, _) in sorted(lists.get("declared", {}).items()):
         row = lists["classes"].get(cls)
         test = row[4] if row is not None and len(row) > 4 else "-"
         if row is None:
@@ -601,9 +605,9 @@ def shortened(base: dict, lists: dict) -> list:
     names = ["differences", "muted", "not_comparable"] + (["frequency"] if base.get("frequency") else [])
     reds = [f"{key}: a new line of {name}.tsv: the list may only shorten" for name in names for key in sorted(set(lists[name]) - set(base[name]))]
     if base.get("declared"):
-        reds += [f"{key}: a new line of frequency-declared.tsv, or a higher cap: the list may only shorten"
-                 for key, (outcome, _, cap) in sorted(lists.get("declared", {}).items())
-                 if base["declared"].get(key, ("", "", 0))[0] != outcome or cap > base["declared"][key][2]]
+        reds += [f"{key}: a new line of frequency-declared.tsv, or another direction or a higher cap: the list may only shorten"
+                 for key, (outcome, _, cap, direction) in sorted(lists.get("declared", {}).items())
+                 if base["declared"].get(key, ("", "", 0, ""))[::3] != (outcome, direction) or cap > base["declared"][key][2]]
     if base["studies"]:
         # a line of unstable.tsv carries its proof, the run of the study and the times retail gave each outcome in it
         for key, by_study in sorted(lists["unstable"].items()):

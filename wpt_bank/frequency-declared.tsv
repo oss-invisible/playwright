@@ -1,8 +1,8 @@
-# differences of frequency that are known and published: ours may give <outcome> more often than retail, by at most <cap> points out of 100
+# differences of frequency that are known and published: ours may give <outcome> more or less often than retail (<direction>, as measured), by at most <cap> points out of 100
 # (the rule: the head of judge.py)
-system	url	subtest	outcome	class	cap
-linux	/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html	(harness)	ERROR	F290	51
-windows	/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html	(harness)	ERROR	F290	45
-linux	/fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html	(harness)	ERROR	F290	35
-linux	/workers/Worker-postMessage-happens-in-parallel.https.html	(harness)	NO_RESULT	F413	41
-linux	/workers/Worker-postMessage-happens-in-parallel.https.html	Tests that calling "worker.postMessage()" will occur truly in parallel	MISSING	F413	41
+system	url	subtest	outcome	class	cap	direction
+linux	/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html	(harness)	ERROR	F290	51	more
+windows	/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html	(harness)	ERROR	F290	45	more
+linux	/fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html	(harness)	ERROR	F290	35	more
+linux	/workers/Worker-postMessage-happens-in-parallel.https.html	(harness)	NO_RESULT	F413	41	more
+linux	/workers/Worker-postMessage-happens-in-parallel.https.html	Tests that calling "worker.postMessage()" will occur truly in parallel	MISSING	F413	41	more

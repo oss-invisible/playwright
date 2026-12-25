@@ -727,9 +727,9 @@ def test_a_linux_page_judged_against_a_silent_windows_retail_runs_again_with_it(
     assert [line for line in reds(lists(), got, settled=second_of(30, 0, ("windows", "linux"))) if line.startswith("second round, linux")]
 
 
-def declared_lists(cap=30, system="windows", test="wpt:/a.html", open_="no"):
+def declared_lists(cap=30, system="windows", test="wpt:/a.html", open_="no", direction="more"):
     held = dict(CLASSES, D=["D", "D", open_, "-", test])
-    return dict(FREQUENT, classes=held, declared={(system, "/a.html", name): (outcome, "D", cap)
+    return dict(FREQUENT, classes=held, declared={(system, "/a.html", name): (outcome, "D", cap, direction)
                                                   for name, outcome in (("(harness)", "ERROR"), ("t", "FAIL"))})
 
 
@@ -746,6 +746,21 @@ def test_a_declared_difference_without_its_line_is_red():
 
 def test_a_declared_difference_covers_only_the_way_it_was_measured():
     assert reds(declared_lists(), frequency_round(25, 55))
+
+
+@pytest.mark.parametrize("ours, retail, red", [(25, 50, False), (25, 55, False), (25, 56, True), (70, 100, False), (55, 25, True)])
+def test_a_difference_declared_as_less_often_is_green_up_to_its_cap(ours, retail, red):
+    found = reds(declared_lists(direction="less"), frequency_round(ours, retail))
+    assert bool(found) is red, found
+
+
+def test_the_direction_of_a_declared_difference_is_more_or_less():
+    with pytest.raises(ValueError):
+        judge.declared_of([["linux", "/a.html", "t", "FAIL", "D", "10", "both"]])
+
+
+def test_a_declared_line_may_not_change_its_direction():
+    assert "may only shorten" in judge.shortened(declared_lists(), declared_lists(direction="less"))[0]
 
 
 def test_a_declared_difference_covers_only_its_outcome_and_its_system():
@@ -779,4 +794,4 @@ def test_the_declared_differences_may_only_shorten():
 @pytest.mark.parametrize("outcome, cap", [("PASS", 10), ("FAIL", 0), ("FAIL", 100)])
 def test_a_declared_line_needs_a_failing_outcome_and_a_cap(outcome, cap):
     with pytest.raises(ValueError):
-        judge.declared_of([["linux", "/a.html", "t", outcome, "D", str(cap)]])
+        judge.declared_of([["linux", "/a.html", "t", outcome, "D", str(cap), "more"]])
