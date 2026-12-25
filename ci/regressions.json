@@ -7849,5 +7849,16 @@
   "fix": "oss-invisible/playwright@2cbd63031ab2766812d2db4f1cb387271504fef6",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_a_declared_difference_of_frequency_is_green_up_to_its_cap",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The web tests could not hold a known difference of frequency: a sub-test that ours fails more often than retail was red however far it went, and no line said by how much it may",
+  "fix": "oss-invisible/playwright@908aca0e17c7e405c7a13abeccb45a21b430a344",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]

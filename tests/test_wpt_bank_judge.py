@@ -770,3 +770,58 @@ def test_the_command_writes_the_jobs_and_the_matrix_of_the_second_round(tmp_path
     written = dict(line.split("=", 1) for line in outputs.read_text(encoding="utf-8").splitlines())
     assert written["pages"] == "1" and json.loads(written["jobs"]) == {"linux": 0, "windows": 25}
     assert len(json.loads(written["shards"])) == 25 and json.loads(written["exclude"]) == [{"os": "ubuntu-24.04", "shard": f"f{n}"} for n in range(25)]
+
+
+def declared_lists(cap=30, system="windows", test="wpt:/a.html", open_="no"):
+    held = dict(CLASSES, D=["D", "D", open_, "-", test])
+    return dict(FREQUENT, classes=held, declared={(system, "/a.html", name): (outcome, "D", cap)
+                                                  for name, outcome in (("(harness)", "ERROR"), ("t", "FAIL"))})
+
+
+@pytest.mark.parametrize("ours, retail, red", [(50, 25, False), (55, 25, False), (56, 25, True), (100, 70, False), (25, 25, False)])
+def test_a_declared_difference_of_frequency_is_green_up_to_its_cap(ours, retail, red):
+    found = reds(declared_lists(), frequency_round(ours, retail))
+    assert bool(found) is red, found
+    assert not red or "above the cap" in found[0]
+
+
+def test_a_declared_difference_without_its_line_is_red():
+    assert reds(FREQUENT, frequency_round(55, 25))
+
+
+def test_a_declared_difference_covers_only_the_way_it_was_measured():
+    assert reds(declared_lists(), frequency_round(25, 55))
+
+
+def test_a_declared_difference_covers_only_its_outcome_and_its_system():
+    got = frequency_round(55, 25)
+    got["results"][("windows", "/a.html")].update({("ours", n): page(("t", 2, None)) for n in range(55, 95)})
+    assert reds(declared_lists(), got)
+    assert reds(declared_lists(system="linux"), frequency_round(55, 25))
+
+
+def test_the_sum_of_rounds_reads_the_declared_differences():
+    assert judge.summed(declared_lists(), [frequency_round(40, 20)] * 3) == []
+    assert judge.summed(declared_lists(cap=10), [frequency_round(40, 20)] * 3)
+
+
+@pytest.mark.parametrize("test", ["-", "tests/test_no_such_file_e2e.py::test_x"])
+def test_a_declared_difference_whose_class_names_no_test_is_red(test):
+    assert [line for line in reds(declared_lists(test=test), frequency_round(25, 25)) if "names no test" in line]
+
+
+def test_a_release_carries_no_declared_difference_of_an_open_class():
+    assert reds(declared_lists(open_="yes"), frequency_round(25, 25)) == []
+    assert "still open" in reds(declared_lists(open_="yes"), frequency_round(25, 25), release=True)[0]
+
+
+def test_the_declared_differences_may_only_shorten():
+    base, more = declared_lists(cap=30), declared_lists(cap=31)
+    assert "may only shorten" in judge.shortened(base, more)[0]
+    assert judge.shortened(more, base) == []
+
+
+@pytest.mark.parametrize("outcome, cap", [("PASS", 10), ("FAIL", 0), ("FAIL", 100)])
+def test_a_declared_line_needs_a_failing_outcome_and_a_cap(outcome, cap):
+    with pytest.raises(ValueError):
+        judge.declared_of([["linux", "/a.html", "t", outcome, "D", str(cap)]])

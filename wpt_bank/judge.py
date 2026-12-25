@@ -40,6 +40,10 @@ NO_RESULT and TIMEOUT as any outcome. It is red as giving nothing only if retail
 - a pass that had to run is missing;
 - a page gives nothing in the retail of its job (and, when it ran in the second round, in all its passes there) and muted.tsv does not list it, or muted.tsv lists a page that the folders do not hold;
 - an outcome differs between the two sides and differences.tsv does not list it, lists other outcomes, or lists one that no longer differs (remove the line);
+- a line of frequency-declared.tsv is crossed: it names a difference of frequency that is known and published (system, url, sub-test,
+  outcome, class, cap). Its outcome counts as a success on both sides only while ours gives it more often than retail by at most <cap>
+  points out of 100; above the cap the sub-test is red, and every other outcome, sub-test or system is judged as if the line were not
+  there. It is red too if its class does not name the test that compares the difference with retail (the fifth column of classes.tsv);
 - a line names a class that classes.tsv does not hold, or, on a release, a class that is still open;
 - a page listed for windows in not_comparable.tsv is neither judged on Linux nor listed for linux;
 - a line of unstable.tsv gives retail one outcome only over its studies or MISSING, its times do not count outcomes over the passes of a study,
@@ -162,7 +166,20 @@ def read_lists(read) -> dict:
         "not_comparable": {(system, url): reason for system, url, reason in table(read("not_comparable.tsv"))[1]},
         "classes": {row[0]: row for row in table(read("classes.tsv"))[1]},
         "frequency": {row[0] for row in table(read("frequency.tsv") or "url")[1]},
+        "declared": declared_of(table(read("frequency-declared.tsv") or "system")[1]),
     }
+
+
+def declared_of(rows: list) -> dict:
+    """(system, url, sub-test) -> (outcome, class, cap) of the lines of frequency-declared.tsv."""
+    declared = {}
+    for system, url, name, outcome, cls, cap in rows:
+        if (system, url, name) in declared:
+            raise ValueError(f"frequency-declared.tsv: two lines for {system} {url} {name}")
+        if outcome in SUCCESS or not 0 < int(cap) < 100:
+            raise ValueError(f"frequency-declared.tsv: {system} {url} {name}: a failing outcome and a cap of 1 to 99 points, not {outcome} {cap}")
+        declared[system, url, name] = (outcome, cls, int(cap))
+    return declared
 
 
 def gather(source: pathlib.Path) -> dict:
@@ -360,10 +377,51 @@ def frequency_counts(lists: dict, got: dict) -> tuple:
     return counts, missing
 
 
-def frequency_reds(counts: dict) -> list:
+def allowed(declared: dict, key: tuple, ours: dict, retail: dict) -> tuple:
+    """(ours, retail, red) of a sub-test after its line of frequency-declared.tsv, if it has one."""
+    line = declared.get(key)
+    totals = sum(ours.values()), sum(retail.values())
+    if line is None or not all(totals):
+        return ours, retail, None
+    outcome, cls, cap = line
+    over = ours.get(outcome, 0) * totals[1] - retail.get(outcome, 0) * totals[0]
+    if over <= 0:
+        return ours, retail, None
+    if over * 100 > cap * totals[0] * totals[1]:
+        return ours, retail, "{}: {} comes {} of {} times in ours and {} of {} in retail, above the cap of {} points of its class {}".format(
+            " ".join(key), outcome, ours.get(outcome, 0), totals[0], retail.get(outcome, 0), totals[1], cap, cls)
+    success = "OK" if key[2] == "(harness)" else "PASS"
+    folded = []
+    for found in (ours, retail):
+        found = collections.Counter(found)
+        found[success] += found.pop(outcome, 0)
+        folded.append(+found)
+    return folded[0], folded[1], None
+
+
+def declared_reds(lists: dict, release: bool) -> list:
+    """The lines of frequency-declared.tsv whose class does not hold them."""
+    reds = []
+    for key, (_, cls, _) in sorted(lists.get("declared", {}).items()):
+        row = lists["classes"].get(cls)
+        test = row[4] if row is not None and len(row) > 4 else "-"
+        if row is None:
+            reds.append("{}: class {} is not in classes.tsv".format(" ".join(key), cls))
+        elif not (test.startswith("wpt:/") or test.startswith("tests/") and (HERE.parent / test.split("::")[0]).is_file()):
+            reds.append("{}: class {} names no test that compares it with retail: {}".format(" ".join(key), cls, test))
+        elif release and row[2] == "yes":
+            reds.append("{}: class {} is still open, a release cannot carry it".format(" ".join(key), cls))
+    return reds
+
+
+def frequency_reds(counts: dict, declared: dict = None) -> list:
     """The sub-tests in which one outcome does not come as often in ours as in retail."""
     reds = []
     for key, (ours, retail) in sorted(counts.items()):
+        ours, retail, above = allowed(declared or {}, key, ours, retail)
+        if above:
+            reds.append(above)
+            continue
         totals = sum(ours.values()), sum(retail.values())
         found = min((two_sided(ours[status], totals[0], retail[status], totals[1]), status) for status in set(ours) | set(retail))
         if found[0] < FREQUENCY_P:
@@ -450,10 +508,11 @@ def settle(lists: dict, got: dict, differences: dict, settled: dict) -> tuple:
     counts = {key: value for key, value in counts.items() if key not in lists["differences"] and key[:2] not in mute}
     reds += [f"missing in the second round: {line}" for line in lacking]
     for key, (ours, retail) in sorted(counts.items()):
-        p = worse(retail, ours)
+        under = allowed(lists.get("declared", {}), key, ours, retail)
+        p = worse(under[1], under[0])
         if p < SIGNIFICANT:
             reds.append("{}: second round, ours fails more often than retail, {} against {} (p {:.2g})".format(" ".join(key), failed_of(ours), failed_of(retail), p))
-    reds += ["second round, " + line for line in frequency_reds(counts)]
+    reds += ["second round, " + line for line in frequency_reds(counts, lists.get("declared"))]
     written = lambda found: " ".join(f"{status}:{found[status]}" for status in sorted(found))  # noqa: E731
     return reds, [(*key, written(ours), written(retail)) for key, (ours, retail) in sorted(counts.items())], replaced, judged
 
@@ -470,7 +529,7 @@ def summed(lists: dict, rounds: list) -> list:
         for key, (ours, retail) in found.items():
             before = counts.get(key, (collections.Counter(), collections.Counter()))
             counts[key] = (before[0] + ours, before[1] + retail)
-    return reds + frequency_reds(counts)
+    return reds + frequency_reds(counts, lists.get("declared"))
 
 
 def failed_of(counts: dict) -> str:
@@ -562,7 +621,7 @@ def judge(lists: dict, got: dict, release: bool = False, shared: list = None, se
             reds.append("{}: no longer differs: remove its line from differences.tsv".format(" ".join(key)))
     reds += unstable_reds(lists, got)
     counts, lacking = frequency_counts(lists, got)
-    reds += [f"missing: {line}" for line in lacking] + frequency_reds(counts)
+    reds += [f"missing: {line}" for line in lacking] + frequency_reds(counts, lists.get("declared")) + declared_reds(lists, release)
     if "linux" in got["systems"]:
         reds += [f"{url}: listed for windows in not_comparable.tsv and not judged on Linux" for system, url in sorted(lists["not_comparable"])
                  if system == "windows" and ("linux", url) not in judged and ("linux", url) not in lists["not_comparable"]]
@@ -577,6 +636,10 @@ def shortened(base: dict, lists: dict) -> list:
         return []
     names = ["differences", "muted", "not_comparable"] + (["frequency"] if base.get("frequency") else [])
     reds = [f"{key}: a new line of {name}.tsv: the list may only shorten" for name in names for key in sorted(set(lists[name]) - set(base[name]))]
+    if base.get("declared"):
+        reds += [f"{key}: a new line of frequency-declared.tsv, or a higher cap: the list may only shorten"
+                 for key, (outcome, _, cap) in sorted(lists.get("declared", {}).items())
+                 if base["declared"].get(key, ("", "", 0))[0] != outcome or cap > base["declared"][key][2]]
     if base["studies"]:
         # a line of unstable.tsv carries its proof, the run of the study and the times retail gave each outcome in it
         for key, by_study in sorted(lists["unstable"].items()):
