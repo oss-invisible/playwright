@@ -1,8 +1,13 @@
 """Probe F429, temporary and never merged: the completion that FileAPI/url/sandboxed-iframe.html loses, arm against arm (Windows).
 
-Arms: ours79 (the engine of the run of the series, its core), ff78 (the published firefox-78 with its own core, in its own environment),
+Arms: ours79 and ours79bis (the engine of the run of the series, its core; the same twice, the A/A pair), ff78 (the published firefox-78 with its own core, in its own environment),
 retail and retail-hidden (stock, on the desktop of the job and on a hidden one), nojuggler79 (our engine with the profile of ours, driven
-by Marionette). One browser per arm for the whole job, the arms in turn, the order rotated by one at every round and by the job.
+by Marionette). One browser per arm for the whole job, the launch order rotated by the job, the order within a round shuffled.
+
+The sample is the machine (the job), not the attempt. Written before the numbers: "79" is ours79 and ours79bis together; a difference is
+real only if the exact sign-flip test on the per machine differences gives p < 0.05, the mean difference is at least 5 points and at least
+twice the one between ours79 and ours79bis; if those two differ with p < 0.05 the bench is noisy and nothing is called. Anything else is
+"not distinguishable with N machines".
 
 An attempt is LOST when the page posts no completion report within LIMIT seconds of the navigation (on the bank every failure ends at the
 60 s of the test and every success within 2.5 s). The top document and the frame record what reached them.
@@ -12,6 +17,7 @@ import contextlib
 import json
 import math
 import os
+import random
 import shutil
 import statistics
 import sys
@@ -22,7 +28,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TEST = "/FileAPI/url/sandboxed-iframe.html"
-LIMIT = 12.0
+LIMIT = 8.0
 
 # Appended to resources/testharness.js of the checkout: it runs only in the srcdoc frame of the test, and tells the parent what it sees.
 CHILD = r"""
@@ -38,7 +44,7 @@ CHILD = r"""
       if (!done.has(el)) { pending.push(el.tagName + " " + String(el.getAttribute("src") || el.getAttribute("href") || "").slice(0, 60)); }
     });
     parent.postMessage({ type: "f429-child", ready: document.readyState, pending: pending }, "*");
-  }, 9000);
+  }, 6000);
 })();
 """
 
@@ -70,7 +76,7 @@ REPORT = r"""
   });
   document.addEventListener("load", function (e) { if (e.target.tagName === "IFRAME") { log.push(["iframeload", at()]); } }, true);
   addEventListener("load", function () { log.push(["load", at()]); });
-  setTimeout(function () { post("diag", {}); }, 10500);
+  setTimeout(function () { post("diag", {}); }, 7000);
   add_completion_callback(function (tests, harness) {
     var states = {};
     for (var i = 0; i < tests.length; i++) { states[tests[i].status] = (states[tests[i].status] || 0) + 1; }
@@ -80,29 +86,47 @@ REPORT = r"""
 """
 
 
-def fisher(a, n, b, m):
-    """Two-sided exact p of a/n against b/m."""
-    total, hits = n + m, a + b
-    def weight(x):
-        return math.comb(n, x) * math.comb(m, hits - x) / math.comb(total, hits)
-    mine = weight(a)
-    return min(1.0, sum(w for w in (weight(x) for x in range(max(0, hits - m), min(n, hits) + 1)) if w <= mine * (1 + 1e-9)))
+def flip(differences):
+    """Two-sided exact p of the sign-flip test on per machine differences."""
+    seen = abs(sum(differences))
+    hits = sum(1 for bits in range(2 ** len(differences))
+               if abs(sum(-d if bits >> i & 1 else d for i, d in enumerate(differences))) >= seen - 1e-9)
+    return hits / 2 ** len(differences)
 
 
 def summarize(folder: Path) -> None:
     lines = [json.loads(text) for path in sorted(folder.rglob("results-*.jsonl")) for text in path.read_text(encoding="utf-8").splitlines()]
     measured = [line for line in lines if line["round"] >= 1 and not line["outcome"]]
     arms = sorted({line["arm"] for line in lines})
+    shards = sorted({line["shard"] for line in lines})
     lost = {arm: [line for line in measured if line["arm"] == arm and line["lost"]] for arm in arms}
-    total = {arm: sum(1 for line in measured if line["arm"] == arm) for arm in arms}
+
+    def count(names, shard=None):
+        chosen = [line for line in measured if line["arm"] in names and (shard is None or line["shard"] == shard)]
+        return sum(1 for line in chosen if line["lost"]), len(chosen)
+
+    for shard in shards:
+        print(f"MACHINE {shard}: " + ", ".join(f"{arm} {'%d/%d' % count({arm}, shard)}" for arm in arms))
     for arm in arms:
         good = [line["seen"]["ms"] for line in measured if line["arm"] == arm and not line["lost"]]
         errors = sum(1 for line in lines if line["arm"] == arm and line["outcome"])
-        print(f"ARM {arm}: lost {len(lost[arm])}/{total[arm]}, ok ms median {statistics.median(good) if good else '-'} max {max(good) if good else '-'}, driver errors {errors}")
-    for first, second in (("ours79", "ff78"), ("ours79", "retail"), ("ours79", "nojuggler79"), ("nojuggler79", "retail"), ("retail-hidden", "retail"), ("ff78", "retail")):
-        if total.get(first) and total.get(second):
-            p = fisher(len(lost[first]), total[first], len(lost[second]), total[second])
-            print(f"P {first} {len(lost[first])}/{total[first]} vs {second} {len(lost[second])}/{total[second]}: {p:.4g}")
+        a, n = count({arm})
+        print(f"ARM {arm}: lost {a}/{n} ({100 * a / max(n, 1):.1f}%), ok ms median {statistics.median(good) if good else '-'} max {max(good) if good else '-'}, driver errors {errors}")
+    both = {"ours79", "ours79bis"}
+    pairs = ((("ours79",), ("ours79bis",), "A/A"), (both, ("ff78",), "79 vs 78"), (both, ("retail",), "79 vs retail"),
+             (both, ("nojuggler79",), "79 vs 79 without Juggler"), (("nojuggler79",), ("retail",), "79 without Juggler vs retail"),
+             (("retail-hidden",), ("retail",), "retail hidden vs retail"), (("ff78",), ("retail",), "78 vs retail"))
+    for first, second, name in pairs:
+        rates = []
+        for shard in shards:
+            (a, n), (b, m) = count(set(first), shard), count(set(second), shard)
+            if n and m:
+                rates.append(a / n - b / m)
+        if rates:
+            worse, better = sum(1 for d in rates if d > 1e-9), sum(1 for d in rates if d < -1e-9)
+            (a, n), (b, m) = count(set(first)), count(set(second))
+            print(f"P {name}: {a}/{n} vs {b}/{m}; mean per machine {100 * sum(rates) / len(rates):+.1f} points; first worse on {worse},"
+                  f" better on {better}, equal on {len(rates) - worse - better} of {len(rates)} machines; sign-flip p {flip(rates):.4g}")
     for arm in arms:
         classes: dict = {}
         for line in lost[arm]:
@@ -216,26 +240,42 @@ def main() -> int:
     seen_files: set = set()
     with run.server(args.wpt.resolve(), args.venv, reports, args.out / f"server-{args.shard}.log"), contextlib.ExitStack() as stack:
         (args.wpt / "resources" / "testharnessreport.js").write_text(REPORT, encoding="utf-8")  # after the server wrote the bank's one
-        arms: dict = {}
-        arms["ours79"] = stack.enter_context(run.ours(None, 1.0))
-        captured = launches[0]
-        print(f"flags of ours: {[a for a in captured['argv'] if a.startswith('-')]}", flush=True)
         prefs = dict(retail.PROFILE_PREFS)
         prefs.update({"remote.prefs.recommended": False, "layout.css.devPixelsPerPx": "1.0", "media.navigator.streams.fake": True, "media.cubeb.force_sample_rate": 48000})
         retail_env = dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1")
+        arms: dict = {}
+        captured: list = []
 
         def retail_hidden():
             profile = Path(tempfile.mkdtemp(prefix="invpw-f429-retail-hidden-"))
             (profile / "user.js").write_text(retail._user_js(prefs), encoding="utf-8")
             return Driven(retail.retail_executable(), profile, retail_env, True)
 
-        arms["ff78"] = stack.enter_context(run.published(None, 1.0))
-        arms["retail"] = stack.enter_context(run.real(None, 1.0))
-        for name, make in (("nojuggler79", lambda: Driven(*without_juggler(captured), hidden=True)), ("retail-hidden", retail_hidden)):
+        def driven(make):
             arm = make()
             stack.callback(arm.stop)
             arm.start()
-            arms[name] = arm.go
+            return arm.go
+
+        def ours79():
+            before = len(launches)
+            go = stack.enter_context(run.ours(None, 1.0))
+            captured.append(launches[before])
+            print(f"flags of ours: {[a for a in launches[before]['argv'] if a.startswith('-')]}", flush=True)
+            return go
+
+        makers = [("ours79", ours79), ("ff78", lambda: stack.enter_context(run.published(None, 1.0))),
+                  ("ours79bis", lambda: stack.enter_context(run.ours(None, 1.0))), ("retail", lambda: stack.enter_context(run.real(None, 1.0))),
+                  ("nojuggler79", lambda: driven(lambda: Driven(*without_juggler(captured[0]), hidden=True))),
+                  ("retail-hidden", lambda: driven(retail_hidden))]
+        makers = makers[args.shard % len(makers):] + makers[:args.shard % len(makers)]
+        order = [name for name, _ in makers]
+        first, second = order.index("ours79"), order.index("nojuggler79")
+        if second < first:  # the arm without Juggler takes the profile of ours: ours first
+            makers[first], makers[second] = makers[second], makers[first]
+        for name, make in makers:
+            arms[name] = make()
+            print(f"launched {name}", flush=True)
 
         names = list(arms)
         errors: dict = {}
@@ -243,8 +283,9 @@ def main() -> int:
         number = 0
         with open(args.out / f"results-{args.shard}.jsonl", "w", encoding="utf-8") as results:
             while time.monotonic() - started < args.minutes * 60 and number < 200:
-                turn = (number + args.shard) % len(names)
-                for name in names[turn:] + names[:turn]:
+                order = list(names)
+                random.Random(args.shard * 1000 + number).shuffle(order)
+                for name in order:
                     if errors.get(name, 0) >= 3:  # an arm that answers no more must not eat the time of the others
                         continue
                     wall = time.time() * 1000
