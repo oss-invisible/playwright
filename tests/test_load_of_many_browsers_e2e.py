@@ -68,13 +68,13 @@ def test_browsers_of_one_loop_finish_every_action(firefox_binary):
         await page.goto(base + "/")
         await page.goto(base + "/again")
         await page.wait_for_selector("body[data-data]")
-        async with page.expect_popup() as popup:
-            await page.focus("#open")
-            await page.keyboard.press("Enter")
-        await (await popup.value).close()
         async with page.expect_download() as download:
             await page.click("#dl")
         await (await download.value).path()
+        async with page.expect_popup() as popup:      # last, as in _load.visit
+            await page.focus("#open")
+            await page.keyboard.press("Enter")
+        await (await popup.value).close()
         await context.close()
 
     async def one(base):
@@ -138,9 +138,9 @@ def test_every_action_finishes_and_arrives_whole_on_a_slow_machine(firefox_binar
                 for _ in range(CYCLES):
                     context = browser.new_context()
                     try:
-                        # A goto right after new_page, then a person's visit, typing and a long movement of the mouse.
+                        # A goto right after new_page, typing and a long movement of the mouse, then a person's visit, whose popup is last.
                         page = context.new_page()
-                        _load.visit(page, base)
+                        page.goto(base + "/")
                         page.evaluate("() => { document.body.insertAdjacentHTML('afterbegin', '<input id=line>');"
                                       " window.moves = 0; addEventListener('mousemove', () => window.moves++); }")
                         page.click("#line")
@@ -150,6 +150,7 @@ def test_every_action_finishes_and_arrives_whole_on_a_slow_machine(firefox_binar
                         page.evaluate("() => { window.moves = 0; }")
                         page.mouse.move(600, 400)
                         page.wait_for_function("() => window.moves > 1")
+                        _load.visit(page, base)
                     finally:
                         context.close()
 
