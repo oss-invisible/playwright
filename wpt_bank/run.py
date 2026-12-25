@@ -342,13 +342,28 @@ def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Pat
         # leaving the stack closed the browser
 
 
-def frequency_order(passes):
+# The last engine whose mDNS resolver sends to 224.0.0.251 on the loopback. Windows keeps that interface in the route of the group after the
+# process has ended, so every later program of the machine that names none (retail) sends there and is not answered: its ICE times out. The
+# series gives the resolver a group of its own from 78 on (mdns_service/src/stealth_interface.rs).
+LAST_LOOPBACK_MDNS = 77
+
+
+def published_runs_last(system: str, version: str, urls: list) -> bool:
+    """Whether the published version <version> runs after every pass of the other arms: it would leave the machine unfit for retail on the
+    pages of /webrtc/ of this job."""
+    return system == "windows" and int(version.split(".")[0]) <= LAST_LOOPBACK_MDNS and any(url.startswith("/webrtc/") for url in urls)
+
+
+def frequency_order(passes, published_last=False):
     """(pass, arm) in the order a job runs them: each pass begins with the next arm, and every job begins with retail, whose time on a
-    page sets the guard of all."""
-    arms = ("retail", "ours", "published")
+    page sets the guard of all. With <published_last> the published version runs after every pass of the other two."""
+    arms = ("retail", "ours") if published_last else ("retail", "ours", "published")
     for turn, number in enumerate(passes):
-        for side in arms[turn % 3:] + arms[:turn % 3]:
+        for side in arms[turn % len(arms):] + arms[:turn % len(arms)]:
             yield number, side
+    if published_last:
+        for number in passes:
+            yield number, "published"
 
 
 def main() -> int:
@@ -454,7 +469,8 @@ def main() -> int:
             return system == "linux" and judge.borrows(url, lists, listed_muted)
 
         if args.frequency is not None:
-            for number, side in frequency_order(judge.passes_of(args.frequency, args.jobs)):
+            last = published_runs_last(system, listing["published"], [test["url"] for test in mine])
+            for number, side in frequency_order(judge.passes_of(args.frequency, args.jobs), last):
                 run(side, number, mine)
             (args.out / (f"time-{tag}.json")).write_text(json.dumps({"job": tag, "seconds": round(time.monotonic() - started)}), encoding="utf-8")
             return 0

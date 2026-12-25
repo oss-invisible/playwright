@@ -97,3 +97,21 @@ def test_every_job_of_frequencies_begins_with_retail(jobs):
         assert sorted(order) == sorted((number, side) for number in passes for side in arms)
         # each pass begins with the next arm, so that none of them always follows the same one
         assert [side for _, side in order[::3]] == [arms[turn % 3] for turn in range(len(passes))]
+
+
+@pytest.mark.parametrize("system, version, url, last", [
+    ("windows", "77.66.0 77.92.0", "/webrtc/RTCDataChannel-close.html", True),
+    ("windows", "79.0.0 79.0.0", "/webrtc/RTCDataChannel-close.html", False),
+    ("windows", "77.66.0 77.92.0", "/fetch/a.html", False),
+    ("linux", "77.66.0 77.92.0", "/webrtc/RTCDataChannel-close.html", False),
+])
+def test_a_published_version_that_leaves_the_mdns_group_on_the_loopback_runs_after_every_other_pass(system, version, url, last):
+    """Up to 77 our resolver left the group on the loopback of Windows for every later program: retail timed out on ICE in each pass of
+    the job that came after a pass of the published version."""
+    assert run.published_runs_last(system, version, ["/a.html", url]) is last
+    passes = list(range(5))
+    order = list(run.frequency_order(passes, last))
+    assert order[0] == (0, "retail")
+    assert sorted(order) == sorted((number, side) for number in passes for side in ("retail", "ours", "published"))
+    after = [side for _, side in order[order.index((0, "published")):]]
+    assert (set(after) == {"published"}) is last
