@@ -115,6 +115,13 @@ def test_a_page_is_drawn_again_each_time_its_popup_closes(firefox_binary, site):
         await context.close()
 
     async def run():
+        if os.environ.get("RL_STOCK"):
+            import importlib
+            async with importlib.import_module("playwright.async_api").async_playwright() as stock:
+                browser = await stock.firefox.launch(headless=False)
+                await asyncio.gather(*(window(browser, number) for number in range(PAGES)))
+                await browser.close()
+            return
         async with InvisiblePlaywright(seed=20260723, binary_path=firefox_binary, headless=True) as browser:
             await asyncio.gather(*(window(browser, number) for number in range(PAGES)))
 
