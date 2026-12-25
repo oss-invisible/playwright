@@ -225,6 +225,7 @@ def build_world(stack: contextlib.ExitStack, work: Path, say: Callable[[str], No
         stack.callback(lambda: lab.WindowsLab.teardown(windows.nrpt_rule, dns_client=windows.dns_client))
         windows.build()
         stack.callback(machine_questions_read.restore_channel, machine_questions_read.enable_channel())      # the event log of the DNS client, which says which process asked (``_dualstack_machine_resolver``), is on and large enough for the whole run
+        stack.callback(machine_questions_read.restore_process_audit, machine_questions_read.enable_process_audit())      # the Security log records each process born with its command line, which is where the line of a process that ended before it was read is taken from
         description["windows"] = windows.state()
         server_prefix, server_ns = [], lab.LABEL_ON_WINDOWS
         prefix_of = lambda label: []      # noqa: E731
@@ -499,9 +500,11 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
         probe = {"counted": send_udp_probe(world, net, marks), "guard_s": PROBE_DEADLINE_S}
     asks = isinstance(road, dict) and road.get("kind", cells.ROAD_DIRECT) != cells.ROAD_DIRECT      # the run with a proxy at the launch: the cells that read the questions of its processes to the resolver of the machine (``matrix.judge_cell``)
     question, question_sent, mark_id = machine_questions_read.probe_name(), None, 0
+    births_mark: Optional[int] = None      # on Windows, where the births of the processes of this run are read from
     if asks:      # inside the slice of this run, before its browser: the question of the test for a name that exists once, which the reading of the run must find (``_dualstack_machine_resolver``)
         try:
             mark_id = machine_questions_read.last_record_id() if world.platform == WINDOWS else 0
+            births_mark = machine_questions_read.last_birth_record_id() if world.platform == WINDOWS else None
             if world.platform == LINUX and not world.prefix(net):      # a question asked from the test's own namespace is not the question of the client of the run
                 question_sent = "the network %s has no namespace to ask from" % net
             else:
@@ -522,6 +525,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     roles: Dict[int, str] = {}
     process_counts: Optional[Dict[str, int]] = None
     unread_processes: List[Dict[str, Any]] = []
+    filled, births_failure = 0, None
     with open(stderr_file, "w", encoding="utf-8") as stderr:
         if channel:      # the executor asks on its standard output and is answered on its standard input (``_relay_marks``); it prints nothing else, and what its browser prints there is read and dropped
             process = subprocess.Popen(argv, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, text=True)
@@ -532,7 +536,8 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
         watcher = DeclarationWatch(process.pid) if watch else None
         if watcher is not None:
             watcher.start()
-        tree = machine_questions_read.tree_for_run(process.pid, world.platform == LINUX) if asks else None      # on both systems: the processes of the pings and of the generator are counted from it (``process_counts``), and on Windows each question is read by the process that asked; on Linux the test is the subreaper of the tree, so a ping process whose parent ended before it was read stays in it
+        births = None if births_mark is None else functools.partial(machine_questions_read.read_births, births_mark)
+        tree = machine_questions_read.tree_for_run(process.pid, world.platform == LINUX, births=births) if asks else None      # on both systems: the processes of the pings and of the generator are counted from it (``process_counts``), and on Windows each question is read by the process that asked; on Linux the test is the subreaper of the tree, so a ping process whose parent ended before it was read stays in it
         if tree is not None:
             tree.start()
         try:
@@ -553,6 +558,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
             if tree is not None:
                 processes = tree.stop()
                 roles, process_counts, unread_processes = tree.roles(), tree.process_counts(), tree.unread_processes()
+                filled, births_failure = tree.filled, tree.births_failure
     if relay is not None:
         relay.join(MARK_RELAY_JOIN_S)      # it ends at the end of the standard output of the executor
         with contextlib.suppress(OSError, ValueError):
@@ -582,6 +588,9 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     if asks:      # the questions the processes of the run put to the resolver of the machine (kept in the report with the rest of the record)
         record["machine_resolver"] = machine_questions(world, net, marks, mark_id, question, question_sent, processes, roles, process_counts)
         record["machine_resolver"]["unread_processes"] = unread_processes      # which processes ``processes["unread"]`` counts, with their state and seconds: recorded, never judged
+        record["machine_resolver"]["filled_from_births"] = filled      # how many took their command line from the record of their birth: recorded, never judged
+        if births_failure is not None:
+            record["machine_resolver"]["births_failure"] = births_failure
     names = {r.name for r in roads}
     slices = matrix.slices_of(world.since(marks, world.services_log), [world.since(marks, path) for path in world.proxy_logs], names)
     data = matrix.RunData(record=record, declared=value, extra=dict(record.get("extra") or {}), mozlog=carried, dns_path=lab.dns_path_of(world.description), relay_probe=relay_probe, **resolver_logs(world, marks), **slices)

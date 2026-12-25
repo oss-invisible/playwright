@@ -49,13 +49,21 @@ arm of the gates 51698951448, 51717192889, 51720888204 and 51726938765: mean of 
 Jarque-Bera 0.9), mean -3.09 standard deviations -0.249, rounded to the nearest 0.05: -0.25. A floor of 0 was 2 standard deviations under the mean, and the job of gate 51726938765 read -0.15 ms
 against a retail of 11: red for its machine. With this floor the loss of the difference of the gap alone is not told on a new page under Windows; the floors of 0 of the other two readings are
 there for it (over the same 28 jobs they sit 3.50 and 3.06 standard deviations of the share under its mean). The ceilings on Linux new page are in ms, from the bootstrap of run 51581376226, and held in 8 Linux jobs of run 51614764635 (at
-most 6.8, 7.7 and 3.6 ms against 17, 17 and 7); those of the same page on Linux come from run 51577868939. On the same page under Windows the difference does not grow with the machine (retail
-reads a longest gap of 6 or 7 ms in every job), so floor and ceiling are in ms, from all the 27 jobs of the engine 78 we have, one machine each: 24 of run 51620968407 and that
-arm of three gates (runs 51608221270, 51610741143 and 51617357981, the last one red on the gap with the rank-sum criterion): mean of the middle half of each job, then mean +-3.09 standard deviations
-over the jobs, rounded to 0.1 ms. ``domContentLoadedEventEnd`` 5.19 (sd 0.52), ceiling 6.8; ``loadEventEnd`` 5.62 (sd 0.79), ceiling 8.0; longest gap 0.46 (sd 0.43, at most 1.30; skewness 0.26, a
+most 6.8, 7.7 and 3.6 ms against 17, 17 and 7); those of the same page on Linux come from run 51577868939. On the same page under Windows the ceilings of ``domContentLoadedEventEnd`` and
+``loadEventEnd`` were in ms alone (6.8 and 8.0), the difference being said not to grow with the machine. That was wrong: over 60 readings of one engine in one job (27 jobs of the engine 78, 9 jobs of
+gates of the 79, and the 12 jobs of runs 51828105778 and 51828487457, which read the 78 and the 79 side by side) the difference correlates 0.65 and 0.74 with the median of retail, and a job of the 79
+on a slower machine was red (run 51823879333: 8.0 and 8.6 ms against a retail of 9.5 and 16). The difference has a part that does not move with the machine and one that grows: over the 27 jobs of
+the engine 78 alone, one machine each (24 of run 51620968407 and that arm of the gates 51608221270, 51610741143 and 51617357981, the last one red on the gap with the rank-sum criterion), the
+line on the median of retail is 2.11 ms plus 0.393 times it for ``domContentLoadedEventEnd`` (residual sd 0.37 ms) and 1.15 plus 0.354 for ``loadEventEnd`` (0.53 ms). So each ceiling is the widest
+of two bounds, both the mean +3.09 standard deviations over those 27 jobs of the mean of the middle half of each job: in ms, rounded to 0.1 (``domContentLoadedEventEnd`` 5.19, sd 0.52: 6.8; ``loadEventEnd`` 5.62,
+sd 0.79: 8.0), and as a ``Share``, that over the median of retail of the job, rounded to the nearest 0.05 (0.666, sd 0.058, from 0.567 to 0.783: 0.85; 0.446, sd 0.044, from 0.381 to 0.530: 0.60). The
+share alone is too tight on a fast machine, where the part that does not move weighs more (run 51749191450: 5.45 ms against a retail of 6, of which 0.85 is 5.1), the ms alone on a slow one (run
+51823879333). A difference twice as large is red. A shift of 0.4 ms is NOT told (the engine 79 of those 12 jobs was that much slower than the 78): only a paired comparison with
+the published version in the same job, with an A/A arm, tells it. The gap does not grow with the machine (retail reads a longest gap of 6 or 7 ms in every job), so its floor and ceiling are in ms,
+from the same 27 jobs: mean of the middle half of each job, then mean +-3.09 standard deviations over the jobs, rounded to 0.1 ms. Longest gap 0.46 (sd 0.43, at most 1.30; skewness 0.26, a
 Jarque-Bera statistic of 1.9 does not tell it from a normal one), floor -0.9, ceiling 1.8. 8 jobs with the published engine 77 (run 51620972832) read 4.71, 5.59 and 0.80 (gap at most 1.65): the
-difference is there in the published version. 8 Linux jobs of run 51620968407 read 1.90, 2.10 and 0.26, and the gap of the same page is not declared there. With that floor the loss of the difference of the gap alone
-is not told (red only if it grows, or ours is shorter by more than 0.9 ms); the floors of 0 of the other two readings tell it. On Linux the gap of 2 ms is not told
+difference is there in the published version. 8 Linux jobs of run 51620968407 read 1.90, 2.10 and 0.26, and the gap of the same page is not declared there. With the floor of -0.9 the loss of the
+difference of the gap alone is not told (red only if it grows, or ours is shorter by more than 0.9 ms); the floors of 0 of the other two readings tell it. On Linux the gap of 2 ms is not told
 from zero with certainty, so its floor is -1: only its growth, or ours shorter, is red.
 stock-test: tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py::test_a_long_page_in_another_language_reads_as_on_retail
 """
@@ -94,12 +102,12 @@ class Share(float):
     """A floor or a ceiling given as a share of the median of retail over the loads of the run, for a difference that grows with how slow the machine is."""
 
 
-#: What F372 declares, per (system, arm): for each declared reading the floor and the ceiling, each in ms or a ``Share``, of the mean of the middle half of the per-round differences ours minus
-#: retail (module docstring).
+#: What F372 declares, per (system, arm): for each declared reading the floor and the ceiling, each in ms or a ``Share`` (a ceiling also both, in a tuple: the widest counts), of the mean of the
+#: middle half of the per-round differences ours minus retail (module docstring).
 DECLARED = {
     ("win32", False): {"dom_content_loaded": (0, Share(0.60)), "load": (0, Share(0.75)), "longest_gap": (Share(-0.25), Share(1.30))},
     ("linux", False): {"dom_content_loaded": (0, 17), "load": (0, 17), "longest_gap": (-1, 7)},
-    ("win32", True): {"dom_content_loaded": (0, 6.8), "load": (0, 8.0), "longest_gap": (-0.9, 1.8)},
+    ("win32", True): {"dom_content_loaded": (0, (6.8, Share(0.85))), "load": (0, (8.0, Share(0.60))), "longest_gap": (-0.9, 1.8)},
     ("linux", True): {"dom_content_loaded": (0, 7), "load": (0, 7)},
 }
 #: The tick at which retail may load a most visited page in the background (F383), in seconds: ``SYSTEM_TICK_INTERVAL`` of ``SystemTickFeed.sys.mjs``.
@@ -246,7 +254,14 @@ def _middle_mean(values: List[float]) -> float:
     return sum(middle) / len(middle)
 
 
-def _verdict(retail: Dict[str, Any], ours: Dict[str, Any], declared: Dict[str, Tuple[float, float]]) -> List[str]:
+def _bound(bound: Any, median: float) -> float:
+    """A bound of ``DECLARED`` in ms: a number as it is, a ``Share`` of ``median``, of a tuple (a ceiling) the widest of its bounds."""
+    if isinstance(bound, tuple):
+        return max(_bound(part, median) for part in bound)
+    return bound * median if isinstance(bound, Share) else bound
+
+
+def _verdict(retail: Dict[str, Any], ours: Dict[str, Any], declared: Dict[str, Tuple[float, Any]]) -> List[str]:
     """What tells ours from retail in the two records."""
     out: List[str] = []
     if ours["requests"] != retail["requests"] or len(ours["requests"]) != ours["gotos"]:
@@ -274,7 +289,7 @@ def _verdict(retail: Dict[str, Any], ours: Dict[str, Any], declared: Dict[str, T
         theirs = [load["times"][name] for load in retail["loads"]]
         mine = [load["times"][name] for load in ours["loads"]]
         if name in declared:
-            floor, limit = (bound * statistics.median(theirs) if isinstance(bound, Share) else bound for bound in declared[name])
+            floor, limit = (_bound(bound, statistics.median(theirs)) for bound in declared[name])
             middle = _middle_mean([m - t for m, t in zip(mine, theirs)])
             if middle <= floor:
                 out.append("%s (%s): what F372 declares is gone, ours minus retail %.1f ms, floor %.1f ms: ours %r, retail %r" % (name, what, middle, floor, mine, theirs))

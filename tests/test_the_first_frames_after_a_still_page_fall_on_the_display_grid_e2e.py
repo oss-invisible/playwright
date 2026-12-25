@@ -5,7 +5,7 @@ We declare the refresh rate (``layout.frame_rate``), so the software vsync drive
 Red on an engine whose software vsync starts its phase again when it is enabled.
 
 The pause before each sample has to be long enough for the clock to stop. After a composition Mozilla keeps the vsync running until more than ``gfx.vsync.compositor.unobserve-count`` ticks have had nothing to compose,
-so after a shorter pause a sound browser too can give a whole period. Whatever draws in the window during the pause (on some runners something does, once a second) keeps the clock on too: a sample counts only
+so after a shorter pause a sound browser too can give a whole period. Whatever draws in the window during the pause (the new tab page Firefox preloads, hidden, does many times a second on some runners, when it has loaded its stories) keeps the clock on too: a sample counts only
 if its first two frames came together, which is how a clock that was stopped starts (it ticks at once). With the clock already running the second frame falls anywhere in a period.
 
 With the phase of the pause at random, at 60 Hz 84 intervals in 100 are under 0.9 periods on the grid and none when the phase starts again. Half of them is asked: of 200, a sound browser gives under 100

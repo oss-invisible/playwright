@@ -129,17 +129,44 @@ def test_the_same_page_arm_declares_no_gap():
     assert "longest_gap (" in "\n".join(twin._verdict(_record(), ours, twin.DECLARED["linux", True]))
 
 
+def _machine(dom_content_loaded, load_event):
+    """A record of a machine whose retail reads ``dom_content_loaded`` and ``load_event`` ms: the ceilings of the same page under Windows depend on them."""
+    record = _record()
+    for load in record["loads"]:
+        load["times"]["dom_content_loaded"] = dom_content_loaded
+        load["times"]["load"] = load_event
+    return record
+
+
 @pytest.mark.parametrize("name, longer, red", [("longest_gap", 0.0, False), ("longest_gap", 1.7, False), ("longest_gap", 1.9, True), ("longest_gap", -1.0, True),
                                                ("dom_content_loaded", 6.7, False), ("dom_content_loaded", 6.9, True), ("load", 7.9, False), ("load", 8.1, True)])
 def test_the_same_page_arm_under_windows_keeps_floor_and_ceiling_of_the_machines(name, longer, red):
-    ours = _record()
+    retail = _machine(8.0, 13.0)
+    ours = copy.deepcopy(retail)
     for load in ours["loads"]:
         load["times"]["dom_content_loaded"] += 5
         load["times"]["load"] += 5
-    for load, theirs in zip(ours["loads"], _record()["loads"]):
+    for load, theirs in zip(ours["loads"], retail["loads"]):
         load["times"][name] = theirs["times"][name] + longer
-    assert any(line.startswith(name + " (") for line in twin._verdict(_record(), ours, twin.DECLARED["win32", True])) == red
+    assert any(line.startswith(name + " (") for line in twin._verdict(retail, ours, twin.DECLARED["win32", True])) == red
 
+
+@pytest.mark.parametrize("name, retail_ms, longer, red", [
+    ("dom_content_loaded", 6.0, 5.45, False), ("dom_content_loaded", 6.0, 6.9, True),
+    ("dom_content_loaded", 16.0, 13.5, False), ("dom_content_loaded", 16.0, 13.7, True), ("load", 26.0, 15.5, False), ("load", 26.0, 15.7, True),
+    ("dom_content_loaded", 9.5, 7.95, False), ("load", 16.0, 8.6, False), ("dom_content_loaded", 8.0, 0.0, True), ("load", 13.0, 0.0, True)],
+    ids=["dcl-fast-job-51749191450", "dcl-fast-job-over", "dcl-twice-as-slow-inside", "dcl-twice-as-slow-over", "load-twice-as-slow-inside", "load-twice-as-slow-over",
+         "dcl-slow-job-51823879333", "load-slow-job-51823879333", "dcl-gone", "load-gone"])
+def test_the_ceilings_of_the_same_page_under_windows_follow_the_time_of_retail(name, retail_ms, longer, red):
+    times = {"dom_content_loaded": 8.0, "load": 13.0, name: retail_ms}
+    retail = _machine(times["dom_content_loaded"], times["load"])
+    ours = copy.deepcopy(retail)
+    for load in ours["loads"]:
+        load["times"]["dom_content_loaded"] += 5
+        load["times"]["load"] += 5
+    for load in ours["loads"]:
+        load["times"][name] = retail_ms + longer
+    assert any(line.startswith(name + " (") for line in twin._verdict(retail, ours, twin.DECLARED["win32", True])) == red
 
 
 def test_the_longer_gap_the_published_version_has_on_the_same_page_under_windows_is_green():

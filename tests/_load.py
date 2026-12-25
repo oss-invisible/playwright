@@ -102,17 +102,16 @@ _RECEIVED = ("() => ({seen: window.seen, at: Math.round(performance.now()), show
 
 
 def visit(page: Any, base: str, downloads_to: str = "") -> None:
-    """One visit of a person: a page with its resources, the same through an interception, a popup, a download.
+    """One visit of a person: a page with its resources, the same through an interception, a download, a popup.
+
+    THE POPUP IS LAST. When it closes, its opener is brought back to the front, and Firefox before 162 can then leave that page without painting for up to 30 s under load
+    (bug 2093688, a defect of stock Firefox: the engine takes the fix with the port). A click waits for a frame, so nothing is clicked there after a popup.
 
     ``downloads_to``: the folder a client of a served browser saves its download in (it has no path of the server's file)."""
     page.goto(base + "/")
     page.route("**/again*", lambda route: route.continue_())
     page.goto(base + "/again")
     page.wait_for_selector("body[data-data]")
-    with page.expect_popup() as popup:
-        open_by_key(page, "#open")
-    popup.value.wait_for_load_state()
-    popup.value.close()
     page.evaluate(_LISTEN)
     with page.expect_download() as download:
         try:
@@ -129,6 +128,10 @@ def visit(page: Any, base: str, downloads_to: str = "") -> None:
     else:
         saved = download.value.path()
     assert os.path.getsize(saved) == 65536
+    with page.expect_popup() as popup:
+        open_by_key(page, "#open")
+    popup.value.wait_for_load_state()
+    popup.value.close()
 
 
 def context_cycle(browser: Any, base: str) -> None:

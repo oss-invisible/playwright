@@ -7660,7 +7660,7 @@
   ],
   "defect": "behind a proxy a page read a connection of its own for each of six requests to a new name and for a second name of the same certificate, where retail connected directly reads one (F405)",
   "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -7671,7 +7671,7 @@
   ],
   "defect": "behind a proxy a page read a connection of its own for each of six requests to a new name and for a second name of the same certificate, where retail connected directly reads one (F405)",
   "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -7682,7 +7682,7 @@
   ],
   "defect": "behind a proxy a page read a connection of its own for each of six requests to a new name and for a second name of the same certificate, where retail connected directly reads one (F405)",
   "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -7693,7 +7693,7 @@
   ],
   "defect": "after a still page the second animation frame did not fall one display interval after the first, where on Windows Firefox it ticks on the display grid (F410)",
   "fix": "oss-invisible/firefox_antidetect_patch@e429b79a68ab1df26dc15d05c0ad669c13cfa0f8",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -7715,7 +7715,7 @@
   ],
   "defect": "behind a proxy the browser used the ECH configuration of the HTTPS record of a site, so the ClientHello carried the outer name of the configuration where retail Firefox behind a proxy, which resolves no name there, carries the name of the page: a proxy that reads the ClientHello and does not know that name refused the tunnel and the page failed with SSL_ERROR_RX_RECORD_TOO_LONG",
   "fix": "oss-invisible/firefox_antidetect_patch@cf17e67df490c3f5c7d503267d0b1086b6e6c7a3",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -7726,7 +7726,7 @@
   ],
   "defect": "behind a proxy the browser used the ECH configuration of the HTTPS record of a site, so the ClientHello carried the outer name of the configuration where retail Firefox behind a proxy, which resolves no name there, carries the name of the page: a proxy that reads the ClientHello and does not know that name refused the tunnel and the page failed with SSL_ERROR_RX_RECORD_TOO_LONG",
   "fix": "oss-invisible/firefox_antidetect_patch@cf17e67df490c3f5c7d503267d0b1086b6e6c7a3",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -7858,5 +7858,7 @@
   {"test": "tests/test_ours_at_30_ms_is_held_to_what_retail_opened.py::test_ours_behind_a_proxy_30_ms_away_is_held_to_what_retail_opened_in_the_same_run", "os": ["linux", "windows"], "defect": "The judge of the proxy 30 ms away held ours to [6] whatever the retail browser of the same run opened, while its control accepted a retail that opened [6, 4] (read once, run 51676694055)", "fix": "oss-invisible/playwright@17a26cb3b2327df0a25833e91f4a6565ec794c26", "pr": "oss-invisible/playwright#824", "added": "2026-12-25"},
   {"test": "tests/test_a_blocked_order_of_a_popup_says_blocked.py::test_a_guard_that_expires_says_blocked_and_what_it_was_waiting_for", "os": ["linux", "windows"], "defect": "A guard of 3 s of the popup orders that expired on a loaded machine was recorded as a broken order of the invariant, and did not say what it was waiting for as a blocked wait", "fix": "oss-invisible/playwright@e2f7db5e007bcac1a141ce35b5c13185287728de", "pr": "oss-invisible/playwright#824", "added": "2026-12-25"},
   {"test": "tests/test_a_front_taken_back_is_red_by_its_own_name.py::test_a_popup_that_had_the_focus_before_its_listeners_has_the_focus", "os": ["linux", "windows"], "defect": "The held-key walk was red on a popup that had the focus before its listeners were attached, after window.open had returned, and it ran on a desktop shared with other programs, where the front goes back to the opener on retail Firefox too", "fix": "oss-invisible/playwright@a6f5d142cfe73f2f98574eddbf569ce325f40f40", "pr": "oss-invisible/playwright#824", "added": "2026-12-25"},
-  {"test": "tests/test_no_thread_is_started_on_the_reader.py::test_an_attached_target_and_a_file_chooser_start_no_thread_on_the_reader", "os": ["linux", "windows"], "defect": "The popup-order test changed the signature of a wait helper that six other test files import from it, and their tests failed", "fix": "oss-invisible/playwright@8dec59e00161c08d1bdd27e6b124ee3665d27003", "pr": "oss-invisible/playwright#824", "added": "2026-12-25"}
+  {"test": "tests/test_no_thread_is_started_on_the_reader.py::test_an_attached_target_and_a_file_chooser_start_no_thread_on_the_reader", "os": ["linux", "windows"], "defect": "The popup-order test changed the signature of a wait helper that six other test files import from it, and their tests failed", "fix": "oss-invisible/playwright@8dec59e00161c08d1bdd27e6b124ee3665d27003", "pr": "oss-invisible/playwright#824", "added": "2026-12-25"},
+  {"test": "tests/test_the_times_of_input_events_never_go_back_e2e.py::test_the_times_of_clicks_keys_and_wheel_turns_never_go_back_in_a_document_or_in_a_frame_of_another_site", "os": ["linux", "windows"], "defect": "The times of the input events of a document went back: a keydown after a click could carry a timeStamp up to 8 ms below that of the click, which retail Windows Firefox never does, because the mouse was born in the parent process and the key in the content process, each with an order of births of its own (red on the engine before the fix, run 51798615659, Linux and Windows)", "fix": "oss-invisible/firefox_antidetect_patch@a1716e23b6c1de0148c2c5caa013643662a18b5d", "pr": "oss-invisible/firefox_antidetect_patch#162", "added": "2026-12-25"},
+ {"test": "tests/test_the_count_of_the_ping_processes_of_a_run_does_not_depend_on_the_polling_alone.py::test_a_process_that_ended_before_it_was_read_takes_its_command_line_from_the_record_of_its_birth", "os": ["linux", "windows"], "defect": "The dualstack lab read the command line of a ping process from the live process: one that lived a few milliseconds ended before it was read, and the cell of a run was red as unmeasured although nothing was wrong with the browser (run 51823879333, Windows part 7)", "fix": "oss-invisible/playwright@fd5c1b0a7f005a6ebd8736145c239c3e54e60523", "pr": "oss-invisible/firefox_antidetect_patch#162", "added": "2026-12-25"}
 ]
