@@ -90,6 +90,8 @@ jobs:
             service-workers/service-worker/resources
       - name: The folders of the suite that folders.json names
         run: git -C wpt sparse-checkout add $(python wpt_bank/folders.py list | tr -d '\r')
+      - name: The times of the page, as a last sub-test
+        run: python wpt_bank/patch_interim.py
       - name: the core built from the branch (a branch round whose pin is not on the index yet)
         uses: ./.github/actions/core-from-branch
         with:
