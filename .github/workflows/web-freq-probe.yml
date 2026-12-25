@@ -3,19 +3,13 @@ name: web-freq-probe
 
 on:
   push:
-    branches: [probe/79-freq-d1-a, probe/79-freq-d1-b]
+    branches: [probe/79-freq-pub-a, probe/79-freq-pub-b]
 
 permissions:
   contents: read
   actions: read
 
 jobs:
-  core-on-index:
-    uses: ./.github/workflows/core-on-index.yml
-    with:
-      from-branch: true
-      caller: web-freq-probe
-
   list:
     runs-on: ubuntu-24.04
     steps:
@@ -23,19 +17,11 @@ jobs:
           mkdir list
           printf '%s\t%s\n' linux '/content-security-policy/img-src/img-src-none-blocks-css-background-image.html' >> list/settle.txt
           printf '%s\t%s\n' linux '/fetch/api/redirect/redirect-keepalive.https.any.html' >> list/settle.txt
-          printf '%s\t%s\n' linux '/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html' >> list/settle.txt
-          printf '%s\t%s\n' linux '/fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html' >> list/settle.txt
-          printf '%s\t%s\n' linux '/html/semantics/embedded-content/media-elements/track/track-element/track-cue-mutable-fragment.html' >> list/settle.txt
           printf '%s\t%s\n' linux '/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html' >> list/settle.txt
-          printf '%s\t%s\n' linux '/webrtc/RTCDataChannel-close.html' >> list/settle.txt
           printf '%s\t%s\n' linux '/webrtc/RTCIceTransport.html?rest' >> list/settle.txt
           printf '%s\t%s\n' windows '/content-security-policy/img-src/img-src-none-blocks-css-background-image.html' >> list/settle.txt
           printf '%s\t%s\n' windows '/fetch/api/redirect/redirect-keepalive.https.any.html' >> list/settle.txt
-          printf '%s\t%s\n' windows '/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html' >> list/settle.txt
-          printf '%s\t%s\n' windows '/fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html' >> list/settle.txt
-          printf '%s\t%s\n' windows '/html/semantics/embedded-content/media-elements/track/track-element/track-cue-mutable-fragment.html' >> list/settle.txt
           printf '%s\t%s\n' windows '/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html' >> list/settle.txt
-          printf '%s\t%s\n' windows '/webrtc/RTCDataChannel-close.html' >> list/settle.txt
           printf '%s\t%s\n' windows '/webrtc/RTCIceTransport.html?rest' >> list/settle.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -43,13 +29,10 @@ jobs:
           path: list/settle.txt
 
   frequency:
-    needs: [core-on-index, list]
-    if: needs.core-on-index.outputs.available == 'true'
+    needs: list
     uses: ./.github/workflows/web-tests-part.yml
     with:
-      core_artifact: ${{ needs.core-on-index.outputs.artifact }}
-      core_source: ${{ needs.core-on-index.outputs.source }}
-      core_sha: ${{ needs.core-on-index.outputs.core_sha }}
+      core_source: index
       settle: freq-list
       jobs: '{"linux":20,"windows":20}'
       shards: '["f0","f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12","f13","f14","f15","f16","f17","f18","f19"]'
