@@ -293,10 +293,8 @@
     {
       "cell": "names-only-literal",
       "signature": "dns.dual ours=a-lookup retail=no-lookup",
-      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). Seen or not from one run to the other: in the same run Windows read a phase and Linux did not, so both are fine until the engine 79, where it is judged again. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual); candidate run 51167766658 (engine 78), seen on Windows, not on Linux.",
-      "closes": "79: intended difference (project decision of 2026-12-21), judged again",
-      "until_engine": 79,
-      "may_be_absent": true
+      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual); candidate run 51698951448 (engine 79), seen on Linux and on Windows.",
+      "closes": "79: intended difference (project decision of 2026-12-21)"
     },
     {
       "cell": "preconnect-socks5",
