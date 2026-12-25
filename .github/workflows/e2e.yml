@@ -13,6 +13,7 @@ permissions:
   actions: read
 
 env:
+  GITHUB_TOKEN: ${{ github.token }}
   CORE_SHA: bb8b34db885ca9beceb5427a564378b0c2c6510d
 
 jobs:
@@ -73,6 +74,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          unset INVISIBLE_SEAL_FILE INVPW_BINARY_PATH FF
           python -m venv "$RUNNER_TEMP/v77"
           "$RUNNER_TEMP/v77/bin/python" -m pip install -q "invisible-playwright==77.66.0"
           FF77="$("$RUNNER_TEMP/v77/bin/python" -m invisible_playwright fetch | tail -n 1)"
@@ -107,7 +109,7 @@ jobs:
           chmod -R go+rX /opt/retail
           python scripts/dualstack_probe.py retail-env --work /opt/retail >> "$GITHUB_ENV"
       - name: netem
-        run: sudo modprobe sch_netem sch_prio; sudo modprobe cls_u32
+        run: sudo modprobe -a sch_netem sch_prio cls_u32
       - name: The readings, as root
         timeout-minutes: 18
         env:
