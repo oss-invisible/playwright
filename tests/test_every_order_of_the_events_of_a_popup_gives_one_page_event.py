@@ -48,6 +48,16 @@ FRAME = "fx1"
 GATES = ["building", "page_hands", "main_frame", "waiting", "ready_wait", "announce"]
 #: the moments an event can be delivered: parked at each gate, while it waits for the ready, parked at `announce`, after it is over
 MOMENTS = ["g0", "g1", "g2", "g3", "g4", "during_wait", "g5", "after"]
+#: anti-deadlock only: no outcome depends on it (a popup has no time limit of the product). A thread that waits for ever is reported as blocked.
+BLOCKED_AFTER_S = 60.0
+
+
+class Blocked(AssertionError):
+    """A guard expired: the case did not reach its end, so it says nothing about the invariant."""
+
+
+def _blocked(what):
+    return Blocked("blocked: waited %g s for %s" % (BLOCKED_AFTER_S, what))
 
 
 class Engine(ScriptedJuggler):
@@ -99,7 +109,7 @@ class Gates:
             return
         self.passed.add(index)
         self.reached[index].set()
-        self.release[index].wait(10)
+        self.release[index].wait(2 * BLOCKED_AFTER_S)      # longer than the guards of the test, which speak first
 
     def open_all(self):
         for event in self.release:
@@ -113,13 +123,14 @@ def _thread():
     return None
 
 
-def _wait(condition, seconds=3.0):
-    deadline = time.monotonic() + seconds
+def _wait(condition, what):
+    deadline = time.monotonic() + BLOCKED_AFTER_S
     while time.monotonic() < deadline:
         if condition():
-            return True
+            return
         time.sleep(0.002)
-    return condition()
+    if not condition():
+        raise _blocked(what)
 
 
 def _install_gates(monkeypatch, gates):
@@ -160,6 +171,7 @@ def _run(events, placement):
         LocalUtilsDispatcher(server)
         conn = Engine()
         browser = remote.SharedBrowserDispatcher(server, browser_type, conn, "firefox/1")
+        done = False
         try:
             context = server.object(server.handle({"guid": browser.guid, "method": "newContext", "params": {}})["context"]["guid"])
             # the opener, built with no gate (the gates only stop the popup's own thread)
@@ -187,9 +199,9 @@ def _run(events, placement):
                     return True
                 return False
 
-            def advance_until(condition, what, seconds=3.0):
+            def advance_until(condition, what):
                 """Wait for `condition`; while nothing moves for 0.1 s, deliver the next pending event."""
-                end = time.monotonic() + seconds
+                end = time.monotonic() + BLOCKED_AFTER_S
                 idle_since = time.monotonic()
                 while time.monotonic() < end:
                     if condition():
@@ -200,7 +212,8 @@ def _run(events, placement):
                         else:
                             idle_since = time.monotonic() + 1e9          # nothing left to deliver: just wait
                     time.sleep(0.002)
-                assert condition(), what
+                if not condition():
+                    raise _blocked(what)
                 return True
 
             def parked(i):
@@ -209,21 +222,21 @@ def _run(events, placement):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 conn.attach(opener_target, context.context_id)
-                assert gates.reached[0].wait(3), "the adoption thread never started"
+                _wait(gates.reached[0].is_set, "the adoption thread to start")
                 for i in range(5):                       # parked at gate i
                     if i > 0:
                         advance_until(lambda *, i=i: parked(i) or any(gates.reached[j].is_set() for j in range(i + 1, 6)),
-                                      "the adoption thread never reached %s" % GATES[i])
+                                      "the adoption thread to reach %s" % GATES[i])
                     deliver("g%d" % i)
                     gates.release[i].set()
                 # gate 4 is released: the thread is in (or about to be in) its wait for the ready
                 deliver("during_wait")
                 final_unblocked = "ready" in delivered or "detach" in delivered or any(e in ("ready", "detach") for e, _ in todo)
                 if final_unblocked:
-                    advance_until(lambda: gates.reached[5].is_set() or _thread() is None, "the wait for the ready never ended")
+                    advance_until(lambda: gates.reached[5].is_set() or _thread() is None, "the wait for the ready to end")
                     deliver("g5")                        # parked at the announcement (if it got there)
                     gates.release[5].set()
-                    advance_until(lambda: _thread() is None, "the adoption thread never ended")
+                    advance_until(lambda: _thread() is None, "the adoption thread to end")
                     deliver("after")
                     while deliver_next():                # anything left arrives after it all
                         pass
@@ -234,9 +247,15 @@ def _run(events, placement):
                     assert _thread() is not None or not trace, "a target with neither ready nor detach was announced"
                 time.sleep(0.01)
             bad = [str(w.message) for w in caught if "adoption" in str(w.message)]
+            done = True
             return trace, bad, dict(server_state=len(browser._adoptions)), (browser, context, gates, conn)
         finally:
             gates.open_all()
+            if not done:          # a guard expired: `_check` never gets this browser to close it
+                try:
+                    browser.server.shutdown()
+                except Exception:
+                    pass
 
 
 def _check(events, placement):
@@ -264,8 +283,7 @@ def _check(events, placement):
                 problems.append("events %r for a target with neither ready nor detach" % (trace,))
             # its context closes: the wait ends, still nothing announced
             browser.server.handle({"guid": context.guid, "method": "close", "params": {}})
-            if not _wait(lambda: _thread() is None):
-                problems.append("the wait did not end with its context")
+            _wait(lambda: _thread() is None, "the wait of the adoption to end with its context")
             if trace.count("page"):
                 problems.append("announced after its context closed")
         return label, problems
@@ -303,6 +321,8 @@ def test_every_order_of_the_events_of_a_popup_gives_one_page_event(name):
         count += 1
         try:
             label, problems = _check(events, placement)
+        except Blocked as e:        # the next cases would wait as long: the run stops here and says which case
+            raise Blocked("%s (events %s at %s)" % (e, events, placement)) from e
         except AssertionError as e:
             label, problems = "events %s at %s" % (events, placement), [str(e)]
         if problems:
