@@ -18,75 +18,6 @@ jobs:
       packages: xvfb
       playwright_wrapper_ref: ${{ github.sha }}
 
-  f386:
-    name: f386 shadow root
-    needs: linux-deps
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { fetch-depth: 1 }
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.11' }
-      - name: Core of the round and wrapper
-        shell: bash
-        run: |
-          set -euo pipefail
-          CORE_SHA=bb8b34db885ca9beceb5427a564378b0c2c6510d
-          python -m pip install -q "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_SHA}"
-          python -m pip install -q ".[dev]"
-          python -m pip install -q --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_SHA}"
-      - name: The Linux packages
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: ${{ needs.linux-deps.outputs.artifact }}
-          path: /tmp/linux-deps
-      - name: System deps
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
-          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
-          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
-          sudo apt-get -qq $APT update
-          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
-          sudo apt-get -qq $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt) > /dev/null
-      - name: The security state
-        shell: bash
-        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: The engine of the candidate (D4b)
-        uses: ./.github/actions/engine
-        with:
-          core-source: branch
-          core-sha: bb8b34db885ca9beceb5427a564378b0c2c6510d
-      - name: The GeoIP database
-        shell: bash
-        run: python scripts/ci_lab_geoip.py build
-      - name: The three arms
-        shell: bash
-        timeout-minutes: 8
-        env:
-          PYTHONUNBUFFERED: "1"
-          PROBE_OUT: ${{ runner.temp }}/f386-out
-        run: |
-          set -uo pipefail
-          for arm in base new chrome; do
-            rm -rf "$RUNNER_TEMP/ff-$arm"
-            cp -a "$(dirname "$FF")" "$RUNNER_TEMP/ff-$arm"
-            if [ "$arm" != base ]; then
-              python -I probe/shadow_probe.py patch "$RUNNER_TEMP/ff-$arm" "$arm" || exit 1
-            fi
-            bin="$RUNNER_TEMP/ff-$arm/$(basename "$FF")"
-            INVPW_BINARY_PATH="$bin" xvfb-run -a timeout 150 python -u probe/shadow_probe.py run "$arm" "$bin" || echo "arm $arm ended badly"
-          done
-          python -I probe/shadow_probe.py judge "$PROBE_OUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: f386-readings
-          path: ${{ runner.temp }}/f386-out
-          retention-days: 3
-
   perf:
     name: perf ${{ matrix.part }} ${{ matrix.os }}
     needs: linux-deps
@@ -94,7 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025]
-        part: [a, bc]
+        part: [a]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:

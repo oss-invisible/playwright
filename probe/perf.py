@@ -19,7 +19,7 @@ from shadow_probe import BASE_SHA, read_jar  # noqa: F401  (same folder)
 import hashlib
 import zipfile
 
-ARMS = {"base": None, "new": "FrameTree.js", "list": "FrameTree.list.js"}
+ARMS = {"base": None, "new": "FrameTree.js", "disp": "FrameTree.disp.js", "fn": "FrameTree.fn.js"}
 
 
 def patch(engine_dir, source):
@@ -44,9 +44,15 @@ def patch(engine_dir, source):
 
 
 HEAD = ("<!doctype html><meta charset=utf-8><head><script>document.documentElement.setAttribute('data-born',"
-        "performance.now() - performance.getEntriesByType('navigation')[0].responseEnd)</script></head>")
+        "performance.now() - performance.getEntriesByType('navigation')[0].responseEnd);"
+        "const names = Object.getOwnPropertyNames(window); let h = 2166136261;"
+        "for (const c of names.join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;"
+        "document.documentElement.setAttribute('data-w', names.length + ' ' + names.indexOf('Element') + ' ' +"
+        "names.indexOf('Location') + ' ' + h)</script></head>")
 BIG = """<body><script>
 for (let i = 0; i < N; i++) document.body.appendChild(document.createElement('div')).textContent = 'x';
+const hosts = document.querySelectorAll('div');
+for (let i = 0; i < R; i++) hosts[i].attachShadow({mode: 'closed'}).innerHTML = '<slot></slot>';
 document.body.appendChild(document.createElement('button')).textContent = 'go';
 (() => {
   let last = 0, max = 0;
@@ -70,10 +76,17 @@ WALK = """(() => {
 })()"""
 
 
+WALK_FN = WALK.replace("const t0 = performance.now();",
+                       "const t0 = performance.now();\n    const closed = closedShadowRoots();").replace(
+    "if (els[i].shadowRoot) k++;", "if (els[i].shadowRoot || (closed.size && closed.get(els[i]))) k++;")
+
+
 class Pages(BaseHTTPRequestHandler):
     def do_GET(self):
         path, _, query = self.path.partition("?")
-        html = HEAD + (BIG.replace("N;", "%s;" % query.split("=")[1]) if path == "/p" else "<body>x")
+        params = dict(pair.split("=") for pair in query.split("&") if pair)
+        html = HEAD + (BIG.replace("N;", "%s;" % params["n"]).replace("R;", "%s;" % params.get("r", "0"))
+                        if path == "/p" else "<body>x")
         data = html.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
@@ -109,13 +122,16 @@ def run(part, arm, binary, out_file):
             page.evaluate("name => { document.dispatchEvent(new Event(name)); }", event)
 
         if part == "a":
-            for n in (10000, 50000):
-                page.goto(base + "/p?n=%d" % n)
+            for n, roots in ((10000, 0), (10000, 100), (50000, 0)):
+                page.goto(base + "/p?n=%d&r=%d" % (n, roots))
                 time.sleep(1)
-                got = json.loads(world(WALK))
+                got = json.loads(world(WALK_FN if arm == "fn" else WALK))
                 times = got["times"]
-                say("a_%d" % n, {"elements": got["n"], "roots": got["k"], "first_ms": round(times[0], 2),
-                                 "median_rest_ms": round(statistics.median(times[1:]), 2)})
+                say("a_%d_r%d" % (n, roots), {"elements": got["n"], "found": got["k"] // 7,
+                                              "first_ms": round(times[0], 2),
+                                              "median_rest_ms": round(statistics.median(times[1:]), 2)})
+            page.goto(base + "/born")
+            say("window_names", page.evaluate("() => document.documentElement.getAttribute('data-w')"))
         else:
             for n in (10000, 50000):
                 page.goto(base + "/p?n=%d" % n)
