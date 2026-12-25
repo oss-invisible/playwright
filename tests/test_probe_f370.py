@@ -17,6 +17,7 @@ import pytest
 import _dualstack_lab as lab
 import _dualstack_matrix as matrix
 import _dualstack_proxies as proxies
+import _probe_f370_times as times
 import test_dualstack_matrix_e2e as e2e
 import test_f94_tunnel_cost_e2e as f94
 
@@ -122,16 +123,20 @@ def test_probe_f370(world_of_the_case):
                 with _distance(place, milliseconds, side):
                     rows, errors = _reading(world, models, proto, side, label)
                 families = [r.get("family") for r in rows]
-                if index == 0:
-                    print("F370ROW", side, json.dumps(rows[:3], default=str)[:700], flush=True)
+                port = rows[0].get("port") if rows else None
+                got = times.summary(times.reading(str(OUT), label, port), port) if port else None
+                if len(rows) > 1:
+                    print("F370TWO side=%s label=%s times=%s" % (side, label, json.dumps(got)), flush=True)
+                else:
+                    for path in (OUT / "moz").glob(label + ".*"):
+                        path.unlink()
                 if errors:
                     bad[side] += 1
                     print("F370ERR", label, str(errors)[:600], flush=True)
                 else:
                     seen[side]["-".join(str(f) for f in families) or "none"] += 1
-                out.write(json.dumps({"label": label, "side": side, "case": CASE, "rows": rows, "errors": errors}, default=str) + "\n")
+                out.write(json.dumps({"label": label, "side": side, "case": CASE, "rows": rows, "errors": errors, "times": got}, default=str) + "\n")
                 out.flush()
-                print("F370", label, families, flush=True)
     for side in ARMS:
         total = sum(seen[side].values())
         second = sum(n for key, n in seen[side].items() if "-" in key)
