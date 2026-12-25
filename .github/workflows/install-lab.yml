@@ -73,6 +73,8 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --require-hashes -r ci/py-lock/gate.txt
+          # The test process imports this package (tests/conftest.py): without an engine pointer nothing else brings the core of the pin.
+          python -m pip install -e .
           python -m pip wheel --no-deps --wheel-dir dist .
           echo "INVPW_E2E_WHEEL=$(ls dist/*.whl)" >> "$GITHUB_ENV"
       - name: The security state (a fixed directory of the repository)

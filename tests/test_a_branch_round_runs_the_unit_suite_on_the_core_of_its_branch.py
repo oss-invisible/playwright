@@ -138,6 +138,16 @@ def test_every_other_job_that_installs_the_package_gets_the_same_wheel_first():
     assert others == [], "jobs of tests.yml that wait for core-on-index, install with pip and get no wheel of the core branch: %s" % others
 
 
+def test_the_install_lab_installs_the_package_so_a_round_without_a_pointer_has_the_core_of_the_pin():
+    """core-from-branch installs nothing when the pin is on the index, and the engine action acts only on a line round: the job installs the package itself."""
+    steps = _steps(_job(_text("install-lab.yml"), "download"))
+    wheel = [i for i, s in enumerate(steps) if ("uses: " + USE_ACTION) in s]
+    installs = [i for i, s in enumerate(steps) if re.search(r"(?m)^\s+python -m pip install -e \.\s*$", s)]
+    tests = [i for i, s in enumerate(steps) if "python -m pytest" in s]
+    assert installs, "install-lab installs no package: on a round without an engine pointer its test process has no invisible_core"
+    assert wheel and wheel[0] < installs[0] < tests[0], "install-lab installs the package after the wheel of the core branch and before the tests"
+
+
 CALL = "uses: ./.github/workflows/core-on-index.yml"
 BRANCH_EXPRESSION = ("github.event_name == 'pull_request'", "github.ref != 'refs/heads/main'")
 
