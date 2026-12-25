@@ -7772,5 +7772,16 @@
   "fix": "oss-invisible/playwright@11e5bd618e712d6badd7b72e9e63fe70a52a0409",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_wpt_bank_server.py::test_every_job_of_frequencies_begins_with_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A job of the pages of frequencies whose first pass was even ran ours before retail had timed the page, so ours got the 30 s guard on a page of 60 s or more and gave no result: a red of the web tests that no difference caused",
+  "fix": "oss-invisible/playwright@2cbd63031ab2766812d2db4f1cb387271504fef6",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]
