@@ -11,7 +11,7 @@ permissions:
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
-  MINUTES: '10'
+  MINUTES: '8'
 
 jobs:
   probe:
