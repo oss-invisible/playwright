@@ -81,6 +81,9 @@ jobs:
           [ -f "$FF77" ]
           SEAL="$("$RUNNER_TEMP/v77/bin/python" -c 'import invisible_core, pathlib; print(pathlib.Path(invisible_core.__file__).parent / "seal.json")')"
           cp "$SEAL" "$RUNNER_TEMP/seal77.json"
+          CORE77="$("$RUNNER_TEMP/v77/bin/python" -c 'import importlib.metadata as m; print(m.version("invisible-core"))')"
+          python -m pip install -q --no-deps --force-reinstall "invisible-core==$CORE77" "invisible-playwright==77.66.0"
+          echo "core 77 $CORE77"
           {
             echo "FF=$FF77"
             echo "INVPW_BINARY_PATH=$FF77"
