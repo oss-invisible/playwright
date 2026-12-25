@@ -1,0 +1,9 @@
+# differences of frequency from retail that are proven (p < 1e-4 over 200 passes per side) and have a defect number (the rule: the head of judge.py).
+# ours and retail: the engine of 79 (D1) and retail in the first two runs; published: 77.66.0 in the others.
+system	url	subtest	defect	outcome	ours	retail	published	run
+linux	/fetch/api/redirect/redirect-keepalive.https.any.html	(harness)	F414	TIMEOUT	114/200	74/200	85/200	51747946771,51747955524,51752024731,51752048272
+linux	/fetch/api/redirect/redirect-keepalive.https.any.html	[keepalive][iframe][load] mixed content redirect	F414	MISSING	114/200	74/200	85/200	51747946771,51747955524,51752024731,51752048272
+linux	/fetch/api/redirect/redirect-keepalive.https.any.html	[keepalive][iframe][load] mixed content redirect; setting up	F414	TIMEOUT	114/200	74/200	85/200	51747946771,51747955524,51752024731,51752048272
+linux	/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html	(harness)	F290	ERROR	131/200	55/200	96/100	51747946771,51747955524,51738081075
+linux	/fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html	(harness)	F290	ERROR	195/200	160/200	96/100	51747946771,51747955524,51738081075
+linux	/webrtc/RTCIceTransport.html?rest	Validate selected candidate pair	F414	FAIL	155/200	187/200	192/200	51747946771,51747955524,51752024731,51752048272

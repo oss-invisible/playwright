@@ -7785,7 +7785,7 @@
   "added": "2026-12-25"
  },
  {
-  "test": "tests/test_wpt_bank_judge.py::test_a_page_of_frequencies_is_red_when_it_is_worse_than_the_published_version_or_fixed",
+  "test": "tests/test_wpt_bank_judge.py::test_ours_farther_from_retail_than_the_published_version_is_red_in_either_direction_even_with_a_line",
   "os": [
    "linux",
    "windows"

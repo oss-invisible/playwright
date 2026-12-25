@@ -537,28 +537,77 @@ def frequency_round(ours_failed, retail_failed, passes=None, published=None):
 FREQUENT = dict(lists(), frequency={"/a.html"})
 
 
-@pytest.mark.parametrize("ours, retail, published, red, listed", [
-    (30, 0, 0, True, False),  # fails more often than the published version, and is not as retail
-    (100, 76, 0, True, False),
-    (60, 0, 25, True, False),
-    (25, 0, 25, False, True),  # as the published version, and not as retail: green, never silent
-    (100, 76, 100, False, True),
-    (25, 0, 60, False, True),  # better than the published version, still not as retail
-    (0, 25, 25, False, True),  # ours fails less often than retail, as the published version
-    (30, 36, 30, False, False),
-    (40, 40, 40, False, False),
-    (10, 10, 60, False, False),  # as retail, whatever the published version does
-    (0, 0, 40, False, False),
-    (0, 100, 0, True, False),  # one outcome every time on each side: red, whatever the published version does
-    (100, 0, 100, True, False),
+T = ("windows", "/a.html", "t")
+
+
+def line(ours, retail, published, outcome="FAIL"):
+    """The lists of the bank with the page of frequencies and one line of known-frequency.tsv for its sub-test."""
+    return dict(FREQUENT, known={T: ("F290", outcome, f"{ours}/200", f"{retail}/200", f"{published}/100", "1,2")})
+
+
+def judged(the_lists, ours, retail, published):
+    known, unknown = [], []
+    found = reds(the_lists, frequency_round(ours, retail, published=published), known=known, unknown=unknown)
+    return found, known, [(entry["why"], entry["ours"], entry["retail"], entry["published"]) for entry in unknown]
+
+
+@pytest.mark.parametrize("ours, retail, published", [
+    (30, 0, 0), (100, 76, 76), (60, 0, 25),  # fails more often than the published version, away from retail
+    (60, 96, 95), (0, 50, 45),  # fails LESS often than the published version and than retail
+    (75, 50, 50),  # not apart enough from retail by itself, apart from a published version that is as retail
 ])
-def test_a_page_of_frequencies_is_red_when_it_is_worse_than_the_published_version_or_fixed(ours, retail, published, red, listed):
-    known = []
-    found = reds(FREQUENT, frequency_round(ours, retail, published=published), known=known)
-    assert bool(found) is red, found
-    assert bool(known) is listed, known
-    for row in known:
-        assert row[1] == "/a.html" and f"{published}/100" in " ".join(map(str, row)), row
+def test_ours_farther_from_retail_than_the_published_version_is_red_in_either_direction_even_with_a_line(ours, retail, published):
+    found, known, _ = judged(line(60, 0, 0), ours, retail, published)
+    assert [red for red in found if "farther from retail than the published version" in red], found
+    assert known == []
+
+
+@pytest.mark.parametrize("ours, retail, published", [(96, 96, 60), (50, 50, 90), (25, 0, 60)])
+def test_ours_that_comes_closer_to_retail_than_the_published_version_is_not_red(ours, retail, published):
+    found, _, _ = judged(line(50, 0, 120), ours, retail, published)
+    assert found == [], found
+
+
+@pytest.mark.parametrize("ours, retail, published", [(40, 0, 40), (0, 40, 0), (100, 50, 100)])
+def test_a_page_of_frequencies_far_from_retail_without_a_line_is_red_though_the_published_version_has_it(ours, retail, published):
+    found, known, unknown = judged(FREQUENT, ours, retail, published)
+    assert [red for red in found if "known-frequency.tsv has no line for it" in red], found
+    assert known == [] and unknown == []
+
+
+@pytest.mark.parametrize("ours, retail, published", [(19, 0, 25), (0, 19, 0), (100, 81, 100)])
+def test_a_page_of_frequencies_a_little_apart_without_a_line_is_written_to_be_listed_and_not_red(ours, retail, published):
+    found, known, unknown = judged(FREQUENT, ours, retail, published)
+    assert found == [] and known == []
+    assert unknown == [("to list", f"{ours}/100", f"{retail}/100", f"{published}/100")]
+
+
+@pytest.mark.parametrize("ours, retail, published", [(40, 0, 40), (25, 0, 60)])
+def test_a_page_of_frequencies_under_its_line_is_written_with_its_defect_and_not_red(ours, retail, published):
+    found, known, unknown = judged(line(80, 2, 80), ours, retail, published)
+    assert found == [] and unknown == []
+    assert [row[:-1] for row in known] == [(*T, "F290", "FAIL", f"{ours}/100", f"{retail}/100", f"{published}/100")], known
+
+
+def test_a_line_that_todays_counts_reject_on_a_page_as_retail_is_to_be_looked_at_and_not_red():
+    found, known, unknown = judged(line(130, 40, 60), 20, 22, 30)
+    assert found == [] and known == []
+    assert unknown == [("line to look at", "20/100", "22/100", "30/100")]
+
+
+def test_a_line_that_todays_counts_do_not_reject_says_nothing():
+    assert judged(line(130, 90, 130), 60, 56, 60) == ([], [], [])
+
+
+@pytest.mark.parametrize("ours, retail, published", [(30, 36, 30), (40, 40, 40), (10, 10, 10), (0, 0, 0)])
+def test_a_page_of_frequencies_as_retail_and_as_the_published_version_says_nothing(ours, retail, published):
+    assert judged(FREQUENT, ours, retail, published) == ([], [], [])
+
+
+@pytest.mark.parametrize("ours, retail, published", [(0, 100, 0), (100, 0, 100)])
+def test_a_page_of_frequencies_with_one_outcome_each_side_is_red_even_with_a_line(ours, retail, published):
+    found, _, _ = judged(line(ours * 2, retail * 2, published), ours, retail, published)
+    assert [red for red in found if red.endswith(", every time")], found
 
 
 def test_a_page_of_frequencies_without_the_published_arm_is_red():
@@ -630,17 +679,15 @@ def test_the_first_sample_is_not_counted_with_the_second():
 
 def test_ours_that_fails_more_often_in_the_second_round_is_red():
     found = reds(lists(), first_round(3), settled=frequency_round(15, 0))
-    assert [line for line in found if "comes 15 of 100 times in ours and 0 of 100 in retail" in line and "than in the published version" in line], found
+    assert [line for line in found if "ours is farther from retail than the published version: FAIL comes 15 of 100 times in ours" in line], found
 
 
 def test_the_second_round_is_judged_against_the_published_version_too():
+    listed = dict(lists(), known={T: ("F290", "FAIL", "60/200", "0/200", "60/100", "1,2")})
     known = []
-    assert reds(lists(), first_round(0, 3), settled=frequency_round(0, 30, published=0), known=known) == []
+    assert reds(listed, first_round(3), settled=frequency_round(30, 0, published=30), known=known) == []
     assert [row[1] for row in known] == ["/a.html"], known
-    known = []
-    assert reds(lists(), first_round(3), settled=frequency_round(30, 0, published=30), known=known) == []
-    assert [row[1] for row in known] == ["/a.html"], known
-    found = reds(lists(), first_round(3), settled=frequency_round(30, 0, published=0))
+    found = reds(listed, first_round(3), settled=frequency_round(30, 0, published=0))
     assert [line for line in found if line.startswith("second round, windows /a.html t")], found
 
 
