@@ -87,8 +87,12 @@ class Retail:
     def act(self, source):
         self.s.call("content", "WebDriver:PerformActions", {"actions": [source]})
 
+    def placed(self, fn):
+        # Marionette gives a pointer action to the document of the current context only; the frame is at (0,0), so the point is the same number there
+        return self.in_frame(fn) if self.place_x < 300 else fn()
+
     def pointer(self, actions):
-        self.act({"type": "pointer", "id": "m", "parameters": {"pointerType": "mouse"}, "actions": actions})
+        self.placed(lambda: self.act({"type": "pointer", "id": "m", "parameters": {"pointerType": "mouse"}, "actions": actions}))
 
     def move(self, x, y):
         self.place_x = x
@@ -105,7 +109,7 @@ class Retail:
             press()
 
     def wheel(self, x, y):
-        self.act({"type": "wheel", "id": "w", "actions": [{"type": "scroll", "x": x, "y": y, "deltaX": 0, "deltaY": 10, "duration": 0, "origin": "viewport"}]})
+        self.placed(lambda: self.act({"type": "wheel", "id": "w", "actions": [{"type": "scroll", "x": x, "y": y, "deltaX": 0, "deltaY": 10, "duration": 0, "origin": "viewport"}]}))
 
     def take(self, doc):
         js = "const w = window.wrappedJSObject || window; return JSON.stringify(w.__r.splice(0));"
@@ -194,7 +198,7 @@ def main():
     with Sites() as sites:
         sites.route("A", "/top", STYLE + LISTEN + '<body><iframe src="%s"></iframe>' % sites.url("B", "/frame"))
         sites.route("B", "/frame", STYLE + LISTEN + "<body>")
-        arms = [("ours", lambda: ours_arm(sites, 200, False)), ("ours_humanize", lambda: ours_arm(sites, 25, True)), ("retail", lambda: retail_arm(sites, 200))]
+        arms = [("retail", lambda: retail_arm(sites, 200))]
         failed = []
         for name, fn in arms:
             try:
