@@ -6691,11 +6691,9 @@ class BrowserContextDispatcher(Dispatcher):
         returned successfully and the page never saw the script - and a caller
         who adds a stub and then tests for it concludes the SITE removed it.
 
-        ⛔ BOTH SIDES, and that is not belt and braces. `Browser.setInitScripts`
-        covers pages this context opens LATER; the pages already open have
-        their own list in the engine and do not re-read the context's, so they
-        are told directly. A version that did only the first works in every
-        test that adds the script before opening a page, which is most of them.
+        The list of the context has one place, the engine, which gives it to every
+        page of the context, the pages already open included: the server sends it
+        once, with `Browser.setInitScripts`.
         """
         source = params.get("source") or ""
         self._init_scripts.append(source)
@@ -6706,7 +6704,7 @@ class BrowserContextDispatcher(Dispatcher):
         return {"disposable": handle.channel}
 
     def _remove_init_script(self, source: str) -> None:
-        """Undo one context-level init script, on both sides it was added to."""
+        """Undo one context-level init script: the engine gets the list without it."""
         if source in self._init_scripts:
             self._init_scripts.remove(source)
         self._browser_send("Browser.setInitScripts",
