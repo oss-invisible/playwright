@@ -100,7 +100,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python .series/tools/open_defects.py --file .series/tools/open-defects.json --regressions .series/tools/regressions.json --kind release
+          python .series/tools/open_defects.py --file .series/tools/open-defects.json --regressions .series/tools/regressions.json --kind release --release "${VERSION%%.*}"
           rm -rf .series
 
       # The engine of this number is public, and its seal is the one the signed verdict must have proved.

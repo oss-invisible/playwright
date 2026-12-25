@@ -69,6 +69,11 @@ def test_the_defect_list_comes_with_what_it_imports_and_reads():
     assert listed == ["tools/", "docs/decisions/"]
 
 
+def test_the_defect_list_is_judged_for_the_engine_of_the_version_that_goes_out():
+    (command,) = [line.strip() for line in _job("verify").splitlines() if "open_defects.py" in line and "python" in line]
+    assert command.endswith('--kind release --release "${VERSION%%.*}"')
+
+
 def test_publication_asks_the_simple_index_that_the_installers_read():
     assert 'ci_index_wait.py "invisible-core==$WANT"' in _job("verify")
     assert "ci_index_wait.py --self" in _job("on-index")
