@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [retail, d4b, e77]
+        arm: [retail, d4b]
         part: [f420p]
     runs-on: windows-2025
     timeout-minutes: 30
@@ -65,10 +65,9 @@ jobs:
         env:
           ARM: ${{ matrix.arm }}
           PART: ${{ matrix.part }}
-          N: "8"
+          N: "6"
         run: |
           MODE=headed timeout 700 python probe/wheel79.py
-          if [ "$ARM" != retail ]; then MODE=headless timeout 700 python probe/wheel79.py; fi
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

@@ -94,8 +94,8 @@ def measure(driver, base):
 
     if PART == "f420p":
         driver.move(0)  # retail: the system pointer has to be on the page; ours: kept at the same place
-        for label, kind, before in (("fresh, plain pages", "plain", False), ("after tall, plain pages", "plain", True),
-                                    ("after tall, no-store pages", "ns", True), ("after tall, plain pages, again", "plain", True)):
+        for wait in (0.0, 1.0, 2.0, 5.0):
+            label, kind, before = "after tall, plain pages, pause %g s after its scroll" % wait, "plain", True
             ys, gaps = [], []
             for rep in range(N):
                 rng = random.Random(rep)
@@ -109,6 +109,7 @@ def measure(driver, base):
                     while seen != y:
                         time.sleep(0.1)
                         seen, y = y, json.loads(driver.read())["y"]
+                    time.sleep(wait)
                 driver.goto(base + "/%s-held" % kind)
                 gaps.append(round((time.perf_counter() - last) * 1000))
                 spin(rng)
