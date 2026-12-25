@@ -1,9 +1,9 @@
 # Temporary, never merged: the frequency of the mixed reds of one round, FREQUENCY_PASSES per side and system.
-name: web-frequency-probe
+name: web-pages-c-probe
 
 on:
   push:
-    branches: [probe/79-web-frequency]
+    branches: [probe/79-web-pages-c]
 
 permissions:
   contents: read
