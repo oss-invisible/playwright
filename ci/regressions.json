@@ -7805,5 +7805,16 @@
   "fix": "oss-invisible/playwright@d45c9a3457c427a214a40ab33c011e26ca27657b",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_dns_wait_outcomes_of_ours_are_ones_retail_gives.py::test_an_outcome_retail_never_gave_is_red_even_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the test of the DNS phase behind a proxy compared one reading of ours with one reading of retail, so a rare outcome of retail made it red with the product unchanged",
+  "fix": "oss-invisible/playwright@e78d50e145e847d811e431f400ccb70896055171",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]

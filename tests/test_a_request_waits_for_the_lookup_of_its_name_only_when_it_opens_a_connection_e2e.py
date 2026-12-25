@@ -1,9 +1,10 @@
 """E2E: behind a proxy the lookup of a name holds the new connection that needs it, not the request, and is that connection's DNS phase, as on retail connected directly.
 
-What a page reads in Resource Timing. A request that opens a connection has ``domainLookupStart`` to ``domainLookupEnd`` followed at once by ``connectStart``: on retail
-Firefox 159 the socket asks for the name when the connection is made, and a connection opened late (the request waited for one of the six of its host) finds the answer
-in the cache. A browser that resolves the name when the request starts leaves, for the request that waited, a gap between ``domainLookupEnd`` and ``connectStart`` that
-a user at home never shows. A request that finds an open connection to its host waits for no lookup at all, even when the record of the name has expired.
+What a page reads in Resource Timing. Retail Firefox 159 connected directly looks the name up when the request starts (the prefetch of the channel), and when that lookup
+ended before ``connectStart`` its times replace the ones of the connection (netwerk/protocol/http/nsHttpChannel.cpp:10430). So a request that waited for one of the six
+connections of its host reads the lookup, then a wait, then ``connectStart``. Of 12 requests of one new name started together, the pairs (requests with a DNS phase of a
+lookup, requests with a wait before ``connectStart``) that retail gave: on Linux (12, 6) 90 times of 90; on Windows (12, 6) 239 times of 240 and (6, 0) once
+(``_dns_wait_rule.STUDIED``). A request that finds an open connection to its host waits for no lookup at all, even when the record of the name has expired.
 
 The stimulus. The FakeDoh holds every answer for the names of the zone ``DELAY_S`` and the site keeps each request on the closing path ``HOLD_S`` before it answers and
 closes: two named delays, so where a wait falls is read by any machine with a margin of half of ``HOLD_S``. Loopback only, as the rest of the lab.
@@ -15,12 +16,14 @@ measured (the address road) and a SOCKS5 proxy whose road is not measured (the n
 from __future__ import annotations
 
 import json
+import sys
 from typing import Any, Dict, List
 
 import pytest
 
 from _stock_twin import BrokenControl
 
+import _dns_wait_rule
 import _doh_servers
 import _proxy_lab as lab_of
 from _proxy_lab import Lab, ours_page, retail_page, stock_page, visit
@@ -100,28 +103,41 @@ def _looked_up(readings: List[Dict[str, Any]]) -> List[int]:
     return [n for n, r in enumerate(readings) if r.get("dns", 0) >= WAIT_MS]
 
 
+def _several(lab: Lab, evaluate: Any, pause: Any) -> List[List[Dict[str, Any]]]:
+    """``_dns_wait_rule.READINGS`` readings of ``_together``, each of a new name."""
+    return [_together(lab, evaluate, pause) for _ in range(_dns_wait_rule.READINGS)]
+
+
+def _outcome(readings: List[Dict[str, Any]]) -> "_dns_wait_rule.Outcome":
+    return len(_looked_up(readings)), len(_waiting(readings))
+
+
 @pytest.fixture(scope="module")
 def retail_readings(lab):
     with retail_page(lab) as (evaluate, pause):
-        return _together(lab, evaluate, pause)
+        return _several(lab, evaluate, pause)
 
 
 @pytest.mark.parametrize("arm", sorted(ARMS))
 def test_a_connection_starts_when_the_lookup_of_its_name_ends(arm, lab, retail_readings, trust_model, engine_reaches, tmp_path):
-    """Of ``REQUESTS`` requests to a site that closes each connection, as many as on retail read a DNS phase of the lookup, and as many a wait between it and ``connectStart``."""
+    """``READINGS`` readings of ``REQUESTS`` requests of a new name to a site that closes each connection: ours has the most frequent outcome of retail, and no outcome retail never gave."""
     fixed = engine_reaches(FIXED_IN)
-    if _failed(retail_readings) or not _opened(retail_readings):
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 connected directly does not end the %d requests with a new connection among them:%s"
-                            % (REQUESTS, _lines(retail_readings)))
+    for reading in retail_readings:
+        if _failed(reading) or not _opened(reading):
+            raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 connected directly does not end the %d requests with a new connection among them:%s"
+                                % (REQUESTS, _lines(reading)))
     kind, options = ARMS[arm]
     with ours_page(lab, kind, trust_model, tmp_path, **options) as (evaluate, pause, _proxy):
-        ours = _together(lab, evaluate, pause)
-    assert not _failed(ours) and _opened(ours), "LAB FAILURE, no finding about ours: a request of the closing path failed, or none opened a connection:%s" % _lines(ours)
-    print("ours behind the %s proxy:%s\n retail:%s" % (arm, _lines(ours), _lines(retail_readings)))
-    counts = {"looked up": (len(_looked_up(ours)), len(_looked_up(retail_readings))), "waiting": (len(_waiting(ours)), len(_waiting(retail_readings)))}
-    assert not fixed or all(mine == theirs for mine, theirs in counts.values()), (
-        "behind the %s proxy the page reads (ours, retail) %s requests of %d with a DNS phase of %d ms or more and with as long a wait between domainLookupEnd and connectStart; ours:%s\n retail:%s"
-        % (arm, counts, REQUESTS, WAIT_MS, _lines(ours), _lines(retail_readings)))
+        ours = _several(lab, evaluate, pause)
+    for reading in ours:
+        assert not _failed(reading) and _opened(reading), "LAB FAILURE, no finding about ours: a request of the closing path failed, or none opened a connection:%s" % _lines(reading)
+    mine = [_outcome(reading) for reading in ours]
+    theirs = [_outcome(reading) for reading in retail_readings]
+    print("behind the %s proxy, (looked up, waiting) of %d: ours %s retail %s" % (arm, REQUESTS, mine, theirs))
+    found = _dns_wait_rule.problems(mine, theirs, _dns_wait_rule.STUDIED[sys.platform])
+    assert not fixed or not found, (
+        "behind the %s proxy: %s; (looked up, waiting) of %d requests, ours %s, retail %s; ours:%s\n retail:%s"
+        % (arm, "; ".join(found), REQUESTS, mine, theirs, "".join(map(_lines, ours)), "".join(map(_lines, retail_readings))))
 
 
 def test_a_request_on_an_open_connection_does_not_wait_for_the_lookup_of_an_expired_name(lab, trust_model, engine_reaches, tmp_path, monkeypatch):
