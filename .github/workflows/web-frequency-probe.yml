@@ -3,7 +3,7 @@ name: web-frequency-probe
 
 on:
   push:
-    branches: [probe/79-web-frequency]
+    branches: [probe/79-web-frequency-window]
 
 permissions:
   contents: read
