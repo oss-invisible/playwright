@@ -1,0 +1,46 @@
+# Temporary, never merged: the page of the workers in parallel and the two pages of tracks, 100 passes per side, on the engine of D4b.
+name: web-freq-probe
+
+on:
+  push:
+    branches: [probe/79-freq-worker]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  core-on-index:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: true
+      caller: web-freq-probe
+
+  list:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          mkdir list
+          printf '%s\t%s\n' linux '/workers/Worker-postMessage-happens-in-parallel.https.html' >> list/settle.txt
+          printf '%s\t%s\n' linux '/html/semantics/embedded-content/media-elements/track/track-element/track-cue-mutable-fragment.html' >> list/settle.txt
+          printf '%s\t%s\n' linux '/html/semantics/embedded-content/media-elements/track/track-element/track-mode-disabled.html' >> list/settle.txt
+          printf '%s\t%s\n' windows '/workers/Worker-postMessage-happens-in-parallel.https.html' >> list/settle.txt
+          printf '%s\t%s\n' windows '/html/semantics/embedded-content/media-elements/track/track-element/track-cue-mutable-fragment.html' >> list/settle.txt
+          printf '%s\t%s\n' windows '/html/semantics/embedded-content/media-elements/track/track-element/track-mode-disabled.html' >> list/settle.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: freq-list
+          path: list/settle.txt
+
+  frequency:
+    needs: [core-on-index, list]
+    if: needs.core-on-index.outputs.available == 'true'
+    uses: ./.github/workflows/web-tests-part.yml
+    with:
+      core_artifact: ${{ needs.core-on-index.outputs.artifact }}
+      core_source: ${{ needs.core-on-index.outputs.source }}
+      core_sha: ${{ needs.core-on-index.outputs.core_sha }}
+      settle: freq-list
+      jobs: '{"linux":20,"windows":20}'
+      shards: '["f0"]'
+      exclude: '[]'

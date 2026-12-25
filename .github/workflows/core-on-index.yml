@@ -320,7 +320,7 @@ jobs:
       # named by ci/engine-candidate.json and checked against the digest GitHub gives (scripts/ci_engine_candidate.py core-wheel).
       - id: signed
         name: the wheel of the core's line run
-        if: startsWith(github.ref, 'refs/heads/engine/') && hashFiles('ci/engine-candidate.json') != ''
+        if: (startsWith(github.ref, 'refs/heads/engine/') || startsWith(github.ref, 'refs/heads/probe/')) && hashFiles('ci/engine-candidate.json') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/ci_engine_candidate.py core-wheel --dest "$RUNNER_TEMP/core-wheel" >> "$GITHUB_OUTPUT"
