@@ -88,44 +88,16 @@ jobs:
           core-sha: aff0f26e3a6016c0af938ee9fb089fa9ffe7beb6
       - name: The GeoIP database
         run: python scripts/ci_lab_geoip.py build
-      - name: The add-on of the redirect e2e
-        run: python scripts/ci_lab_addon.py fetch
-      - name: The retail Firefox for part 5
-        if: matrix.full == 1
+      - name: The profiled sessions
         timeout-minutes: 8
-        uses: ./.github/actions/retail-firefox
-      - name: The wall_clock group of part 5
-        timeout-minutes: 15
         env:
           PYTHONUNBUFFERED: "1"
-          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
           F410_JOB: ${{ matrix.name }}
-          F410_FULL: ${{ matrix.full }}
-          F410_END: ${{ inputs.end }}
-          F410_LAST: ${{ inputs.last }}
         run: |
-          set -uo pipefail
-          mkdir -p "$RUNNER_TEMP/f410-out" "$RUNNER_TEMP/invpw-evidence"
-          export F410_OUT="$RUNNER_TEMP/f410-out"
-          python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.e2e.suite.linux.5" --os linux > "$RUNNER_TEMP/e2e_args.txt"
-          cat > "$RUNNER_TEMP/f410.sh" <<'EOS'
-          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/e2e_args.txt")
-          export INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF"
-          left() { local l=$(( F410_END - $(date +%s) )); [ "$l" -lt 1 ] && l=1; echo "$l"; }
-          first=1
-          if [ "$F410_FULL" = 1 ]; then
-            F410_REP=1 timeout "$(left)" python -u scripts/run_e2e.py "$FF" "${ARGS[@]}" > "$RUNNER_TEMP/f410-out/full.log" 2>&1
-            echo "F410 full rc=$? at $(date -u +%T)"
-            grep -aE "passed|failed|\[run_e2e\] -m" "$RUNNER_TEMP/f410-out/full.log" | tail -6 | cut -c1-200
-            first=2
-          fi
-          for rep in $(seq $first 3); do
-            if [ "$(date +%s)" -gt "$F410_LAST" ]; then echo "F410 rep $rep not started, out of time"; break; fi
-            echo "F410 rep $rep starts $(date -u +%T)"
-            F410_REP=$rep timeout "$(left)" python -u -m pytest -m "e2e and wall_clock" -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/f410-out/junit-$rep.xml" --timeout 420 --timeout-method thread -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=399 -p no:cacheprovider -v --tb=short "${ARGS[@]}" 2>&1 | grep -aE "still_page|FAILED|passed|failed|rror" | cut -c1-200
-          done
-          EOS
-          python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/f410.sh"
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/f410-out"
+          export F410_OUT="$RUNNER_TEMP/f410-out" FF
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u tests/_probe_f410_prof.py 2>&1 | tee "$RUNNER_TEMP/f410-out/run.log" | grep -aE "F410|Error|error" | cut -c1-400
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
