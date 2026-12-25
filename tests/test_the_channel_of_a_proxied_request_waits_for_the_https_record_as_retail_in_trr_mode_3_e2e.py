@@ -1,8 +1,8 @@
-"""E2E: the channel of a request behind a SOCKS5 proxy connects to its origin without waiting for the HTTPS record, as retail Firefox 159 in TRR mode 3 does with Happy Eyeballs on, the value the core declares (the cell "record lento").
+"""E2E: the channel of a request behind a SOCKS5 proxy waits for the HTTPS record of its origin before it connects, as retail Firefox 159 in TRR mode 3 does without Happy Eyeballs (the cell "record lento"); a DECLARED difference from retail with Happy Eyeballs on.
+It is measured against retail by this test: stock-test: tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_does
 
-What it proves. The reference is the user at home: retail Firefox with the rollouts the core declares, ``network.http.happy_eyeballs_enabled`` true among them. The engine runs Happy Eyeballs behind the SOCKS5 proxy of the session
-(netwerk/protocol/http/StealthConnectTarget.cpp, ``StealthProxyTurnsHappyEyeballsOff``), where Mozilla turns it off for a channel with a proxy, so the order of the connection and of the answer is the one of that user. Why the
-reference is retail in TRR mode 3 and not default retail: default retail has no DoH in its profile and resolves through the system or the proxy, so mode 3 with the lab's DoH provider is the only way to make retail use the same resolver as ours.
+What it proves. Our channel behind a proxy runs the same TRR mechanism as Mozilla's TRR channel for the wait for the HTTPS record: the channel does not connect before the record has come back (``NS_HTTP_FORCE_WAIT_HTTP_RR``, nsHttpChannel.cpp:8347). Why the reference is retail in TRR mode 3 and not default retail: default retail has no DoH in its profile and resolves through the system or the proxy, so mode 3 with the lab's DoH provider is the only way to make retail use the same resolver as ours.
+It is NOT the parity of a page with the user at home. No cell of the matrix compares this reading with the user at home yet. The matrix reads whether the HTTPS record is asked (``https_rr.h3hint``, ``tests/_dualstack_matrix.py:1560``), not the order of the connection and of the answer.
 
 What a site can read. The server of ``https://<name>:<port>/`` sees WHEN the browser connects to it, and the authoritative DNS (here the DoH) sees when it asked for the record and when it got the answer. A browser that
 connects before the HTTPS record of the origin has come back, and one that waits for it, are told apart by the order of those two moments: the connection is accepted before the record is sent, or after.
@@ -23,9 +23,16 @@ on a profile that already trusts the lab CA:
 
 The controls (``_stock_twin.BrokenControl`` otherwise, with every reading in the message: the lab or the reference is broken, and that says nothing about ours). ``retail, HE off`` reads ``after`` and ``retail, HE on`` reads
 ``before``, and both fetches loaded: with Happy Eyeballs off the channel waits for the record (``NS_HTTP_FORCE_WAIT_HTTP_RR``, netwerk/protocol/http/nsHttpChannel.cpp:8347) and with it on it connects as soon as the
-address is known (``NS_HTTP_USE_HAPPY_EYEBALLS``, which clears the wait, :8381-8384) and takes the record when it comes. The two retail arms differ, so the verdict tells the two behaviours apart.
+address is known (``NS_HTTP_USE_HAPPY_EYEBALLS``, which clears the wait, :8381-8384) and takes the record when it comes.
 
-The verdict. Ours reads what ``retail, HE on`` reads, ``before``: stock-test: tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_the_channel_of_a_proxied_request_connects_as_retail_with_happy_eyeballs_in_trr_mode_3_does
+The verdict. (1) Ours reads what ``retail, HE off`` reads, ``after``: behind a proxy the channel waits for the record as retail in TRR mode 3 does without Happy Eyeballs. (2) Ours does NOT read what
+``retail, HE on`` reads: that is the declared difference, measured against retail by this test: stock-test: tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_does
+
+The declared difference. Retail with Happy Eyeballs on connects before the record; ours does not, because Mozilla turns Happy Eyeballs off for a channel with a proxy (``canUseHappyEyeballs`` of
+netwerk/protocol/http/nsHttpChannel.cpp:8351-8379, ``if (mProxyInfo) { return false; }`` at :8360), so behind the proxy the channel waits for the record, which is what retail does with the pref off. This is a difference a page can read,
+and it is declared: the arm ``retail, HE on`` is the test that measures it against retail, in the same run, on this lab. The test is red if the difference disappears (ours reads ``before`` as retail with Happy Eyeballs
+on does) and red if it appears where it is not declared (ours reads something else than ``after``).
+It measures the difference against retail: stock-test: tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_does
 
 Where it runs. The row ``wrapper.e2e.doh`` of ci/required-suites.json (Linux and Windows, the legs that install retail), on the engine under test of the series' gate.
 """
@@ -80,7 +87,7 @@ def _line(label: str, reading: Dict[str, Any]) -> str:
     return "%s: %s (the page %s, the FakeDoh %s the HTTPS question)" % (label, reading["order"], reading["page"], "received" if reading["asked"] else "never received")
 
 
-def test_the_channel_of_a_proxied_request_connects_as_retail_with_happy_eyeballs_in_trr_mode_3_does(tmp_path):
+def test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_does(tmp_path):
     lab = Lab(tmp_path)
     try:
         readings: Dict[str, Dict[str, Any]] = {}
@@ -95,7 +102,11 @@ def test_the_channel_of_a_proxied_request_connects_as_retail_with_happy_eyeballs
         with ours_page(lab, "socks5", lab.trust_model(), tmp_path) as (evaluate, pause, _proxy):
             readings["ours"] = _arm(lab, evaluate, pause)
         ours = readings["ours"]
-        assert ours["order"] == readings["retail, HE on"]["order"] and ours["asked"], (
-            "ours behind a SOCKS5 proxy does not connect before the HTTPS record of its origin has come back, as retail in TRR mode 3 with Happy Eyeballs on does (retail: before). %s; %s" % (listing, _line("ours", ours)))
+        problems = []
+        if ours["order"] != readings["retail, HE off"]["order"] or not ours["asked"]:
+            problems.append("ours behind a SOCKS5 proxy does not wait for the HTTPS record of its origin before it connects, as retail in TRR mode 3 without Happy Eyeballs does (retail: after)")
+        if ours["order"] == readings["retail, HE on"]["order"]:
+            problems.append("ours reads what retail with Happy Eyeballs on reads: the declared difference (a channel with a proxy has no Happy Eyeballs, nsHttpChannel.cpp:8360) is gone or never held")
+        assert not problems, "; ".join(problems) + ". %s; %s" % (listing, _line("ours", ours))
     finally:
         lab.close()

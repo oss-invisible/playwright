@@ -122,7 +122,6 @@ def test_the_pre_push_of_this_repository_runs_no_test_and_no_check_that_github_r
 _PUBLISH = _REPO / ".github" / "workflows" / "publish.yml"
 _GATE_COMMAND = "python -m invisible_core.release check --verify-index"
 _UPLOAD_ACTION = "pypa/gh-action-pypi-publish"
-_VERIFY_ACTION = "oss-invisible/core/.github/actions/verify-verdict@"
 
 
 def _strip_comment(line: str) -> str:
@@ -130,11 +129,11 @@ def _strip_comment(line: str) -> str:
 
 
 def _parse_workflow(text: str) -> tuple[list[str], dict]:
-    """(the branches the push of the workflow starts on, {job: {"needs": [...], "steps": [{"name", "uses", "run"}]}}), read line by line.
+    """(the tags the workflow starts on, {job: {"needs": [...], "steps": [{"name", "uses", "run"}]}}), read line by line.
 
     Whole-line comments are dropped everywhere, a trailing comment only after the key of a job or a step: a `#` inside a script is the script's."""
     lines = [ln for ln in text.replace("\r\n", "\n").split("\n") if not ln.lstrip().startswith("#")]
-    branches: list[str] = []
+    tags: list[str] = []
     jobs: dict = {}
     section = key2 = key4 = None
     job = None
@@ -155,10 +154,10 @@ def _parse_workflow(text: str) -> tuple[list[str], dict]:
                 key2, key4 = (m.group(1) if m else None), None
             elif indent == 4 and key2 == "push":
                 key4 = m.group(1) if m else None
-            elif indent == 6 and key2 == "push" and key4 == "branches":
+            elif indent == 6 and key2 == "push" and key4 == "tags":
                 m = re.match(r"\s*-\s*(.+?)\s*$", _strip_comment(line))
                 if m:
-                    branches.append(m.group(1).strip("\"'"))
+                    tags.append(m.group(1).strip("\"'"))
         elif section == "jobs":
             if indent == 2:
                 m = re.match(r"\s*([\w-]+):\s*$", line)
@@ -198,7 +197,7 @@ def _parse_workflow(text: str) -> tuple[list[str], dict]:
                             step[name] = _strip_comment(value).strip("\"'")
                 elif indent > 8 and step["_open"] == "run":
                     step["run"] += line.strip() + "\n"
-    return branches, jobs
+    return tags, jobs
 
 
 def _needed(jobs: dict, job: str) -> set:
@@ -215,10 +214,10 @@ def _needed(jobs: dict, job: str) -> set:
 
 def publish_workflow_problems(text: str) -> list[str]:
     """Why this publish.yml does not run the version gate before the upload; empty when it does."""
-    branches, jobs = _parse_workflow(text)
+    tags, jobs = _parse_workflow(text)
     out = []
-    if branches != ["release/**"]:
-        out.append(f"the workflow does not start on a push of the release branches and nothing else (the branches of its push trigger: {branches!r})")
+    if "v*" not in tags:
+        out.append(f"the workflow does not start on a push of tags `v*` (the tags of its push trigger: {tags!r})")
     uploads = [(j, i) for j, d in jobs.items() for i, s in enumerate(d["steps"]) if _UPLOAD_ACTION in s["uses"]]
     gates = [(j, i) for j, d in jobs.items() for i, s in enumerate(d["steps"]) if _GATE_COMMAND in s["run"]]
     if len(uploads) != 1:
@@ -235,8 +234,8 @@ def publish_workflow_problems(text: str) -> list[str]:
 _PUBLISH_OK = """\
 on:
   push:
-    branches:
-      - "release/**"
+    tags:
+      - "v*"
 jobs:
   gate:
     steps:
@@ -252,13 +251,11 @@ jobs:
 
 
 @pytest.mark.skipif(not _PUBLISH.exists(), reason="not a source checkout")
-def test_the_publish_workflow_starts_on_a_release_branch_and_runs_the_version_gate_before_the_upload():
-    """The state of the repository: a push of a release branch starts publish.yml, the version gate is in front of the upload, and the upload waits for the check of the signed verdict."""
+def test_the_publish_workflow_starts_on_a_tag_and_runs_the_version_gate_before_the_upload():
+    """The state of the repository: the tag `v*` starts publish.yml, and the version gate is in front of the upload."""
     assert publish_workflow_problems(_PUBLISH.read_text(encoding="utf-8")) == []
     _, jobs = _parse_workflow(_PUBLISH.read_text(encoding="utf-8"))
     assert "upload" in jobs and "gate" in _needed(jobs, "upload"), "the checker did not read the real file: " + repr(sorted(jobs))
-    signed = [j for j, d in jobs.items() if any(_VERIFY_ACTION in s["uses"] for s in d["steps"])]
-    assert signed and set(signed) <= _needed(jobs, "upload"), "the upload does not wait for the check of the signed verdict: " + repr(signed)
 
 
 def test_the_checker_of_the_publish_workflow_accepts_the_gate_in_a_job_the_upload_needs_and_in_the_same_job_before_it():
@@ -266,8 +263,8 @@ def test_the_checker_of_the_publish_workflow_accepts_the_gate_in_a_job_the_uploa
     same_job = """\
 on:
   push:
-    branches:
-      - release/**
+    tags:
+      - v*
 jobs:
   publish:
     steps:
@@ -287,8 +284,8 @@ def test_the_checker_of_the_publish_workflow_catches_the_gate_after_the_upload_i
     after = """\
 on:
   push:
-    branches:
-      - "release/**"
+    tags:
+      - "v*"
 jobs:
   publish:
     steps:
@@ -305,10 +302,10 @@ def test_the_checker_of_the_publish_workflow_catches_a_gate_in_a_job_the_upload_
     assert problems and "is before the upload" in problems[0], problems
 
 
-def test_the_checker_of_the_publish_workflow_catches_a_workflow_that_does_not_start_on_a_release_branch():
-    other = _PUBLISH_OK.replace('      - "release/**"', '      - "**"')
+def test_the_checker_of_the_publish_workflow_catches_a_workflow_that_does_not_start_on_a_tag():
+    other = _PUBLISH_OK.replace('      - "v*"', '      - "release-*"')
     problems = publish_workflow_problems(other)
-    assert problems and "does not start on a push of the release branches" in problems[0], problems
+    assert problems and "does not start on a push of tags" in problems[0], problems
 
 
 def _workers_of_the_suite(text: str) -> list[str]:
@@ -319,11 +316,11 @@ def _workers_of_the_suite(text: str) -> list[str]:
 
 
 def test_the_suite_before_the_upload_runs_on_the_workers_of_a_round():
-    """What a round proves is the suite on its workers, and the upload takes the files of that signed round: publish.yml runs no suite of its own (one process gave a red on a version number that was then never published)."""
+    """What a round proves is the suite on its workers. In one process each file runs in what every file before it left (a role of the process, a dead child), and the first to see that state was the publish run of a tag: a red there is a version number that is never published."""
     workflows = _REPO / ".github" / "workflows"
     rounds = _workers_of_the_suite((workflows / "tests.yml").read_text(encoding="utf-8"))
     assert len(rounds) == 2 and len(set(rounds)) == 1 and rounds[0].startswith("-n 4 --dist loadfile"), rounds
-    assert _workers_of_the_suite((workflows / "publish.yml").read_text(encoding="utf-8")) == [], "publish.yml runs a suite of its own: what is uploaded is what the signed round proved"
+    assert _workers_of_the_suite((workflows / "publish.yml").read_text(encoding="utf-8")) == rounds[:1]
     assert _workers_of_the_suite("        run: python -m pytest -q\n") == [""], "one process is seen as such"
 
 

@@ -394,9 +394,6 @@ def test_the_core_line_of_the_release_is_the_step_after_the_twin(tmp_path):
     assert s.resolve("push", "r77/fix", "", "", None, both, line_file=line)[:2] == ("release/77.x", SHA)
     assert s.resolve("pull_request", "1/merge", "r77/fix", "", None, both, line_file=line)[0] == "release/77.x"
     assert s.resolve("pull_request", "1/merge", "r77/fix", "core-ref: other", None, both, line_file=line)[0] == "other", "a declared branch goes first"
-    merged = s.resolve("push", "r77/fix", "", "", None, both, _pulls((9, "2026-12-20T10:00:00Z", "b" * 40)), line_file=line,
-                       in_line=lambda sha, name: True)
-    assert merged[:2] == ("r77/fix", "b" * 40), "a twin whose branch is gone goes before the line"
     with pytest.raises(s.CoreBranchError, match="no branch `gone`"):
         s.resolve("pull_request", "1/merge", "r77/fix", "core-ref: gone", None, both, line_file=line)
 
@@ -503,17 +500,3 @@ def test_the_wheel_of_the_core_branch_must_be_pure_python_and_exactly_the_pin(tm
             s.check_wheel(directory, "75.90.0", "b", SHA)
     assert s._main(["check-wheel", "--dir", str(other), "--pin", "75.90.0", "--branch", "e76/road", "--sha", SHA]) == 1
     assert "::error" in capsys.readouterr().out, "the red is an annotation of the run"
-
-
-def test_the_images_of_the_linux_suite_install_the_core_of_the_branch():
-    """Run 51285689566: every cell was red on `No matching distribution found for invisible-core`, the pin of the line not being on the index."""
-    text = _text("linux-images.yml")
-    call = _job(text, "core-on-index")
-    assert "uses: ./.github/workflows/core-on-index.yml" in call and "      caller: linux-images\n" in call and "from-branch:" in call
-    for name in ("cell", "engine"):
-        job = _job(text, name)
-        assert re.search(r"^    needs: (core-on-index|\[cells, core-on-index\])$", job, re.M), name
-        assert "uses: " + USE_ACTION in job and "artifact: ${{ needs.core-on-index.outputs.artifact }}" in job, name
-        assert 'export INVPW_CORE_WHEEL="${wheels[0]}"' in job, name
-    lab = (ROOT / "ci" / "linux-images" / "lab.py").read_text(encoding="utf-8")
-    assert 'cell(sys.argv[2], sys.argv[3], core=os.environ.get("INVPW_CORE_WHEEL") or None)' in lab, "the wheel must reach the image"

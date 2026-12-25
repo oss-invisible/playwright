@@ -23,8 +23,8 @@ own that it closes, is the lab's work and is in neither. The outcomes, in this o
 * the launch of ours failed: nothing here (the row of the outcome says it already);
 * ``L`` missing from the record of ours (launch ok): ``launch.deadline ours=unmeasured`` (red); ``R`` missing from the record of retail (launch ok): a problem of the reference (the meter is broken);
 * ``L - R >= T``: a difference in the column ``launch.deadline``; each ``C >= T``: a difference in the column ``context.deadline.<name>``; a context of the cell with no ``C`` in the record: unmeasured, in that column;
-* ``R >= T/2`` and ``L >= T`` with no difference above (``L - R`` and every ``C`` below ``T``): ``blocked: ...`` (``cells.BLOCKED``, unmeasured, red and never green): the launch of retail took half of the deadline or more, so the machine is not shown to be unloaded and a launch of ours that reached ``T`` proves nothing. A launch
-  of ours below ``T`` cannot have waited the deadline, so it is green whatever retail took (run 50877991670: ``L`` 11.1, ``R`` 9.1). A retail started with ``-first-startup`` holds its first window for the first Nimbus update, up to ``first-startup.timeout``:
+* ``R >= T/2`` with ``L`` and every ``C`` below the limits: ``blocked: ...`` (``cells.BLOCKED``, unmeasured, red and never green): the launch of retail took half of the deadline or more, so the machine is not shown to be unloaded and the
+  readings of ours prove nothing. A retail started with ``-first-startup`` holds its first window for the first Nimbus update, up to ``first-startup.timeout``:
   when the browser itself says the wait ended (``FirstStartup.state`` TIMED_OUT or SUCCESS, its ``elapsed``, ``record["first_startup"]``, ``first_startup_wait``) that wait is the update of Nimbus (``FirstStartup.sys.mjs``) and not the load of the machine, whichever way it ended, so ``R`` is read beyond the
   ``elapsed`` the browser measured (``R - elapsed >= T/2``); a first-startup run that did not read the event is a problem of the reference;
 * otherwise nothing.
@@ -144,7 +144,7 @@ def verify_launch_deadline(cell: Any, ours: Any, outcome_run: Any, ports: Any, r
     if waited is None:
         result.reference_problems.append("the retail run through the same double started with -first-startup and its record does not say how the wait of the first startup ended (record first_startup: state, timed_out_state, elapsed_ms of FirstStartup, read at the first window): "
                                          "its launch may hold that wait, so the meter cannot tell it from the load of the machine")
-    elif meter is not None and meter - waited >= deadline / 2 and mine is not None and mine >= deadline and not late:
+    elif meter is not None and meter - waited >= deadline / 2 and not late:
         event = outcome_run.record.get("first_startup") or {}
         ended = event.get("state") == event.get("timed_out_state")
         beyond = "" if not waited else ", beyond the %g s the first startup waited until %s" % (waited, "its timeout (FirstStartup.state TIMED_OUT, elapsed of the browser)" if ended else "the update ended it (FirstStartup.state SUCCESS, elapsed of the browser)")

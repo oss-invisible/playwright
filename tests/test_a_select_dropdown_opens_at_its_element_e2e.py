@@ -41,15 +41,13 @@ from __future__ import annotations
 from typing import Any, Dict
 
 import pytest
-import sys
 from _fission_frames import Sites
 from _popup_evidence import Diagnostics, click_record, look_at_activation, look_at_geometry
 from _retail_reference import Driver, run_retail_twin
 from _stock_twin import both, differences
 from _window_origin import CASES, DEADLINE_S, wait_for
 
-# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
-pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
+pytestmark = pytest.mark.e2e
 
 TOP = """<!doctype html><meta charset=utf-8><title>select</title>
 <style>html,body{margin:0;padding:0}
@@ -198,6 +196,6 @@ def test_a_select_dropdown_opens_at_its_element_as_on_retail(firefox_binary, mon
     with Sites() as sites:
         sites.route("A", "/page", lambda handler: TOP % sites.url("B", "/select"))
         sites.route("B", "/select", FRAME)
-        retail, ours = run_retail_twin(case, firefox_binary, lambda driver: _steps(sites, driver, case), reads_focus=True)
+        retail, ours = run_retail_twin(case, firefox_binary, lambda driver: _steps(sites, driver, case))
     message = _verdict(case, retail, ours)
     assert not message, message

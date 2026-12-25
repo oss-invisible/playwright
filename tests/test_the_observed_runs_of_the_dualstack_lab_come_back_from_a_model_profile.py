@@ -31,22 +31,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _dualstack_cells as cells  # noqa: E402
 import _dualstack_heorder as heorder  # noqa: E402
+import _dualstack_matrix as matrix  # noqa: E402
 import _dualstack_nimbus as nimbus  # noqa: E402
+import test_dualstack_matrix_e2e as e2e  # noqa: E402
 from _module_time import own_time
-
-
-def _matrix() -> Any:
-    """The matrix, imported when a test asks for it, for the reason of ``_e2e``."""
-    import _dualstack_matrix
-
-    return _dualstack_matrix
-
-
-def _e2e() -> Any:
-    """The matrix e2e, imported when a test asks for it: it reads names of the cells that a code before them does not have, and that code has to fail a test, not the collection."""
-    import test_dualstack_matrix_e2e
-
-    return test_dualstack_matrix_e2e
 
 pytestmark = pytest.mark.unit
 
@@ -150,11 +138,11 @@ def test_a_store_that_is_not_there_or_not_readable_is_a_report_and_never_an_exce
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the part: who comes back, and the models before the references
 
-def _world(tmp_path: Path, prefix: Any = None) -> Any:
+def _world(tmp_path: Path, prefix: Any = None) -> e2e.World:
     log = tmp_path / "services.jsonl"
     log.write_text("", encoding="utf-8")
-    ports = _matrix().Ports(site=1, hint=2, stun=3, echo=4, proxies={r.name: ("127.0.0.1", 9) for r in _matrix().all_roads()})
-    return _e2e().World(platform="linux", work=tmp_path / "work", ports=ports, ca_bundle=tmp_path / "ca.pem", geoip=tmp_path / "geoip.mmdb", prefix=prefix or (lambda net: ["ns:" + net]), services_log=log, proxy_logs=[],
+    ports = matrix.Ports(site=1, hint=2, stun=3, echo=4, proxies={r.name: ("127.0.0.1", 9) for r in matrix.all_roads()})
+    return e2e.World(platform="linux", work=tmp_path / "work", ports=ports, ca_bundle=tmp_path / "ca.pem", geoip=tmp_path / "geoip.mmdb", prefix=prefix or (lambda net: ["ns:" + net]), services_log=log, proxy_logs=[],
                      trap_log=None, description={})
 
 
@@ -163,9 +151,9 @@ def _parts() -> List[Tuple[int, int]]:
 
 
 def test_the_cells_that_come_back_are_those_the_control_observes_less_the_remote_one() -> None:
-    observed = [c for c in _matrix().cells_catalogue() if _matrix().observed_by_the_control(c.executor, c.road, c.workload)]
+    observed = [c for c in matrix.cells_catalogue() if matrix.observed_by_the_control(c.executor, c.road, c.workload)]
     assert len(observed) == 10, "the control observes ten cells of ours"
-    coming = [c.id for c in observed if _e2e().returns_cell(c)]
+    coming = [c.id for c in observed if e2e.returns_cell(c)]
     assert len(coming) == 9 and "remote-cli46" not in coming and {c.side for c in observed if c.id not in coming} == {"ours-remote"}, \
         "ours-remote (launch_server) serves no persistent profile, so it cannot come back from a model: it is not given one"
 
@@ -175,20 +163,20 @@ def stood_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Dict[str, Any]:
     """``make_model`` and ``execute`` replaced by recorders (the order of what they were asked is the subject): no browser, no lab."""
     seen: Dict[str, Any] = {"events": [], "runs": {}, "fail": {}}
 
-    def make(world: _e2e().World, side: str) -> Any:
+    def make(world: e2e.World, side: str) -> e2e.Model:
         seen["events"].append(("model", side))
         if side in seen["fail"]:
-            return _e2e().Model(side, problem=seen["fail"][side])
+            return e2e.Model(side, problem=seen["fail"][side])
         folder = tmp_path / ("model-" + side)
-        return _e2e().Model(side, folder, {"name": PREF, "branch": "default", "value": True})
+        return e2e.Model(side, folder, {"name": PREF, "branch": "default", "value": True})
 
-    def execute(world: _e2e().World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: str = "A", aaaa_first: bool = False, probe_udp: bool = False, probe_relay_of: Any = None, doh_aaaa_first: bool = False, tls_after_ipv6: bool = False) -> Any:
+    def execute(world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: str = "A", aaaa_first: bool = False, probe_udp: bool = False, probe_relay_of: Any = None, doh_aaaa_first: bool = False, tls_after_ipv6: bool = False) -> matrix.RunData:
         seen["events"].append(("run", run_id))
         seen["runs"][run_id] = {"case": case, "side": side, "observed": observed, "net": net}
-        return _matrix().RunData(record={"launch": {"ok": True}, "errors": []})
+        return matrix.RunData(record={"launch": {"ok": True}, "errors": []})
 
-    monkeypatch.setattr(_e2e(), "make_model", make)
-    monkeypatch.setattr(_e2e(), "execute", execute)
+    monkeypatch.setattr(e2e, "make_model", make)
+    monkeypatch.setattr(e2e, "execute", execute)
     return seen
 
 
@@ -198,26 +186,26 @@ def test_only_the_runs_the_control_observes_get_a_model_and_the_others_are_as_th
     for part in _parts():
         stood_in["events"].clear()
         stood_in["runs"].clear()
-        measured = _e2e().run_matrix(world, part)
-        plan = _matrix().part_plan(_matrix().cells_catalogue(), part, "linux")
+        measured = e2e.run_matrix(world, part)
+        plan = matrix.part_plan(matrix.cells_catalogue(), part, "linux")
         for cell in measured.selected:
-            run = stood_in["runs"]["ours-" + _e2e()._run_name(cell.id)]
-            observed = _matrix().observed_by_the_control(cell.executor, cell.road, cell.workload)
+            run = stood_in["runs"]["ours-" + e2e._run_name(cell.id)]
+            observed = matrix.observed_by_the_control(cell.executor, cell.road, cell.workload)
             assert run["observed"] is observed
             assert ("profile_model" in run["case"]) is (observed and cell.side == "ours"), "%s: observed=%s side=%s" % (cell.id, observed, cell.side)
             if "profile_model" in run["case"]:
                 assert run["case"]["profile_model"] == str(tmp_path / "model-ours")
                 total += 1
         for ref in measured.reference_list:
-            run = stood_in["runs"]["retail-" + _e2e()._run_name(ref.id)]
-            observed = _matrix().observed_by_the_control(ref.executor, ref.road, ref.workload)
+            run = stood_in["runs"]["retail-" + e2e._run_name(ref.id)]
+            observed = matrix.observed_by_the_control(ref.executor, ref.road, ref.workload)
             assert run["observed"] is observed, "the control judges the reference that stays on a new profile too: %s" % ref.id
-            assert ("profile_model" in run["case"]) is _e2e().returns_reference(ref), ref.id      # a reference started with -first-startup is observed and does not come back
-            if _e2e().returns_reference(ref):
+            assert ("profile_model" in run["case"]) is e2e.returns_reference(ref), ref.id      # a reference started with -first-startup is observed and does not come back
+            if e2e.returns_reference(ref):
                 assert run["case"]["profile_model"] == str(tmp_path / "model-retail")
         sides = [side for kind, side in stood_in["events"] if kind == "model"]
-        wants = {"retail": any(_e2e().returns_reference(r) for r in measured.reference_list),
-                 "ours": any(_e2e().returns_cell(c) for c in measured.selected)}
+        wants = {"retail": any(e2e.returns_reference(r) for r in measured.reference_list),
+                 "ours": any(e2e.returns_cell(c) for c in measured.selected)}
         assert sides == [side for side in ("retail", "ours") if wants[side]], "one model per side, only where the part has an observed run of the side (part %s)" % (part,)
         runs_at = [i for i, (kind, _) in enumerate(stood_in["events"]) if kind == "run"]
         models_at = [i for i, (kind, _) in enumerate(stood_in["events"]) if kind == "model"]
@@ -230,36 +218,36 @@ def test_only_the_runs_the_control_observes_get_a_model_and_the_others_are_as_th
 def test_a_model_that_was_not_made_is_a_line_of_the_controls_and_its_observed_runs_are_not_launched(stood_in: Dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     stood_in["fail"]["ours"] = "Nimbus did not end its first update (app.update.lastUpdateTime.rs-experiment-loader-timer is not in the prefs.js of the profile) in 300 s"
     world = _world(tmp_path)
-    part = next(p for p in _parts() if any(_e2e().returns_cell(c) for c in _matrix().part_plan(_matrix().cells_catalogue(), p, "linux").cells))
-    measured = _e2e().run_matrix(world, part)
-    coming = [c for c in measured.selected if _e2e().returns_cell(c)]
+    part = next(p for p in _parts() if any(e2e.returns_cell(c) for c in matrix.part_plan(matrix.cells_catalogue(), p, "linux").cells))
+    measured = e2e.run_matrix(world, part)
+    coming = [c for c in measured.selected if e2e.returns_cell(c)]
     assert measured.model_problems and len(measured.model_problems) == 1
     line = measured.model_problems[0]
     assert "model profile of ours" in line and "did not end its first update" in line and "no finding about ours" in line, line
     for cell in coming:
-        assert "ours-" + _e2e()._run_name(cell.id) not in stood_in["runs"], "%s was launched with no model" % cell.id
+        assert "ours-" + e2e._run_name(cell.id) not in stood_in["runs"], "%s was launched with no model" % cell.id
         record = measured.ours[cell.id].record
         assert record["launch"]["ok"] is False and "not launched" in record["launch"]["error"]["message"] and "model profile of ours" in record["launch"]["error"]["message"]
-        assert "ours-" + _e2e()._run_name(cell.id) in line, "the line names the runs that were not launched"
-    others = [c for c in measured.selected if not _e2e().returns_cell(c)]
-    assert all("ours-" + _e2e()._run_name(c.id) in stood_in["runs"] for c in others), "a run that does not come back is launched as it was"
+        assert "ours-" + e2e._run_name(cell.id) in line, "the line names the runs that were not launched"
+    others = [c for c in measured.selected if not e2e.returns_cell(c)]
+    assert all("ours-" + e2e._run_name(c.id) in stood_in["runs"] for c in others), "a run that does not come back is launched as it was"
     # the line is a line of the controls of the judgement
     for attribute, value in (("zone_reader", lambda mmdb: None), ("judge_cell", lambda *a, **k: None), ("control_problems", lambda *a, **k: []), ("he_control_problems", lambda results: []),
                              ("NAMES_CONTROL_ON", False), ("read_known", lambda: {}), ("main_known", lambda: (None, None)), ("main_unjudged_slots", lambda: ("absent", {})), ("known_problems", lambda *a, **k: []), ("judged_ids", lambda: []),
                              ("judge", lambda *a, **k: types.SimpleNamespace(red=[], rows=[], known=[]))):
-        monkeypatch.setattr(_matrix(), attribute, value)
+        monkeypatch.setattr(matrix, attribute, value)
     measured.selected, measured.diagnoses = [], {}
-    outcome = _e2e().judge_all(measured)
+    outcome = e2e.judge_all(measured)
     assert line in outcome.controls, "the lab error is red in the controls of the part"
 
 
 def test_the_retail_model_that_was_not_made_leaves_the_observed_references_unlaunched(stood_in: Dict[str, Any], tmp_path: Path) -> None:
     stood_in["fail"]["retail"] = "the retail browser of the model ended with code 1"
-    part = next(p for p in _parts() if any(_e2e().returns_reference(r) for r in _matrix().part_plan(_matrix().cells_catalogue(), p, "linux").references))
-    measured = _e2e().run_matrix(_world(tmp_path), part)
+    part = next(p for p in _parts() if any(e2e.returns_reference(r) for r in matrix.part_plan(matrix.cells_catalogue(), p, "linux").references))
+    measured = e2e.run_matrix(_world(tmp_path), part)
     for ref in measured.reference_list:
-        name = "retail-" + _e2e()._run_name(ref.id)
-        if _e2e().returns_reference(ref):
+        name = "retail-" + e2e._run_name(ref.id)
+        if e2e.returns_reference(ref):
             assert name not in stood_in["runs"] and measured.references[ref.id].record["launch"]["ok"] is False
         else:
             assert name in stood_in["runs"] and "profile_model" not in stood_in["runs"][name]["case"]
@@ -295,7 +283,7 @@ else:
 def _child(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: str) -> Path:
     script = tmp_path / "stub_cells.py"
     script.write_text(STUB % (mode, PREF, PREF), encoding="utf-8")
-    monkeypatch.setattr(_e2e(), "CELLS_SCRIPT", script)
+    monkeypatch.setattr(e2e, "CELLS_SCRIPT", script)
     return script
 
 
@@ -309,9 +297,9 @@ def _prefix(tmp_path: Path) -> Any:
 def test_the_model_is_made_by_a_child_process_behind_the_prefix_of_the_network_of_cli46(side: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _child(monkeypatch, tmp_path, "ok")
     report = tmp_path / "report"
-    monkeypatch.setenv(_matrix().REPORT_VARIABLE, str(report))
+    monkeypatch.setenv(matrix.REPORT_VARIABLE, str(report))
     world = _world(tmp_path, _prefix(tmp_path))
-    model = _e2e().make_model(world, side)
+    model = e2e.make_model(world, side)
     assert model.problem == "" and model.directory == world.work / "models" / ("model-" + side) and model.rollout_pref == {"name": PREF, "branch": "default", "value": True}
     assert (tmp_path / "nets.txt").read_text(encoding="utf-8").split() == ["cli46"], "the child ran in the network of cli46, through world.prefix: on Linux the namespace where the production names resolve to the lab"
     argv = json.loads((world.work / "models" / ("model-%s.case.json.argv" % side)).read_text(encoding="utf-8"))
@@ -323,10 +311,10 @@ def test_the_model_is_made_by_a_child_process_behind_the_prefix_of_the_network_o
 
 def test_the_case_of_the_model_is_the_reference_cli46_standard_for_retail_and_the_cell_direct_cli46_for_ours(tmp_path: Path) -> None:
     world = _world(tmp_path)
-    retail_case, ours_case = _e2e().model_case(world, "retail"), _e2e().model_case(world, "ours")
-    reference = _matrix().Reference("cli46", "standard")
-    cell = next(c for c in _matrix().cells_catalogue() if c.id == "direct-cli46")
-    expected = (_matrix().build_reference_case(reference, world.ports, str(world.ca_bundle)), _matrix().build_case(cell, world.ports, str(world.ca_bundle), str(world.geoip), platform="linux"))
+    retail_case, ours_case = e2e.model_case(world, "retail"), e2e.model_case(world, "ours")
+    reference = matrix.Reference("cli46", "standard")
+    cell = next(c for c in matrix.cells_catalogue() if c.id == "direct-cli46")
+    expected = (matrix.build_reference_case(reference, world.ports, str(world.ca_bundle)), matrix.build_case(cell, world.ports, str(world.ca_bundle), str(world.geoip), platform="linux"))
     for made in expected:
         assert made.pop("clock_prefs"), "the run itself has the clocks of Happy Eyeballs, its model does not"
     assert (retail_case, ours_case) == expected and cell.prefs == () and reference.prefs == ()
@@ -336,17 +324,17 @@ def test_the_case_of_the_model_is_the_reference_cli46_standard_for_retail_and_th
 @pytest.mark.parametrize("mode, words", [("fail", "no active enrollment that sets"), ("crash", "exited 3 and wrote no result: the child of the model")])
 def test_a_child_that_made_no_model_is_a_problem_that_says_what_was_missing(mode: str, words: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _child(monkeypatch, tmp_path, mode)
-    monkeypatch.setenv(_matrix().REPORT_VARIABLE, str(tmp_path / "report"))
-    model = _e2e().make_model(_world(tmp_path, _prefix(tmp_path)), "ours")
+    monkeypatch.setenv(matrix.REPORT_VARIABLE, str(tmp_path / "report"))
+    model = e2e.make_model(_world(tmp_path, _prefix(tmp_path)), "ours")
     assert model.directory is None and words in model.problem, model.problem
 
 
 def test_a_child_that_hangs_is_cut_at_the_deadline_and_named(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _child(monkeypatch, tmp_path, "hang")
-    monkeypatch.setattr(_e2e(), "CASE_DEADLINE_S", 2.0)
-    monkeypatch.setenv(_matrix().REPORT_VARIABLE, str(tmp_path / "report"))
+    monkeypatch.setattr(e2e, "CASE_DEADLINE_S", 2.0)
+    monkeypatch.setenv(matrix.REPORT_VARIABLE, str(tmp_path / "report"))
     began = time.monotonic()
-    model = _e2e().make_model(_world(tmp_path, _prefix(tmp_path)), "retail")
+    model = e2e.make_model(_world(tmp_path, _prefix(tmp_path)), "retail")
     assert time.monotonic() - began < 60 and model.directory is None and "did not end in 2 s" in model.problem, model.problem
 
 
@@ -723,18 +711,18 @@ def test_only_the_first_navigation_is_the_first_request_and_a_run_with_no_timeli
 
 
 def test_the_report_puts_the_timeline_of_both_browsers_next_to_the_cell_and_in_a_table(tmp_path: Path) -> None:
-    cell = next(c for c in _matrix().cells_catalogue() if c.id == "direct-cli46")
+    cell = next(c for c in matrix.cells_catalogue() if c.id == "direct-cli46")
     ours_line = {"launch_started": 1.0, "launch_returned_seconds": 1.0, "rollout_pref": PREF, "rollout_pref_seconds": cells.ROLLOUT_NOT_READABLE, "rollout_pref_already_set_when_read": None,
                  "first_request_seconds": 2.0, "first_request_source": cells.FIRST_REQUEST_SOURCE}
     retail_line = dict(ours_line, rollout_pref_seconds=0.5, rollout_pref_already_set_when_read=False, first_request_seconds=3.0)
-    references = {cell.ref_family.id: _matrix().RunData(record={"timeline": retail_line})}
-    found = _e2e().timeline_of(cell, _matrix().RunData(record={"timeline": ours_line}), references)
+    references = {cell.ref_family.id: matrix.RunData(record={"timeline": retail_line})}
+    found = e2e.timeline_of(cell, matrix.RunData(record={"timeline": ours_line}), references)
     assert found == {"ours": ours_line, "retail": retail_line}
-    assert _e2e().timeline_of(cell, _matrix().RunData(record={}), {cell.ref_family.id: _matrix().RunData(record={})}) is None, "a cell that did not come back has no timeline"
-    table = _e2e().timeline_markdown({"direct-cli46": {"timeline": found}, "other": {"timeline": None}})
+    assert e2e.timeline_of(cell, matrix.RunData(record={}), {cell.ref_family.id: matrix.RunData(record={})}) is None, "a cell that did not come back has no timeline"
+    table = e2e.timeline_markdown({"direct-cli46": {"timeline": found}, "other": {"timeline": None}})
     assert "| direct-cli46 | ours | not readable without Marionette | None | 2.0 | %s |" % cells.FIRST_REQUEST_SOURCE in table
     assert "| direct-cli46 | retail | 0.5 | False | 3.0 | %s |" % cells.FIRST_REQUEST_SOURCE in table and "other" not in table
-    assert _e2e().timeline_markdown({"direct-cli46": {"timeline": None}}) == ""
+    assert e2e.timeline_markdown({"direct-cli46": {"timeline": None}}) == ""
     source = (Path(__file__).resolve().parent / "test_dualstack_matrix_e2e.py").read_text(encoding="utf-8")
     assert '"timeline": timeline_of(cell, ours, measured.references)' in source, "the cell entry of the JSON report carries the timeline"
     assert "+ timeline_markdown(report_cells)" in source, "the Markdown of the part carries the table"
@@ -771,7 +759,7 @@ def _model_directory(folder: Path) -> Path:
     (folder / nimbus.STORE_FILE).write_text("{}", encoding="utf-8")
     (folder / "storage" / "default").mkdir(parents=True)
     (folder / "storage" / "default" / "data.sqlite").write_bytes(b"x" * 10)
-    for skipped in _e2e().MODEL_ARTIFACT_SKIPPED_FOLDERS:
+    for skipped in e2e.MODEL_ARTIFACT_SKIPPED_FOLDERS:
         (folder / skipped / "entries").mkdir(parents=True)
         (folder / skipped / "entries" / "big").write_bytes(b"c" * 100)
     return folder
@@ -781,39 +769,39 @@ def test_what_a_model_left_is_kept_in_the_folder_of_the_report(tmp_path: Path) -
     out = _model_directory(tmp_path / "work" / "model-ours")
     result = tmp_path / "work" / "model-ours.result.json"
     result.write_text('{"ok": false}', encoding="utf-8")
-    _e2e().keep_model_artifacts("ours", out, result, str(tmp_path / "report"))
+    e2e.keep_model_artifacts("ours", out, result, str(tmp_path / "report"))
     kept = tmp_path / "report" / "models"
     assert (kept / "model-ours.result.json").read_text(encoding="utf-8") == '{"ok": false}'
     listed = dict(reversed(line.split("\t")) for line in (kept / "model-ours.files.txt").read_text(encoding="utf-8").splitlines())
     assert listed["prefs.js"] == "%d" % (tmp_path / "work" / "model-ours" / "prefs.js").stat().st_size and listed["storage/default/data.sqlite"] == "10"
-    assert all(("%s/entries/big" % skipped) in listed and listed["%s/entries/big" % skipped] == "100" for skipped in _e2e().MODEL_ARTIFACT_SKIPPED_FOLDERS), "the list has every file, the caches too"
+    assert all(("%s/entries/big" % skipped) in listed and listed["%s/entries/big" % skipped] == "100" for skipped in e2e.MODEL_ARTIFACT_SKIPPED_FOLDERS), "the list has every file, the caches too"
     with tarfile.open(kept / "model-ours.tar.gz") as archive:
         names = archive.getnames()
     assert "model-ours/prefs.js" in names and "model-ours/storage/default/data.sqlite" in names
-    assert not [n for n in names if any(("/" + skipped) in n for skipped in _e2e().MODEL_ARTIFACT_SKIPPED_FOLDERS)], names
+    assert not [n for n in names if any(("/" + skipped) in n for skipped in e2e.MODEL_ARTIFACT_SKIPPED_FOLDERS)], names
 
 
 def test_a_model_directory_that_is_not_there_is_said_in_the_list_and_nothing_is_kept_without_a_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _e2e().keep_model_artifacts("retail", tmp_path / "work" / "model-retail", tmp_path / "work" / "none.result.json", str(tmp_path / "report"))
+    e2e.keep_model_artifacts("retail", tmp_path / "work" / "model-retail", tmp_path / "work" / "none.result.json", str(tmp_path / "report"))
     kept = tmp_path / "report" / "models"
     text = (kept / "model-retail.files.txt").read_text(encoding="utf-8")
     assert "the directory of the model (model-retail) is not there" in text and "no result file" in text and not (kept / "model-retail.tar.gz").exists() and not (kept / "model-retail.result.json").exists()
-    monkeypatch.delenv(_matrix().REPORT_VARIABLE, raising=False)
-    _e2e().keep_model_artifacts("retail", tmp_path / "work", tmp_path / "work" / "r.json")
+    monkeypatch.delenv(matrix.REPORT_VARIABLE, raising=False)
+    e2e.keep_model_artifacts("retail", tmp_path / "work", tmp_path / "work" / "r.json")
     assert sorted(p.name for p in tmp_path.iterdir()) == ["report"], "no variable of the report: nothing is written"
 
 
 def test_a_failure_to_keep_the_artifacts_is_never_an_exception(tmp_path: Path) -> None:
     (tmp_path / "report").write_text("a file where the folder of the report should be", encoding="utf-8")
-    _e2e().keep_model_artifacts("ours", _model_directory(tmp_path / "work" / "model-ours"), tmp_path / "work" / "model-ours.result.json", str(tmp_path / "report"))
+    e2e.keep_model_artifacts("ours", _model_directory(tmp_path / "work" / "model-ours"), tmp_path / "work" / "model-ours.result.json", str(tmp_path / "report"))
 
 
 @pytest.mark.parametrize("mode", ["ok", "fail", "crash"])
 def test_the_model_of_a_child_leaves_its_artifacts_whatever_the_end_of_the_child(mode: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _child(monkeypatch, tmp_path, mode)
     report = tmp_path / "report"
-    monkeypatch.setenv(_matrix().REPORT_VARIABLE, str(report))
-    _e2e().make_model(_world(tmp_path, _prefix(tmp_path)), "ours")
+    monkeypatch.setenv(matrix.REPORT_VARIABLE, str(report))
+    e2e.make_model(_world(tmp_path, _prefix(tmp_path)), "ours")
     kept = report / "models"
     assert (kept / "model-ours.files.txt").is_file(), "the list is written whatever the child did"
     assert (kept / "model-ours.result.json").is_file() == (mode != "crash")

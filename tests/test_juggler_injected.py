@@ -50,7 +50,6 @@ def _open(binary, body):
     from invisible_core.launch import build_launch_plan
     from invisible_core._udp_exit import launch_proxy_command
     from invisible_core.juggler import connection as conn
-    from invisible_core.juggler.injected import init_script_list
     from invisible_core.juggler.lifecycle import Lifecycle
 
     profile_dir = tempfile.mkdtemp(prefix="inj_test_")
@@ -70,14 +69,13 @@ def _open(binary, body):
         if m == "Browser.attachedToTarget" else None))
     c.send("Browser.enable", {"attachToDefaultContext": True})
     ctx = c.send("Browser.createBrowserContext", {"removeOnDetach": True})
-    c.send("Browser.setInitScripts", {"browserContextId": ctx["browserContextId"],
-                                      "scripts": init_script_list(())})
     page = c.send("Browser.newPage",
                   {"browserContextId": ctx["browserContextId"]})
     deadline = time.time() + 20
     while page["targetId"] not in sessions and time.time() < deadline:
         time.sleep(0.02)
     sess, lifecycle, inj = sessions[page["targetId"]]
+    inj.install()
     # Page.ready, not a fixed 0.4 s: the Windows census lost that race (run 43307193708).
     lifecycle.wait_for_page_ready(30)
     lifecycle.wait_for_main_frame(30)

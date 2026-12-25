@@ -17,7 +17,7 @@ THE CASE (a JSON object; ``parse_case`` is the one place that reads it and refus
 * ``destinations``: some of ``dual``, ``v6only``, ``v4only``, ``lit6``, ``lit4`` (``https://<host>:<site_port>/family``) and ``h3hint`` (``https://h3hint.test/family`` at ``hint_port``, no port in the address
   when it is 443); ``h3_visits``: how many visits MORE than the first one a destination may get while the answer is not HTTP/3 (a count, never a time); the visit n asks ``?v=n``, and the log of the sites records that query of each request: it binds a request over QUIC to its visit;
   ``quic_road``: whether the network of the case carries UDP to the site (the matrix computes it, ``_dualstack_matrix.quic_road``); only then (and with ``h3_visits`` > 0) are the visits of a destination repeated until the log of the sites records a request of the page over QUIC, with one more visit to confirm, whatever the number of visits (``visit_until_quic``);
-* ``udp_stun`` (ours only): the ``udp_stun_servers`` of the launch of ours, ``"ip:port"`` for IPv4 and ``"[ip]:port"`` for IPv6 (``exit_stun_servers``; the lab's STUN: in every cell of ours on Linux, in the e1 cells on Windows), the STUN servers the core measures the exit from; the retail browser is given nothing;
+* ``udp_stun`` (ours only): the ``udp_stun_servers`` of the launch of ours, ``"ip:port"`` for IPv4 and ``"[ip]:port"`` for IPv6 (``exit_stun_servers``; the lab's STUN: in every cell of ours on Linux, in the e1 cells on Windows), where the core writes the STUN servers the engine observes the exit from; the retail browser is given nothing;
 * ``webrtc``: null or ``{"permission": bool, "stun": ["name", "lit4", "lit6"], "stun_port": N}``; ``session``: read the zone and the language; ``prefs``: prefs set in BOTH browsers (the retail's profile,
   the ``extra_prefs`` of ours) and recorded in the output; ``declaration``: a value of ``STEALTHFOX_WEBRTC_NETWORK`` for the launch of ours; ``contexts``: more contexts of ours, each with a road of
   its own, its destinations and, when it asks one, a ``webrtc`` gathering on the page of its own road; ``ca_bundle`` and ``geoip_mmdb``: put in the environment of the process of the core (``REQUESTS_CA_BUNDLE``, ``STEALTHFOX_GEOIP_MMDB``); ``seed``: the seed of ours; ``profile_model``: the directory of a model profile (``model`` made it, see below): the run is a browser that comes back, on a copy of it (retail and ours in process); ``first_startup`` (retail only, never with a ``profile_model``): the run is retail on a NEW profile started with the command-line flag ``-first-startup`` (see below).; ``model_reads``: the reads of what the rollouts of Nimbus change for a page, made once on the document of the first visit of the first destination (``measure_model``; the output has the key ``model`` only for a case that asked).
@@ -76,7 +76,6 @@ from _lab_pki import TRUST_DATABASE_FILES  # noqa: F401  (also read as ``cells.T
 from _stock_twin import MARIONETTE_ARGS, OwnDisplay
 from _waits import wait_until
 from invisible_core import environment as core_environment
-from invisible_core.prefs.network import ROLLOUTS
 
 SIDES = ("retail", "ours", "ours-remote")
 ROAD_DIRECT = "direct"
@@ -197,10 +196,10 @@ RETAIL_RESTORED_PREFS = {"network.captive-portal-service.enabled": True, "networ
 #: (``LAB_DECLARED_STATE``, read from the core, never typed here) and ``LAB_RETAIL_DIFFERENCES``: every pref the retail profile holds that a Firefox of a user does not, with the reason; a test reads the profile of the
 #: running browser against the two (``retail_profile_problems``, in the control of the matrix).
 #: The declared state is the one the core writes into the profile of ours before the window exists: the first-run pages and the default-browser check off, the launch-on-login decision taken, the terms of use
-#: accepted (``browser.preonboarding.enabled`` false, ``termsofuse.accepted*``), the updater off, and the prefs of the rollouts of Mozilla that reach the whole release channel (``ROLLOUTS``: a user's Firefox has them on). The newtab is not declared by the core (``browser.newtab.preload`` stays the default unless the caller asks), so the
+#: accepted (``browser.preonboarding.enabled`` false, ``termsofuse.accepted*``), and the updater off. The newtab is not declared by the core (``browser.newtab.preload`` stays the default unless the caller asks), so the
 #: retail profile holds nothing of it.
 LAB_DECLARED_STATE = ("app.update.auto", "browser.aboutwelcome.enabled", "browser.preonboarding.enabled", "browser.shell.checkDefaultBrowser", "browser.startup.upgradeDialog.enabled",
-                      "browser.startup.windowsLaunchOnLogin.alreadyApplied", "startup.homepage_welcome_url", "termsofuse.acceptedDate", "termsofuse.acceptedVersion") + tuple(rollout.pref for rollout in ROLLOUTS)
+                      "browser.startup.windowsLaunchOnLogin.alreadyApplied", "startup.homepage_welcome_url", "termsofuse.acceptedDate", "termsofuse.acceptedVersion")
 #: The prefs of the retail profile of the lab that no user's Firefox has, each with why it is there and what a page can read of it (nothing: none of them is read by a page).
 LAB_RETAIL_DIFFERENCES = {
     "remote.prefs.recommended": "false: it is what keeps Marionette from changing the defaults of the browser; the pref is read by the remote agent alone, no page API reads it",
@@ -678,8 +677,8 @@ def stun_servers(webrtc: Dict[str, Any]) -> List[str]:
 
 
 def exit_stun_servers(port: int, ipv6: bool = True) -> List[str]:
-    """The ``udp_stun_servers`` of the launch of ours in a cell that gets them: the lab's STUN over IPv4 (``ip:port``) and, with ``ipv6``, over IPv6 (``[ip]:port``), at ``port``. The core measures the
-    exit from them; a core that refuses an IPv6 literal is given the IPv4 entry alone."""
+    """The ``udp_stun_servers`` of the launch of ours in a cell that gets them: the lab's STUN over IPv4 (``ip:port``) and, with ``ipv6``, over IPv6 (``[ip]:port``), at ``port``. The core writes them to
+    ``stealthfox.network.exit_stun_servers``, from where the engine observes the IPv4 and the IPv6 address of the exit; a core that refuses an IPv6 literal is given the IPv4 entry alone."""
     return ["%s:%d" % (services.STUN4, port)] + (["[%s]:%d" % (services.STUN6, port)] if ipv6 else [])
 
 
@@ -981,8 +980,6 @@ class CellRetailSession(retail.RetailSession):
         self.marionette_recommended = marionette_recommended
         #: ``first_startup`` True puts the command-line flag ``-first-startup`` before the URL (``FIRST_STARTUP_FLAG``): on a new profile the first window waits for the first Nimbus update.
         self.first_startup = first_startup
-        #: The prefs of the declared state this session leaves out of its ``user.js`` so that an enrollment of Nimbus is what gives them their value (``prepare_nimbus_model``); a pref of the case stays.
-        self.left_to_the_enrolment: Tuple[str, ...] = ()
 
     def profile_prefs(self) -> Dict[str, Any]:
         """The preferences the ``user.js`` of this session holds, and the prefs of the case on top."""
@@ -991,8 +988,6 @@ class CellRetailSession(retail.RetailSession):
             prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
         else:
             prefs = lab_retail_prefs(self.dpr)
-        for name in self.left_to_the_enrolment:
-            prefs.pop(name, None)
         prefs.update(self.prefs)
         return prefs
 
@@ -1205,9 +1200,6 @@ def prepare_nimbus_model(executable: str, model: Path, trust_model: Path, prefs:
         raise ValueError("prepare_nimbus_model needs the profile files that trust the CA of the lab: %s is not a directory" % trust_model)
     session = CellRetailSession(executable, dict(prefs or {}), {}, trust_model=Path(trust_model))
     model = Path(model)
-    # The model stands for a browser whose rollouts came from its enrollments: its session declares none of them, and none of their names is taken out of its prefs.js.
-    from_the_enrolment = tuple(rollout.pref for rollout in ROLLOUTS if rollout.pref not in session.prefs)
-    session.left_to_the_enrolment = from_the_enrolment
     with session:
         seen: List[Any] = []
 
@@ -1226,7 +1218,7 @@ def prepare_nimbus_model(executable: str, model: Path, trust_model: Path, prefs:
         if code != 0:
             raise RuntimeError("the retail browser of the model ended with code %s" % code)
         nimbus.copy_profile_model(session.profile_directory, model)
-        nimbus.strip_prefs(model / "prefs.js", [name for name in session.profile_prefs() if name not in from_the_enrolment])
+        nimbus.strip_prefs(model / "prefs.js", session.profile_prefs())
     slugs = nimbus.read_enrolled_slugs(model)
     problems = nimbus.enrolment_problems(slugs)
     if problems:
@@ -1768,47 +1760,9 @@ def _is_public(address: str, public: Dict[int, Any]) -> bool:
     return parsed in public[parsed.version]
 
 
-#: The dynamic UDP ports of Windows, the range a port 0 comes from and ours too: after the last comes the first.
-HOST_PORTS_DYNAMIC = (49152, 65535)
-
-
-def host_port_climbs(ports: Sequence[int], kept: Sequence[Sequence[int]] = ()) -> List[int]:
-    """The climbs between the ports of one connection, counted in the ports the system could give: the ports of the ``kept`` blocks between two of them do not count, so 1 is the next port it could give. With every port in
-    ``HOST_PORTS_DYNAMIC`` the ports are on a circle and the longest climb is left out: it is the stretch the connection did not go through."""
-    ordered = sorted(ports)
-    first, last = HOST_PORTS_DYNAMIC
-
-    def held(low: int, high: int) -> int:
-        return sum(max(0, min(end, high) - max(start, low) + 1) for start, end in kept)
-
-    climbs = [b - a - held(a + 1, b - 1) for a, b in zip(ordered, ordered[1:])]
-    if all(first <= port <= last for port in ordered):
-        low, high = ordered[0], ordered[-1]
-        climbs.append((last - high) + (low - first) + 1 - held(high + 1, last) - held(first, low - 1))
-        climbs.remove(max(climbs))
-    return climbs
-
-
-def ports_of_the_two_families_are_next(ports4: Sequence[int], ports6: Sequence[int], read_kept: Optional[Callable[[], Sequence[Sequence[int]]]] = None,
-                                       errors: Optional[List[str]] = None) -> Optional[bool]:
-    """Whether a port of one family is the next the system could give after a port of the other (``host_port_climbs``: the blocks it keeps, read with ``read_kept``, are not counted). The blocks are read only where no two
-    ports are a distance of 1 apart, which no block can change; None when they could not be read then. ``read_kept`` None: the system keeps none."""
-    pairs = [(a, b) for a in ports4 for b in ports6]
-    if any(abs(a - b) == 1 for a, b in pairs):
-        return True
-    try:
-        kept = read_kept() if read_kept is not None else ()
-    except lab.LabError as failure:
-        if errors is not None:
-            errors.append("webrtc: the ports the system keeps could not be read: %s" % redact(str(failure)))
-        return None
-    return any(host_port_climbs(pair, kept) == [1] for pair in pairs)
-
-
-def relations_of(parsed: Sequence[Dict[str, Any]], public: Optional[Dict[int, Any]] = None, read_kept: Optional[Callable[[], Sequence[Sequence[int]]]] = None,
-                 errors: Optional[List[str]] = None) -> Dict[str, Any]:
+def relations_of(parsed: Sequence[Dict[str, Any]], public: Optional[Dict[int, Any]] = None) -> Dict[str, Any]:
     """What the candidates say of each other, without an address: for each server-reflexive candidate, whether a host candidate has the same address and port; whether the UDP host candidates
-    of the two families have consecutive ports (``ports_of_the_two_families_are_next``; None when a family has none to compare); for each family (``v4``, ``v6``) whether the host candidates are at the public address of that family
+    of the two families have consecutive ports (None when a family has none to compare); for each family (``v4``, ``v6``) whether the host candidates are at the public address of that family
     (``public_addresses``: True when all are, False when one is not, None when there is no host candidate with an address, a name having none) and whether there is a server-reflexive candidate."""
     public = public_addresses() if public is None else public
     hosts = [c for c in parsed if c["type"] == "host"]
@@ -1817,7 +1771,7 @@ def relations_of(parsed: Sequence[Dict[str, Any]], public: Optional[Dict[int, An
     ports = {family: [h["port"] for h in hosts if h["protocol"] == "udp" and _family(h["address"]) == family] for family in (4, 6)}
     consecutive: Optional[bool] = None
     if ports[4] and ports[6]:
-        consecutive = ports_of_the_two_families_are_next(ports[4], ports[6], read_kept, errors)
+        consecutive = any(abs(a - b) == 1 for a in ports[4] for b in ports[6])
     host_is_public: Dict[str, Optional[bool]] = {}
     for family in (4, 6):
         addresses = [h["address"] for h in hosts if _family(h["address"]) == family]
@@ -1846,7 +1800,7 @@ def webrtc_result(state: Dict[str, Any], permission: bool, errors: List[str]) ->
         errors.append("webrtc: the page said %s" % redact(str(state["error"])))
     names = plan_names()
     return {"permission": permission, "gathering": state.get("gathering") or UNMEASURED, "ice_connection": state.get("ice_connection") or UNMEASURED, "connection": state.get("connection") or UNMEASURED,
-            "candidates": [describe_candidate(c, names) for c in parsed], "relations": relations_of(parsed, read_kept=lab.kept_udp_ports, errors=errors), "get_user_media": state.get("gum") if permission else None}
+            "candidates": [describe_candidate(c, names) for c in parsed], "relations": relations_of(parsed), "get_user_media": state.get("gum") if permission else None}
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the measurement

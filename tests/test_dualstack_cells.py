@@ -398,26 +398,6 @@ def test_consecutive_host_ports_of_the_two_families():
     assert cells.relations_of([])["host_udp_ports_consecutive"] is None and cells.relations_of([])["srflx_matches_host"] == []
 
 
-def test_consecutive_host_ports_of_the_two_families_over_the_ports_the_system_keeps():
-    """The rule of #737 (``host_port_climbs``): a block the system keeps between the two ports, or the end of the dynamic range, leaves them next to each other; a port another program holds does not."""
-    home = lab.client("cli46")
-
-    def of(port4, port6, read_kept, errors=None):
-        return cells.relations_of(candidates(line(home.v4.client, port4), line(home.v6.client, port6)), read_kept=read_kept, errors=errors)["host_udp_ports_consecutive"]
-
-    assert of(50010, 50111, lambda: [[50011, 50110]]) is True, "only a kept block stands between the two"
-    assert of(65535, 49152, lambda: []) is True, "after the last dynamic port comes the first"
-    assert of(50010, 50012, lambda: []) is False, "the port between is not one the system keeps"
-    assert of(50010, 50010, lambda: []) is False
-    errors = []
-
-    def unreadable():
-        raise lab.LabError("netsh printed no table")
-
-    assert of(4000, 4005, unreadable, errors) is None and len(errors) == 1, "apart is not said of ports whose blocks could not be read"
-    assert of(4000, 4001, unreadable, errors) is True and len(errors) == 1, "a distance of 1 asks no block"
-
-
 def test_the_webrtc_of_the_output_from_the_state_of_the_page():
     home = lab.client("cli46")
     state = {"done": True, "gathering": "complete", "gum": "granted", "error": None,

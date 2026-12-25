@@ -14,7 +14,7 @@ What the test does, in one launch under strace (the stand-in of ``tests/_strace_
 one under ``strace -f`` in its place):
 
   (a) POISONS the caches first. Fontconfig names the cache of a folder by the md5 of its path and trusts it while the folder's mtime is the one the cache
-      recorded. The test makes a copy of the engine's fonts folder (links to the files) WITHOUT one ``.ttc`` (the MS Gothic collection: MS Gothic, MS PGothic,
+      recorded. The test makes a copy of the engine's fonts folder (links to the files) WITHOUT one ``.ttc`` (``msgothic5_32.ttc``: MS Gothic, MS PGothic,
       MS UI Gothic), gives the copy the mtime of the real folder, and has ``fc-cache`` write the cache of the copy AS IF it were the real folder
       (``<remap-dir as-path=...>``: the cache is named for the real path and lists the real path), once into ``$HOME/.fontconfig`` and once into
       ``$XDG_CACHE_HOME/fontconfig`` of the test, the two folders an old engine reads. A cache valid for the real folder that does not list that face. The
@@ -58,7 +58,6 @@ from pathlib import Path
 import pytest
 
 import _page_bytes as pb
-from _font_names import bundle_manifest
 from _waits import wait_until
 from _strace_stand_in import (
     _detached, _group_members, _group_of, _kill_group, _LINE, _require_strace_can_trace, _RESUMED, _roles, _stand_in, _SYSCALLS, _wait_for_exit)
@@ -72,10 +71,9 @@ pytestmark = [
 
 SEED = 21
 
-#: The face of the screenshot: MS PGothic is face 2 of its collection (face 0 is MS Gothic). The file the poison lacks is the one the
-#: manifest names for it.
+#: The face of the screenshot: MS PGothic is face 2 of msgothic5_32.ttc (face 0 is MS Gothic), the file the poison lacks.
 FAMILY = "MS PGothic"
-MISSING_FACE_FILE = bundle_manifest().faces[FAMILY][0]["file"]
+MISSING_FACE_FILE = "msgothic5_32.ttc"
 
 #: What is traced: the opens (what the test judges), the other calls that look at a path (evidence), and the clones and the execve (the role of a process).
 TRACE = _SYSCALLS + ",openat2"

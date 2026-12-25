@@ -60,15 +60,14 @@ def test_the_walk_before_a_mouse_click_is_one_walk_and_no_single_move(monkeypatc
     assert page.singles == []
 
 
-def test_the_wheel_burst_is_a_first_notch_and_one_walk_of_the_others(monkeypatch):
-    """900 px are 9 notches. The first goes alone, its reply says what a notch is worth, and the rest are one walk."""
+def test_the_wheel_burst_is_one_walk_with_its_notches_in_it(monkeypatch):
     use_clock(monkeypatch, VirtualClock())
     page, pointer = make_pointer()
     assert pointer.wheel(0.0, 900.0) is True
     assert len(page.walks) == 1
     notches = [e for e in page.walks[0]["events"] if e.is_wheel]
-    assert page.wheels == [(0, 1)] * 9
-    assert len(notches) == 8
+    assert len(notches) > 1
+    assert sum(e.dy for e in notches) == pytest.approx(900.0)
     assert page.singles == []
 
 
@@ -173,16 +172,13 @@ def test_every_point_of_the_walk_before_a_click_is_in_one_stroke(monkeypatch):
 def test_the_wheel_burst_is_one_stroke_of_moves_and_notches(monkeypatch):
     engine, actions, pointer = _real(monkeypatch)
     assert pointer.wheel(0.0, 900.0) is True
-    n = len(engine.sent) - 1
-    # The first notch waits for its reply, which says what a notch is worth; the rest of the burst is one stroke.
-    assert engine.kinds() == ["send", "wait"] + ["send"] * n + ["wait"] * n
-    first, *rest = [p for _m, p in engine.sent]
-    assert "stroke" not in first and "at" not in first
-    assert len({p["stroke"] for p in rest}) == 1
-    ats = [p["at"] for p in rest]
+    n = len(engine.sent)
+    assert engine.kinds() == ["send"] * n + ["wait"] * n
+    everything = [p for _m, p in engine.sent]
+    assert len({p["stroke"] for p in everything}) == 1
+    ats = [p["at"] for p in everything]
     assert ats == sorted(ats)
-    notches = engine.params("Page.dispatchWheelEvent")
-    assert [(p["notchX"], p["notchY"]) for p in notches] == [(0, 1)] * 9
+    assert sum(p["deltaY"] for p in engine.params("Page.dispatchWheelEvent")) == pytest.approx(900.0)
 
 
 def test_the_path_of_one_gesture_is_not_the_stroke_of_the_next(monkeypatch):

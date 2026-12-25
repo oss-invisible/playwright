@@ -35,9 +35,6 @@ PLAN_ID = 17375154802
 DIGESTS = {"linux-x86_64": "b0c070a7217cc0ee1ae6aa4b886e4d8d9d31edc34582471d4e6e567acb1edcf7", "win-x86_64": "37798cad4b9cbb273b2dc68b9fe6066bd30ecf879b3ef51ce679622d0f59db9f"}
 
 
-CORE_RUN = 4242
-
-
 def _module():
     assert SCRIPT.is_file(), "scripts/ci_engine_candidate.py is missing: nothing says which engine a round of a line runs on"
     spec = importlib.util.spec_from_file_location("ci_engine_candidate_under_test", SCRIPT)
@@ -97,7 +94,7 @@ def world(tmp_path, monkeypatch):
     pointer = tmp_path / "ci" / "engine-candidate.json"
     pointer.parent.mkdir()
     pointer.write_text(json.dumps({
-        "line": "e77/candidate-2", "run_id": RUN, "series_sha": SERIES, "core_sha": ENGINE_CORE, "seal_tag": "firefox-77-candidate", "core_run": CORE_RUN, "core_commit": ROUND_CORE,
+        "line": "e77/candidate-2", "run_id": RUN, "series_sha": SERIES, "core_sha": ENGINE_CORE, "seal_tag": "firefox-77-candidate",
         "systems": {s: {"artifact": "asset-" + s, "sha256": DIGESTS[s]} for s in sorted(DIGESTS)}}, indent=2) + "\n", encoding="utf-8")
     github.answers[github.run()] = json.dumps({"id": RUN, "head_sha": SERIES, "head_branch": "latitude/e77-final7"})
     for system in DIGESTS:
@@ -174,7 +171,7 @@ def test_a_round_of_a_line_without_a_pointer_is_red(world, capsys):
     code, stdout, err = resolve(world, capsys)
     assert stdout == ""
     assert_red(code, err, "ci/engine-candidate.json", "this branch round has no ci/engine-candidate.json",
-               "run `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40 --core-run N --core-commit SHA40`")
+               "run `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40`")
 
 
 def line_and_seal(world, line, engine=77):
@@ -198,7 +195,7 @@ def test_a_line_that_is_not_of_the_published_engine_still_needs_the_pointer(worl
     code, stdout, err = resolve(world, capsys)
     assert stdout == ""
     assert_red(code, err, "ci/engine-candidate.json", "this branch round has no ci/engine-candidate.json",
-               "run `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40 --core-run N --core-commit SHA40`")
+               "run `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40`")
 
 
 def test_a_run_that_is_gone_is_red(world, capsys):
@@ -378,8 +375,7 @@ def run_of_the_series(world):
 
 
 def set_pointer(world, capsys, core_sha=ENGINE_CORE, run_id=RUN):
-    code = world.module.main(["set", "--run-id", str(run_id), "--line", "e77/candidate-2", "--core-sha", core_sha, "--pointer", str(world.pointer),
-                              "--core-run", str(CORE_RUN), "--core-commit", ROUND_CORE])
+    code = world.module.main(["set", "--run-id", str(run_id), "--line", "e77/candidate-2", "--core-sha", core_sha, "--pointer", str(world.pointer)])
     captured = capsys.readouterr()
     return code, captured.out, captured.err
 
@@ -390,7 +386,6 @@ def test_set_writes_the_pointer_of_the_run(run_of_the_series, capsys):
     assert code == 0, err
     written = json.loads(world.pointer.read_text(encoding="utf-8"))
     assert written == {"line": "e77/candidate-2", "run_id": RUN, "series_sha": SERIES, "core_sha": ENGINE_CORE, "seal_tag": "firefox-77-candidate",
-                       "core_run": CORE_RUN, "core_commit": ROUND_CORE,
                        "systems": {"linux-x86_64": {"artifact": "asset-linux-x86_64", "sha256": DIGESTS["linux-x86_64"]},
                                    "win-x86_64": {"artifact": "asset-win-x86_64", "sha256": DIGESTS["win-x86_64"]}}}
     assert not [c for c in world.calls if c == world.zip(IDS["linux-x86_64"]) or c == world.zip(IDS["win-x86_64"])], "`set` downloads no engine"
@@ -430,43 +425,3 @@ def test_set_refuses_an_artifact_of_another_run_and_a_short_core_sha(run_of_the_
     assert_red(code, err, "scripts/ci_engine_candidate.py set", "is of the run 1 at", "pick the run again")
     code, out, err = set_pointer(world, capsys, core_sha="b477ad6")
     assert_red(code, err, "scripts/ci_engine_candidate.py set", "--core-sha is 'b477ad6', a sha of 40 hexadecimal digits is expected", "give the full commit of the core")
-
-
-# -------------------------------------------------------------------------------------------------------------------------------- the wheel of the core
-
-def _core_run(world, head=ROUND_CORE, digest=None):
-    wheel = io.BytesIO()
-    with zipfile.ZipFile(wheel, "w") as archive:
-        archive.writestr("invisible_core-79.93.0-py3-none-any.whl", b"the wheel")
-        archive.writestr("invisible_core-79.93.0.tar.gz", b"the sdist")
-    body = wheel.getvalue()
-    repo = world.module.CORE_REPO
-    world.answers["repos/%s/actions/runs/%d" % (repo, CORE_RUN)] = json.dumps({"id": CORE_RUN, "head_sha": head})
-    world.answers["repos/%s/actions/runs/%d/artifacts?name=package-dist&per_page=100" % (repo, CORE_RUN)] = json.dumps({"total_count": 1, "artifacts": [{
-        "id": 7, "name": "package-dist", "expired": False, "expires_at": "2026-12-27T17:08:26Z",
-        "digest": digest or "sha256:" + hashlib.sha256(body).hexdigest(), "workflow_run": {"id": CORE_RUN, "head_sha": head}}]})
-    world.answers["repos/%s/actions/artifacts/7/zip" % repo] = body
-
-
-def core_wheel(world, capsys):
-    code = world.module.main(["core-wheel", "--dest", str(world.tmp / "core-wheel"), "--pointer", str(world.pointer)])
-    captured = capsys.readouterr()
-    return code, captured.out, captured.err
-
-
-def test_the_wheel_of_the_cores_line_run_is_the_core_of_the_round(world, capsys):
-    _core_run(world)
-    code, out, err = core_wheel(world, capsys)
-    assert code == 0, err
-    assert "sha=%s" % ROUND_CORE in out.splitlines()
-    assert [p.name for p in (world.tmp / "core-wheel").iterdir()] == ["invisible_core-79.93.0-py3-none-any.whl"]
-
-
-@pytest.mark.parametrize("changes, what", [({"head": "0" * 40}, "the run %d of the core is at" % CORE_RUN),
-                                           ({"digest": "sha256:" + "0" * 64}, "GitHub says")])
-def test_a_core_wheel_that_is_not_the_one_of_the_pointer_is_refused(world, capsys, changes, what):
-    _core_run(world, **changes)
-    code, out, err = core_wheel(world, capsys)
-    assert code == 1
-    assert what in err, err
-    assert "wheel=" not in out

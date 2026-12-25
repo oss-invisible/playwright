@@ -127,40 +127,17 @@ def test_every_test_waits_for_the_release_that_carries_its_property():
 def test_the_release_being_made_carries_only_its_own_properties():
     """firefox-68 holds the tests of the property it carries (networkidle: the held cut of a committed navigation); firefox-69 has a row only for the
     tests that wait for it (the engine's word that a navigation moved to another process; generate mode does not start Glean); firefox-73 holds the two tests that wait for it (a request a route holds ends with its
-    page; page.request_gc() releases the pages the back-forward cache holds); firefox-74 holds the three tests that wait for it (a name whose lookup fails is loaded by name; behind an HTTP or HTTPS proxy the time
-    of resolving a new name is DNS time; a lookup whose first DoH connection the proxy refused is asked again); firefox-78 holds the tests that wait for it (behind a proxy the lookup holds the new connection and is its DNS phase; a proxy that stops taking the credentials ends the lookup; a click reaches what a scrolling box hides; the declared audio context values; the HTML of a copy as on Windows; a backslash in a private file system name; a DoH that did not answer at the birth of a road is asked again; a repeated response header keeps its lines; an inserted text is born before its handler; audio runs with no device; close presses count as on Windows; the declared pointer of a touch PC; decodingInfo with a key system; the declared WebGL limits are enforced; a canvas a worker draws is not read upside down; a DoH slow to open a connection is confirmed and one too slow for a lookup is not; a response() asked early ends as on stock when its page closes or crashes); no other release has a row until a test waits for it."""
+    page; page.request_gc() releases the pages the back-forward cache holds); firefox-74 holds the two tests that wait for it (behind an HTTP or HTTPS proxy the time
+    of resolving a new name is DNS time; a lookup whose first DoH connection the proxy refused is asked again); firefox-78 holds the pointer of a context with has_touch, which is the declared machine's from there on; no other release has a row until a test waits for it."""
     registry = _registry()
     assert sorted(registry) == ["firefox-68", "firefox-69", "firefox-73", "firefox-74", "firefox-78"]
     assert sorted(registry["firefox-68"]["files"]) == ["tests/test_a_page_that_moves_on_e2e.py", "tests/test_fakeweb_p2_e2e.py"]
     assert sorted(registry["firefox-69"]["files"]) == ["tests/test_a_held_ice_port_blinds_the_loopback_checks_e2e.py", "tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py", "tests/test_security_state_engine_e2e.py", "tests/test_the_host_gl_probe_runs_only_on_an_undeclared_engine_linux_e2e.py"]
     assert sorted(registry["firefox-73"]["files"]) == ["tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py",
                                                        "tests/test_request_gc_releases_the_pages_the_cache_holds_e2e.py"]
-    assert sorted(registry["firefox-74"]["files"]) == ["tests/test_a_failed_lookup_on_the_name_road_goes_on_by_name_e2e.py",
-                                                       "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py",
+    assert sorted(registry["firefox-74"]["files"]) == ["tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py",
                                                        "tests/test_a_refused_first_doh_connect_is_retried_e2e.py"]
-    assert sorted(registry["firefox-78"]["files"]) == ["tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",
-                                                       "tests/test_a_failed_lookup_on_the_name_road_goes_on_by_name_e2e.py",
-                                                       "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py",
-                                                       "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py",
-                                                       "tests/test_a_refused_first_doh_connect_is_retried_e2e.py",
-                                                       "tests/test_a_repeated_response_header_keeps_its_lines_e2e.py",
-                                                       "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py",
-                                                       "tests/test_a_response_asked_before_it_arrives_ends_as_on_stock_e2e.py",
-                                                       "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py",
-                                                       "tests/test_an_inserted_text_is_born_before_the_page_sees_it_e2e.py",
-                                                       "tests/test_audio_context_values_are_declared_e2e.py",
-                                                       "tests/test_audio_plays_without_a_device_e2e.py",
-                                                       "tests/test_close_clicks_count_as_on_windows_e2e.py",
-                                                       "tests/test_copied_html_is_shaped_as_on_windows_e2e.py",
-                                                       "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py",
-                                                       "tests/test_doh_through_the_proxy_e2e.py",
-                                                       "tests/test_drm_decoding_info_is_the_declared_one_e2e.py",
-                                                       "tests/test_every_road_reads_one_value_e2e.py",
-                                                       "tests/test_opfs_names_refuse_a_backslash_e2e.py",
-                                                       "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py",
-                                                       "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py",
-                                                       "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py",
-                                                       "tests/test_webgl_declared_limits_e2e.py"]
+    assert sorted(registry["firefox-78"]["files"]) == ["tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py"]
 
 
 def test_a_test_of_the_accumulated_line_gated_on_the_release_being_made_is_named():

@@ -287,15 +287,14 @@ HOST_TEXT_KEYS = (
     "c2d.gradtext.getImageData", "c2d.gradtext.png", "c2d.measure", "dom.span_boxes",
     "c2d.offscreen.getImageData", "c2d.offscreen.convertToBlob",
 )
-#: RGBA / UNSIGNED_BYTE readPixels of a texture: what is sampled through a coordinate is left exact by the noise of the engine, so what a page reads from
-#: ours is stock's value.
-HOST_WEBGL_SAMPLED_KEYS = (
+#: RGBA / UNSIGNED_BYTE readPixels of a texture: the engine projects them with its seed (gfx::StealthProjectPixels), so what a page reads from ours is
+#: the projection of the bytes of stock, never the bytes of stock.
+HOST_WEBGL_PROJECTED_KEYS = (
     "gl1.texture.linear.readPixels", "gl1.texture.mip.readPixels", "gl2.texture.linear.readPixels", "gl2.texture.mip.readPixels",
 )
-#: FLOAT readPixels of a float render target whose values are computed from a varying: the noise of the engine moves them, so stock's value is what
-#: our engine reads with the noise declared off, and with the noise on it reads another.
-HOST_WEBGL_COMPUTED_KEYS = ("gl2.float_target.readPixels",)
-HOST_KEYS = tuple(sorted(HOST_TEXT_KEYS + HOST_WEBGL_SAMPLED_KEYS + HOST_WEBGL_COMPUTED_KEYS))
+#: FLOAT readPixels of a float render target: returned raw by the engine, so it is stock's value.
+HOST_WEBGL_RAW_KEYS = ("gl2.float_target.readPixels",)
+HOST_KEYS = tuple(sorted(HOST_TEXT_KEYS + HOST_WEBGL_PROJECTED_KEYS + HOST_WEBGL_RAW_KEYS))
 #: How many launches of stock Firefox the comparison reads (after the warm-up that is thrown away): two that differ make stock unstable.
 STOCK_LAUNCHES = 2
 #: Windows libraries whose build is printed with every problem: what draws the host keys.
@@ -360,17 +359,19 @@ def declared_shape_problems(raw: Any) -> List[str]:
     return problems
 
 
-def host_verdict(declared: Dict[str, Any], stock: List[Dict[str, Any]], ours: Dict[str, Any], ours_raw: Dict[str, Any], host: str = "") -> List[str]:
+def host_verdict(declared: Dict[str, Any], stock: List[Dict[str, Any]], ours: Dict[str, Any],
+                 projected_stock: Dict[str, Any], projected_raw: Dict[str, Any], host: str = "") -> List[str]:
     """The problems of the host keys, empty when the verdict is green.
 
     `declared` is the `keys` of the declaration file; `stock` the probe values of the launches of stock Firefox (STOCK_LAUNCHES of them, the warm-up
-    not among them); `ours` the probe values of our engine; `ours_raw` those of our engine with the noise declared off. What is expected of each key is
-    stock's value; for the keys of HOST_WEBGL_COMPUTED_KEYS it is read from `ours_raw`.
+    not among them); `ours` the probe values of our engine; `projected_stock` and `projected_raw` {key: value} of the bytes of stock and of our
+    engine without the projection, drawn as a texture in our browser and read back (the projection of the engine applied to those bytes), for the
+    keys of HOST_WEBGL_PROJECTED_KEYS. What is expected of each key is stock's value, or for those keys the projection of stock's bytes.
 
     RED when: (a) a host key that is not declared differs from what is expected; (b) a declared key equals what is expected (the declaration must
     shorten); (c) stock is not stable: its launches differ on a host key; (d) stock, or a host key in stock or in ours, is missing; (e) a declared
-    key is not a host key; (f) a key that the noise moves reads in `ours` what it reads in `ours_raw`: the noise is not there. Every problem carries
-    the value of ours, the expected one and the host (`host`)."""
+    key is not a host key; (f) the control fails: the projection of the bytes of our engine without the projection is not what our engine returns,
+    so the formula is not the engine's. Every problem carries the value of ours, the expected one and the host (`host`)."""
     problems: List[str] = []
 
     def say(text: str) -> None:
@@ -382,17 +383,11 @@ def host_verdict(declared: Dict[str, Any], stock: List[Dict[str, Any]], ours: Di
     if len(stock) != STOCK_LAUNCHES:
         say("stock Firefox: %d launch(es) of the %d read, so there is nothing to compare the host keys with" % (len(stock), STOCK_LAUNCHES))
     for key in HOST_KEYS:
-        computed = key in HOST_WEBGL_COMPUTED_KEYS
-        mine = comparable(key, (ours_raw if computed else ours).get(key))
+        projected = key in HOST_WEBGL_PROJECTED_KEYS
+        mine = comparable(key, ours.get(key))
         theirs = [comparable(key, launch.get(key)) for launch in stock]
         if mine is None:
-            say("%s: our engine did not return it (ours missing, expected: stock)" % key)
-        if computed:
-            noised = comparable(key, ours.get(key))
-            if noised is None:
-                say("%s: our engine with the noise on did not return it" % key)
-            elif noised == mine:
-                say("%s: with the noise on ours is %s, the same as with the noise declared off: the noise is not in the drawing" % (key, _show(noised)))
+            say("%s: our engine did not return it (ours missing, expected: stock%s)" % (key, "'s bytes projected" if projected else ""))
         if any(t is None for t in theirs):
             say("%s: stock Firefox did not return it in launch(es) %s of %d (ours %s)"
                 % (key, ", ".join(str(i + 1) for i, t in enumerate(theirs) if t is None), STOCK_LAUNCHES, _show(mine)))
@@ -406,16 +401,31 @@ def host_verdict(declared: Dict[str, Any], stock: List[Dict[str, Any]], ours: Di
         if any("unreadable" in (t or {}) for t in theirs + [mine]):
             say("%s: a PNG cannot be compared (ours %s, stock %s)" % (key, _show(mine), _show(theirs[0])))
             continue
-        expected = theirs[0]
+        expected, expected_what = theirs[0], "stock"
+        if projected:
+            expected_what = "the projection of the bytes of stock"
+            expected = comparable(key, projected_stock.get(key)) if isinstance(projected_stock.get(key), dict) and "h" in projected_stock[key] else None
+            if expected is None:
+                say("%s: the bytes of stock could not be projected in our browser (%s): ours %s"
+                    % (key, _show(projected_stock.get(key)), _show(mine)))
+                continue
+            control = comparable(key, projected_raw.get(key)) if isinstance(projected_raw.get(key), dict) and "h" in projected_raw[key] else None
+            if control is None:
+                say("%s: the bytes of our engine without the projection could not be projected (%s): ours %s"
+                    % (key, _show(projected_raw.get(key)), _show(mine)))
+            elif mine is not None and control != mine:
+                say("%s: the control fails: the projection of the bytes of our engine with the projection off is %s and ours is %s: the formula is not the engine's, "
+                    "so what is expected here (%s) is not known" % (key, _show(control), _show(mine), _show(expected)))
+                continue
         if mine is None:
             continue
         equal = mine == expected
         if key in declared and equal:
-            say("%s: declared as different and equal: ours %s is %s (stock): the declaration must shorten, drop %s from %s"
-                % (key, _show(mine), _show(expected), key, DECLARED_RELATIVE))
+            say("%s: declared as different and equal: ours %s is %s (%s): the declaration must shorten, drop %s from %s"
+                % (key, _show(mine), _show(expected), expected_what, key, DECLARED_RELATIVE))
         elif key not in declared and not equal:
-            say("%s: ours %s, expected %s (stock): this host key is not declared and it differs; the declaration may only shorten, so this is a defect of the product to fix"
-                % (key, _show(mine), _show(expected)))
+            say("%s: ours %s, expected %s (%s): this host key is not declared and it differs; the declaration may only shorten, so this is a defect of the product to fix"
+                % (key, _show(mine), _show(expected), expected_what))
     return problems
 
 

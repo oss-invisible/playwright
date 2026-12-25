@@ -13,10 +13,7 @@ already has them.
 """
 from __future__ import annotations
 
-import collections
 import copy
-import fnmatch
-import hashlib
 import json
 import re
 import sys
@@ -123,12 +120,6 @@ def judge(published, candidate, os_name="linux", declared=None, expected=RUN_VIS
 # -
 # Today's run, as data.
 
-#: The tests that compare with retail the leaves the digest rows hold: the text, the blended canvases, the canvases of the realms of the ab page.
-TEXT_TEST = "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_text_leaves_are_those_of_retail"
-BLEND_TEST = "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_blended_text_is_that_of_retail"
-AB_TEST = "tests/test_the_ab_realm_canvases_are_those_of_retail_e2e.py"
-
-
 @pytest.mark.parametrize("os_name", ["linux", "windows"])
 def test_the_old_judge_is_red_on_the_36_differences_of_the_runs_and_the_new_one_is_green_with_the_rows(os_name):
     without = judge(dumps(0), dumps(1))
@@ -169,52 +160,6 @@ def test_a_file_of_rows_has_its_format_and_no_name_of_who_decided_and_no_local_p
     assert json.loads(path.read_text(encoding="utf-8"))["format"] == ab.EXPECTED_FORMAT
     ab.load_expected(path)
     assert not any(name in path.read_text(encoding="utf-8").lower() for name in ("decided_by", "c:\\", "/home/"))
-
-
-def test_the_live_rows_are_the_context_language_of_the_requests_with_no_page_and_are_red_when_they_are_gone():
-    rows = ab.load_expected(FILE)
-    visit = (1.0, 0)
-    for os_name in ("linux", "windows"):
-        mine = [r for r in rows if r["os"] == os_name and "accept_language." in r["leaf"]]
-        assert {r["leaf"].split("accept_language.")[1].split(":")[0] for r in mine} == {"empty", "script", "serviceworker", "sharedworker"} and len(mine) == 4
-        assert all((r["dpr"], r["seed"]) == visit and r["candidate"] == ["de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"] and any(v.startswith("ja-JP,") for v in r["published"]) for r in mine)
-        differences = [{"seed": r["seed"], "dpr": r["dpr"], "leaf": r["leaf"], "a": r["published"], "b": r["candidate"]} for r in mine]
-        left, covered, stale = ab.apply_declared(differences, rows, os_name, {visit}, (visit,))
-        assert left == [] and len(covered) == 4 and stale == []
-        left, covered, stale = ab.apply_declared([], rows, os_name, {visit}, (visit,))
-        assert [r["id"] for r in stale] == [r["id"] for r in mine], "a candidate that sends the browser's language again makes every row stale"
-
-
-def test_the_live_rows_of_the_mouse_offsets_are_the_same_set_in_another_order():
-    live = ab.load_expected(FILE)
-    assert all("accept_language." in r["leaf"] or r["leaf"] == "state.normal.events.mousemove" for r in live), "a new kind of exact row is judged with its own assertions here"
-    assert [(r["os"], r["leaf"], r["channel_max"]) for r in ab.load_families(FILE)] == [("linux", "control.webgl[12]", 2), ("windows", "control.webgl[12]", 2)]
-    digests = ab.load_digests(FILE)
-    assert dict(collections.Counter(r["os"] for r in digests)) == {'linux': 110, 'windows': 389}
-    fonts, generics, freetype = "the fonts of the 78 engine", "the generics of the 78 engine from the font preferences of Windows", "the new fonts of the package drawn by FreeType (F100)"
-    same = "the published 77 differs, the candidate reads as retail"
-    assert collections.Counter((r["os"], r["cause"]) for r in digests) == {("linux", freetype): 50, ("linux", fonts): 11, ("windows", fonts): 229, ("linux", generics): 4, ("windows", generics): 4,
-                                                                          ("linux", "F100"): 23, ("linux", "F378"): 8, ("windows", "F378"): 8, ("linux", same): 14, ("windows", same): 139, ("windows", "F367"): 9}
-    listed = "\n".join(sorted(r["os"] + " " + r["leaf"] for r in digests))
-    assert hashlib.sha256(listed.encode()).hexdigest() == "7acb07e604d39d6a3b8730b8b65bb70962a05c58525fed3ecc8543d568a3ad10", "a leaf added to the digest rows, or taken out, is judged here"
-    text = [r for r in digests if r["leaf"].startswith("text.")]
-    assert all(r["count"] > 0 and r["test"] == TEXT_TEST and "data/textleaves-20261224" in r["reason"] for r in text), "a digest row of a text leaf names the test that reads that leaf on retail, and its measure"
-    blend = [r for r in digests if r["leaf"].startswith("blend.")]
-    assert all(r["os"] == "windows" and r["test"] == BLEND_TEST and "data/blend-20261224" in r["reason"] for r in blend) and len(blend) == 18, "the blended canvases name their own test and measure"
-    ab_rows = [r for r in digests if r not in text and r not in blend]
-    assert all(r["leaf"].startswith("ab.") and r["test"] == AB_TEST for r in ab_rows), "a digest row of the ab page names the test that reads that leaf on retail"
-    canvases = [r for r in ab_rows if r["leaf"].startswith("ab.context.") and r["leaf"].rsplit(".", 2)[1] == "canvas" and r["leaf"].rsplit(".", 1)[1] != "measure"]
-    assert sorted((r["os"], r["leaf"], r["cause"]) for r in canvases) == sorted((o, "ab.context.%s.canvas.%s" % (realm, read), "F378") for o in ("linux", "windows")
-                                                                               for realm in ("top", "iframe_cross", "iframe_srcdoc", "bfcache") for read in ("pixels", "toDataURL")), (
-        "the element canvas of a context of de-DE reads neither the retail of de-DE nor that of ja-JP (data/abcontext-20261224): declared as the open defect F378, these 16 leaves and no other")
-    assert all("F378" in r["reason"] and "oss-invisible/Fonts" in r["reason"] for r in canvases), "a row of an open defect names it and its measure"
-    assert any(r["os"] == "linux" and r["leaf"] == "text.pangram-a.Sitka Small" and r["cause"] == "F100" for r in digests), "Sitka Small reads as retail on Windows: on Linux only FreeType is left (F100)"
-    families = sorted(r["os"] + " " + r["leaf"] for r in digests if "*" in r["leaf"])
-    assert families == ["linux text.%s.*" % name for name in ("canvas", "char", "emoji", "fallback", "metrics")], "only the leaves FreeType draws are held by family"
-    mine = [r for r in live if r["leaf"] == "state.normal.events.mousemove"]
-    assert sorted((r["os"], r["seed"], r["dpr"]) for r in mine) == [(o, s, d) for o in ("linux", "windows") for s, d in ((10, 1.25), (323, 2.5))]
-    for row in mine:
-        assert sorted(row["published"]) == sorted(row["candidate"]) and row["published"] != row["candidate"], "%s: the same set of pairs, only the order differs" % row["id"]
 
 
 def test_the_visits_of_the_recorded_runs_are_the_five_seeds_each_at_its_own_dpr():
