@@ -7761,5 +7761,16 @@
   "fix": "oss-invisible/playwright@d45c9a3457c427a214a40ab33c011e26ca27657b",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_wpt_bank_server.py::test_a_pass_that_waits_loads_its_page_in_the_tab_that_waited_for_the_machine[True]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A pass by frequency of the web tests loaded its page right after opening its tab, so it measured the page together with the declared difference of a new page (F372): pages with no difference of their own came out red by frequency",
+  "fix": "oss-invisible/playwright@4ad685803a525a623d142eee6ad9900ac4abc585",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]
