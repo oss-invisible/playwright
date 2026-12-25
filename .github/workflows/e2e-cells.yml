@@ -26,13 +26,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arm: base-1, busy: 12, pages: 4, from: 240, span: 120, stock: "" }
-          - { arm: base-2, busy: 12, pages: 4, from: 240, span: 120, stock: "" }
-          - { arm: busy0, busy: 0, pages: 4, from: 240, span: 120, stock: "" }
-          - { arm: busy30, busy: 30, pages: 4, from: 240, span: 120, stock: "" }
-          - { arm: pages8, busy: 12, pages: 8, from: 240, span: 120, stock: "" }
-          - { arm: wide, busy: 12, pages: 4, from: 150, span: 300, stock: "" }
-          - { arm: stock, busy: 12, pages: 4, from: 240, span: 120, stock: "1" }
+          - { arm: b6, busy: 12, pages: 2, from: 240, span: 120, browsers: 6, headed: "", client: "" }
+          - { arm: b6wide, busy: 12, pages: 2, from: 150, span: 300, browsers: 6, headed: "", client: "" }
+          - { arm: b6client, busy: 12, pages: 2, from: 20000, span: 120, browsers: 6, headed: "", client: "1" }
+          - { arm: b6quiet, busy: 0, pages: 5, from: 20000, span: 120, browsers: 6, headed: "", client: "1" }
+          - { arm: headed, busy: 12, pages: 4, from: 240, span: 120, browsers: 1, headed: "1", client: "" }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -81,7 +79,7 @@ jobs:
         shell: bash
         run: python scripts/ci_lab_geoip.py build
       - name: The one test, 8 launches
-        timeout-minutes: 40
+        timeout-minutes: 11
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
@@ -89,17 +87,22 @@ jobs:
           RL_PAGES: ${{ matrix.pages }}
           RL_CLOSE_FROM_MS: ${{ matrix.from }}
           RL_CLOSE_SPAN_MS: ${{ matrix.span }}
-          RL_STOCK: ${{ matrix.stock }}
+          RL_BROWSERS: ${{ matrix.browsers }}
+          RL_HEADED: ${{ matrix.headed }}
+          RL_CLIENT_CLOSE: ${{ matrix.client }}
         run: |
           red=0
+          n=0
           for i in $(seq 1 8); do
+            if [ $SECONDS -gt 420 ]; then break; fi
+            n=$((n+1))
             echo "=== launch $i"; s=$SECONDS
             PREFIX=""; if [ "$RUNNER_OS" = Linux ]; then PREFIX="xvfb-run -a"; fi
             $PREFIX env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_page_draws_again_after_its_popup_closes_e2e.py -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -s -q --timeout 600 --timeout-method thread > "$RUNNER_TEMP/l.log" 2>&1 || red=$((red+1))
             grep -E "^popups closed|^E |Error|passed|failed" "$RUNNER_TEMP/l.log" | head -12 | cut -c1-600
             echo "took $((SECONDS-s)) s"
           done
-          echo "RL RESULT ${{ matrix.arm }} $RUNNER_OS: reds $red of 8"
+          echo "RL RESULT ${{ matrix.arm }} $RUNNER_OS: reds $red of $n"
   cells-windows:
     name: render layers windows (${{ matrix.arm }})
     runs-on: windows-latest
@@ -114,11 +117,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arm: base, busy: 12, pages: 4, from: 240, span: 120, stock: "" }
-          - { arm: busy30, busy: 30, pages: 4, from: 240, span: 120, stock: "" }
-          - { arm: pages8, busy: 12, pages: 8, from: 240, span: 120, stock: "" }
-          - { arm: wide, busy: 12, pages: 4, from: 150, span: 300, stock: "" }
-          - { arm: stock, busy: 12, pages: 4, from: 240, span: 120, stock: "1" }
+          - { arm: headed, busy: 12, pages: 4, from: 240, span: 120, browsers: 1, headed: "1", client: "" }
+          - { arm: headedclient, busy: 12, pages: 4, from: 20000, span: 120, browsers: 1, headed: "1", client: "1" }
+          - { arm: b6, busy: 12, pages: 2, from: 240, span: 120, browsers: 6, headed: "", client: "" }
+          - { arm: b6client, busy: 12, pages: 2, from: 20000, span: 120, browsers: 6, headed: "", client: "1" }
+          - { arm: narrow, busy: 12, pages: 4, from: 280, span: 40, browsers: 1, headed: "", client: "" }
+          - { arm: client, busy: 12, pages: 4, from: 20000, span: 120, browsers: 1, headed: "", client: "1" }
+          - { arm: headedquiet, busy: 0, pages: 4, from: 240, span: 120, browsers: 1, headed: "1", client: "" }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -148,7 +153,7 @@ jobs:
         shell: bash
         run: python scripts/ci_lab_geoip.py build
       - name: The one test, 8 launches
-        timeout-minutes: 40
+        timeout-minutes: 11
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
@@ -156,14 +161,19 @@ jobs:
           RL_PAGES: ${{ matrix.pages }}
           RL_CLOSE_FROM_MS: ${{ matrix.from }}
           RL_CLOSE_SPAN_MS: ${{ matrix.span }}
-          RL_STOCK: ${{ matrix.stock }}
+          RL_BROWSERS: ${{ matrix.browsers }}
+          RL_HEADED: ${{ matrix.headed }}
+          RL_CLIENT_CLOSE: ${{ matrix.client }}
         run: |
           red=0
+          n=0
           for i in $(seq 1 8); do
+            if [ $SECONDS -gt 420 ]; then break; fi
+            n=$((n+1))
             echo "=== launch $i"; s=$SECONDS
             PREFIX=""; if [ "$RUNNER_OS" = Linux ]; then PREFIX="xvfb-run -a"; fi
             $PREFIX env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_page_draws_again_after_its_popup_closes_e2e.py -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -s -q --timeout 600 --timeout-method thread > "$RUNNER_TEMP/l.log" 2>&1 || red=$((red+1))
             grep -E "^popups closed|^E |Error|passed|failed" "$RUNNER_TEMP/l.log" | head -12 | cut -c1-600
             echo "took $((SECONDS-s)) s"
           done
-          echo "RL RESULT ${{ matrix.arm }} $RUNNER_OS: reds $red of 8"
+          echo "RL RESULT ${{ matrix.arm }} $RUNNER_OS: reds $red of $n"

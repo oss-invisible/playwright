@@ -105,7 +105,12 @@ def test_a_page_is_drawn_again_each_time_its_popup_closes(firefox_binary, site):
         for round_ in range(ROUNDS):
             close_after = CLOSE_FROM_MS + (round_ * 37 + number * 13) % CLOSE_SPAN_MS
             await page.evaluate("value => window.__closeAfter(value)", close_after)
-            await page.click("#open")
+            if os.environ.get("RL_CLIENT_CLOSE"):
+                async with page.expect_popup() as popup:
+                    await page.click("#open")
+                await (await popup.value).close()
+            else:
+                await page.click("#open")
             drawn = await page.evaluate("window.__after")
             if drawn < FRAMES:
                 hidden.append((number, round_, close_after, drawn))
@@ -122,9 +127,12 @@ def test_a_page_is_drawn_again_each_time_its_popup_closes(firefox_binary, site):
                 await asyncio.gather(*(window(browser, number) for number in range(PAGES)))
                 await browser.close()
             return
-        async with InvisiblePlaywright(seed=20260723, binary_path=firefox_binary, headless=True) as browser:
-            await asyncio.gather(*(window(browser, number) for number in range(PAGES)))
+        async def one(index):
+            async with InvisiblePlaywright(seed=20260723, binary_path=firefox_binary, headless=not os.environ.get("RL_HEADED")) as browser:
+                await asyncio.gather(*(window(browser, index * PAGES + number) for number in range(PAGES)))
+
+        await asyncio.gather(*(one(index) for index in range(int(os.environ.get("RL_BROWSERS", "1")))))
 
     asyncio.run(run())
-    print("popups closed: %d, pages left undrawn: %d %s" % (PAGES * ROUNDS, len(hidden), hidden))
+    print("popups closed: %d, pages left undrawn: %d %s" % (PAGES * ROUNDS * int(os.environ.get("RL_BROWSERS", "1")), len(hidden), hidden))
     assert hidden == [], "a selected page was not drawn after its popup closed: (window, round, close after ms, frames) %s" % hidden
