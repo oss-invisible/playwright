@@ -66,7 +66,7 @@ class Retail(retail.RetailSession):
         """The page in a tab of its own, with no cookie of an earlier page: what a page leaves behind (history, session storage, focus,
         cookies) does not reach the next one. The order of the pages differs between the two systems, so a leftover would be a difference."""
         self.call("chrome", "WebDriver:ExecuteScript", {"script": "Services.cookies.removeAll();", "args": []})
-        tab = self.call("content", "WebDriver:NewWindow", {"type": "tab", "focus": True})["handle"]
+        tab = self.call("content", "WebDriver:NewWindow", {"type": os.environ.get("RETAIL_KIND", "tab"), "focus": True})["handle"]
         self.call("content", "WebDriver:CloseWindow", {})
         self.call("content", "WebDriver:SwitchToWindow", {"handle": tab, "focus": True})
         self.call("content", "WebDriver:Navigate", {"url": url})
