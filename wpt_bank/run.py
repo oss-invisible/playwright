@@ -175,7 +175,22 @@ def published(trust_model: Path, dpr: float):
         shutil.rmtree(profile, ignore_errors=True)
 
 
-SIDES = {"ours": ours, "retail": real, "published": published}
+
+
+@contextlib.contextmanager
+def retail_cache(trust_model: Path, dpr: float):
+    """Probe: retail with the HTTP cache preferences the core of ours sets (invisible_core/prefs/desktop.py)."""
+    before = dict(retail.PROFILE_PREFS)
+    retail.PROFILE_PREFS.update({"browser.cache.disk.smart_size.enabled": False, "browser.cache.disk.capacity": 1048576, "browser.cache.memory.capacity": 32768})
+    try:
+        with Retail(retail.retail_executable(), dpr, trust_model) as session:
+            yield session.go
+    finally:
+        retail.PROFILE_PREFS.clear()
+        retail.PROFILE_PREFS.update(before)
+
+
+SIDES = {"ours": ours, "retail": real, "published": published, "retailcache": retail_cache}
 
 
 def manifest_tests(manifest: dict, folders: list) -> tuple:
@@ -357,7 +372,7 @@ def published_runs_last(system: str, version: str, urls: list) -> bool:
 def frequency_order(passes, published_last=False):
     """(pass, arm) in the order a job runs them: each pass begins with the next arm, and every job begins with retail, whose time on a
     page sets the guard of all. With <published_last> the published version runs after every pass of the other two."""
-    arms = ("retail", "ours") if published_last else ("retail", "ours", "published")
+    arms = ("retail", "ours") if published_last else ("retail", "ours", "published", "retailcache")
     for turn, number in enumerate(passes):
         for side in arms[turn % len(arms):] + arms[:turn % len(arms)]:
             yield number, side
@@ -386,6 +401,7 @@ def main() -> int:
     global PUBLISHED
     PUBLISHED = args.published
     started = time.monotonic()
+    judge.FREQUENCY_PASSES = 80
     args.out.mkdir(parents=True, exist_ok=True)
     system = platform.system().lower()
     tag = f"{system}-{args.shard}"

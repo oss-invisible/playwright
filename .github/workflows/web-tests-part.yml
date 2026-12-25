@@ -51,16 +51,8 @@ env:
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
-  linux-deps:
-    uses: ./.github/workflows/linux-deps.yml
-    with:
-      name: ${{ inputs.settle != '' && 'web-tests-settle' || 'web-tests' }}
-      packages: xvfb libnss3-tools pulseaudio pulseaudio-utils
-      playwright_wrapper_ref: ${{ github.sha }}
-
   bank:
     name: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }} part ${{ matrix.shard }}
-    needs: linux-deps
     runs-on: ${{ matrix.os }}
     env:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
@@ -70,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: [windows-latest]
         # 28 parts on Linux, 24 on Windows (the --shards below). The second round is the parts of the frequency alone.
         shard: ${{ fromJSON(inputs.settle != '' && inputs.shards || inputs.pages != '' && '[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]' || '[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]') }}
         exclude: ${{ fromJSON(inputs.settle != '' && inputs.exclude || '[{"os":"windows-latest","shard":24},{"os":"windows-latest","shard":25},{"os":"windows-latest","shard":26},{"os":"windows-latest","shard":27}]') }}
@@ -131,12 +123,6 @@ jobs:
         uses: ./.github/actions/core-from-branch
         with:
           artifact: ${{ inputs.core_artifact }}
-      - name: The Linux packages (the run's linux-deps job)
-        if: env.SYSTEM == 'linux'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: ${{ needs.linux-deps.outputs.artifact }}
-          path: /tmp/linux-deps
       - name: System deps
         if: env.SYSTEM == 'linux'
         run: |
@@ -232,6 +218,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: ${{ inputs.settle != '' && 'settle' || 'wpt' }}-${{ env.SYSTEM }}-${{ matrix.shard }}
+          name: ${{ inputs.settle }}-${{ env.SYSTEM }}-${{ matrix.shard }}
           path: out
           if-no-files-found: warn
