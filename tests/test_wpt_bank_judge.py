@@ -1,5 +1,6 @@
 """The judge of the web-platform-tests bank (wpt_bank/judge.py): what is red, what is green, and that the lists only shorten."""
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -554,3 +555,125 @@ def test_a_gap_too_small_for_one_round_shows_in_the_sum_of_rounds():
     assert reds(FREQUENT, one) == []
     assert judge.summed(FREQUENT, [one, one, one])
     assert judge.summed(FREQUENT, [frequency_round(30, 36)] * 3) == []
+
+
+def first_round(ours_failed, retail_failed=0, pages=("/a.html",), passes=11):
+    """Pages of Windows that are not in frequency.tsv: ours fails the sub-test in <ours_failed> of its passes, retail in <retail_failed>."""
+    results, keys = {}, [("windows", url) for url in pages]
+    for key in keys:
+        results[key] = {("ours", n): FAIL if n < ours_failed else PASS for n in range(passes)}
+        results[key].update({("retail", n): FAIL if n < retail_failed else PASS for n in range(passes)})
+    return {"pages": {key: passes - 1 for key in keys}, "results": results, "again": set(keys), "muted": set(),
+            "suite": {SUITE}, "retail": {RETAIL}, "systems": {"windows"}, "images": {s: {i} for s, i in IMAGES.items()}, "left_out": {}}
+
+
+def nothing_ran():
+    return {"pages": {}, "results": {}, "again": set(), "muted": set(), "suite": set(), "retail": set(), "systems": set(), "images": {}, "left_out": {}}
+
+
+def pages_to_settle(the_lists, got):
+    return judge.settle_pages(the_lists, judge.compare(got, the_lists)[0])
+
+
+def of_t(counted):
+    return [row[3:] for row in counted if row[2] == "t"]
+
+
+def test_a_difference_with_one_outcome_on_each_side_stays_red_and_has_no_second_round():
+    got = first_round(11)
+    assert pages_to_settle(lists(), got) == []
+    assert "not listed" in reds(lists(), got, settled=frequency_round(0, 0))[0]
+
+
+def test_a_mixed_difference_that_the_second_round_does_not_see_is_green_with_its_counts():
+    got, counted = first_round(3), []
+    assert pages_to_settle(lists(), got) == [("windows", "/a.html")]
+    assert reds(lists(), got, settled=frequency_round(0, 0), counted=counted) == []
+    assert of_t(counted) == [("PASS:100", "PASS:100")]
+
+
+def test_the_first_sample_is_not_counted_with_the_second():
+    counted = []
+    assert reds(lists(), first_round(10), settled=frequency_round(0, 0), counted=counted) == []
+    assert of_t(counted) == [("PASS:100", "PASS:100")]
+
+
+def test_ours_that_fails_more_often_in_the_second_round_is_red():
+    found = reds(lists(), first_round(3), settled=frequency_round(15, 0))
+    assert [line for line in found if "ours fails more often than retail, 15 of 100 against 0 of 100" in line], found
+
+
+def test_an_outcome_that_does_not_come_as_often_in_the_second_round_is_red_in_either_direction():
+    found = reds(lists(), first_round(0, 3), settled=frequency_round(0, 30))
+    assert [line for line in found if line.startswith("second round, windows /a.html t")], found
+
+
+def test_a_pass_missing_from_the_second_round_is_red():
+    found = reds(lists(), first_round(3), settled=frequency_round(0, 0, passes=99))
+    assert [line for line in found if line.startswith("missing in the second round")], found
+
+
+def test_a_list_of_the_second_round_without_its_round_is_red():
+    assert [line for line in reds(lists(), first_round(3), settled=nothing_ran()) if line.startswith("missing in the second round")]
+    assert "not listed" in reds(lists(), first_round(3))[0]
+
+
+def test_more_than_forty_pages_stay_red_without_a_second_round():
+    pages = tuple(f"/p{n:02d}.html" for n in range(judge.SETTLE_PAGES + 1))
+    assert len(pages_to_settle(lists(), first_round(3, pages=pages[:-1]))) == 40
+    got = first_round(3, pages=pages)
+    assert pages_to_settle(lists(), got) == []
+    found = reds(lists(), got, settled=nothing_ran())
+    assert len(found) == 41 and all("not listed" in line for line in found), found
+
+
+def test_a_listed_difference_is_neither_listed_for_the_second_round_nor_judged_on_it():
+    listed = lists(differences=LISTED)
+    assert pages_to_settle(listed, first_round(3)) == []
+    assert "listed as" in reds(listed, first_round(3), settled=frequency_round(0, 0))[0]
+    two = first_round(3)
+    for side in ("ours", "retail"):
+        for number in range(11):
+            two["results"]["windows", "/a.html"][side, number] = page(("t", int(side == "ours"), None), ("u", int(side == "ours" and number < 3), None))
+    second = frequency_round(0, 0)
+    for side in ("ours", "retail"):
+        for number in range(judge.FREQUENCY_PASSES):
+            second["results"]["windows", "/a.html"][side, number] = page(("t", int(side == "ours"), None), ("u", 0, None))
+    assert pages_to_settle(listed, two) == [("windows", "/a.html")]
+    assert reds(listed, two, settled=second) == []
+
+
+def test_a_page_mixed_on_linux_alone_asks_no_pass_of_windows():
+    the_lists = lists(not_comparable=[("windows", "/a.html")])
+    got = first_round(3)
+    got["pages"] = {("linux", url): repeats for (_, url), repeats in got["pages"].items()}
+    got["results"] = {("linux", url): found for (_, url), found in got["results"].items()}
+    got["again"] = set(got["pages"])
+    got["systems"] = {"linux", "windows"}
+    assert pages_to_settle(the_lists, got) == [("linux", "/a.html")]
+    assert judge.settle_urls("linux\t/a.html\n", "linux") == ["/a.html"]
+    assert judge.settle_urls("linux\t/a.html\n", "windows") == []
+    second = frequency_round(0, 0)
+    second["results"] = {("linux", url): found for (_, url), found in second["results"].items()}
+    second["systems"] = {"linux"}
+    counted = []
+    assert reds(the_lists, got, settled=second, counted=counted) == []
+    assert [row[0] for row in counted] == ["linux", "linux"]
+
+
+def test_a_second_round_of_another_retail_is_red():
+    other = dict(frequency_round(0, 0), retail={"160.0"})
+    assert [line for line in reds(lists(), first_round(3), settled=other) if "not of the suite and retail" in line]
+
+
+def test_the_command_writes_the_list_of_the_second_round(tmp_path):
+    got = first_round(3)
+    (tmp_path / "list-windows-0.json").write_text(json.dumps({"system": "windows", "suite": SUITE, "retail": RETAIL, "image": "i", "tests": ["/a.html"],
+                                                             "muted": [], "repeats": 10, "left_out": {}}), encoding="utf-8")
+    lines = [json.dumps({"system": "windows", "side": side, "pass": n, "url": "/a.html", "seconds": 1, "outcome": None,
+                         "report": {"harness": [0, None], "tests": [["t", int(result == FAIL), None]]}})
+             for (side, n), result in got["results"]["windows", "/a.html"].items()]
+    (tmp_path / "results-windows-0.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (tmp_path / "again-windows-0.json").write_text(json.dumps({"system": "windows", "tests": ["/a.html"]}), encoding="utf-8")
+    assert judge.main(["--settle-list", str(tmp_path), str(tmp_path / "settle.txt")]) == 0
+    assert (tmp_path / "settle.txt").read_text(encoding="utf-8") == "windows\t/a.html\n"

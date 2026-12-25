@@ -7750,5 +7750,16 @@
   "fix": "oss-invisible/playwright@9e788991991403a88f97231d7a15baf7bbeb0f52",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_a_mixed_difference_that_the_second_round_does_not_see_is_green_with_its_counts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page whose outcomes are unstable and was never seen before made the web-tests verdict red by chance (run 51726752919: 15 sub-tests of 11 pages, mixed outcomes on one side), with no larger sample to judge it on",
+  "fix": "oss-invisible/playwright@cc5cbb8b75f5c4d346a0e2fa04d5f9e044adca50",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]

@@ -306,6 +306,7 @@ def main() -> int:
     parser.add_argument("--pages", type=Path, help="a study of these pages only, every one of them run in every pass")
     parser.add_argument("--repeats", type=int, default=REPEATS)
     parser.add_argument("--frequency", type=int, help="this job is one of the judge.FREQUENCY_JOBS that run the pages of frequency.tsv, and only them")
+    parser.add_argument("--settle", type=Path, help="with --frequency: the pages of this file (the second round of the judge) instead of those of frequency.tsv")
     args = parser.parse_args()
     started = time.monotonic()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -314,6 +315,11 @@ def main() -> int:
     tests, left_out = manifest_tests(json.loads(args.manifest.read_text(encoding="utf-8")), folders.run_folders())
     suite, version = (HERE / "SHA").read_text(encoding="utf-8").strip(), retail_version(retail.retail_executable())
     lists = judge.read_lists(lambda name: (HERE / name).read_text(encoding="utf-8"))
+    if args.settle:
+        lists["frequency"] = set(judge.settle_urls(args.settle.read_text(encoding="utf-8"), system))
+        if not lists["frequency"]:
+            print(f"the second round has no page of {system}: nothing to run", flush=True)
+            return 0
     muted = [url for where, url in lists["muted"] if where == system] if lists["header"] == judge.header(suite, version) else []
     muted = sorted(set(muted) & {test["url"] for test in tests})
     unrun, unasked = judge.skipped(lists, system, lists["header"] == judge.header(suite, version))
