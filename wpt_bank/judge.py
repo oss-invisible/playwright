@@ -19,7 +19,9 @@ A page that is not in frequency.tsv and turns up unstable in a round is not judg
 no list explains and whose outcomes are mixed on a side (ours or retail gave more than one over its passes) puts its page, with the
 system where it was mixed, in the list of the second round (`judge.py --settle-list <reports> <file>`), at most SETTLE_PAGES (40)
 pages: with more the reds stay as they are. The second round runs those pages alone, each on its system only (on the other it may be
-muted or not comparable), the way the pages of frequency.tsv run (FREQUENCY_PASSES per side and system, alternating, against the retail
+muted or not comparable), the way the pages of frequency.tsv run (FREQUENCY_PASSES per side and system, alternating, shared among
+as many jobs as the seconds of the first round ask, FREQUENCY_JOBS to SECOND_JOBS_MAX per system; a page that does not fit the most is
+red by its name and not run), against the retail
 of the same machines) and the verdict (`--settled <reports of the second round>`) judges those sub-tests, and the others of those pages
 that differences.tsv does not list, on that second sample ONLY, never added to the first, which was chosen for being red: red if a pass
 is missing, if ours fails more often than retail (one-sided Fisher, p < SIGNIFICANT) or if one outcome does not come as often in the
@@ -77,6 +79,10 @@ SIGNIFICANT = 0.001  # below this, a sub-test that ours fails more often than re
 SUCCESS = ("PASS", "OK")
 FREQUENCY_PASSES = 100  # per side and system, of a page of frequency.tsv
 FREQUENCY_JOBS = 20  # that share them on each system
+# The second round shares its pages among as many jobs as their measured seconds ask, per system, so that the step limit of a job holds.
+SECOND_JOBS_MAX = 50
+SECOND_JOB_S = 12 * 60  # seconds of pages a job is given
+SECOND_JOB_LIMIT_S = 20 * 60  # above it at SECOND_JOBS_MAX jobs a page does not fit: the step of the part ends at 25 minutes
 FREQUENCY_P = 1e-4
 SETTLE_PAGES = 40  # more pages with mixed outcomes than this are not the chance of an unstable page: the round stays red as it is
 # the test server hands out ports of its own, and some sub-tests carry them in their name
@@ -162,7 +168,7 @@ def read_lists(read) -> dict:
 def gather(source: pathlib.Path) -> dict:
     """What the jobs wrote: the pages of each, and every result by (system, url) and (side, pass)."""
     got = {"pages": {}, "results": collections.defaultdict(dict), "again": set(), "muted": set(), "suite": set(), "retail": set(), "systems": set(),
-           "images": collections.defaultdict(set), "left_out": {}}
+           "images": collections.defaultdict(set), "left_out": {}, "seconds": collections.defaultdict(lambda: collections.defaultdict(list))}
     for path in sorted(source.rglob("list-*.json")):
         listing = json.loads(path.read_text(encoding="utf-8"))
         system = listing["system"]
@@ -180,6 +186,7 @@ def gather(source: pathlib.Path) -> dict:
         for text in path.read_text(encoding="utf-8").splitlines():
             line = json.loads(text)
             got["results"][(line["system"], line["url"])][(line["side"], line["pass"])] = outcomes(line)
+            got["seconds"][line["system"], line["url"]][line["side"]].append(line["seconds"])
     return got
 
 
@@ -385,6 +392,30 @@ def settle_pages(lists: dict, differences: dict, silent: set = frozenset()) -> l
     return keys if len({url for _, url in keys}) <= SETTLE_PAGES else []
 
 
+def page_seconds(got: dict, key: tuple) -> float:
+    """The seconds that the passes of both sides of one page of the second round take, from those of the first round; a side that did
+    not run takes what the other took."""
+    means = {side: sum(found) / len(found) for side, found in got.get("seconds", {}).get(key, {}).items() if found}
+    return FREQUENCY_PASSES * sum(means.get(side, means.get(other, GUARD_S[None])) for side, other in (("ours", "retail"), ("retail", "ours")))
+
+
+def second_jobs(got: dict, pages: list) -> tuple:
+    """(system -> the jobs of the second round, the (system, url) that do not fit SECOND_JOBS_MAX jobs, with the seconds of each)."""
+    jobs, slow = {}, {}
+    for system in sorted({where for where, _ in pages}):
+        costs = {key: page_seconds(got, key) for key in pages if key[0] == system}
+        while costs and sum(costs.values()) > SECOND_JOBS_MAX * SECOND_JOB_LIMIT_S:
+            longest = max(costs, key=lambda key: (costs[key], key))
+            slow[longest] = costs.pop(longest)
+        jobs[system] = min(SECOND_JOBS_MAX, max(FREQUENCY_JOBS, math.ceil(sum(costs.values()) / SECOND_JOB_S))) if costs else 0
+    return jobs, slow
+
+
+def passes_of(job: int, jobs: int) -> range:
+    """The passes of job <job> of <jobs>: each of the FREQUENCY_PASSES falls to one job."""
+    return range(job * FREQUENCY_PASSES // jobs, (job + 1) * FREQUENCY_PASSES // jobs)
+
+
 def settle_urls(text: str, system: str) -> list:
     """The pages that the list of the second round names for <system>, from its lines "system<TAB>url"."""
     return [url for where, url in (line.split("\t", 1) for line in pages_of(text)) if where == system]
@@ -397,8 +428,13 @@ def settle(lists: dict, got: dict, differences: dict, settled: dict) -> tuple:
     pages = set(settle_pages(lists, differences, silent))
     if not pages or settled is None:
         return [], [], set(), set()
+    slow = second_jobs(got, sorted(pages))[1]
+    pages -= set(slow)
+    reds = ["{} {}: too slow for the second round, {:.0f} s for its {} passes and {} jobs of {} s of pages hold less: not run".format(
+        *key, seconds, 2 * FREQUENCY_PASSES, SECOND_JOBS_MAX, SECOND_JOB_LIMIT_S) for key, seconds in sorted(slow.items())]
+    if not pages:
+        return reds, [], set(), set()
     replaced = {key for key in mixed(lists, differences) if key[:2] in pages}
-    reds = []
     if (settled["suite"] or settled["retail"]) and (settled["suite"], settled["retail"]) != (got["suite"], got["retail"]):
         reds.append("the second round is not of the suite and retail of the first: {} {}".format(sorted(settled["suite"]), sorted(settled["retail"])))
     counts, lacking = {}, []
@@ -680,9 +716,19 @@ def main(argv) -> int:
         lists = read_lists(lambda name: (HERE / name).read_text(encoding="utf-8"))
         got = gather(pathlib.Path(argv[1]))
         pages = settle_pages(lists, compare(got, lists)[0], unheard(lists, got)) if got["pages"] else []
-        lines = ["\t".join(key) for key in pages]
+        jobs, slow = second_jobs(got, pages)
+        lines = ["\t".join(key) for key in pages if key not in slow]
         pathlib.Path(argv[2]).write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="\n")
-        print("\n".join([f"{len(lines)} pages for the second round, one for each system", *lines]))
+        print("\n".join([f"{len(lines)} pages for the second round, one for each system, jobs {jobs}", *lines]))
+        for key, seconds in sorted(slow.items()):
+            print("too slow for the second round, the verdict will be red: {} {} {:.0f} s".format(*key, seconds))
+        if len(argv) > 3:  # the outputs of the step: how many pages, and the matrix of web-tests-part.yml
+            most = max(jobs.values(), default=0)
+            runners = {"linux": "ubuntu-24.04", "windows": "windows-latest"}
+            exclude = [{"os": runners[system], "shard": f"f{n}"} for system in SYSTEMS for n in range(jobs.get(system, 0), most)]
+            with open(argv[3], "a", encoding="utf-8", newline="\n") as outputs:
+                outputs.write("pages={}\njobs={}\nshards={}\nexclude={}\n".format(
+                    len(lines), json.dumps({system: jobs.get(system, 0) for system in SYSTEMS}), json.dumps([f"f{n}" for n in range(most)]), json.dumps(exclude)))
         return 0
     if argv[:1] == ["--studies"]:
         return study(pathlib.Path(argv[1]), read_lists(lambda name: (HERE / name).read_text(encoding="utf-8")), argv[2:])

@@ -306,6 +306,7 @@ def main() -> int:
     parser.add_argument("--pages", type=Path, help="a study of these pages only, every one of them run in every pass")
     parser.add_argument("--repeats", type=int, default=REPEATS)
     parser.add_argument("--frequency", type=int, help="this job is one of the judge.FREQUENCY_JOBS that run the pages of frequency.tsv, and only them")
+    parser.add_argument("--jobs", type=int, default=judge.FREQUENCY_JOBS, help="with --frequency: how many jobs share the passes")
     parser.add_argument("--settle", type=Path, help="with --frequency: the pages of this file (the second round of the judge) instead of those of frequency.tsv")
     args = parser.parse_args()
     started = time.monotonic()
@@ -328,7 +329,6 @@ def main() -> int:
         wanted = judge.pages_of(args.pages.read_text(encoding="utf-8"))
         tests = [{"url": url, "timeout": "long"} for url in wanted]
         unrun, unasked, muted = set(), set(), []
-    share = judge.FREQUENCY_PASSES // judge.FREQUENCY_JOBS
     if args.frequency is not None:
         tag = f"{system}-frequency-{args.frequency}"
         mine = [test for test in tests if test["url"] in lists["frequency"]]
@@ -389,8 +389,7 @@ def main() -> int:
             return system == "linux" and judge.borrows(url, lists, listed_muted)
 
         if args.frequency is not None:
-            first = args.frequency * share
-            for number in range(first, first + share):
+            for number in judge.passes_of(args.frequency, args.jobs):
                 for side in ("retail", "ours") if number % 2 else ("ours", "retail"):
                     run(side, number, mine)
             (args.out / (f"time-{tag}.json")).write_text(json.dumps({"job": tag, "seconds": round(time.monotonic() - started)}), encoding="utf-8")
