@@ -89,7 +89,7 @@ def test_a_request_is_of_one_group_by_its_headers(path, headers, group):
     (lambda r: _shift(r, "load", 90), "load (responseEnd to loadEventEnd): what F372 declares has grown"),
     (lambda r: _shift(r, "dom_content_loaded", -5), "dom_content_loaded (responseEnd to domContentLoadedEventEnd): what F372 declares is gone"),
     (lambda r: _shift(r, "dom_content_loaded", 70), "dom_content_loaded (responseEnd to domContentLoadedEventEnd): what F372 declares has grown"),
-    (lambda r: _shift(r, "longest_gap", -5), "longest_gap (the longest gap between two turns of the zero-delay timer chain in the first 2 s): what F372 declares is gone"),
+    (lambda r: _shift(r, "longest_gap", -40), "longest_gap (the longest gap between two turns of the zero-delay timer chain in the first 2 s): what F372 declares is gone"),
     (lambda r: _shift(r, "longest_gap", 155), "longest_gap (the longest gap between two turns of the zero-delay timer chain in the first 2 s): what F372 declares has grown"),
 ], ids=["requests", "ours-background", "neither-group", "document", "document-timed-load", "readings-missing", "readings-missing-timed", "entry-types", "other-longer", "other-shorter", "declared-shorter", "load-gone", "load-grown",
         "dcl-gone", "dcl-grown", "gap-gone", "gap-grown"])
@@ -152,3 +152,30 @@ def test_the_longer_gap_the_published_version_has_on_the_same_page_under_windows
         load["times"]["load"] += 5
         load["times"]["longest_gap"] += 1
     assert twin._verdict(retail, ours, twin.DECLARED["win32", True]) == []
+
+
+#: (median of retail, mean of the middle half of ours minus retail) of the longest gap in ms, of the 28 Windows jobs of a new page the floor comes from (the e2e's docstring names the runs).
+GAP_NEW_PAGE_WIN = [(11, 3.65), (10, 4.2), (15, 7.55), (14, 12.75), (12, 3.95), (11.5, 4.25), (14, 9.75), (11, 1.4), (14.5, 9.5), (11, 3.35), (14, 6.45), (14, 11.25), (11, 3.55), (12, 4.1),
+                    (15, 8.45), (15, 14.1), (14, 6.6), (15, 11.3), (10.5, 2.45), (13, 9.3), (10, 3.7), (11, 4.5), (15, 4.35), (14, 6.6), (9, 2.25), (10.5, 3.1), (15, 6.85), (11, -0.15)]
+
+
+def _gap_is_red(retail_gap, longer):
+    """Whether the verdict of a new page under Windows names the longest gap, with retail at ``retail_gap`` ms and ours ``longer`` ms above it in each round."""
+    retail = _record()
+    for load in retail["loads"]:
+        load["times"]["longest_gap"] = float(retail_gap)
+    ours = copy.deepcopy(retail)
+    for load in ours["loads"]:
+        load["times"]["dom_content_loaded"] += 5
+        load["times"]["load"] += 5
+        load["times"]["longest_gap"] += longer
+    return any(line.startswith("longest_gap (") for line in twin._verdict(retail, ours, DECLARED))
+
+
+def test_the_gap_of_each_machine_of_a_new_page_under_windows_is_green():
+    assert [(retail, longer) for retail, longer in GAP_NEW_PAGE_WIN if _gap_is_red(retail, longer)] == []
+
+
+@pytest.mark.parametrize("longer, red", [(-2.7, False), (-2.8, True), (14.2, False), (14.4, True)], ids=["at-the-floor-inside", "under-the-floor", "at-the-ceiling-inside", "over-the-ceiling"])
+def test_the_gap_of_a_new_page_under_windows_has_floor_and_ceiling_as_shares_of_retail(longer, red):
+    assert _gap_is_red(11, longer) == red
