@@ -316,7 +316,10 @@ def main() -> int:
     suite, version = (HERE / "SHA").read_text(encoding="utf-8").strip(), retail_version(retail.retail_executable())
     lists = judge.read_lists(lambda name: (HERE / name).read_text(encoding="utf-8"))
     if args.settle:
-        lists["frequency"] = set(judge.pages_of(args.settle.read_text(encoding="utf-8")))
+        lists["frequency"] = set(judge.settle_urls(args.settle.read_text(encoding="utf-8"), system))
+        if not lists["frequency"]:
+            print(f"the second round has no page of {system}: nothing to run", flush=True)
+            return 0
     muted = [url for where, url in lists["muted"] if where == system] if lists["header"] == judge.header(suite, version) else []
     muted = sorted(set(muted) & {test["url"] for test in tests})
     unrun, unasked = judge.skipped(lists, system, lists["header"] == judge.header(suite, version))

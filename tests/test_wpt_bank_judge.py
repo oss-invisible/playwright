@@ -587,7 +587,7 @@ def test_a_difference_with_one_outcome_on_each_side_stays_red_and_has_no_second_
 
 def test_a_mixed_difference_that_the_second_round_does_not_see_is_green_with_its_counts():
     got, counted = first_round(3), []
-    assert pages_to_settle(lists(), got) == ["/a.html"]
+    assert pages_to_settle(lists(), got) == [("windows", "/a.html")]
     assert reds(lists(), got, settled=frequency_round(0, 0), counted=counted) == []
     assert of_t(counted) == [("PASS:100", "PASS:100")]
 
@@ -639,8 +639,26 @@ def test_a_listed_difference_is_neither_listed_for_the_second_round_nor_judged_o
     for side in ("ours", "retail"):
         for number in range(judge.FREQUENCY_PASSES):
             second["results"]["windows", "/a.html"][side, number] = page(("t", int(side == "ours"), None), ("u", 0, None))
-    assert pages_to_settle(listed, two) == ["/a.html"]
+    assert pages_to_settle(listed, two) == [("windows", "/a.html")]
     assert reds(listed, two, settled=second) == []
+
+
+def test_a_page_mixed_on_linux_alone_asks_no_pass_of_windows():
+    the_lists = lists(not_comparable=[("windows", "/a.html")])
+    got = first_round(3)
+    got["pages"] = {("linux", url): repeats for (_, url), repeats in got["pages"].items()}
+    got["results"] = {("linux", url): found for (_, url), found in got["results"].items()}
+    got["again"] = set(got["pages"])
+    got["systems"] = {"linux", "windows"}
+    assert pages_to_settle(the_lists, got) == [("linux", "/a.html")]
+    assert judge.settle_urls("linux\t/a.html\n", "linux") == ["/a.html"]
+    assert judge.settle_urls("linux\t/a.html\n", "windows") == []
+    second = frequency_round(0, 0)
+    second["results"] = {("linux", url): found for (_, url), found in second["results"].items()}
+    second["systems"] = {"linux"}
+    counted = []
+    assert reds(the_lists, got, settled=second, counted=counted) == []
+    assert [row[0] for row in counted] == ["linux", "linux"]
 
 
 def test_a_second_round_of_another_retail_is_red():
@@ -658,4 +676,4 @@ def test_the_command_writes_the_list_of_the_second_round(tmp_path):
     (tmp_path / "results-windows-0.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (tmp_path / "again-windows-0.json").write_text(json.dumps({"system": "windows", "tests": ["/a.html"]}), encoding="utf-8")
     assert judge.main(["--settle-list", str(tmp_path), str(tmp_path / "settle.txt")]) == 0
-    assert (tmp_path / "settle.txt").read_text(encoding="utf-8") == "/a.html\n"
+    assert (tmp_path / "settle.txt").read_text(encoding="utf-8") == "windows\t/a.html\n"

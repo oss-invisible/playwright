@@ -15,15 +15,16 @@ failing 0% of the times, ours from 23%; retail 10%, ours from 49%; retail 50%, o
 them, `judge.py --sum <artifacts> <artifacts> ...` adds the counts of several rounds of one suite, retail and runner images and applies
 the same test.
 
-A page that is not in frequency.tsv and turns up unstable in a round is not judged on the pass or few that found it. A difference that no
-list explains and whose outcomes are mixed on a side (ours or retail gave more than one over its passes) puts its page in the list of the
-second round (`judge.py --settle-list <reports> <file>`), at most SETTLE_PAGES (40) pages: with more the reds stay as they are. The
-second round runs those pages alone the way the pages of frequency.tsv run (FREQUENCY_PASSES per side and system, alternating, against
-the retail of the same machines) and the verdict (`--settled <reports of the second round>`) judges those sub-tests, and the others of
-those pages that differences.tsv does not list, on that second sample ONLY, never added to the first, which was chosen for being red: red
-if a pass is missing, if ours fails more often than retail (one-sided Fisher, p < SIGNIFICANT) or if one outcome does not come as often
-in the two (two-sided, p < FREQUENCY_P). Otherwise the page is green and settled.tsv holds the counts of the two sides. A difference with
-one outcome on each side is red at once: it is not settled by a second round.
+A page that is not in frequency.tsv and turns up unstable in a round is not judged on the pass or few that found it. A difference that
+no list explains and whose outcomes are mixed on a side (ours or retail gave more than one over its passes) puts its page, with the
+system where it was mixed, in the list of the second round (`judge.py --settle-list <reports> <file>`), at most SETTLE_PAGES (40)
+pages: with more the reds stay as they are. The second round runs those pages alone, each on its system only (on the other it may be
+muted or not comparable), the way the pages of frequency.tsv run (FREQUENCY_PASSES per side and system, alternating, against the retail
+of the same machines) and the verdict (`--settled <reports of the second round>`) judges those sub-tests, and the others of those pages
+that differences.tsv does not list, on that second sample ONLY, never added to the first, which was chosen for being red: red if a pass
+is missing, if ours fails more often than retail (one-sided Fisher, p < SIGNIFICANT) or if one outcome does not come as often in the
+two (two-sided, p < FREQUENCY_P). Otherwise the page is green and settled.tsv holds the counts of the two sides. A difference with one
+outcome on each side is red at once: it is not settled by a second round.
 
 `judge.py <reports> <out> [--base <commit>] [--release] [--settled <reports>]` is red when:
 
@@ -367,9 +368,15 @@ def mixed(lists: dict, differences: dict) -> set:
 
 
 def settle_pages(lists: dict, differences: dict) -> list:
-    """The pages of the second round, none when there are more than SETTLE_PAGES."""
-    pages = sorted({key[1] for key in mixed(lists, differences)})
-    return pages if len(pages) <= SETTLE_PAGES else []
+    """The (system, url) of the second round, none when they name more than SETTLE_PAGES pages. A page runs again only on the
+    system where it was mixed: on the other one it may be muted or not comparable."""
+    keys = sorted({key[:2] for key in mixed(lists, differences)})
+    return keys if len({url for _, url in keys}) <= SETTLE_PAGES else []
+
+
+def settle_urls(text: str, system: str) -> list:
+    """The pages that the list of the second round names for <system>, from its lines "system<TAB>url"."""
+    return [url for where, url in (line.split("\t", 1) for line in pages_of(text)) if where == system]
 
 
 def settle(lists: dict, got: dict, differences: dict, settled: dict) -> tuple:
@@ -377,11 +384,15 @@ def settle(lists: dict, got: dict, differences: dict, settled: dict) -> tuple:
     pages = set(settle_pages(lists, differences))
     if not pages or settled is None:
         return [], [], set()
-    replaced = {key for key in mixed(lists, differences) if key[1] in pages}
+    replaced = {key for key in mixed(lists, differences) if key[:2] in pages}
     reds = []
     if (settled["suite"] or settled["retail"]) and (settled["suite"], settled["retail"]) != (got["suite"], got["retail"]):
         reds.append("the second round is not of the suite and retail of the first: {} {}".format(sorted(settled["suite"]), sorted(settled["retail"])))
-    counts, lacking = frequency_counts({"frequency": pages}, {**settled, "systems": got["systems"]})
+    counts, lacking = {}, []
+    for system in sorted({where for where, _ in pages}):
+        found, missed = frequency_counts({"frequency": {url for where, url in pages if where == system}}, {**settled, "systems": {system}})
+        counts.update(found)
+        lacking += missed
     counts = {key: value for key, value in counts.items() if key not in lists["differences"]}
     reds += [f"missing in the second round: {line}" for line in lacking]
     for key, (ours, retail) in sorted(counts.items()):
@@ -649,8 +660,9 @@ def main(argv) -> int:
         lists = read_lists(lambda name: (HERE / name).read_text(encoding="utf-8"))
         got = gather(pathlib.Path(argv[1]))
         pages = settle_pages(lists, compare(got, lists)[0]) if got["pages"] else []
-        pathlib.Path(argv[2]).write_text("".join(page + "\n" for page in pages), encoding="utf-8", newline="\n")
-        print("\n".join([f"{len(pages)} pages for the second round", *pages]))
+        lines = ["\t".join(key) for key in pages]
+        pathlib.Path(argv[2]).write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="\n")
+        print("\n".join([f"{len(lines)} pages for the second round, one for each system", *lines]))
         return 0
     if argv[:1] == ["--studies"]:
         return study(pathlib.Path(argv[1]), read_lists(lambda name: (HERE / name).read_text(encoding="utf-8")), argv[2:])
@@ -677,7 +689,7 @@ def main(argv) -> int:
         f"pages {len(got['pages'])}, pages that give nothing in retail {len(mute)}, differences {len(differences)}, listed {len(lists['differences'])}, red {len(reds)}",
         "left out (not run): " + ", ".join(f"{kind} {len(urls)}" for kind, urls in sorted(got["left_out"].items())),
         f"jobs finished {len(times)}, seconds per job {times}",
-        f"pages settled by the second round {len(settle_pages(lists, differences)) if settled is not None else 0}, sub-tests counted in settled.tsv {len(counted)}",
+        f"pages settled by the second round, one for each system, {len(settle_pages(lists, differences)) if settled is not None else 0}, sub-tests counted in settled.tsv {len(counted)}",
         f"accepted as the Linux retail of the job (not red) {len(shared)}",
         *shared,
     ]
