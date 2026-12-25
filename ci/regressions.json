@@ -7728,5 +7728,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@cf17e67df490c3f5c7d503267d0b1086b6e6c7a3",
   "pr": "oss-invisible/firefox_antidetect_patch#161",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_questions_to_the_resolver_of_the_machine_are_read_by_the_processes_of_each_run.py::test_an_event_after_the_end_of_a_process_of_the_run_is_not_given_to_the_browser",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the reader of the processes of a run held no handle and knew no end of a life: a process of the run that ended could give its number to a process the reader never saw, and that process's question to the resolver of the machine was read as the browser's (run 51726752919, cell connect-5s-contexts: login.live.com)",
+  "fix": "oss-invisible/playwright@ce79e1bca52d32fb0bab29922182633e47c6d781",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]
