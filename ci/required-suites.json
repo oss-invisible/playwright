@@ -131,6 +131,7 @@
    "tests/test_doh_through_the_proxy_e2e.py",
    "tests/test_doh_under_stress_e2e.py",
    "tests/test_ice_names_by_the_context_proxy_e2e.py",
+   "tests/test_one_connection_per_site_behind_a_proxy_e2e.py",
    "tests/test_resolver_race_e2e.py",
    "tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py",
    "tests/test_the_channel_asks_the_https_record_of_its_origin_as_retail_e2e.py",
