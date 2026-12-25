@@ -12,11 +12,14 @@ import os
 import queue
 import shutil
 import statistics
+import struct
 import sys
 import tempfile
 import threading
 import time
 import uuid
+import zipfile
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -69,7 +72,7 @@ var parsing = phase("parse", src + "?p=" + n, document.getElementById("v"));
 <script>
 parsing
   .then(function () { return new Promise(function (r) { if (document.readyState === "complete") r(); else addEventListener("load", function () { r(); }); }); })
-  .then(function () { return wait(300); })
+  .then(function () { return wait(1000); })
   .then(function () { return phase("loaded", src + "?l=" + n, fresh()); })
   .then(function () {
     var u = src + "?pipe=header(Cache-Control,max-age=3600)&c=" + n;
@@ -79,6 +82,80 @@ parsing
   .then(function () { return fetch("/_invpw/collect.py", {method: "POST", body: JSON.stringify(out)}); });
 </script>
 """
+
+
+# The second probe (--juggler): the Juggler of the engine changed inside omni.ja on the runner only, one copy of the engine per arm.
+# b: the data reaches the real listener before the client is told. c: no hook per request (the ceiling). d: the agents of the content
+# process are born at the load of a document of the web, not at its birth (to measure only).
+NET = "NetworkObserver.js"
+CHILD = "JugglerFrameChild.sys.mjs"
+PATCHES = {
+    "b-listener-first": [
+        (NET, "    this._sendOnRequest(false);\n    this._originalListener.onStartRequest(aRequest);\n",
+              "    this._originalListener.onStartRequest(aRequest);\n    this._sendOnRequest(false);\n"),
+        (NET, "    this._sendOnResponse(false);\n\n    // Stealthfox 2026-12-13",
+              "    try { this._handOver(aRequest, aInputStream, aOffset, aCount); } finally { this._sendOnResponse(false); }\n  }\n\n"
+              "  _handOver(aRequest, aInputStream, aOffset, aCount) {\n    // Stealthfox 2026-12-13"),
+    ],
+    "c-nohook": [(NET, "  _onRequest(channel, topic) {\n", "  _onRequest(channel, topic) {\n    return;\n")],
+    "d-late-init": [
+        (CHILD, "    let agents = topBrowingContextToAgents.get(this.browsingContext);\n    traceFrameChild(",
+                "    let agents = topBrowingContextToAgents.get(this.browsingContext);\n"
+                "    if (!agents && this.document.documentURI.startsWith('http') && this.document.readyState !== 'complete') {\n"
+                "      this._late = true;\n      return;\n    }\n    traceFrameChild("),
+        (CHILD, "    const agents = this._agents();\n    if (['DOMWindowCreated'",
+                "    if (this._late && aEvent.type === 'load' && aEvent.target === this.document) {\n"
+                "      this._late = false;\n      const born = initialize(this.browsingContext, this.docShell);\n"
+                "      topBrowingContextToAgents.set(this.browsingContext, born);\n      born.channel.bindToActor(this);\n"
+                "      born.actor = this;\n      return;\n    }\n    const agents = this._agents();\n    if (['DOMWindowCreated'"),
+    ],
+}
+
+
+def read_jar(jar: Path) -> dict:
+    """Entries of Mozilla's optimized jar: the central directory comes first, so zipfile refuses it (probe/78-hdx, probe/qi.py)."""
+    data = jar.read_bytes()
+    end = data.rfind(b"PK\x05\x06")
+    count, _, at = struct.unpack_from("<HII", data, end + 10)
+    entries = {}
+    for _ in range(count):
+        method, = struct.unpack_from("<H", data, at + 10)
+        size, = struct.unpack_from("<I", data, at + 20)
+        n, extra, comment = struct.unpack_from("<HHH", data, at + 28)
+        local, = struct.unpack_from("<I", data, at + 42)
+        name = data[at + 46:at + 46 + n].decode("utf-8")
+        ln, le = struct.unpack_from("<HH", data, local + 26)
+        raw = data[local + 30 + ln + le:local + 30 + ln + le + size]
+        entries[name] = zlib.decompress(raw, -15) if method == 8 else raw
+        at += 46 + n + extra + comment
+    return entries
+
+
+def patched_engine(engine: str, edits: list) -> str:
+    """firefox.exe of a copy of the engine whose Juggler carries <edits>."""
+    folder = Path(tempfile.mkdtemp(prefix="invpw-f415-engine-")) / "e"
+    shutil.copytree(Path(engine).parent, folder)
+    done = 0
+    for jar in (folder / "omni.ja", folder / "browser" / "omni.ja"):
+        entries = read_jar(jar)
+        hit = False
+        for entry in [e for e in entries if "juggler" in e and not e.startswith("jsloader/")]:
+            mine = [(old, new) for name, old, new in edits if entry.endswith("/" + name)]
+            if mine:
+                text = entries[entry].decode("utf-8").replace("\r\n", "\n")
+                for old, new in mine:
+                    assert text.count(old) == 1, (entry, old, text.count(old))
+                    text = text.replace(old, new)
+                    done += 1
+                entries[entry] = text.encode("utf-8")
+                hit = True
+        if hit:
+            with zipfile.ZipFile(jar, "w", zipfile.ZIP_STORED) as out:
+                for entry, body in entries.items():
+                    if not (entry.startswith("jsloader/") and "juggler" in entry):
+                        out.writestr(entry, body)
+    assert done == len(edits), (done, len(edits))
+    return str(folder / Path(engine).name)
 
 
 def cells_of(line: dict) -> dict:
@@ -138,6 +215,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path)
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--rounds", type=int, default=10)
+    parser.add_argument("--juggler", action="store_true")
     args = parser.parse_args()
     if args.summarize:
         summarize(args.summarize)
@@ -205,15 +283,16 @@ def main() -> int:
     class Ours:
         """Ours as a user drives it, in a thread of its own: the sync API takes one instance per thread."""
 
-        def __init__(self, headless):
-            self.headless = headless
+        def __init__(self, headless, binary=None, evaluate=False):
+            self.headless, self.binary, self.evaluate = headless, binary or run.ENGINE, evaluate
+            self.seen = {"request": 0, "domcontentloaded": 0}
             self.profile = Path(tempfile.mkdtemp(prefix="invpw-f415-ours-"))
             self.asked, self.answered = queue.Queue(), queue.Queue()
             self.thread = threading.Thread(target=self.serve, daemon=True)
 
         def serve(self):
             try:
-                with InvisiblePlaywright(seed=run.SEED, binary_path=run.ENGINE, headless=self.headless, humanize=False, show_cursor=False, profile_dir=self.profile, timezone=run.ZONE, locale=run.LANGUAGE) as context:
+                with InvisiblePlaywright(seed=run.SEED, binary_path=self.binary, headless=self.headless, humanize=False, show_cursor=False, profile_dir=self.profile, timezone=run.ZONE, locale=run.LANGUAGE) as context:
                     page = context.pages[0] if context.pages else context.new_page()
                     self.answered.put(("ready", page.evaluate("devicePixelRatio")))
                     while (url := self.asked.get()) is not None:
@@ -222,7 +301,13 @@ def main() -> int:
                             fresh = context.new_page()
                             page.close()
                             page = fresh
-                            page.goto(url, wait_until="commit", timeout=30000)
+                            if self.evaluate:
+                                # the same way for every arm of --juggler: an arm without hooks cannot be driven by goto
+                                for event in self.seen:
+                                    page.on(event, lambda *_, event=event: self.seen.__setitem__(event, self.seen[event] + 1))
+                                page.evaluate("u => { setTimeout(() => location.assign(u), 0); }", url)
+                            else:
+                                page.goto(url, wait_until="commit", timeout=30000)
                             self.answered.put(("ok", None))
                         except Exception as failure:  # noqa: BLE001
                             self.answered.put(("failed", repr(failure)[:300]))
@@ -281,23 +366,35 @@ def main() -> int:
     started = time.monotonic()
     with run.server(args.wpt.resolve(), args.venv, reports, args.out / f"server-{args.shard}.log"):
         try:
-            arms["ours-hidden"] = Ours(True)
-            arms["ours-hidden"].start()
+            first = "a-asis" if args.juggler else "ours-hidden"
+            arms[first] = Ours(True, evaluate=args.juggler)
+            arms[first].start()
             captured = next(iter(launches.values()))  # the first launch is this one
-            dpr = arms["ours-hidden"].dpr
+            dpr = arms[first].dpr
             print(f"dpr {dpr}; flags of ours: {[a for a in captured['argv'] if a.startswith('-')]}; env names added by ours: {sorted(set(captured['env']) - set(os.environ))}", flush=True)
-            arms["ours-visible"] = Ours(False)
-            arms["ours-visible"].start()
+            if args.juggler:
+                for name, edits in PATCHES.items():
+                    try:
+                        arm = Ours(True, patched_engine(run.ENGINE, edits), evaluate=True)
+                        arm.start()
+                        arms[name] = arm
+                    except Exception as failure:  # noqa: BLE001
+                        print(f"arm {name} did not start: {type(failure).__name__}: {str(failure)[:300]}", flush=True)
+            else:
+                arms["ours-visible"] = Ours(False)
+                arms["ours-visible"].start()
             prefs = dict(retail.PROFILE_PREFS)
             prefs.update({"remote.prefs.recommended": False, "layout.css.devPixelsPerPx": str(dpr), "media.navigator.streams.fake": True, "media.cubeb.force_sample_rate": 48000,
                           "widget.windows.window_occlusion_tracking.enabled": False})
             env = dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1")
-            for name, hidden in (("retail-visible", False), ("retail-hidden", True)):
+            for name, hidden in (("retail-visible", False),) if args.juggler else (("retail-visible", False), ("retail-hidden", True)):
                 arms[name] = Driven(retail.retail_executable(), profile_of("invpw-f415-retail-", retail._user_js(prefs)), env, hidden)
                 arms[name].start()
             # a group of prefs the engine cannot start without ends that arm alone: the others go on. d1b keeps the declarations of codecs
             for name, drop, keep in (("c-nojuggler", None, ()), ("d1-nomedia", ("media.",), ()), ("d1b-nomedia-codecs-kept", ("media.",), ("media.decod", "media.encoder", "media.peerconnection")),
                                      ("d2-nonetwork", ("network.",), ()), ("d3-nogfx", ("gfx.", "layers.", "webrender.", "webgl.", "layout.frame_rate", "widget.windows."), ())):
+                if args.juggler and name != "c-nojuggler":
+                    continue
                 arm = Driven(*without_juggler(captured, drop, keep), hidden=True)
                 try:
                     arm.start()
@@ -307,10 +404,13 @@ def main() -> int:
                     with contextlib.suppress(Exception):
                         arm.stop()
             names = list(arms)
+            failed: dict = {}
             with open(args.out / f"results-{args.shard}.jsonl", "w", encoding="utf-8") as results:
                 for number in range(-2, args.rounds):
                     turn = (number + args.shard) % len(names)
                     for name in names[turn:] + names[:turn]:
+                        if failed.get(name, 0) >= 3:  # an arm that answers no more must not eat the time of the others
+                            continue
                         for mode in ("video", "fetch") if (number + args.shard) % 2 else ("fetch", "video"):
                             url = run.address(f"/_invpw/f415.html?mode={mode}&n={uuid.uuid4().hex}")
                             report = reports / (collect.key_of(url) + ".json")
@@ -326,18 +426,22 @@ def main() -> int:
                                     outcome = "no report"
                             except Exception as failure:  # noqa: BLE001
                                 outcome = f"{type(failure).__name__}: {str(failure)[:300]}"
+                            failed[name] = failed.get(name, 0) + 1 if outcome else 0
                             if outcome:
                                 print(f"round {number} {name} {mode}: {outcome}", flush=True)
                             results.write(json.dumps({"arm": name, "round": number, "mode": mode, "report": found, "outcome": outcome}) + "\n")
                             results.flush()
                     print(f"round {number} done at {time.monotonic() - started:.0f} s", flush=True)
+            for name, arm in arms.items():
+                if getattr(arm, "evaluate", False):
+                    print(f"client of {name} saw {arm.seen}", flush=True)
         finally:
             for arm in arms.values():
                 with contextlib.suppress(Exception):
                     arm.stop()
     summarize(args.out)
     lines = [json.loads(text) for text in (args.out / f"results-{args.shard}.jsonl").read_text(encoding="utf-8").splitlines()]
-    wanted = ("retail-visible", "retail-hidden", "ours-hidden", "ours-visible", "c-nojuggler")
+    wanted = ("retail-visible", "c-nojuggler", "a-asis") if args.juggler else ("retail-visible", "retail-hidden", "ours-hidden", "ours-visible", "c-nojuggler")
     short = [name for name in wanted if sum(1 for line in lines if line["arm"] == name and line["round"] >= 0 and line["report"]) < args.rounds]
     if short:
         print(f"arms with missing reports: {short}, arms started: {len(arms)}", flush=True)

@@ -21,6 +21,10 @@ on:
       rounds:
         type: string
         required: true
+      extra:
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -110,7 +114,7 @@ jobs:
           cat "$RUNNER_TEMP/hosts" >> /c/Windows/System32/drivers/etc/hosts
       - name: The probe
         timeout-minutes: 12
-        run: python -u wpt_bank/f415.py --wpt wpt --venv "$RUNNER_TEMP/venv" --out out --shard ${{ matrix.shard }} --rounds ${{ inputs.rounds }}
+        run: python -u wpt_bank/f415.py --wpt wpt --venv "$RUNNER_TEMP/venv" --out out --shard ${{ matrix.shard }} --rounds ${{ inputs.rounds }} ${{ inputs.extra }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
