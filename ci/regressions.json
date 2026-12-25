@@ -7794,5 +7794,16 @@
   "fix": "oss-invisible/playwright@c04462e8b31addd6c2996edc59dd0172a8a8cb26",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_wpt_bank_server.py::test_a_published_version_that_leaves_the_mdns_group_on_the_loopback_runs_after_every_other_pass",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The published version ran between the passes of retail on the same Windows machine and, up to 77, left the mDNS group on the loopback for every later program, so retail timed out on the pages of WebRTC and was no reference",
+  "fix": "oss-invisible/playwright@bd542dab14ad41324bb7e5ad6a51e6bc16b76ccc",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]
