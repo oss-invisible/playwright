@@ -20,7 +20,12 @@ sys.path.insert(0, os.path.join(os.getcwd(), "tests"))
 import test_a_frame_of_another_site_starts_as_on_retail_e2e as t  # noqa: E402
 
 ARMS = "ABCDEF"
-STUB = "browsingContext.parent ? {onWindowEvent() {}, enterCache() {}, leaveCache() {}, dispose() {}} : new PageAgent(data.channel, data.frameTree)"
+# F: in a frame the page agent is made 300 ms later, after the frame's first script has run. Never made, the
+# client stops answering on the top page (run 51756035757): the parent waits to be told of the frame.
+STUB = ("browsingContext.parent ? (() => { const stub = {gone: false, onWindowEvent() {}, enterCache() {}, leaveCache() {}, "
+        "dispose() { this.gone = true; }}; ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs').setTimeout(() => "
+        "{ if (!stub.gone) data.pageAgent = new PageAgent(data.channel, data.frameTree); }, 300); return stub; })() "
+        ": new PageAgent(data.channel, data.frameTree)")
 PATCHES = {
     "C": {"juggler/components/Juggler.js": [("allFrames: true,", "allFrames: false,")]},
     "D": {"juggler/JugglerFrameChild.sys.mjs": [("    let agents = topBrowingContextToAgents.get(this.browsingContext);\n",
@@ -112,7 +117,7 @@ def main():
         engines[arm] = os.path.join(copy, os.path.basename(exe))
         seals[arm] = os.path.join(out, "seal-%s.json" % arm)
         subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", engines[arm], "--tag", os.environ["SEAL_TAG"], "-o", seals[arm]], check=True)
-    result = {"reach": {}, "rows": []}
+    result = {"reach": {}, "rows": [], "broken": {}}
     for warm in (False, True):
         sites = {a: t._Site() for a in ARMS}
         browsers, drivers = [], {}
@@ -133,16 +138,28 @@ def main():
                     browsers.append((a, launched))
                     page = browser.new_context().new_page()
                     if not warm:
-                        result["reach"][a] = reach(page, sites[a].url(2000, False))
-                        print("reach", a, result["reach"][a], flush=True)
+                        try:
+                            result["reach"][a] = reach(page, sites[a].url(2000, False))
+                        except Exception as exc:        # noqa: BLE001
+                            result["broken"][a] = "reach: %s" % str(exc)[:200]
+                        print("reach", a, result["reach"].get(a, result["broken"].get(a)), flush=True)
                     drivers[a] = t.PlaywrightDriver(page, None)
 
                 hands[a].submit(start).result()
             for n in range(t.LOADS):
                 k = n % len(ARMS)
                 for a in ARMS[k:] + ARMS[:k]:
+                    if a in result["broken"]:
+                        continue
                     load = (drivers[a], sites[a].url(n, warm), warm)
-                    read = t._load(*load) if a == "A" else hands[a].submit(t._load, *load).result()
+                    try:
+                        read = t._load(*load) if a == "A" else hands[a].submit(t._load, *load).result()
+                    except Exception as exc:        # noqa: BLE001
+                        if a in "AB":
+                            raise
+                        result["broken"][a] = "load %d warm %d: %s" % (n, warm, str(exc)[:200])
+                        print("broken", a, result["broken"][a], flush=True)
+                        continue
                     result["rows"].append(dict(read, arm=a, warm=warm, round=n))
         finally:
             for a, launched in browsers:
