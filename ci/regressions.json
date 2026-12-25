@@ -7772,5 +7772,16 @@
   "fix": "oss-invisible/playwright@908aca0e17c7e405c7a13abeccb45a21b430a344",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_a_difference_declared_as_less_often_is_green_up_to_its_cap",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A line of frequency-declared.tsv could only say that ours gives an outcome more often than retail: a difference in which ours fails less often than retail was red however it was measured, and no line could hold it",
+  "fix": "oss-invisible/playwright@eef3f5552b3056a5e88620aeaf909ce609cdde4f",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]
