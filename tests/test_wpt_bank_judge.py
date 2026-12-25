@@ -336,11 +336,19 @@ def test_the_exact_test_of_fisher():
     assert judge.fisher(3, 11, 3, 11) == pytest.approx(50919 / 74613)
 
 
-def test_unstable_may_only_shorten_once_the_base_holds_it():
+def test_unstable_grows_only_with_the_proof_of_a_study_of_retail():
     base = lists()
-    assert "a new line of unstable.tsv" in judge.shortened(base, lists(unstable=ADMITTED))[0]
+    unproven = row("PASS:11/11", "FAIL:3/11 PASS:8/11")
+    assert "without its proof" in judge.shortened(base, lists(unstable=unproven))[0]
+    assert judge.shortened(base, lists(unstable=ADMITTED)) == []
+    # the outcomes of several studies of a new line prove it together
+    both = [(KEY, {"1": ("PASS:11/11", "PASS:11/11"), "2": ("FAIL:11/11", "PASS:11/11")})]
+    assert judge.shortened(base, lists(unstable=both)) == []
+    # the numbers of a study the base holds do not gain an outcome; a study new to the line may count one
     wider = row("FAIL:1/11 PASS:9/11 TIMEOUT:1/11")
     assert "a new outcome" in judge.shortened(lists(unstable=ADMITTED), lists(unstable=wider))[0]
+    counted = [(KEY, {"1": ADMITTED[0][1]["1"], "2": ("PASS:10/11 TIMEOUT:1/11", "PASS:11/11")})]
+    assert judge.shortened(lists(unstable=ADMITTED), lists(unstable=counted)) == []
     assert judge.shortened(lists(unstable=wider), lists(unstable=ADMITTED)) == []
     base["studies"] = {}
     assert judge.shortened(base, lists(unstable=ADMITTED)) == []

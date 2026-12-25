@@ -29,8 +29,9 @@ the same test.
 - a line of unstable.tsv comes from a study that the table does not name, or from a study of another suite, retail build or runner image;
 - in one of its studies, or over the sum of its studies of one suite and retail build, ours fails the sub-test of a line of unstable.tsv
   more often than retail (Fisher, p < 0.001);
-- against <base>, on the same suite and retail, differences.tsv, muted.tsv, not_comparable.tsv or unstable.tsv gained a line, or a sub-test of
-  unstable.tsv an outcome of retail: the lists may only shorten.
+- against <base>, on the same suite and retail, differences.tsv, muted.tsv or not_comparable.tsv gained a line: those lists may only shorten;
+- against <base>, on the same suite and retail, unstable.tsv gained a sub-test without its proof, studies in which retail does not always
+  give one outcome, or a sub-test gained an outcome of retail that no study new to it counts.
 
 unstable.tsv holds the sub-tests whose outcome retail itself does not settle, one line per study of repeated runs, with how often each
 outcome came in retail and in ours in that study: there ours is not red as long as every outcome it gives is one that retail gave in
@@ -458,11 +459,19 @@ def shortened(base: dict, lists: dict) -> list:
     """The reds for lines the base did not hold, when the base is for the same suite and retail."""
     if base["header"] != lists["header"]:
         return []
-    names = ["differences", "muted", "not_comparable"] + (["unstable"] if base["studies"] else []) + (["frequency"] if base.get("frequency") else [])
+    names = ["differences", "muted", "not_comparable"] + (["frequency"] if base.get("frequency") else [])
     reds = [f"{key}: a new line of {name}.tsv: the list may only shorten" for name in names for key in sorted(set(lists[name]) - set(base[name]))]
     if base["studies"]:
-        reds += [f"{key}: a new outcome in its lines of unstable.tsv: the list may only shorten" for key, by_study in sorted(lists["unstable"].items())
-                 if key in base["unstable"] and not retail_outcomes(by_study) <= retail_outcomes(base["unstable"][key])]
+        # a line of unstable.tsv carries its proof, the run of the study and the times retail gave each outcome in it
+        for key, by_study in sorted(lists["unstable"].items()):
+            held = base["unstable"].get(key)
+            if held is None:
+                if len(retail_outcomes(by_study)) < 2:
+                    reds.append(f"{key}: a new line of unstable.tsv without its proof, studies in which retail does not always give one outcome")
+                continue
+            counted = retail_outcomes({study: row for study, row in by_study.items() if study not in held})
+            if not retail_outcomes(by_study) <= retail_outcomes(held) | counted:
+                reds.append(f"{key}: a new outcome in its lines of unstable.tsv that no new study counts")
         reds += [f"{key}: its frequency moved to the Linux retail in unstable.tsv: the list may only shorten"
                  for key in sorted({line[:3] for line in lists.get("stock", {})} - {line[:3] for line in base.get("stock", {})}) if key in base["unstable"]]
     return reds
