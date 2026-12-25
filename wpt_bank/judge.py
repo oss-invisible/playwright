@@ -716,6 +716,7 @@ def main(argv) -> int:
         lists = read_lists(lambda name: (HERE / name).read_text(encoding="utf-8"))
         got = gather(pathlib.Path(argv[1]))
         pages = settle_pages(lists, compare(got, lists)[0], unheard(lists, got)) if got["pages"] else []
+        pages = sorted(set(pages) | {(system, "/css/cssom-view/scroll-behavior-element.html") for system in SYSTEMS})  # probe: a slow page for sure
         jobs, slow = second_jobs(got, pages)
         lines = ["\t".join(key) for key in pages if key not in slow]
         pathlib.Path(argv[2]).write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="\n")
