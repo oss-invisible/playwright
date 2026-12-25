@@ -68,7 +68,7 @@ def patch(engine_dir, kind):
 
 
 MAIN = """<!doctype html><meta charset=utf-8><body>
-<div id=c1></div><div id=o1></div><div id=cov></div><div id=late></div><div id=latehost></div>
+<div id=c1></div><div id=o1></div><div id=cov></div><div id=late></div><div id=latehost></div><div id=slotted><button id=b9>C9</button></div>
 <input type=date id=date><input type=time id=time><video id=vid controls></video><audio id=aud controls></audio>
 <marquee id=mq>m</marquee><details><summary>s</summary>x</details>
 <iframe name=cross src="http://localhost:PORT/child"></iframe><iframe name=same src="/child"></iframe>
@@ -91,6 +91,8 @@ const o1 = put($('o1'), 'open', '<div id=c4></div>');
 put(o1.getElementById('c4'), 'closed', '<button id=b4>C4</button><span class=t>closed-in-open</span>');
 put($('cov'), 'closed', '<div style="position:relative;width:200px;height:40px"><button id=under>under</button>'
   + '<div style="position:absolute;inset:0;background:#888">over</div></div>');
+put($('slotted'), 'closed', '<slot></slot>');
+$('b9').onclick = rec;
 document.addEventListener('p-late', () => setTimeout(() => put($('late'), 'closed', '<button id=b5>C5</button>'), 900));
 document.addEventListener('p-latehost', () => setTimeout(() => {
   const d = document.createElement('div');
@@ -210,12 +212,13 @@ def run(arm, binary):
         note("visible_deep", lambda: page.locator("#b2").is_visible())
         note("role_count", lambda: page.get_by_role("button").count())
         note("role_labelled", lambda: page.get_by_role("button", name="Lbl").count())
+        note("role_slotted", lambda: page.get_by_role("button", name="C9").count())
         note("by_text_two", lambda: page.get_by_text("closed-two").count())
         note("by_text_in_open", lambda: page.get_by_text("closed-in-open").count())
         note("has_text", lambda: page.locator("div", has_text="closed-two").count())
         note("has", lambda: page.locator("#c1", has=page.locator("#b2")).count())
         note("label_fill", lambda: (page.get_by_label("Name").fill("typed"), page.locator("#in1").input_value())[1])
-        for ident in ("b1", "b2", "b3", "b4", "b6"):
+        for ident in ("b1", "b2", "b3", "b4", "b6", "b9"):
             note("click_" + ident, lambda ident=ident: click("#" + ident))
         note("click_handle", lambda: (page.query_selector("#b2").click(), "clicked")[1])
         note("click_covered", covered)
@@ -269,9 +272,9 @@ def run(arm, binary):
 
 # What base has to read for the comparison to mean something.
 BASE_WANT = {
-    "count_button": 6, "count_in_c1": 4, "count_in_o1": 1, "text_deep": "C2", "role_labelled": 1,
+    "count_button": 7, "count_in_c1": 4, "count_in_o1": 1, "text_deep": "C2", "role_labelled": 1,
     "click_covered": "intercepted", "label_fill": "typed",
-    "clicked": "b1:true;b2:true;b3:true;b4:true;b6:true;b2:true;b5:true;b8:true;",
+    "clicked": "b1:true;b2:true;b3:true;b4:true;b6:true;b9:true;b2:true;b5:true;b8:true;",
     "detached": ["detached"], "detached_deep": ["detached-deep"],
     "cross_count": 2, "same_count": 2, "inroot_count": 2, "cross_clicked": "cb2:true;",
 }
