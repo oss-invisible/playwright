@@ -162,7 +162,7 @@ _STAMPS = """(() => {
   if (window.__failed[u]) return {error: window.__failed[u]};
   const e = performance.getEntriesByName(u)[0];
   if (!window.__done[u] || !e) return null;
-  return {opened: e.connectEnd > e.connectStart, before: e.requestStart < e.connectEnd, connect: e.connectEnd - e.connectStart, answer: e.responseStart - e.requestStart, held: e.responseStart - e.requestStart >= %d};
+  return {opened: e.connectEnd > e.connectStart, dns: e.domainLookupEnd - e.domainLookupStart, before: e.requestStart < e.connectEnd, connect: e.connectEnd - e.connectStart, answer: e.responseStart - e.requestStart, held: e.responseStart - e.requestStart >= %d};
 })()""" % (CONNECT_S * 1000 / 2)
 
 
@@ -195,6 +195,12 @@ def _as_direct(readings: List[Dict[str, Any]]) -> bool:
     return all(r.get("opened") and not r.get("before") and not r.get("held") for r in readings)
 
 
+def _as_direct_on_new_names(readings: List[Dict[str, Any]]) -> bool:
+    """The same of the reference, retail connected directly to loopback: a new connection is read by the lookup of its new name, which the FakeDoh holds for ``DELAY_S``, and not by a connection phase longer than
+    zero, which there is as long as the clock of the page rounds it (run 51676694055, job 159742608934: one of the eight readings had connectStart == connectEnd, so both roads were red on the reference)."""
+    return all(r.get("dns", 0) >= WAIT_MS and not r.get("before") and not r.get("held") for r in readings)
+
+
 def _as_a_proxy(readings: List[Dict[str, Any]]) -> bool:
     """Whether every request reads the tunnel between ``requestStart`` and ``responseStart`` and no connection phase that holds it. Each request is of a new name, so each opens a connection: the proxy's record says so
     (``_tunnels``); whether the page reads a connection phase at all is the rounding of a clock against a connection to the proxy of this host (retail read one on 0, 2 and 5 of 8)."""
@@ -225,7 +231,7 @@ def test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_di
     if road == "http" and opened < NAMES:
         raise BrokenControl("BROKEN CONTROL, no finding about ours: the proxy opened %d tunnel(s) to the site for the %d new names of retail Firefox 159, so not every request opened a new connection:%s" % (opened, NAMES, _lines(theirs)))
     expected = _as_a_proxy if road == "http" else _as_direct
-    assert _as_direct(retail_direct_stamps) and expected(theirs), (
+    assert _as_direct_on_new_names(retail_direct_stamps) and expected(theirs), (
         "the declared difference is that retail, behind an HTTP proxy only, has the tunnel between requestStart and responseStart; on the road %s retail read:%s\n retail directly connected:%s\nstock-test: tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection"
         % (road, _lines(theirs), _lines(retail_direct_stamps)))
     assert _as_direct(ours), "on the road %s ours does not read as retail connected directly:%s" % (road, _lines(ours))

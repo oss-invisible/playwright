@@ -1465,6 +1465,29 @@ def _socks_connect_name(proxy_port: int, host: str, port: int):
     return sock, reply[1]
 
 
+def test_who_opened_a_connection_is_read_before_the_greeting_is_answered_so_a_client_that_closes_at_once_is_still_named():
+    """Read after the request, a client that has already closed is a row of the TCP table with no pid: the opener is read while the client waits for the first answer."""
+    with ab.Lab(host="127.0.0.1") as lab:
+        read, looked = [], lab.gateway.opener_lookup
+
+        def lookup(c):
+            read.append(looked(c))
+            return read[-1]
+
+        lab.gateway.opener_lookup = lookup
+        sock = socket.create_connection(("127.0.0.1", lab.gateway.port), timeout=60)
+        sock.sendall(b"\x05\x01\x00")
+        assert sock.recv(2) == b"\x05\x00"
+        assert read == ["core"], "the opener is read by the time the greeting is answered"
+        host = "incoming.telemetry.mozilla.org"
+        sock.sendall(b"\x05\x01\x00\x03" + bytes([len(host)]) + host.encode() + struct.pack("!H", 443))
+        sock.close()
+        deadline = time.monotonic() + 30
+        while not lab.rec.of("launch", "connect") and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert [e["opener"] for e in lab.rec.of("launch", "connect")] == ["core"]
+
+
 TELEMETRY = "incoming.telemetry.mozilla.org:443"
 
 
@@ -1565,6 +1588,17 @@ def test_the_telemetry_connects_of_the_browsers_parent_are_counted_in_the_eviden
     two = compare(side("a", []), side("b", ["browser:parent"] * 2))
     assert two["verdict"] == "green" and two["differences"] == [], (two["problems"], two["differences"])      # pings at the close: how many depends on the moment
     assert two["telemetry_connects"][two["b"]] == {"11": {"exit-pings": 2}}
+    # an opener the lab looked for and did not find is an error of the lab, red by name on each side, even when the two sides are the same
+    monkeypatch.setattr(ab, "TELEMETRY_CONNECTS", {})
+    with ab.Lab(host="127.0.0.1") as lab:
+        lab.rec.event("connect", target=TELEMETRY, opener="unknown")
+        ab.note_telemetry(lab, 11, "idle-c2")
+    lost = [side("a", []), side("b", [])]
+    for t in lost:
+        t["evidence"] = {"telemetry_connects": copy.deepcopy(ab.TELEMETRY_CONNECTS)}
+    named = compare(*lost)
+    assert named["verdict"] == "red" and named["differences"] == []
+    assert len([p for p in named["problems"] if "did not find who opened" in p]) == 2, named["problems"]
     for other in ("other:pingsender.exe", None):
         red = compare(side("a", []), side("b", [other]))
         assert red["verdict"] == "red" and any("/idle/exit_pings/counts/" + TELEMETRY in d["path"] for d in red["differences"])
@@ -1750,7 +1784,7 @@ def test_the_gateway_says_who_opened_a_connect_and_a_datagram_of_the_launch_stag
         data = ab.launch_data(lab)
         assert data["connects"]["openers"] == {"192.0.2.77:8080": ["core"], "incoming.telemetry.mozilla.org:443": ["core"]}
         assert data["udp"]["openers"] == {"%s:%d" % (MEASURE_NUMBER, STUN_PORT): ["core"]}
-        # another stage: nothing is looked up, and the summaries have no openers
+        # another stage: the event carries no opener, and the summaries have no openers
         lab.rec.set_phase("journey.01")
         sock, code = _socks_connect(lab.gateway.port, "192.0.2.78", 8080)
         sock.close()

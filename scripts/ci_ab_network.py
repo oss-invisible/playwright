@@ -877,6 +877,10 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
     problems += nearly
     problems += ["%s: %s %s | %s %s" % (d["path"], label_a, json.dumps(d["a"], sort_keys=True)[:160], label_b, json.dumps(d["b"], sort_keys=True)[:160])
                  for d in differences]
+    problems += ["an error of the lab's attribution, not a difference of the network: side %s, seed %s: the lab did not find who opened a CONNECT to %s (%s, %d)"
+                 % (side, seed, TELEMETRY_TARGET, key[:-len(UNKNOWN_OPENER)], count)
+                 for side, t in ((label_a, a), (label_b, b)) for seed, launches in sorted(((t.get("evidence") or {}).get("telemetry_connects") or {}).items())
+                 for key, count in sorted(launches.items()) if key.endswith(UNKNOWN_OPENER)]
     return {"format": DIFF_FORMAT, "verdict": "red" if problems else "green", "problems": problems, "differences": differences, "leaves": len(compared),
             "by_category": dict(sorted(by_category.items())), "excused": excused, "volatile": used, "stale": stale, "declared": explained, "stale_declared": [e["id"] for e in stale_declared], "direct": direct, "invariants": invariants, "unattributed_datagrams": unattributed, "floor": floor,
             "a": label_a, "b": label_b, "known_defects": notes,
@@ -915,7 +919,7 @@ def print_report(report: Dict[str, Any], control: bool) -> None:
     for note in report.get("known_defects") or []:
         print("NOTE " + note)
     for side, seeds in sorted((report.get("telemetry_connects") or {}).items()):
-        total = sum(sum(launches.values()) for launches in seeds.values())
+        total = sum(n for launches in seeds.values() for key, n in launches.items() if not key.endswith(UNKNOWN_OPENER))
         if total:
             print("NOTE %s: %d CONNECTs to %s by the browser's parent, counted and not compared" % (side, total, TELEMETRY_TARGET))
     print("AB NETWORK %s %s: %d differences, %d problems" % ("A/A" if control else "A/B", "OK" if report["verdict"] == "green" else "FAILED", n, len(report["problems"])))
@@ -1423,18 +1427,29 @@ def make_lab_classes() -> Tuple[type, type, type]:
 
         def _look_up_opener(self, c: socket.socket) -> str:
             try:
-                return classify_pid(pid_of_client(c.getpeername()[1], self.port))
-            except OSError:
+                pid = pid_of_client(c.getpeername()[1], self.port)
+            except OSError as exc:
+                print("opener unknown: the client socket is already gone (%s)" % type(exc).__name__, flush=True)
                 return "unknown"
+            opener = classify_pid(pid)
+            if opener == "unknown":
+                print("opener unknown: %s" % ("no process owns the client end in the TCP table" if pid is None else "process %d could not be read" % pid), flush=True)
+            return opener
 
         def opener_of_connection(self, index: Optional[int]) -> Optional[str]:
             """Who opened the control connection ``index`` (None when the lab did not look at it)."""
             return self._openers.get(index) if index is not None else None
 
+        def _handle(self, c: socket.socket) -> None:
+            """Who opened the connection is read here, before the first byte of the greeting is answered: the client waits for that answer, so its end of the connection is
+            still owned by its process. Read later, a client that has already closed (a telemetry ping of a browser that is leaving) is a row of the TCP table with no pid."""
+            self._local.opened_by = self.opener_lookup(c) if self.attribute_in else None
+            super()._handle(c)
+
         def _note_opener(self, c: socket.socket) -> Optional[str]:
             if not self._attributing():
                 return None
-            opener = self.opener_lookup(c)
+            opener = self._local.opened_by
             index = getattr(self._local, "index", None)
             if index is not None:
                 self._openers[index] = opener
@@ -1643,8 +1658,8 @@ def classify_pid(pid: Optional[int], python_pid: Optional[int] = None, process: 
 
 def pid_of_client(source_port: int, gateway_port: int, connections: Optional[Callable[[], list]] = None) -> Optional[int]:
     """The pid that owns the client end of a connection to the gateway: the TCP connection whose local port is ``source_port`` (what the gateway sees as the port of its client)
-    and whose remote port is the gateway's. Linux and Windows both give it with ``psutil.net_connections``; it exists as long as the connection does, and the gateway looks at
-    it while it is serving the handshake."""
+    and whose remote port is the gateway's. Linux and Windows both give it with ``psutil.net_connections``; the pid is there while the client holds its end (a closed end stays in the table with no pid), so the gateway looks
+    before it answers the greeting."""
     if connections is None:
         import psutil
 
@@ -2588,6 +2603,8 @@ def sentinel_questions(lab: Lab) -> frozenset:
 #: stay compared. Counted per launch in ``transcript["evidence"]["telemetry_connects"]``.
 TELEMETRY_TARGET = "incoming.telemetry.mozilla.org:443"
 TELEMETRY_CONNECTS: Dict[str, Any] = {}
+#: The suffix of the key of ``TELEMETRY_CONNECTS`` for the CONNECTs to the telemetry whose opener the lab looked for and did not find: ``compare_transcripts`` is red on each.
+UNKNOWN_OPENER = " opener unknown"
 
 
 def telemetry_connect(event: Dict[str, Any]) -> bool:
@@ -2600,6 +2617,12 @@ def telemetry_connect(event: Dict[str, Any]) -> bool:
 def note_telemetry(lab: Lab, seed: int, launch_name: str) -> None:
     count = sum(1 for e in lab.rec.events if telemetry_connect(e))
     TELEMETRY_CONNECTS.setdefault(str(seed), {})[launch_name] = count
+    # Who opened every CONNECT to the telemetry, counted as the parent's or kept as a leaf: without it a leaf cannot be told from an attribution that found no process.
+    openers = [str(e.get("opener")) for e in lab.rec.events if e.get("kind") == "connect" and e.get("target") == TELEMETRY_TARGET]
+    if openers:
+        print("telemetry CONNECT openers, seed %d %s: %s" % (seed, launch_name, ", ".join(openers)), flush=True)
+    if "unknown" in openers:     # recorded, not raised: an exception here would become the same {"error": ...} leaf on both sides, and the phase would not be compared
+        TELEMETRY_CONNECTS[str(seed)][launch_name + UNKNOWN_OPENER] = openers.count("unknown")
 
 
 def sentinel_signature(lab: Lab) -> Dict[str, Any]:
