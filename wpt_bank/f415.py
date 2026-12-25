@@ -251,23 +251,23 @@ def main() -> int:
         Path(profile, "user.js").write_text(lines, encoding="utf-8")
         return profile
 
-    def without_juggler(captured, drop):
+    def without_juggler(captured, drop, keep=()):
         """(executable, profile, env) of our binary as ours launches it, for Marionette: the profile of ours, less the prefs of <drop>."""
         profile = Path(tempfile.mkdtemp(prefix="invpw-f415-bare-"))
         shutil.copytree(captured["snapshot"], profile, dirs_exist_ok=True)
         user = profile / "user.js"
-        kept, dropped = [], 0
+        kept, dropped = [], []
         for line in user.read_text(encoding="utf-8").splitlines():
             name = line.split('"')[1] if line.startswith('user_pref("') else ""
-            if drop and name.startswith(drop):
-                dropped += 1
+            if drop and name.startswith(drop) and not (keep and name.startswith(keep)):
+                dropped.append(name)
             else:
                 kept.append(line)
         names = {line.split('"')[1] for line in kept if line.startswith('user_pref("')}
         extra = {key: value for key, value in retail.PROFILE_PREFS.items() if key not in names}
         extra.update({"marionette.port": 0, "remote.prefs.recommended": False})
         user.write_text("\n".join(kept) + "\n" + retail._user_js(extra), encoding="utf-8")
-        print(f"prefs of ours: {len(names)} kept, {dropped} dropped {drop or ''}", flush=True)
+        print(f"prefs of ours: {len(names)} kept, {len(dropped)} dropped: {' '.join(dropped)}", flush=True)
         old = captured["profile"]
         env = {key: value.replace(old, str(profile)) for key, value in captured["env"].items()}
         env.update({"MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1", "MOZ_CRASHREPORTER_DISABLE": "1"})
@@ -295,10 +295,18 @@ def main() -> int:
             for name, hidden in (("retail-visible", False), ("retail-hidden", True)):
                 arms[name] = Driven(retail.retail_executable(), profile_of("invpw-f415-retail-", retail._user_js(prefs)), env, hidden)
                 arms[name].start()
-            for name, drop in (("c-nojuggler", None), ("d1-nomedia", ("media.",)), ("d2-nonetwork", ("network.",)), ("d3-nogfx", ("gfx.", "layers.", "webrender.", "webgl.", "layout.frame_rate", "widget.windows."))):
-                arms[name] = Driven(*without_juggler(captured, drop), hidden=True)
-                arms[name].start()
-            names = ["retail-visible", "retail-hidden", "ours-hidden", "ours-visible", "c-nojuggler", "d1-nomedia", "d2-nonetwork", "d3-nogfx"]
+            # a group of prefs the engine cannot start without ends that arm alone: the others go on. d1b keeps the declarations of codecs
+            for name, drop, keep in (("c-nojuggler", None, ()), ("d1-nomedia", ("media.",), ()), ("d1b-nomedia-codecs-kept", ("media.",), ("media.decod", "media.encoder", "media.peerconnection")),
+                                     ("d2-nonetwork", ("network.",), ()), ("d3-nogfx", ("gfx.", "layers.", "webrender.", "webgl.", "layout.frame_rate", "widget.windows."), ())):
+                arm = Driven(*without_juggler(captured, drop, keep), hidden=True)
+                try:
+                    arm.start()
+                    arms[name] = arm
+                except Exception as failure:  # noqa: BLE001
+                    print(f"arm {name} did not start: {type(failure).__name__}: {str(failure)[:200]}", flush=True)
+                    with contextlib.suppress(Exception):
+                        arm.stop()
+            names = list(arms)
             with open(args.out / f"results-{args.shard}.jsonl", "w", encoding="utf-8") as results:
                 for number in range(-2, args.rounds):
                     turn = (number + args.shard) % len(names)
@@ -329,8 +337,9 @@ def main() -> int:
                     arm.stop()
     summarize(args.out)
     lines = [json.loads(text) for text in (args.out / f"results-{args.shard}.jsonl").read_text(encoding="utf-8").splitlines()]
-    short = [name for name in arms if sum(1 for line in lines if line["arm"] == name and line["round"] >= 0 and line["report"]) < args.rounds]
-    if len(arms) != 8 or short:
+    wanted = ("retail-visible", "retail-hidden", "ours-hidden", "ours-visible", "c-nojuggler")
+    short = [name for name in wanted if sum(1 for line in lines if line["arm"] == name and line["round"] >= 0 and line["report"]) < args.rounds]
+    if short:
         print(f"arms with missing reports: {short}, arms started: {len(arms)}", flush=True)
         return 1
     return 0
