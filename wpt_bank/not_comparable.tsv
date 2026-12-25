@@ -16,7 +16,6 @@ windows	/mediacapture-streams/idlharness.https.window.html	the Windows runner ha
 windows	/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-constructor.https.html	the Windows runner has no sound device
 windows	/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html	the Windows runner has no sound device
 windows	/webaudio/the-audio-api/the-audiocontext-interface/audiocontextoptions.html	the Windows runner has no sound device
-windows	/webaudio/the-audio-api/the-biquadfilternode-interface/biquad-getFrequencyResponse.html	the Windows runner has no sound device
 windows	/webaudio/the-audio-api/the-destinationnode-interface/destination.html	the Windows runner has no sound device
 windows	/webgl/texImage2D-source-ignores-unpack-alignment.html	retail on the Windows runner has no WebGL (no GPU)
 windows	/webrtc/RTCRtpEncodingParameters-codec-opus-stereo.https.html	the Windows runner has no microphone

@@ -78,6 +78,9 @@ class Retail(retail.RetailSession):
             prefs.update({"remote.prefs.recommended": False, "layout.css.devPixelsPerPx": str(self.dpr)})
             # A runner has no camera and no microphone, and our browser declares both, as a real PC has them: retail gets fake ones.
             prefs["media.navigator.streams.fake"] = True
+            # A runner has no sound device either, and retail then takes 44100 for the default rate of an AudioContext, where a PC has a
+            # device at 48000, the rate ours declares. This pref is the rate Firefox reads before it asks the device (CubebUtils.cpp).
+            prefs["media.cubeb.force_sample_rate"] = 48000
             Path(self._profile, "user.js").write_text(retail._user_js(prefs), encoding="utf-8")
             cells.copy_trust_model(self.trust_model, Path(self._profile))
             self._display = OwnDisplay().__enter__()
