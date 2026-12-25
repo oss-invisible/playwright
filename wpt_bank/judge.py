@@ -26,6 +26,8 @@ What it sees with 99% probability over 100 passes per arm: farther than the publ
 line from ours 33 / 59 / 95% for a retail at 0 / 10 / 50%. Between FREQUENCY_P and these a
 difference is only written. To see smaller ones, `judge.py --sum <artifacts> <artifacts> ...` adds the counts of several rounds of one
 suite, retail and runner images and applies the same rules.
+The measure is this suite, in every round of web-tests; that a difference is red where no line declares it is
+stock-test: tests/test_wpt_bank_judge.py::test_a_page_of_frequencies_far_from_retail_without_a_line_is_red_though_the_published_version_has_it
 
 A page that is not in frequency.tsv and turns up unstable in a round is not judged on the pass or few that found it. A difference that
 no list explains and whose outcomes are mixed on a side (ours or retail gave more than one over its passes) puts its page, with the
@@ -40,6 +42,7 @@ pass is missing. A sub-test differs from retail if ours fails more often than re
 outcome does not come as often in the two (two-sided, p < FREQUENCY_P), and such a difference is red or written as above (the smaller
 of the two p). settled.tsv holds the counts of the three arms. A difference with one
 outcome on each side is red at once: it is not settled by a second round.
+stock-test: tests/test_wpt_bank_judge.py::test_the_second_round_is_judged_against_the_published_version_too
 
 A page that gives nothing in the retail pass that leads it and that muted.tsv does not list has one pass of proof too: it goes in the
 same list (with its Linux page when that one is judged against the silent Windows retail), and the second round compares (harness)
@@ -98,7 +101,9 @@ SECOND_JOB_S = 12 * 60  # seconds of pages a job is given
 SECOND_JOB_LIMIT_S = 20 * 60  # above it at SECOND_JOBS_MAX jobs a page does not fit: the step of the part ends at 25 minutes
 # The thresholds of the frequencies. Chance of a red round, on the rates of 11 rounds of runs 51730542747..51750149804 (52 pages, 430
 # sub-tests without a line): farther than the published version 0.43%, different without a line 0.46% (with 1e-4 it would be 40%).
-FREQUENCY_P, WORSE_P, NEW_P, ROW_P = 1e-4, 5e-4, 2e-7, 1e-3  # differs from retail | farther from retail than published | red without a line | line to look at
+# In order: differs from retail | farther from retail than the published version | red without a line | line to look at.
+# stock-test: tests/test_wpt_bank_judge.py::test_a_page_of_frequencies_far_from_retail_without_a_line_is_red_though_the_published_version_has_it
+FREQUENCY_P, WORSE_P, NEW_P, ROW_P = 1e-4, 5e-4, 2e-7, 1e-3
 # The arms of a page judged by how often: retail, ours, and ours as published (the latest version of the package index with its engine).
 ARMS = ("ours", "retail", "published")
 SETTLE_PAGES = 40  # more pages with mixed outcomes than this are not the chance of an unstable page: the round stays red as it is
@@ -409,7 +414,8 @@ def odds_rejected(ours: int, ours_total: int, retail: int, retail_total: int, re
 def frequency_judged(counts: dict, rows: dict, second: bool = False) -> tuple:
     """(the reds, the differences written under their line, the entries of unknown-frequency.json) of the sub-tests judged by how often;
     <rows> are the lines of known-frequency.tsv. A sub-test differs from retail when one outcome does not come as often in ours as in
-    retail (two-sided), or, on a page of the second round, when ours fails more often than retail. The rules: the head of this file."""
+    retail (two-sided), or, on a page of the second round, when ours fails more often than retail. The rules: the head of this file.
+    stock-test: tests/test_wpt_bank_judge.py::test_a_page_of_frequencies_far_from_retail_without_a_line_is_red_though_the_published_version_has_it"""
     reds, known, unknown = [], [], []
     for key, (ours, retail, published) in sorted(counts.items()):
         totals = sum(ours.values()), sum(retail.values())
@@ -847,7 +853,7 @@ def main(argv) -> int:
         f"pages settled by the second round, one for each system, {len(settle_pages(lists, differences, unheard(lists, got))) if settled is not None else 0}, sub-tests counted in settled.tsv {len(counted)}",
         f"accepted as the Linux retail of the job (not red) {len(shared)}",
         *shared,
-        f"frequencies that differ from retail under a line of known-frequency.tsv (not red) {len(known)}",
+        f"sub-tests under a line of known-frequency.tsv (not red) {len(known)}",
         *("{} {} {}: {} {} ours {}, retail {}, published {} (p {})".format(*row) for row in known),
         *(line for why in ("to list", "line to look at")
           for found in [[e for e in unknown if e["why"] == why]]
