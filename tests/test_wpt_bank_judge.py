@@ -521,12 +521,15 @@ def test_a_study_refuses_what_ours_fails_more_often_than_retail_over_the_sum_of_
     assert rows == [] and "over its studies ours fails more often than retail" in notes[0], notes
 
 
-def frequency_round(ours_failed, retail_failed, passes=None):
-    """One page of frequency.tsv on Windows: ours fails <ours_failed> of its passes, retail <retail_failed>."""
+def frequency_round(ours_failed, retail_failed, passes=None, published=None):
+    """One page of frequency.tsv on Windows: ours fails <ours_failed> of its passes, retail <retail_failed>, the published version
+    <published> (as retail, unless said)."""
+    published = retail_failed if published is None else published
     passes = judge.FREQUENCY_PASSES if passes is None else passes
     key = ("windows", "/a.html")
     results = {("ours", n): FAIL if n < ours_failed else PASS for n in range(passes)}
     results.update({("retail", n): FAIL if n < retail_failed else PASS for n in range(passes)})
+    results.update({("published", n): FAIL if n < published else PASS for n in range(passes)})
     return {"pages": {}, "results": {key: results}, "again": set(), "muted": set(),
             "suite": {SUITE}, "retail": {RETAIL}, "systems": {"windows"}, "images": {s: {i} for s, i in IMAGES.items()}, "left_out": {}}
 
@@ -534,10 +537,86 @@ def frequency_round(ours_failed, retail_failed, passes=None):
 FREQUENT = dict(lists(), frequency={"/a.html"})
 
 
-@pytest.mark.parametrize("ours, retail, red", [(0, 25, True), (30, 36, False), (0, 100, True), (100, 76, True), (40, 40, False)])
-def test_a_page_of_frequencies_is_red_only_when_an_outcome_does_not_come_as_often(ours, retail, red):
-    found = reds(FREQUENT, frequency_round(ours, retail))
-    assert bool(found) is red, found
+T = ("windows", "/a.html", "t")
+
+
+def line(ours, retail, published, outcome="FAIL"):
+    """The lists of the bank with the page of frequencies and one line of known-frequency.tsv for its sub-test."""
+    return dict(FREQUENT, known={T: ("F290", outcome, f"{ours}/200", f"{retail}/200", f"{published}/100", "1,2")})
+
+
+def judged(the_lists, ours, retail, published):
+    known, unknown = [], []
+    found = reds(the_lists, frequency_round(ours, retail, published=published), known=known, unknown=unknown)
+    return found, known, [(entry["why"], entry["ours"], entry["retail"], entry["published"]) for entry in unknown]
+
+
+@pytest.mark.parametrize("ours, retail, published", [
+    (30, 0, 0), (100, 76, 76), (60, 0, 25),  # fails more often than the published version, away from retail
+    (60, 96, 95), (0, 50, 45),  # fails LESS often than the published version and than retail
+    (75, 50, 50),  # not apart enough from retail by itself, apart from a published version that is as retail
+])
+def test_ours_farther_from_retail_than_the_published_version_is_red_in_either_direction_even_with_a_line(ours, retail, published):
+    found, known, _ = judged(line(60, 0, 0), ours, retail, published)
+    assert [red for red in found if "farther from retail than the published version" in red], found
+    assert known == []
+
+
+@pytest.mark.parametrize("ours, retail, published", [(96, 96, 60), (50, 50, 90), (25, 0, 60)])
+def test_ours_that_comes_closer_to_retail_than_the_published_version_is_not_red(ours, retail, published):
+    found, _, _ = judged(line(50, 0, 120), ours, retail, published)
+    assert found == [], found
+
+
+@pytest.mark.parametrize("ours, retail, published", [(40, 0, 40), (0, 40, 0), (100, 50, 100)])
+def test_a_page_of_frequencies_far_from_retail_without_a_line_is_red_though_the_published_version_has_it(ours, retail, published):
+    found, known, unknown = judged(FREQUENT, ours, retail, published)
+    assert [red for red in found if "known-frequency.tsv has no line for it" in red], found
+    assert known == [] and unknown == []
+
+
+@pytest.mark.parametrize("ours, retail, published", [(19, 0, 25), (0, 19, 0), (100, 81, 100)])
+def test_a_page_of_frequencies_a_little_apart_without_a_line_is_written_to_be_listed_and_not_red(ours, retail, published):
+    found, known, unknown = judged(FREQUENT, ours, retail, published)
+    assert found == [] and known == []
+    assert unknown == [("to list", f"{ours}/100", f"{retail}/100", f"{published}/100")]
+
+
+@pytest.mark.parametrize("ours, retail, published", [(40, 0, 40), (25, 0, 60)])
+def test_a_page_of_frequencies_under_its_line_is_written_with_its_defect_and_not_red(ours, retail, published):
+    found, known, unknown = judged(line(80, 2, 80), ours, retail, published)
+    assert found == [] and unknown == []
+    assert [row[:-1] for row in known] == [(*T, "F290", "FAIL", f"{ours}/100", f"{retail}/100", f"{published}/100")], known
+
+
+def test_a_line_that_todays_counts_reject_on_a_page_as_retail_is_to_be_looked_at_and_not_red():
+    found, known, unknown = judged(line(130, 40, 60), 20, 22, 30)
+    assert found == [] and known == []
+    assert unknown == [("line to look at", "20/100", "22/100", "30/100")]
+
+
+def test_a_line_that_todays_counts_do_not_reject_says_nothing():
+    assert judged(line(130, 90, 130), 60, 56, 60) == ([], [], [])
+
+
+@pytest.mark.parametrize("ours, retail, published", [(30, 36, 30), (40, 40, 40), (10, 10, 10), (0, 0, 0)])
+def test_a_page_of_frequencies_as_retail_and_as_the_published_version_says_nothing(ours, retail, published):
+    assert judged(FREQUENT, ours, retail, published) == ([], [], [])
+
+
+@pytest.mark.parametrize("ours, retail, published", [(0, 100, 0), (100, 0, 100)])
+def test_a_page_of_frequencies_with_one_outcome_each_side_is_red_even_with_a_line(ours, retail, published):
+    found, _, _ = judged(line(ours * 2, retail * 2, published), ours, retail, published)
+    assert [red for red in found if red.endswith(", every time")], found
+
+
+def test_a_page_of_frequencies_without_the_published_arm_is_red():
+    got = frequency_round(0, 0)
+    key = ("windows", "/a.html")
+    got["results"][key] = {(side, n): value for (side, n), value in got["results"][key].items() if side != "published"}
+    assert [line for line in reds(FREQUENT, got) if line.startswith("missing:")]
+    second = reds(lists(), first_round(3), settled=got)
+    assert [line for line in second if line.startswith("missing in the second round")], second
 
 
 def test_two_outcomes_that_are_both_failures_are_not_as_often():
@@ -551,7 +630,7 @@ def test_a_page_of_frequencies_without_all_its_passes_is_red():
 
 
 def test_a_gap_too_small_for_one_round_shows_in_the_sum_of_rounds():
-    one = frequency_round(8, 25)
+    one = frequency_round(25, 8)
     assert reds(FREQUENT, one) == []
     assert judge.summed(FREQUENT, [one, one, one])
     assert judge.summed(FREQUENT, [frequency_round(30, 36)] * 3) == []
@@ -589,22 +668,26 @@ def test_a_mixed_difference_that_the_second_round_does_not_see_is_green_with_its
     got, counted = first_round(3), []
     assert pages_to_settle(lists(), got) == [("windows", "/a.html")]
     assert reds(lists(), got, settled=frequency_round(0, 0), counted=counted) == []
-    assert of_t(counted) == [("PASS:100", "PASS:100")]
+    assert of_t(counted) == [("PASS:100", "PASS:100", "PASS:100")]
 
 
 def test_the_first_sample_is_not_counted_with_the_second():
     counted = []
     assert reds(lists(), first_round(10), settled=frequency_round(0, 0), counted=counted) == []
-    assert of_t(counted) == [("PASS:100", "PASS:100")]
+    assert of_t(counted) == [("PASS:100", "PASS:100", "PASS:100")]
 
 
 def test_ours_that_fails_more_often_in_the_second_round_is_red():
     found = reds(lists(), first_round(3), settled=frequency_round(15, 0))
-    assert [line for line in found if "ours fails more often than retail, 15 of 100 against 0 of 100" in line], found
+    assert [line for line in found if "ours is farther from retail than the published version: FAIL comes 15 of 100 times in ours" in line], found
 
 
-def test_an_outcome_that_does_not_come_as_often_in_the_second_round_is_red_in_either_direction():
-    found = reds(lists(), first_round(0, 3), settled=frequency_round(0, 30))
+def test_the_second_round_is_judged_against_the_published_version_too():
+    listed = dict(lists(), known={T: ("F290", "FAIL", "60/200", "0/200", "60/100", "1,2")})
+    known = []
+    assert reds(listed, first_round(3), settled=frequency_round(30, 0, published=30), known=known) == []
+    assert [row[1] for row in known] == ["/a.html"], known
+    found = reds(listed, first_round(3), settled=frequency_round(30, 0, published=0))
     assert [line for line in found if line.startswith("second round, windows /a.html t")], found
 
 
@@ -636,9 +719,9 @@ def test_a_listed_difference_is_neither_listed_for_the_second_round_nor_judged_o
         for number in range(11):
             two["results"]["windows", "/a.html"][side, number] = page(("t", int(side == "ours"), None), ("u", int(side == "ours" and number < 3), None))
     second = frequency_round(0, 0)
-    for side in ("ours", "retail"):
+    for side in ("ours", "retail", "published"):
         for number in range(judge.FREQUENCY_PASSES):
-            second["results"]["windows", "/a.html"][side, number] = page(("t", int(side == "ours"), None), ("u", 0, None))
+            second["results"]["windows", "/a.html"][side, number] = page(("t", int(side != "retail"), None), ("u", 0, None))
     assert pages_to_settle(listed, two) == [("windows", "/a.html")]
     assert reds(listed, two, settled=second) == []
 
@@ -694,7 +777,8 @@ def second_of(ours_silent, retail_silent, systems=("windows",), passes=judge.FRE
     got = nothing_ran() | {"suite": {SUITE}, "retail": {RETAIL}, "systems": set(systems)}
     for system in systems:
         got["results"][system, "/a.html"] = {(side, n): SILENT_PAGE if n < silent else PASS
-                                             for side, silent in (("ours", ours_silent), ("retail", retail_silent)) for n in range(passes)}
+                                             for side, silent in (("ours", ours_silent), ("retail", retail_silent), ("published", retail_silent))
+                                             for n in range(passes)}
     return got
 
 
@@ -733,7 +817,7 @@ def timed(seconds, pages=1, system="windows"):
     return keys, {"seconds": {key: {"ours": [seconds], "retail": [seconds]} for key in keys}}
 
 
-@pytest.mark.parametrize("seconds, pages, jobs", [(1, 1, 20), (60, 1, 20), (60, 2, 34), (60, 3, 50)])
+@pytest.mark.parametrize("seconds, pages, jobs", [(1, 1, 20), (48, 1, 20), (60, 1, 25), (40, 2, 34), (60, 3, 50)])
 def test_the_second_round_takes_as_many_jobs_as_the_seconds_of_its_pages_ask(seconds, pages, jobs):
     keys, got = timed(seconds, pages)
     assert judge.second_jobs(got, keys) == ({"windows": jobs}, {})
@@ -745,7 +829,7 @@ def test_every_pass_of_the_second_round_falls_to_one_job(jobs):
 
 
 def test_a_page_that_does_not_fit_the_most_jobs_is_red_by_its_name():
-    keys, got = timed(60, 6)
+    keys, got = timed(60, 4)
     keys, got["seconds"][keys[0]] = keys, {"ours": [90], "retail": [90]}
     jobs, slow = judge.second_jobs(got, keys)
     assert jobs == {"windows": 50} and list(slow) == [keys[0]], (jobs, slow)
@@ -768,5 +852,5 @@ def test_the_command_writes_the_jobs_and_the_matrix_of_the_second_round(tmp_path
     outputs = tmp_path / "outputs"
     assert judge.main(["--settle-list", str(tmp_path), str(tmp_path / "settle.txt"), str(outputs)]) == 0
     written = dict(line.split("=", 1) for line in outputs.read_text(encoding="utf-8").splitlines())
-    assert written["pages"] == "1" and json.loads(written["jobs"]) == {"linux": 0, "windows": 25}
-    assert len(json.loads(written["shards"])) == 25 and json.loads(written["exclude"]) == [{"os": "ubuntu-24.04", "shard": f"f{n}"} for n in range(25)]
+    assert written["pages"] == "1" and json.loads(written["jobs"]) == {"linux": 0, "windows": 38}
+    assert len(json.loads(written["shards"])) == 38 and json.loads(written["exclude"]) == [{"os": "ubuntu-24.04", "shard": f"f{n}"} for n in range(38)]
