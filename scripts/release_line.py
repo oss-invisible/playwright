@@ -12,7 +12,11 @@ judges the gates as for any tag.
 from, or the default branch), makes the commit on the head of that branch and refuses a commit that touches anything
 but PUBLISHED.json and the date `record` sets in CHANGELOG.md.
 
-Both write `key=value` lines to $GITHUB_OUTPUT when it is set, and print them.
+`released` runs first in publish.yml. It names the commit that is released: HEAD without the commits an earlier publication
+wrote on top of it (the ledger entry and the published set). Their trees were never proved, so a run by hand after the
+upload judges and tags the commit under them.
+
+Each writes `key=value` lines to $GITHUB_OUTPUT when it is set, and print them.
 """
 from __future__ import annotations
 
@@ -128,6 +132,28 @@ def answer(**values: str) -> None:
             fh.write(text)
 
 
+#: The commits publish.yml writes after an upload: the subject each one has and the only files it may touch.
+REGISTER_COMMITS = (
+    (r"record [0-9]+(\.[0-9]+)+ as published", {LEDGER, CHANGELOG}),
+    (r"ci: the published set after [0-9]+(\.[0-9]+)+", {"ci/py-lock/published.txt"}),
+)
+
+
+def released_commit(head: str) -> str:
+    """`head` without the register commits on top of it. A commit with one of their subjects and any other file stays."""
+    sha = git("rev-parse", head)
+    while True:
+        subject = git("log", "-1", "--format=%s", sha)
+        allowed = next((files for pattern, files in REGISTER_COMMITS if re.fullmatch(pattern, subject)), None)
+        if allowed is None or not set(git("diff", "--name-only", f"{sha}^", sha).splitlines()) <= allowed:
+            return sha
+        sha = git("rev-parse", f"{sha}^")
+
+
+def cmd_released(args) -> None:
+    answer(sha=released_commit("HEAD"))
+
+
 def cmd_decide(args) -> None:
     version = tree_version()
     tag = f"v{version}"
@@ -190,11 +216,12 @@ def main(argv=None) -> int:
     d.add_argument("--branch", required=True)
     d.add_argument("--sha", required=True)
     sub.add_parser("asks")
+    sub.add_parser("released")
     ledger = sub.add_parser("ledger")
     ledger.add_argument("--default", required=True)
     args = ap.parse_args(argv)
     try:
-        {"decide": cmd_decide, "asks": cmd_asks, "ledger": cmd_ledger}[args.cmd](args)
+        {"decide": cmd_decide, "asks": cmd_asks, "released": cmd_released, "ledger": cmd_ledger}[args.cmd](args)
     except Refused as why:
         print(f"::error::{why}")
         return 1
