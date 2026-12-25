@@ -7827,5 +7827,6 @@
   "fix": "oss-invisible/playwright@fa70ca8a536e3ef6591d66d3cd6447f50ea0463d",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
- }
+ },
+  {"test": "tests/test_the_two_judges_of_the_suites_do_not_take_each_others_place.py::test_each_runner_gets_the_judge_of_its_own_folder", "os": ["linux", "windows"], "defect": "wpt_bank/ and official_suite/ each hold a judge.py imported by its bare name, so in the whole unit suite the web tests' runner got the other one and had no passes_of", "fix": "oss-invisible/playwright@b6dc3a295a6a84966289b3b921d1d56f73c6dd50", "pr": "oss-invisible/playwright#824", "added": "2026-12-25"}
 ]
