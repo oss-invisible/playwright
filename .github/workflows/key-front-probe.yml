@@ -1,0 +1,123 @@
+# Temporary probe of the branch probe/79-key-front, never merged: who puts the opener back in front while its popup is open.
+name: key-front-probe
+
+on:
+  push:
+    branches: [probe/79-key-front]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  core-on-index:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: true
+      caller: key-front-probe
+
+  probe:
+    name: ${{ matrix.arm }} ${{ matrix.traced }} ${{ matrix.n }}
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 22
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [d3, v77, v78, retail]
+        traced: ['', traced]
+        n: [1, 2, 3, 4, 5]
+        exclude:
+          - { arm: v77, traced: traced, n: 2 }
+          - { arm: v77, traced: traced, n: 3 }
+          - { arm: v77, traced: traced, n: 4 }
+          - { arm: v77, traced: traced, n: 5 }
+          - { arm: v78, traced: traced, n: 2 }
+          - { arm: v78, traced: traced, n: 3 }
+          - { arm: v78, traced: traced, n: 4 }
+          - { arm: v78, traced: traced, n: 5 }
+          - { arm: v77, traced: '', n: 5 }
+          - { arm: v78, traced: '', n: 5 }
+          - { arm: retail, traced: traced }
+          - { arm: retail, traced: '', n: 4 }
+          - { arm: retail, traced: '', n: 5 }
+          - { arm: d3, traced: '', n: 5 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: The screen of the suite's Windows jobs
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core built from the branch
+        if: matrix.arm == 'd3' || matrix.arm == 'retail'
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: The wrapper of the branch
+        if: matrix.arm == 'd3' || matrix.arm == 'retail'
+        run: |
+          set -euo pipefail
+          python -m pip install -q ".[dev]" "playwright==$(cat scripts/playwright_pin.txt)"
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round (D3)
+        if: matrix.arm == 'd3'
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - uses: ./.github/actions/retail-firefox
+        if: matrix.arm == 'retail'
+        timeout-minutes: 3
+      - name: The published 77 and firefox-78, each in its own environment
+        if: matrix.arm == 'v77' || matrix.arm == 'v78'
+        env:
+          PIP_NO_CACHE_DIR: '1'
+          ARM: ${{ matrix.arm }}
+        run: |
+          set -euo pipefail
+          clean() { env -u INVPW_BINARY_PATH -u INVISIBLE_SEAL_FILE "$@"; }
+          python -m venv "$RUNNER_TEMP/arm"
+          PY="$RUNNER_TEMP/arm/Scripts/python.exe"
+          cd "$RUNNER_TEMP"
+          clean "$PY" -m pip install -q invisible-playwright
+          if [ "$ARM" = v78 ]; then
+            clean "$PY" -m pip install -q --force-reinstall --no-deps \
+              "git+https://github.com/oss-invisible/core@190f611c5f7dab75151e5b0038b6c8c81cb4f4ec" \
+              "git+https://github.com/oss-invisible/playwright@fbb46e51e423199ae181ae3285f61874dcce5579"
+          fi
+          clean "$PY" -m invisible_playwright fetch
+          clean "$PY" -m pip list 2>/dev/null | grep -i invisible
+      - name: The rounds
+        timeout-minutes: 12
+        env:
+          ARM: ${{ matrix.arm }}
+          TRACED: ${{ matrix.traced }}
+        run: |
+          set -euo pipefail
+          PY=python
+          if [ -x "$RUNNER_TEMP/arm/Scripts/python.exe" ]; then PY="$RUNNER_TEMP/arm/Scripts/python.exe"; fi
+          extra=()
+          conditions=plain,foreign,neighbors
+          if [ "$TRACED" = traced ]; then extra+=(--traced); fi
+          if [ "$ARM" = retail ]; then extra+=(--retail); conditions=plain,foreign; fi
+          "$PY" -u scripts/kf_probe.py --arm "$ARM" --seconds 150 --conditions "$conditions" --out out "${extra[@]+"${extra[@]}"}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: kf-${{ matrix.arm }}-${{ matrix.traced || 'quiet' }}-${{ matrix.n }}
+          path: |
+            out
+            !out/**/moz/**
+          if-no-files-found: warn
