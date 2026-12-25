@@ -1,0 +1,105 @@
+# Temporary, never merged: retail alone on Windows, one thing changed per arm, on track-mode-disabled.
+name: web-track-probe
+
+on:
+  push:
+    branches: [probe/79-track-mode]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  core-on-index:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: true
+      caller: web-track-probe
+
+  probe:
+    needs: core-on-index
+    name: ${{ matrix.arm }} ${{ matrix.n }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [control, onebrowser, server, inprocess]
+        n: [1, 2]
+    env:
+      SYSTEM: windows
+      TEMP: D:\a\_temp
+      TMP: D:\a\_temp
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: The screen, the time zone and the system animations of the Windows runner, before either browser starts
+        if: env.SYSTEM == 'windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          tzutil /s "Pacific Standard Time"
+          Add-Type -Namespace Invpw -Name User -MemberDefinition @'
+          [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool Set(uint action, uint param, System.IntPtr value, uint flags);
+          [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool Get(uint action, uint param, ref bool value, uint flags);
+          '@
+          # SPI_SETCLIENTAREAANIMATION: the runner image has the animations off, and a page reads it (prefers-reduced-motion, smooth scrolling).
+          [Invpw.User]::Set(0x1043, 0, [IntPtr]1, 3) | Out-Null
+          $on = $false
+          [Invpw.User]::Get(0x1042, 0, [ref]$on, 0) | Out-Null
+          if (-not $on) { throw "the system animations of the runner are still off" }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The commit of the suite
+        id: suite
+        run: echo "sha=$(tr -d '[:space:]' < wpt_bank/SHA)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: web-platform-tests/wpt
+          ref: ${{ steps.suite.outputs.sha }}
+          path: wpt
+          persist-credentials: false
+          sparse-checkout: |
+            docs
+            tools
+            resources
+            common
+            fonts
+            images
+            media
+            interfaces
+            css/support
+            css/fonts
+            html/resources
+            html/common
+            service-workers/service-worker/resources
+      - name: The folders of the suite that folders.json names
+        run: git -C wpt sparse-checkout add $(python wpt_bank/folders.py list | tr -d '\r')
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: The wrapper, and what the test server needs
+        run: |
+          set -euo pipefail
+          python -m pip install ".[dev]" -r wpt/tools/serve/requirements.txt -r wpt/tools/manifest/requirements.txt -r wpt/tools/webtransport/requirements.txt
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - uses: ./.github/actions/retail-firefox
+        timeout-minutes: 3
+      - name: The test server's names, and its list of tests
+        run: |
+          set -euo pipefail
+          # a checkout with no .git makes the manifest read the folders that are there
+          rm -rf wpt/.git
+          cd wpt
+          python wpt --skip-venv-setup --venv "$RUNNER_TEMP/venv" make-hosts-file > "$RUNNER_TEMP/hosts"
+          if [ "$SYSTEM" = linux ]; then sudo tee -a /etc/hosts < "$RUNNER_TEMP/hosts" >/dev/null; else cat "$RUNNER_TEMP/hosts" >> /c/Windows/System32/drivers/etc/hosts; fi
+          python wpt --skip-venv-setup --venv "$RUNNER_TEMP/venv" manifest --no-download -p "$RUNNER_TEMP/MANIFEST.json"
+      - name: The probe
+        run: |
+          set -euo pipefail
+          python wpt_bank/probe_track.py ${{ matrix.arm }} wpt "$RUNNER_TEMP/venv" "$RUNNER_TEMP/out" 30
