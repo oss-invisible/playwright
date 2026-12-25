@@ -6,7 +6,7 @@ was lost, while the opener had the front again at the release. What is wrong the
 """
 from __future__ import annotations
 
-from test_a_key_let_go_reaches_what_was_in_front_at_that_instant_e2e import _front_at_release
+from test_a_key_let_go_reaches_what_was_in_front_at_that_instant_e2e import _front_at_release, _heard_in
 
 
 def _keys(*heard):
@@ -27,3 +27,14 @@ def test_a_release_born_after_the_front_was_lost_is_red():
 def test_a_release_to_the_popup_in_front_is_green():
     keys = _keys(("opener", "keydown"), ("opener", "blur"), ("popup", "focus"), ("popup", "keyup"))
     assert _front_at_release(keys, 400) is None
+
+
+def test_a_popup_that_had_the_focus_before_its_listeners_has_the_focus():
+    keys = _keys(("opener", "keydown"), ("opener", "blur"), ("popup", "had focus"), ("popup", "keyup"))
+    assert _heard_in(keys, "popup", "focus")
+    assert _front_at_release(keys, 400) is None
+
+
+def test_a_popup_that_neither_said_nor_had_the_focus_is_red():
+    keys = _keys(("opener", "keydown"), ("opener", "blur"), ("popup", "keyup"))
+    assert not _heard_in(keys, "popup", "focus")
