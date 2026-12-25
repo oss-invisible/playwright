@@ -87,7 +87,9 @@ def test_a_listener_on_another_address_is_not_one_on_the_address_dialled():
         neighbour.bind(("127.0.0.2", port))
         neighbour.listen(LISTEN_QUEUE)
         lines = _listeners_line(port)
-    assert lines == ["listening on %d: nobody" % port, "on other addresses: 127.0.0.2 (pid %d)" % os.getpid()], lines
+    # A third process of the runner may listen on the number at yet another address: the line of the others only has to name this one.
+    assert lines[:1] == ["listening on %d: nobody" % port] and len(lines) == 2, lines
+    assert lines[1].startswith("on other addresses: ") and "127.0.0.2 (pid %d)" % os.getpid() in lines[1], lines
 
 
 def test_a_listener_on_every_address_answers_the_address_dialled():
