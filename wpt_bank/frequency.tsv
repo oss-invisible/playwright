@@ -5,6 +5,7 @@ url
 /fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html
 /fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html
 /resource-timing/object-not-found-after-TAO-cross-origin-redirect.html
+/resource-timing/resource_timing.worker.html
 /webrtc/RTCDataChannel-close.html
 /webrtc/RTCIceTransport.html?rest
 /workers/Worker-postMessage-happens-in-parallel.https.html
