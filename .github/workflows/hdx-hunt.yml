@@ -4,17 +4,33 @@ on:
   push:
     branches: [probe/79-hdx-old]
 jobs:
-  core-on-index:
-    uses: ./.github/workflows/core-on-index.yml
-    with:
-      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
-      caller: e2e
-      copy: ${{ inputs.copy }}
+  core-old:
+    name: the core of the old probe, built
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.12' }
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: 190f611c5f7dab75151e5b0038b6c8c81cb4f4ec
+          path: core-checkout
+          fetch-depth: 1
+          persist-credentials: false
+      - run: |
+          python -m pip install --upgrade pip
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/core-wheel" ./core-checkout
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: core-wheel-hdx-old
+          path: ${{ runner.temp }}/core-wheel/invisible_core-*.whl
+          if-no-files-found: error
+          retention-days: 1
 
   hunt:
     name: hunt ${{ matrix.lane }}
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
+    needs: core-old
     runs-on: windows-latest
     timeout-minutes: 15
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
@@ -82,7 +98,7 @@ jobs:
       - name: the core built from the branch (a branch round whose pin is not on the index yet)
         uses: ./.github/actions/core-from-branch
         with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
+          artifact: core-wheel-hdx-old
       - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
         run: |
           python -m pip install --upgrade pip
@@ -101,8 +117,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+          core-source: branch
+          core-sha: 190f611c5f7dab75151e5b0038b6c8c81cb4f4ec
       # The GeoIP database made by the repository, as on the Linux run (no download, the same bytes every run).
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
