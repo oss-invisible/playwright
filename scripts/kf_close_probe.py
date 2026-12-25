@@ -5,7 +5,9 @@
 A round is (scenario, action). Scenarios: ``window`` and ``tab`` (the other window takes the front, Enter is held 400 ms and opens
 the popup, the other window goes 100-300 ms after the call), ``two`` (opener and popup window open, then the other window takes the
 front and goes), ``one`` (one page only). Actions: ``destroy``, ``hide``, ``kill`` (its process). The output is the events both
-pages heard, with ``CLOSE`` at the instant the other window went: out/summary.json counts each sequence.
+pages heard, with ``CLOSE`` at the instant the other window went: out/summary.json counts each sequence. A scenario ending in
+``-first``: the other window takes the front BEFORE the page is brought forward again (the browser then holds its own active window
+while the screen's front is another program's).
 """
 import argparse
 import collections
@@ -130,8 +132,8 @@ class Thief:
 
 
 class Tally:
-    def __init__(self, out, logs):
-        self.out, self.logs = out, logs
+    def __init__(self, out, logs, scenarios):
+        self.out, self.logs, self.scenarios = out, logs, scenarios
         self.counts = collections.Counter()
         self.sequences = collections.defaultdict(collections.Counter)
         self.errors = []
@@ -165,7 +167,7 @@ class Tally:
 
 def loop(seconds, tally, one_round, save):
     end = time.time() + seconds
-    combos = [(s, a) for s in SCENARIOS for a in ACTIONS]
+    combos = [(s, a) for s in tally.scenarios for a in ACTIONS]
     index = 0
     while time.time() < end and index < 600:
         scenario, action = combos[index % len(combos)]
@@ -202,15 +204,20 @@ def ours(args, url, tally, save):
                     if other != page:
                         other.close()
                 page.bring_to_front()
+                base, first = scenario.split("-")[0], scenario.endswith("-first")
                 page.evaluate("f => { window.__features = f; document.getElementById('b').focus(); window.__keys = []; }",
-                              FEATURES[scenario])
+                              FEATURES[base])
                 tally.logs.mark()
-                if scenario == "two":
+                if base == "two":
                     page.keyboard.press("Enter", delay=30)
                     page.wait_for_timeout(600)
                     page.evaluate("window.__keys.length = 0")
                 took = thief.ask("steal")
-                if scenario in ("window", "tab"):
+                if first:
+                    (context.pages[-1] if base == "two" else page).bring_to_front()
+                    if base in ("window", "tab"):
+                        page.evaluate("document.getElementById('b').focus()")
+                if base in ("window", "tab"):
                     thief.arm(action, delay)
                     page.keyboard.press("Enter", delay=HOLD)
                 else:
@@ -260,15 +267,20 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
                 script(session, "if (window.__popup) window.__popup.close(); window.__popup = null;")
                 time.sleep(0.2)
                 take_front(window)
+                base, first = scenario.split("-")[0], scenario.endswith("-first")
                 script(session, "window.__features = %s; document.getElementById('b').focus(); window.__keys = [];"
-                       % json.dumps(FEATURES[scenario]))
+                       % json.dumps(FEATURES[base]))
                 time.sleep(0.1)
-                if scenario == "two":
+                if base == "two":
                     press(session, 30)
                     time.sleep(0.6)
                     script(session, "window.__keys = [];")
                 took = thief.ask("steal")
-                if scenario in ("window", "tab"):
+                if first:
+                    driver.chrome.script(raise_window)
+                    if base in ("window", "tab"):
+                        script(session, "document.getElementById('b').focus();")
+                if base in ("window", "tab"):
                     thief.arm(action, delay)
                     press(session, HOLD)
                 else:
@@ -293,6 +305,7 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--traced", action="store_true")
     parser.add_argument("--retail", action="store_true")
+    parser.add_argument("--scenarios", default=",".join(SCENARIOS))
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
     user32.SystemParametersInfoW(0x2001, 0, None, 2)
@@ -303,7 +316,7 @@ def main():
         os.makedirs(logs_dir, exist_ok=True)
         os.environ["MOZ_LOG"] = "timestamp,sync,Focus:5,Widget:5,WindowsEvent:4"
         os.environ["MOZ_LOG_FILE"] = os.path.join(logs_dir, "moz%PID")
-    tally = Tally(args.out, Logs(logs_dir))
+    tally = Tally(args.out, Logs(logs_dir), args.scenarios.split(","))
 
     def save():
         with open(os.path.join(args.out, "summary.json"), "w", encoding="utf-8") as fh:

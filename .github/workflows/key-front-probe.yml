@@ -3,7 +3,7 @@ name: key-front-probe
 
 on:
   push:
-    branches: [probe/79-key-front]
+    branches: [probe/79-key-front-b]
 
 permissions:
   contents: read
@@ -31,11 +31,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [retail]
-        traced: ['']
-        n: [1, 2, 3, 4, 5, 6]
         include:
-          - { arm: retail, traced: traced, n: 1 }
+          - { arm: d3, traced: traced, n: 1 }
+          - { arm: retail, traced: '', n: 1 }
     defaults:
       run:
         shell: bash
@@ -98,11 +96,11 @@ jobs:
           extra=()
           if [ "$TRACED" = traced ]; then extra+=(--traced); fi
           if [ "$ARM" = retail ]; then extra+=(--retail); fi
-          "$PY" -u scripts/kf_close_probe.py --arm "$ARM" --seconds 120 --out out "${extra[@]+"${extra[@]}"}"
+          "$PY" -u scripts/kf_close_probe.py --arm "$ARM" --seconds 150 --scenarios window-first,tab-first,two-first,one-first --out out "${extra[@]+"${extra[@]}"}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: kfc2-${{ matrix.arm }}-${{ matrix.traced || 'quiet' }}-${{ matrix.n }}
+          name: kfc3-${{ matrix.arm }}-${{ matrix.traced || 'quiet' }}-${{ matrix.n }}
           path: |
             out
             !out/**/moz/**
