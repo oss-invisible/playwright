@@ -241,7 +241,7 @@ def retail(args, url, tally, save):
 
     thief = Thief()
     try:
-        with RetailSession(retail_executable(), 1.0) as session:
+        with RetailSession(retail_executable(), 1.0, reads_focus=True) as session:
             session.set_inner_size((800, 500))
             driver = RetailDriver(session)
             driver.goto(url)
