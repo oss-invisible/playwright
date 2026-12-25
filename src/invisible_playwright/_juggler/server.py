@@ -3168,6 +3168,9 @@ class DialogDispatcher(Dispatcher):
     TYPE = "Dialog"
     METHODS = {"accept": "op_accept", "dismiss": "op_dismiss"}
 
+    def ending_page(self) -> "PageDispatcher":
+        return self.page
+
     def __init__(self, server, page: "PageDispatcher", dialog_id: str,
                  kind: str, message: str, default_value: str) -> None:
         self.page = page
@@ -3386,6 +3389,9 @@ class RequestDispatcher(Dispatcher):
             if event is not None:
                 event.set()
 
+    def ending_page(self) -> "PageDispatcher":
+        return self.page
+
     def wait_end(self, timeout: Optional[float] = None) -> None:
         """Return once the request has finished or failed, or nothing can say
         so any more (it was disposed, with its page or by the collector, or
@@ -3494,6 +3500,9 @@ class ResponseDispatcher(Dispatcher):
 
     #: The status the engine said; on the class for a response built without one.
     status = 0
+
+    def ending_page(self) -> "PageDispatcher":
+        return self.request.page
 
     def __init__(self, server, request: RequestDispatcher,
                  params: Dict) -> None:
@@ -3711,6 +3720,9 @@ class RouteDispatcher(Dispatcher):
         self.request = request
         self.answered = False
         super().__init__(server, request.page, {"request": request.channel})
+
+    def ending_page(self) -> "PageDispatcher":
+        return self.request.page
 
     def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
         """Run by the worker: the command is written by `_send`, and what waits for the engine's answer is handed back."""
@@ -3962,6 +3974,9 @@ class BindingCallDispatcher(Dispatcher):
 
     TYPE = "BindingCall"
     METHODS = {"resolve": "op_resolve", "reject": "op_reject"}
+
+    def ending_page(self) -> "PageDispatcher":
+        return self.page
 
     def __init__(self, server, page: "PageDispatcher", frame: "FrameDispatcher", context_id: str, native: str,
                  name: str, seq: int, args: List[Any]) -> None:
