@@ -49,15 +49,15 @@ FROM_PUBLISHED = {"webgl.render_noise_seed": "the published core draws it from a
 #: How many seeds say which keys a seed decides.
 VARIES_SEEDS = 2000
 #: The keys a seed decides in the candidate and that the published core cannot pin, with the pref that carries each. A row lives only while the published core cannot pin its key: the
-#: published core is the 77 (ci/py-lock/published.txt), which pins every key a seed decides, so there is none.
+#: published core is the 79 (ci/py-lock/published.txt), which pins every key a seed decides, so there is none.
 OVERLAY: dict = {}
 #: The prefs that the candidate's core names otherwise than the published one, for the same value: {name of the candidate: name of the published core}. Both sides are written with the
-#: candidate's name. A row whose new name the published core emits is stale.
-RENAMED = {"media.cubeb.force_sample_rate": personas.P + "audio.sample_rate"}
+#: candidate's name. A row whose new name the published core emits is stale: the published 79 names every pref as the candidate does, so there is none.
+RENAMED: dict = {}
 #: The prefs that both cores emit and compute with another formula: the candidate's value of the seed is given to the published side as an extra pref, so its engine reads the same
-#: declared machine. Each row says the change. A row goes when the published core computes the candidate's formula (the published 77 does not).
-REFORMULATED = {"zoom.stealth.media.decode_support": "78: AV1 is decoded in hardware only where the declared card has an AV1 decoder",
-                "zoom.stealth.media.decoding_info": "78: the AV1 rows are power efficient only where the declared card has an AV1 decoder"}
+#: declared machine. Each row is {pref: "<release that changed the formula>: <the change>"} and goes when the published core is that release: the published 79 computes every
+#: formula as the candidate does, so there is none.
+REFORMULATED: dict = {}
 #: What a pref reads as on a side that does not emit it.
 ABSENT = "<absent>"
 #: Why a pref is written under `derived`. Which prefs are is not a list: they are the prefs of the machine that the candidate's core emits and the published core emits for no seed of the

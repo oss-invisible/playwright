@@ -1856,11 +1856,15 @@ def test_a_pref_of_the_machine_that_is_not_the_candidates_after_the_pins_is_exit
     assert not (tmp_path / "o" / machine.MACHINE_FILE).exists(), "no machine file for a machine that is not the same"
 
 
-def test_a_pref_the_two_cores_compute_with_another_formula_is_given_to_the_published_side_as_the_candidates():
-    """AV1 follows the declared card in the candidate and not in the published 77: without the row the control of the oracle is refused (gates 51527390354 and 51528135343). The rows go with the published 77."""
+def test_a_pref_the_two_cores_compute_with_another_formula_is_given_to_the_published_side_as_the_candidates(monkeypatch):
+    """A release that computes a pref with another formula than the published core needs a row of REFORMULATED, without which the control of the oracle is refused (gates 51527390354 and
+    51528135343: AV1 followed the declared card in the 78 and not in the published 77). A row goes when the published core is the release it names, seen in the pull request that moves
+    the published set."""
     machine = _machine()
     published = re.search(r"(?m)^invisible-core==(\S+)", (Path(__file__).resolve().parents[1] / "ci" / "py-lock" / "published.txt").read_text(encoding="utf-8")).group(1)
-    assert published.startswith("77."), "the published core %s computes these prefs as the candidate does: the rows of scripts/ci_ab_machine.py REFORMULATED go" % published
+    stale = sorted(pref for pref, why in machine.REFORMULATED.items() if int(why.split(":")[0]) <= int(published.split(".")[0]))
+    assert stale == [], "the published core %s computes these prefs as the candidate does: their rows of scripts/ci_ab_machine.py REFORMULATED go" % published
+    monkeypatch.setattr(machine, "REFORMULATED", {"zoom.stealth.media.decode_support": "78: AV1 follows the declared card", "zoom.stealth.media.decoding_info": "78: AV1 follows the declared card"})
     exported = machine.export([0], varies_seeds=40)
     exported["core"] = "0.0.0"  # another release than the core of this side
     given = {"zoom.stealth.media.decode_support": "video/av1|sw", "zoom.stealth.media.decoding_info": "video/mp4|av01|110"}
@@ -2055,7 +2059,8 @@ def test_the_gpu_of_the_candidate_is_compared_with_the_gpu_of_a_published_core_b
     gpu = {"renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)", "vendor": "Google Inc. (Intel)", "int_params": "3379|16384,3408|4"}
     candidate = {p + "webgl.persona": "renderer=%(renderer)s\nvendor=%(vendor)s\nint_params=%(int_params)s" % gpu, p + "webgl.extensions": "ANGLE_instanced_arrays", "media.cubeb.force_sample_rate": 48000}
     published = {p + "webgl.renderer": gpu["renderer"], p + "webgl.vendor": gpu["vendor"], p + "webgl.int_params": gpu["int_params"], p + "webgl.extensions": "ANGLE_instanced_arrays",
-                 p + "audio.sample_rate": 48000}  # the name of the published core (RENAMED)
+                 p + "audio.sample_rate": 48000}  # the name of the published core (the row of RENAMED set here)
+    monkeypatch.setattr(machine, "RENAMED", {"media.cubeb.force_sample_rate": p + "audio.sample_rate"})
     side = {}
     monkeypatch.setattr(machine, "_prefs_module", lambda: types.SimpleNamespace(translate_profile_to_prefs=lambda profile, **kw: side["emits"]))
     side["emits"] = candidate
