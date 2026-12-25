@@ -61,6 +61,9 @@ jobs:
     timeout-minutes: 10
     outputs:
       pages: ${{ steps.list.outputs.pages }}
+      jobs: ${{ steps.list.outputs.jobs }}
+      shards: ${{ steps.list.outputs.shards }}
+      exclude: ${{ steps.list.outputs.exclude }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1, persist-credentials: false }
@@ -74,8 +77,7 @@ jobs:
         name: The pages of the second round
         run: |
           set -euo pipefail
-          python wpt_bank/judge.py --settle-list reports settle.txt
-          echo "pages=$(wc -l < settle.txt)" >> "$GITHUB_OUTPUT"
+          python wpt_bank/judge.py --settle-list reports settle.txt "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: web-tests-settle-list
@@ -91,6 +93,9 @@ jobs:
       core_source: ${{ inputs.core_source }}
       core_sha: ${{ inputs.core_sha }}
       settle: web-tests-settle-list
+      jobs: ${{ needs.settle-list.outputs.jobs }}
+      shards: ${{ needs.settle-list.outputs.shards }}
+      exclude: ${{ needs.settle-list.outputs.exclude }}
 
   verdict:
     needs: [bank, settle-list, settle]

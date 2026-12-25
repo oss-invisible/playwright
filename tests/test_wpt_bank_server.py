@@ -84,3 +84,14 @@ def test_a_server_with_one_port_silent_is_not_ready(root, tmp_path, monkeypatch)
     with pytest.raises(RuntimeError, match="did not start"):
         with run.server(root, tmp_path / "venv", tmp_path, tmp_path / "server.log"):
             pass
+
+
+@pytest.mark.parametrize("jobs", [20, 33, 50])
+def test_every_job_of_frequencies_begins_with_retail(jobs):
+    """The guard of a page comes from the time retail took on it: a job that began with ours cut a page of 60 s at 30 s."""
+    for job in range(jobs):
+        passes = list(run.judge.passes_of(job, jobs))
+        order = list(run.frequency_order(passes))
+        assert order[0] == (passes[0], "retail")
+        assert sorted(order) == sorted((number, side) for number in passes for side in ("ours", "retail"))
+        assert [side for _, side in order[::2]] == ["retail", "ours"] * (len(passes) // 2) + ["retail"] * (len(passes) % 2)

@@ -295,6 +295,14 @@ def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Pat
         # leaving the stack closed the browser
 
 
+def frequency_order(passes):
+    """(pass, side) in the order a job runs them: the sides alternate, and every job begins with retail, whose time on a page sets
+    the guard of both."""
+    for turn, number in enumerate(passes):
+        for side in ("ours", "retail") if turn % 2 else ("retail", "ours"):
+            yield number, side
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--wpt", required=True, type=Path)
@@ -306,6 +314,7 @@ def main() -> int:
     parser.add_argument("--pages", type=Path, help="a study of these pages only, every one of them run in every pass")
     parser.add_argument("--repeats", type=int, default=REPEATS)
     parser.add_argument("--frequency", type=int, help="this job is one of the judge.FREQUENCY_JOBS that run the pages of frequency.tsv, and only them")
+    parser.add_argument("--jobs", type=int, default=judge.FREQUENCY_JOBS, help="with --frequency: how many jobs share the passes")
     parser.add_argument("--settle", type=Path, help="with --frequency: the pages of this file (the second round of the judge) instead of those of frequency.tsv")
     args = parser.parse_args()
     started = time.monotonic()
@@ -328,7 +337,6 @@ def main() -> int:
         wanted = judge.pages_of(args.pages.read_text(encoding="utf-8"))
         tests = [{"url": url, "timeout": "long"} for url in wanted]
         unrun, unasked, muted = set(), set(), []
-    share = judge.FREQUENCY_PASSES // judge.FREQUENCY_JOBS
     if args.frequency is not None:
         tag = f"{system}-frequency-{args.frequency}"
         mine = [test for test in tests if test["url"] in lists["frequency"]]
@@ -389,10 +397,8 @@ def main() -> int:
             return system == "linux" and judge.borrows(url, lists, listed_muted)
 
         if args.frequency is not None:
-            first = args.frequency * share
-            for number in range(first, first + share):
-                for side in ("retail", "ours") if number % 2 else ("ours", "retail"):
-                    run(side, number, mine)
+            for number, side in frequency_order(judge.passes_of(args.frequency, args.jobs)):
+                run(side, number, mine)
             (args.out / (f"time-{tag}.json")).write_text(json.dumps({"job": tag, "seconds": round(time.monotonic() - started)}), encoding="utf-8")
             return 0
         run("retail", 0, [test for test in mine if test["url"] not in unasked])

@@ -725,3 +725,48 @@ def test_a_linux_page_judged_against_a_silent_windows_retail_runs_again_with_it(
     assert judge.unheard(lists(), got) == {("windows", "/a.html"), ("linux", "/a.html")}
     assert reds(lists(), got, settled=second_of(0, 0, ("windows", "linux"))) == []
     assert [line for line in reds(lists(), got, settled=second_of(30, 0, ("windows", "linux"))) if line.startswith("second round, linux")]
+
+
+def timed(seconds, pages=1, system="windows"):
+    """<pages> pages of the second round that took <seconds> a pass on each side in the first."""
+    keys = [(system, f"/{n}.html") for n in range(pages)]
+    return keys, {"seconds": {key: {"ours": [seconds], "retail": [seconds]} for key in keys}}
+
+
+@pytest.mark.parametrize("seconds, pages, jobs", [(1, 1, 20), (60, 1, 20), (60, 2, 34), (60, 3, 50)])
+def test_the_second_round_takes_as_many_jobs_as_the_seconds_of_its_pages_ask(seconds, pages, jobs):
+    keys, got = timed(seconds, pages)
+    assert judge.second_jobs(got, keys) == ({"windows": jobs}, {})
+
+
+@pytest.mark.parametrize("jobs", [20, 34, 41, 50])
+def test_every_pass_of_the_second_round_falls_to_one_job(jobs):
+    assert [number for job in range(jobs) for number in judge.passes_of(job, jobs)] == list(range(judge.FREQUENCY_PASSES))
+
+
+def test_a_page_that_does_not_fit_the_most_jobs_is_red_by_its_name():
+    keys, got = timed(60, 6)
+    keys, got["seconds"][keys[0]] = keys, {"ours": [90], "retail": [90]}
+    jobs, slow = judge.second_jobs(got, keys)
+    assert jobs == {"windows": 50} and list(slow) == [keys[0]], (jobs, slow)
+    first = first_round(3)
+    first["seconds"] = {("windows", "/a.html"): {"ours": [400], "retail": [400]}}
+    found = reds(lists(), first, settled=nothing_ran())
+    assert any("too slow for the second round" in line and line.startswith("windows /a.html") for line in found), found
+    assert any("not listed" in line for line in found), found
+
+
+def test_the_command_writes_the_jobs_and_the_matrix_of_the_second_round(tmp_path):
+    got = first_round(3)
+    (tmp_path / "list-windows-0.json").write_text(json.dumps({"system": "windows", "suite": SUITE, "retail": RETAIL, "image": "i", "tests": ["/a.html"],
+                                                             "muted": [], "repeats": 10, "left_out": {}}), encoding="utf-8")
+    lines = [json.dumps({"system": "windows", "side": side, "pass": n, "url": "/a.html", "seconds": 90, "outcome": None,
+                         "report": {"harness": [0, None], "tests": [["t", int(result == FAIL), None]]}})
+             for (side, n), result in got["results"]["windows", "/a.html"].items()]
+    (tmp_path / "results-windows-0.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (tmp_path / "again-windows-0.json").write_text(json.dumps({"system": "windows", "tests": ["/a.html"]}), encoding="utf-8")
+    outputs = tmp_path / "outputs"
+    assert judge.main(["--settle-list", str(tmp_path), str(tmp_path / "settle.txt"), str(outputs)]) == 0
+    written = dict(line.split("=", 1) for line in outputs.read_text(encoding="utf-8").splitlines())
+    assert written["pages"] == "1" and json.loads(written["jobs"]) == {"linux": 0, "windows": 25}
+    assert len(json.loads(written["shards"])) == 25 and json.loads(written["exclude"]) == [{"os": "ubuntu-24.04", "shard": f"f{n}"} for n in range(25)]
