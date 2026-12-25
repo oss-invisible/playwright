@@ -7871,5 +7871,16 @@
   "fix": "oss-invisible/playwright@410c18e137477f7af04ff9188c6e079a1793e311",
   "pr": "oss-invisible/playwright#828",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_the_install_lab_installs_the_package_so_a_round_without_a_pointer_has_the_core_of_the_pin",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "install-lab installed no package and no core in its test process: it was green only on a line round, where the engine action brings the core, and every test of it errored on a round without an engine pointer (run 51862425217, 20 errors on each system)",
+  "fix": "oss-invisible/playwright@97ca14ee5150b13330169775acff1beda9af6419",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-25"
  }
 ]
