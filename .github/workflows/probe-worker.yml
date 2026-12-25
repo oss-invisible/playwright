@@ -33,7 +33,9 @@ jobs:
           pip install -q "$(find "$RUNNER_TEMP/core-dist" -name '*.whl' | head -1)"
           pip install -q -e .
           pip list 2>/dev/null | grep -i invisible
-          python -m playwright install-deps firefox > /dev/null
+          python -m pip install -q "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m playwright install-deps firefox > "$RUNNER_TEMP/deps.log" 2>&1 || { tail -20 "$RUNNER_TEMP/deps.log"; exit 1; }
+          which xvfb-run
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 5
       - name: lab
