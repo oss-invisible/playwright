@@ -7739,5 +7739,16 @@
   "fix": "oss-invisible/playwright@cc5cbb8b75f5c4d346a0e2fa04d5f9e044adca50",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_version_raised_wants_every_copy_green.py::test_no_declared_skip_of_the_gate_admits_a_job_that_has_to_run",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The verdict action splits declared-skips on commas: the pattern of a job whose name has a comma left a lone `*`, so the gate admitted every skipped job and every skipped need",
+  "fix": "oss-invisible/playwright@46855fc8a7eff21cce55bee42ef920164ecf36e1",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-25"
  }
 ]
