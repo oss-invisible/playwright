@@ -1,5 +1,6 @@
 # differences of frequency from retail that are proven (p < 1e-4 over 200 passes per side) and have a defect number (the rule: the head of judge.py).
 # ours and retail: the engine of 79 (D1) and retail in the first two runs; published: 77.66.0 in the others.
+# measured again by every round of web-tests; stock-test: tests/test_wpt_bank_judge.py::test_a_page_of_frequencies_under_its_line_is_written_with_its_defect_and_not_red
 system	url	subtest	defect	outcome	ours	retail	published	run
 linux	/fetch/api/redirect/redirect-keepalive.https.any.html	(harness)	F414	TIMEOUT	114/200	74/200	85/200	51747946771,51747955524,51752024731,51752048272
 linux	/fetch/api/redirect/redirect-keepalive.https.any.html	[keepalive][iframe][load] mixed content redirect	F414	MISSING	114/200	74/200	85/200	51747946771,51747955524,51752024731,51752048272
