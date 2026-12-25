@@ -1,30 +1,6 @@
-# probe only, never merged: the pages with a mixed red in the rounds since 24/12
+# probe only, never merged
 url
-/FileAPI/url/sandboxed-iframe.html
-/content-security-policy/img-src/img-src-none-blocks-css-background-image.html
-/content-security-policy/media-src/media-src-7_1_2.sub.html
-/css/cssom-view/scroll-behavior-element.html
-/css/cssom-view/scroll-behavior-main-frame-window.html
-/fetch/api/redirect/redirect-keepalive.https.any.html
-/fetch/compression-dictionary/dictionary-fetch-no-cors.tentative.https.html
+/workers/Worker-postMessage-happens-in-parallel.https.html
+/webrtc/protocol/dtls-close.html
 /fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html
 /fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html
-/fetch/fetch-later/quota/same-origin-iframe/empty-payload.https.window.html
-/fetch/http-cache/304-update.any.worker.html
-/fetch/security/dangling-markup/dangling-markup-mitigation-allowed-apis.https.html
-/fetch/security/dangling-markup/dangling-markup-mitigation.tentative.https.html
-/html/browsers/the-window-object/named-access-on-the-window-object/navigated-named-objects.window.html
-/html/semantics/embedded-content/media-elements/loading-the-media-resource/resource-selection-source-media.html
-/html/semantics/embedded-content/media-elements/track/track-element/track-cue-mutable-fragment.html
-/html/semantics/scripting-1/the-script-element/async_005.htm
-/navigation-timing/secure-connection-start-non-zero.https.html
-/resource-timing/delivery-type.tentative.any.serviceworker.html
-/resource-timing/interim-response-times.html
-/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html
-/resource-timing/resource_timing.worker.html
-/resource-timing/resource_timing_content_length.html
-/webrtc/RTCDTMFSender-ontonechange.https.html
-/webrtc/RTCDataChannel-close.html
-/webrtc/RTCIceTransport.html?rest
-/webrtc/RTCPeerConnection-getStats-timestamp.https.html
-/xhr/xhr-timeout-longtask.any.worker.html
