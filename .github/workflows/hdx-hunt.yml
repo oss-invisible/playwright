@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        lane: [1]
     defaults:
       run:
         shell: bash
@@ -139,7 +139,7 @@ jobs:
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
         run: |
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/e2e_args.txt")
-          export PROBE_DEADLINE=$(( $(date +%s) + 690 ))
+          export PROBE_DEADLINE=$(( $(date +%s) + 660 ))
           python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/run_e2e.py "$FF" "${ARGS[@]}" 2>&1 | tee "$RUNNER_TEMP/e2e.log"
       - name: HUNT count
         if: always()
