@@ -1,0 +1,241 @@
+"""F413 probe: latency of a dedicated worker and the spin loop of the WPT test, arm by arm, on one machine."""
+import json, os, random, shutil, subprocess, sys, tempfile, threading, time, zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+TOP = """<!doctype html><script>
+const q = new URLSearchParams(location.search), N = +q.get('n'), out = [];
+const D = [0, 0.5, 1, 2, 5, 10, 20, 50];
+function trial(mode, d) {
+  return new Promise(res => {
+    const f = document.createElement('iframe');
+    const t = setTimeout(() => done({mode, d, lost: true}), 8000);
+    function done(v) { clearTimeout(t); removeEventListener('message', on); f.remove(); res(v); }
+    function on(e) { if (e.source === f.contentWindow) done(e.data); }
+    addEventListener('message', on);
+    f.src = '/trial?mode=' + mode + '&d=' + d;
+    document.body.appendChild(f);
+  });
+}
+onload = async () => {
+  for (let i = 0; i < N; i++) {
+    out.push(await trial('a', 0));
+    out.push(await trial('b', 0));
+    out.push(await trial('c', D[i % D.length]));
+    if (i % 10 === 0) out.push(await trial('n', 0));
+  }
+  await fetch('/report', {method: 'POST', body: JSON.stringify({isolated: crossOriginIsolated,
+    cores: navigator.hardwareConcurrency, out})});
+};
+</script><body></body>"""
+
+TRIAL = """<!doctype html><script>
+const q = new URLSearchParams(location.search), mode = q.get('mode'), d = +q.get('d');
+const born = performance.now();
+const worker = new Worker('/worker.js');
+worker.onmessage = () => {
+  const ready = performance.now() - born;
+  const sab = new Uint8Array(new SharedArrayBuffer(16));
+  const msg = {sab, d};
+  const t0 = performance.now();
+  worker.postMessage(msg);
+  if (mode === 'a') {
+    const end = t0 + 2000;
+    while (Atomics.load(sab, 0) != 1 && performance.now() < end);
+    parent.postMessage({mode, d, ready, ms: performance.now() - t0, hung: Atomics.load(sab, 0) != 1}, '*');
+  } else if (mode === 'n') {
+    let n = 0; const end = performance.now() + 50;
+    while (performance.now() < end) n++;
+    parent.postMessage({mode, d, ready, n}, '*');
+  } else {
+    const end = performance.now() + 200;
+    while (sab[0] != 1 && performance.now() < end);
+    const ms = performance.now() - t0;
+    parent.postMessage({mode, d, ready, ms, hung: ms >= 199, seen: Atomics.load(sab, 0)}, '*');
+  }
+};
+worker.postMessage('init');
+</script>"""
+
+WORKER = """const gate = new Int32Array(new SharedArrayBuffer(4));
+if (self.location.search) console.log('hello');
+onmessage = e => {
+  if (e.data === 'init') { postMessage(0); return; }
+  if (e.data.d > 0) Atomics.wait(gate, 0, 0, e.data.d);
+  Atomics.store(e.data.sab, 0, 1);
+};"""
+
+got, result = threading.Event(), {}
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def reply(self, body, kind):
+        data = body.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path.startswith("/trial"):
+            self.reply(TRIAL, "text/html")
+        elif self.path.startswith("/worker.js"):
+            self.reply(WORKER, "text/javascript")
+        else:
+            self.reply(TOP, "text/html")
+
+    def do_POST(self):
+        result.update(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.reply("ok", "text/plain")
+        got.set()
+
+
+JUG = {
+    "noinit": {"FrameTree.js": [
+        ("workerDebugger.initialize('resource://gre/modules/juggler/content/WorkerMain.js');", ""),
+        ("sendMessage: obj => workerDebugger.postMessage(JSON.stringify(obj)),", "sendMessage: obj => {},")]},
+    "nomaindbg": {"WorkerMain.js": [
+        ("const dbg = new Debugger(global);", "runtime.createExecutionContext(null, global, {}); return;\n  const dbg = null;")]},
+    "noaddrt": {"Runtime.js": [
+        ("this._debuggee = runtime._debugger.addDebuggee(contextGlobal);",
+         "this._debuggee = runtime._isWorker ? null : runtime._debugger.addDebuggee(contextGlobal);"),
+        ("this._debugger.stealthMode = true;", "this._debugger.stealthMode = true; this._isWorker = isWorker;")]},
+}
+JUG["nodbg"] = {**JUG["nomaindbg"], **JUG["noaddrt"]}
+
+
+def variant(src, dst, edits):
+    """A copy of the engine whose omni.ja has the edited Juggler JavaScript."""
+    shutil.copytree(src, dst, symlinks=True)
+    omni, tree = os.path.join(dst, "omni.ja"), tempfile.mkdtemp()
+    rc = subprocess.run(["unzip", "-q", "-o", omni, "-d", tree], capture_output=True).returncode
+    assert rc <= 2, ("unzip", rc)
+    for name, pairs in edits.items():
+        hits = [os.path.join(r, name) for r, _, fs in os.walk(tree) if name in fs and "juggler" in r]
+        assert len(hits) == 1, (name, hits)
+        text = open(hits[0], encoding="utf-8").read()
+        for old, new in pairs:
+            assert text.count(old) == 1, (name, old, text.count(old))
+            text = text.replace(old, new)
+        open(hits[0], "w", encoding="utf-8").write(text)
+    os.remove(omni)
+    with zipfile.ZipFile(omni, "w", zipfile.ZIP_STORED) as z:
+        for r, _, fs in os.walk(tree):
+            for f in fs:
+                z.write(os.path.join(r, f), os.path.relpath(os.path.join(r, f), tree))
+    shutil.rmtree(tree)
+
+
+def run_raw(exe, url):
+    profile = tempfile.mkdtemp()
+    open(os.path.join(profile, "user.js"), "w").write("".join(
+        'user_pref("%s", %s);\n' % p for p in [
+            ("browser.shell.checkDefaultBrowser", "false"),
+            ("browser.startup.homepage_override.mstone", '"ignore"'),
+            ("datareporting.policy.dataSubmissionEnabled", "false"),
+            ("trr.mode", "5"), ("network.trr.mode", "5")]))
+    p = subprocess.Popen([exe, "--no-remote", "--new-instance", "--profile", profile, url],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    ok = got.wait(240)
+    os.killpg(p.pid, 9)
+    p.wait()
+    shutil.rmtree(profile, ignore_errors=True)
+    return ok
+
+
+def run_driven(exe, seal, url):
+    os.environ["INVISIBLE_SEAL_FILE"] = seal
+    from invisible_playwright import InvisiblePlaywright
+    with InvisiblePlaywright(seed=7, binary_path=exe, headless=False, locale="en-US",
+                             timezone="Europe/Rome") as browser:
+        page = browser.new_page()
+        # Proof that the edit of omni.ja took: does a console message of a worker still reach the client?
+        base = url.split("?")[0]
+        said = []
+        page.on("console", lambda m: said.append(m.text))
+        page.goto(base + "trial?mode=n")
+        page.evaluate("() => { window.w = new Worker('/worker.js?hello') }")
+        page.wait_for_timeout(1500)
+        print("juggler-in-worker", os.path.basename(os.path.dirname(exe)), "hello" in said, flush=True)
+        page.goto(url)
+        deadline = time.time() + 240
+        while not got.is_set() and time.time() < deadline:
+            page.wait_for_timeout(500)
+        return got.is_set()
+
+
+def main():
+    engine, retail, out = sys.argv[1], sys.argv[2], sys.argv[3]
+    shard = int(os.environ.get("SHARD", "0"))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/?n=50" % server.server_address[1]
+    root = os.path.dirname(engine)
+    exes = {"ours": engine}
+    work = tempfile.mkdtemp()
+    for name, edits in JUG.items():
+        variant(root, os.path.join(work, name), edits)
+        exes[name] = os.path.join(work, name, os.path.basename(engine))
+    seals = {}
+    for name, exe in exes.items():
+        seals[name] = os.path.join(work, name + ".seal.json")
+        subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", exe,
+                        "--tag", os.environ["SEAL_TAG"], "-o", seals[name]], check=True,
+                       env={**os.environ, "INVISIBLE_CORE_AUTOFIX": "off", "INVISIBLE_CORE_PIN": "allow"})
+    arms = ["retail", "ours_raw"] + list(exes)
+    with open(out, "w") as log:
+        for block in range(4):
+            order = arms[(shard + block) % len(arms):] + arms[:(shard + block) % len(arms)]
+            for arm in order:
+                got.clear()
+                result.clear()
+                t = time.time()
+                try:
+                    if arm == "retail":
+                        ok = run_raw(retail, url)
+                    elif arm == "ours_raw":
+                        ok = run_raw(engine, url)
+                    else:
+                        ok = run_driven(exes[arm], seals[arm], url)
+                    err = "" if ok else "no report"
+                except Exception as e:
+                    err = "%s %s" % (type(e).__name__, str(e)[:300])
+                row = {"shard": shard, "block": block, "arm": arm, "err": err, "s": round(time.time() - t, 1), **result}
+                log.write(json.dumps(row) + "\n")
+                log.flush()
+                print(summary([row]), flush=True)
+
+
+def pct(v, p):
+    v = sorted(v)
+    return round(v[min(len(v) - 1, int(p * len(v)))], 3) if v else None
+
+
+def summary(rows):
+    lines = []
+    for arm in sorted({r["arm"] for r in rows}):
+        t = [x for r in rows if r["arm"] == arm for x in r.get("out", [])]
+        errs = [r["err"] for r in rows if r["arm"] == arm and r["err"]]
+        a = [x for x in t if x["mode"] == "a" and not x.get("lost")]
+        b = [x for x in t if x["mode"] == "b" and not x.get("lost")]
+        c = [x for x in t if x["mode"] == "c" and not x.get("lost")]
+        n = [x["n"] for x in t if x["mode"] == "n" and not x.get("lost")]
+        lat = [x["ms"] for x in a]
+        ready = [x["ready"] for x in a]
+        delays = " ".join("%g:%d/%d" % (d, sum(x["hung"] for x in c if x["d"] == d), sum(x["d"] == d for x in c))
+                          for d in sorted({x["d"] for x in c}))
+        lines.append("%-10s a n=%d med=%s p90=%s p99=%s max=%s | ready med=%s p90=%s | b hung=%d/%d | c %s | now/50ms=%s | lost=%d %s"
+                     % (arm, len(a), pct(lat, .5), pct(lat, .9), pct(lat, .99), pct(lat, 1), pct(ready, .5), pct(ready, .9),
+                        sum(x["hung"] for x in b), len(b), delays, pct(n, .5),
+                        sum(bool(x.get("lost")) for x in t), errs[:2] if errs else ""))
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    main()
