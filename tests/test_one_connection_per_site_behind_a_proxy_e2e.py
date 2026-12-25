@@ -194,6 +194,7 @@ def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any)
     if len(conns) != AT_ONCE or len(_conns(site, second)) != 1:
         pytest.fail("LAB FAILURE: the site recorded %d and %d requests for the two names, %d and 1 are needed" % (len(conns), len(_conns(site, second)), AT_ONCE), pytrace=False)
     third_streams = site.streams_of(third)
+    print("streams (name, conn, sni, status): %s" % [(s["host"][:6], s["conn"], s["sni"][:6], s["status"]) for n in (first, second, third) for s in site.streams_of(n)])
     return {
         "burst_connections": len(set(conns)),
         "burst_opened": sum(1 for r in burst if r["timing"]["connect"] >= CONNECT_HOLD_MS - 1),
