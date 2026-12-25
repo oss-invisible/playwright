@@ -1977,6 +1977,7 @@
    "tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py",
    "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py",
    "tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py",
+   "tests/test_the_times_of_input_events_never_go_back_e2e.py",
    "tests/test_the_webgl_renderer_is_one_in_the_page_a_worker_and_a_frame_of_another_site_e2e.py",
    "tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_when_the_exit_of_the_lab_is_loopback",
    "tests/test_webgl_noise_active.py"
@@ -2694,6 +2695,7 @@
    "tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py",
    "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py",
    "tests/test_the_sdp_behind_a_proxy_names_no_address_of_the_machine_e2e.py",
+   "tests/test_the_times_of_input_events_never_go_back_e2e.py",
    "tests/test_ua_widget_not_selectable.py",
    "tests/test_voices_e2e.py",
    "tests/test_webgl_noise_active.py"
