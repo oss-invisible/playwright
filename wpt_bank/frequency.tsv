@@ -19,3 +19,4 @@ url
 /resource-timing/delivery-type.tentative.any.serviceworker.html
 /resource-timing/interim-response-times.html
 /FileAPI/url/sandboxed-iframe.html
+/fetch/compression-dictionary/dictionary-fetch-no-cors.tentative.https.html
