@@ -55,7 +55,7 @@ jobs:
           [ -n "$FF" ] || { echo "no engine"; find asset engine | head; exit 1; }
           python -m invisible_core seal --binary "$FF" --tag "$SEAL_TAG" -o "$PWD/ours.seal.json"
           export INVPW_BINARY_PATH="$FF" INVISIBLE_SEAL_FILE="$PWD/ours.seal.json"
-          RUN=(python -m pytest -q -p no:cacheprovider tests/test_a_frame_of_another_site_starts_as_on_retail_e2e.py)
+          RUN=(python -m pytest -q -p no:cacheprovider -m e2e -rA tests/test_a_frame_of_another_site_starts_as_on_retail_e2e.py)
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@v4
         if: always()
