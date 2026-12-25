@@ -41,9 +41,7 @@ that differences.tsv does not list, on that second sample ONLY, never added to t
 pass is missing. A sub-test differs from retail if ours fails more often than retail (one-sided Fisher, p < SIGNIFICANT) or if one
 outcome does not come as often in the two (two-sided, p < FREQUENCY_P), and such a difference is red or written as above (the smaller
 of the two p). settled.tsv holds the counts of the three arms. A difference with one
-outcome on each side does not put its page in the second round, so on a page that nothing else puts there it is red at once; on a page
-the second round did in full it is judged there like the others: it stays red when it comes every time, and is red or written by how
-often it comes when it does not.
+outcome on each side is red at once: it is not settled by a second round.
 stock-test: tests/test_wpt_bank_judge.py::test_the_second_round_is_judged_against_the_published_version_too
 
 A page that gives nothing in the retail pass that leads it and that muted.tsv does not list has one pass of proof too: it goes in the
@@ -518,6 +516,7 @@ def settle(lists: dict, got: dict, differences: dict, settled: dict, known: list
         *key, seconds, len(ARMS) * FREQUENCY_PASSES, SECOND_JOBS_MAX, SECOND_JOB_LIMIT_S) for key, seconds in sorted(slow.items())]
     if not pages:
         return reds, [], set(), set()
+    replaced = {key for key in mixed(lists, differences) if key[:2] in pages}
     if (settled["suite"] or settled["retail"]) and (settled["suite"], settled["retail"]) != (got["suite"], got["retail"]):
         reds.append("the second round is not of the suite and retail of the first: {} {}".format(sorted(settled["suite"]), sorted(settled["retail"])))
     counts, lacking = {}, []
@@ -531,9 +530,6 @@ def settle(lists: dict, got: dict, differences: dict, settled: dict, known: list
         if len(passes) == FREQUENCY_PASSES:
             (judged if any(map(answered, passes)) else mute).add(key)
     counts = {key: value for key, value in counts.items() if key not in lists["differences"] and key[:2] not in mute}
-    # A page the second round did in full (no pass missing, retail not mute) is judged on it alone: every difference of the first round
-    # that it saw again goes, not only the mixed ones, which go even when it saw them never. The head of this file.
-    replaced = {key for key in mixed(lists, differences) if key[:2] in pages} | {key for key in differences if key in counts}
     reds += [f"missing in the second round: {line}" for line in lacking]
     found, already, apart_ = frequency_judged(counts, lists.get("known", {}), second=True)
     reds += ["second round, " + line for line in found]
