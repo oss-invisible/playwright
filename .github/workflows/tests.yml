@@ -964,12 +964,12 @@ jobs:
             # by "Every part ran to its end" of web-tests / verdict
             web-tests / settle
             *engine cost (*
-            *e2e (windows-11-arm, fonts against retail)
-            *e2e (page oracle, is it touched)
-            *e2e (page oracle, final seeds *
-            copy */ e2e (dualstack, *, seconds of each run)
+            *e2e (windows-11-arm*fonts against retail)
+            *e2e (page oracle*is it touched)
+            *e2e (page oracle*final seeds *
+            copy */ e2e (dualstack*seconds of each run)
             *engine starts
-            *the core of the branch, built
+            *the core of the branch*built
             *linux-deps-prove
             ${{ github.event_name != 'pull_request' && 'version' || '' }}
             ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'changed-tests, regressions-prove, *prove (*' || '' }}
