@@ -38,11 +38,12 @@ import itertools
 import os
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
 from . import perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
+from .way_out import WayOut
 # One class for a target that is gone, raised here for a disposed object and
 # by the connection for a closed pipe. Defined there, the lower layer.
 from invisible_core.juggler.connection import ProtocolError, TargetClosedError  # noqa: F401 - re-exported on purpose
@@ -654,6 +655,9 @@ class Server:
         #: `post_message` only queue; nothing under it waits for another thread; `released()` runs after it.
         self._tree_lock = threading.RLock()
         self._transport: Any = None
+        #: Every message to the client leaves here: events (`send_up`) and replies (the transports). Taken under the tree lock or
+        #: without it, and nothing under it takes another lock of the server than a transport's or a served client's own.
+        self.way_out = WayOut(self._pages_of)
         #: Guid "" is the Root the client creates on its own side. Nothing is
         #: registered for it here: it is only ever a PARENT.
         self.root_guid = ""
@@ -738,8 +742,36 @@ class Server:
         self._transport = transport
 
     def send_up(self, message: Dict) -> None:
+        self.way_out.send(self._deliver, message)
+
+    def _deliver(self, message: Dict) -> None:
         if self._transport is not None:
             self._transport.emit_message(message)
+
+    def _pages_of(self, message: Dict, about: Optional[str]) -> Optional[FrozenSet[str]]:
+        """The pages `message` speaks of, for `way_out`: of the object that says it or whose call it answers (`about`), of the one it
+        creates, and of every channel it names. None when it speaks of none, and then it waits for every place."""
+        params = message.get("params")
+        guids = [about, message.get("guid")]
+        if message.get("method") == "__create__":
+            guids.append(params.get("guid"))
+        stack = [message.get("result"), params]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, dict):
+                if len(node) == 1 and isinstance(node.get("guid"), str):
+                    guids.append(node["guid"])
+                else:
+                    stack.extend(node.values())
+            elif isinstance(node, (list, tuple)):
+                stack.extend(node)
+        pages = set()
+        for guid in guids:
+            obj = self._objects.get(guid)
+            page = obj.ending_page() if obj is not None else None
+            if page is not None:
+                pages.add(page.guid)
+        return frozenset(pages) or None
 
     def new_guid(self, type_name: str) -> str:
         with self._lock:

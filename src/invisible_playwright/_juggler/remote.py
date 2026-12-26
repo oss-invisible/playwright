@@ -203,6 +203,11 @@ class RemoteClient:
 TAKEN_FROM_SESSION: "contextvars.ContextVar[Optional[frozenset]]" = contextvars.ContextVar("invpw_taken_from_session", default=None)
 
 
+def _tell(clients: List["RemoteClient"], message: Dict) -> None:
+    for client in clients:
+        client.post_message(message)
+
+
 class _SharedServer(JugglerServer):
     """The registry of a served browser: it knows who owns what."""
 
@@ -526,22 +531,23 @@ class RemoteEndpoint:
 
     def _answer(self, client: RemoteClient, message: Dict) -> None:
         msg_id = message.get("id")
+        about = message.get("guid")
         try:
             with may_answer_later():
                 result = self._dispatch(client, message)
         except Exception as failure:  # noqa: BLE001
-            self._reply_error(client, msg_id, failure)
+            self._reply_error(client, msg_id, failure, about)
         else:
             if isinstance(result, Deferred):
                 # The answer comes later (see `Deferred`): this worker is free at once, the thread that works it out posts the reply.
                 def done(value: Any, failure: Optional[BaseException]) -> None:
                     if failure is not None:
-                        self._reply_error(client, msg_id, failure)
+                        self._reply_error(client, msg_id, failure, about)
                     else:
-                        self._reply(client, msg_id, value)
+                        self._reply(client, msg_id, value, about)
                 result.begin(done)
             else:
-                self._reply(client, msg_id, result)
+                self._reply(client, msg_id, result, about)
 
     def _dispatch(self, client: RemoteClient, message: Dict) -> Any:
         guid = message.get("guid")
@@ -686,17 +692,17 @@ class RemoteEndpoint:
                 "utils": self._utils().channel,
                 "preLaunchedBrowser": self.browser.channel}
 
-    def _reply(self, client: RemoteClient, msg_id: Any, result: Any) -> None:
+    def _reply(self, client: RemoteClient, msg_id: Any, result: Any, about: Optional[str] = None) -> None:
         if msg_id is None:
             return
         out: Dict[str, Any] = {"id": msg_id}
         if result is not None:
             out["result"] = result
-        self.server.answer(result, lambda: client.post_message(out),
-                           lambda failure: self._reply_error(client, msg_id, failure))
+        self.server.answer(result, lambda: self.server.way_out.send(client.post_message, out, about),
+                           lambda failure: self._reply_error(client, msg_id, failure, about))
 
     def _reply_error(self, client: RemoteClient, msg_id: Any,
-                     failure: BaseException) -> None:
+                     failure: BaseException, about: Optional[str] = None) -> None:
         if msg_id is None:
             return
         out: Dict[str, Any] = {"id": msg_id,
@@ -707,12 +713,14 @@ class RemoteEndpoint:
         log = getattr(failure, "log", None)
         if log:
             out["log"] = list(log)
-        client.post_message(out)
+        self.server.way_out.send(client.post_message, out, about)
 
     # ── the server's messages, to whoever they are for ──────────────────────
     def route(self, message: Dict) -> None:
-        for client in self._targets(message):
-            client.post_message(message)
+        # The clients are named now: a place of `way_out` may hold the message past the end of the object that says whose it is.
+        clients = self._targets(message)
+        if clients:
+            self.server.way_out.send(functools.partial(_tell, clients), message)
 
     def _owner_of(self, guid: Any) -> Any:
         return getattr(self.server._objects.get(guid), "_owner", None)

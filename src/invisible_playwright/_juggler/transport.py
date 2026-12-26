@@ -327,18 +327,19 @@ class InProcessTransport(Transport):
         self._answer_message(message)
 
     def _answer_message(self, message: Dict) -> None:
+        about = message.get("guid")
         try:
             with may_answer_later():
                 result = self._server.handle(message)
         except Exception as failure:
-            self.reply_error(message.get("id"), failure)
+            self.reply_error(message.get("id"), failure, about)
         else:
             if isinstance(result, Deferred):
                 # ⛔ THE ANSWER COMES LATER: this thread goes back to its queue at once, and the reply is posted from the thread that
                 # works it out, the same way (`reply`/`reply_error` hand it to the loop with `call_soon_threadsafe`).
-                result.begin(self._reply_later(message.get("id")))
+                result.begin(self._reply_later(message.get("id"), about))
             else:
-                self.reply(message.get("id"), result)
+                self.reply(message.get("id"), result, about)
 
     # ── the worker side ─────────────────────────────────────────────────────
     def _work(self) -> None:
@@ -353,12 +354,12 @@ class InProcessTransport(Transport):
             finally:
                 self._turns.done(ticket)
 
-    def _reply_later(self, msg_id: Optional[int]) -> Any:
+    def _reply_later(self, msg_id: Optional[int], about: Optional[str]) -> Any:
         def done(result: Any, failure: Optional[BaseException]) -> None:
             if failure is not None:
-                self.reply_error(msg_id, failure)
+                self.reply_error(msg_id, failure, about)
             else:
-                self.reply(msg_id, result)
+                self.reply(msg_id, result, about)
         return done
 
     # ── what the server calls back ──────────────────────────────────────────
@@ -406,16 +407,17 @@ class InProcessTransport(Transport):
                 if self._pumping:
                     self._loop.call_soon(self._pump)
 
-    def reply(self, msg_id: Optional[int], result: Any) -> None:
+    def reply(self, msg_id: Optional[int], result: Any, about: Optional[str] = None) -> None:
+        """`about` is the guid of the object the call was made on."""
         if msg_id is None:
             return
         out: Dict[str, Any] = {"id": msg_id}
         if result is not None:
             out["result"] = result
-        self._server.answer(result, lambda: self.emit_message(out),
-                            lambda failure: self.reply_error(msg_id, failure))
+        self._server.answer(result, lambda: self._server.way_out.send(self.emit_message, out, about),
+                            lambda failure: self.reply_error(msg_id, failure, about))
 
-    def reply_error(self, msg_id: Optional[int], failure: BaseException) -> None:
+    def reply_error(self, msg_id: Optional[int], failure: BaseException, about: Optional[str] = None) -> None:
         """⛔ The shape matters: `Connection.dispatch` reads
         `msg["error"]["error"]["message"]`, and a flatter error is silently
         turned into a generic one, which is how a precise server-side reason
@@ -434,7 +436,7 @@ class InProcessTransport(Transport):
         log = getattr(failure, "log", None)
         if log:
             out["log"] = list(log)
-        self.emit_message(out)
+        self._server.way_out.send(self.emit_message, out, about)
 
 class JsonWireTransport(InProcessTransport):
     """`InProcessTransport` with the wire between the two ends: every message crosses as the
