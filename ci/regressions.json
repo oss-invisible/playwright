@@ -5817,6 +5817,28 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_a_route_answer_leaves_in_the_order_of_the_engine.py::test_the_client_hears_the_route_before_the_goto_it_releases",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The error raised by a route handler surfaced one call late (test_should_show_exception_after_fulfill, run 51907305388 with 50 ms injected before the reply: 32/64 lost on Linux, 82/108 on Windows): the answer of a route was said by a thread of the answer pool that waited for the engine, so the reply of the goto it released could reach the client first (F427)",
+  "fix": "oss-invisible/playwright@0683875f2e6fc92a450ad7729d3f0f36f421d511",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_route_answer_leaves_in_the_order_of_the_engine.py::test_the_answer_reaches_the_client_before_what_the_engine_said_next[continue]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A handler that changes state after await route.continue_() ran for the next request before that line: the next route event reached the client before the answer of continue_ (run 51908341748, job 160487791643: test_page_route_should_work_with_equal_requests read ['11', '22', '33'] against ['11', 'FAILED', '22'] on Windows) (F427)",
+  "fix": "oss-invisible/playwright@0683875f2e6fc92a450ad7729d3f0f36f421d511",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py::test_every_row_declares_the_systems_on_which_its_files_ask_for_the_retail",
   "os": [
    "linux",
