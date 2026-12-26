@@ -259,7 +259,8 @@ GROUPS = {"gfx": ("gfx.", "layout.", "webgl.", "widget.", "media."), "ui": ("ui.
 # What Windows Server ships with off and a desktop Windows ships with on: the animations of the client area.
 MOTION = "ui.prefersReducedMotion"
 LOOK_JS = """return JSON.stringify(["(prefers-reduced-motion: reduce)", "(prefers-reduced-transparency: reduce)",
-    "(-moz-overlay-scrollbars)", "(prefers-color-scheme: dark)", "(pointer: fine)"].map(q => [q, window.matchMedia(q).matches]));"""
+    "(-moz-overlay-scrollbars)", "(prefers-color-scheme: dark)", "(pointer: fine)", "(forced-colors: active)", "(prefers-contrast)",
+    "(-moz-windows-mica)", "(-moz-windows-accent-color-in-titlebar)"].map(q => [q, window.matchMedia(q).matches]));"""
 
 
 def member(name, group):
@@ -335,7 +336,7 @@ def boot(who, firefox, bodies_base):
             while not driver.chrome.script(STARTED_JS)["ready"]:
                 time.sleep(0.02)
             value["launch_s"] = time.monotonic() - launch
-            value["look"] = json.loads(driver.chrome.script(LOOK_JS))
+            value["look"] = driver.chrome.script(LOOK_JS)
             print("%s look: %s" % (who, value["look"]), file=sys.stderr, flush=True)
             time.sleep(SETTLE_S)
 

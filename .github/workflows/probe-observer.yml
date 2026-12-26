@@ -14,14 +14,17 @@ env:
 
 jobs:
   measure:
-    name: measure (${{ matrix.os }}, ${{ matrix.machine }})
+    name: measure (${{ matrix.os }}, animations ${{ matrix.animations }}, ${{ matrix.machine }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [windows-latest, ubuntu-latest]
+        animations: [runner, desktop]
         machine: [1, 2, 3]
+        exclude:
+          - { os: ubuntu-latest, animations: desktop }
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -31,6 +34,22 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: The desktop switches of the runner, as they come
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./probe/observer/desktop.ps1
+      - name: The animations of a desktop Windows, as web-tests-part turns them on
+        if: runner.os == 'Windows' && matrix.animations == 'desktop'
+        shell: pwsh
+        run: |
+          Add-Type -Namespace Invpw -Name User -MemberDefinition @'
+          [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool Set(uint action, uint param, System.IntPtr value, uint flags);
+          [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool Get(uint action, uint param, ref bool value, uint flags);
+          '@
+          [Invpw.User]::Set(0x1043, 0, [IntPtr]1, 3) | Out-Null
+          $on = $false
+          [Invpw.User]::Get(0x1042, 0, [ref]$on, 0) | Out-Null
+          if (-not $on) { throw "the system animations of the runner are still off" }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
@@ -86,6 +105,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: observer-${{ runner.os }}-${{ matrix.machine }}
+          name: observer-${{ runner.os }}-${{ matrix.animations }}-${{ matrix.machine }}
           path: ${{ runner.temp }}/observer
           retention-days: 14
