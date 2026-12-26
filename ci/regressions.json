@@ -7950,17 +7950,6 @@
   "added": "2026-12-26"
  },
  {
-  "test": "tests/test_the_actions_of_many_pages_at_once_are_judged_on_nine_in_ten.py::test_a_tail_of_one_action_in_ten_is_green",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "The load of many pages at once gave each action the 30 s a person waits, so the tail of the load was red when one goto of one job met it (run 51876814581)",
-  "fix": "oss-invisible/playwright@de54a5e2aa0b4969085d32c48f5aa589aba24103",
-  "pr": "oss-invisible/playwright#828",
-  "added": "2026-12-26"
- },
- {
   "test": "tests/test_the_dns_wait_outcomes_of_ours_are_ones_retail_gives.py::test_an_answer_a_stall_delays_is_not_read_as_a_tunnel",
   "os": [
    "linux",
