@@ -36,8 +36,8 @@ jobs:
       fail-fast: false
       max-parallel: 15
       matrix:
-        load: [idle, busy]
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50]
+        load: [idle]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -66,7 +66,7 @@ jobs:
         timeout-minutes: 20
         env:
           PYTHONUNBUFFERED: "1"
-        run: python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --out "$RUNNER_TEMP/popup-request-time"
+        run: python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms retail,retail-prefs,engine-bare,engine-prefs,ours-sys --out "$RUNNER_TEMP/popup-request-time"
       - name: Keep the record
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -84,8 +84,8 @@ jobs:
       fail-fast: false
       max-parallel: 15
       matrix:
-        load: [idle, busy]
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50]
+        load: [idle]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -129,7 +129,7 @@ jobs:
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
-        run: xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --out "$RUNNER_TEMP/popup-request-time"
+        run: xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms retail,retail-prefs,engine-bare,engine-prefs,ours-sys --out "$RUNNER_TEMP/popup-request-time"
       - name: Keep the record
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

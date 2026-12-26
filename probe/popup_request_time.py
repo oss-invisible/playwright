@@ -38,6 +38,9 @@ from _servers import LocalServer  # noqa: E402
 
 WINDOWS = sys.platform == "win32"
 ARMS = ("retail", "retail2", "ours-sys", "ours-nv", "ours-cli")
+# Diagnostic arms (--arms): retail with the product's prefs; the product's engine started as retail is, with no automation at all, with its
+# own prefs and environment (engine-prefs) or with neither (engine-bare).
+PRODUCT: dict = {}
 PIN = {"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}
 ARRIVAL_S, READY_S, REFOCUS_S, HOLD_S = 20.0, 90.0, 8.0, 0.05
 
@@ -287,8 +290,9 @@ class Linux:
 class Retail:
     """Mozilla's Firefox 159.0 on a fresh profile, with the page on its command line and nothing that drives it."""
 
-    def __init__(self, url):
+    def __init__(self, url, executable=None, extra=None, env=None):
         self.url, self.process, self.profile, self.page = url, None, None, None
+        self.executable, self.extra, self.env = executable, extra or {}, env
 
     async def __aenter__(self):
         from _retail_reference import PROFILE_PREFS, retail_executable
@@ -296,9 +300,10 @@ class Retail:
         self.profile = tempfile.mkdtemp(prefix="popup-time-retail-")
         prefs = dict(PROFILE_PREFS, **{"widget.windows.window_occlusion_tracking.enabled": False})
         prefs.pop("marionette.port")
+        prefs.update({k: str(v) if isinstance(v, float) else v for k, v in self.extra.items()})
         Path(self.profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in sorted(prefs.items())), encoding="utf-8")
-        self.process = subprocess.Popen([retail_executable(), "-no-remote", "-profile", self.profile, self.url],
-                                        env=dict(os.environ, MOZ_CRASHREPORTER_DISABLE="1"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        self.process = subprocess.Popen([self.executable or retail_executable(), "-no-remote", "-profile", self.profile, self.url],
+                                        env=dict(self.env or os.environ, MOZ_CRASHREPORTER_DISABLE="1"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                         start_new_session=not WINDOWS)
         return self
 
@@ -343,6 +348,12 @@ class Ours:
 
 
 def make(arm, url):
+    if arm == "retail-prefs":
+        return Retail(url, extra=PRODUCT["prefs"])
+    if arm == "engine-bare":
+        return Retail(url, executable=os.environ["FF"])
+    if arm == "engine-prefs":
+        return Retail(url, executable=os.environ["FF"], extra=PRODUCT["prefs"], env=PRODUCT["env"])
     return Retail(url) if arm.startswith("retail") else Ours(url, no_viewport=arm == "ours-nv")
 
 
@@ -403,7 +414,7 @@ async def measure(arm, system, url, rounds, load, shape, counts, out):
             state.window = await until(system.main_window, 30)
             if state.window is None:
                 raise RuntimeError("%s: no single browser window" % arm)
-            if arm.startswith("retail"):
+            if not arm.startswith("ours"):
                 system.set_shape(state.window, shape)
                 await asyncio.sleep(1.0)
             counts["shape"][arm] = system.shape(state.window)
@@ -458,12 +469,14 @@ async def amain(args):
     url = "http://127.0.0.1:%d/o?run=" % server.server_address[1]
     counts = {"shape": {}, "lost": {}, "refocused": {}, "errors": {}}
     rows = []
-    order = list(ARMS)
+    order = args.arms.split(",")
     order = order[args.shard % len(order):] + order[:args.shard % len(order)]
     async with Ours(url + "shape") as browser:
         first = Arm("shape", system, browser, "shape")
         await first.ready(0)
         shape = system.shape(await until(system.main_window, 30))
+        PRODUCT["prefs"] = browser.session._build_prefs()
+        PRODUCT["env"] = browser.session._build_env(PRODUCT["prefs"])
     counts["shape"]["asked"] = shape
     for arm in order:
         try:
@@ -477,15 +490,16 @@ async def amain(args):
     meta = {"platform": sys.platform, "load": args.load, "shard": args.shard, "cpus": os.cpu_count(), "rounds": args.rounds, "order": order, **counts}
     (args.out / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     print("META " + json.dumps(meta), flush=True)
-    for arm in ARMS:
+    for arm in order:
         line = {form: (middle(rows, form, arm, "arrive", "call"), middle(rows, form, arm, "arrive", "inject")) for form in ("popup", "tab", "link", "assign")}
         print("MEDIAN %s n=%d (request-call, request-key) %s" % (arm, sum(1 for r in rows if r["arm"] == arm), json.dumps(line)), flush=True)
-    return 1 if counts["errors"] or len(rows) < 0.9 * args.rounds * len(ARMS) else 0
+    return 1 if counts["errors"] or len(rows) < 0.9 * args.rounds * len(order) else 0
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--load", choices=("idle", "busy"), required=True)
+    parser.add_argument("--arms", default=",".join(ARMS))
     parser.add_argument("--shard", type=int, required=True)
     parser.add_argument("--rounds", type=int, default=30, help="openings per arm")
     parser.add_argument("--out", type=Path, required=True)
