@@ -22,11 +22,11 @@ from typing import Any, List
 import pytest
 
 from invisible_core.juggler import connection as juggler
-from invisible_core.juggler.injected import InjectedScript
+from invisible_core.juggler.injected import UTILITY_WORLD, InjectedScript
 
 from invisible_playwright._juggler.dispatcher import NO_REPLY_METHODS, Dispatcher, Server, may_answer_later
 from invisible_playwright._juggler.server import (BrowserContextDispatcher, ElementHandleDispatcher, PageDispatcher,
-                                                   _note_the_writes_of)
+                                                   _leave_before_a_world_is_awaited, _note_the_writes_of)
 from invisible_playwright._juggler.transport import InProcessTransport
 from test_evaluate_replies_keep_the_order_of_the_browser import BOUND_S, NO_ARGUMENT, Engine, Session, number
 
@@ -472,3 +472,20 @@ def test_every_method_is_either_placed_by_the_engine_or_listed_with_why_not():
     assert not set(listed) - replied, "listed and not a method with a reply: %s" % sorted(set(listed) - replied)
     assert not set(listed) & placed, "listed and placed by the engine too: %s" % sorted(set(listed) & placed)
     assert not unplaced - set(listed), "neither placed nor listed: %s" % sorted(unplaced - set(listed))
+
+
+def test_a_read_made_again_in_the_next_world_of_its_frame_holds_no_place_while_it_waits_for_it(frames):
+    """`title` is a read the core makes itself. The engine refuses it because its world has gone, and the refusal takes the place of the
+    reply; the core then waits for the next world of the frame (the real `InjectedScript`, whose wait the server's wrapper is put on). What
+    the engine said meanwhile reaches the client."""
+    _leave_before_a_world_is_awaited(frames.injected)
+    frames.ask(1, "title", {})
+    refused = frames.engine.next()
+    frames.engine.answer({"id": refused["id"], "error": {"message": "Failed to find execution context with id = utility-one"}}, EVENT)
+    assert _heard(frames, 1) == ["console"]
+    frames.injected._on_event("Runtime.executionContextCreated",
+                              {"executionContextId": "utility-one-next", "auxData": {"frameId": "one", "name": UTILITY_WORLD}})
+    again = frames.engine.next()
+    assert again["params"]["executionContextId"] == "utility-one-next"
+    frames.engine.answer({"id": again["id"], "result": {"result": {"type": "string", "value": "a title"}}})
+    assert _heard(frames, 1) == ["reply"]
