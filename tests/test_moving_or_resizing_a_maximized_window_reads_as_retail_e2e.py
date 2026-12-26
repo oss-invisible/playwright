@@ -151,7 +151,7 @@ def _records(driver, url: str, stored=None) -> Dict[str, Any]:
     _click(driver, len(WALKS), 2)
     _closed(driver, "warm")
     if stored:
-        assert wait_until(lambda: json.loads(stored())["width"], DEADLINE_S, lambda: driver.wait_for_timeout(100)), "BROKEN CONTROL: retail has not stored its main window: %s" % stored()
+        assert wait_until(lambda: stored()["width"], DEADLINE_S, lambda: driver.wait_for_timeout(100)), "BROKEN CONTROL: retail has not stored its main window: %s" % stored()
         out["stored"] = stored()
     for row, target in enumerate(("popup", "main")):
         for column, call in enumerate(CALLS):
@@ -215,8 +215,8 @@ def test_moving_or_resizing_a_maximized_window_reads_as_retail(firefox_binary, m
     assert not different, "%d readings differ from retail:\n%s\n%s" % (len(different), "\n".join(different), shown)
 
 
-def test_a_viewport_of_the_popups_own_size_leaves_it_maximized(firefox_binary):
-    """The client's viewport is no window of retail: a popup it leaves as it is stays maximized, and one it resizes is a normal window, at (4, 4) as the retail popup is after ``resizeTo``."""
+def test_a_viewport_the_client_sets_on_a_maximized_popup_makes_it_a_normal_window(firefox_binary):
+    """A popup born maximized is larger than any viewport the client can set on it, so a viewport resizes it: it is a normal window from then on, at (4, 4) as the retail popup is after ``resizeTo``."""
     with Sites() as sites:
         sites.route("A", "/main", STAY_MAIN)
         sites.route("A", "/stay", STAY)
@@ -229,9 +229,6 @@ def test_a_viewport_of_the_popups_own_size_leaves_it_maximized(firefox_binary):
             popup.wait_for_load_state()
             born = popup.evaluate("still()")
             assert born[2] >= 1920 and born[4] < 0, "BROKEN CONTROL: the popup is not born maximized: %r" % born
-            popup.set_viewport_size({"width": born[0], "height": born[1]})
-            same = popup.evaluate("still()")
-            assert same == born, "a viewport of the popup's own size: born %r, then %r" % (born, same)
             popup.set_viewport_size({"width": 1000, "height": 700})
             resized = popup.evaluate("still()")
     frame = [born[2] - born[0], born[3] - born[1]]
