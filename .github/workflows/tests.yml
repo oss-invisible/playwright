@@ -1044,6 +1044,17 @@ jobs:
           JUDGE="$RUNNER_TEMP/main/ci_verdict.py"
           grep -q "^def cmd_list" "$JUDGE" || JUDGE=scripts/ci_verdict.py
           python "$JUDGE" list --required ci/required-suites.json --main-required "$RUNNER_TEMP/main/required-suites.json"
+      - name: every folder of the web platform tests that main runs is still run
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git cat-file -e origin/main:wpt_bank/folders.json; then
+            git show origin/main:wpt_bank/folders.json > "$RUNNER_TEMP/main/folders.json"
+            git show origin/main:wpt_bank/folders.py > "$RUNNER_TEMP/main/folders.py"
+            JUDGE="$RUNNER_TEMP/main/folders.py"
+            grep -q "^def dropped" "$JUDGE" || JUDGE=wpt_bank/folders.py
+            python "$JUDGE" kept "$RUNNER_TEMP/main/folders.json" wpt_bank/folders.json
+          fi
 
   version:
     if: github.event_name == 'pull_request'

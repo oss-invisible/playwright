@@ -22,7 +22,8 @@
   "html/browsers/browsing-the-web",
   "dom/events",
   "pointerevents",
-  "content-security-policy"
+  "content-security-policy",
+  "shadow-dom"
  ],
  "automation/navigation": [
   "html/browsers/browsing-the-web",
@@ -35,9 +36,6 @@
   "resource-timing"
  ],
  "automation/pipe": "the transport between the client and the browser, no page API",
- "automation/shadow-root": [
-  "shadow-dom"
- ],
  "automation/window-size": [
   "css/cssom-view"
  ],
