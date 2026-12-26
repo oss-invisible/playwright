@@ -8410,6 +8410,17 @@ class BrowserDispatcher(Dispatcher):
         return dict(screen_width=width, screen_height=height,
                     declared_width=int(declared["width"]), declared_height=int(declared["height"]))
 
+    def scale_other_than_declared(self, scale: Any) -> Optional[Dict[str, str]]:
+        """The fields of the refusal of a `deviceScaleFactor` that is not the display scale the session declares, or None when it is (or none was asked, or none
+        declared). The engine takes it and overrides the DPPX of the context's pages (juggler's `TargetRegistry.js`) while the widget stays at the declared scale:
+        two answers to one question, which no Windows PC gives. The declared one is served by not asking the engine for anything."""
+        if self.declared_screen is None or scale is None:
+            return None
+        declared = float(self.declared_screen["scale"])
+        if abs(float(scale) - declared) < 1e-9:
+            return None
+        return dict(asked="%g" % float(scale), declared="%g" % declared)
+
     def op_new_context(self, params: Dict) -> Any:
         # ⛔ NO BOUND OF ITS OWN, on this or on any option below, for the
         # reason `op_new_page` gives (#321): Playwright's newContext carries no
@@ -8494,6 +8505,9 @@ class BrowserDispatcher(Dispatcher):
         other_screen = self.screen_other_than_declared(params.get("screen"))
         if other_screen is not None:
             _refuse_parameter("new_context", "screen", **other_screen)
+        other_scale = self.scale_other_than_declared(params.get("deviceScaleFactor"))
+        if other_scale is not None:
+            _refuse_parameter("new_context", "deviceScaleFactor", **other_scale)
         if params.get("proxy"):
             try:
                 own_proxy, options = own_proxy_context(params, self.udp_stun_servers, self.exit_cache, self.geo_seed,
@@ -8630,7 +8644,8 @@ class BrowserDispatcher(Dispatcher):
             if screen:
                 wanted["screenSize"] = {"width": screen["width"],
                                         "height": screen["height"]}
-            if params.get("deviceScaleFactor"):
+            # the declared scale is the widget's own and is not asked for; a session that declared none has nothing to compare with
+            if params.get("deviceScaleFactor") and self.declared_screen is None:
                 wanted["deviceScaleFactor"] = params["deviceScaleFactor"]
             if params.get("isMobile"):
                 wanted["isMobile"] = True
