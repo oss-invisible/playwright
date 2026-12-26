@@ -15,7 +15,7 @@ env:
   GITHUB_TOKEN: ${{ github.token }}
   SEAL_TAG: firefox-79
   ABLATION: retail,retail2,ours-sys,abl-repack,abl-a,abl-b,abl-c,abl-ab,abl-abc
-  PREF_ARMS: retail,retail2,engine-bare,engine-prefs,engine-minus-zoom,engine-minus-zwin,engine-minus-zscreen,engine-minus-zgpu,engine-minus-ztext,engine-minus-zmedia,engine-minus-zmisc
+  PREF_ARMS: retail,retail2,engine-bare,engine-prefs,engine-minus-zseed,engine-minus-zdisplay,engine-minus-zfocus,engine-minus-zwidget,engine-minus-zlib,engine-minus-zmisc
 
 jobs:
   linux-deps:

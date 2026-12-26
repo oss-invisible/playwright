@@ -433,7 +433,8 @@ def family(name):
 
 # the declared machine (zoom.stealth.*) in parts: names after "zoom.stealth.", the first part that matches wins
 ZOOM = {"zwin": "screen.popup_ui screen.popup_client_top screen.frame_border screen.normal_ui screen.maximized_ui screen.compact_ui screen.taskbar_px screen.min_track",
-        "zscreen": "screen.", "zgpu": "webgl webgpu gfx.", "ztext": "text. fonts.", "zmedia": "audio. media. voices. hw_concurrency storage.", "zmisc": ""}
+        "zscreen": "screen.", "zgpu": "webgl webgpu gfx.", "ztext": "text. fonts.", "zmedia": "audio. media. voices. hw_concurrency storage.",
+        "zseed": "fpp.hw_seed", "zdisplay": "display.", "zfocus": "focus.", "zwidget": "widget.", "zlib": "libraries.", "zmisc": ""}
 
 
 def zoom_part(name):
