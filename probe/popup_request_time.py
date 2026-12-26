@@ -400,6 +400,13 @@ def slice_of(prefs, index):
     return names[len(names) * index // SLICES: len(names) * (index + 1) // SLICES]
 
 
+def kept_prefs(arm):
+    """engine-slice-<i>: the prefs of part i only; engine-minus-<i>: every pref but those of part i."""
+    part = set(slice_of(PRODUCT["prefs"], int(arm.rsplit("-", 1)[1])))
+    wanted = arm.startswith("engine-slice-")
+    return {name: value for name, value in PRODUCT["prefs"].items() if (name in part) == wanted}
+
+
 def make(arm, url):
     if arm.startswith("abl-"):
         return Ours(url, engine=ENGINES[arm])
@@ -407,9 +414,8 @@ def make(arm, url):
         return Retail(url, executable=os.environ["FF"], extra=PRODUCT["prefs"])
     if arm == "engine-onlyenv":
         return Retail(url, executable=os.environ["FF"], env=PRODUCT["env"])
-    if arm.startswith("engine-slice-"):
-        kept = {name: PRODUCT["prefs"][name] for name in slice_of(PRODUCT["prefs"], int(arm.rsplit("-", 1)[1]))}
-        return Retail(url, executable=os.environ["FF"], extra=kept, env=PRODUCT["env"])
+    if arm.startswith(("engine-slice-", "engine-minus-")):
+        return Retail(url, executable=os.environ["FF"], extra=kept_prefs(arm), env=PRODUCT["env"])
     if arm.endswith("-prof"):
         base = arm[: -len("-prof")]
         if base == "ours-sys":
@@ -556,7 +562,7 @@ async def amain(args):
         PRODUCT["env"] = browser.session._build_env(PRODUCT["prefs"])
     counts["shape"]["asked"] = shape
     for index in range(SLICES):
-        if "engine-slice-%d" % index in order:
+        if "engine-slice-%d" % index in order or "engine-minus-%d" % index in order:
             # names only: the values of the product's prefs are never printed
             print("SLICE %d %s" % (index, " ".join(slice_of(PRODUCT["prefs"], index))), flush=True)
     for arm in order:

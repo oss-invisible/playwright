@@ -197,7 +197,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           DEBUG: pw:browser
-        run: xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms retail,engine-bare,engine-prefs,engine-onlyprefs,engine-onlyenv,engine-slice-0,engine-slice-1,engine-slice-2,engine-slice-3,engine-slice-4,engine-slice-5 --forms popup --rounds 8 --out "$RUNNER_TEMP/popup-request-time"
+        run: xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms retail,engine-bare,engine-prefs,engine-onlyprefs,engine-onlyenv,engine-slice-0,engine-slice-1,engine-slice-2,engine-slice-3,engine-slice-4,engine-slice-5,engine-minus-0,engine-minus-1,engine-minus-2,engine-minus-3,engine-minus-4,engine-minus-5 --forms popup --rounds 2 --out "$RUNNER_TEMP/popup-request-time"
       - name: Keep the record
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

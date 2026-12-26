@@ -18,7 +18,7 @@ SAY_SO = {"juggler/components/Juggler.js": [(
     '          else Services.prefs.clearUserPref("browser.dom.window.dump.enabled");\n        }\n'
     '        Services.prefs.setBoolPref("browser.dom.window.dump.enabled", true);\n')]}
 
-A = {"juggler/content/JugglerFrameChild.sys.mjs": [
+A = {"juggler/JugglerFrameChild.sys.mjs": [
     ("export class JugglerFrameChild extends JSWindowActorChild {\n",
      "let ablateSaid = false;\nconst ablateSkipped = new Set();\n\nexport class JugglerFrameChild extends JSWindowActorChild {\n"),
     ("""    if (!agents) {
