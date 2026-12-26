@@ -2217,7 +2217,7 @@
   "needs_retail": [
    "linux"
   ],
-  "min_tests": 182,
+  "min_tests": 183,
   "exact": true,
   "tests": [
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py",
@@ -2263,6 +2263,7 @@
    "tests/test_the_scheme_is_the_personas_e2e.py",
    "tests/test_the_sdp_behind_a_proxy_names_no_address_of_the_machine_e2e.py",
    "tests/test_the_server_reads_every_field_the_client_sends_e2e.py",
+   "tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py",
    "tests/test_typing_a_character_without_a_key_e2e.py",
    "tests/test_wait_for_function.py",
    "tests/test_wait_for_timeout.py",
@@ -2437,7 +2438,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 281,
+  "min_tests": 282,
   "needs_retail": [
    "windows"
   ],
@@ -2552,6 +2553,7 @@
    "tests/test_the_scheme_is_the_personas_e2e.py",
    "tests/test_the_server_reads_every_field_the_client_sends_e2e.py",
    "tests/test_the_shutdown_ping_leaves_by_the_background_task_e2e.py",
+   "tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py",
    "tests/test_the_webgl_renderer_is_one_in_the_page_a_worker_and_a_frame_of_another_site_e2e.py",
    "tests/test_typing_a_character_without_a_key_e2e.py",
    "tests/test_wait_for_function.py",

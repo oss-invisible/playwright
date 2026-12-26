@@ -12,7 +12,7 @@ import time
 
 import psutil
 
-from _held_ping import HoldingEndpoint, Reader
+from test_the_shutdown_ping_task_starts_no_socket_process_e2e import HoldingEndpoint, Reader
 
 GUARD_S = 30
 
