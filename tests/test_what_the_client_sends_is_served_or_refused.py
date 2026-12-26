@@ -11,6 +11,7 @@ import re
 import threading
 import time
 import types
+import warnings
 
 import contextlib
 
@@ -540,3 +541,43 @@ def test_the_public_modules_give_the_expect_that_takes_their_own_locators():
     from invisible_playwright._pw import async_api as own_async, sync_api as own_sync
     assert sync_api.expect is own_sync.expect and async_api.expect is own_async.expect
     assert "expect" in sync_api.__all__ and "expect" in async_api.__all__
+
+
+def _client_classes_with_events():
+    from invisible_playwright._pw._impl._browser_context import BrowserContext
+    from invisible_playwright._pw._impl._page import Page
+    return {"BrowserContext": BrowserContext, "Page": Page}
+
+
+def test_every_event_the_client_offers_and_this_server_does_not_send_is_said_at_the_subscription():
+    """The table of the events that are not sent (`params.EVENTS_NOT_SENT`) against the events the client offers: what a
+    script can subscribe to and never hear has a sentence, and nothing else has one."""
+    from invisible_playwright._juggler import params
+    offered = {}
+    for reason, events in params.EVENTS_NOT_SENT.items():
+        if reason == "this server makes no object of this type":
+            continue
+        for type_, event in (name.split(".") for name in events.split()):
+            cls = _client_classes_with_events().get(type_)
+            if cls is not None and event.lower() in vars(cls.Events).values():
+                offered.setdefault(type_, set()).add(event.lower())
+    said = {type_: set(cls._never_sent) for type_, cls in _client_classes_with_events().items()}
+    assert said == offered == {"BrowserContext": {"serviceworker"}, "Page": {"worker"}}
+
+
+@pytest.mark.parametrize("type_, event", [("Page", "worker"), ("BrowserContext", "serviceworker")])
+def test_subscribing_to_an_event_that_never_fires_warns_once_and_is_no_error(type_, event, monkeypatch):
+    from invisible_playwright._pw._impl import _connection
+    monkeypatch.setattr(_connection, "_SAID_NEVER_SENT", set())
+    cls = _client_classes_with_events()[type_]
+    # The object alone, with what a subscription touches: no connection, no engine.
+    owner = cls.__new__(cls)
+    _connection.AsyncIOEventEmitter.__init__(owner)
+    owner._event_to_subscription_mapping = {}
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        owner.on(event, lambda *a: None)
+        owner.once(event, lambda *a: None)
+        owner.on("console", lambda *a: None)
+    assert [str(w.message) for w in said] == [cls._never_sent[event]]
+    assert len(owner.listeners(event)) == 2
