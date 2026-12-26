@@ -330,14 +330,14 @@ def _ways_round(source: str, module: str):
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and _dotted(node.func).endswith("way_out.send") and node.args:
             sends += 1
-            handed.update(id(inner) for inner in ast.walk(node.args[0]))
+            handed.update(ast.walk(node.args[0]))
     found = []
 
     def visit(node, function):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             function = node.name
         name = node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else None
-        if name in sinks and id(node) not in handed and function not in sinks:
+        if name in sinks and node not in handed and function not in sinks:
             found.append("%s:%d %s in %s" % (module, node.lineno, name, function))
         allowed = BENEATH.get(module, {}).get(name) if isinstance(node, ast.Attribute) else None
         if allowed is not None and function not in allowed:
