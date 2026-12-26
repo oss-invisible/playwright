@@ -226,8 +226,9 @@ def test_the_no_wait_after_the_client_still_takes_changes_nothing(context, site)
 def test_wait_for_function_takes_the_polling_it_is_given(context, site, polling):
     page = context.new_page()
     page.goto(site + "/")
-    page.evaluate("setTimeout(() => { window.ready = 7; }, 200)")
-    assert page.wait_for_function("window.ready", polling=polling).json_value() == 7
+    # Truthy the third time it is asked: the wait has to poll, and no timer of the page takes part.
+    third = "() => (window.asked = (window.asked || 0) + 1) > 2 && window.asked"
+    assert page.wait_for_function(third, polling=polling).json_value() == 3
 
 
 def test_a_fulfilled_route_gives_the_page_the_json_and_the_content_type_asked(context, site):
