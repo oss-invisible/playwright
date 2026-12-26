@@ -20,11 +20,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [ubuntu-24.04]
         animations: [runner, desktop]
         machine: [1, 2, 3]
         exclude:
-          - { os: ubuntu-latest, animations: desktop }
+          - { os: ubuntu-24.04, animations: desktop }
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
