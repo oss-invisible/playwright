@@ -2778,6 +2778,7 @@
    "tests/test_goto_and_every_way_it_is_stopped_e2e.py",
    "tests/test_hidden_desktop.py",
    "tests/test_juggler_actions.py",
+   "tests/test_moving_or_resizing_a_maximized_window_reads_as_retail_e2e.py",
    "tests/test_opfs_names_refuse_a_backslash_e2e.py",
    "tests/test_popups_opened_together_sit_where_retail_puts_them_e2e.py",
    "tests/test_route_superseded_e2e.py",

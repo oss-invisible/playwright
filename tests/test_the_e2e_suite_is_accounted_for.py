@@ -65,6 +65,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_hops_of_a_redirect_are_linked_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_moving_or_resizing_a_maximized_window_reads_as_retail_e2e.py":
+        (("linux",), "the reference is retail Firefox on Windows: the rows of Windows run it"),
     "tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py":
         (("linux",), "the reference of the click is retail Firefox on Windows: the rows of Windows run it; a stock Firefox on Linux under an Xvfb with no window manager gives the popup it opens no focus (run 51486927515)"),
     "tests/test_a_sheet_from_the_memory_cache_is_told_as_on_stock_e2e.py":
