@@ -20,7 +20,7 @@ on:
         type: string
         default: ''
       fault:
-        description: Only for a proof of the judge. JSON {"<system>/<arm of the page>": ms}, what the page of the candidate waits in its head on the machines of that case.
+        description: 'Only for a proof of the judge. JSON {"<system>/<arm of the page>": ms}, what the page of the candidate waits in its head on the machines of that case.'
         type: string
         default: ''
 
