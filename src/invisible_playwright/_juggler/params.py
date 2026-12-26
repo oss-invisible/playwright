@@ -113,8 +113,6 @@ _CONTEXT_DECLARED = {
     "contrast": Refuse(unless=("no-override",)),
 }
 _LAUNCH_REFUSED = "artifactsDir channel downloadsPath ignoreAllDefaultArgs ignoreDefaultArgs"
-#: `slow_mo=0` asks for no delay, which is what happens.
-_LAUNCH_DECLARED = {"slowMo": Refuse(unless=(0,))}
 _LAUNCH_IGNORED = {"cdpPort chromiumSandbox": NO_EFFECT, "handleSIGHUP handleSIGINT handleSIGTERM": INTERNAL,
                    "tracesDir": NO_TRACE}
 
@@ -176,16 +174,15 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
     },
     "BrowserType": {
         "launch": _m(
-            served=_PROXY + "args env executablePath firefoxUserPrefs headless timeout",
+            served=_PROXY + "args env executablePath firefoxUserPrefs headless slowMo timeout",
             refused=_LAUNCH_REFUSED,
-            declared=_LAUNCH_DECLARED,
             ignored=_LAUNCH_IGNORED),
         "launchPersistentContext": _m(
             served=_CONTEXT + "args env executablePath firefoxUserPrefs headless screen screen.height screen.width "
-                   "timeout userDataDir viewport viewport.height viewport.width",
+                   "slowMo timeout userDataDir viewport viewport.height viewport.width",
             by_handler=_RECORD_VIDEO + "selectorEngines",
             refused=_LAUNCH_REFUSED + " strictSelectors",
-            declared=dict(_CONTEXT_DECLARED, **_LAUNCH_DECLARED),
+            declared=_CONTEXT_DECLARED,
             ignored=dict(_LAUNCH_IGNORED, **_CONTEXT_IGNORED)),
     },
     "Dialog": {
