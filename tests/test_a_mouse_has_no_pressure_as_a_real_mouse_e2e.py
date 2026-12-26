@@ -13,7 +13,6 @@ parks that cursor in a corner before it starts (``conftest``, ``_os_cursor.park`
 """
 from __future__ import annotations
 
-import ctypes
 import json
 import sys
 from typing import Any, Dict, List, Tuple
@@ -21,6 +20,7 @@ from typing import Any, Dict, List, Tuple
 import pytest
 
 from _fission_frames import Sites
+from _system_input import SystemInput
 from _waits import wait_until
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
@@ -72,38 +72,6 @@ GESTURES: List[Tuple[str, str, List[Tuple[Any, ...]], str]] = [
 NO_PRESSURE = ("mousedown", "mousemove", "mouseup", "dblclick", "dragstart", "drag", "dragenter", "dragover", "dragleave", "drop", "dragend")
 #: The event a press or a release of each button makes, in the order the steps wait for them.
 HEARD = {("down", "left"): "mousedown", ("down", "right"): "mousedown", ("up", "left"): "mouseup", ("up", "right"): "mouseup"}
-
-
-class _SystemMouse:
-    """The mouse of the system (``SendInput``), in physical pixels of the primary screen. Windows only."""
-
-    MOVE, ABSOLUTE = 0x0001, 0x8000
-    BUTTONS = {("down", "left"): 0x0002, ("up", "left"): 0x0004, ("down", "right"): 0x0008, ("up", "right"): 0x0010}
-
-    def __init__(self) -> None:
-        from ctypes import wintypes
-
-        class MOUSEINPUT(ctypes.Structure):
-            _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
-                        ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
-
-        class INPUT(ctypes.Structure):
-            _fields_ = [("type", wintypes.DWORD), ("mi", MOUSEINPUT)]
-
-        self._input, self._mouse = INPUT, MOUSEINPUT
-        self._user32 = ctypes.WinDLL("user32", use_last_error=True)
-        self._user32.SetProcessDPIAware()
-
-    def _send(self, flags: int, dx: int = 0, dy: int = 0) -> None:
-        event = self._input(0, self._mouse(dx, dy, 0, flags, 0, 0))
-        assert self._user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(event)) == 1, "SendInput refused the event: error %d" % ctypes.get_last_error()
-
-    def move(self, x: float, y: float) -> None:
-        width, height = self._user32.GetSystemMetrics(0), self._user32.GetSystemMetrics(1)
-        self._send(self.MOVE | self.ABSOLUTE, round(x * 65535 / (width - 1)), round(y * 65535 / (height - 1)))
-
-    def button(self, step: Tuple[str, str], count: int) -> None:
-        self._send(self.BUTTONS[step])  # the system counts the clicks itself
 
 
 def _records(text: str) -> List[List[Any]]:
@@ -208,7 +176,7 @@ win.focus();
 const b = win.gBrowser.selectedBrowser.getBoundingClientRect();
 return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY + b.top, dpr: win.devicePixelRatio});
 """)
-        mouse = _SystemMouse()
+        mouse = SystemInput()
 
         def pump() -> None:
             driver.wait_for_timeout(50)
@@ -292,7 +260,7 @@ def test_a_move_of_the_system_mouse_does_not_turn_a_press_of_the_driver_into_a_d
             page.mouse.move(100, 60)
             page.mouse.down()
             assert wait_until(lambda: "mousedown" in [r[0] for r in read()], _DEADLINE_S, lambda: page.wait_for_timeout(50)), "the page never heard the press: %r" % read()
-            mouse = _SystemMouse()
+            mouse = SystemInput()
             width, height = mouse._user32.GetSystemMetrics(0), mouse._user32.GetSystemMetrics(1)
 
             def native_moves() -> List[List[Any]]:

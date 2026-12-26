@@ -2099,6 +2099,7 @@
   ],
   "exact": true,
   "tests": [
+   "tests/test_a_call_that_focuses_leaves_the_checkpoints_of_a_users_gesture_e2e.py",
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py",
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py",
    "tests/test_a_change_of_zone_and_language_in_the_persona_file_reaches_the_realm_of_a_removed_frame_and_of_a_closed_popup_e2e.py",
@@ -2745,6 +2746,7 @@
   "exact": true,
   "tests": [
    "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
+   "tests/test_a_call_that_focuses_leaves_the_checkpoints_of_a_users_gesture_e2e.py",
    "tests/test_a_cancelled_launch_leaves_no_thread_e2e.py",
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py",
    "tests/test_a_field_is_typed_after_a_pause.py",
