@@ -582,7 +582,11 @@ THE_CONTEXT_CLOSED = ["close", "__dispose__", "close", "__dispose__"]
 
 def test_a_context_says_it_closed_before_its_reply_which_leaves_where_the_engine_answered(session, held_back):
     """`Browser.removeBrowserContext` is answered once the pages of the context are gone: the call says their `close` and the context's
-    before its reply, and what the engine said after its answer comes after the reply."""
+    before its reply, and what the engine said after its answer comes after the reply.
+
+    Known limit, closed: a call that waits for a CONDITION of one of those pages, not for a command of its session, says its error
+    from its own thread when that gets there, so it may follow this reply. The error of a call that waits for a command stands where
+    the engine detached the page, before the answer."""
     _a_browser_above(session)
     session.ask("browsercontext@1", "close", {})
     command = session.engine.next()
