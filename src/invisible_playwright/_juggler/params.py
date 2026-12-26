@@ -141,7 +141,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "resolve": _m(served="result"),
     },
     "Browser": {
-        "close": _m(refused="reason"),
+        "close": _m(served="reason"),
         "newContext": _m(
             served=_CONTEXT + "storageState storageState.cookies storageState.origins",
             by_handler=_RECORD_VIDEO + "screen screen.height screen.width selectorEngines "
@@ -157,7 +157,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
             by_handler="domain domainRegexSource name nameRegexSource path pathRegexSource",
             ignored={"domainRegexFlags nameRegexFlags pathRegexFlags": INTERNAL}),
         "clearPermissions": _m(),
-        "close": _m(refused="reason"),
+        "close": _m(served="reason"),
         "cookies": _m(served="urls"),
         "createTempFiles": _m(served="items items[].lastModifiedMs items[].name rootDirName"),
         "exposeBinding": _m(served="name", refused="noGlobal"),
@@ -323,7 +323,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "bringToFront": _m(),
         "clearConsoleMessages": _m(),
         "clearPageErrors": _m(),
-        "close": _m(refused="reason"),
+        "close": _m(served="reason"),
         "consoleMessages": _m(declared={"filter": Refuse(unless=("all",))}),
         "emulateMedia": _m(served="colorScheme contrast forcedColors media reducedMotion"),
         "exposeBinding": _m(served="name", refused="noGlobal"),

@@ -65,7 +65,7 @@ from invisible_playwright._pw._impl._helper import parse_error
 from invisible_playwright._pw._impl._transport import Transport
 
 from . import wire
-from .dispatcher import NO_REPLY_METHODS, ORDERED_METHODS, Deferred, may_answer_later
+from .dispatcher import NO_REPLY_METHODS, ORDERED_METHODS, Deferred, may_answer_later, with_close_reason
 from .steps import STEPPED_METHODS
 
 
@@ -424,6 +424,7 @@ class InProcessTransport(Transport):
         becomes "Protocol error" by the time a user sees it."""
         if msg_id is None:
             return
+        failure = with_close_reason(failure, about)
         out: Dict[str, Any] = {"id": msg_id,
                                "error": {"error": _error_payload(failure)}}
         # An error that carries details for the client (`ExpectNotMet`) sends

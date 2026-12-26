@@ -48,12 +48,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `scroll_into_view_if_needed(timeout=...)` waits until the element is still and has a box, up to the timeout. It failed at once on
   an element that was not laid out yet, and did not read the timeout.
 - `launch(slow_mo=...)` slows the browser down. It was ignored: after each action and each navigation the call now returns that
+- `close(reason=...)` of a browser, a context and a page is served: the calls still in flight when it closes fail with that reason as their message, as in Playwright, instead of "Target page, context or browser has been closed". It was ignored.
   many milliseconds later, on an error too, as in Playwright.
 - A parameter of a Playwright call that this package does not serve is refused with an error that names it. The call used to run
   without it and say nothing: `channel`, `downloads_path`, `artifacts_dir` and
   `ignore_default_args` at launch; `is_mobile=True`, `client_certificates`, `contrast` and `strict_selectors` of a context;
   `select_option(element=)`, `hover(modifiers=)`, `mouse.click(delay=)`, `steps=` above 1 on `click`, `dblclick` and
-  `drag_and_drop`, `close(reason=)`, the `filter` of `console_messages()` and `page_errors()` (other than `"all"`), the `depth`
+  `drag_and_drop`, the `filter` of `console_messages()` and `page_errors()` (other than `"all"`), the `depth`
   and `boxes` of `aria_snapshot()`, and `to_have_css(pseudo=)`. A client of a newer Playwright that sends a parameter the
   protocol of 1.61 and 1.62 does not have gets an error that says which versions are served.
 

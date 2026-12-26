@@ -6184,6 +6184,8 @@ class PageDispatcher(Dispatcher):
         return self.__dict__.setdefault("_owed_answers", set())
 
     def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
+        # Kept before anything is closed, so every call this close ends says it (`why_closed`); the first reason given stays.
+        self.close_reason = self.close_reason or params.get("reason")
         owed = list(self.owed_answers)
         if owed:
             return functools.partial(self._close_after, owed)
@@ -7148,6 +7150,7 @@ class BrowserContextDispatcher(Dispatcher):
                                         for entry in origin["localStorage"]]} for origin in origins]}
 
     def op_close(self, params: Dict) -> Any:
+        self.close_reason = self.close_reason or params.get("reason")
         # ⛔ BEFORE ANYTHING TELLS THE ENGINE: the targets it takes away are seen by the adoption threads while the command is still unanswered.
         self.browser.begin_closing(self)
         if self.context_id is None:
@@ -8800,6 +8803,7 @@ class BrowserDispatcher(Dispatcher):
         return self.server.object(guid).op_new_page({"pageNumber": number})
 
     def op_close(self, params: Dict) -> Any:
+        self.close_reason = self.close_reason or params.get("reason")
         self.stop_persona_watch()
         # Every context closes with its browser, and the client is told about each page and context before the browser itself.
         first = self._claim_the_end()

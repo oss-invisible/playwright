@@ -427,6 +427,19 @@ def _as_the_client_says_it(failure: BaseException) -> BaseException:
     return TargetClosedError(closed + why)
 
 
+def with_close_reason(failure: BaseException, about: Any) -> BaseException:
+    """The error an error reply carries: a call ended by a `close(reason=...)` says that reason in place of the general text, as Playwright's
+    server rewrites every closed-target error of what was closed with one. `about` is the object the call was made on."""
+    reason = about.why_closed() if isinstance(about, Dispatcher) and _target_is_gone(failure) else None
+    if not reason:
+        return failure
+    said = TargetClosedError(reason).with_traceback(failure.__traceback__)
+    for kept in ("details", "log"):     # what `expect` and the call log hand the client stays
+        if hasattr(failure, kept):
+            setattr(said, kept, getattr(failure, kept))
+    return said
+
+
 #: A key of a message no client can write (it is not a string): what the server's own endpoint puts under it is a `prepare(message) -> message`
 #: that can wait (a served browser measures the exit through the proxy before a page or a context). `Server.handle` runs it as part of the work
 #: of the answer, so it is on the thread of a `Deferred` when there is one and never holds the worker.
@@ -666,6 +679,9 @@ class Dispatcher:
         (`AnsweredByTheReader`)."""
         raise NotImplementedError("%s names %r in SENT_AT_ONCE and does not send it" % (self.TYPE, method))
 
+    #: The `reason` of the `close` that closed this object, when one was given (`why_closed`).
+    close_reason: Optional[str] = None
+
     def of_page(self) -> "Optional[Dispatcher]":
         """The page this object's calls are calls of (the page, its frames, its elements), or None."""
         return None
@@ -673,6 +689,16 @@ class Dispatcher:
     def ending_page(self) -> "Optional[Dispatcher]":
         """The page whose end is this object's end (its own page, a request of it, a dialog of it), or None."""
         return self.of_page()
+
+    def why_closed(self) -> Optional[str]:
+        """The `reason` a `close` gave for the end of this object: that of its page, else of what holds it (its context, then its browser), the
+        order of Playwright's `SdkObject.closeReason`."""
+        walker = self.ending_page() or self
+        while walker is not None:
+            if walker.close_reason:
+                return walker.close_reason
+            walker = walker.parent
+        return None
 
     def gone_error(self) -> Exception:
         """What a call says that was asked of this object while it was there and finds it gone: the crash of its page, which is told
