@@ -21,7 +21,10 @@ windows the log showed at 120 s were of processes that had exited, one was the p
 Red on the engine of firefox-77: the attempts and the establishers stay (in these three pages the channels and the windows are destroyed).
 
 The second test reads the failed load itself, with Happy Eyeballs off (the value a release Firefox is born with) and on (the value Mozilla's release rollout gives it, so the product in use): the fetch, an image, their resource timing entries, the order the page learns of them, a name that has
-also the loopback of an h2 site, and the page of the error of a navigation. A difference from retail is corrected in the refusal (``StealthUdpRefusal``), never in the expected value: stock-test: tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py::test_a_page_reads_of_a_refused_ipv6_address_what_retail_reads_on_a_road_with_no_ipv6
+also the loopback of an h2 site, and the page of the error of a navigation. The page is loaded ``LOADS`` times in each browser, always, each load at names of its own. Everything of a load is compared with the same load of retail
+but where the resource timing entry of the fetch falls against the image's in the order the page learns of them: the entry is made when the channel of the fetch stops in the content process (``HttpChannelChild::DoPreOnStopRequest``),
+the image starts when the promise of the fetch resolves, and nothing orders the two channels, in retail as in ours (retail learnt of it after the image in GitHub run 51907520012). That place is red only when one browser learns of the
+entry after the image on every load and the other on none. A difference from retail is corrected in the refusal (``StealthUdpRefusal``), never in the expected value: stock-test: tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py::test_a_page_reads_of_a_refused_ipv6_address_what_retail_reads_on_a_road_with_no_ipv6
 """
 from __future__ import annotations
 
@@ -169,6 +172,34 @@ def _all_windows(text: str) -> Set[str]:
     return _windows(text)[0]
 
 
+#: What the log says of one window: the outer window it was made in, and the documents it was given.
+SAID_OF_A_WINDOW = re.compile(r"^\[(?P<process>\w+ \d+): [^\]]*\]: D/DOMLeakInner DOMWINDOW (?P<at>\w+) (?P<said>created outer=\w+|SetNewDocument [^\r\n]*)", re.M)
+
+
+def _named(windows: List[str], text: str) -> str:
+    """One line for each of ``windows``: its process, with what the system says of it now (so while the browser still runs), and what ``text`` says of the window."""
+    said: Dict[str, List[str]] = {}
+    for line in SAID_OF_A_WINDOW.finditer(text):
+        where = "%s/%s" % (line.group("process"), line.group("at"))
+        if line.group("said").startswith("created"):
+            said[where] = []    # an address used again in its process is another window
+        said.setdefault(where, []).append(line.group("said"))
+    return "".join("\n  window %s (%s): %s" % (window, _state_of(_process_of(window)), "; ".join(said.get(window.rsplit("/", 1)[0], []))) for window in windows)
+
+
+def _state_of(pid: int) -> str:
+    """The status, the name and the last argument of the command line (where Firefox writes the type of a child) of the process ``pid``."""
+    said: List[str] = []
+    try:
+        process = psutil.Process(pid)
+        said.append(process.status())
+        said.append(process.name())
+        said.append((process.cmdline() or ["no command line"])[-1])
+    except psutil.Error as error:
+        said.append(type(error).__name__)
+    return ", ".join(said)
+
+
 def _in_the_page(evaluate: Any, pause: Any, expression: str) -> Any:
     """The value of the promise ``expression`` as a script of the page's own world resolves it, read the same way of both browsers: Marionette would give the text of the promise object for it, and a call from the sandbox
     would not be a load of the page. The script leaves the value in an attribute of the document, and the wait is for that attribute."""
@@ -236,11 +267,13 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
                 read = _alive(_parent_log(logs), _all_logs(logs), name, windows_before)
                 if not (read["establishers"] or read["attempts"] or read["channels"] or read["windows"]):
                     break
+            # Read while the browser runs: once it is closed no process of a window can be asked about.
+            held = _named(read["windows"], _all_logs(logs)) if read["windows"] else ""
         unseen = [what for what, count in read["made"].items() if not count]
         assert not unseen, "the log shows none of these made, so their count of 0 alive would say nothing: %s" % unseen
         left = {what: len(read[what]) for what in ("establishers", "attempts", "channels", "windows")}
         assert left == {"establishers": 0, "attempts": 0, "channels": 0, "windows": 0}, (
-            "after %d pages fetched the refused address and were closed, and %d collections, these are still alive: %s; %d HTTP/3 attempts were for the name; the fetches read %s\n  %s" % (PAGES, COLLECTIONS, left, len(read["udp_for_name"]), ours, timeline(lab.doh, [lab.proxy_log])))
+            "after %d pages fetched the refused address and were closed, and %d collections, these are still alive: %s; %d HTTP/3 attempts were for the name; the fetches read %s%s\n  %s" % (PAGES, COLLECTIONS, left, len(read["udp_for_name"]), ours, held, timeline(lab.doh, [lab.proxy_log])))
         assert ours == [retail] * PAGES, "a page of ours reads %s of the fetch of the refused address, retail on a road with no IPv6 reads %r" % (ours, retail)
     finally:
         stun.close()
@@ -248,7 +281,8 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
         shutil.rmtree(logs, ignore_errors=True)
 
 
-#: What a page reads of the failed load: the fetch, an image, the resource timing entries of both and the order in which the page learns of them. No time is compared, only whether a phase has one.
+#: What a page reads of the failed load: the fetch, an image, the resource timing entries of both and the order in which the page learns of them. No time is compared, only whether a phase has one; of the order, the place of the
+#: fetch's entry against the image's is judged on all the loads together.
 READINGS = """async () => {
   const url = '%s';
   const events = [];
@@ -271,6 +305,52 @@ READINGS = """async () => {
 }"""
 #: The names of the two sites: ``only6`` has the refused address alone; ``both`` has it and the loopback of the h2 site, so a browser that gives the address up goes on over h2.
 SITES = ("only6", "both")
+#: The loads of the page in each browser: always this many, whatever they read.
+LOADS = 3
+#: The entries of the fetch and of the image as the observer of ``READINGS`` names them.
+FETCH_ENTRY, IMAGE_ENTRY = "entry fetch", "entry img"
+
+
+def _the_fetch_entry_before_the_image(reading: Dict[str, Any]) -> Tuple[Dict[str, Any], bool]:
+    """``reading`` with the entry of the fetch put before the image's when the page learnt of it after, and whether it did. An entry that is not there, or is there twice, stays so."""
+    events = list(reading["events"])
+    if FETCH_ENTRY not in events or IMAGE_ENTRY not in events or events.index(FETCH_ENTRY) < events.index(IMAGE_ENTRY):
+        return reading, False
+    events.insert(events.index(IMAGE_ENTRY), events.pop(events.index(FETCH_ENTRY)))
+    return dict(reading, events=events), True
+
+
+def _what_differs_over_the_loads(site: str, retail: List[Dict[str, Any]], ours: List[Dict[str, Any]]) -> Tuple[List[str], str]:
+    """What ``ours`` reads of ``site`` over the loads that ``retail`` does not, one line each (none when they read the same), and on how many loads each learnt of the entry of the fetch after the image's."""
+    problems: List[str] = []
+    if not len(retail) == len(ours) == LOADS:
+        problems.append("%s: %d loads of retail and %d of ours, where %d are read of each" % (site, len(retail), len(ours), LOADS))
+    after_retail = after_ours = 0
+    for load, (theirs, mine) in enumerate(zip(retail, ours), 1):
+        theirs_read, theirs_after = _the_fetch_entry_before_the_image(theirs)
+        mine_read, mine_after = _the_fetch_entry_before_the_image(mine)
+        after_retail += theirs_after
+        after_ours += mine_after
+        if mine_read != theirs_read:
+            problems.append("%s, load %d: ours %s, retail %s" % (site, load, mine, theirs))
+    counts = "%s: the entry of the fetch came after the image's on %d/%d loads of ours and %d/%d of retail" % (site, after_ours, LOADS, after_retail, LOADS)
+    if {after_ours, after_retail} == {0, LOADS}:
+        problems.append("one browser learns of the entry of the fetch after the image's on every load and the other on none; " + counts)
+    return problems, counts
+
+
+def _sites_of_a_load(lab: Lab) -> Dict[str, str]:
+    """The URL of each site for one load, at a name of its own: what a browser kept of an earlier load (the lookup, the HTTPS record, the connection, a failure of the address) is of another name."""
+    urls = {}
+    for site in SITES:
+        name = "%s%s.%s" % (site, secrets.token_hex(6), ZONE)
+        port = PORT if site == "only6" else lab.h2_site.port
+        lab.doh.names[name] = ADDRESS if site == "only6" else ("127.0.0.1", ADDRESS)
+        lab.doh.records[(shared.https_question(port, name), QTYPE_HTTPS)] = encode_https("1 . alpn=%s port=%d" % ("h3" if site == "only6" else "h3,h2", port))
+        if site == "both":
+            lab.h2_site.add_name(name)
+        urls[site] = "https://%s:%d/" % (name, port)
+    return urls
 
 
 def _failed_navigation(goto: Any, evaluate: Any, pause: Any, url: str) -> List[Any]:
@@ -294,52 +374,52 @@ def _failed_navigation(goto: Any, evaluate: Any, pause: Any, url: str) -> List[A
 
 
 @pytest.mark.parametrize("happy_eyeballs", [False, True], ids=["happy-eyeballs-off", "happy-eyeballs-on"])
-def test_a_page_reads_of_a_refused_ipv6_address_what_retail_reads_on_a_road_with_no_ipv6(tmp_path, happy_eyeballs):
+def test_a_page_reads_of_a_refused_ipv6_address_what_retail_reads_on_a_road_with_no_ipv6(tmp_path, capsys, happy_eyeballs):
     _no_ipv6_route_here()
     lab = Lab(tmp_path)
     stun = FakeStun(EXIT)
     try:
-        urls = {}
-        for site in SITES:
-            name = "%s%s.%s" % (site, secrets.token_hex(6), ZONE)
-            port = PORT if site == "only6" else lab.h2_site.port
-            lab.doh.names[name] = ADDRESS if site == "only6" else ("127.0.0.1", ADDRESS)
-            lab.doh.records[(shared.https_question(port, name), QTYPE_HTTPS)] = encode_https("1 . alpn=%s port=%d" % ("h3" if site == "only6" else "h3,h2", port))
-            if site == "both":
-                lab.h2_site.add_name(name)
-            urls[site] = "https://%s:%d/" % (name, port)
+        loads = [_sites_of_a_load(lab) for _ in range(LOADS)]
         prefs = dict(HTTP3_PREFS, **{"network.http.happy_eyeballs_enabled": happy_eyeballs})
-        retail: Dict[str, Any] = {}
+        retail: Dict[str, List[Dict[str, Any]]] = {site: [] for site in SITES}
         with retail_tab(lab, dict(shared.RETAIL_USER_PREFS, **prefs)) as (evaluate, _pause, goto):
-            goto(lab.page_url())
-            for site in SITES:
-                retail[site] = _in_the_page(evaluate, _pause, "(%s)()" % (READINGS % urls[site]))
-            retail["navigation"] = _failed_navigation(goto, evaluate, _pause, urls["only6"])
-        if not retail["only6"]["fetch"].startswith("TypeError: "):
+            for urls in loads:
+                goto(lab.page_url())
+                for site in SITES:
+                    retail[site].append(_in_the_page(evaluate, _pause, "(%s)()" % (READINGS % urls[site])))
+            retail_navigation = _failed_navigation(goto, evaluate, _pause, loads[-1]["only6"])
+        if not all(reading["fetch"].startswith("TypeError: ") for reading in retail["only6"]):
             raise BrokenControl("retail Firefox 159 did not fail the fetch of an address it cannot reach as a network error: %s" % retail["only6"])
-        if not retail["navigation"][1]:
-            raise BrokenControl("retail Firefox 159 did not end the navigation to the refused address on a page of the error: %s" % retail["navigation"])
+        if not retail_navigation[1]:
+            raise BrokenControl("retail Firefox 159 did not end the navigation to the refused address on a page of the error: %s" % retail_navigation)
 
-        opened: List[Any] = []
-        ours: Dict[str, Any] = {}
+        ours: Dict[str, List[Dict[str, Any]]] = {site: [] for site in SITES}
         with ours_tab(lab, "socks5", lab.trust_model(), tmp_path, extra_prefs=prefs, udp_stun_servers=["%s:%d" % stun.address]) as (evaluate, pause, goto, _proxy):
-            goto(lab.page_url())
-            for site in SITES:
-                ours[site] = _in_the_page(evaluate, pause, "(%s)()" % (READINGS % urls[site]))
-            ours["navigation"] = _failed_navigation(goto, evaluate, pause, urls["only6"])
+            for urls in loads:
+                goto(lab.page_url())
+                for site in SITES:
+                    ours[site].append(_in_the_page(evaluate, pause, "(%s)()" % (READINGS % urls[site])))
+            ours_navigation = _failed_navigation(goto, evaluate, pause, loads[-1]["only6"])
         # What ours read is of the refused address: it asked for the name of the site, and no datagram for the address reached the relay.
-        for url in urls.values():
+        for url in (url for urls in loads for url in urls.values()):
             name = url.split("//")[1].split(":")[0]
             assert lab.doh.queries_for(name), "%s was never asked of the FakeDoh" % name
         datagrams = [r for r in lab.proxy_log if r.get("command") == "UDP" and r.get("atyp") == ATYP_IPV6]
         assert not datagrams, "the relay saw datagrams for the address the engine refuses: %s" % datagrams[:3]
-        for reading in ("only6", "both"):
-            print("retail", reading, retail[reading])
-            print("ours", reading, ours[reading])
-        print("retail navigation", retail["navigation"], "ours navigation", ours["navigation"])
-        assert {site: ours[site] for site in SITES} == {site: retail[site] for site in SITES}, "a page of ours reads something else than retail on a road with no IPv6: ours %s, retail %s" % (ours, retail)
+        problems: List[str] = []
+        with capsys.disabled():    # the counts of the loads are in the log of every run, a passed one too
+            print()
+            for site in SITES:
+                differing, counts = _what_differs_over_the_loads(site, retail[site], ours[site])
+                problems += differing
+                print(counts)
+        for site in SITES:
+            print("retail", site, retail[site])
+            print("ours", site, ours[site])
+        print("retail navigation", retail_navigation, "ours navigation", ours_navigation)
+        assert not problems, "a page of ours reads something else than retail on a road with no IPv6:\n%s" % "\n".join(problems)
         # Retail is driven by Marionette, which is told the page of the error and no NS_ERROR name; the code of that page is what both can be compared on, the name ours tells its client is in the message.
-        assert ours["navigation"][1] == retail["navigation"][1], "the navigation to the refused address ends on another page of the error: ours %s, retail %s" % (ours["navigation"], retail["navigation"])
+        assert ours_navigation[1] == retail_navigation[1], "the navigation to the refused address ends on another page of the error: ours %s, retail %s" % (ours_navigation, retail_navigation)
     finally:
         stun.close()
         lab.close()

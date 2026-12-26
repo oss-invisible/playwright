@@ -48,6 +48,9 @@ class _Written:
         self.answered.wait(20)
         return None, 0
 
+    def closed(self) -> bool:
+        return False           # as `PendingReply.closed`: the pipe of this double is open
+
 
 class _Conn:
     def __init__(self, refuses: bool = False) -> None:

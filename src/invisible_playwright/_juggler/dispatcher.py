@@ -45,7 +45,7 @@ from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
 # One class for a target that is gone, raised here for a disposed object and
 # by the connection for a closed pipe. Defined there, the lower layer.
-from invisible_core.juggler.connection import TargetClosedError  # noqa: F401 - re-exported on purpose
+from invisible_core.juggler.connection import ProtocolError, TargetClosedError  # noqa: F401 - re-exported on purpose
 
 
 
@@ -210,6 +210,94 @@ class Stepped(Deferred):
         if not server.steps.run(self._lane, self._context, self._context.run(self._chain), finished):
             server._deferred_ended(self)
             super().begin(done)
+
+
+class AnsweredByTheReader(Deferred):
+    """A `Deferred` for one command already decided, whose reply is said by the thread that HEARS the engine answer it: the reader, in the
+    order of the engine's messages. A thread of the pool that waited for that answer said the reply whenever it woke, so an event of the
+    page, or the reply of a command the engine answered later, reached the client first (F427: the client raised the error of a route
+    handler one call late).
+
+    `write(on_done=...)` writes the command, with `on_done` in place before it leaves (`Connection.send_async`), so no answer is missed.
+    Without `then` the answer is not read: the command is may-fail (the engine's error, a page gone, a closed pipe), and what follows is
+    `obj.dispose()` and the reply. With `then(answer)` the answer IS read and the client is told what it raises, as `Connection.send`
+    raises it (a dialog that could not be answered); what could not be written is told too.
+
+    ⛔ THE READER NEVER WAITS. An answer that has an event of the page still owed (`obj.events_owed`), or that is a closed pipe (whose
+    error waits for the browser's last lines), is read and said from a thread of the pool.
+
+    `before` is what must pass before the command is written (the pause of a dialog): a thread of the pool runs it and then writes."""
+
+    def __init__(self, server: "Server", obj: "Dispatcher", write: Callable[..., Any],
+                 then: Optional[Callable[[Any], Any]] = None, before: Optional[Callable[[], None]] = None) -> None:
+        super().__init__(server, obj.dispose)
+        self._obj = obj
+        self._write = write
+        self._then = then
+        self._before = before
+
+    def begin(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
+        server = self._server
+        if not server._deferred_begun(self):
+            self.finished.set()        # the session is ending: there is nobody to answer
+            # Written all the same: the command releases what the engine holds.
+            with contextlib.suppress(ProtocolError, TargetClosedError):
+                self._context.run(self._write)
+            return
+        then = self._then
+        over = functools.partial(_raise, TargetClosedError("Target page, context or browser has been closed"))
+
+        def say(work: Callable[[], Any]) -> None:
+            try:
+                try:
+                    result = work()
+                except Exception as failure:  # noqa: BLE001 - the client is told, as for a command answered at once
+                    done(None, _as_the_client_says_it(failure))
+                else:
+                    done(result, None)
+            finally:
+                server._deferred_ended(self)
+
+        def heard(answer: Any = None) -> None:
+            if then is None:
+                say(self._work)
+                return
+            owed = self._obj.events_owed()
+            if owed is None and not answer.closed():
+                say(functools.partial(then, answer))
+                return
+
+            def read() -> Any:
+                if owed is not None:
+                    owed()
+                return then(answer)
+
+            def could_not_read(why: str) -> None:
+                say(over)
+
+            if not server.answer_pool.submit(functools.partial(say, read), could_not_read):
+                say(over)
+
+        def write() -> None:
+            try:
+                self._context.run(self._write, on_done=heard)
+            except Exception as failure:  # noqa: BLE001 - the client is told
+                if then is None and isinstance(failure, (ProtocolError, TargetClosedError)):
+                    heard()            # may-fail: nothing was written, and nothing is held any more
+                else:
+                    say(functools.partial(_raise, failure))
+
+        if self._before is None:
+            write()
+            return
+
+        def paused() -> None:
+            self._before()
+            write()
+
+        # ⛔ THE COMMAND ALWAYS GOES OUT (a dialog left open blocks the page's script for good): with no thread to pause on, at once.
+        if not server.answer_pool.submit(paused, lambda why: write()):
+            write()
 
 
 class CallLog:
@@ -490,7 +578,9 @@ class Dispatcher:
     SENT_AT_ONCE: Dict[str, str] = {}
 
     def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
-        """Run by the worker that took a `SENT_AT_ONCE` call: write its command, wait for nothing, and return the rest of the call."""
+        """Run by the worker that took a `SENT_AT_ONCE` call. It waits for nothing and returns the rest of the call: a function for a thread
+        of the pool, with the command written, or a `Deferred` of its own that writes it as it begins, still on the worker
+        (`AnsweredByTheReader`)."""
         raise NotImplementedError("%s names %r in SENT_AT_ONCE and does not send it" % (self.TYPE, method))
 
     def of_page(self) -> "Optional[Dispatcher]":
@@ -1011,6 +1101,8 @@ class Server:
                         rest = obj.send_now(method, params)
                     except Exception as refused:  # noqa: BLE001 - an error reply, after the events like every other
                         rest = functools.partial(_raise, refused)
+                    if isinstance(rest, Deferred):
+                        return rest
                     return self.later(lambda: self._after_the_events(obj, rest)())
                 obj.take_place(method)
                 return self.later(lambda: self._after_the_events(obj, work)())

@@ -57,7 +57,7 @@ from ._reaped import SessionRemoval
 from .exit_follow import ExitFollow
 from ._threads import ThreadStarterLease
 from .pointer import Pointer
-from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolException,
+from .dispatcher import (Announcements, AnsweredByTheReader, Dispatcher, ExpectNotMet, ProtocolException,
                          _target_is_gone,
                          Server, current_call, note_written)
 from invisible_core.juggler.injected import (CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, EvaluationError,
@@ -3160,13 +3160,23 @@ class DialogDispatcher(Dispatcher):
     it is announced with `__create__` and then carried by the `dialog` event
     of the context, in that order, from `PageDispatcher._on_juggler_event`.
 
-    ⛔ THE PAUSE IS HERE, in the worker that answers: `Page.answer_dialog`
-    waits what the reader of the seed still needs, then sends. A call runs on
-    the transport's worker pool, so the sleep holds up neither the loop nor
-    the reader thread."""
+    ⛔ THE PAUSE IS HERE, before the command is written: the reader of the seed
+    is done at an instant (`PageDispatcher.dialog_pause`), and a thread of the
+    pool sleeps what is left of it when it starts (`_sleep_until`), so it holds
+    up neither a worker, the loop nor the reader thread.
+
+    ⛔ THE REPLY IS SAID BY THE READER, when it hears the engine answer
+    (`AnsweredByTheReader`), so the client is told before anything the engine
+    says next: the next dialog of the page, a console line, a later evaluate."""
 
     TYPE = "Dialog"
     METHODS = {"accept": "op_accept", "dismiss": "op_dismiss"}
+    SENT_AT_ONCE = {
+        "accept": "Page.handleDialog is written without waiting for its answer, after the pause on a thread of the pool: the reader says the reply "
+                  "in the order of the engine",
+        "dismiss": "Page.handleDialog is written without waiting for its answer, after the pause on a thread of the pool: the reader says the "
+                   "reply in the order of the engine",
+    }
 
     def ending_page(self) -> "PageDispatcher":
         return self.page
@@ -3185,26 +3195,60 @@ class DialogDispatcher(Dispatcher):
         })
 
     def op_accept(self, params: Dict) -> Any:
-        answer = {"dialogId": self.dialog_id, "accept": True}
-        if params.get("promptText") is not None:
-            answer["promptText"] = params["promptText"]
-        return self._answer(answer)
+        return self._answer(self._handle_dialog(True, params))
 
     def op_dismiss(self, params: Dict) -> Any:
-        return self._answer({"dialogId": self.dialog_id, "accept": False})
+        return self._answer(self._handle_dialog(False, params))
 
-    def take_place(self, method: str) -> None:
-        # The pause before the answer (`answer_dialog`) cannot be made before the command takes its place in the client's order: the
-        # answer stays on a thread of the pool, and the page remembers it is owed, so a close sent after it waits (`PageDispatcher.send_now`).
-        self.page.owed_answers.add(self._answered)
+    def _handle_dialog(self, accept: bool, params: Dict) -> Dict:
+        """The parameters of `Page.handleDialog` for what the client decided."""
+        answer = {"dialogId": self.dialog_id, "accept": accept}
+        if accept and params.get("promptText") is not None:
+            answer["promptText"] = params["promptText"]
+        return answer
 
     def _answer(self, answer: Dict) -> Any:
-        try:
-            self.page.answer_dialog("Page.handleDialog", answer)
-        finally:
+        """The pause, the command and the wait, on this thread: for a caller that takes the answer itself."""
+        self.page.answer_dialog("Page.handleDialog", answer)
+        return None
+
+    def send_now(self, method: str, params: Dict) -> Any:
+        """The worker's half of an answer: the page remembers it is owed, so a close sent after it waits (`PageDispatcher.send_now`), and
+        the end of the pause is decided. The command is written by this worker, or by a thread of the pool once the pause is over."""
+        answer = self._handle_dialog(method == "accept", params)
+        self.page.owed_answers.add(self._answered)
+        deadline = self.page.dialog_pause(self.dialog_id)
+
+        def answered() -> None:        # the engine has answered, or the command could not be written
             self._answered.set()
             self.page.owed_answers.discard(self._answered)
-        return None
+
+        def write(on_done: Optional[Callable[[Any], None]] = None) -> None:
+            def heard(reply: Any) -> None:
+                answered()
+                if on_done is not None:
+                    on_done(reply)
+
+            try:
+                self.page.conn.send_async("Page.handleDialog", answer, session=self.page.session, on_done=heard)
+            except Exception:
+                answered()
+                raise
+
+        return AnsweredByTheReader(self.server, self, write, then=_what_the_engine_answered,
+                                   before=functools.partial(_sleep_until, deadline) if deadline is not None else None)
+
+
+def _sleep_until(deadline: float) -> None:
+    """Sleeps what is left before `deadline` (`time.monotonic`), asked on the thread that sleeps: nothing once it has passed."""
+    left = deadline - time.monotonic()
+    if left > 0:
+        time.sleep(left)
+
+
+def _what_the_engine_answered(reply: Any) -> None:
+    """The end of a command the client is told about: None, or what `Connection.send` raises for that reply."""
+    reply.wait(0)
 
 
 def _pack_headers(entries: List[Dict[str, str]]) -> tuple:
@@ -3683,7 +3727,7 @@ class ResponseDispatcher(Dispatcher):
                           "responseHeadersSize": response_headers_size}}
 
 
-#: Where `RouteDispatcher.send_now` collects what waits for the reply of the command it writes; None for a call answered where it runs.
+#: Where `RouteDispatcher.send_now` collects the answer `_send` makes for its command; None for a call answered where it runs.
 _REPLY_LATER: contextvars.ContextVar = contextvars.ContextVar("juggler_reply_later", default=None)
 
 
@@ -3700,7 +3744,8 @@ class RouteDispatcher(Dispatcher):
     """
 
     TYPE = "Route"
-    #: Every answer is WRITTEN by the worker that takes it, in the client's order, and its reply is said later (`Dispatcher.SENT_AT_ONCE`).
+    #: Every answer is WRITTEN by the worker that takes it, in the client's order, and its reply is said by the reader when the engine
+    #: answers (`Dispatcher.SENT_AT_ONCE`, `AnsweredByTheReader`).
     SENT_AT_ONCE = {
         "abort": "releases the held request: what the waiting navigations wait for, never queued behind them, never overtaken by a close",
         "continue": "releases the held request: what the waiting navigations wait for, never queued behind them, never overtaken by a close",
@@ -3724,24 +3769,15 @@ class RouteDispatcher(Dispatcher):
     def ending_page(self) -> "PageDispatcher":
         return self.request.page
 
-    def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
-        """Run by the worker: the command is written by `_send`, and what waits for the engine's answer is handed back."""
-        rest: List[Callable[[], Any]] = []
+    def send_now(self, method: str, params: Dict) -> "AnsweredByTheReader":
+        """Run by the worker: what `_send` makes of the call is handed back, and it writes the command as it begins, on this worker."""
+        rest: List[AnsweredByTheReader] = []
         token = _REPLY_LATER.set(rest)
         try:
             self.call(method, params)
         finally:
             _REPLY_LATER.reset(token)
         return rest[0]
-
-    def _replied(self, reply: Any) -> None:
-        """The end of an answer written by the worker; `reply` is None when it could not be written."""
-        try:
-            if reply is not None:
-                reply.wait(None)
-        except (juggler.ProtocolError, juggler.TargetClosedError):
-            pass                     # may-fail, as in `_send`
-        self.dispose()
 
     def _send(self, command: str, params: Dict) -> Any:
         if self.answered:
@@ -3769,20 +3805,16 @@ class RouteDispatcher(Dispatcher):
         # `sendMayFail` swallows both, and a list of the wordings we have met would fail on the next one.
         rest = _REPLY_LATER.get()
         page = self.request.page
+        if rest is not None:
+            write = functools.partial(page.conn.send_async, command, params, session=page.session)
+            rest.append(AnsweredByTheReader(self.server, self, write))
+            return None
         try:
-            if rest is None:
-                result = page.send(command, params)
-            else:
-                reply = page.conn.send_async(command, params, session=page.session)
-                rest.append(functools.partial(self._replied, reply))
-                return None
+            result = page.send(command, params)
         except juggler.ProtocolError:
             result = None
         except juggler.TargetClosedError:
             result = None            # the page went away: nothing is held any more
-        if rest is not None:
-            rest.append(functools.partial(self._replied, None))
-            return None
         self.dispose()
         return result
 
@@ -5269,26 +5301,31 @@ class PageDispatcher(Dispatcher):
         return self.conn.send(command, params, session=self.session,
                               timeout=timeout)
 
+    def dialog_pause(self, dialog_id: Optional[str]) -> Optional[float]:
+        """The instant (`time.monotonic`) before which the answer to `dialog_id` does not leave, or None when there is nothing to wait;
+        asked once, when the client answers. ⛔ AN INSTANT, NOT A DURATION: the thread that sleeps may start later than this one, and a
+        duration decided here would be added to what its start took. A page reads how long its `confirm()` stayed open.
+        ⛔ THE ANSWER ALWAYS GOES OUT: a dialog left open blocks the page's script for good (every evaluate on it times out), so whatever
+        goes wrong in planning the pause is a warning, never a reason not to send. 0.46.0's first CI run found exactly that: the seed was
+        read from the transport instead of the browser, the AttributeError swallowed the answer, three e2e tests hung for 30 s."""
+        opened = self._dialogs_open.pop(dialog_id, None)
+        if opened is None:
+            return None
+        try:
+            opened_at, ordinal, message = opened
+            planned = dialogs.plan_answer_ms(self.browser.session_seed, self.number, ordinal, message)
+            now = time.monotonic()
+            left = dialogs.remaining_ms(planned, opened_at, now)
+        except Exception as exc:  # noqa: BLE001 - the answer must go out
+            warnings.warn("dialog pause not planned (%s): answering at once" % exc, RuntimeWarning, stacklevel=2)
+            return None
+        return now + left / 1000.0 if left > 0 else None
+
     def answer_dialog(self, command: str, params: Dict) -> Any:
-        """The pause, then the answer. ⛔ THE ANSWER ALWAYS GOES OUT: a dialog
-        left open blocks the page's script for good (every evaluate on it
-        times out), so whatever goes wrong in planning the pause is a warning,
-        never a reason not to send. 0.46.0's first CI run found exactly that:
-        the seed was read from the transport instead of the browser, the
-        AttributeError swallowed the answer, three e2e tests hung for 30 s."""
-        opened = self._dialogs_open.pop(params.get("dialogId"), None)
-        if opened is not None:
-            try:
-                opened_at, ordinal, message = opened
-                planned = dialogs.plan_answer_ms(self.browser.session_seed,
-                                                 self.number, ordinal, message)
-                wait = dialogs.remaining_ms(planned, opened_at, time.monotonic())
-            except Exception as exc:  # noqa: BLE001 - the answer must go out
-                warnings.warn("dialog pause not planned (%s): answering at once" % exc,
-                              RuntimeWarning, stacklevel=2)
-                wait = 0.0
-            if wait > 0:
-                time.sleep(wait / 1000.0)
+        """The pause, then the answer, then the wait for the engine: all on the thread that calls."""
+        deadline = self.dialog_pause(params.get("dialogId"))
+        if deadline is not None:
+            _sleep_until(deadline)
         return self.send(command, params)
 
     # ── history ─────────────────────────────────────────────────────────────

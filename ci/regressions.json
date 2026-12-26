@@ -5817,6 +5817,28 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_a_route_answer_leaves_in_the_order_of_the_engine.py::test_the_client_hears_the_route_before_the_goto_it_releases",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The error raised by a route handler surfaced one call late (test_should_show_exception_after_fulfill, run 51907305388 with 50 ms injected before the reply: 32/64 lost on Linux, 82/108 on Windows): the answer of a route was said by a thread of the answer pool that waited for the engine, so the reply of the goto it released could reach the client first (F427)",
+  "fix": "oss-invisible/playwright@0683875f2e6fc92a450ad7729d3f0f36f421d511",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_route_answer_leaves_in_the_order_of_the_engine.py::test_the_answer_reaches_the_client_before_what_the_engine_said_next[continue]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A handler that changes state after await route.continue_() ran for the next request before that line: the next route event reached the client before the answer of continue_ (run 51908341748, job 160487791643: test_page_route_should_work_with_equal_requests read ['11', '22', '33'] against ['11', 'FAILED', '22'] on Windows) (F427)",
+  "fix": "oss-invisible/playwright@0683875f2e6fc92a450ad7729d3f0f36f421d511",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py::test_every_row_declares_the_systems_on_which_its_files_ask_for_the_retail",
   "os": [
    "linux",
@@ -6288,6 +6310,17 @@
   "fix": "oss-invisible/playwright@9f95878e479fb51bd938c925a68ebe8d140150b4",
   "pr": "oss-invisible/playwright#781",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_dialog_answer_leaves_in_the_order_of_the_engine.py::test_the_answer_reaches_the_client_before_what_the_page_did_next[accept]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A handler of what the page did next ran before await dialog.accept() had returned and read state the first handler had not set yet: the answer of a dialog was said by a thread of the answer pool that waited for the engine, so the next event of the page could reach the client first (F428)",
+  "fix": "oss-invisible/playwright@5146cbd2d4ad9726b181cf7d99bac8020506ec8b",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
  },
  {
   "test": "tests/test_the_e2e_memory_guard.py::test_a_parent_pid_given_again_to_a_descendant_does_not_walk_for_ever",
@@ -8035,6 +8068,72 @@
   "defect": "A round of the page oracle was red for surface.media.capabilities.audio.flac, [true, true, true] against [false, false, false] (run 51883094420, job 160409278142, seed 70073 dpr 3.0): the Firefox defect already excused on audio/opus (bug 2108519) takes the same road on FLAC, with the two decoder lines in the log of that launch, and the list excused audio/opus only",
   "fix": "oss-invisible/playwright@e70cd3e57ae03d216ea1e7eded1557adac312d5e",
   "pr": "oss-invisible/playwright#829",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_lab_stops_a_service_on_windows.py::test_a_dependent_that_starts_between_the_look_and_the_stop_does_not_leave_the_service_running",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the script drives System.ServiceProcess with Windows PowerShell: the test is skipped elsewhere and listed only in the Windows row of the suites",
+  "defect": "the lab read the dependents of a service once and asked each to stop once: a dependent that starts after that look made the stop of the service fail, and the lab waited out its limit without asking again",
+  "fix": "oss-invisible/playwright@9bf599da204fb129d3ade6fd2dc2a0d47001495b",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_lab_stops_a_service_on_windows.py::test_a_dependent_that_is_starting_is_waited_for_and_asked_to_stop_only_after",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the script drives System.ServiceProcess with Windows PowerShell: the test is skipped elsewhere and listed only in the Windows row of the suites",
+  "defect": "a dependent that was starting was asked to stop at once, was refused, and the stop of the service was then an error although it ended Stopped: the note of the refused request was read as part of the state",
+  "fix": "oss-invisible/playwright@9bf599da204fb129d3ade6fd2dc2a0d47001495b",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_lab_stops_a_service_on_windows.py::test_a_service_that_never_stops_is_an_error_with_every_state_and_the_last_failure_under_one_limit",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the script drives System.ServiceProcess with Windows PowerShell: the test is skipped elsewhere and listed only in the Windows row of the suites",
+  "defect": "the error of a service that does not stop did not say the state of its dependents, and each service waited for had a limit of its own instead of one limit for the whole stop",
+  "fix": "oss-invisible/playwright@9bf599da204fb129d3ade6fd2dc2a0d47001495b",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_dualstack_lab_names.py::test_a_port_that_is_free_once_w3svc_is_stopped_leaves_was_and_what_depends_on_it_alone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "to free port 80 the Windows lab stopped WAS after W3SVC although the port was already free, and with WAS every service that depends on it: NetPipeActivator was on and did not stop for over 60 s, why is not known, and the lab was not built (run 51923109834, job 160534992576, dualstack on Windows)",
+  "fix": "oss-invisible/playwright@9bf599da204fb129d3ade6fd2dc2a0d47001495b",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_place_of_the_fetch_entry_is_judged_over_three_loads.py::test_a_mixture_of_places_of_the_entry_of_the_fetch_is_not_a_difference",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the refused-address e2e judged where a page learns of the timing entry of the fetch from one load of each browser, although nothing in Firefox orders it against the image: a load where retail learnt of the entry after the image was red (run 51907520012, again job 160534992563 of run 51923109834)",
+  "fix": "oss-invisible/playwright@0191fe45ea7a1af42475164e1f6cc913d3fdaf7e",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_popup_window_held_by_d83_is_excused_only_with_its_whole_signature.py::test_a_symptom_without_the_whole_signature_stays_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the walk of held keys was red on a popup window held by bug 2110359, which is Firefox's own",
+  "fix": "oss-invisible/playwright@67352c200ae86a097e1836a2e9c7d5d45eb078c5",
+  "pr": "oss-invisible/playwright#831",
   "added": "2026-12-26"
  }
 ]

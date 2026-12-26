@@ -6,9 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [79.68.0] - 2026-12-26
+## [79.69.0] - 2026-12-26
 
 ### Fixed
+- The answer to `route.continue_()`, `route.abort()` and `route.fulfill()` (and to a redirect) now reaches your program in the order
+  of the browser's messages. It could arrive after the next event of the page, so a handler that changes state after
+  `await route.continue_()` could be called for the next request before that line had run, and the error of a handler that raised
+  after it could be raised one call late.
+- The answer to `dialog.accept()` and `dialog.dismiss()` now reaches your program before what the page does next. The handler of
+  the next dialog, console line or request could run before `await dialog.accept()` had returned, and read the state the first
+  handler had not set yet.
 - A long session with a route no longer keeps the call stack of every request. Each routed request stored `inspect.stack(0)`, whose
   entries hold live frames and everything in them, message bodies included; the stack is now kept as plain data
   (backport of microsoft/playwright-python#3147).

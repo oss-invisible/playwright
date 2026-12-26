@@ -117,5 +117,24 @@
     },
     "seen": "oss-invisible/playwright/actions/runs/51883094420/job/160409278142",
     "why": "D45 on FLAC: PDMFactory::Supports (dom/media/platforms/PDMFactory.cpp) picks the Utility WMF module before its support report arrived and asks it again after the report (FLAC NONE) arrived, so decodingInfo of audio/flac reads unsupported"
+  },
+  {
+    "id": "D83",
+    "bug": "https://bugzilla.mozilla.org/show_bug.cgi?id=2110359",
+    "firefox": {
+      "from": "159.0",
+      "to": "159.0"
+    },
+    "reading": {
+      "leaf": "popup.had_focus",
+      "read": false,
+      "instead_of": true,
+      "thread_lines": [
+        "MozLayerTreeReady",
+        "window active"
+      ]
+    },
+    "seen": "oss-invisible/playwright/actions/runs/51898156983",
+    "why": "a new popup window on about:blank with nothing else to repaint gets no MozAfterPaint after its MozLayerTreeReady, so browser-init.js (_setupFirstContentWindowPaintPromise) never resolves the first content paint and _setInitialFocus never focuses its browser: the popup never hears focus, and a key let go then may reach nobody"
   }
 ]

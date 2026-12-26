@@ -87,10 +87,12 @@ WRITTEN_WITHOUT_WAITING: Dict[str, str] = {
 }
 
 #: What a transport's worker runs before a command has its `Deferred`: taking the message, the server's dispatch, the leaving of a client.
+#: And what writes the command of a route or a dialog, with what the reader runs when the engine answers it (`AnsweredByTheReader`).
 WORKER_PATHS = [
     (remote.RemoteEndpoint, "_work"), (remote.RemoteEndpoint, "_answer"), (remote.RemoteEndpoint, "_dispatch"),
     (server_module.JugglerServer, "handle"),
     (transport_module.InProcessTransport, "_work"), (transport_module.InProcessTransport, "send"),
+    (dispatcher_module.AnsweredByTheReader, "begin"),
 ]
 
 #: The one wait a worker path may reach, by the source line that makes it: a message waits for the ones with no reply sent before it
@@ -660,8 +662,15 @@ def test_what_a_worker_writes_for_a_command_answered_later_reaches_no_wait():
     """`send_now` of a `SENT_AT_ONCE` method runs on the transport's worker: it writes its command and waits for nothing."""
     named = {(cls, method) for cls in _juggler_dispatchers() for method in cls.__dict__.get("SENT_AT_ONCE", {})}
     assert {"%s.%s" % (cls.__name__, method) for cls, method in named} == {"PageDispatcher.close"} | {
-        "RouteDispatcher.%s" % method for method in ("abort", "continue", "fulfill", "redirectNavigationRequest")}, (
+        "RouteDispatcher.%s" % method for method in ("abort", "continue", "fulfill", "redirectNavigationRequest")} | {
+        "DialogDispatcher.%s" % method for method in ("accept", "dismiss")}, (
         "SENT_AT_ONCE is %s: a new entry needs the pm and its commands here" % sorted(named, key=str))
+    dialog = server_module.DialogDispatcher
+    assert set(dialog.SENT_AT_ONCE) == set(dialog.METHODS) and not dialog.AT_ONCE and set(dialog.SENT_AT_ONCE) <= dispatcher_module.ORDERED_METHODS
+    assert all(why.strip() for why in dialog.SENT_AT_ONCE.values())
+    assert sinks_of(dialog, "send_now") == [], "the worker waits while it writes Page.handleDialog: %s" % sinks_of(dialog, "send_now")
+    sent = {(how, name) for how, name, _where in engine_commands(dialog, "send_now")}
+    assert sent == {("send_async", "Page.handleDialog")}, "what the worker writes for a dialog is %s" % sorted(sent, key=str)
     page = server_module.PageDispatcher
     assert "close" in page.METHODS and "close" not in page.AT_ONCE and page.SENT_AT_ONCE["close"].strip()
     assert sinks_of(page, "send_now") == [], "the worker waits while it writes Page.close: %s" % sinks_of(page, "send_now")
