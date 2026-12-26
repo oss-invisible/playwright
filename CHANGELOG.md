@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [80.71.0] - 2026-12-26
+
+### Changed
+- Pins invisible-core 80.94.0 on the engine firefox-80 (Firefox 162.0.2).
+
 ## [79.70.0] - 2026-12-26
 
 ### Changed
