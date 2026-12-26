@@ -2090,8 +2090,11 @@ class FrameDispatcher(Dispatcher):
         What they MEAN lives in `Actions._retry`, the only thing that knows
         what actionable is. This just carries them across the wire.
         """
+        strict = params.get("strict")
+        if strict is None:      # a call that says nothing takes the context's `strict_selectors`, as in Playwright's `FrameSelectors`
+            strict = self.page.context.options.get("strictSelectors")
         return {"trial": bool(params.get("trial")),
-                "strict": bool(params.get("strict")),
+                "strict": bool(strict),
                 "force": bool(params.get("force"))}
 
     def _position(self, params: Dict):
