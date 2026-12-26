@@ -4972,6 +4972,27 @@ def test_the_row_of_the_local_application_data_folder_covers_every_difference_of
     assert again["verdict"] == "red" and again["stale"] == [row["id"]], "a candidate that creates the folder again makes the row stale"
 
 
+SOCKET_DIFF = Path(__file__).resolve().parent / "data" / "ab_host_windows" / "diff-52005971726.json"
+SOCKET_RUN = "52005971726"
+
+
+def test_the_row_of_the_socket_process_covers_every_difference_of_its_run_and_is_stale_when_the_candidate_starts_it():
+    diff = json.loads(SOCKET_DIFF.read_text(encoding="utf-8"))
+    (row,) = [r for r in host.load_expected(LIVE_ROWS) if r["category"] == "proc"]
+    assert (row["os"], row["name"], row["published"], row["candidate"]) == ("windows", "socket", "present", "absent")
+    assert row["source"] == {"run_id": SOCKET_RUN, "diff": "diff.json", "diff_sha256": retail.sha256_file(SOCKET_DIFF)}
+    assert retail.sha256_file(SOCKET_DIFF) == "f421f25a3fba9c0dcec7d9defe246731dc6196eca02d9e7e399daffa9a805337", "the fixture is the diff.json of the run with the reduction of tests/data/ab_host_windows/SOURCES.md"
+    assert diff["mode"] == "a-b" and diff["stale"] == [] and [d["leaf"] for d in diff["differences"]] == ["proc.socket"] * 7
+    assert all(host._declared_covers(row, d, (), diff["user_root"]) for d in diff["differences"]), "the seven differences of the run are the row's"
+    published = footprint("firefox-79", platform="win32", kinds={"parent": 1, "socket": 1, "tab/isForBrowser": 2}, files=WINDOWS_FILES)
+    candidate = windows_footprint("candidate", WINDOWS_FILES)
+    assert judge(published, candidate, expected=[])["verdict"] == "red"
+    with_row = judge(published, candidate, expected=[row])
+    assert with_row["verdict"] == "green", with_row["problems"]
+    started_again = judge(published, dict(candidate, seeds=published["seeds"]), expected=[row])
+    assert started_again["verdict"] == "red" and started_again["stale"] == [row["id"]], "a candidate that starts the socket process makes the row stale"
+
+
 def test_the_row_covers_the_four_differences_of_the_real_run_and_nothing_else():
     diff = windows_diff()
     (row,) = update_rows()
