@@ -233,3 +233,29 @@ def test_a_viewport_the_client_sets_on_a_maximized_popup_makes_it_a_normal_windo
             resized = popup.evaluate("still()")
     frame = [born[2] - born[0], born[3] - born[1]]
     assert resized == [1000, 700, 1000 + frame[0], 700 + frame[1], 4, 4], "a popup the client resized: %r" % resized
+
+
+def test_a_viewport_the_client_sets_restores_the_main_window_only_when_it_resizes_it(firefox_binary):
+    """A viewport of the content the maximized window has resizes nothing, so the window stays maximized, also for a document that reads it anew (another site, another process). One that resizes the
+    window makes it a normal window at (4, 4), and a viewport of the first size does not maximize it again."""
+    with Sites() as sites:
+        for site in ("A", "B"):
+            sites.route(site, "/stay", STAY)
+        with _launch(firefox_binary, [1920, 1080]) as browser:
+            page = browser.new_page()
+            page.goto(sites.url("A", "/stay"))
+            born = page.evaluate("still()")
+            assert born[2] >= 1920 and born[4] < 0, "BROKEN CONTROL: the main window is not maximized: %r" % born
+            content = {"width": born[0], "height": born[1]}
+            page.set_viewport_size(content)
+            same = page.evaluate("still()")
+            page.goto(sites.url("B", "/stay"))
+            elsewhere = page.evaluate("still()")
+            page.set_viewport_size({"width": 1000, "height": 700})
+            smaller = page.evaluate("still()")
+            page.set_viewport_size(content)
+            back = page.evaluate("still()")
+    assert [same, elsewhere] == [born, born], "a viewport that resizes nothing: born %r, after it %r, on another site %r" % (born, same, elsewhere)
+    assert smaller[:2] + smaller[4:] == [1000, 700, 4, 4], "a viewport that resizes the window: %r" % smaller
+    frame = [smaller[2] - smaller[0], smaller[3] - smaller[1]]
+    assert back == [born[0], born[1], born[0] + frame[0], born[1] + frame[1], 4, 4], "the first size again: %r, restored frame %r" % (back, frame)

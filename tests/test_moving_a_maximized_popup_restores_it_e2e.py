@@ -2,8 +2,8 @@
 
 ``window.open(url, '', 'popup')`` from a maximized main window opens a maximized popup (retail's sizes: ``ci/retail-popup-sizes.json``, the ``popup`` row);
 ``moveTo(100, 100)`` in the popup leaves the maximized state first (``nsWindow::Move`` of the Windows widget), and the inner size becomes the normal one of retail
-(``ci/retail-popup-sizes.json``, the ``left=100,top=100`` row). The outer size and the position after the move are NOT asserted: with the engine today the outer
-size stays the maximized one and the popup lands at (0, 0), a separate open defect (F359).
+(``ci/retail-popup-sizes.json``, the ``left=100,top=100`` row). The outer size and the position after the move are read against retail by
+``test_moving_or_resizing_a_maximized_window_reads_as_retail_e2e.py``.
 """
 from __future__ import annotations
 
