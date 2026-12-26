@@ -1,5 +1,6 @@
 """The rule of the DNS phase of a connection over several readings: a rare reading of retail is no finding, an outcome of ours that retail never gave is one. And how the e2e reads one reading from the delays of its
-lab: a queued request whose lookup is written late still reads its wait, a lookup that holds the request up to its connection does not."""
+lab: a queued request whose lookup is written late still reads its wait, a lookup that holds the request up to its connection does not; and a stall of the machine turns no request
+into one that reads a tunnel, or out of it."""
 
 from __future__ import annotations
 
@@ -32,6 +33,24 @@ def test_a_lookup_that_holds_the_request_up_to_its_connection_is_red() -> None:
     held = e2e._outcome(_reading(FREE_MS, 0))
     assert held == (12, 0)
     assert problems([held] * 5, [USUAL] * 5, STUDIED["linux"])
+
+
+def _stamps(connect_ms: float, answer_ms: float) -> List[Dict[str, Any]]:
+    """The requests of new names as the second e2e test reads them, each on a connection of its own: ``held`` as its page computes it from the time of the answer."""
+    one = {"opened": True, "before": False, "dns": e2e.DELAY_S * 1000, "connect": connect_ms, "answer": answer_ms, "held": answer_ms >= e2e.CONNECT_S * 1000 / 2}
+    return [one] * e2e.NAMES
+
+
+def test_an_answer_a_stall_delays_is_not_read_as_a_tunnel() -> None:
+    assert e2e._as_direct(_stamps(e2e.CONNECT_S * 1000, STALL_MS))
+
+
+def test_a_connection_phase_a_stall_stretches_still_reads_the_tunnel_after_request_start() -> None:
+    assert e2e._as_a_proxy(_stamps(STALL_MS, e2e.CONNECT_S * 1000))
+
+
+def test_a_tunnel_after_request_start_is_not_the_reading_of_a_direct_connection() -> None:
+    assert not e2e._as_direct(_stamps(0, e2e.CONNECT_S * 1000))
 
 
 def test_a_rare_reading_of_retail_is_green() -> None:

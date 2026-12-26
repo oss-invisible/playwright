@@ -173,8 +173,9 @@ def test_a_request_on_an_open_connection_does_not_wait_for_the_lookup_of_an_expi
                                           % (ours["held"], DELAY_S * 1000, retail["held"]))
 
 
-#: The time every proxy of the lab below holds its answer to a CONNECT to the site, so that a page tells the tunnel apart from the rest of a request.
-CONNECT_S = 0.3
+#: The time every proxy of the lab below holds its answer to a CONNECT to the site, so that a page tells the tunnel apart from the rest of a request. Judged at its half
+#: and long beside a stall of the machine, as ``HOLD_S``: a stamp written 200 ms late is more than half of a hold of 0.3 s.
+CONNECT_S = 1.0
 #: New names per browser, one request each.
 NAMES = 8
 _STAMPS = """(() => {
