@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 RECORD = Path(__file__).parent / "data" / "webauthn_capabilities_retail_windows.json"
 PAGE = "/from-network"
