@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- `context.on("pageload")` now runs once for a popup. It could run twice: once before the `page` event and once after it.
+
 ## [80.71.0] - 2026-12-26
 
 ### Added

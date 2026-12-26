@@ -20,12 +20,18 @@ told of the main frame (the initializer, then each `navigated` and `loadstate`, 
 destination, the states commit/domcontentloaded/load, and the destination's url told exactly once.
 
 Known-bad input: the code as it was -> the orders with an event between the snapshot and the hook are red.
+
+THE LOAD STATES OF A POPUP ARE SAID ONCE, after its `page` event, `domcontentloaded` then `load`, as Playwright's popup hears them. The
+client runs `context.on("pageload")` for every `load` it is told (`_pw/_impl/_frame.py`, `_on_load_state`), so one said when it was heard
+and again by the replay after the announcement ran it twice. Known-bad input: the code that sends a state live before the announcement
+(19 of the 20 placements red), and the code that asks "was it said?" outside the announcement's lock (two threads, both say it).
 """
 from __future__ import annotations
 
 import itertools
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -121,6 +127,19 @@ def _install(mp, parking, told):
     mp.setattr(base.Dispatcher, "emit", spy)
 
 
+def _mark_the_page_event(told):
+    if "ops" in told:
+        told["ops"].append(("page", ""))
+
+
+def _loads_told(told):
+    """The `domcontentloaded` and `load` the client is sent for the popup's main frame, before and after the `page` event."""
+    ops = told["ops"]
+    cut = ops.index(("page", ""))
+    states = [[value for op, value in part if op == "add" and value in STATES[1:]] for part in (ops[:cut], ops[cut:])]
+    return states[0], states[1]
+
+
 def _client_view(told):
     url, states = told["url"], set(told["states"])
     for op, value in told["ops"]:
@@ -143,6 +162,7 @@ def _run(placement):
         def page_spy(self, method, params=None):
             if method == "page" and getattr(self, "TYPE", "") == "BrowserContext":
                 announced.append(time.monotonic())
+                _mark_the_page_event(told)
             return original_emit(self, method, params)
         mp.setattr(base.Dispatcher, "emit", page_spy)
         server = remote._SharedServer()
@@ -181,6 +201,51 @@ def _run(placement):
                 pass
 
 
+def test_a_popup_is_told_its_load_states_once_and_after_its_page_event_whenever_they_come():
+    failures = []
+    for combo in itertools.combinations_with_replacement(range(len(POINTS)), 3):
+        before, after = _loads_told(_run(combo)[2])
+        if (before, after) != ([], ["domcontentloaded", "load"]):
+            failures.append("commit_dest/dcl/load at %s: before the page event %s, after it %s" % ([POINTS[i] for i in combo], before, after))
+    assert not failures, "%d orders:\n  %s" % (len(failures), "\n  ".join(failures[:12]))
+
+
+def test_a_popup_born_loaded_is_told_its_load_once():
+    assert _loads_told(_run_announcement("no_destination")[2]) == ([], ["domcontentloaded", "load"])
+
+
+class _Gate:
+    """The page's announcement lock, saying when a thread has reached it: it has then done everything it does before it."""
+
+    def __init__(self):
+        self.lock, self.reached = threading.RLock(), threading.Semaphore(0)
+
+    def __enter__(self):
+        self.reached.release()
+        self.lock.acquire()
+
+    def __exit__(self, *exc):
+        self.lock.release()
+
+
+def test_a_load_state_said_by_two_threads_at_once_reaches_the_client_once(monkeypatch):
+    """The hand-over says it from the adoption thread and the page's listener from the reader thread."""
+    said = []
+    monkeypatch.setattr(base.Dispatcher, "emit", lambda self, method, params=None: said.append(params))
+    gate = _Gate()
+    frame = object.__new__(server_mod.FrameDispatcher)
+    frame.page = SimpleNamespace(_announce_lock=gate, _announced=True)
+    frame.told_states = {"commit"}
+    threads = [threading.Thread(target=frame.emit, args=("loadstate", {"add": "load"}), daemon=True) for _ in range(2)]
+    with gate.lock:
+        for thread in threads:
+            thread.start()
+        assert all([gate.reached.acquire(timeout=10) for _ in threads]), "a thread never reached the lock"
+    for thread in threads:
+        thread.join(10)
+    assert said == [{"add": "load"}]
+
+
 def test_the_commit_and_the_load_of_the_destination_reach_the_client_whenever_they_come_while_the_page_is_handed_over():
     failures, count = [], 0
     for combo in itertools.combinations_with_replacement(range(len(POINTS)), 3):
@@ -216,6 +281,7 @@ def _run_announcement(where):
         def page_spy(self, method, params=None):
             result = original_emit(self, method, params)
             if method == "page" and getattr(self, "TYPE", "") == "BrowserContext" and threading.current_thread().name == "invpw-adopt-%s" % TARGET:
+                _mark_the_page_event(told)
                 announced.append(True)
                 inside.set()
                 go.wait(10)
@@ -244,6 +310,8 @@ def _run_announcement(where):
             if where == "before_ready":
                 conn.commit_dest()
                 conn.ready()
+            elif where == "no_destination":
+                conn.ready()                     # `window.open()`: the popup stays on the blank page, which has loaded
             else:
                 conn.ready()
                 assert inside.wait(5), "the page was never announced"
