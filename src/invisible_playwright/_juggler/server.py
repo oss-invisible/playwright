@@ -5079,8 +5079,13 @@ class PageDispatcher(Dispatcher):
             if state:
                 # ⛔ EVERY frame, not only the main one: a child that never
                 # reaches `load` leaves a wait on it hanging forever.
-                self.frame_for(params["frameId"]).emit(
-                    "loadstate", {"add": state})
+                frame = self.frame_for(params["frameId"])
+                frame.emit("loadstate", {"add": state})
+                # Firefox's error page for an answer with no body sends no `load`: the lifecycle counts it loaded
+                # at its DOMContentLoaded, and the client hears it here, once and in that order.
+                held = self.lifecycle.frame(params["frameId"])
+                if state == "domcontentloaded" and held is not None and held.error_page:
+                    frame.emit("loadstate", {"add": "load"})
         elif (method.startswith("Network.")
               and self.lifecycle.favicons.is_favicon(params.get("requestId"))):
             # The browser's own favicon request, as Playwright treats it
