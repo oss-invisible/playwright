@@ -256,8 +256,8 @@ REFUSED_PARAMETERS = {
     ("new_context", "selectorEngines"): SELECTOR_ENGINES_REFUSED,
     ("new_context", "recordVideo"):
         "record_video_dir is not served, in new_context, new_page and launch_persistent_context alike: the engine has no video "
-        "encoder, so no video would be written and page.video would stay None. record_video_size goes with record_video_dir and "
-        "is refused with it. Take the frames with page.screencast.start(on_frame=...) and encode them yourself.",
+        "encoder, so no video would be written and page.video would stay None. record_video_size goes with record_video_dir: it "
+        "is refused with it and on its own. Take the frames with page.screencast.start(on_frame=...) and encode them yourself.",
     ("set_content", "bypass_csp"):
         "page.set_content() is not served in a context with bypass_csp=True when the document has a Content-Security-Policy "
         "that limits scripts or styles: the content is written with the page's own permissions, so the policy would still "

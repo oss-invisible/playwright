@@ -57,6 +57,7 @@ from .exit_follow import ExitFollow
 from ._threads import ThreadStarterLease
 from .pointer import Pointer
 from .web_sockets import PageWebSockets
+from .status_texts import status_text
 from .dispatcher import (Announcements, AnsweredByTheReader, Dispatcher, ExpectNotMet, ProtocolException,
                          _target_is_gone,
                          Server, current_call, note_written)
@@ -3881,7 +3882,7 @@ class RouteDispatcher(Dispatcher):
         headers = _headers_array(params.get("headers"))
         return self._send("Network.fulfillInterceptedRequest", only_set({
             "status": params.get("status") or 200,
-            "statusText": params.get("statusText") or "",
+            "statusText": params.get("statusText") or status_text(params.get("status") or 200),
             "headers": headers + self._cors_headers(headers),
             "base64body": body,
         }))
@@ -8304,7 +8305,7 @@ class BrowserDispatcher(Dispatcher):
         # and one given another proxy has the exit of that proxy. The options below are the ones it hands back (a copy).
         if params.get("selectorEngines"):
             _refuse_parameter("new_context", "selectorEngines")
-        if params.get("recordVideo"):
+        if params.get("recordVideo") or params.get("recordVideoSize"):
             _refuse_parameter("new_context", "recordVideo")
         own_proxy = None
         options = params
@@ -8817,7 +8818,7 @@ class BrowserTypeDispatcher(Dispatcher):
                 "would be a temporary directory")
         if params.get("selectorEngines"):
             _refuse_parameter("new_context", "selectorEngines")
-        if params.get("recordVideo"):
+        if params.get("recordVideo") or params.get("recordVideoSize"):
             _refuse_parameter("new_context", "recordVideo")
         browser_channel = self.op_launch(dict(params, userDataDir=directory))
         browser = self.server.object(browser_channel["browser"]["guid"])

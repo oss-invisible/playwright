@@ -1,5 +1,6 @@
 """A `route.fulfill()` of a request made from another origin, on our browser and on Playwright's own Firefox, in the same run over the
-same local server: what the page reads of the mock, and the CORS headers the answer carries, in their order.
+same local server: what the page reads of the mock, the CORS headers the answer carries, in their order, and the status text of a
+mocked status (the client sends none: Playwright's server gives each status its own).
 
 A header written on two lines is told apart by the two engines, not by the clients: ours tells each line where it was written
 (`test_a_repeated_response_header_keeps_its_lines_e2e.py`), Playwright's own Firefox folds the lines into one header, which it lists
@@ -43,6 +44,13 @@ def site():
         server.server_close()
 
 
+def _answering(status):
+    async def answer(route):
+        await route.fulfill(status=status, body="mocked")
+
+    return answer
+
+
 async def _what_the_page_reads(browser, site):
     other = site.replace("127.0.0.1", "localhost")
     said = {}
@@ -68,6 +76,12 @@ async def _what_the_page_reads(browser, site):
     await ask("allow_origin_that_is_not_the_page", other + "/refused",
               headers={"access-control-allow-origin": "http://elsewhere.test"})
     await ask("same_origin", site + "/same")
+    said["status_texts"] = []
+    for status in (201, 404, 418, 599):
+        address = "%s/status/%d" % (site, status)
+        await page.route(address, _answering(status))
+        said["status_texts"].append(await page.evaluate("u => fetch(u).then(r => [r.status, r.statusText])", address))
+        await page.unroute(address)
     await context.close()
     return said
 
@@ -95,6 +109,7 @@ def test_a_mock_of_another_origin_is_read_as_on_stock(firefox_binary, site):
     assert stock["another_origin"] == ["mocked", [["access-control-allow-origin", site],
                                                   ["access-control-allow-credentials", "true"], ["vary", "Origin"]]], stock
     assert stock["allow_origin_that_is_not_the_page"][0] == "TypeError" and stock["same_origin"] == ["mocked", []], stock
+    assert stock["status_texts"] == [[201, "Created"], [404, "Not Found"], [418, "I'm a teapot"], [599, "Unknown"]], stock
     origin, credentials = ["access-control-allow-origin", site], ["access-control-allow-credentials", "true"]
     accepted, added = ["vary", "Accept-Encoding"], ["vary", "Origin"]
     # ours: the caller's header, then the three Playwright's server adds after it; stock: the two `vary` lines folded and listed last

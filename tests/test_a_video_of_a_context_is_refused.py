@@ -98,3 +98,29 @@ def test_a_refusal_points_at_the_public_page():
 def test_no_sentence_of_the_server_names_an_internal_document():
     package = Path(perimeter.__file__).parent
     assert [path.name for path in sorted(package.glob("*.py")) if "32-stacco" in path.read_text(encoding="utf-8")] == []
+
+
+_SIZE_ALONE = {"recordVideoSize": {"width": 800, "height": 600}}
+
+
+@pytest.mark.parametrize("operation", ["op_new_context", "op_new_page"])
+def test_a_context_with_only_the_size_of_a_video_is_refused(operation):
+    browser, conn = _browser()
+    with pytest.raises(ProtocolException) as refused:
+        getattr(browser, operation)(dict(_SIZE_ALONE))
+    assert str(refused.value) == _sentence()
+    assert browser.contexts == []
+
+
+def test_a_persistent_context_with_only_the_size_of_a_video_is_refused(tmp_path, monkeypatch):
+    launched = []
+
+    def launch(self, params):
+        launched.append(params)
+        raise AssertionError("a browser was launched for a call that is refused")
+
+    monkeypatch.setattr(BrowserTypeDispatcher, "op_launch", launch)
+    with pytest.raises(ProtocolException) as refused:
+        BrowserTypeDispatcher(Server()).op_launch_persistent(dict(_SIZE_ALONE, userDataDir=str(tmp_path)))
+    assert str(refused.value) == _sentence()
+    assert launched == []
