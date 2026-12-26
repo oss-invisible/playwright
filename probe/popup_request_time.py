@@ -366,6 +366,10 @@ class Ours:
 
         self.session = InvisiblePlaywright(seed=42, pin=PIN, binary_path=os.environ["FF"], humanize=False, headless=False)
         if self.extra_env:
+            # the core drops every MOZ_* it does not list (`_engine_env.without_the_hosts`): the profiler's are listed here, in this probe only
+            from invisible_core import environment
+
+            environment.FAMILIES_PASSED = tuple(environment.FAMILIES_PASSED) + tuple(self.extra_env)
             built, extra = self.session._build_env, self.extra_env
             self.session._build_env = lambda prefs: {**built(prefs), **extra}
         browser = await self.session.__aenter__()
