@@ -2320,6 +2320,28 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_a_finished_task_holds_nothing.py::test_a_task_of_the_sync_client_carries_no_frames",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the sync client stored the stack of its caller on every task it created as frame objects (__pw_stack__ = inspect.stack(0)), so a finished task that something still held kept alive every frame of the caller with all its locals; the task now carries plain data only (the frames as file, line, column and function, and the name of the call)",
+  "fix": "oss-invisible/playwright@c3f1298e65010fa779e0247f742d20fe3fd962cc",
+  "pr": "oss-invisible/playwright#829",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_finished_task_holds_nothing.py::test_the_client_reaches_asyncio_wait_only_through_wait_released",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Python 3.14.0 to 3.14.6 asyncio.wait keeps every task that waited on a future still pending (CPython gh-152569), and every call of the client to the browser waits on one that never completes, so finished tasks were never released; every wait of the client now goes through one helper that releases them, and this test is red on a direct use anywhere else in the client",
+  "fix": "oss-invisible/playwright@c3f1298e65010fa779e0247f742d20fe3fd962cc",
+  "pr": "oss-invisible/playwright#829",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_proxy_requests_beyond_stock_judge.py::test_an_entry_with_only_in_cells_declares_its_request_in_its_cells_and_in_no_other_cell",
   "os": [
    "linux",
@@ -5773,6 +5795,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_the_idle_gap_starts_when_the_action_ends.py::test_nothing_fidgets_between_an_action_and_the_next_one",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the gap that an idle gesture fills was counted from the end of the walk, so the pause before the press and the hold of the button counted as a hand at rest: of 60 clicks made one right after the other in the real engine, 11 started with an aimless detour of 80 to 1125 px",
+  "fix": "oss-invisible/playwright@0f4ef03babf0497600bd7eeebeadecd5ee7a1573",
+  "pr": "oss-invisible/playwright#825",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py::test_a_browser_whose_number_was_of_a_process_listed_before_is_ended_too",
   "os": [
    "linux",
@@ -7991,6 +8024,17 @@
   "defect": "A Windows notification of the GitHub runner held the front of the desktop and no window a test opens could take it, so a whole part of the Windows e2e was red with our browser and with the retail Firefox of reference",
   "fix": "oss-invisible/playwright@2951b37d17f74e4e997293a9a0107dceafa02fbc",
   "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_oracle_excuses_d45_only_with_the_log_lines_of_the_launch.py::test_the_recorded_log_of_the_launch_that_read_flac_false_is_d82",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A round of the page oracle was red for surface.media.capabilities.audio.flac, [true, true, true] against [false, false, false] (run 51883094420, job 160409278142, seed 70073 dpr 3.0): the Firefox defect already excused on audio/opus (bug 2108519) takes the same road on FLAC, with the two decoder lines in the log of that launch, and the list excused audio/opus only",
+  "fix": "oss-invisible/playwright@e70cd3e57ae03d216ea1e7eded1557adac312d5e",
+  "pr": "oss-invisible/playwright#829",
   "added": "2026-12-26"
  }
 ]
