@@ -29,6 +29,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   that waited on a future still pending (CPython gh-152569, fixed in 3.14.7), and every call to the browser waits on one.
 - Of two actions with nothing between them, the second no longer starts with an idle movement of the pointer. The idle gap was
   counted from the end of the walk, so the pause before the press and the hold of the button counted as a hand at rest.
+- `add_script_tag(content=)` and `add_style_tag(content=)` now raise when the page's Content Security Policy refuses the inline
+  script or style, as in Playwright. They returned the element as if it had run. The message is in English and names the directive
+  and the policy; a `Content-Security-Policy-Report-Only` policy does not raise, because the script ran or the style applies.
+- A `pageerror` now carries the error's name, message and stack as Playwright gives them. The name was always `Error`, the real
+  type was inside the message, and the stack did not have the message line and the `at f (url:1:2)` form.
+- `page.pause()` with a visible window now raises and says that Playwright's Inspector is not part of this package (stop the
+  script with `input()` or `breakpoint()`). It did nothing, in silence. With `headless=True` it still does nothing.
 
 ## [79.67.0] - 2026-12-25
 

@@ -1,0 +1,6 @@
+{
+ "wrapper.unit.all.linux": 18,
+ "wrapper.unit.all.windows": 18,
+ "wrapper.e2e.suite.linux.3": 4,
+ "wrapper.e2e.suite.windows.2": 4
+}

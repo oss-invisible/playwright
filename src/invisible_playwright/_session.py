@@ -29,6 +29,7 @@ from ._cursor import (ENGINE_PYTHON,
                       enable_for as _enable_cursor_engine,
                       max_seconds_for as _cursor_max_seconds)
 from ._engine import resolve_executable
+from ._juggler.perimeter import HIDDEN_WINDOW_ENV
 from ._juggler.server import (COMPOSED_PREF, DECLARED_SCREEN_PREF, GEO_SEED_PREF, MOTION_BUDGET_PREF, POINTER_PREF, SESSION_SEED_PREF, EXIT_PREF,
                               UDP_STUN_PREF, declared_viewport, merged_context_kwargs, EXIT_DEFAULTS)
 from typing import Any, Dict, Optional
@@ -224,11 +225,16 @@ def build_env(
                     f"(e.g. {missing[:3]}). Engine: {executable}. The metrics "
                     f"would describe fonts that are not there.")
         manifest_path = cached_font_manifest_path(manifest)
-    return build_launch_env({}, network_declared=network_declared,
-                            windows_version_declared=windows_version_declared,
-                            exit_has_no_ipv4=exit_has_no_ipv4,
-                            manifest_path=manifest_path, base_env=base_env,
-                            display_env=display_env)
+    environment = build_launch_env({}, network_declared=network_declared,
+                                   windows_version_declared=windows_version_declared,
+                                   exit_has_no_ipv4=exit_has_no_ipv4,
+                                   manifest_path=manifest_path, base_env=base_env,
+                                   display_env=display_env)
+    # For the server, which takes it out again: the window of this session is on a display nobody sees (`perimeter.HIDDEN_WINDOW_ENV`).
+    environment.pop(HIDDEN_WINDOW_ENV, None)
+    if display_env is not None:
+        environment[HIDDEN_WINDOW_ENV] = "1"
+    return environment
 
 
 def profile_for_launch(seed: int, pin: Optional[Dict[str, Any]], viewport: Optional[Dict[str, Any]]) -> Any:

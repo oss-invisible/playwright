@@ -32,6 +32,7 @@ that names the reason.
 | `drop()` with an explicit data payload | Error | The engine builds the `DataTransfer` from a real pointer drag. Use `drag_and_drop()`. |
 | `route_web_socket()` | Error | The engine reports WebSocket frames but cannot hold or rewrite one, so a route would look like it worked and pass everything through. |
 | Screencast to a video file | Error | The engine streams JPEG frames and has no encoder. Pass `on_frame=` to receive the frames. |
+| `page.pause()` with a visible window | Error | Playwright stops the script in its Inspector, which is not part of this package. Stop it with `input()` or Python's debugger (`breakpoint()`). With `headless=True` it does nothing, as in Playwright. |
 | `selectors.register()` | Error | The injected script takes no selector engine of yours. Use a built-in selector (css, xpath, text, role, test id). |
 | `expose_binding()`, `expose_function()` | Error, not implemented yet | The page-facing half is easy; the reply path into the page's promise is not wired, and a binding that never answers would hang the page. |
 | `set_storage_state()` with per-origin `localStorage` | Error, not implemented yet | Restoring only the cookies would look like success and leave half the session missing. |
@@ -45,6 +46,13 @@ that names the reason.
   page script whose source names Playwright. On a persistent profile, turning the
   block on removes the service workers the profile had saved for that context, and
   they do not come back when the block is turned off.
+- **`add_script_tag(content=)` and `add_style_tag(content=)` refused by the page's
+  Content Security Policy** raise, as in Playwright, with an English message that names
+  the directive. A `Content-Security-Policy-Report-Only` policy does not raise here,
+  because the script ran or the style applies; Playwright raises on the console line
+  that says it would be blocked. Only a refusal of the tag you added raises here;
+  Playwright raises for any Content Security Policy error the page logs while the tag
+  is being added.
 - **Language.** `locale="auto"` (the default) declares the language of a Firefox
   build people in the proxy's country actually run. An explicit `locale` is
   `navigator.language`, followed by the fallbacks Firefox itself adds
