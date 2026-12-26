@@ -1,0 +1,10 @@
+{
+  "diff-a-a.json": {
+    "source": "diff-a-a.json of the Windows A/A of the page oracle (evidence artifact of job 160409278142 of run 51883094420 of oss-invisible/playwright, ab-oracle/diff-a-a.json): seed 70073 dpr 3.0, surface.media.capabilities.audio.flac [false, false, false] on side A against [true, true, true] on side B",
+    "sha256": "52b83364f4861027c0d91524f0ec3da548e9d89afebc532b8605732d11d05df2"
+  },
+  "stderr-firefox-79-06-70073-3.0-visit.txt": {
+    "source": "the stderr of the launch that read it, from the same artifact (ab-oracle/crash/firefox-79/stderr/06-70073-3.0-visit.txt), byte for byte: one thread asks the Utility WMF decoder for audio/flac twice in a row and gets 'supports' then 'rejects'",
+    "sha256": "80f455b6f697fe38924d426ea23bb78806c19ae93e7b2620cfa4347753dad597"
+  }
+}

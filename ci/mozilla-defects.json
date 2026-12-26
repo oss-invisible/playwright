@@ -20,7 +20,7 @@
   },
   {
     "id": "D45",
-    "bug": "",
+    "bug": "https://bugzilla.mozilla.org/show_bug.cgi?id=2108519",
     "firefox": {
       "from": "159.0",
       "to": "159.0"
@@ -90,5 +90,32 @@
     },
     "seen": "oss-invisible/playwright/actions/runs/51590786889/job/159455942283",
     "why": "at startup a D-Bus thread of GLib (g_dbus_address_get_stream_sync) reads the environment (getenv, inside iconv_open) while the main thread adds a new name, and glibc before 2.41 moves environ under it; a launch oracle dates a crash of the startup as run"
+  },
+  {
+    "id": "D82",
+    "bug": "https://bugzilla.mozilla.org/show_bug.cgi?id=2108519",
+    "firefox": {
+      "from": "159.0",
+      "to": "159.0"
+    },
+    "reading": {
+      "leaf": "surface.media.capabilities.audio.flac",
+      "read": [
+        false,
+        false,
+        false
+      ],
+      "instead_of": [
+        true,
+        true,
+        true
+      ],
+      "thread_lines": [
+        "D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/flac",
+        "D/PlatformDecoderModule Sandbox Utility WMF decoder rejects requested type audio/flac"
+      ]
+    },
+    "seen": "oss-invisible/playwright/actions/runs/51883094420/job/160409278142",
+    "why": "D45 on FLAC: PDMFactory::Supports (dom/media/platforms/PDMFactory.cpp) picks the Utility WMF module before its support report arrived and asks it again after the report (FLAC NONE) arrived, so decodingInfo of audio/flac reads unsupported"
   }
 ]

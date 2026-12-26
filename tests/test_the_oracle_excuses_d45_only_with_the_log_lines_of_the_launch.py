@@ -8,6 +8,10 @@ sha256 in `sources.json`), named by MOZILLA_DEFECTS_CHECKER, and no test here us
 
 The recorded case is tests/data/known_mozilla_defects/d45/: the difference of the real A/A (`diff-a-a.json`) and the real log lines of the launch (`ours-burst-8-race.txt`: the lines of
 the browser's MOZ_LOG, with the timestamp the capture was made with; the oracle's log has none, so the test takes it off).
+
+The same road is D82 on audio/flac, a row of its own, with the same severity (the value AND the two lines of that type). The recorded case of D82 is
+tests/data/known_mozilla_defects/d82/: the difference of a real A/A (`diff-a-a.json`, job 160409278142 of run 51883094420: seed 70073 dpr 3.0, audio/flac) and the whole log of the launch
+that read it, as the oracle saved it.
 """
 from __future__ import annotations
 
@@ -38,6 +42,12 @@ SIGNATURE = ["D/PlatformDecoderModule Sandbox Utility WMF decoder supports reque
              "D/PlatformDecoderModule Sandbox Utility WMF decoder rejects requested type audio/opus"]
 THREAD = "Child 76384: MediaPDecoder #3"
 TRUE, FALSE = [True, True, True], [False, False, False]
+BUG = "https://bugzilla.mozilla.org/show_bug.cgi?id=2108519"
+FLAC_CASE = DATA / "d82"
+FLAC_LOG = FLAC_CASE / "stderr-firefox-79-06-70073-3.0-visit.txt"
+FLAC_LEAF, MP3_LEAF = "surface.media.capabilities.audio.flac", "surface.media.capabilities.audio.mp3"
+FLAC_VISIT = (3.0, 70073)
+FLAC_THREAD = "Child 7776: MediaPDecoder #1"
 
 
 def load_copy(path: Path, tmp_path: Path, name: str):
@@ -84,7 +94,8 @@ def the_signature_lines(thread: str = THREAD) -> list:
 
 
 def stage(tmp_path: Path, logs: dict, engine_tag: str = TAG) -> Path:
-    """`<out>/crash` of a run: for each side's run (`<tag>` for A, `<tag>-again` for B) its `exits.json` and, for each launch of `logs[run]` = {(seed, dpr, launch): lines}, its log file."""
+    """`<out>/crash` of a run: for each side's run (`<tag>` for A, `<tag>-again` for B) its `exits.json` and, for each launch of `logs[run]` = {(seed, dpr, launch): lines}, its log file
+    (a `Path` for `lines` is a recorded log, copied byte for byte)."""
     crash_dir = tmp_path / "out" / "crash"
     for run_name, launches in logs.items():
         entries = []
@@ -93,7 +104,10 @@ def stage(tmp_path: Path, logs: dict, engine_tag: str = TAG) -> Path:
             if lines is not None:
                 name = "%02d-%s-%s-%s.txt" % (number, seed, dpr, launch)
                 (crash_dir / run_name / "stderr").mkdir(parents=True, exist_ok=True)
-                (crash_dir / run_name / "stderr" / name).write_text(log_of(lines), encoding="utf-8", newline="\n")
+                if isinstance(lines, Path):
+                    (crash_dir / run_name / "stderr" / name).write_bytes(lines.read_bytes())
+                else:
+                    (crash_dir / run_name / "stderr" / name).write_text(log_of(lines), encoding="utf-8", newline="\n")
                 entry["stderr"] = "%s/stderr/%s" % (run_name, name)
             entries.append(entry)
         (crash_dir / run_name).mkdir(parents=True, exist_ok=True)
@@ -166,7 +180,7 @@ def test_the_recorded_difference_is_d45_and_the_a_a_is_green_when_the_log_of_the
     assert report["verdict"] == "green" and report["problems"] == [] and report["differences"] == []
     assert report["mozilla_defects"] == [{"id": "D45", "seed": 11, "dpr": 1.5, "leaf": LEAF, "side": "B", "launch": "visit", "read": FALSE, "other": TRUE}]
     assert report["mozilla_defect_lines"] == [
-        "MOZILLA DEFECT D45 (not filed) seed 11 dpr 1.5 leaf %s side B launch visit: [false, false, false] instead of [true, true, true]" % LEAF,
+        "MOZILLA DEFECT D45 (%s) seed 11 dpr 1.5 leaf %s side B launch visit: [false, false, false] instead of [true, true, true]" % (BUG, LEAF),
         "COUNT D45: 1 case(s)"]
     assert "mozilla_defects_said" not in report or report["mozilla_defects_said"] == []
 
@@ -312,6 +326,63 @@ def test_another_problem_of_the_run_keeps_the_verdict_red_whatever_the_reading(t
     assert report["differences"] == [] and report["problems"] == ["the dump with firefox-74-again ended with 1"] and report["verdict"] == "red"
 
 
+# --- the same road on another type: D82 (audio/flac) ----------------------------------------------------------------------------------------------------------------------------
+
+def the_flac_log_lines() -> list:
+    """The lines of the recorded log of the launch that read FLAC as unsupported, without its `#` head."""
+    return [x for x in FLAC_LOG.read_text(encoding="utf-8").splitlines() if not x.startswith("# ")]
+
+
+def the_pair_of_flac_in(lines) -> list:
+    return [x for x in lines if x.startswith("[%s]: " % FLAC_THREAD) and "Utility WMF decoder" in x and x.endswith("requested type audio/flac")]
+
+
+def judged_flac(tmp_path, log, leaf: str = FLAC_LEAF, read_a=FALSE, read_b=TRUE):
+    """The difference of the recorded A/A, side A read false, with `log` as the log of the launch of side A."""
+    key = (FLAC_VISIT[1], FLAC_VISIT[0], "visit")
+    return judged(tmp_path, read_a, read_b, {TAG: {key: log}, TAG + "-again": {key: []}}, leaf=leaf, visit=FLAC_VISIT)
+
+
+def test_the_recorded_flac_case_is_the_one_its_sidecar_names_and_its_log_holds_the_two_lines_of_the_row():
+    sources = json.loads((FLAC_CASE / "sources.json").read_text(encoding="utf-8"))
+    assert sorted(sources) == sorted(p.name for p in FLAC_CASE.iterdir() if p.name != "sources.json")
+    for name, entry in sources.items():
+        assert hashlib.sha256((FLAC_CASE / name).read_bytes()).hexdigest() == entry["sha256"], name
+    difference = json.loads((FLAC_CASE / "diff-a-a.json").read_text(encoding="utf-8"))["differences"]
+    assert [(x["seed"], x["dpr"], x["leaf"], x["a"], x["b"]) for x in difference] == [(70073, 3.0, FLAC_LEAF, FALSE, TRUE)]
+    assert the_pair_of_flac_in(the_flac_log_lines()) == [
+        "[%s]: D/PlatformDecoderModule Sandbox Utility WMF decoder %s requested type audio/flac" % (FLAC_THREAD, verb) for verb in ("supports", "rejects")]
+
+
+def test_the_recorded_log_of_the_launch_that_read_flac_false_is_d82(tmp_path, matcher):
+    report = judged_flac(tmp_path, FLAC_LOG)
+    assert report["verdict"] == "green" and report["problems"] == [] and report["differences"] == []
+    assert report["mozilla_defects"] == [{"id": "D82", "seed": 70073, "dpr": 3.0, "leaf": FLAC_LEAF, "side": "A", "launch": "visit", "read": FALSE, "other": TRUE}]
+    assert report["mozilla_defect_lines"] == [
+        "MOZILLA DEFECT D82 (%s) seed 70073 dpr 3.0 leaf %s side A launch visit: [false, false, false] instead of [true, true, true]" % (BUG, FLAC_LEAF),
+        "COUNT D82: 1 case(s)"]
+
+
+def test_the_same_recorded_log_without_the_two_lines_stays_red(tmp_path, matcher):
+    lines = the_flac_log_lines()
+    without = [x for x in lines if x not in the_pair_of_flac_in(lines)]
+    assert len(lines) - len(without) == 2
+    report = judged_flac(tmp_path, without)
+    assert report["verdict"] == "red" and len(report["differences"]) == 1 and report["mozilla_defects"] == []
+    assert report["problems"] == ["seed 70073 dpr 3.0 %s: [false, false, false] vs [true, true, true]" % FLAC_LEAF]
+
+
+def test_the_lines_of_another_type_do_not_excuse_flac_and_the_lines_of_flac_excuse_nothing_else(tmp_path, matcher):
+    lines = the_flac_log_lines()
+    pair = the_pair_of_flac_in(lines)
+    rest = [x for x in lines if x not in pair]
+    others = [x.replace("audio/flac", "audio/mpeg") for x in pair] + ["[%s]: %s" % (FLAC_THREAD, line) for line in SIGNATURE]
+    assert judged_flac(tmp_path / "other", rest + others)["verdict"] == "red"
+    for number, leaf in enumerate((MP3_LEAF, LEAF)):
+        report = judged_flac(tmp_path / str(number), FLAC_LOG, leaf=leaf)
+        assert report["verdict"] == "red" and len(report["differences"]) == 1 and report["mozilla_defects"] == [], leaf
+
+
 # --- the runs: A/A and A/B, and `compare` -----------------------------------------------------------------------------------------------------------------------------------------
 
 def write_dump(directory: Path, visits: dict) -> None:
@@ -342,7 +413,7 @@ def test_the_a_a_of_a_run_is_green_and_names_d45_and_counts_the_case(tmp_path, m
     rc = ab.run_ab("win-x86_64", tmp_path / "out", TAG, (engines(tmp_path), None), None, None, [VISIT])
     out = capsys.readouterr().out
     assert rc == 0
-    assert "MOZILLA DEFECT D45 (not filed) seed 11 dpr 1.5 leaf %s side B launch visit: [false, false, false] instead of [true, true, true]" % LEAF in out.splitlines()
+    assert "MOZILLA DEFECT D45 (%s) seed 11 dpr 1.5 leaf %s side B launch visit: [false, false, false] instead of [true, true, true]" % (BUG, LEAF) in out.splitlines()
     assert "COUNT D45: 1 case(s)" in out.splitlines() and "AB ORACLE A/A OK: 0 differences, 0 problems" in out
     written = json.loads((tmp_path / "out" / "diff-a-a.json").read_text(encoding="utf-8"))
     assert written["verdict"] == "green" and written["differences"] == [] and written["problems"] == []
