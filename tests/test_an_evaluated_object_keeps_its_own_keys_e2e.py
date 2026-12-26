@@ -46,6 +46,10 @@ def test_an_object_keeps_every_key_in_its_own_order(page):
      {"constructor": 1, "hasOwnProperty": 2}),
     ("({constructor: null, toString: true, valueOf: 'text', isPrototypeOf: 1.5})",
      {"constructor": None, "toString": True, "valueOf": "text", "isPrototypeOf": 1.5}),
+    # A value no answer carries, under one of those names: only that key stays out, the rest of the object comes back.
+    ("({constructor: Symbol('s'), toString: 1n, valueOf: 2, a: 3})", {"valueOf": 2, "a": 3}),
+    ("(o => { o.constructor = o; return o; })({valueOf: 1})", {"valueOf": 1}),
+    ("({constructor: {k: Symbol('s')}, valueOf: 2})", {"valueOf": 2}),
 ])
 def test_nested_and_built_objects_keep_their_keys(page, expression, expected):
     assert page.evaluate("() => (%s)" % expression) == expected
@@ -77,3 +81,23 @@ def test_no_code_of_the_page_runs_to_read_a_key(page):
     assert page.evaluate("() => window.ran") == []
     assert result["a"] == 1 and result["valueOf"] == 2
     assert "toString" not in result and "hasOwnProperty" not in result and "toLocaleString" not in result
+
+
+def test_a_window_of_another_origin_under_such_a_name_leaves_out_only_that_key(page):
+    other = page.context.browser.new_page()
+    other.set_content('<!doctype html><iframe src="data:text/html,x"></iframe>')
+    assert other.evaluate("() => ({constructor: frames[0], toString: frames[0].location, valueOf: 2})") == {"valueOf": 2}
+    other.close()
+
+
+def test_no_trap_of_a_proxy_runs_to_read_a_key(page):
+    page.evaluate("""() => {
+        window.ran = [];
+        const handler = {get: (target, key) => { if (key !== 'then') window.ran.push('get ' + String(key)); }};
+        for (const trap of ['getPrototypeOf', 'ownKeys', 'getOwnPropertyDescriptor', 'has', 'isExtensible'])
+            handler[trap] = (...args) => { window.ran.push(trap); return Reflect[trap](...args); };
+        window.traced = () => new Proxy({valueOf: 1}, handler);
+    }""")
+    for expression in ("window.traced()", "[window.traced()]", "[window.traced(), {}]"):
+        page.evaluate("() => %s" % expression)
+    assert page.evaluate("() => window.ran") == []
