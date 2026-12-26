@@ -431,10 +431,23 @@ def family(name):
     return next((key for key, heads in FAMILIES.items() if head in heads.split()), "rest")
 
 
+# the declared machine (zoom.stealth.*) in parts: names after "zoom.stealth.", the first part that matches wins
+ZOOM = {"zwin": "screen.popup_ui screen.popup_client_top screen.frame_border screen.normal_ui screen.maximized_ui screen.compact_ui screen.taskbar_px screen.min_track",
+        "zscreen": "screen.", "zgpu": "webgl webgpu gfx.", "ztext": "text. fonts.", "zmedia": "audio. media. voices. hw_concurrency storage.", "zmisc": ""}
+
+
+def zoom_part(name):
+    if not name.startswith("zoom.stealth."):
+        return None
+    tail = name[len("zoom.stealth."):]
+    return next(key for key, heads in ZOOM.items() if not heads or tail.startswith(tuple(heads.split())))
+
+
 def kept_prefs(arm):
     """engine-only-<f>: the prefs of family f alone; engine-minus-<f>: every pref but those of family f."""
     wanted, key = arm.startswith("engine-only-"), arm.rsplit("-", 1)[1]
-    return {name: value for name, value in PRODUCT["prefs"].items() if (family(name) == key) == wanted}
+    part = zoom_part if key in ZOOM else family
+    return {name: value for name, value in PRODUCT["prefs"].items() if (part(name) == key) == wanted}
 
 
 def make(arm, url):
@@ -595,6 +608,9 @@ async def amain(args):
         if "engine-only-" + key in order or "engine-minus-" + key in order:
             # names only: the values of the product's prefs are never printed
             print("FAMILY %s %s" % (key, " ".join(sorted(n for n in PRODUCT["prefs"] if family(n) == key))), flush=True)
+    for key in ZOOM:
+        if "engine-minus-" + key in order:
+            print("ZOOM %s %s" % (key, " ".join(sorted(n for n in PRODUCT["prefs"] if zoom_part(n) == key))), flush=True)
     said = {}
     listen(said)
     for arm in order:
