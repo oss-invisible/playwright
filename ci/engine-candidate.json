@@ -1,0 +1,15 @@
+{
+  "line": "r80-port",
+  "run_id": 52000685673,
+  "series_sha": "e00f263f2600267af33d798d02d8a14e4a3bcdb7",
+  "core_sha": "f489e98de0a6be2bc1b633197ceb28c40d99c159",
+  "core_commit": "f489e98de0a6be2bc1b633197ceb28c40d99c159",
+  "core_run": 51990737855,
+  "seal_tag": "firefox-80",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "4e95181de0376e71270e7d28fa41d00f465736aa396d3b10ffbdaf35413a11d5"
+    }
+  }
+}
