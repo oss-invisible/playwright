@@ -8113,5 +8113,27 @@
   "fix": "oss-invisible/playwright@9bf599da204fb129d3ade6fd2dc2a0d47001495b",
   "pr": "oss-invisible/playwright#831",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_place_of_the_fetch_entry_is_judged_over_three_loads.py::test_a_mixture_of_places_of_the_entry_of_the_fetch_is_not_a_difference",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the refused-address e2e judged where a page learns of the timing entry of the fetch from one load of each browser, although nothing in Firefox orders it against the image: a load where retail learnt of the entry after the image was red (run 51907520012, again job 160534992563 of run 51923109834)",
+  "fix": "oss-invisible/playwright@0191fe45ea7a1af42475164e1f6cc913d3fdaf7e",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_popup_window_held_by_d83_is_excused_only_with_its_whole_signature.py::test_a_symptom_without_the_whole_signature_stays_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the walk of held keys was red on a popup window held by bug 2110359, which is Firefox's own",
+  "fix": "oss-invisible/playwright@67352c200ae86a097e1836a2e9c7d5d45eb078c5",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
  }
 ]
