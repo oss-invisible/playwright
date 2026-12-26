@@ -7992,5 +7992,16 @@
   "fix": "oss-invisible/playwright@b9d9490c5bf4247c8c256e3f691477e9920d66ed",
   "pr": "oss-invisible/playwright#828",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_e2e_of_a_windows_runner_start_with_its_notifications_off.py::test_on_a_windows_runner_of_github_both_switches_go_off_and_the_service_is_restarted_after_them",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A Windows notification of the GitHub runner held the front of the desktop and no window a test opens could take it, so a whole part of the Windows e2e was red with our browser and with the retail Firefox of reference",
+  "fix": "oss-invisible/playwright@2951b37d17f74e4e997293a9a0107dceafa02fbc",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
  }
 ]
