@@ -1,7 +1,7 @@
 """The judge of the two looks: what several machines read of a page on several browsers, as equal, in doubt or red.
 
-    python scripts/ci_two_looks.py first   --config ci/two-looks.json --readings DIR
-    python scripts/ci_two_looks.py verdict --config ci/two-looks.json --readings DIR
+    python scripts/ci_two_looks.py first   --config ci/two-looks.json --readings DIR [--branch ci/two-looks.json]
+    python scripts/ci_two_looks.py verdict --config ci/two-looks.json --readings DIR [--branch ci/two-looks.json]
 
 ``DIR`` holds the files the measuring test writes, one per machine (``tests/test_the_times_of_a_long_page_e2e.py``): the loads of each browser, each with its readings. A CASE is a system and an
 arm of the page (``linux/same-page``). The config names, for each case and each reading, what the CANDIDATE is compared with (the REFERENCES ``published`` and ``retail``), and for each how the
@@ -20,7 +20,12 @@ second look (``more`` of each case with a doubt) as ``more=`` on ``GITHUB_OUTPUT
 each reading in doubt on all the machines, red beyond the larger of ``red`` x noise / sqrt(copies + more) and the margin; and if the second copy stands from the first one by more than the margin on
 the mean of the machines of the second look, the bench is broken and nothing it read can be trusted: red.
 
-A machine that is missing, read twice or not asked for, a browser with fewer loads than ``rounds``, a reading that is not a number: red. Nothing is printed but equal, doubt, red and what is missing.
+A ROUND MAY ONLY TIGHTEN. ``--config`` is the file of main, so that a branch does not judge itself; a change that closes a difference would then be red by the numbers it replaces. With ``--branch``,
+the file of the commit, an entry against ``retail`` takes its ``share`` and ``fixed`` from there when they declare less of a difference: same ``kind``, ``noise`` and ``margin``, and on every
+machine of the first look an expected value between what retail reads there and the one main expects (never a difference on the other side). Every other difference of that file is ignored.
+
+A machine that is missing, read twice or not asked for, a browser with fewer loads than ``rounds``, a reading that is not a number: red. Nothing is printed but the entries taken from the branch,
+equal, doubt, red and what is missing.
 """
 from __future__ import annotations
 
@@ -126,6 +131,45 @@ def _read(record: Dict[str, Any], browser: str, reading: str, rounds: int) -> Op
     return middle_mean(values)
 
 
+def _expected(entry: Dict[str, Any], theirs: float) -> float:
+    return entry["fixed"] + entry["share"] * theirs
+
+
+def _tighter(machines: List[Dict[str, Any]], reading: str, entry: Dict[str, Any], other: Dict[str, Any], rounds: int) -> bool:
+    """Whether ``other`` declares less of a difference from retail than ``entry``, and nothing else (the module's A ROUND MAY ONLY TIGHTEN)."""
+    if (other.get("kind", "ratio"), other["noise"], other["margin"]) != (entry.get("kind", "ratio"), entry["noise"], entry["margin"]):
+        return False
+    if (other["share"], other["fixed"]) == (entry["share"], entry["fixed"]):
+        return False
+    reads = [_read(record, "retail", reading, rounds) for record in machines]
+    if not reads or None in reads:
+        return False
+    return all(min(theirs, _expected(entry, theirs)) <= _expected(other, theirs) <= max(theirs, _expected(entry, theirs)) for theirs in reads)
+
+
+def tightened(config: Dict[str, Any], path: Path, records: Records) -> Tuple[Dict[str, Any], List[str]]:
+    """``config``, the numbers of main, with the entries against retail that the file of the branch at ``path`` tightens, and a line for each. A file that cannot judge gives none."""
+    try:
+        branch = json.loads(path.read_text(encoding="utf-8"))
+        wrong = check_config(branch)
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        wrong = [type(exc).__name__]
+    if wrong:
+        return config, ["the numbers of the branch are not read: %s" % wrong[0]]
+    out = json.loads(json.dumps(config))
+    taken = []
+    for case, readings in out["cases"].items():
+        machines = [records[(case, "first", machine)] for machine in range(1, out["copies"] + 1) if (case, "first", machine) in records]
+        for reading, references in readings.items():
+            entry = references.get("retail")
+            other = branch["cases"].get(case, {}).get(reading, {}).get("retail")
+            if entry and other and _tighter(machines, reading, entry, other, out["rounds"]):
+                taken.append("%s %s against retail: taken from the branch (share %s, fixed %s; main has share %s, fixed %s)"
+                             % (case, reading, other["share"], other["fixed"], entry["share"], entry["fixed"]))
+                references["retail"] = dict(entry, share=other["share"], fixed=other["fixed"])
+    return out, taken
+
+
 def _deviations(records: List[Dict[str, Any]], browser: str, against: str, reading: str, entry: Dict[str, Any], rounds: int, where: str, problems: List[str]) -> List[float]:
     """How far ``browser`` stands on each machine from what ``entry`` expects of it beside ``against``: a share of the expected time, or with ``kind`` ms a time."""
     out = []
@@ -135,7 +179,7 @@ def _deviations(records: List[Dict[str, Any]], browser: str, against: str, readi
         if mine is None or theirs is None:
             problems.append("%s: %s is missing on %s" % (at, reading, browser if mine is None else against))
         else:
-            expected = entry["fixed"] + entry["share"] * theirs
+            expected = _expected(entry, theirs)
             if entry.get("kind") == "ms":
                 out.append(mine - expected)
             elif theirs <= 0 or expected <= 0:
@@ -219,6 +263,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("look", choices=("first", "verdict"))
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--readings", type=Path, required=True)
+    parser.add_argument("--branch", type=Path, help="the config of the commit: what it tightens against retail is taken")
     args = parser.parse_args(argv)
     config = json.loads(args.config.read_text(encoding="utf-8"))
     problems = check_config(config)
@@ -226,6 +271,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("\n".join(problems))
         return 1
     records, problems = read_records(args.readings)
+    if args.branch:
+        config, taken = tightened(config, args.branch, records)
+        for line in taken:
+            print(line)
     found = first_look(config, records, problems)
     again = doubted(found)
     if args.look == "first":

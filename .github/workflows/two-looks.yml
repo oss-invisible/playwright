@@ -1,5 +1,5 @@
 # The two looks: the times of a long page, read on the published package, the candidate and retail Firefox 159.0 on the same machine, and judged over several
-# machines by scripts/ci_two_looks.py with the numbers of ci/two-looks.json (both as they are on main: a branch does not judge itself). FIRST LOOK: every case (a
+# machines by scripts/ci_two_looks.py with the numbers of ci/two-looks.json (both as they are on main: a branch does not judge itself, it may only tighten a number against retail). FIRST LOOK: every case (a
 # system and an arm of the page) on `copies` machines. SECOND LOOK: only for a case with a reading in doubt, on `more` machines, with the published package a second
 # time. The `verdict` job is the one answer and is red on a machine that did not read. Called by tests.yml.
 name: two-looks
@@ -122,7 +122,7 @@ jobs:
           path: ${{ runner.temp }}/readings
       - name: Judge the first look
         id: judge
-        run: python3 "$RUNNER_TEMP/judge/ci_two_looks.py" first --config "$RUNNER_TEMP/judge/two-looks.json" --readings "$RUNNER_TEMP/readings"
+        run: python3 "$RUNNER_TEMP/judge/ci_two_looks.py" first --config "$RUNNER_TEMP/judge/two-looks.json" --readings "$RUNNER_TEMP/readings" --branch ci/two-looks.json
       - name: The machines of the second look
         id: second
         env:
@@ -211,7 +211,7 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/readings
       - name: The verdict
-        run: python3 "$RUNNER_TEMP/judge/ci_two_looks.py" verdict --config "$RUNNER_TEMP/judge/two-looks.json" --readings "$RUNNER_TEMP/readings"
+        run: python3 "$RUNNER_TEMP/judge/ci_two_looks.py" verdict --config "$RUNNER_TEMP/judge/two-looks.json" --readings "$RUNNER_TEMP/readings" --branch ci/two-looks.json
       - name: refuse unless every job ran
         if: always()
         env:

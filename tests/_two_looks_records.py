@@ -40,11 +40,17 @@ def write(folder: Path, case: str, look: str, machine: int, arms: Arms, loads: i
     return path
 
 
-def look(name: str, folder: Path, cfg: Dict[str, Any]) -> int:
-    """The judge, ``first`` or ``verdict``, on the readings of ``folder``/readings."""
+def look(name: str, folder: Path, cfg: Dict[str, Any], branch: Any = None) -> int:
+    """The judge, ``first`` or ``verdict``, on the readings of ``folder``/readings; ``branch`` is what the file of the commit holds (a text as it is, else as JSON)."""
+    folder.mkdir(parents=True, exist_ok=True)
     path = folder / "config.json"
     path.write_text(json.dumps(cfg), encoding="utf-8")
-    return judge.main([name, "--config", str(path), "--readings", str(folder / "readings")])
+    args = [name, "--config", str(path), "--readings", str(folder / "readings")]
+    if branch is not None:
+        of_the_branch = folder / "branch.json"
+        of_the_branch.write_text(branch if isinstance(branch, str) else json.dumps(branch), encoding="utf-8")
+        args += ["--branch", str(of_the_branch)]
+    return judge.main(args)
 
 
 def asked(output: Path):
@@ -52,17 +58,18 @@ def asked(output: Path):
     return json.loads(output.read_text(encoding="utf-8").split("more=", 1)[1].splitlines()[0])
 
 
-def red_of(folder: Path, monkeypatch, cfg: Dict[str, Any], arms_of: Callable[[int], Arms]) -> bool:
+def red_of(folder: Path, monkeypatch, cfg: Dict[str, Any], arms_of: Callable[[int], Arms], branch: Any = None) -> bool:
     """The two looks as the workflow runs them, with ``arms_of(machine)`` read on each machine and the published package read twice alike: whether the verdict is red."""
+    folder.mkdir(parents=True, exist_ok=True)
     output = folder / "output"
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     for case in cfg["cases"]:
         for machine in range(1, cfg["copies"] + 1):
             write(folder / "readings", case, "first", machine, arms_of(machine), cfg["rounds"])
-    assert look("first", folder, cfg) == 0
+    assert look("first", folder, cfg, branch) == 0
     for ask in asked(output):
         arms = dict(arms_of(ask["machine"]))
         if "published" in arms:
             arms["published_bis"] = arms["published"]
         write(folder / "readings", "%s/%s" % (ask["system"], ask["case"]), "second", ask["machine"], arms, cfg["rounds"])
-    return look("verdict", folder, cfg) == 1
+    return look("verdict", folder, cfg, branch) == 1

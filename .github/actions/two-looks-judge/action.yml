@@ -1,6 +1,6 @@
 name: the judge of the two looks
 description: >-
-  Puts the judge of the two looks and its numbers, those of main, in $RUNNER_TEMP/judge (ci_two_looks.py and two-looks.json): a branch does not judge itself. Before
+  Puts the judge of the two looks and its numbers, those of main, in $RUNNER_TEMP/judge (ci_two_looks.py and two-looks.json): a branch does not judge itself (of its own file the judge takes only what it tightens, --branch). Before
   main holds them, those of the commit are used, and a notice says so. Use it after the checkout.
 runs:
   using: composite

@@ -247,6 +247,96 @@ def test_the_published_package_is_read_without_the_engine_and_the_core_of_this_r
     assert reading._env(False)["INVPW_BINARY_PATH"] == "of-this-round"
 
 
+#: What three browsers read once the candidate reads as retail does: CONFIG declares it 1.15 times as long.
+GONE = dict(SAME, candidate={READ: 10.0})
+TAKEN = "taken from the branch"
+
+
+def _of_the_branch(share=1.0, noise=0.034, margin=0.09, **more):
+    """CONFIG as the file of a commit holds it, with another entry against retail."""
+    out = json.loads(json.dumps(CONFIG))
+    out["cases"][CASE][READ]["retail"] = entry(share, noise, margin, **more)
+    return out
+
+
+def test_a_change_that_closes_a_difference_is_red_by_the_numbers_of_main_and_green_by_those_it_tightens(tmp_path, monkeypatch, capsys):
+    assert red_of(tmp_path / "main", monkeypatch, CONFIG, lambda machine: GONE)
+    capsys.readouterr()
+    assert not red_of(tmp_path / "branch", monkeypatch, CONFIG, lambda machine: GONE, _of_the_branch())
+    assert "%s %s against retail: %s (share 1.0, fixed 0; main has share 1.15, fixed 0)" % (CASE, READ, TAKEN) in capsys.readouterr().out
+
+
+def test_a_difference_closed_in_part_is_judged_by_the_part_the_branch_still_declares(tmp_path, monkeypatch):
+    arms = dict(SAME, candidate={READ: 10.2})
+    assert red_of(tmp_path / "main", monkeypatch, CONFIG, lambda machine: arms)
+    assert not red_of(tmp_path / "branch", monkeypatch, CONFIG, lambda machine: arms, _of_the_branch(1.05))
+
+
+def test_a_branch_that_tightens_a_number_and_keeps_the_difference_is_red(tmp_path, monkeypatch, capsys):
+    assert not red_of(tmp_path / "main", monkeypatch, CONFIG, lambda machine: SAME)
+    assert red_of(tmp_path / "branch", monkeypatch, CONFIG, lambda machine: SAME, _of_the_branch())
+    assert "%s %s against retail: red" % (CASE, READ) in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("branch, candidate", [
+    (_of_the_branch(1.4), 14.0),
+    (_of_the_branch(0.9), 9.0),
+    (_of_the_branch(noise=0.5), 10.0),
+    (_of_the_branch(margin=0.5), 10.0),
+    (_of_the_branch(margin=0.05), 10.0),
+    (_of_the_branch(kind="ms"), 10.0),
+    (config({CASE: {READ: {"published": entry(1.0, 0.032, 0.09)}}}), 10.0),
+    (config({CASE: {"load": CONFIG["cases"][CASE][READ]}}), 10.0),
+    (config({"windows/new-page": _of_the_branch()["cases"][CASE]}), 10.0),
+], ids=["farther-from-retail", "a-difference-on-the-other-side", "a-wider-noise", "a-wider-margin", "another-margin", "another-kind", "the-entry-taken-out", "the-reading-taken-out",
+        "the-case-taken-out"])
+def test_every_other_difference_of_the_file_of_the_branch_is_ignored(tmp_path, monkeypatch, capsys, branch, candidate):
+    """Readings that are red by the numbers of main and would be green by the branch's."""
+    arms = {"retail": {READ: 10.0}, "published": {READ: max(candidate, 11.5)}, "candidate": {READ: candidate}}
+    assert red_of(tmp_path, monkeypatch, CONFIG, lambda machine: arms, branch)
+    assert TAKEN not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name, value", [("copies", 1), ("more", 1), ("rounds", 1000), ("doubt", 100), ("red", 100)])
+def test_how_the_two_looks_are_run_and_judged_is_never_taken_from_the_branch(tmp_path, capsys, name, value):
+    branch = dict(json.loads(json.dumps(CONFIG)), **{name: value})
+    _first_look(tmp_path, SLOW)
+    assert look("first", tmp_path, CONFIG, branch) == 0
+    assert [ask["machine"] for ask in asked(tmp_path / "output")] == list(range(4, 14))
+    _second_look(tmp_path, SLOW)
+    assert look("verdict", tmp_path, CONFIG, branch) == 1
+    out = capsys.readouterr().out
+    assert "%s %s against published: red" % (CASE, READ) in out and TAKEN not in out
+
+
+def test_an_entry_against_the_published_package_is_never_taken_from_the_branch(tmp_path, monkeypatch, capsys):
+    cfg = config({CASE: {READ: {"published": entry(1.3, 0.032, 0.09)}}})
+    branch = config({CASE: {READ: {"published": entry(1.0, 0.032, 0.09)}}})
+    assert not red_of(tmp_path, monkeypatch, cfg, lambda machine: {"published": {READ: 10.0}, "candidate": {READ: 13.0}}, branch)
+    assert TAKEN not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("share, fixed, taken", [(1.0, 0, True), (0.886, 4.195, True), (0.772, 6.0, False), (0.772, 14.0, False)],
+                         ids=["no-difference", "half-of-it", "closer-on-some-machines-only", "farther"])
+def test_a_time_with_a_fixed_part_is_taken_only_when_it_is_closer_to_retail_on_every_machine(tmp_path, monkeypatch, capsys, share, fixed, taken):
+    """Readings that follow the numbers of the branch, on three machines of three speeds: red by those of main."""
+    cfg = config({CASE: {READ: {"retail": entry(0.772, 0.0478, 0.05, fixed=8.39)}}})
+    branch = config({CASE: {READ: {"retail": entry(share, 0.0478, 0.05, fixed=fixed)}}})
+
+    def arms(machine):
+        retail = [12.0, 20.0, 30.0][(machine - 1) % 3]
+        return {"retail": {READ: retail}, "candidate": {READ: fixed + share * retail}}
+
+    assert red_of(tmp_path, monkeypatch, cfg, arms, branch) == (not taken)
+    assert (TAKEN in capsys.readouterr().out) == taken
+
+
+@pytest.mark.parametrize("branch", ["{", "[]", config({})], ids=["not-json", "a-list", "no-case"])
+def test_a_file_of_the_branch_that_cannot_judge_leaves_the_numbers_of_main(tmp_path, monkeypatch, capsys, branch):
+    assert red_of(tmp_path, monkeypatch, CONFIG, lambda machine: GONE, branch)
+    assert "the numbers of the branch are not read: " in capsys.readouterr().out
+
+
 def _job(workflow: str, name: str) -> str:
     """The text of one job of a workflow whose jobs are parted by an empty line."""
     return workflow.split("\n  %s:\n" % name, 1)[1].split("\n\n", 1)[0]
@@ -265,6 +355,9 @@ def test_the_workflow_reads_with_the_reading_test_and_judges_with_the_judge_and_
     assert runs[0] == runs[1] and node in runs[0]
     assert "INVPW_TWO_LOOKS_LOOK: first" in look and "INVPW_TWO_LOOKS_LOOK: second" in more
     assert "machine: [%s]" % ", ".join(map(str, range(1, WHOLE["copies"] + 1))) in look
+    # the judge of main reads the file of the commit beside it, on both looks: what it tightens is taken
+    judged = [line for line in text.splitlines() if 'ci_two_looks.py" ' in line]
+    assert len(judged) == 2 and all(line.endswith(" --branch ci/two-looks.json") for line in judged)
 
 
 def test_the_gate_of_the_line_waits_for_the_two_looks_and_reads_their_result():
