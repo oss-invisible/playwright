@@ -667,7 +667,8 @@ def test_the_e2e_workflow_runs_the_step_on_a_pull_request_in_the_jobs_that_run_t
     text = (root / ".github" / "workflows" / "e2e.yml").read_text(encoding="utf-8")
     legs = {name: _job(text, name) for name in ("e2e-linux", "e2e-windows-control-a", "e2e-windows", "e2e-network", "e2e-network-windows", "e2e-network-cells", "e2e-network-cells-windows", "e2e-host", "e2e-host-windows", "e2e-page", "e2e-page-windows")}
     step = ('      - name: How many seeds the A/A of each oracle visits (all of them when the pull request touches the oracle)\n'
-            "        if: github.event_name == 'pull_request'\n        shell: bash\n        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n"
+            "        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'\n        shell: bash\n        env:\n"
+            "          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
             '        run: python scripts/ci_ab_pr_seeds.py "$BASE_SHA" >> "$GITHUB_ENV"\n')
     assert [name for name, body in legs.items() if step in body] == ["e2e-linux", "e2e-windows", "e2e-network", "e2e-network-windows", "e2e-host", "e2e-host-windows", "e2e-page", "e2e-page-windows"], "the jobs that run the oracles' tests, and only those (the network cells run no oracle)"
     for name in ("e2e-linux", "e2e-windows", "e2e-network", "e2e-network-windows", "e2e-host", "e2e-host-windows", "e2e-page", "e2e-page-windows"):

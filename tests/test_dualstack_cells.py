@@ -1695,10 +1695,13 @@ def test_the_report_folder_keeps_the_raw_record_of_every_run_and_the_lab_has_one
         def __init__(self, record: Dict[str, Any]) -> None:
             self.record = record
 
+    again = e2e.Look(Run({"case": "e"}), "ours-proxy-https_direct.look2", {"cli46:plain": Run({"case": "f"})}, {"cli46:plain": "retail-cli46_plain.look2.proxy-https_direct"})      # a further reading of a cell (``Measured.looks``)
     measured = type("M", (), {"ours": {"proxy-https/direct": Run({"case": "a"})}, "references": {"cli46:plain": Run({"case": "b"})},
-                              "diagnoses": {"authority": (Run({"case": "c"}), Run({"case": "d"}))}})()
+                              "diagnoses": {"authority": (Run({"case": "c"}), Run({"case": "d"}))}, "looks": {"proxy-https/direct": [again]}})()
     e2e.write_records(measured, tmp_path / "records")
-    assert sorted(p.name for p in (tmp_path / "records").iterdir()) == ["ours-authority.json", "ours-proxy-https_direct.json", "ref-authority.json", "ref-cli46_plain.json"]
+    assert sorted(p.name for p in (tmp_path / "records").iterdir()) == ["ours-authority.json", "ours-proxy-https_direct.json", "ours-proxy-https_direct.look2.json", "ref-authority.json",
+                                                                       "ref-cli46_plain.json", "ref-cli46_plain.look2.proxy-https_direct.json"]
+    assert json.loads((tmp_path / "records" / "ref-cli46_plain.look2.proxy-https_direct.json").read_text(encoding="utf-8")) == {"case": "f"}, "the retail run made again for a further reading is kept too"
     assert json.loads((tmp_path / "records" / "ref-authority.json").read_text(encoding="utf-8")) == {"case": "d"}, "a diagnosis keeps both of its records"
     assert json.loads((tmp_path / "records" / "ref-cli46_plain.json").read_text(encoding="utf-8")) == {"case": "b"}
     first, second = tmp_path / "sites.pem", tmp_path / "proxies.pem"

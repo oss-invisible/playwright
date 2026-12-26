@@ -40,7 +40,7 @@ jobs:
         id: changed
         shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           BRANCH: ${{ github.ref_name }}
         run: |
           set -o pipefail

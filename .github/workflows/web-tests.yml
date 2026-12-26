@@ -126,7 +126,7 @@ jobs:
       - name: The verdict
         if: always()
         env:
-          REF: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'main' }}
+          REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || (github.ref == 'refs/heads/main' && github.event.before) || 'main' }}
           RELEASE: ${{ inputs.release }}
         run: |
           set -euo pipefail

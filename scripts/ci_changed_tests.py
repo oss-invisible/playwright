@@ -4,7 +4,7 @@ That job is an early answer, not the verdict: the same files run again in the su
 all e2e is collected empty by the unit selection (pyproject's addopts); its answer comes from the e2e round.
 
 What the change is compared with:
-  * a pull request: the base commit of the event (`--base`), HEAD being the merge commit;
+  * a pull request, or a run of the merge queue: the base commit of the event (`--base`), HEAD being the merge commit;
   * a push of a branch: the nearest of origin/main and origin/release/*, the one that leaves the fewest commits of HEAD outside it. The branch itself is left
     out (a push of release/x would otherwise be compared with itself and find nothing).
 
@@ -44,7 +44,7 @@ def changed_tests(root, base):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--base", default="", help="the base commit of a pull request")
+    parser.add_argument("--base", default="", help="the base commit of a pull request or of a queue entry")
     parser.add_argument("--branch", default="", help="the branch being pushed")
     args = parser.parse_args(argv)
     root = Path(__file__).resolve().parents[1]

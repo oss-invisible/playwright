@@ -12,7 +12,8 @@ number the judge asks, rounded up to a whole number of squares. The browsers of 
 DECLARED DIFFERENCE (F372), what is left of it: ours is longer than retail from ``responseEnd`` to ``domContentLoadedEventEnd`` and to ``loadEventEnd``, and in the longest gap of the timer chain (on
 a new page under Windows and Linux, on the same page under Windows). Juggler's modules are imported at the birth of a content process, not at its first document; without that, ours is later still.
 The declaration is what ours is expected to read beside retail for each reading, in ``ci/two-looks.json`` (a share of retail, with a fixed part where one does not grow with the machine), with
-the noise and the margin it was measured with: the judge is red when ours grows past it and when it disappears.
+the noise and the margin it was measured with: the judge is red when ours grows past it and when it disappears. What the published package stands, on the same machine, from what was declared of
+it when it was published is taken away first (``scripts/ci_two_looks.py``, AGAINST RETAIL).
 stock-test: tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers
 
 THE FAULT (``INVPW_TWO_LOOKS_FAULT``, a number of ms; empty but in a proof of the judge): the page of the candidate, and no other, waits that long in its head, before the script that reads it, so
