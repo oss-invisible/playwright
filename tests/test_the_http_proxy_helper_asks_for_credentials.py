@@ -740,17 +740,23 @@ def test_the_telemetry_of_the_parent_may_be_named_only_on_the_road_of_the_launch
 
 @pytest.fixture
 def background_of_a_launch(monkeypatch):
-    """A launch registry empty for one test, a binary whose background hosts are ``ads.mozilla.org`` and ``push.services.mozilla.com`` (the lab reads them from the jars), and the events of that launch."""
+    """A launch registry empty for one test, a binary whose background hosts are ``ads.mozilla.org`` and ``push.services.mozilla.com`` (the lab reads them from the jars), and the events of that launch.
+
+    The setup asks nothing of the lab that a lab without the rule does not have: there the test fails on its assertion, not in its setup, which is what the proof of its registry row needs."""
     import _doh_servers
     import _firefox_background_hosts
     import _lab_pki
 
     monkeypatch.setattr(_firefox_background_hosts, "measured_background_hosts", lambda binary: ["ads.mozilla.org"] if binary == "the-binary" else [])
     monkeypatch.setattr(_firefox_background_hosts, "codec_and_settings_hosts", lambda binary: ["push.services.mozilla.com"] if binary == "the-binary" else [])
-    monkeypatch.setattr(_doh_servers, "_BACKGROUND_HOSTS", {})
-    monkeypatch.setattr(_lab_pki, "LAUNCH_EVENTS", {})
-    monkeypatch.setattr(_doh_servers, "LAUNCH_EVENTS", _lab_pki.LAUNCH_EVENTS)
-    return _lab_pki.note_on_the_road_of_a_launch
+    monkeypatch.setattr(_doh_servers, "_BACKGROUND_HOSTS", {}, raising=False)
+    monkeypatch.setattr(_lab_pki, "LAUNCH_EVENTS", {}, raising=False)
+    monkeypatch.setattr(_doh_servers, "LAUNCH_EVENTS", _lab_pki.LAUNCH_EVENTS, raising=False)
+
+    def note(*event):
+        getattr(_lab_pki, "note_on_the_road_of_a_launch", lambda *nothing: None)(*event)
+
+    return note
 
 
 def _named(double, doh):
@@ -775,7 +781,7 @@ def test_a_background_host_may_be_named_only_after_the_close_of_the_launch_began
     assert _named(alive, doh)                                        # the browser is alive
     background_of_a_launch(_Double.server, "close")
     assert _named(alive, doh)                                        # a CONNECT of before the close stays red when it is judged after it
-    assert not _named(_after(ads, push), doh)
+    assert not _named(_after(ads, push), doh), "after the close of its launch began, a background host of the binary is admitted by name"
     assert _named(_after(("page-a.test", 443)), doh)                 # the name of a page
     assert _named(_after(("ads.mozilla.org", 80)), doh)              # another port
     background_of_a_launch(_Double.server, "launch", "the-binary")
