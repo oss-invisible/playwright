@@ -370,3 +370,32 @@ def test_the_delay_of_a_mouse_click_is_how_long_each_press_is_held(clock, clicks
     page.call("mouseClick", {"x": 120.0, "y": 60.0, "clickCount": clicks, "delay": 150})
     presses = [e for e in page.log if e["m"] == "Page.dispatchMouseEvent" and e["type"] in ("mousedown", "mouseup")]
     assert [up["at"] - down["at"] for down, up in zip(presses[::2], presses[1::2])] == pytest.approx([150.0] * clicks)
+
+
+@pytest.mark.parametrize("asked,read", [
+    ({}, ["after", "last"]), ({"filter": "since-navigation"}, ["after", "last"]), ({"filter": "all"}, ["before", "after", "last"]),
+], ids=["the-default", "since-navigation", "all"])
+def test_the_console_and_the_errors_are_read_since_the_last_document(asked, read):
+    """Playwright's default: what came since the main frame's last new document; a navigation inside the document cuts nothing."""
+    engine, server = ScriptedJuggler(), JugglerServer()
+    try:
+        browser_type = BrowserTypeDispatcher(server)
+        LocalUtilsDispatcher(server)
+        browser = BrowserDispatcher(server, browser_type, engine, "firefox/1")
+        context = server.object(server.handle({"guid": browser.guid, "method": "newContext", "params": {}})["context"]["guid"])
+        server.handle({"guid": context.guid, "method": "newPage", "params": {"pageNumber": 1}})
+        (page,) = browser._page_targets.values()
+        session, main = engine.sessions["t1"], page.main_frame_id
+        def says(text):
+            engine.dispatch_event("Runtime.console", {"type": "log", "args": [{"value": text}]}, session)
+            engine.dispatch_event("Page.uncaughtError", {"frameId": main, "message": text, "stack": ""}, session)
+        says("before")
+        engine.dispatch_event("Page.navigationCommitted", {"frameId": main, "url": "http://a.test/", "name": ""}, session)
+        says("after")
+        engine.dispatch_event("Page.sameDocumentNavigation", {"frameId": main, "url": "http://a.test/#x"}, session)
+        says("last")
+        assert [m["text"] for m in server.handle({"guid": page.guid, "method": "consoleMessages", "params": asked})["messages"]] == read
+        errors = server.handle({"guid": page.guid, "method": "pageErrors", "params": asked})["errors"]
+        assert [e["error"]["error"]["message"] for e in errors] == read
+    finally:
+        server.shutdown()

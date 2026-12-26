@@ -322,7 +322,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "clearConsoleMessages": _m(),
         "clearPageErrors": _m(),
         "close": _m(served="reason"),
-        "consoleMessages": _m(declared={"filter": Refuse(unless=("all",))}),
+        "consoleMessages": _m(served="filter"),
         "emulateMedia": _m(served="colorScheme contrast forcedColors media reducedMotion"),
         "exposeBinding": _m(served="name", refused="noGlobal"),
         "goBack": _m(served="timeout waitUntil"),
@@ -337,7 +337,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "mouseMove": _m(served="steps x y", own="humanise"),      # `_cursor.py`
         "mouseUp": _m(served="button clickCount"),
         "mouseWheel": _m(served="deltaX deltaY"),
-        "pageErrors": _m(declared={"filter": Refuse(unless=("all",))}),
+        "pageErrors": _m(served="filter"),
         "reload": _m(served="timeout waitUntil"),
         "requestGC": _m(),
         "requests": _m(),

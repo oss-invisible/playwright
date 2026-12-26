@@ -4432,6 +4432,9 @@ class PageDispatcher(Dispatcher):
         #: The markers `set_content` waits for: the text its script logs -> (frame, event). See `op_set_content`.
         self._set_content_markers: Dict[str, tuple] = {}
         self._error_log: List[Dict] = []
+        #: The last entry of each log when the main frame last committed a new document: what "since-navigation" cuts at.
+        self._console_mark: Optional[Dict] = None
+        self._error_mark: Optional[Dict] = None
         #: ⛔ Capped like the others: a page that fetches in a loop
         #: must not exhaust the process driving it.
         self._request_log: List[Any] = []
@@ -5057,6 +5060,10 @@ class PageDispatcher(Dispatcher):
         elif method == "Page.navigationCommitted":
             if params.get("frameId") == self.main_frame_id:
                 self.web_sockets.new_document()
+                if self._console_log:
+                    self._console_mark = self._console_log[-1]
+                if self._error_log:
+                    self._error_mark = self._error_log[-1]
         # What can end the wait of a call (`_tell_calls`), with the commit the lifecycle announces.
         elif method == "Runtime.executionContextCreated":
             if self._calls_waiting:
@@ -5738,11 +5745,22 @@ class PageDispatcher(Dispatcher):
     def op_add_style_tag(self, params: Dict) -> Any:
         return self.frame.op_add_style_tag(params)
 
+    @staticmethod
+    def _since_navigation(log: List[Dict], mark: Optional[Dict], asked: Optional[str]) -> List[Dict]:
+        """`console_messages()` and `page_errors()`: Playwright's default is what came since the main frame's last new document, and "all" is the whole
+        log. A mark the log no longer holds (cleared, or pushed out) cuts nothing."""
+        entries = list(log)
+        if asked != "all":
+            for index in range(len(entries) - 1, -1, -1):
+                if entries[index] is mark:
+                    return entries[index + 1:]
+        return entries
+
     def op_console_messages(self, params: Dict) -> Any:
-        return {"messages": list(self._console_log)}
+        return {"messages": self._since_navigation(self._console_log, self._console_mark, params.get("filter"))}
 
     def op_page_errors(self, params: Dict) -> Any:
-        return {"errors": list(self._error_log)}
+        return {"errors": self._since_navigation(self._error_log, self._error_mark, params.get("filter"))}
 
     def op_clear_console_messages(self, params: Dict) -> Any:
         self._console_log.clear()
