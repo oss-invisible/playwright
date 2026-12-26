@@ -63,13 +63,13 @@ jobs:
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database
         run: python scripts/ci_lab_geoip.py build
-      - name: A node the page removes is let go
+      - name: A press the page answers by changing is done
         timeout-minutes: 8
         env:
           PYTHONUNBUFFERED: "1"
         run: |
           export INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF"
-          RUN=(python -m pytest tests/test_a_node_the_page_removes_under_the_pointer_is_let_go_f457_e2e.py -m e2e -o addopts= -v -rfEs -p no:cacheprovider)
+          RUN=(python -m pytest tests/test_a_press_the_page_answers_by_changing_is_done_f399_e2e.py -m e2e -o addopts= -v -rfEs -p no:cacheprovider)
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"
           else
