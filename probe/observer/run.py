@@ -1,11 +1,13 @@
-"""Probe (branch only): what Juggler's network observer costs a page, arm by arm, on one machine.
+"""Probe (branch only): what Juggler's network observer costs a page, arm by arm, on one machine, and what is left over when it is off.
 
     python probe/observer/run.py <arms.json> <out dir> <machine number>
 
-Arms: retail Firefox 159, ``untouched`` (the published engine as it is) and the repacked copies of ``arms.py``. All the browsers of a phase are open at once and take the units of work
+Arms: ``retail`` (Firefox 159), ``m-plain`` and ``m-ours`` (our executable driven as retail, without and with the values the product declares, ``one.py``), ``off`` and ``off-shown`` (the
+observer off, without and with a window on a display of the kind retail is on), ``ours``, ``A``, ``AB`` (``arms.py``). All the browsers of a phase are open at once and take the units of work
 in turn, in the order of a Williams square, so drift and the state of the machine reach every arm alike.
-Phase ``cache``: 18 rounds; every third round 200 hits of the cache, every round one page of 100 scripts of 1 KiB. Phase ``long``: 14 rounds; the long page, first load and second ``goto``.
-Phase ``profile`` (machine 1): the Gecko profile of the parent process of ``ours`` while it does the same work.
+Phase ``cache``: 18 rounds; every third round 200 hits of the cache and one page of 100 scripts of 1 MiB, every round one page of 100 scripts of 1 KiB. Phase ``long``: 14 rounds; the long
+page, first load and second ``goto``. Phase ``identity`` (machine 1): ``ours``, ``A`` and ``AB`` run the same requests three times each and keep every message of the browser.
+Phase ``profile`` (machine 1, Linux): the Gecko profile of the parent process of ``ours`` and of ``AB`` while they do the same work.
 """
 import json
 import queue
@@ -23,6 +25,9 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 ANSWER_S = 400
 CACHE_ROUNDS, LONG_ROUNDS = 18, 14
+NAMES = ["retail", "m-plain", "m-ours", "off", "off-shown", "ours", "A", "AB"]
+ENGINE_OF = {"m-plain": "ours", "m-ours": "ours", "off-shown": "off"}
+SAID = ["ours", "A", "AB"]
 
 
 class Arm:
@@ -31,11 +36,12 @@ class Arm:
         env = dict(os.environ, PYTHONPATH=str(ROOT / "tests"))
         env.pop("INVISIBLE_SEAL_FILE", None)
         firefox = "-"
-        if name in arms:
-            firefox = arms[name]["binary"]
-            env["INVISIBLE_SEAL_FILE"] = arms[name]["seal"]
-        who = "retail" if name == "retail" else "ours"
-        self.process = subprocess.Popen([sys.executable, "-u", str(HERE / "one.py"), mode, who, firefox, sites[0], sites[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+        engine = ENGINE_OF.get(name, name)
+        if engine in arms:
+            firefox = arms[engine]["binary"]
+            env["INVISIBLE_SEAL_FILE"] = arms[engine]["seal"]
+        who = name if name == "retail" or name in ENGINE_OF else "ours"
+        self.process = subprocess.Popen([sys.executable, "-u", str(HERE / "one.py"), mode, who, firefox, *sites], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
                                         encoding="utf-8", errors="replace", env=env, cwd=str(cwd))
         self.lines = queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
@@ -105,6 +111,7 @@ def low_mean(values):
 
 
 def main(arms_file, out, machine):
+    import identity
     import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as long_test
     import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as bodies
     from test_the_times_of_a_long_page_e2e import _orders
@@ -112,13 +119,13 @@ def main(arms_file, out, machine):
     arms = json.loads(Path(arms_file).read_text(encoding="utf-8"))
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    names = ["retail", "untouched"] + list(arms)
+    names = NAMES
     orders = _orders(names)
     record = {"system": "windows" if sys.platform == "win32" else "linux", "machine": int(machine), "hits": {n: [] for n in names}, "scripts": {n: [] for n in names},
-              "new-page": {n: [] for n in names}, "same-page": {n: [] for n in names}, "dead": {}}
+              "big": {n: [] for n in names}, "new-page": {n: [] for n in names}, "same-page": {n: [] for n in names}, "dead": {}}
     dead = record["dead"]
-    with bodies._Site() as bodies_server, long_test._Site() as long_server, tempfile.TemporaryDirectory(prefix="invpw-probe-", ignore_cleanup_errors=True) as cwd:
-        sites = (bodies_server.url(""), long_server.url(""))
+    with bodies._Site() as bodies_server, long_test._Site() as long_server, identity.Site() as said_server, tempfile.TemporaryDirectory(prefix="invpw-probe-", ignore_cleanup_errors=True) as cwd:
+        sites = (bodies_server.url(""), long_server.url(""), said_server.url(""))
 
         def cache(started):
             for round_ in range(CACHE_ROUNDS):
@@ -128,6 +135,7 @@ def main(arms_file, out, machine):
                     try:
                         if round_ % 3 == 0:
                             record["hits"][name].append(started[name].ask(cmd="hits"))
+                            record["big"][name].append(started[name].ask(cmd="big"))
                         record["scripts"][name].append(started[name].ask(cmd="scripts"))
                     except Exception as exc:        # noqa: BLE001
                         drop(dead, "cache", started, name, exc)
@@ -152,28 +160,44 @@ def main(arms_file, out, machine):
             (out / ("observer-%s-%s.json" % (record["system"], machine))).write_text(json.dumps(record), encoding="utf-8")
 
         if int(machine) == 1:
-            def profile(started):
-                if "ours" not in started:
-                    return
-                arm = started["ours"]
-                arm.ask(cmd="hits")                 # the first one waits for the start-up work of the profile, outside the profile
-                arm.ask(cmd="profile_start")
-                for _ in range(3):
-                    arm.ask(cmd="hits")
-                    arm.ask(cmd="scripts")
-                for _ in range(2):
-                    arm.ask(cmd="long", same_page=False)
-                arm.ask(cmd="profile_stop", path=str(out.resolve() / ("profile-%s.json" % record["system"])))
+            def said(started):
+                for repeat in range(3):
+                    for name in SAID:
+                        if name not in started:
+                            continue
+                        try:
+                            started[name].ask(cmd="identity", path=str(out.resolve() / ("identity-%s-%s-%d.json" % (record["system"], name, repeat))))
+                        except Exception as exc:        # noqa: BLE001
+                            drop(dead, "identity", started, name, exc)
+                    print("identity round %d" % (repeat + 1), flush=True)
 
-            phase("chrome", ["ours"], arms, sites, cwd, profile, dead)
+            phase("chrome", SAID, arms, sites, cwd, said, dead)
 
-    print("| arm | cache hit ms (low mean) | 100 scripts load ms | long new dcl / load | long same dcl / load |")
+        if int(machine) == 1 and record["system"] == "linux":
+            for profiled in ("ours", "AB"):
+                def profile(started, name=profiled):
+                    if name not in started:
+                        return
+                    arm = started[name]
+                    arm.ask(cmd="hits")                 # the first one waits for the start-up work of the profile, outside the profile
+                    arm.ask(cmd="profile_start")
+                    for _ in range(3):
+                        arm.ask(cmd="hits")
+                        arm.ask(cmd="scripts")
+                    for _ in range(2):
+                        arm.ask(cmd="long", same_page=False)
+                    arm.ask(cmd="profile_stop", path=str(out.resolve() / ("profile-%s-%s.json" % (record["system"], name))))
+
+                phase("chrome", [profiled], arms, sites, cwd, profile, dead)
+
+    print("| arm | cache hit ms (low mean) | 100 scripts load ms | 100 x 1 MiB load ms | 1 MiB body ms | long new dcl / load | long same dcl / load |")
     for name in names:
         hits = [value for batch in record["hits"][name] for value in batch]
         median = lambda rows, key: "%.1f" % statistics.median(load[key] for load in rows) if rows else "-"
         times = lambda case: "%s / %s" % (median(record[case][name], "dom_content_loaded"), median(record[case][name], "load"))
-        print("| %s | %s | %s | %s | %s |" % (
-            name, "%.3f" % low_mean(hits) if hits else "-", median(record["scripts"][name], "load"), times("new-page"), times("same-page")), flush=True)
+        print("| %s | %s | %s | %s | %s | %s | %s |" % (
+            name, "%.3f" % low_mean(hits) if hits else "-", median(record["scripts"][name], "load"), median(record["big"][name], "load"), median(record["big"][name], "y"),
+            times("new-page"), times("same-page")), flush=True)
     if dead:
         raise SystemExit("FAIL arms that stopped: %s" % sorted(dead))
 

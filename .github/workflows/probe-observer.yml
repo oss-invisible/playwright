@@ -76,7 +76,7 @@ jobs:
           RUN=(python -u probe/observer/run.py "$WORK/arms.json" "$OUT" ${{ matrix.machine }})
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - name: Milliseconds of the parent by function
-        if: always() && matrix.machine == 1
+        if: always() && matrix.machine == 1 && runner.os == 'Linux'
         shell: bash
         run: |
           for f in "$OUT"/profile-*.json; do python probe/observer/profile_report.py "$f"; done
