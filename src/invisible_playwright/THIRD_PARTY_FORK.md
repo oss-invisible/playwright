@@ -84,7 +84,7 @@ They are history now, kept because they say what the fork was for:
   request as a `getattr` default whether or not it was used. Each `FrameInfo` holds
   its frame, and a finished frame keeps its locals, among them the raw protocol
   message with base64 post and response bodies, for as long as anything reaches
-  the done task: ~22 frames per routed request, about 90 KB each, on a page
+  the done task: ~22 frames per routed request, on a page
   fetching in a loop. `_capture_stack_trace()` walks the frames once into plain dicts. Applied
   verbatim; the four files carry the upstream diff with only the package path
   changed.

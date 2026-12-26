@@ -2320,6 +2320,28 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_a_finished_task_holds_nothing.py::test_a_task_of_the_sync_client_carries_no_frames",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the sync client stored the stack of its caller on every task it created as frame objects (__pw_stack__ = inspect.stack(0)), so a finished task that something still held kept alive every frame of the caller with all its locals; the task now carries plain data only (the frames as file, line, column and function, and the name of the call)",
+  "fix": "oss-invisible/playwright@c3f1298e65010fa779e0247f742d20fe3fd962cc",
+  "pr": "oss-invisible/playwright#829",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_finished_task_holds_nothing.py::test_the_client_reaches_asyncio_wait_only_through_wait_released",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Python 3.14.0 to 3.14.6 asyncio.wait keeps every task that waited on a future still pending (CPython gh-152569), and every call of the client to the browser waits on one that never completes, so finished tasks were never released; every wait of the client now goes through one helper that releases them, and this test is red on a direct use anywhere else in the client",
+  "fix": "oss-invisible/playwright@c3f1298e65010fa779e0247f742d20fe3fd962cc",
+  "pr": "oss-invisible/playwright#829",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_proxy_requests_beyond_stock_judge.py::test_an_entry_with_only_in_cells_declares_its_request_in_its_cells_and_in_no_other_cell",
   "os": [
    "linux",
