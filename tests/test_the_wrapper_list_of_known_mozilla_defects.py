@@ -45,7 +45,7 @@ def test_the_list_is_a_list_the_matchers_check_accepts_for_the_engine_it_was_see
 
 def test_the_list_holds_d31_and_names_no_frame_because_the_top_frames_depend_on_the_runner(matcher):
     rows = matcher.load(ROOT / "ci" / "mozilla-defects.json")
-    assert [row["id"] for row in rows] == ["D31", "D45", "D77", "D82"]
+    assert [row["id"] for row in rows] == ["D31", "D45", "D77", "D82", "D83"]
     signature = rows[0]["signature"]
     assert signature == {"process": "backgroundtask", "phase": ["run", "exit"], "thread": "FSBroker",
                          "reason": "MOZ_CRASH(mozilla::detail::MutexImpl::mutexLock: pthread_mutex_lock failed)"}

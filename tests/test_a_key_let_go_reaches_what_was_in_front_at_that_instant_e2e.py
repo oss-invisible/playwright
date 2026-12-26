@@ -19,7 +19,16 @@ focus at normal priority (``PBrowser.ipdl:666-668``), so in the content process 
 
 The listeners of the popup are attached when ``window.open`` has returned, and the popup may have been given the focus before
 that. A window that has the focus when its listeners are attached (``document.hasFocus()``) is heard as ``had focus``, and counts
-as a window that said it has the focus.
+as a window that said it has the focus. A popup with a served page attaches the same listeners when its page runs.
+
+A popup window on ``about:blank`` may never be focused, and that is Firefox's own (bug 2110359; run 51898156983 of
+oss-invisible/playwright): ``browser/base/content/browser-init.js`` (``_setupFirstContentWindowPaintPromise``) waits, after the
+``MozLayerTreeReady`` of a new window, for a ``MozAfterPaint`` that a window with nothing else to repaint does not give, so
+``_setInitialFocus`` never focuses its browser. The popup hears no focus, and a key let go then may reach nobody. Those two symptoms,
+and no other, are not red when the popup's own window shows that signature in the chrome (read through Marionette) and matches the
+row D83 of ``ci/mozilla-defects.json``; the walk then says ``MATCHED D83``. A popup with a served page paints, so the walk on a
+served popup excuses nothing. The held keys are walked on the empty popup: a release that falls while a served popup changes
+document reaches nobody, in Mozilla's Firefox too (run 51904814164 of oss-invisible/playwright).
 
 The walk runs on a desktop of its own (``headless=True``): retail's measures are of a Firefox with nothing else at work on the
 desktop. With another program's window in front when a popup window opens, gone 100 to 300 ms later, retail Firefox too gives the
@@ -34,14 +43,21 @@ popup is already in front and receives the keyup of a press of 0 ms.
 """
 from __future__ import annotations
 
+import json
+import sys
 import threading
+import warnings
 from http.server import BaseHTTPRequestHandler
+from pathlib import Path
 
 import pytest
 
 from _focus_evidence import focus_evidence
 from _servers import LocalServer
 from _waits import wait_until
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import ci_crash_evidence as crash  # noqa: E402
 
 pytestmark = pytest.mark.e2e
 
@@ -54,9 +70,30 @@ FEATURES = {"window": "width=300,height=200", "tab": ""}
 SLACK_MS = 20
 NOW = "performance.timeOrigin + performance.now()"
 
+#: The paints of every browser window opened from now on, as its chrome sees them.
+WATCH_WINDOWS = """
+if (!globalThis.invpwWindows) {
+  globalThis.invpwWindows = [];
+  globalThis.invpwObserver = { observe(win) {
+    let href = "";
+    try { href = String(win.location.href); } catch (e) { return; }
+    if (href !== "chrome://browser/content/browser.xhtml") return;
+    const seen = { win, events: [] };
+    globalThis.invpwWindows.push(seen);
+    for (const type of ["MozLayerTreeReady", "MozAfterPaint"])
+      win.windowRoot.addEventListener(type, () => seen.events.push(type), true);
+  } };
+  Services.obs.addObserver(globalThis.invpwObserver, "chrome-document-global-created");
+}
+return "watching";
+"""
+FORGET_WINDOWS = "globalThis.invpwWindows.length = 0; return 'forgotten';"
+READ_WINDOWS = "return JSON.stringify(globalThis.invpwWindows.map(w => ({ events: w.events, active: Services.focus.activeWindow === w.win })));"
+
 PAGE = b"""<!doctype html><meta charset=utf-8><title>opener</title><button id=b>open</button>
 <script>
 window.__features = '';
+window.__url = '';
 window.__keys = [];
 function listen(w, name) {
   const note = e => window.__keys.push([name, e.type, e.timeStamp + w.performance.timeOrigin]);
@@ -72,8 +109,18 @@ listen(window, 'opener');
 document.getElementById('b').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.repeat) return;
   e.preventDefault();
-  listen(window.open('', '_blank', window.__features), 'popup');
+  const popup = window.open(window.__url, '_blank', window.__features);
+  // A served popup attaches its listeners itself, when its page runs.
+  if (!window.__url) listen(popup, 'popup');
 });
+</script>
+"""
+
+#: A popup with content: its page attaches the listeners and says when it has loaded.
+POPUP_PAGE = b"""<!doctype html><meta charset=utf-8><title>popup</title><p>popup
+<script>
+opener.listen(window, 'popup');
+addEventListener('load', () => opener.__keys.push(['popup', 'load', performance.timeOrigin + performance.now()]));
 </script>
 """
 
@@ -83,11 +130,12 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        body = POPUP_PAGE if self.path == "/popup" else PAGE
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(PAGE)))
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(PAGE)
+        self.wfile.write(body)
 
 
 @pytest.fixture
@@ -137,81 +185,202 @@ def _heard(page, who, type_):
     return _heard_in(page.evaluate("window.__keys"), who, type_)
 
 
-def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, site):
+def _popup_window_reading(had_focus, windows):
+    """What the walk read of a popup and of its window, as the record the list of known Mozilla defects matches: whether the popup said it
+    has the focus, and the paints of its window from the first ``MozLayerTreeReady`` on, then whether that window is the active one. With
+    no popup window (a tab) or several there are no lines, and no row matches."""
+    lines = []
+    if len(windows) == 1:
+        events = windows[0]["events"]
+        if "MozLayerTreeReady" in events:
+            after = events[events.index("MozLayerTreeReady") + 1:]
+            lines = ["MozLayerTreeReady"] + [event for event in after if event != "MozLayerTreeReady"]
+        lines.append("window active" if windows[0]["active"] else "window not active")
+    return {"leaf": "popup.had_focus", "read": had_focus, "other": True, "threads": {"popup window": lines}}
+
+
+def _judge(held, binary):
+    """``(red, said)`` of the symptoms D83 may leave: ``held`` is a list of ``(line, had_focus, windows)``. A line stays red unless the
+    popup and its window carry the whole signature of a row of ci/mozilla-defects.json; a matcher, a list or an engine version that
+    cannot be read takes out nothing."""
+    try:
+        matcher = crash.load_matcher(crash.matcher_path())
+        rows, version = matcher.load(crash.DEFECTS_LIST), crash.engine_version(binary)
+        red, matched = [], []
+        for line, had_focus, windows in held:
+            reading = _popup_window_reading(had_focus, windows)
+            if matcher.match_reading(rows, version, reading) is None:
+                red.append("%s; no known Mozilla defect: the popup window read %r" % (line, reading["threads"]["popup window"]))
+            else:
+                matched.append(reading)
+        if not matched:
+            return red, []
+        ruled_red, said = matcher.verdict_readings(rows, version, matched)
+    except Exception as exc:  # noqa: BLE001 - whatever cannot be read, nothing is excused
+        return ["%s; the list of known Mozilla defects could not judge it (%s: %s)" % (line, type(exc).__name__, exc) for line, _, _ in held], []
+    if ruled_red:
+        return [line for line, _, _ in held] + list(said), []
+    return red, list(said)
+
+
+def _chrome(chrome, script):
+    """Run ``script`` in one sandbox of the chrome that lives across calls, so what the observer has noted is there."""
+    return chrome._m.call("WebDriver:ExecuteScript", {"script": script, "args": [], "sandbox": "d83", "newSandbox": False})["value"]
+
+
+class _Walk:
+    """The page of a walk in one browser: the steps the walks share, and what they found wrong."""
+
+    def __init__(self, context, page, focus):
+        self.context, self.page, self.focus, self.wrong = context, page, focus, []
+
+    def ready(self, popup, url=""):
+        """The page in front with its button focused and nothing heard, about to open a ``popup`` on ``url`` (empty: about:blank)."""
+        self.page.bring_to_front()
+        self.page.evaluate("([f, u]) => { window.__features = f; window.__url = u; document.getElementById('b').focus(); window.__keys = []; }",
+                           [FEATURES[popup], url])
+
+    def keys(self):
+        return self.page.evaluate("window.__keys")
+
+    def wait(self, condition):
+        return wait_until(condition, WAIT_S, lambda: self.page.wait_for_timeout(50))
+
+    def said(self, who, type_):
+        return self.wait(lambda: _heard(self.page, who, type_))
+
+    def read(self, who, type_, case):
+        if self.said(who, type_):
+            return True
+        self.wrong.append("%s: the %s heard no %s: %r" % (case, who, type_, self.keys()))
+        self.focus.write()
+        return False
+
+    def let_go_after_focus(self, case):
+        """What is wrong with a release sent once the popup had said it has the focus."""
+        if not self.read("popup", "keyup", case):
+            return
+        keys = self.keys()
+        ups = [k[0] for k in keys if k[1] == "keyup"]
+        if ups != ["popup"]:
+            self.wrong.append("%s: the keyup reached %r" % (case, ups))
+        taken = _took_the_front_back(keys)
+        if taken:
+            self.wrong.append("%s: %s" % (case, taken))
+
+    def close_popup(self, case):
+        if self.wrong:
+            self.focus.write()
+        if not self.wait(lambda: len(self.context.pages) == 2):
+            self.wrong.append("%s: %d pages, not the page and its popup" % (case, len(self.context.pages)))
+        for other in self.context.pages:
+            if other != self.page:
+                other.close()
+
+
+def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, site, monkeypatch, record_property):
+    from invisible_playwright import InvisiblePlaywright
+    from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, Chrome
+
+    monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
+    held = []  # the symptoms D83 may leave, each with the popup's own window: judged once the walk is over
+    prefs = {**PRODUCT_FOCUS_PREFS, "remote.prefs.recommended": False, "marionette.port": 0}
+    with focus_evidence("let_go") as focus, InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, headless=True,
+                                                                extra_args=MARIONETTE_ARGS, extra_prefs=prefs) as browser:
+        context = browser.new_context()
+        page = context.new_page()
+        chrome = Chrome(page)
+        try:
+            _chrome(chrome, WATCH_WINDOWS)
+            page.goto(site)
+            walk = _Walk(context, page, focus)
+
+            def popup_windows():
+                return json.loads(_chrome(chrome, READ_WINDOWS))
+
+            for popup, hold in CASES:
+                for round_ in range(ROUNDS):
+                    case = "%s held %d ms, round %d" % (popup, hold, round_)
+                    _chrome(chrome, FORGET_WINDOWS)
+                    walk.ready(popup)
+                    before = page.evaluate(NOW)
+                    page.keyboard.press("Enter", delay=hold)
+                    returned = page.evaluate(NOW)
+                    heard = walk.wait(lambda: any(k[1] == "keyup" for k in walk.keys()))
+                    # Held this long, the popup has the front, before the release or after it. A release nobody heard asks the same of it.
+                    focused = walk.said("popup", "focus") if hold == 400 or not heard else True
+                    keys = walk.keys()
+                    down = [k for k in keys if k[1] == "keydown"]
+                    up = [k for k in keys if k[1] == "keyup"]
+                    symptoms = ([] if focused else ["the popup never said it has the focus"]) + ([] if up else ["nobody heard the release"])
+                    if len(down) != 1 or len(up) > 1:
+                        walk.wrong.append("%s: %r" % (case, keys))
+                    elif up:
+                        problem = _front_at_release(keys, hold)
+                        if problem:
+                            walk.wrong.append("%s: %s" % (case, problem))
+                        # Never shorter than asked, and the release is born within the command that made it.
+                        read_hold = up[0][2] - down[0][2]
+                        if read_hold < hold - SLACK_MS or read_hold > returned - before:
+                            walk.wrong.append("%s: keyup-keydown %.1f ms, the command took %.1f ms" % (case, read_hold, returned - before))
+                    if symptoms:
+                        held.append(("%s: %s: %r" % (case, " and ".join(symptoms), keys), focused, popup_windows()))
+                        focus.write()
+                    walk.close_popup(case)
+
+            # The other side, on every machine: the release is sent once the popup has said it has the focus.
+            for popup in FEATURES:
+                case = "%s, let go after its focus" % popup
+                _chrome(chrome, FORGET_WINDOWS)
+                walk.ready(popup)
+                page.keyboard.down("Enter")
+                focused = walk.said("popup", "focus")
+                # Without the opener's blur the rounds above would not tell a late keyup from a right one.
+                walk.read("opener", "blur", case)
+                page.keyboard.up("Enter")
+                if focused:
+                    walk.let_go_after_focus(case)
+                else:
+                    walk.wait(lambda: any(k[1] == "keyup" for k in walk.keys()))
+                    keys = walk.keys()
+                    if any(k[:2] == ["opener", "keyup"] for k in keys) or _took_the_front_back(keys):
+                        walk.wrong.append("%s: the release reached the opener, or the opener took the front back: %r" % (case, keys))
+                    held.append(("%s: the popup never said it has the focus: %r" % (case, keys), False, popup_windows()))
+                    focus.write()
+                walk.close_popup(case)
+        finally:
+            chrome.close()
+    red, said = _judge(held, firefox_binary) if held else ([], [])
+    if said:
+        record_property("known_mozilla_defects", "\n".join(said))
+        warnings.warn("\n".join(said))
+    walk.wrong.extend(red)
+    assert not walk.wrong, "\n".join(walk.wrong)
+
+
+def test_a_key_let_go_after_a_served_popup_has_loaded_and_has_the_focus_reaches_it(firefox_binary, site):
+    """The release of a popup with content, sent once the popup's own page has said it has loaded and has the focus. Its window paints,
+    so Firefox focuses it: nothing is excused here."""
     from invisible_playwright import InvisiblePlaywright
 
-    wrong = []
-    with focus_evidence("let_go") as focus, InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False,
-                                                                headless=True) as browser:
+    with focus_evidence("let_go_served") as focus, InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False,
+                                                                       headless=True) as browser:
         context = browser.new_context()
         page = context.new_page()
         page.goto(site)
-
-        def ready(popup):
-            page.bring_to_front()
-            page.evaluate("f => { window.__features = f; document.getElementById('b').focus(); window.__keys = []; }",
-                          FEATURES[popup])
-
-        def read(who, type_, case):
-            if wait_until(lambda: _heard(page, who, type_), WAIT_S, lambda: page.wait_for_timeout(50)):
-                return True
-            wrong.append("%s: the %s heard no %s: %r" % (case, who, type_, page.evaluate("window.__keys")))
-            focus.write()
-            return False
-
-        def close_popup(case):
-            if not wait_until(lambda: len(context.pages) == 2, WAIT_S, lambda: page.wait_for_timeout(50)):
-                wrong.append("%s: %d pages, not the page and its popup" % (case, len(context.pages)))
-            for other in context.pages:
-                if other != page:
-                    other.close()
-
-        for popup, hold in CASES:
-            for round_ in range(ROUNDS):
-                case = "%s held %d ms, round %d" % (popup, hold, round_)
-                ready(popup)
-                before = page.evaluate(NOW)
-                page.keyboard.press("Enter", delay=hold)
-                returned = page.evaluate(NOW)
-                wait_until(lambda: any(k[1] == "keyup" for k in page.evaluate("window.__keys")), WAIT_S,
-                           lambda: page.wait_for_timeout(50))
-                # Held this long, the popup has the front, before the release or after it.
-                if hold == 400:
-                    read("popup", "focus", case)
-                keys = page.evaluate("window.__keys")
-                down = [k for k in keys if k[1] == "keydown"]
-                up = [k for k in keys if k[1] == "keyup"]
-                if len(down) != 1 or len(up) != 1:
-                    wrong.append("%s: %r" % (case, keys))
-                else:
-                    problem = _front_at_release(keys, hold)
-                    if problem:
-                        wrong.append("%s: %s" % (case, problem))
-                    # Never shorter than asked, and the release is born within the command that made it.
-                    read_hold = up[0][2] - down[0][2]
-                    if read_hold < hold - SLACK_MS or read_hold > returned - before:
-                        wrong.append("%s: keyup-keydown %.1f ms, the command took %.1f ms" % (case, read_hold, returned - before))
-                if wrong:
-                    focus.write()
-                close_popup(case)
-
-        # The other side, on every machine: the release is sent once the popup has said it has the focus.
+        walk = _Walk(context, page, focus)
         for popup in FEATURES:
-            case = "%s, let go after its focus" % popup
-            ready(popup)
-            page.keyboard.down("Enter")
-            read("popup", "focus", case)
-            # Without the opener's blur the rounds above would not tell a late keyup from a right one.
-            read("opener", "blur", case)
-            page.keyboard.up("Enter")
-            if read("popup", "keyup", case):
-                ups = [k[0] for k in page.evaluate("window.__keys") if k[1] == "keyup"]
-                if ups != ["popup"]:
-                    wrong.append("%s: the keyup reached %r" % (case, ups))
-                taken = _took_the_front_back(page.evaluate("window.__keys"))
-                if taken:
-                    wrong.append("%s: %s" % (case, taken))
-            if wrong:
-                focus.write()
-            close_popup(case)
-    assert not wrong, "\n".join(wrong)
+            for round_ in range(ROUNDS):
+                case = "%s served, let go after its load and its focus, round %d" % (popup, round_)
+                walk.ready(popup, "/popup")
+                page.keyboard.down("Enter")
+                walk.read("popup", "load", case)
+                walk.read("popup", "focus", case)
+                walk.read("opener", "blur", case)
+                page.keyboard.up("Enter")
+                walk.let_go_after_focus(case)
+                downs = [k[0] for k in walk.keys() if k[1] == "keydown"]
+                if downs != ["opener"]:
+                    walk.wrong.append("%s: the keydown reached %r" % (case, downs))
+                walk.close_popup(case)
+    assert not walk.wrong, "\n".join(walk.wrong)
