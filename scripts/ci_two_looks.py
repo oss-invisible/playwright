@@ -15,6 +15,14 @@ read the same deviation.
 
 A deviation against ``published`` counts when the candidate is SLOWER; against ``retail``, whose expected value is what is declared to differ, in either direction: grown, or gone.
 
+AGAINST RETAIL, WHAT THE RUN AND THE MACHINE ADD IS TAKEN AWAY. The published package reads the same page on the same machine in the same minutes. What it stands there from what was declared of
+it is not the change: the run as a whole stands apart from the run that estimated the numbers, by the same amount on all its machines, so more machines do not average it out. So the deviation
+against ``retail`` is the candidate over its expected value, DIVIDED by the published package over ITS expected value, minus 1 (an entry of ``kind`` ms is not divided). The candidate is expected
+as the file of main says, or of the branch where it tightens. The published package is expected as the file said WHEN IT WAS PUBLISHED: ``ci/two-looks.json`` at the tag ``v<version>`` of the
+version the records name. So a difference a change closed on main and no package has yet reads 0, and so does one main has since declared larger. 79.67.0 was published before the file
+(``BEFORE_THE_FILE``). A record with no version, or a tag that is neither here nor given by origin: red. A reading that file declared nothing of is expected as the candidate is, and a line says so.
+When the published package itself stands from what was declared of it by more than the margin, a line says by how much; that is no red.
+
 FIRST LOOK, ``copies`` machines per case: a reading is in doubt when its deviation is beyond the larger of ``doubt`` x noise / sqrt(copies) and the margin. ``first`` writes the machines of the
 second look (``more`` of each case with a doubt) as ``more=`` on ``GITHUB_OUTPUT``. SECOND LOOK, on those machines, with the published package a second time (``published_bis``): ``verdict`` judges
 each reading in doubt on all the machines, red beyond the larger of ``red`` x noise / sqrt(copies + more) and the margin; and if the second copy stands from the first one by more than the margin on
@@ -28,7 +36,7 @@ A round that COULD NOT SEE a declared difference disappear says so: for an entry
 look would stand within the limit of the verdict (a slow machine under an entry with ``fixed``, or a difference smaller than the margin). That line is no red and changes no outcome.
 
 A machine that is missing, read twice or not asked for, a browser with fewer loads than ``rounds``, a reading that is not a number: red. Nothing is printed but the entries taken from the branch,
-equal, doubt, red, the differences the round could not see disappear and what is missing. Only a red reading says more on its line: how far it stands from the expected value, the limit it passed,
+equal, doubt, red, the differences the round could not see disappear, the two lines of AGAINST RETAIL and what is missing. Only a red reading says more on its line: how far it stands from the expected value, the limit it passed,
 the rule and what to do.
 """
 from __future__ import annotations
@@ -37,6 +45,8 @@ import argparse
 import json
 import math
 import os
+import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -46,6 +56,11 @@ COPY = "published_bis"
 REFERENCES = ("published", "retail")
 #: What an entry of the config can say of a reading against a reference.
 FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified")
+#: The config in the tree of a commit, and the key of a record that holds what its published package was published with: (version, cases).
+CONFIG_PATH = "ci/two-looks.json"
+THEN = "published_with"
+#: A version published before the file -> the commit with the first one of main. Its entry goes once a later version is the published one.
+BEFORE_THE_FILE = {"79.67.0": "8b5ea9778d87924de250b5d24c8aadcaba647224"}
 #: (case, look, machine) -> the record of that machine.
 Records = Dict[Tuple[str, str, int], Dict[str, Any]]
 
@@ -116,6 +131,57 @@ def read_records(directory: Path) -> Tuple[Records, List[str]]:
     return records, problems
 
 
+def _git(*args: str) -> Optional[str]:
+    """What ``git`` prints in this directory, None when it fails."""
+    done = subprocess.run(["git", *args], capture_output=True, encoding="utf-8", errors="replace")
+    return done.stdout if done.returncode == 0 else None
+
+
+def _brought(name: str, refspec: str) -> bool:
+    """Whether the commit ``name`` is here, after asking origin for it alone when it is not."""
+    if _git("cat-file", "-e", name + "^{commit}") is None:
+        subprocess.run([sys.executable, "scripts/ci_git_network.py", "git", "fetch", "--no-tags", "--depth=1", "origin", refspec], check=False)
+    return _git("cat-file", "-e", name + "^{commit}") is not None
+
+
+def published_with(version: str) -> Tuple[Optional[Dict[str, Any]], str]:
+    """The cases of the config ``version`` of the package was published with, or None and why they cannot be had."""
+    tag = "refs/tags/v" + version
+    if not _brought(tag, "%s:%s" % (tag, tag)):
+        return None, "the tag v%s is not here and origin did not give it" % version
+    text = _git("show", "%s:%s" % (tag, CONFIG_PATH))
+    first = BEFORE_THE_FILE.get(version)
+    if text is None and first and _brought(first, first):
+        text = _git("show", "%s:%s" % (first, CONFIG_PATH))
+    try:
+        cases = json.loads(text)["cases"]
+        cases.items()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None, "no %s can be read for v%s" % (CONFIG_PATH, version)
+    return cases, ""
+
+
+def of_publication(records: Records) -> List[str]:
+    """Gives each record what its published package was published with, from the version the record names; what cannot be had is a problem."""
+    problems: List[str] = []
+    found: Dict[str, Optional[Dict[str, Any]]] = {}
+    for key, record in records.items():
+        try:
+            version = record["versions"]["published"]["wrapper"]
+        except (KeyError, TypeError):
+            version = None
+        if not (isinstance(version, str) and re.fullmatch(r"\d+\.\d+\.\d+", version)):
+            problems.append("%s, %s look, machine %d names no version of the published package" % key)
+            continue
+        if version not in found:
+            found[version], why = published_with(version)
+            if why:
+                problems.append("the published package %s: %s" % (version, why))
+        if found[version] is not None:
+            record[THEN] = (version, found[version])
+    return problems
+
+
 def middle_mean(values: List[float]) -> float:
     """The mean of the middle half of ``values``."""
     ordered = sorted(values)
@@ -137,6 +203,32 @@ def _read(record: Dict[str, Any], browser: str, reading: str, rounds: int) -> Op
 
 def _expected(entry: Dict[str, Any], theirs: float) -> float:
     return entry["fixed"] + entry["share"] * theirs
+
+
+def _then(record: Dict[str, Any], reading: str) -> Optional[Dict[str, Any]]:
+    """The entry against retail the published package of this machine was published with, None when it had none."""
+    try:
+        entry = record[THEN][1]["%s/%s" % (record["system"], record["case"])][reading]["retail"]
+        if entry.get("kind", "ratio") == "ratio" and _number(entry["share"]) and _number(entry["fixed"]):
+            return entry
+    except (KeyError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def _published_over_its_own(record: Dict[str, Any], reading: str, entry: Dict[str, Any], theirs: float, rounds: int, at: str, problems: List[str]) -> Optional[float]:
+    """What the published package reads on this machine over what was expected of it when it was published (the module's AGAINST RETAIL)."""
+    if THEN not in record:
+        return None                                                  # of_publication has said why
+    mine = _read(record, "published", reading, rounds)
+    expected = _expected(_then(record, reading) or entry, theirs)
+    if mine is None:
+        problems.append("%s: %s is missing on published" % (at, reading))
+    elif mine <= 0 or expected <= 0:
+        problems.append("%s: %s reads %s on published, no ratio" % (at, reading, mine))
+    else:
+        return mine / expected
+    return None
 
 
 def _tighter(machines: List[Dict[str, Any]], reading: str, entry: Dict[str, Any], other: Dict[str, Any], rounds: int) -> bool:
@@ -175,7 +267,8 @@ def tightened(config: Dict[str, Any], path: Path, records: Records) -> Tuple[Dic
 
 
 def _deviations(records: List[Dict[str, Any]], browser: str, against: str, reading: str, entry: Dict[str, Any], rounds: int, where: str, problems: List[str]) -> List[float]:
-    """How far ``browser`` stands on each machine from what ``entry`` expects of it beside ``against``: a share of the expected time, or with ``kind`` ms a time."""
+    """How far ``browser`` stands on each machine from what ``entry`` expects of it beside ``against``: a share of the expected time (against retail, with what the published package stands
+    there taken away), or with ``kind`` ms a time."""
     out = []
     for record in records:
         mine, theirs = _read(record, browser, reading, rounds), _read(record, against, reading, rounds)
@@ -188,8 +281,12 @@ def _deviations(records: List[Dict[str, Any]], browser: str, against: str, readi
                 out.append(mine - expected)
             elif theirs <= 0 or expected <= 0:
                 problems.append("%s: %s reads %s on %s, no ratio" % (at, reading, theirs, against))
-            else:
+            elif against != "retail":
                 out.append(mine / expected - 1)
+            else:
+                base = _published_over_its_own(record, reading, entry, theirs, rounds, at, problems)
+                if base is not None:
+                    out.append(mine / expected / base - 1)
     return out
 
 
@@ -211,9 +308,10 @@ RULES = {"published": "the candidate is not slower than the published package", 
 def _why(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float) -> str:
     """What the line of a red reading says besides red: how far, the limit passed, the rule and what to do."""
     scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
-    return ("%+.1f%s from the expected value on %d machines, beyond the limit of %.1f%s. Rule: %s. To correct: compare the loads of the browsers in the artifacts two-looks-* of the run and find what "
+    taken = ", with what the published package stands from its declaration there taken away" if reference == "retail" and entry.get("kind") != "ms" else ""
+    return ("%+.1f%s from the expected value on %d machines%s, beyond the limit of %.1f%s. Rule: %s. To correct: compare the loads of the browsers in the artifacts two-looks-* of the run and find what "
             "this change does on the path of a load; a difference that is meant is declared in ci/two-looks.json on main (from a branch the judge takes only an entry that declares less)."
-            % (sum(deviations) / len(deviations) * scale, unit, len(deviations), _limit(entry, factor, len(deviations)) * scale, unit, RULES[reference]))
+            % (sum(deviations) / len(deviations) * scale, unit, len(deviations), taken, _limit(entry, factor, len(deviations)) * scale, unit, RULES[reference]))
 
 
 def _machines(records: Records, case: str, look: str, wanted: range, problems: List[str]) -> Optional[List[Dict[str, Any]]]:
@@ -296,6 +394,32 @@ def unseen(config: Dict[str, Any], records: Records) -> List[str]:
     return out
 
 
+def of_the_published(config: Dict[str, Any], records: Records) -> List[str]:
+    """The two lines of AGAINST RETAIL in the module, on the machines of the first look: what the published package declared nothing of, and where it stands from what it declared."""
+    out = []
+    for case, readings in config["cases"].items():
+        machines = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1) if (case, "first", machine) in records]
+        machines = [record for record in machines if THEN in record]
+        for reading, references in readings.items():
+            entry = references.get("retail")
+            if not machines or not entry or entry.get("kind") == "ms":
+                continue
+            version = machines[0][THEN][0]
+            if any(_then(record, reading) is None for record in machines):
+                out.append("%s %s against retail: the published package %s was published with nothing declared for it, it is expected as the candidate is" % (case, reading, version))
+            stands = []
+            for record in machines:
+                theirs = _read(record, "retail", reading, config["rounds"])
+                if theirs is not None and theirs > 0:
+                    over = _published_over_its_own(record, reading, entry, theirs, config["rounds"], case, [])
+                    if over is not None:
+                        stands.append(over - 1)
+            if stands and abs(sum(stands) / len(stands)) > entry["margin"]:
+                out.append("%s %s against retail: the published package %s stands %+.1f%% from what was declared of it on %d machines, more than the margin of %.1f%%"
+                           % (case, reading, version, sum(stands) / len(stands) * 100, len(stands), entry["margin"] * 100))
+    return out
+
+
 def _unasked(config: Dict[str, Any], records: Records, cases_again: List[str]) -> List[str]:
     """The readings nobody asked for: a case the config does not have, a machine out of its look, a second look of a case with no doubt."""
     asked = {(case, "first", machine) for case in config["cases"] for machine in range(1, config["copies"] + 1)}
@@ -316,6 +440,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("\n".join(problems))
         return 1
     records, problems = read_records(args.readings)
+    problems += of_publication(records)
     if args.branch:
         config, taken = tightened(config, args.branch, records)
         for line in taken:
@@ -335,7 +460,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         problems += _unasked(config, records, again)
     for key, is_bad in sorted(judged.items()):
         print("%s %s against %s: %s%s" % (*key, bad if is_bad else "equal", ", " + why[key] if key in why else ""))
-    for line in unseen(config, records):
+    for line in unseen(config, records) + of_the_published(config, records):
         print(line)
     for problem in problems:
         print("red: %s" % problem)

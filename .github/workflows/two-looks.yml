@@ -1,7 +1,9 @@
 # The two looks: the times of a long page, read on the published package, the candidate and retail Firefox 159.0 on the same machine, and judged over several
 # machines by scripts/ci_two_looks.py with the numbers of ci/two-looks.json (both as they are on main: a branch does not judge itself, it may only tighten a number against retail). FIRST LOOK: every case (a
 # system and an arm of the page) on `copies` machines. SECOND LOOK: only for a case with a reading in doubt, on `more` machines, with the published package a second
-# time. The `verdict` job is the one answer and is red on a machine that did not read. Called by tests.yml.
+# time. Against retail what the published package stands from its own declaration is taken away from the candidate: that declaration is ci/two-looks.json at the
+# tag of its version, which the judge fetches when the checkout does not have it. The `verdict` job is the one answer and is red on a machine that did not read.
+# Called by tests.yml.
 name: two-looks
 
 on:

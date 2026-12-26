@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 from pathlib import Path
 
 import pytest
 import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as twin
 import test_the_times_of_a_long_page_e2e as reading
-from _two_looks_records import ROOT, asked, config, declared, entry, judge, look, red_of, write
+from _two_looks_records import ROOT, VERSION, asked, commit, config, declared, entry, git, judge, look, red_of, write
 
 pytestmark = pytest.mark.unit
 
@@ -68,14 +69,15 @@ def test_only_the_line_of_a_red_reading_says_how_far_beyond_which_limit_and_what
     do = (" To correct: compare the loads of the browsers in the artifacts two-looks-* of the run and find what this change does on the path of a load; a difference that is meant is declared in "
           "ci/two-looks.json on main (from a branch the judge takes only an entry that declares less).")
     line = "%s %s against %%s: %%s" % (CASE, READ)
-    red = "red, +30.4%% from the expected value on 13 machines, beyond the limit of 9.0%%. Rule: %s."
+    red = "red, +30.4%% from the expected value on 13 machines%s, beyond the limit of 9.0%%. Rule: %s."
     _first_look(tmp_path, SLOW)
     assert look("first", tmp_path, CONFIG) == 0
     assert capsys.readouterr().out.splitlines() == [line % ("published", "doubt"), line % ("retail", "doubt")]
     _second_look(tmp_path, SLOW)
     assert look("verdict", tmp_path, CONFIG) == 1
-    assert capsys.readouterr().out.splitlines() == [line % ("published", red % "the candidate is not slower than the published package") + do,
-                                                    line % ("retail", red % "the candidate differs from retail only as declared") + do]
+    assert capsys.readouterr().out.splitlines() == [line % ("published", red % ("", "the candidate is not slower than the published package")) + do,
+                                                    line % ("retail", red % (", with what the published package stands from its declaration there taken away",
+                                                                             "the candidate differs from retail only as declared")) + do]
 
 
 def test_a_doubt_that_the_ten_more_machines_do_not_confirm_is_green(tmp_path):
@@ -221,25 +223,25 @@ def _beyond(cfg, case, name, reference):
 
 @pytest.mark.parametrize("case, name", RATIOS, ids=["%s-%s" % (case.replace("/", "-"), name) for case, name in RATIOS])
 @pytest.mark.parametrize("change", ["as-declared", "grown", "shorter-than-declared", "slower-than-published"])
-def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch, change, case, name):
+def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch, capsys, change, case, name):
     cfg = declared(case, name)
     against_retail = {"grown": 1 + _beyond(cfg, case, name, "retail"), "shorter-than-declared": 1 - _beyond(cfg, case, name, "retail")}.get(change, 1)
     against_published = 1 + _beyond(cfg, case, name, "published") if change == "slower-than-published" else 1
 
-    def reference(of, times):
-        """What the reference ``of`` reads for a candidate of 100 ms to stand ``times`` the time the config expects of it."""
-        value = cfg["cases"][case][name][of]
-        return {name: (100.0 / times - value["fixed"]) / value["share"]}
-
-    arms = {"candidate": {name: 100.0}, "retail": reference("retail", against_retail), "published": reference("published", against_published)}
+    of_retail = cfg["cases"][case][name]["retail"]
+    retail = (100.0 / against_retail - of_retail["fixed"]) / of_retail["share"]
+    # the published package as declared of it beside this retail, and in the last change that much faster than the candidate
+    published = (of_retail["fixed"] + of_retail["share"] * retail) / against_published
+    arms = {"candidate": {name: 100.0}, "retail": {name: retail}, "published": {name: published}}
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == (change != "as-declared")
+    assert ("%s %s against retail: red" % (case, name) in capsys.readouterr().out) == (change != "as-declared")
 
 
 @pytest.mark.parametrize("retail_ms", [10.0, 100.0], ids=["a-fast-machine", "a-slow-machine"])
 @pytest.mark.parametrize("longer, red", [(1.0, False), (1.2, True)], ids=["as-declared", "a-fifth-longer"])
 def test_a_time_with_a_part_that_does_not_grow_with_the_machine_is_judged_alike_on_a_fast_and_a_slow_one(tmp_path, monkeypatch, retail_ms, longer, red):
     cfg = config({CASE: {READ: {"retail": entry(0.772, 0.0478, 0.05, fixed=8.39)}}})
-    arms = {"retail": {READ: retail_ms}, "candidate": {READ: longer * (8.39 + 0.772 * retail_ms)}}
+    arms = {"retail": {READ: retail_ms}, "published": {READ: 8.39 + 0.772 * retail_ms}, "candidate": {READ: longer * (8.39 + 0.772 * retail_ms)}}
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
@@ -321,9 +323,10 @@ def test_a_branch_that_tightens_a_number_and_keeps_the_difference_is_red(tmp_pat
         "the-case-taken-out"])
 def test_every_other_difference_of_the_file_of_the_branch_is_ignored(tmp_path, monkeypatch, capsys, branch, candidate):
     """Readings that are red by the numbers of main and would be green by the branch's."""
-    arms = {"retail": {READ: 10.0}, "published": {READ: max(candidate, 11.5)}, "candidate": {READ: candidate}}
+    arms = {"retail": {READ: 10.0}, "published": {READ: 11.5}, "candidate": {READ: candidate}}
     assert red_of(tmp_path, monkeypatch, CONFIG, lambda machine: arms, branch)
-    assert TAKEN not in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "%s %s against retail: red" % (CASE, READ) in out and TAKEN not in out
 
 
 @pytest.mark.parametrize("name, value", [("copies", 1), ("more", 1), ("rounds", 1000), ("doubt", 100), ("red", 100)])
@@ -354,7 +357,7 @@ def test_a_time_with_a_fixed_part_is_taken_only_when_it_is_closer_to_retail_on_e
 
     def arms(machine):
         retail = [12.0, 20.0, 30.0][(machine - 1) % 3]
-        return {"retail": {READ: retail}, "candidate": {READ: fixed + share * retail}}
+        return {"retail": {READ: retail}, "published": {READ: 8.39 + 0.772 * retail}, "candidate": {READ: fixed + share * retail}}
 
     assert red_of(tmp_path, monkeypatch, cfg, arms, branch) == (not taken)
     assert (TAKEN in capsys.readouterr().out) == taken
@@ -364,6 +367,109 @@ def test_a_time_with_a_fixed_part_is_taken_only_when_it_is_closer_to_retail_on_e
 def test_a_file_of_the_branch_that_cannot_judge_leaves_the_numbers_of_main(tmp_path, monkeypatch, capsys, branch):
     assert red_of(tmp_path, monkeypatch, CONFIG, lambda machine: GONE, branch)
     assert "the numbers of the branch are not read: " in capsys.readouterr().out
+
+
+#: CONFIG once main has closed the difference: the candidate is declared to read as retail does.
+CLOSED = _of_the_branch()
+
+
+def test_a_difference_closed_on_main_that_no_package_has_yet_is_no_red(tmp_path, monkeypatch, capsys):
+    arms = {"retail": {READ: 10.0}, "published": {READ: 11.5}, "candidate": {READ: 10.0}}
+    assert not red_of(tmp_path / "as-published", monkeypatch, CLOSED, lambda machine: arms, published=CONFIG)
+    capsys.readouterr()
+    # the same readings, had the published package been published with the numbers main has now
+    assert red_of(tmp_path / "as-main", monkeypatch, CLOSED, lambda machine: arms)
+    assert "%s %s against retail: the published package %s stands +15.0%% from what was declared of it on 3 machines, more than the margin of 9.0%%" % (
+        CASE, READ, VERSION) in capsys.readouterr().out
+
+
+def test_a_difference_main_declares_larger_than_the_published_package_has_is_no_red(tmp_path, monkeypatch):
+    grown = config({CASE: {READ: {"published": entry(1.2, 0.032, 0.09), "retail": entry(1.38, 0.034, 0.09)}}})
+    arms = {"retail": {READ: 10.0}, "published": {READ: 11.5}, "candidate": {READ: 13.8}}
+    assert not red_of(tmp_path, monkeypatch, grown, lambda machine: arms, published=CONFIG)
+
+
+def test_a_reading_the_published_package_was_published_with_nothing_for_is_expected_as_the_candidate_is_and_said(tmp_path, monkeypatch, capsys):
+    before = config({CASE: {"load": CONFIG["cases"][CASE][READ]}})
+    assert not red_of(tmp_path, monkeypatch, CONFIG, lambda machine: SAME, published=before)
+    assert "%s %s against retail: the published package %s was published with nothing declared for it, it is expected as the candidate is" % (
+        CASE, READ, VERSION) in capsys.readouterr().out
+
+
+def test_a_published_version_whose_tag_cannot_be_had_is_red(tmp_path, capsys):
+    commit(tmp_path / "repo", CONFIG, "0.9.0")                 # the tag of another version only, and no origin
+    _first_look(tmp_path)
+    assert look("first", tmp_path, CONFIG) == 1
+    assert "red: the published package %s: the tag v%s is not here and origin did not give it" % (VERSION, VERSION) in capsys.readouterr().out
+
+
+def test_a_tag_that_only_origin_has_is_fetched_alone_by_the_network_script_of_the_checkout(tmp_path):
+    far, near = tmp_path / "far", tmp_path / "repo"
+    commit(far, CONFIG, VERSION)
+    commit(far, CONFIG, "0.9.0")
+    commit(near, None)
+    git(near, "remote", "add", "origin", far.as_uri())
+    (near / "scripts").mkdir()
+    shutil.copy(ROOT / "scripts" / "ci_git_network.py", near / "scripts")
+    _first_look(tmp_path)
+    assert look("first", tmp_path, CONFIG) == 0
+    assert git(near, "tag", "--list") == "v" + VERSION
+
+
+def test_a_version_published_before_the_file_is_read_by_the_numbers_named_for_it(tmp_path, monkeypatch, capsys):
+    first = commit(tmp_path / "repo", CONFIG)
+    commit(tmp_path / "repo", None, VERSION)                   # the published version: no ci/two-looks.json in its tree
+    _first_look(tmp_path)
+    monkeypatch.setattr(judge, "BEFORE_THE_FILE", {VERSION: first})
+    assert look("first", tmp_path, CONFIG) == 0
+    capsys.readouterr()
+    monkeypatch.setattr(judge, "BEFORE_THE_FILE", {})
+    assert look("first", tmp_path, CONFIG) == 1
+    assert "red: the published package %s: no ci/two-looks.json can be read for v%s" % (VERSION, VERSION) in capsys.readouterr().out
+
+
+def test_a_reading_that_names_no_version_of_the_published_package_is_red(tmp_path, capsys):
+    _first_look(tmp_path)
+    write(tmp_path / "readings", CASE, "first", 2, SAME, CONFIG["rounds"], version=None)
+    assert look("first", tmp_path, CONFIG) == 1
+    assert "red: %s, first look, machine 2 names no version of the published package" % CASE in capsys.readouterr().out
+
+
+#: windows/new-page of run 51966532299 (2026-12-26), red there on a branch that changes no line of the product: on each of its 13 machines the mean of the middle half of the 30 loads of retail,
+#: of the published package 79.67.0, of the candidate and (second look) of the published package again, each dom_content_loaded, load and longest_gap in ms. long_tasks read 0 everywhere.
+RUN_51966532299 = (
+    ((40.812, 50.875, 15.125), (46.25, 60.438, 20.938), (45.188, 60.312, 20.562)),
+    ((27.938, 35.0, 10.562), (29.75, 38.562, 11.375), (30.562, 38.562, 11.0)),
+    ((41.812, 52.625, 15.5), (46.188, 62.5, 20.875), (46.25, 61.938, 20.5)),
+    ((44.5, 54.688, 14.562), (47.312, 62.312, 20.812), (45.812, 60.188, 20.188), (47.25, 62.312, 21.125)),
+    ((26.562, 33.0, 10.75), (30.312, 38.812, 11.5), (29.812, 37.312, 10.875), (28.438, 36.188, 11.688)),
+    ((41.875, 53.062, 14.812), (45.688, 60.375, 20.125), (45.5, 60.125, 20.125), (46.875, 61.188, 20.938)),
+    ((32.875, 41.5, 12.062), (35.562, 45.375, 14.5), (35.75, 45.438, 13.625), (34.125, 44.625, 13.25)),
+    ((45.188, 56.5, 15.5), (45.375, 60.0, 20.75), (45.25, 60.0, 20.062), (45.0, 59.375, 19.625)),
+    ((40.688, 52.438, 16.188), (47.125, 62.688, 20.375), (44.938, 59.938, 19.812), (45.312, 60.688, 21.188)),
+    ((31.625, 40.0, 11.688), (34.812, 44.938, 13.688), (34.625, 44.812, 13.375), (34.0, 43.625, 14.0)),
+    ((44.375, 56.375, 15.5), (44.938, 59.188, 19.812), (47.062, 61.5, 20.312), (45.875, 60.188, 20.562)),
+    ((42.188, 54.062, 15.625), (45.25, 59.625, 18.688), (44.875, 58.812, 18.188), (46.25, 61.5, 20.625)),
+    ((32.375, 41.375, 12.188), (36.688, 47.0, 14.562), (36.75, 46.875, 14.938), (35.938, 45.938, 14.438)),
+)
+
+
+@pytest.mark.parametrize("first_look_times, all_times, second, red", [(1.0, 1.0, False, False), (1.09, 1.0, True, False), (1.0, 1.09, True, True), (1.0, 0.91, True, True)],
+                         ids=["as-read", "the-first-look-in-doubt", "a-candidate-slower-past-the-margin", "a-candidate-faster-past-the-margin"])
+def test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_published_package(tmp_path, monkeypatch, capsys, first_look_times, all_times, second, red):
+    cfg = declared("windows/new-page")
+    for name, share in (("dom_content_loaded", 1.167), ("load", 1.203), ("longest_gap", 1.249)):    # the shares of that day, so that a later number of main does not move this run
+        cfg["cases"]["windows/new-page"][name]["retail"].update(share=share, fixed=0)
+
+    def arms(machine):
+        out = {browser: dict(zip(("dom_content_loaded", "load", "longest_gap"), values), long_tasks=0)
+               for browser, values in zip(("retail", "published", "candidate", "published_bis"), RUN_51966532299[machine - 1])}
+        out["candidate"][READ] *= all_times * (first_look_times if machine <= 3 else 1.0)
+        return out
+
+    assert red_of(tmp_path, monkeypatch, cfg, arms) == red
+    assert bool(asked(tmp_path / "output")) == second
+    assert ("windows/new-page dom_content_loaded against retail: red" in capsys.readouterr().out) == red
 
 
 def _job(workflow: str, name: str) -> str:
