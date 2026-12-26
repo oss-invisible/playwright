@@ -6943,6 +6943,17 @@
   "added": "2026-12-23"
  },
  {
+  "added": "2026-12-26",
+  "defect": "one reading that did not have a declared difference made its cell red as no longer seen, although an absence in one reading shows nothing: the third context of connect-5s-contexts read no lookup phase once in 114 readings (run 51953217757, job 160631722622)",
+  "fix": "oss-invisible/playwright@b5b7be6e8ee299a6dc1ec9142a7ac95b4a6235cf",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "pr": "oss-invisible/playwright#832",
+  "test": "tests/test_dualstack_matrix_homes.py::test_a_cell_whose_first_reading_lacks_a_declared_difference_is_read_three_more_times_with_its_retail_runs_and_says_it_is_gone_only_when_no_reading_has_it"
+ },
+ {
   "test": "tests/test_the_dualstack_control_of_the_network_that_holds_nothing.py::test_a_held_handshake_of_ours_with_a_red_outcome_is_named",
   "os": [
    "linux",

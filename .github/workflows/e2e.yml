@@ -3520,7 +3520,7 @@ jobs:
   # ``The network matrix of the dual-stack lab``: tests/test_dualstack_matrix_e2e.py, our browser and RETAIL Firefox 159 reading the same cells in the same lab (tests/_dualstack_lab.py),
   # the verdict "the same outcome as retail" or a difference declared in tests/gates/dualstack_known_differences.json. The file is split by DUALSTACK_PART (i/n) in the rows
   # `wrapper.e2e.dualstack.linux.1` to `.7` and `wrapper.e2e.dualstack.windows.1` to `.7` of ci/required-suites.json, of 15 minutes at most (the cells share the machine with no other
-  # browser, no xdist, no rerun); the shared e2e jobs leave the file out (the exclusion of tests/test_the_e2e_suite_is_accounted_for.py). Windows runs one part in a job, as an administrator,
+  # browser, no xdist, no rerun; a cell that lacks one of its declared differences is read three more times inside the test, tests/_dualstack_matrix.py MORE_LOOKS); the shared e2e jobs leave the file out (the exclusion of tests/test_the_e2e_suite_is_accounted_for.py). Windows runs one part in a job, as an administrator,
   # on one loopback adapter, and its cells are divided by the seconds the runs took on the Windows legs (tests/gates/dualstack_run_seconds_windows.json, made by scripts/dualstack_run_seconds.py
   # --platform windows from several runs: a retail run behind a SOCKS5 proxy waited about 96 s there before the control of its WebRTC was corrected and about 5 s after, which a count of visits never showed),
   # in as many parts as keep the work of a job within 15 minutes. Linux builds the lab with network namespaces and so runs as root, the way the root suite does (`sudo -H -E env -u XDG_RUNTIME_DIR`, the engine copied to /opt/ff), and
