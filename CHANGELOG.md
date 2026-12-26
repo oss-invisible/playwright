@@ -12,6 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `steps=` above 1 is served on `click`, `dblclick` and `drag_and_drop`: the pointer goes in that many moves, on the straight
   line the caller asks for, as with `mouse.move(steps=)`; the point on the element is still chosen as before.
 
+### Fixed
+- `modifiers=` of `click`, `dblclick` and `hover` now presses the keys, as Playwright does: the page hears `keydown` before the
+  mouse events and `keyup` after them. It heard mouse events with `ctrlKey` set and no key.
+- `dblclick(delay=)` and `click(click_count=, delay=)` now also wait `delay` between the clicks, not only between press and release.
+
 ## [79.70.0] - 2026-12-26
 
 ### Changed

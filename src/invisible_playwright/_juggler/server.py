@@ -64,7 +64,6 @@ from .dispatcher import (Announcements, AnsweredByTheReader, Dispatcher, ExpectN
                          Server, current_call, note_written)
 from invisible_core.juggler.injected import (CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, EvaluationError,
                                              InjectedScript, init_script_list, js_truthy)
-from invisible_core.juggler.keyboard import MODIFIER_MASK
 from invisible_core.juggler.keyboard import layouts_for as keyboard_layouts_for
 from invisible_core.juggler.keyboard import profiles_pref
 from invisible_core.juggler.lifecycle import Lifecycle
@@ -1463,14 +1462,14 @@ class ElementHandleDispatcher(Dispatcher):
         pointer = self.frame._pointer(params)
         self.frame._waiting_after(params, lambda: self._by_hand(
             params, lambda position, timeout, **over: self.frame.actions.click(
-                _HANDLE, **{**self._act_args(params), "timeout": timeout, **over},
-                position=position, **pointer)))
+                _HANDLE, **{**self._act_args(params), **pointer, "timeout": timeout, **over},
+                position=position)))
         return None
 
     def op_hover(self, params: Dict) -> Any:
         self._by_hand(params, lambda position, timeout, **over: self.frame.actions.hover(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position,
-            modifiers=self.frame._pointer(params)["modifiers"], walked=self.frame._hand_walked()))
+            _HANDLE, **{**self._act_args(params), "modifiers": params.get("modifiers"), "timeout": timeout, **over},
+            position=position, walked=self.frame._hand_walked()))
         return None
 
     def op_dblclick(self, params: Dict) -> Any:
@@ -1478,8 +1477,8 @@ class ElementHandleDispatcher(Dispatcher):
         # dblclick sets its own clickCount; the caller's is not a second one.
         pointer.pop("clicks", None)
         self._by_hand(params, lambda position, timeout, **over: self.frame.actions.dblclick(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over},
-            position=position, **pointer))
+            _HANDLE, **{**self._act_args(params), **pointer, "timeout": timeout, **over},
+            position=position))
         return None
 
     def op_tap(self, params: Dict) -> Any:
@@ -2072,21 +2071,14 @@ class FrameDispatcher(Dispatcher):
         exercised is a field it cannot report. It was the e2e - the slowest and
         least clever instrument here - that caught this.
 
-        ⛔ The masks are Firefox's, not Gecko's, and right and middle are
-        swapped in the `buttons` encoding: both tables live in `keyboard.py`
-        and are read from there rather than re-derived.
+        `modifiers` are names of keys and go to the core as they are: it presses
+        them around the action (`Keyboard.modifiers_held`) and reads the mask of
+        the mouse events from the keyboard. Absent stays None, which touches no
+        key; an empty list is the caller's word that none is down for the action.
         """
-        names = params.get("modifiers") or []
-        mask = 0
-        for name in names:
-            mask |= MODIFIER_MASK.get(name, 0)
         return {
             "button": _button(params.get("button")),
-            # ⛔ A modifier the CALLER named is added to whatever the keyboard
-            # is actually holding, never substituted for it: a click made
-            # inside `keyboard.down("Shift")` and one made with
-            # `modifiers=["Shift"]` must reach the page identically.
-            "modifiers": mask,
+            "modifiers": params.get("modifiers"),
             "clicks": int(params.get("clickCount") or 1),
             # ⛔ The wait between `mousedown` and `mouseup`, in milliseconds,
             # which is what Playwright documents `delay` to be for a click. It
@@ -2184,6 +2176,12 @@ class FrameDispatcher(Dispatcher):
         ⛔ ONE WALK FOR EVERY DOOR. An ElementHandle's pointer actions come through
         here too, with `element` the object id of the node they name: the hand then
         aims at THAT node (`selector` is not looked up) and leaves it undisposed.
+
+        ⛔ THE KEYS OF `modifiers=` GO DOWN BEFORE THE WALK: a user holds Control
+        and then moves, and the walk of the hand is outside the action of the core.
+        So the action's loop is run first as a trial with no key (the element is
+        waited for, scrolled to and looked at, as Playwright does before it presses
+        them), then the keys are held around the walk and the action.
         """
         hand = self.page.pointer
         if hand is None or not hand.active:
@@ -2192,9 +2190,20 @@ class FrameDispatcher(Dispatcher):
             # `steps` is the caller's own path, as for `mouse.move` (`op_mouse_move`): the hand does not walk it.
             return hand.without_walking(self._position(params), self._timeout(params), run,
                                         trial=self._act_opts(params)["trial"])
-        return hand.act(frame_id, selector, self._position(params),
-                        self._timeout(params), run,
-                        trial=self._act_opts(params)["trial"], element=element)
+        trial = self._act_opts(params)["trial"]
+        position, timeout = self._position(params), self._timeout(params)
+        names = params.get("modifiers")
+        if names is None or trial:
+            return hand.act(frame_id, selector, position, timeout, run, trial=trial, element=element)
+        deadline = Deadline(timeout)
+        run(position, timeout, trial=True, modifiers=None)
+
+        def held(position, timeout, **over):
+            return run(position, timeout, **over, modifiers=None)
+
+        with self.actions.keyboard.modifiers_held(names):
+            return hand.act(frame_id, selector, position, deadline.left(floor=0.05), held, trial=False,
+                            element=element)
 
     def op_click(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
@@ -2202,8 +2211,7 @@ class FrameDispatcher(Dispatcher):
             params, frame_id, selector,
             lambda position, timeout, **over: self.actions.click(
                 selector, timeout=timeout, frame_id=frame_id,
-                **{**self._act_opts(params), **over}, position=position,
-                **self._pointer(params))))
+                **{**self._act_opts(params), **self._pointer(params), **over}, position=position)))
         return None
 
     def op_dblclick(self, params: Dict) -> Any:
@@ -2214,8 +2222,7 @@ class FrameDispatcher(Dispatcher):
         self._by_hand(params, frame_id, selector,
                       lambda position, timeout, **over: self.actions.dblclick(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **{**self._act_opts(params), **over}, position=position,
-                          **pointer))
+                          **{**self._act_opts(params), **pointer, **over}, position=position))
         return None
 
     def op_hover(self, params: Dict) -> Any:
@@ -2223,8 +2230,8 @@ class FrameDispatcher(Dispatcher):
         self._by_hand(params, frame_id, selector,
                       lambda position, timeout, **over: self.actions.hover(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **{**self._act_opts(params), **over}, position=position,
-                          modifiers=self._pointer(params)["modifiers"], walked=self._hand_walked()))
+                          **{**self._act_opts(params), "modifiers": params.get("modifiers"), **over},
+                          position=position, walked=self._hand_walked()))
         return None
 
     def op_fill(self, params: Dict) -> Any:

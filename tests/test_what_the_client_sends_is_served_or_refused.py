@@ -685,6 +685,62 @@ def test_a_hover_with_modifiers_moves_the_pointer_with_them_held(clock):
     assert (last["type"], last["modifiers"]) == ("mousemove", MODIFIER_MASK["Shift"] | MODIFIER_MASK["Control"])
 
 
+def _input(page):
+    """What the engine was sent, in order: each key event, and each mouse event with the mask it carries."""
+    return [(e["type"], e["key"]) if e["m"] == "Page.dispatchKeyEvent" else (e["type"], e["modifiers"])
+            for e in page.log if e["m"] in ("Page.dispatchKeyEvent", "Page.dispatchMouseEvent")]
+
+
+_KEYS_DOWN = [("keydown", "Control"), ("keydown", "Shift")]
+_KEYS_UP = [("keyup", "Control"), ("keyup", "Shift")]
+
+
+def _ask_the_button(page, owner, method, params):
+    if owner == "the-frame":
+        return _ask(page, method, {"selector": "#b", **params})
+    page.injected_fake.conn.current = "#b"
+    return _ask(page, method, params, ElementHandleDispatcher(page.server, page.frame, "the-button").guid)
+
+
+@pytest.mark.parametrize("owner", ["the-frame", "the-button-handle"])
+@pytest.mark.parametrize("method,presses", [("hover", 0), ("click", 1), ("dblclick", 2)])
+def test_the_hand_walks_with_the_keys_of_modifiers_already_down(clock, method, presses, owner):
+    """`modifiers=` is keys: down before the first move of the walk, up after the last mouse event, and every mouse event
+    in between carries the mask of what the keyboard holds."""
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    _ask_the_button(page, owner, method, {"modifiers": ["Shift", "Control"]})
+    sent = _input(page)
+    assert sent[:2] == _KEYS_DOWN and sent[-2:] == _KEYS_UP, sent
+    mouse = sent[2:-2]
+    assert {mask for _, mask in mouse} == {MODIFIER_MASK["Shift"] | MODIFIER_MASK["Control"]}, sent
+    kinds = [kind for kind, _ in mouse]
+    assert kinds.count("mousedown") == kinds.count("mouseup") == presses, kinds
+    assert kinds.count("mousemove") > 1, kinds   # the walk of the hand, not one move at the point
+
+
+def test_a_modifier_the_caller_holds_stays_down_through_a_walked_click(clock):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    page.actions.keyboard.down("Shift")
+    del page.log[:]
+    _ask(page, "click", {"selector": "#b", "modifiers": ["Shift"]})
+    assert [e for e in page.log if e["m"] == "Page.dispatchKeyEvent"] == []
+    assert {e["modifiers"] for e in _mouse(page)} == {MODIFIER_MASK["Shift"]}
+
+
+def test_a_trial_click_with_modifiers_presses_the_keys_and_moves_nothing(clock):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    _ask(page, "click", {"selector": "#b", "modifiers": ["Shift", "Control"], "trial": True})
+    assert _input(page) == _KEYS_DOWN + _KEYS_UP
+
+
+def test_no_key_goes_down_before_the_walk_to_a_target_that_is_covered(clock):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    page.injected_fake.check_hit_target = lambda frame, element, point: "<div></div>"
+    with pytest.raises(Exception, match="not actionable"):
+        _ask(page, "click", {"selector": "#b", "modifiers": ["Control"], "timeout": 50})
+    assert _input(page) == []
+
+
 @pytest.mark.parametrize("method,presses", [("click", 1), ("dblclick", 2)])
 def test_a_click_with_steps_is_the_callers_own_line_and_not_the_hands_walk(clock, method, presses):
     page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
