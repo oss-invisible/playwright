@@ -12,6 +12,8 @@ import threading
 import time
 import types
 
+import contextlib
+
 import pytest
 
 from _browser_census import closes_with_the_test
@@ -399,3 +401,93 @@ def test_the_console_and_the_errors_are_read_since_the_last_document(asked, read
         assert [e["error"]["error"]["message"] for e in errors] == read
     finally:
         server.shutdown()
+
+
+class _Trees:
+    """Stands for the injected script of a page with a frame in a frame: each frame's tree, and what was asked of each."""
+
+    #: The content frame of the element an `aria-ref` names.
+    OWNERS = {"aria-ref=e2": "child", "aria-ref=f1e2": "grand"}
+
+    def __init__(self, main):
+        self.asked, self.reads = [], []
+        self.trees = {
+            main: {"full": "- generic [ref=e1]:\n  - iframe [ref=e2]\n  - iframe [ref=e3]\n  - text: end",
+                   "iframeRefs": ["e2", "e3"], "iframeDepths": {"e2": 1}},
+            "child": {"full": "- button \"B\" [ref=f1e1]\n- iframe [active] [ref=f1e2]",
+                      "iframeRefs": ["f1e2"], "iframeDepths": {"f1e2": 0}},
+            "grand": {"full": "- link \"L\" [ref=f2e1]", "iframeRefs": [], "iframeDepths": {}},
+        }
+
+    def call(self, frame_id, declaration, *args, **kwargs):
+        if "incrementalAriaSnapshot" in declaration:
+            selector, options = args
+            self.asked.append((frame_id, selector, options))
+            return None if selector == "nothing" else self.trees[frame_id]
+        self.asked.append((frame_id, None, args[0]))
+        return "- document"
+
+    def query_selector(self, frame_id, selector, *, strict=False, root=None):
+        return selector.partition(" >> ")[0]
+
+    def dispose(self, frame_id, object_id):
+        pass
+
+    def read_match(self, frame_id, selector, what, *args, strict=False, timeout=None):
+        self.reads.append((frame_id, selector, what, args, strict))
+        return True, "read"
+
+
+@contextlib.contextmanager
+def _page_of_frames():
+    engine, server = ScriptedJuggler(), JugglerServer()
+    try:
+        browser_type = BrowserTypeDispatcher(server)
+        LocalUtilsDispatcher(server)
+        browser = BrowserDispatcher(server, browser_type, engine, "firefox/1")
+        context = server.object(server.handle({"guid": browser.guid, "method": "newContext", "params": {}})["context"]["guid"])
+        server.handle({"guid": context.guid, "method": "newPage", "params": {"pageNumber": 1}})
+        (page,) = browser._page_targets.values()
+        main = page.main_frame_id
+        for frame_id, parent in (("child", main), ("grand", "child")):
+            engine.dispatch_event("Page.frameAttached", {"frameId": frame_id, "parentFrameId": parent}, engine.sessions["t1"])
+        page.injected = trees = _Trees(main)
+        send = page.send
+        page.send = lambda command, params, timeout=None: (
+            {"contentFrameId": trees.OWNERS.get(params["objectId"])} if command == "Page.describeNode"
+            else send(command, params, timeout))
+
+        def ask(method, **params):
+            return server.handle({"guid": page.frame.guid, "method": method, "params": dict(params, timeout=2000)})
+
+        yield ask, trees, main
+    finally:
+        server.shutdown()
+
+
+def test_the_snapshot_for_ai_holds_the_tree_of_every_frame_and_its_refs_lead_back_to_it():
+    """Playwright's `mode="ai"`: under each iframe line the tree of its document, the refs numbered by frame, and `aria-ref=f1e1` looked for there."""
+    with _page_of_frames() as (ask, trees, main):
+        assert ask("ariaSnapshot", mode="ai", depth=4)["snapshot"].split("\n") == [
+            "- generic [ref=e1]:", "  - iframe [ref=e2]:", "    - button \"B\" [ref=f1e1]", "    - iframe [active] [ref=f1e2]:",
+            "      - link \"L\" [ref=f2e1]", "  - iframe [ref=e3]", "  - text: end"]
+        assert trees.asked == [
+            (main, None, {"mode": "ai", "depth": 4, "refPrefix": ""}),
+            ("child", None, {"mode": "ai", "depth": 2, "refPrefix": "f1"}),
+            ("grand", None, {"mode": "ai", "depth": 1, "refPrefix": "f2"})]
+        ask("textContent", selector="aria-ref=f1e1")
+        ask("textContent", selector="aria-ref=e1")
+        assert [read[:2] for read in trees.reads] == [("child", "aria-ref=f1e1"), (main, "aria-ref=e1")]
+        with pytest.raises(Exception, match="Invalid frame in aria-ref selector \"aria-ref=f9e1\""):
+            ask("textContent", selector="aria-ref=f9e1")
+        with pytest.raises(Exception, match="Selector \"nothing\" does not match any element"):
+            ask("ariaSnapshot", mode="ai", selector="nothing")
+
+
+def test_a_locators_snapshot_is_strict_and_takes_depth_and_boxes():
+    """Playwright's `aria_snapshot(depth=, boxes=)`, and several matches of a locator are an error: the read is always strict."""
+    with _page_of_frames() as (ask, trees, main):
+        ask("ariaSnapshot", selector="li", depth=2, boxes=True)
+        assert trees.reads == [(main, "li", "ariaSnapshot", ({"mode": "default", "depth": 2, "boxes": True},), True)]
+        ask("ariaSnapshot", depth=1)
+        assert trees.asked == [(main, None, {"mode": "default", "depth": 1})]

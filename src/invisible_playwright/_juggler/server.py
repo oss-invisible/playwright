@@ -37,6 +37,7 @@ import json
 import math
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import secrets
@@ -660,6 +661,13 @@ _QUERY_ALL_IN = ("(injected, root, selector) => injected.querySelectorAll("
 _QUERY_DOCUMENT = ("(injected, sel, strict) => {"
                    "  const p = injected.parseSelector(sel);"
                    "  return injected.querySelector(p, document, strict) || null; }")
+#: `aria-ref=f1e2`, a ref of a snapshot taken in a child frame: the number says which frame it is looked for in.
+_ARIA_FRAME_REF = re.compile(r"\s*aria-ref=f(\d+)e\d+\s*(?:>>|$)")
+#: The line of an `iframe` in a tree with refs, under which the tree of its document goes.
+_IFRAME_LINE = re.compile(r"(\s*)- iframe (?:\[active\] )?\[ref=([^\]]*)\]")
+_ARIA_AI = ("(injected, sel, options) => {"
+            "  const el = sel ? injected.querySelector(injected.parseSelector(sel), document, true) : document.body;"
+            "  return el ? injected.incrementalAriaSnapshot(el, options) : null; }")
 _COUNT_DOCUMENT = "(injected, sel) => injected.querySelectorAll(injected.parseSelector(sel), document).length"
 _AT_DOCUMENT = "(injected, sel, i) => injected.querySelectorAll(injected.parseSelector(sel), document)[i]"
 #: Playwright's own sentence for a node that is no longer in the document (`throwElementIsNotAttached`).
@@ -1996,9 +2004,17 @@ class FrameDispatcher(Dispatcher):
         ones left after child frames started being announced, and they are all
         the same missing hop.
         """
-        frame = self
+        frame, asked = self, selector
         while True:
             head, _, tail = selector.partition(self.ENTER_FRAME)
+            ref = _ARIA_FRAME_REF.match(head)
+            if ref:
+                # As stock's `_jumpToAriaRefFrameIfNeeded`: a ref of a child frame is looked for there, whoever asks.
+                holder = frame.page.frame_with_seq(int(ref.group(1)))
+                if holder is None:
+                    raise ProtocolException('Invalid frame in aria-ref selector "%s"' % asked)
+                if holder != frame.frame_id:
+                    frame, root = frame.page.frame_for(holder), None
             if not tail:
                 return frame.frame_id, head
             owner = frame._first(frame.frame_id, head, root)
@@ -2795,13 +2811,67 @@ class FrameDispatcher(Dispatcher):
         the most expensive read in the API turned into the loudest one.
         """
         selector = params.get("selector")
+        options = {"mode": params.get("mode") or "default"}
+        for name in ("depth", "boxes"):
+            if params.get(name) is not None:
+                options[name] = params[name]
+        if options["mode"] == "ai":
+            return {"snapshot": "\n".join(self._aria_snapshot_for_ai(selector, options, Deadline(self._timeout(params))))}
         if selector:
-            return self._read(params, "ariaSnapshot",
-                              {"mode": params.get("mode") or "raw"})
+            # A locator's snapshot is strict whoever asks, as stock's `Frame.ariaSnapshot`.
+            return self._read(dict(params, strict=True), "ariaSnapshot", options)
         return {"snapshot": self.injected.call(
             self.frame_id,
             "(injected, o) => injected.ariaSnapshot(document.documentElement, o)",
-            {"mode": params.get("mode") or "raw"})}
+            options)}
+
+    def _aria_snapshot_for_ai(self, selector: Optional[str], options: Dict, deadline: Deadline) -> List[str]:
+        """`aria_snapshot(mode="ai")`, the lines of stock's `ariaSnapshotForFrame`: this frame's tree (of `selector`'s element when there is one,
+        without waiting for it, else of the body, which is waited for), and under each `iframe` line the tree of its document, whose refs carry the
+        frame's number. No new engine command: a frame is entered as any selector enters one."""
+        if selector:
+            try:
+                frame_id, tail = self.enter_frames(selector)
+            except ProtocolException as error:
+                if getattr(error, "owner_missing", False):
+                    raise ProtocolException('Selector "%s" did not resolve to any element' % selector)
+                raise
+        else:
+            frame_id, tail = self.frame_id, None
+        number = self.page.frame_seq(frame_id)
+        asked = dict(options, refPrefix="f%d" % number if number else "")
+        while True:
+            tree = self.injected.call(frame_id, _ARIA_AI, tail, asked, timeout=deadline.left())
+            if tree is not None:
+                break
+            if tail:
+                raise ProtocolException('Selector "%s" does not match any element' % selector)
+            if deadline.passed():
+                raise TimeoutError("Timeout %dms exceeded waiting for the document's body" % round(deadline.seconds * 1000))
+            leave_the_place()
+            time.sleep(deadline.slice(0.05))
+        children: Dict[str, List[str]] = {}
+        depths = tree.get("iframeDepths") or {}
+        for ref in tree.get("iframeRefs") or []:
+            if ref not in depths:
+                continue          # cut off by `depth`: not in the tree, so not entered
+            child = dict(options)
+            if options.get("depth"):
+                child["depth"] = options["depth"] - depths[ref] - 1
+            try:
+                inside, _ = self.page.frame_for(frame_id).enter_frames("aria-ref=%s%sbody" % (ref, self.ENTER_FRAME))
+                children[ref] = self.page.frame_for(inside)._aria_snapshot_for_ai(None, child, deadline)
+            except (ProtocolException, RuntimeError):
+                if deadline.passed():
+                    raise
+                children[ref] = []          # a frame that went or cannot be read: its line stands alone, as stock's
+        lines: List[str] = []
+        for line in tree["full"].split("\n"):
+            iframe = _IFRAME_LINE.match(line)
+            inner = children.get(iframe.group(2)) if iframe else None
+            lines.append(line + ":" if inner else line)
+            lines.extend(iframe.group(1) + "  " + below for below in inner or ())
+        return lines
 
     def op_drop(self, params: Dict) -> Any:
         """⛔ REFUSED, and the reason is the protocol rather than the effort.
@@ -4411,6 +4481,8 @@ class PageDispatcher(Dispatcher):
             draws=context.browser.pointer_draws,
             declared_viewport=context.browser.declared_viewport())
         self._frames: Dict[str, Any] = {}
+        #: The number each child frame's refs carry in `aria_snapshot(mode="ai")` (`f1e2`), given the first time it is read.
+        self._frame_seqs: Dict[str, int] = {}
         #: The child frames the client was told of (`frameAttached`), to tell it of the ones born before the hook was in.
         self._told_attached: set = set()
         self._requests: Dict[str, Any] = {}
@@ -5316,6 +5388,17 @@ class PageDispatcher(Dispatcher):
                                       "isMultiple": multiple})
         except Exception as failure:
             dropped(str(failure))
+
+    def frame_seq(self, frame_id: str) -> int:
+        """The frame's number in an `aria-ref`: 0 for the main frame, whose refs carry none, as Playwright's."""
+        if frame_id == self.frame.frame_id:
+            return 0
+        with self._frames_lock:
+            return self._frame_seqs.setdefault(frame_id, len(self._frame_seqs) + 1)
+
+    def frame_with_seq(self, number: int) -> Optional[str]:
+        with self._frames_lock:
+            return next((frame_id for frame_id, given in self._frame_seqs.items() if given == number), None)
 
     def frame_for(self, frame_id: str) -> "FrameDispatcher":
         """The dispatcher for a frame of this page, made on first sight.

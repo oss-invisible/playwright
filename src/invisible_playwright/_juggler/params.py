@@ -244,7 +244,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
     "Frame": {
         "addScriptTag": _m(served="content type url"),
         "addStyleTag": _m(served="content url"),
-        "ariaSnapshot": _m(served="mode selector timeout", refused="boxes depth", ignored={"track": NOT_SENT}),
+        "ariaSnapshot": _m(served="boxes depth mode selector timeout", ignored={"track": NOT_SENT}),
         "blur": _m(served="selector strict timeout"),
         "check": _m(served="force position selector strict timeout trial", declared=_SCROLL),
         "click": _m(
