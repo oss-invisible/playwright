@@ -168,6 +168,18 @@ def test_a_command_written_after_the_reply_holds_nothing_back():
     assert answer.place is None and heard == [{"guid": "page@1"}]
 
 
+def test_a_call_that_left_its_place_takes_none_when_an_earlier_answer_comes_late():
+    """Two commands out: the second is answered, the call waits and leaves its place, and the first is answered after that."""
+    way = WayOut(lambda message, about: None)
+    answer = Answer(way, lambda: Lanes(frozenset({"page@1"})))
+    first, second = answer.writing(), answer.writing()
+    answer.answered(second)
+    assert answer.place is None
+    answer.leave()
+    answer.answered(first)
+    assert answer.place is None
+
+
 #: modules of the product and of the core that sleep, each in a way the watch sees
 SLEEPERS = ("invisible_playwright._juggler.pointer", "invisible_playwright._juggler.remote", "invisible_playwright._juggler.server",
             "invisible_core.juggler._pacing", "invisible_core.juggler.actions", "invisible_core.juggler.keyboard", "invisible_core.process")

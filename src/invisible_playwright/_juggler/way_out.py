@@ -81,8 +81,8 @@ def leave_the_place() -> None:
 
 def _about_to_wait(for_reply: bool) -> None:
     """The hook of the client (`juggler.waiting`): the running call is about to wait. Nothing to do when what it waits for is the reply of
-    a command already written: the only place a call can hold is the one of the last command it wrote (`Answer.writing` gives up the
-    earlier ones), which is that reply's own when the reader has the reply already."""
+    a command already written: a call holds a place only once every command it wrote is answered (`Answer.answered`), so when it holds
+    one the reader has that reply already."""
     if not for_reply:
         leave_the_place()
 
@@ -111,7 +111,9 @@ class Answer:
     """The place of the reply of one call, one command after the other.
 
     `writing` is said by whoever writes a command of the call and `answered` by the reader when the engine answers it: the last command
-    written is the one whose answer the reply is, so the place taken for an earlier one is given up there. A call whose reply waits for
+    written is the one whose answer the reply is, so the place taken for an earlier one is given up there. A gesture writes several
+    commands before it reads any reply, and the engine need not answer them in the order it was asked: the place is taken when no
+    command of the call is out any more. A call whose reply waits for
     something the engine SAYS (a load, a history move, a page that closed) is decided by that message and not by an answer: around the
     wait (`keeping`) it is handed `decided`, which the reader calls as the message decides, and the place is the one of that moment.
     `say` sends the reply in the place. `leave` gives the place up: before the call waits for anything, because a place is never held
@@ -125,7 +127,9 @@ class Answer:
         self._lanes = lanes
         self._lock = threading.Lock()
         self._written = 0
-        #: The number of the command whose answer takes the place; 0 when there is none.
+        #: The numbers of the commands written and not answered yet.
+        self._out: set = set()
+        #: The number of the command whose answer the reply is; 0 when no answer takes the place.
         self._awaited = 0
         #: The reply is sent: no command written after it takes a place, which nobody would fill.
         self._said = False
@@ -145,13 +149,16 @@ class Answer:
             self._give_up()
             self._kept = False
             self._written += 1
+            self._out.add(self._written)
             self._awaited = 0 if self._said else self._written
             return self._written
 
     def answered(self, command: int) -> None:
-        """The engine answered the command of that number: asked by the reader, before it reads what the engine said next."""
+        """The engine answered the command of that number: asked by the reader, before it reads what the engine said next. The place is
+        taken here when it was the last command out: while another is, the call waits for it, and holds nothing back."""
         with self._lock:
-            if command == self._awaited and self.place is None:
+            self._out.discard(command)
+            if self._awaited and not self._out and self.place is None:
                 self.place = self._way.take(self._lanes())
 
     def keep(self) -> Callable[[], None]:
