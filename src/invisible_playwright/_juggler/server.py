@@ -6195,7 +6195,7 @@ class PageDispatcher(Dispatcher):
 
     @property
     def _announcements(self) -> Announcements:
-        """Made by the first event that needs it, on the engine's reader: a page with no function exposed and no file chooser has none."""
+        """Made by the first event that needs it, on the engine's reader: a page with no file chooser has none."""
         made = self.__dict__.get("_owed_events")
         if made is None:
             made = self.__dict__.setdefault("_owed_events", Announcements())
