@@ -1,0 +1,122 @@
+# Study only, on the branch probe/80-dc-close, never merged: the sub-test "many channels, datachannel" of webrtc/RTCDataChannel-close alone and
+# many times, on retail, on the published engine and on the published engine with no declaration of the product (probe_dc/run_dc.py).
+name: dc-close-probe
+
+on:
+  push:
+    branches: [probe/80-dc-close]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  linux-deps:
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: dc-close-probe
+      packages: xvfb libnss3-tools pulseaudio pulseaudio-utils
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  probe:
+    name: linux part ${{ matrix.shard }}
+    needs: linux-deps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: The time zone the product declares
+        run: sudo timedatectl set-timezone America/Los_Angeles
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The commit of the suite
+        id: suite
+        run: echo "sha=$(tr -d '[:space:]' < wpt_bank/SHA)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: web-platform-tests/wpt
+          ref: ${{ steps.suite.outputs.sha }}
+          path: wpt
+          persist-credentials: false
+          sparse-checkout: |
+            docs
+            tools
+            resources
+            common
+            fonts
+            images
+            media
+            interfaces
+            webrtc
+      - name: The Linux packages (the run's linux-deps job)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: A sound output and a microphone that go nowhere, as the web tests have
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/xdg"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=speaker rate=48000
+          pactl load-module module-remap-source master=speaker.monitor source_name=microphone
+          pactl set-default-sink speaker
+          pactl set-default-source microphone
+          pactl load-module module-native-protocol-unix auth-anonymous=1 socket=/tmp/invpw-pulse
+          mkdir -p "$HOME/.config/pulse"
+          printf 'default-server = unix:/tmp/invpw-pulse\nautospawn = no\n' > "$HOME/.config/pulse/client.conf"
+      - name: The wrapper, and what the test server needs
+        run: |
+          set -euo pipefail
+          python -m pip install ".[dev]" -r wpt/tools/serve/requirements.txt -r wpt/tools/manifest/requirements.txt -r wpt/tools/webtransport/requirements.txt
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The published engine
+        run: |
+          set -euo pipefail
+          FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
+          [ -x "$FF" ] || { echo "no browser: $FF"; exit 1; }
+          echo "PROBE_FF=$FF" >> "$GITHUB_ENV"
+          python -c "from importlib.metadata import version as v; print(v('invisible-playwright'), v('invisible-core'))"
+          "$FF" --version
+      - uses: ./.github/actions/retail-firefox
+        timeout-minutes: 3
+      - name: The test server's names
+        run: |
+          set -euo pipefail
+          rm -rf wpt/.git
+          cd wpt
+          python wpt --skip-venv-setup --venv "$RUNNER_TEMP/venv" make-hosts-file > "$RUNNER_TEMP/hosts"
+          sudo tee -a /etc/hosts < "$RUNNER_TEMP/hosts" >/dev/null
+      - name: The sub-test, many times on each side
+        timeout-minutes: 60
+        run: |
+          mkdir -p out
+          xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe_dc/run_dc.py --wpt wpt --venv "$RUNNER_TEMP/venv" --out out --shard "${{ matrix.shard }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: dc-close-${{ matrix.shard }}
+          path: out
+          if-no-files-found: warn

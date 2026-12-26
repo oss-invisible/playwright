@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset=utf-8>
+<meta name="timeout" content="long">
+<title>many channels, alone, many times</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="RTCPeerConnection-helper.js"></script>
+<script>
+'use strict';
+// The sub-test "Close peerconnection causes close event and error on many channels, datachannel" of RTCDataChannel-close.html,
+// with a log of each channel of pc2. ?v=0 as the suite has it; ?v=1 the ten channels of pc1 stay referenced until the end;
+// ?v=2 a wait of 100 ms between the last "datachannel" of pc2 and pc1.close(). ?n=<iterations in one page>.
+const query = new URLSearchParams(location.search);
+const variant = query.get('v') || '0';
+const iterations = Number(query.get('n') || '20');
+
+for (let k = 0; k < iterations; k++) {
+  promise_test(async t => {
+    const pc1 = new RTCPeerConnection();
+    t.add_cleanup(() => pc1.close());
+    const pc2 = new RTCPeerConnection();
+    t.add_cleanup(() => pc2.close());
+    pc1.createDataChannel('not-counted', {});
+    const tokenDataChannel = new Promise(resolve => { pc2.ondatachannel = resolve; });
+    exchangeIceCandidates(pc1, pc2);
+    await exchangeOfferAnswer(pc1, pc2);
+    await tokenDataChannel;
+
+    const kept = [], closing = [], errors = [], closes = [];
+    let allClosed;
+    const done = new Promise(resolve => { allClosed = resolve; });
+    for (let i = 1; i <= 10; i++) {
+      const sender = pc1.createDataChannel(`dc${i} pc1`, {});
+      if (variant === '1') kept.push(sender);
+      await new Promise(resolve => {
+        pc2.ondatachannel = ({channel}) => {
+          channel.addEventListener('closing', () => closing.push(i));
+          channel.addEventListener('error', () => errors.push(i));
+          channel.addEventListener('close', () => { closes.push(i); if (closes.length === 10) allClosed(); });
+          resolve();
+        };
+      });
+    }
+    if (pc1.sctp) waitForState(pc1.sctp, 'connected');
+    if (variant === '2') await new Promise(resolve => t.step_timeout(resolve, 100));
+    pc1.close();
+    await Promise.race([done, new Promise((_, reject) =>
+      t.step_timeout(() => reject(new Error(`hung closes=${closes} errors=${errors} closing=${closing}`)), 10000))]);
+    const silent = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(i => !errors.includes(i));
+    assert_true(silent.length === 0, `silent=${silent} closing=${closing} closes=${closes} kept=${kept.length}`);
+  }, `iteration ${k}`);
+}
+</script>
