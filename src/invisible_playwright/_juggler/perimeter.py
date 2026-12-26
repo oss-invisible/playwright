@@ -263,6 +263,17 @@ REFUSED_PARAMETERS = {
         "that limits scripts or styles: the content is written with the page's own permissions, so the policy would still "
         "block what it blocks, and this package does not switch the policy off (a page can tell). Call set_content on a page "
         "without such a policy (about:blank has none), or add what the policy blocks with add_script_tag or add_style_tag.",
+    ("clear_cookies", "filter"):
+        "clear_cookies() with a filter removed the cookies it could, and {left} of the chosen ones are still there: a cookie "
+        "partitioned by the top-level site (a third party's) cannot be removed one by one here. clear_cookies() without "
+        "arguments removes every cookie.",
+    ("new_context", "isMobile"):
+        "is_mobile=True is not served: this browser is a desktop Firefox on Windows, which is never a mobile device, and "
+        "the engine ignores the request. Leave is_mobile out; a device of playwright.devices that sets it (a phone or a "
+        "tablet) cannot be used.",
+    ("new_context", "clientCertificates"):
+        "client_certificates is not served: this package has no way to hand a certificate to the engine, and a context made "
+        "without it would reach the site unauthenticated. Leave client_certificates out.",
     ("screenshot", "mask"):
         "screenshot(mask=...) is not served: Playwright covers the masked elements by modifying the page (an overlay is "
         "put on it before the picture), and this package does not touch a page to take a picture. maskColor goes with "
@@ -292,6 +303,10 @@ REFUSED_PARAMETERS = {
         "new_context(screen={screen_width}x{screen_height}) is not served: the screen a page reads is the one the seed declares "
         "({declared_width}x{declared_height} CSS pixels), and no page can be given another. Leave screen out; to change the screen, "
         "pin it at launch (the pin keys screen.width, screen.height and screen.dpr) or use another seed.",
+    ("new_context", "deviceScaleFactor"):
+        "new_context(device_scale_factor={asked}) is not served: the scale a page reads is the one the seed declares ({declared}), and no page can be "
+        "given another. Leave device_scale_factor out; to change the scale, pin it at launch (the pin keys screen.width, screen.height and screen.dpr) "
+        "or use another seed.",
     ("set_viewport_size", "viewport"):
         "page.set_viewport_size({viewport_width}x{viewport_height}) is not served: " + _VIEWPORT_OUTSIDE_THE_SCREEN +
         "Ask for a size inside the area; or give the viewport at launch (InvisiblePlaywright(viewport=...)), which draws a "
