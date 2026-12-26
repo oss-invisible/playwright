@@ -8003,5 +8003,16 @@
   "fix": "oss-invisible/playwright@e70cd3e57ae03d216ea1e7eded1557adac312d5e",
   "pr": "oss-invisible/playwright#828",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_ci_host_gate.py::test_every_audio_type_the_page_asks_media_capabilities_is_one_the_api_takes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The host gate page asked Media Capabilities for a bare `audio/mpeg`, a container type with no `codecs` parameter: the leaf surface.media.capabilities.audio.mp3 read the same TypeError on every browser, retail included, so it compared nothing.",
+  "fix": "oss-invisible/playwright@07a754651e32abc5367d96c492bdb2c5ed194ea5",
+  "pr": "oss-invisible/playwright#829",
+  "added": "2026-12-26"
  }
 ]
