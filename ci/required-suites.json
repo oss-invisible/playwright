@@ -2209,7 +2209,7 @@
   "needs_retail": [
    "linux"
   ],
-  "min_tests": 183,
+  "min_tests": 186,
   "exact": true,
   "tests": [
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py",
@@ -2251,6 +2251,7 @@
    "tests/test_the_favicon_stays_out_of_sight_e2e.py",
    "tests/test_the_first_frames_after_a_still_page_fall_on_the_display_grid_e2e.py",
    "tests/test_the_frames_of_request_animation_frame_keep_the_declared_rhythm_e2e.py",
+   "tests/test_the_loading_animations_of_a_tab_are_not_drawn_on_the_core_display_e2e.py",
    "tests/test_the_parent_reads_the_bundle_from_fontconfig_s_cache_linux_e2e.py",
    "tests/test_the_scheme_is_the_personas_e2e.py",
    "tests/test_the_sdp_behind_a_proxy_names_no_address_of_the_machine_e2e.py",
@@ -2684,7 +2685,7 @@
   "needs_retail": [
    "windows"
   ],
-  "min_tests": 193,
+  "min_tests": 196,
   "exact": true,
   "tests": [
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py",
@@ -2717,6 +2718,7 @@
    "tests/test_the_first_frames_after_a_still_page_fall_on_the_display_grid_e2e.py",
    "tests/test_the_frames_of_request_animation_frame_keep_the_declared_rhythm_e2e.py",
    "tests/test_the_interpolators_of_a_shader_carry_the_seed_e2e.py",
+   "tests/test_the_loading_animations_of_a_tab_are_not_drawn_on_the_core_display_e2e.py",
    "tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py",
    "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py",
    "tests/test_the_sdp_behind_a_proxy_names_no_address_of_the_machine_e2e.py",
