@@ -158,13 +158,19 @@ def test_a_handshake_is_not_a_request_of_the_page(browser):
     assert list(page._request_log) == [], "`page.requests()` holds no handshake"
 
 
-def test_a_handshake_the_server_refuses_is_a_socket_with_its_error(browser):
+#: how a refused handshake ends: Playwright's own Firefox (151) finishes it, our engine (Firefox 159) fails it
+_REFUSED_ENDS = [("Network.requestFinished", {"protocolVersion": "http/1.1"}),
+                 ("Network.requestFailed", {"errorCode": "NS_ERROR_WEBSOCKET_CONNECTION_REFUSED"})]
+
+
+@pytest.mark.parametrize("end, said", _REFUSED_ENDS, ids=["finished", "failed"])
+def test_a_handshake_the_server_refuses_is_a_socket_with_its_error(browser, end, said):
     """`ffPage.ts` `_onWebSocketRequestFinished`: a status of 400 or more makes a socket of the handshake. Its scheme is `ws` for https too:
     the parsed protocol keeps its colon there, so the comparison with `https` is never true."""
     page, sent = page_of(browser)
     handshake(page, "H1", "https://example.test:8443/x?y=1")
     answer(page, "H1", 403, "Forbidden")
-    engine(page, "Network.requestFinished", requestId="H1", protocolVersion="http/1.1")
+    engine(page, end, requestId="H1", **said)
     assert told(sent, page) == [
         ("socket1", "__create__", {"url": "ws://example.test:8443/x?y=1"}),
         ("page", "webSocket", "socket1"),

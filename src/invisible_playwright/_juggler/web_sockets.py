@@ -88,9 +88,9 @@ class PageWebSockets:
         if event == "Network.responseReceived":
             handshake["status"], handshake["reason"] = params.get("status"), params.get("statusText")
         else:
+            # Finished or failed, the same: the Firefox of stock finishes a refused handshake, our engine fails it.
             del self._handshakes[request_id]
-            if event == "Network.requestFinished":
-                self._refused(request_id, handshake)
+            self._refused(request_id, handshake)
         return True
 
     def _refused(self, request_id: str, handshake: Dict) -> None:
