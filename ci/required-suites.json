@@ -2290,6 +2290,7 @@
    "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
    "tests/test_a_cancelled_launch_leaves_no_thread_e2e.py",
    "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py",
+   "tests/test_a_chosen_file_has_the_type_a_windows_machine_gives_it_e2e.py",
    "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",
    "tests/test_a_context_route_leaves_the_cache_on_e2e.py",
    "tests/test_a_dialog_and_a_file_take_the_time_of_a_hand_and_one_click_is_one_click_e2e.py",
@@ -2754,6 +2755,7 @@
   "tests": [
    "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
    "tests/test_a_cancelled_launch_leaves_no_thread_e2e.py",
+   "tests/test_a_chosen_file_has_the_type_a_windows_machine_gives_it_e2e.py",
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py",
    "tests/test_a_field_is_typed_after_a_pause.py",
    "tests/test_a_hover_after_a_goto_reaches_the_element_e2e.py",
