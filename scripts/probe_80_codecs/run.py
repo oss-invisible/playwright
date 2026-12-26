@@ -81,10 +81,21 @@ def handler(clips):
     return Handler
 
 
-def product(url, seed):
+def declared_no_hevc():
+    """The two prefs of the core with HEVC declared "no", as a core that declares it would write them."""
+    from invisible_core.prefs import media
+
+    support = media._WIN_DECODE_SUPPORT.replace("video/hevc|swhw", "video/hevc|no")
+    info = media._WIN_DECODING_INFO.replace("|hev1|111", "|hev1|000").replace("|hvc1|111", "|hvc1|000")
+    assert support != media._WIN_DECODE_SUPPORT and info != media._WIN_DECODING_INFO
+    return {"zoom.stealth.media.decode_support": chr(10).join([support, "video/av1|swhw"]),
+            "zoom.stealth.media.decoding_info": info}
+
+
+def product(url, seed, extra_prefs=None):
     from invisible_playwright.sync_api import InvisiblePlaywright
 
-    with InvisiblePlaywright(seed=seed) as browser:
+    with InvisiblePlaywright(seed=seed, extra_prefs=extra_prefs) as browser:
         page = browser.new_page()
         page.goto(url)
         page.click("#go")
@@ -147,6 +158,11 @@ def table():
             wrong_file.append(name)
         if row["mse"] is not None and (row["mseTypes"][0] or row["infoMse"].startswith("1")) and not played(row, row["mse"]):
             wrong_mse.append(name)
+    for row in RESULT["rows"]:
+        if row["id"].startswith("hevc"):
+            lines.append(f"HEVC {row['id']}/{row['container']} canPlay={row['canPlay']} mse={row['mseTypes']} "
+                         f"info={row['infoFile']},{row['infoMse']} file={row['file']} mseplay={row['mse']} "
+                         f"webcodecs={row.get('webCodecs')}")
     lines.append(f"DECLARED AND NOT PLAYED, file: {wrong_file}")
     lines.append(f"DECLARED AND NOT PLAYED, mse: {wrong_mse}")
     return "\n".join(lines)
@@ -159,13 +175,14 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--firefox")
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--no-hevc", action="store_true", help="declare HEVC \"no\" through the prefs")
     args = parser.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler(args.clips.resolve()))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     try:
         if args.arm == "product":
-            product(url, args.seed)
+            product(url, args.seed, declared_no_hevc() if args.no_hevc else None)
         else:
             retail(url, args.firefox)
     finally:

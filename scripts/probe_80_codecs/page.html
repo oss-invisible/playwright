@@ -97,6 +97,22 @@ async function decodeAudio(row) {
   }
 }
 
+// What WebCodecs says for the codec string of the row: the configuration check, then what configure reports.
+async function webCodecs(row) {
+  const m = /codecs\s*=\s*"?([^",;]+)/.exec(row.types[0]);
+  if (!m || row.kind !== "video" || !("VideoDecoder" in window)) return null;
+  const config = { codec: m[1], codedWidth: 320, codedHeight: 240 };
+  let supported, error = null;
+  try { supported = (await VideoDecoder.isConfigSupported(config)).supported; } catch (e) { supported = e.name; }
+  await new Promise(resolve => {
+    const decoder = new VideoDecoder({ output: f => f.close(),
+      error: e => { error = e.name + " " + e.message.slice(0, 120); resolve(); } });
+    try { decoder.configure(config); } catch (e) { error = e.name; resolve(); return; }
+    setTimeout(resolve, 1500);
+  });
+  return { supported, error };
+}
+
 function environment() {
   const out = { ua: navigator.userAgent, renderer: null };
   try {
@@ -122,6 +138,7 @@ async function all() {
     out.file = await play(row.kind, el => { el.src = "/clips/" + row.file; });
     out.mse = row.mse ? await within(playMse(row), 15000, { why: "late" }) : null;
     if (row.kind === "audio") out.decoded = await within(decodeAudio(row), 8000, { ok: false, err: "late" });
+    out.webCodecs = await within(webCodecs(row), 6000, "late");
     await post("/row", out);
   }
   await post("/done", {});

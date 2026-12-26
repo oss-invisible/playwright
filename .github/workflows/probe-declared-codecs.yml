@@ -24,16 +24,18 @@ jobs:
 
   product:
     needs: clips
-    name: product (${{ matrix.os }}, ${{ matrix.system }})
+    name: product (${{ matrix.os }}, ${{ matrix.system }}, ${{ matrix.declare }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, system: bare }
-          - { os: ubuntu-24.04, system: ffmpeg }
-          - { os: windows-latest, system: bare }
+          - { os: ubuntu-24.04, system: bare, declare: asis }
+          - { os: ubuntu-24.04, system: ffmpeg, declare: asis }
+          - { os: windows-latest, system: bare, declare: asis }
+          - { os: ubuntu-24.04, system: ffmpeg, declare: no-hevc }
+          - { os: windows-latest, system: bare, declare: no-hevc }
     defaults:
       run:
         shell: bash
@@ -64,8 +66,10 @@ jobs:
           python -m invisible_playwright version
       - name: Play what is declared
         timeout-minutes: 18
+        env:
+          DECLARE: ${{ matrix.declare == 'no-hevc' && '--no-hevc' || '' }}
         run: |
-          RUN=(python "$PWD/scripts/probe_80_codecs/run.py" product --clips "$PWD/clips" --out "$PWD/results.json")
+          RUN=(python "$PWD/scripts/probe_80_codecs/run.py" product --clips "$PWD/clips" --out "$PWD/results.json" $DECLARE)
           cd "$RUNNER_TEMP"
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"
@@ -74,7 +78,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: { name: "results-product-${{ matrix.os }}-${{ matrix.system }}", path: results.json }
+        with: { name: "results-product-${{ matrix.os }}-${{ matrix.system }}-${{ matrix.declare }}", path: results.json }
 
   retail:
     needs: clips
