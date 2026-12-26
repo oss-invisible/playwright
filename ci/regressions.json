@@ -1123,7 +1123,7 @@
   ],
   "defect": "page.on(\"websocket\") was never told: the server of the client dropped the web socket events of the engine",
   "fix": "oss-invisible/playwright@88468fb13ec12a96aa01729cf86502ce28692f41",
-  "pr": "oss-invisible/playwright#833",
+  "pr": "oss-invisible/playwright#834",
   "added": "2026-12-26"
  },
  {
@@ -1134,7 +1134,7 @@
   ],
   "defect": "a refused handshake, which this engine fails and the Firefox of stock finishes, was not a socket with its error",
   "fix": "oss-invisible/playwright@e608ab99f41c2c3dc5b29897d15e50396fa3172a",
-  "pr": "oss-invisible/playwright#833",
+  "pr": "oss-invisible/playwright#834",
   "added": "2026-12-26"
  },
  {
@@ -4856,7 +4856,7 @@
   ],
   "defect": "goto of an address of this machine with no scheme failed, the engine reading localhost as a scheme",
   "fix": "oss-invisible/playwright@88468fb13ec12a96aa01729cf86502ce28692f41",
-  "pr": "oss-invisible/playwright#833",
+  "pr": "oss-invisible/playwright#834",
   "added": "2026-12-26"
  },
  {
@@ -7616,7 +7616,7 @@
   ],
   "defect": "route.fulfill() sent no status text, so the page read an empty response.statusText where Playwright's server gives the text of the status",
   "fix": "oss-invisible/playwright@0f6e87e92b9680dcb48d7fa50a7425eab3a0c8e5",
-  "pr": "oss-invisible/playwright#833",
+  "pr": "oss-invisible/playwright#834",
   "added": "2026-12-26"
  },
  {
@@ -7627,7 +7627,7 @@
   ],
   "defect": "route.fulfill of a request to another origin carried no CORS header: the page's fetch failed where it succeeds on Playwright's server",
   "fix": "oss-invisible/playwright@533ecefbc90dc7d864635fbbd865f2fbafc45287",
-  "pr": "oss-invisible/playwright#833",
+  "pr": "oss-invisible/playwright#834",
   "added": "2026-12-26"
  },
  {
@@ -7902,7 +7902,7 @@
   ],
   "defect": "record_video_dir was accepted and no video was written",
   "fix": "oss-invisible/playwright@60d854076b12734c2914bf9242c075554bdab8fe",
-  "pr": "oss-invisible/playwright#833",
+  "pr": "oss-invisible/playwright#834",
   "added": "2026-12-26"
  },
  {
@@ -7913,7 +7913,7 @@
   ],
   "defect": "record_video_size without record_video_dir was accepted in silence, while no video is written",
   "fix": "oss-invisible/playwright@0f6e87e92b9680dcb48d7fa50a7425eab3a0c8e5",
-  "pr": "oss-invisible/playwright#833",
+  "pr": "oss-invisible/playwright#834",
   "added": "2026-12-26"
  },
  {
@@ -8009,7 +8009,7 @@
    ],
    "defect": "page.goto(referer=...) was ignored: the site received no Referer",
    "fix": "oss-invisible/playwright@88468fb13ec12a96aa01729cf86502ce28692f41",
-   "pr": "oss-invisible/playwright#833",
+   "pr": "oss-invisible/playwright#834",
    "added": "2026-12-26"
   },
   {"test": "tests/test_no_thread_is_started_on_the_reader.py::test_an_attached_target_and_a_file_chooser_start_no_thread_on_the_reader", "os": ["linux", "windows"], "defect": "The popup-order test changed the signature of a wait helper that six other test files import from it, and their tests failed", "fix": "oss-invisible/playwright@8dec59e00161c08d1bdd27e6b124ee3665d27003", "pr": "oss-invisible/playwright#824", "added": "2026-12-25"},
