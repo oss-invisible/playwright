@@ -106,17 +106,20 @@ def test_an_index_that_serves_other_bytes_is_refused_at_the_deadline():
         BUILT.wait_for_index({WHEEL: "a" * 64}, lambda: {WHEEL: "b" * 64}, clock=clock, sleep=sleep)
 
 
-def test_publish_builds_once_and_the_upload_waits_for_every_check_of_the_built_package():
-    jobs = _jobs("publish.yml")
-    assert sum(job.count("python -m build") for job in jobs.values()) == 1 and "python -m build" in jobs["build"]
-    upload = jobs["upload"]
-    assert {"build", "gate", *CHECKS} <= _needs(upload)
-    assert "uses: ./.github/actions/built-wheel" in upload and upload.index("built-wheel") < upload.index("gh-action-pypi-publish")
+def test_the_line_round_builds_once_and_the_upload_waits_for_every_check_of_the_built_package():
+    round_, publish = _jobs("tests.yml"), _jobs("publish.yml")
+    assert sum(job.count("python -m build") for job in round_.values()) == 1 and "python -m build" in round_["build"]
     for name in CHECKS:
-        assert "uses: ./.github/workflows/" + FILES[name] in jobs[name]
-        assert "digests: ${{ needs.build.outputs.digests }}" in jobs[name]
-        assert "gate" not in _needs(jobs[name]), "the checks run beside the gate, not after it"
-    assert "upload" in _needs(jobs["on-index"]) and "built_wheel.py on-index invisible-playwright" in jobs["on-index"]
+        assert "uses: ./.github/workflows/" + FILES[name] in round_[name]
+        assert "digests: ${{ needs.build.outputs.digests }}" in round_[name]
+        assert "gate" not in _needs(round_[name]), "the checks run beside the gate, not after it"
+    assert {"build", *CHECKS} <= _needs(round_["gate"]), "the verdict is signed without a check of the built package"
+    assert not any("python -m build" in job for job in publish.values()), "publish uploads what the line signed, it builds nothing"
+    upload = publish["upload"]
+    assert {"verify", "gate"} <= _needs(upload)
+    assert "uses: ./.github/actions/built-wheel" in upload and upload.index("built-wheel") < upload.index("gh-action-pypi-publish")
+    assert "verify-verdict" in publish["verify"] and "digests: ${{ needs.verify.outputs.digests }}" in publish["user-install"]
+    assert "upload" in _needs(publish["on-index"]) and "built_wheel.py on-index invisible-playwright" in publish["on-index"]
 
 
 def test_the_pull_request_that_raises_the_number_runs_the_same_checks_and_has_one_verdict():

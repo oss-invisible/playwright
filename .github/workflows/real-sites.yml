@@ -68,6 +68,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pull-requests: read
 
 env:
@@ -208,6 +209,12 @@ jobs:
         uses: ./.github/actions/built-wheel
         with:
           digests: ${{ inputs.digests }}
+
+      # A line round: the candidate engine is put where `fetch` looks and the core wheel of the line is offered to pip, so the two venvs
+      # are built the way a user builds them, against the files of the train.
+      - name: The engine of the line, where fetch looks (a line round)
+        if: startsWith(github.ref, 'refs/heads/engine/')
+        uses: ./.github/actions/line-engine
 
       - name: The two clean venvs
         shell: bash

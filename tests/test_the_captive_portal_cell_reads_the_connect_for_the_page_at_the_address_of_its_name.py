@@ -122,15 +122,26 @@ def test_the_cell_of_ours_reaches_its_judgement_when_the_connect_for_the_page_is
     page = a_record("CONNECT", LITERAL, SITE_PORT, cell.SERVED, seq=3)
     arm = run_phases(a_proxy(*the_portal_records(), a_record("CONNECT", LITERAL, DOH_PORT, seq=0), page), address_road=True)
     assert arm["site"] == [page]
-    assert cell.judge(arm, exactly_one=True) == []
+    assert cell.judge(arm) == []
 
 
 def test_the_judgement_is_not_loosened_a_connect_for_the_page_with_no_credentials_is_red_and_two_for_the_portal_are_red():
     page = a_record("CONNECT", LITERAL, SITE_PORT, cell.AUTH_FAILED, seq=3)
     arm = run_phases(a_proxy(*the_portal_records(), page), address_road=True)
-    assert any("without credentials for the first page" in problem for problem in cell.judge(arm, exactly_one=True))
+    assert any("without credentials for the first page" in problem for problem in cell.judge(arm))
     arm = run_phases(a_proxy(*the_portal_records(unsigned=2), a_record("CONNECT", LITERAL, SITE_PORT, seq=3)), address_road=True)
-    assert any("2 request(s) without credentials for the portal" in problem for problem in cell.judge(arm, exactly_one=True))
+    assert any("2 request(s) without credentials for the portal" in problem for problem in cell.judge(arm))
+
+
+def test_a_demand_of_credentials_left_unanswered_is_red_wherever_it_is_and_one_followed_by_nothing_is_not():
+    page = a_record("CONNECT", LITERAL, SITE_PORT, cell.SERVED, seq=3)
+    portal = a_record("GET", OTHER_NAME, PAGE_PORT, cell.SERVED, seq=2)
+    refused = a_record("CONNECT", LITERAL, DOH_PORT, cell.AUTH_FAILED, seq=1)
+    tunnel = a_record("CONNECT", LITERAL, DOH_PORT, cell.SERVED, seq=4)
+    for records in ([refused, portal, tunnel, page], [portal, refused, page], [portal, page]):
+        assert cell.judge(run_phases(a_proxy(*records), address_road=True)) == [], records
+    problems = cell.judge(run_phases(a_proxy(refused, refused, portal, page), address_road=True))
+    assert any("left unanswered" in problem for problem in problems), problems
 
 
 def test_the_lab_failure_of_a_page_with_no_connect_prints_the_records_of_the_proxy():

@@ -1,0 +1,29 @@
+system	url	reason
+linux	/hr-time/timing-attack.html	retail gives no stable outcome: 0.5 to 300 s a pass, 2 timeouts in 11
+linux	/html/canvas/element/manual/draw-element-image/moved-webgl-canvas.tentative.html	retail on the Linux runner gives no result either, run after run
+linux	/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-constructor.https.html	retail on the Linux runner gives no result either, run after run
+linux	/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html	retail on the Linux runner gives no result either, run after run
+linux	/webrtc/RTCRtpEncodingParameters-codec-opus-stereo.https.html	retail on the Linux runner gives no result either, run after run
+linux	/webrtc/RollbackEvents.https.html	retail on the Linux runner gives no result either, run after run
+linux	/webrtc/protocol/h264-profile-levels.https.html?interop-2026	retail on the Linux runner gives no result either, run after run
+linux	/webrtc/protocol/h264-profile-levels.https.html?rest	retail on the Linux runner gives no result either, run after run
+windows	/hr-time/timing-attack.html	retail gives no stable outcome: 0.8 to 300 s a pass, 3 timeouts in 11
+windows	/html/canvas/element/manual/draw-element-image/moved-webgl-canvas.tentative.html	the retail of the runner has no WebGL (study 51436363019)
+windows	/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.html	retail on the Windows runner has no WebGL (no GPU)
+windows	/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.worker.html	retail on the Windows runner has no WebGL (no GPU)
+windows	/mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-mic.https.html	the Windows runner has no sound device
+windows	/mediacapture-streams/idlharness.https.window.html	the Windows runner has no sound device
+windows	/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-constructor.https.html	the Windows runner has no sound device
+windows	/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html	the Windows runner has no sound device
+windows	/webaudio/the-audio-api/the-audiocontext-interface/audiocontextoptions.html	the Windows runner has no sound device
+windows	/webaudio/the-audio-api/the-destinationnode-interface/destination.html	the Windows runner has no sound device
+windows	/webgl/texImage2D-source-ignores-unpack-alignment.html	retail on the Windows runner has no WebGL (no GPU)
+windows	/webrtc/RTCRtpEncodingParameters-codec-opus-stereo.https.html	the Windows runner has no microphone
+windows	/webrtc/RTCRtpParameters-codec.html?rest	the Windows runner has no sound device
+windows	/webrtc/RTCRtpTransceiver-stopping.https.html?rest	the Windows runner has no sound device
+windows	/webrtc/RTCRtpTransceiver.https.html?interop-2026	the Windows runner has no sound device
+windows	/webrtc/RTCRtpTransceiver.https.html?rest	the Windows runner has no sound device
+windows	/webrtc/RollbackEvents.https.html	the Windows runner has no sound device
+windows	/webrtc/protocol/h264-profile-levels.https.html?interop-2026	retail on the Windows runner has no H.264: a fresh profile holds no OpenH264
+windows	/webrtc/protocol/h264-profile-levels.https.html?rest	retail on the Windows runner has no H.264: a fresh profile holds no OpenH264
+windows	/webrtc/protocol/video-codecs.https.html	retail on the Windows runner has no H.264 encoder

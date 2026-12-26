@@ -138,6 +138,16 @@ def test_every_other_job_that_installs_the_package_gets_the_same_wheel_first():
     assert others == [], "jobs of tests.yml that wait for core-on-index, install with pip and get no wheel of the core branch: %s" % others
 
 
+def test_the_install_lab_installs_the_package_so_a_round_without_a_pointer_has_the_core_of_the_pin():
+    """core-from-branch installs nothing when the pin is on the index, and the engine action acts only on a line round: the job installs the package itself."""
+    steps = _steps(_job(_text("install-lab.yml"), "download"))
+    wheel = [i for i, s in enumerate(steps) if ("uses: " + USE_ACTION) in s]
+    installs = [i for i, s in enumerate(steps) if re.search(r"(?m)^\s+python -m pip install -e \.\s*$", s)]
+    tests = [i for i, s in enumerate(steps) if "python -m pytest" in s]
+    assert installs, "install-lab installs no package: on a round without an engine pointer its test process has no invisible_core"
+    assert wheel and wheel[0] < installs[0] < tests[0], "install-lab installs the package after the wheel of the core branch and before the tests"
+
+
 CALL = "uses: ./.github/workflows/core-on-index.yml"
 BRANCH_EXPRESSION = ("github.event_name == 'pull_request'", "github.ref != 'refs/heads/main'")
 
@@ -394,6 +404,9 @@ def test_the_core_line_of_the_release_is_the_step_after_the_twin(tmp_path):
     assert s.resolve("push", "r77/fix", "", "", None, both, line_file=line)[:2] == ("release/77.x", SHA)
     assert s.resolve("pull_request", "1/merge", "r77/fix", "", None, both, line_file=line)[0] == "release/77.x"
     assert s.resolve("pull_request", "1/merge", "r77/fix", "core-ref: other", None, both, line_file=line)[0] == "other", "a declared branch goes first"
+    merged = s.resolve("push", "r77/fix", "", "", None, both, _pulls((9, "2026-12-20T10:00:00Z", "b" * 40)), line_file=line,
+                       in_line=lambda sha, name: True)
+    assert merged[:2] == ("r77/fix", "b" * 40), "a twin whose branch is gone goes before the line"
     with pytest.raises(s.CoreBranchError, match="no branch `gone`"):
         s.resolve("pull_request", "1/merge", "r77/fix", "core-ref: gone", None, both, line_file=line)
 
@@ -500,3 +513,17 @@ def test_the_wheel_of_the_core_branch_must_be_pure_python_and_exactly_the_pin(tm
             s.check_wheel(directory, "75.90.0", "b", SHA)
     assert s._main(["check-wheel", "--dir", str(other), "--pin", "75.90.0", "--branch", "e76/road", "--sha", SHA]) == 1
     assert "::error" in capsys.readouterr().out, "the red is an annotation of the run"
+
+
+def test_the_images_of_the_linux_suite_install_the_core_of_the_branch():
+    """Run 51285689566: every cell was red on `No matching distribution found for invisible-core`, the pin of the line not being on the index."""
+    text = _text("linux-images.yml")
+    call = _job(text, "core-on-index")
+    assert "uses: ./.github/workflows/core-on-index.yml" in call and "      caller: linux-images\n" in call and "from-branch:" in call
+    for name in ("cell", "engine"):
+        job = _job(text, name)
+        assert re.search(r"^    needs: (core-on-index|\[cells, core-on-index\])$", job, re.M), name
+        assert "uses: " + USE_ACTION in job and "artifact: ${{ needs.core-on-index.outputs.artifact }}" in job, name
+        assert 'export INVPW_CORE_WHEEL="${wheels[0]}"' in job, name
+    lab = (ROOT / "ci" / "linux-images" / "lab.py").read_text(encoding="utf-8")
+    assert 'cell(sys.argv[2], sys.argv[3], core=os.environ.get("INVPW_CORE_WHEEL") or None)' in lab, "the wheel must reach the image"

@@ -108,7 +108,7 @@ async def main(urls):
 ```
 
 Re-run the linkability probe against this and the eight-workers-on-eight-seeds case returns
-**eight distinct visitor IDs**, one per worker, because canvas, GPU, font set and audio
+**eight distinct visitor IDs**, one per worker, because canvas, GPU and audio
 profile now come from eight different seeds. Passing a seed also means the run is
 reproducible: if worker three gets blocked, you relaunch seed 7 behind the same exit and get
 the identical machine back, which is the difference between debugging and guessing.

@@ -40,16 +40,63 @@
   "firefox-74": {
     "carries": [
       "behind an HTTP, an HTTPS or a SOCKS5 proxy the time of resolving a never-seen name is the DNS phase of the page's timing (domainLookupStart to domainLookupEnd), as on a browser that resolves the name itself, and a fetch that goes out on a connection already used shows no DNS time with no connect",
-      "a lookup whose first connection to the DoH server the proxy refused is asked once more on a new connection"
+      "a lookup whose first connection to the DoH server the proxy refused is asked once more on a new connection",
+      "behind a SOCKS5 proxy a name whose lookup fails is loaded by name"
     ],
     "files": {
       "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py": "behind an HTTP, an HTTPS and a SOCKS5 proxy a page reads the time of resolving a new name, in each of 8 visits, as the prefetch's times (dns of at least 59 ms for an answer held 60 ms, and a gap shorter than that) or the connection's times (dns 0 and the lookup in the gap), as nsHttpChannel::OnStopRequest allows, and in at least one visit as the prefetch's times; on an older engine that time passes before domainLookupStart, dns is 0 and no visit gives the prefetch's times; behind an HTTP or an HTTPS proxy the fetch that goes out on a connection already used reads no DNS time with no connect, as on retail",
-      "tests/test_a_refused_first_doh_connect_is_retried_e2e.py": "behind an HTTP or HTTPS proxy that refuses the first CONNECT to the DoH server the page loads; on an older engine its fetch fails with a NetworkError"
+      "tests/test_a_refused_first_doh_connect_is_retried_e2e.py": "behind an HTTP or HTTPS proxy that refuses the first CONNECT to the DoH server the page loads; on an older engine its fetch fails with a NetworkError",
+      "tests/test_a_failed_lookup_on_the_name_road_goes_on_by_name_e2e.py": "a name whose lookup fails is loaded behind a SOCKS5 proxy with the CONNECT carrying the name; an older engine does not run it"
     }
   },
   "firefox-78": {
+    "carries": [
+      "behind a proxy, a DoH that is slow only to open a connection is confirmed and the road takes addresses, and one whose answers are too slow for a lookup leaves the name to the proxy",
+      "a WebGL canvas drawn in a worker is read upside down no more often than on retail",
+      "behind a proxy the lookup of a name holds the new connection that needs it, not the request, and is that connection's DNS phase, on the name road too",
+      "a proxy that starts to refuse the credentials of the CONNECT to the DoH server ends the lookup, after one more try, with no loop",
+      "a click, a hover and a check reach an element that a scrolling box hides",
+      "an AudioContext reads the declared output latency and channel count where Firefox asks the audio device, so an offline context and a context with no output stream read as on retail",
+      "copied and dragged HTML is shaped as a Windows Firefox shapes it, on every host",
+      "a private file system name with a backslash is refused on every host",
+      "behind a proxy, a DoH that did not answer at the birth of a road is asked again at the start of a navigation",
+      "a response header the server sent on two lines reaches the client on two lines, the value in force where a cached response was updated",
+      "the events of an inserted text are born before the page handles them",
+      "the times a page reads on the frames of a decoded H.264 stream are those of retail Firefox on Windows",
+      "the lookup that failed is the DNS phase of the connection",
+      "audio runs and the browser closes on a host with no audio device",
+      "presses close in time and place count as on Windows",
+      "the pointer of a PC with a touch screen is its declaration in every context",
+      "decodingInfo with a key system answers the declared values",
+      "a WebGL context enforces the limits it declares",
+      "the name of a frame is what its element says when it changes, on the same site and on another",
+      "behind a proxy, a page of a context that alone believes the certificate of the DoH server is asked of the proxy by its name",
+      "a response() asked while the server still holds the answer, on a page that then closes or crashes, ends as on Playwright's own Firefox"
+    ],
     "files": {
-      "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": "a context with has_touch reads the pointer of the declared machine (no call turns the touch on); on an older engine the override wins and it reads a coarse pointer"
+      "tests/test_doh_through_the_proxy_e2e.py": "behind a proxy, a DoH slow only to open a connection is confirmed and the page is reached by address; one whose every answer comes later than the time of the confirmation, or never, leaves the name to the proxy, and one whose every answer comes inside it is confirmed; an older engine does not run it; behind a proxy whose DoH only a context made with ignore_https_errors believes, the CONNECT of its page carries the name; on an older engine the hosts of the CONNECT are printed",
+      "tests/test_a_refused_first_doh_connect_is_retried_e2e.py": "behind a SOCKS5 proxy that holds the DoH longer than the engine waits at the birth of a context, a later navigation of the context asks the DoH again and goes by the address; on an older engine the road keeps the name for the life of the context",
+      "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py": "behind a proxy a page reads as many requests with a DNS phase of the lookup, and as many with a wait after it, as retail connected directly, and a request on an open connection waits for no lookup; on an older engine the arms run and print what they read",
+      "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py": "a proxy that answers 407 to the CONNECT of the DoH server in the middle of a session ends the lookup and the navigation; a new page loads when it takes the credentials again",
+      "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py": "from firefox-78 a visit with the numbers of the name road (a DNS phase of nothing) is a finding again; on an older engine the report prints the count",
+      "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py": "a click, a hover and a check scroll a scrolling box to the element it hides and reach it, and an element its box shows is left where it is with no scroll event; on an older engine every hidden case times out",
+      "tests/test_audio_context_values_are_declared_e2e.py": "an AudioContext reads the declared latency and channel count and an offline context has the channels it was asked for; on an older engine the latency and channels are read before any stream plays (it has no silent output, so a host with no audio device never runs a context) and an offline context answers the declared card",
+      "tests/test_copied_html_is_shaped_as_on_windows_e2e.py": "a paste event, beforeinput, clipboard.read() and dragstart read the HTML retail Firefox on Windows gives; on an older engine a Linux host has no CF_HTML envelope and writes other line breaks",
+      "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py": "a WebGL canvas drawn in a worker is read upside down no more often than on retail; on an older engine the rate is only printed (Juggler delayed the commit of the worker)",
+      "tests/test_opfs_names_refuse_a_backslash_e2e.py": "getFileHandle of a name with a backslash is rejected with a TypeError on Linux and Windows; on an older engine it is only printed",
+      "tests/test_a_repeated_response_header_keeps_its_lines_e2e.py": "headers_array() keeps the two lines of a repeated header, on a first load and on the cached response a 304 updated; on an older engine they are one line",
+      "tests/test_an_inserted_text_is_born_before_the_page_sees_it_e2e.py": "the events of insert_text() carry a time of before the handler that reads them; on an older engine they are born at their delivery",
+      "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py": "the frames of a WebCodecs H.264 decode carry the timestamps retail Firefox on Windows gives; on an older engine every chunk still gives one frame and no error",
+      "tests/test_a_failed_lookup_on_the_name_road_goes_on_by_name_e2e.py": "from firefox-78 the lookup that failed is the DNS phase of the fetch; on an older engine only the load by name is asserted",
+      "tests/test_audio_plays_without_a_device_e2e.py": "an AudioContext runs, plays and ends and the browser closes at once with no device; on an older engine the context may stay suspended",
+      "tests/test_close_clicks_count_as_on_windows_e2e.py": "four presses on one point count 1, 2, 3, 2 and two click calls are a double click; on an older engine every press counts 1",
+      "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": "a context with has_touch reads the pointer of the declared machine (no call turns the touch on); on an older engine the override wins and it reads a coarse pointer",
+      "tests/test_drm_decoding_info_is_the_declared_one_e2e.py": "decodingInfo with a key system answers as the plain call does; on an older engine only the access is asserted",
+      "tests/test_webgl_declared_limits_e2e.py": "a call past a declared limit is refused with the retail error; on an older engine the context takes it",
+      "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py": "H.264 and AAC decode with the host's libavcodec hidden",
+      "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py": "frame.name follows a rename, a name set after the frame is appended and a name set before a cross-site navigation while the embedder is busy; on an older engine the name of a frame of another site does not follow its element",
+      "tests/test_every_road_reads_one_value_e2e.py": "every road of a page reads an OPFS name with a backslash as the retail of Windows does on Linux too; on an older engine Linux creates the file (declared as BEFORE_78_ON_LINUX)",
+      "tests/test_a_response_asked_before_it_arrives_ends_as_on_stock_e2e.py": "a response() asked while the server still holds the answer, on a page that then closes or crashes, ends as on Playwright's own Firefox; on an older engine the request ends before the page goes and the two cases are not compared"
     }
   }
 }

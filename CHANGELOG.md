@@ -6,6 +6,132 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [79.67.0] - 2026-12-25
+
+### If you keep fixed identities, read this
+- The same seed gives the same screen, GPU and machine as in 77, but some readings change: the WebGL drawing, audio latency and audio
+  hash, AV1 answers, and the path the mouse takes.
+
+### Changed
+- Pages see the fonts of a Windows installation: the names they ask for, the text they measure and the CSS generic families answer as in
+  Firefox on Windows.
+- Behind a proxy, the lookup of a site's name is now the DNS phase of the new connection, so the timings a page reads are those of a
+  user at home.
+- Pins invisible-core 79.93.0 on the engine firefox-79 (Firefox 159.0).
+- The WebGL noise is now in what is drawn, not in the reading: shader values move by less than a pixel, and every way of reading the
+  canvas gives the same bytes. WebGPU has no noise any more.
+- Each seed has its own WebGL noise value, instead of one of eight shared by everyone.
+- The audio latency a page reads now comes from the seed.
+- On a graphics card without an AV1 decoder, a page is now told that AV1 is not power efficient.
+- The mouse of a session now moves like one person in every tab and gesture.
+- `bypass_csp=True` no longer switches the page's Content Security Policy off: it stays in force, and only what your code adds gets
+  through, a data block (`application/json`) included; an import map given as `content` is refused with an error.
+- The browser no longer asks a STUN server of its own each time the proxy exit changes.
+- No motion or orientation sensor event of the machine reaches a page.
+- `page.mouse.wheel` scrolls whole notches, at least one.
+- A time zone that no Windows PC shows, a profile folder that Windows Firefox cannot start from, and pinned values the browser cannot
+  honour (processors, contrast, text rendering, disk) are refused with an error.
+- A `hardware.storage_quota_mb` below 10 is refused, and so are a quota and a disk size that disagree.
+
+### Added
+- On Linux (x86_64), H.264 and AAC play with no codec library installed on the system.
+- Audio plays on a machine with no sound device: the audio clock advances and `<audio>` reaches its end.
+- The PlayReady key system names are answered as Firefox on Windows answers them.
+- `storage_state()` now saves the `localStorage` of every origin the session visited, and `set_storage_state()` and
+  `new_context(storage_state=)` put it back. A state that holds IndexedDB is refused with an error.
+
+### Fixed
+
+- A call in progress when a page crashes says "Page crashed", not that the page was closed.
+- Behind a proxy, requests to a new site, and to a second name of its certificate, share one HTTP/2 connection, as on a direct connection.
+- `event.timeStamp` of a mouse, wheel or key event is the moment the event was born, also when the machine pauses.
+- A frame or a page that moves to another process is always reported to the client, and its `goto` ends with the page it loaded.
+- A page brought to the front draws.
+- After a still moment, `requestAnimationFrame` ticks on the display grid, as in Firefox on Windows.
+- Sites that use ECH open behind a proxy that refuses its outer name: behind a proxy no ECH is sent, a direct connection keeps it.
+- A click, a hover or a check on an element that a scrolling list or panel hides now scrolls it into view first. It timed out,
+  because the element counted as visible when its place was inside the window.
+- `request.response()` now waits for the response while the server holds it back, instead of answering `None`. It answers `None` when
+  the request fails, and raises when the page is closed or has crashed.
+- `set_content()` waits for the load of the document it wrote; it could return before it.
+- A response header sent more than once (other than cookies) is listed once per line in `headers_array()`, not joined with ", ".
+- `keyboard.insert_text` carries its times as the keys do, so after a stall of the client the text is not dated at its delivery.
+- Behind a proxy, a page opens also when the DNS-over-HTTPS server of the session does not answer or is refused: the name is sent to
+  the proxy, as Firefox does.
+- A click made by the client reads `mozPressure` `0`, as a mouse on Windows does. It read `0.5` while the button was down.
+- A WebGL canvas drawn by a worker no longer comes out upside down.
+- `OfflineAudioContext(...).destination.maxChannelCount` answers for the declared sound card, as in Firefox. It answered `2`.
+- `navigator.mediaCapabilities` answers `powerEfficient` for the declared PC, not for the machine that runs the browser.
+- On Linux, `Math.sin`, `Math.cos` and `Math.tan` give the digits Firefox gives on Windows.
+- Without a proxy, the browser follows the `hosts` file of the computer.
+- A declared position reaches the page also when the location service of the computer is turned off.
+- On Linux, the browser no longer crashes at startup on AlmaLinux 9, Rocky Linux 9 and CentOS Stream 9.
+- On Linux, the browser starts on Debian 11; it asked for a newer C++ library than that system has.
+- On Linux, the browser no longer crashes while it closes.
+- Proxy credentials that are wrong or have changed no longer make the browser retry without a pause (hundreds of connections per second
+  to the proxy).
+- A request that belongs to no page (a service worker, `sendBeacon` from a closing page, a `data:` shared worker) sends the language of
+  its context.
+- The declared WebGL limits are now those the context enforces, and the system colours, the WebGL extension list, AAC answers and
+  `MAX_SAMPLES` follow Firefox 159 on Windows.
+- On Linux, WebGPU accepts a large `@binding` number, as on Windows.
+- `frame.url` of a frame from another site is no longer empty at `domcontentloaded`.
+- With several windows open, `fill()` in a frame from another site could type into the wrong field.
+- `page.close()` sends the close as soon as the client asks for it, unless a call of that page asked before it has yet to send its
+  first command to the browser. On a loaded machine it could leave tens of milliseconds late, so a
+  request let go with `route.continue_()` just before it could get its response before the page closed.
+- What answers something the browser is holding (`route.continue_()`, `fulfill()`, `abort()`, `fallback()`, `dialog.accept()`,
+  `dialog.dismiss()`) reaches the browser before a `page.close()` sent after it. It could be overtaken by the close and never sent.
+  When the two are started at once (`asyncio.gather(route.continue_(), page.close())`) the client sends the close first, as
+  Playwright's does, and the request may not be sent.
+- On Windows, the text a page draws on a canvas is no longer moved to a fixed table of levels, so in all but a few cases it has the
+  pixels Firefox draws on Windows 11.
+- `storage_state()` answers U+FFFD for a surrogate that has no pair in a `localStorage` name or value, as Playwright does.
+- `wait_for_url(..., wait_until="load")` and `wait_for_load_state()` of a popup could return before the popup had loaded, when the page opens
+  it blank and then sends it to its address.
+- A popup whose inline script opened an `alert`, `confirm` or `prompt` was sometimes never announced, so `expect_popup` timed out: the
+  page is now handed over without asking it anything, and the dialog can be answered.
+- On Windows every launch left one job object handle open in the client for as long as the process lived. A closed launch now leaves
+  none.
+- On Windows the browser starts on any Windows 10 or later (build 10240 and up) again: the limit of 77.65.0, which refused a host below build 26100
+  (Windows 11 24H2), is gone. What the browser calls in Windows follows the build of the host; what a page reads still follows the seed.
+- A `goto` made right after another one, while the page moves to another site, no longer ends the first with an error.
+- A `goto` made while the page was moving to another address by itself no longer fails with `NS_BINDING_ABORTED`.
+- On a loaded machine, a click, a key or a mouse move that the page answered after more than 5 seconds ended with an error. The wait is
+  now 30 seconds, as the default of every action, and the time in which the browser itself stood still does not count.
+- On Linux, every page or context that was opened and closed left about 400 KB in the main process of the browser. A long session now
+  keeps its memory.
+- On Linux, a launch no longer ends, once in a while, with a crash of the browser in its first moments.
+- A key or a text sent by the client reaches the page as one of a keyboard does: what a listener puts in a microtask runs before the next
+  listener, and a `preventDefault()` asked there stops the character.
+- On Windows, a popup takes the focus also when a window of another program is in front of the browser.
+- On Linux at a fractional scale, a click on the last column of pixels of an open drop-down list closes it, as on Windows.
+- Localized font family names and optical-size names work from the first page.
+- On Linux, a bold made for a font with no bold face is applied and drawn under the same rules as on Windows.
+- On Linux, the editing keys move the caret and the selection as they do on Windows.
+- On Linux, copied HTML has the shape it has on Windows.
+- On Linux, a private file name with a backslash is refused, as on Windows.
+- On Linux, `PublicKeyCredential.getClientCapabilities()` answers as on Windows.
+- On Linux, WebCodecs gives H.264 pictures the same times as on Windows.
+- `screen.orientation.lock()` and tablet mode answer for the declared PC, not for the machine.
+- Colours are converted with the Windows sRGB profile on every machine.
+- A virtual machine or a host with no graphics card no longer loses WebGL2.
+
+### Removed
+- The audio noise. An offline audio render now reads the same under every seed, as on two installs of Firefox on the same PC.
+
+### Known limits
+- Behind an HTTPS or MASQUE proxy, connections to a site are not shared this way.
+- On Linux, the bold of a font family that has no bold face is made by FreeType, so its text metrics differ slightly from those of
+  Firefox on Windows.
+- Asking for a variable font family (Sitka, Segoe UI Variable) before one of its optical-size names does not make that name fall back,
+  as it does on Firefox on Windows.
+- With a proxy, the browser does not update its security lists by itself (intermediate certificates, revoked certificates) and uses
+  what is in its profile.
+- A `goto` right after a `goto` that timed out while the page was moving to another site can fail with `NS_BINDING_ABORTED`, as in 77.
+- On Linux, HEVC still needs the codec library of the system.
+- On Linux, text drawn on a canvas has other bytes than on Windows.
+
 ## [77.66.0] - 2026-12-24
 
 ### Changed
@@ -21,9 +147,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `invisible-core` used on its own now accepts `viewport`, and the screen is chosen among the ones whose content area holds the page
   size asked for.
 - A launch can now ask Mozilla for the certificate state (intermediates, OneCRL, CRLite), as Firefox does: at most once a day, and
-  after a try that failed at most once an hour. With `STEALTHFOX_SECURITY_STATE` set it asks nothing. Known limit: the request is made
-  by the Python process, not through the proxy of the launch, so once a day and at the first launch the certificate data are
-  downloaded from Mozilla directly.
+  after a try that failed at most once an hour. It asks nothing with `STEALTHFOX_SECURITY_STATE` set, or when the cache cannot be
+  written (an image mounted read-only). Known limit: the request is made by the Python process, not through the proxy of the launch,
+  so once a day and at the first launch the certificate data are downloaded from Mozilla directly.
 - `has_touch=True` is refused with an error when the browser declares a PC without a touch screen (`hardware.max_touch_points` is
   `0`, as for every persona), and `tap()` is refused with a message: a tap is not yet made as a finger on a screen makes it. Use
   `click()` instead.

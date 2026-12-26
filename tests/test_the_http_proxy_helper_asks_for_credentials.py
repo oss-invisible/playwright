@@ -713,3 +713,130 @@ def test_the_connect_of_the_question_of_the_exit_is_not_a_connect_besides_the_do
     assert declared_forms_problems(_Double((host, 443))) == []
     problems = declared_forms_problems(_Double((host, 443), ("page-a.test", 443)))
     assert len(problems) == 1 and "page-a.test" in problems[0] and host not in problems[0], problems
+
+
+def test_the_telemetry_of_the_parent_may_be_named_only_on_the_road_of_the_launch(doh, road_that_accepts_addresses, monkeypatch):
+    """``parent_telemetry``: the name, the port, and a proxy that a launch was given; the proxy of a context, another name or port are red."""
+    import _doh_servers
+    import _lab_pki
+
+    telemetry = ("incoming.telemetry.mozilla.org", 443)
+    double = _Double((_echo_host(), 443), telemetry, telemetry)      # two connections: the number depends on the moment
+
+    def red():
+        return any("was sent a NAME in a CONNECT on a road that accepts addresses" in p for p in road_form_problems(double, doh))
+
+    monkeypatch.setattr(_lab_pki, "LAUNCH_ROADS", set())
+    monkeypatch.setattr(_doh_servers, "LAUNCH_ROADS", _lab_pki.LAUNCH_ROADS)
+    assert red()                                   # the proxy of a context: no launch was given it
+    _lab_pki.LAUNCH_ROADS.add(double.server)
+    assert not red()
+    double = _Double((_echo_host(), 443), ("page-a.test", 443))
+    assert red()                                   # another name stays red
+    double = _Double((_echo_host(), 443), ("incoming.telemetry.mozilla.org", 80))
+    assert red()                                   # and so does another port
+
+
+
+@pytest.fixture
+def background_of_a_launch(monkeypatch):
+    """A launch registry empty for one test, a binary whose background hosts are ``ads.mozilla.org`` and ``push.services.mozilla.com`` (the lab reads them from the jars), and the events of that launch.
+
+    The setup asks nothing of the lab that a lab without the rule does not have: there the test fails on its assertion, not in its setup, which is what the proof of its registry row needs."""
+    import _doh_servers
+    import _firefox_background_hosts
+    import _lab_pki
+
+    monkeypatch.setattr(_firefox_background_hosts, "measured_background_hosts", lambda binary: ["ads.mozilla.org"] if binary == "the-binary" else [])
+    monkeypatch.setattr(_firefox_background_hosts, "codec_and_settings_hosts", lambda binary: ["push.services.mozilla.com"] if binary == "the-binary" else [])
+    monkeypatch.setattr(_doh_servers, "_BACKGROUND_HOSTS", {}, raising=False)
+    monkeypatch.setattr(_lab_pki, "LAUNCH_EVENTS", {}, raising=False)
+    monkeypatch.setattr(_doh_servers, "LAUNCH_EVENTS", _lab_pki.LAUNCH_EVENTS, raising=False)
+
+    def note(*event):
+        getattr(_lab_pki, "note_on_the_road_of_a_launch", lambda *nothing: None)(*event)
+
+    return note
+
+
+def _named(double, doh):
+    return [p for p in road_form_problems(double, doh) if "was sent a NAME in a CONNECT on a road that accepts addresses" in p]
+
+
+def _after(*targets):
+    """A ``_Double`` whose CONNECTs happen now (the events of the lab are taken here)."""
+    from _doh_servers import lab_event
+
+    double = _Double((_echo_host(), 443), *targets)
+    double.connect_events = [(lab_event(), host, port) for host, port in double.connects]
+    return double
+
+
+def test_a_background_host_may_be_named_only_after_the_close_of_the_launch_began(doh, road_that_accepts_addresses, background_of_a_launch):
+    """``background_at_close``: a host of the background services of the binary, port 443, the road of a launch whose close has begun. A browser alive, another host or port, the proxy of a context: red."""
+    ads, push = ("ads.mozilla.org", 443), ("push.services.mozilla.com", 443)
+    assert _named(_after(ads), doh)                                  # no launch was given this proxy: the proxy of a context
+    background_of_a_launch(_Double.server, "launch", "the-binary")
+    alive = _after(ads)
+    assert _named(alive, doh)                                        # the browser is alive
+    background_of_a_launch(_Double.server, "close")
+    assert _named(alive, doh)                                        # a CONNECT of before the close stays red when it is judged after it
+    assert not _named(_after(ads, push), doh), "after the close of its launch began, a background host of the binary is admitted by name"
+    assert _named(_after(("page-a.test", 443)), doh)                 # the name of a page
+    assert _named(_after(("ads.mozilla.org", 80)), doh)              # another port
+    background_of_a_launch(_Double.server, "launch", "the-binary")
+    assert _named(_after(ads), doh)                                  # a second launch on the same proxy is severe again
+    background_of_a_launch(_Double.server, "close")
+    assert not _named(_after(ads), doh)
+
+
+def test_the_launches_of_the_lab_and_the_beginnings_of_their_closes_are_noted_in_order(monkeypatch):
+    """``trust_on_proxied_launches``: a launch with a proxy and the first ``close`` of its browser go in ``LAUNCH_EVENTS``; a launch with no proxy and a second ``close`` do not."""
+    import _lab_pki
+    from invisible_playwright._juggler.server import BrowserDispatcher, BrowserTypeDispatcher
+
+    monkeypatch.setattr(_lab_pki, "LAUNCH_EVENTS", {})
+    monkeypatch.setattr(_lab_pki, "LAUNCH_ROADS", set())
+    monkeypatch.setattr(BrowserTypeDispatcher, "op_launch", lambda self, params: params)
+    monkeypatch.setattr(BrowserDispatcher, "op_close", lambda self, params: "closed")
+
+    class _Browser:
+        launch_proxy = {"server": _Double.server}
+
+    class _NoProxy:
+        launch_proxy = None
+
+    with _lab_pki.trust_on_proxied_launches(lambda: None):
+        BrowserTypeDispatcher.op_launch(None, {"proxy": {"server": _Double.server}, "executablePath": "the-binary"})
+        BrowserTypeDispatcher.op_launch(None, {"executablePath": "the-binary"})
+        browser = _Browser()
+        assert BrowserDispatcher.op_close(browser, {}) == "closed"
+        BrowserDispatcher.op_close(browser, {})
+        BrowserDispatcher.op_close(_NoProxy(), {})
+    events = _lab_pki.LAUNCH_EVENTS
+    assert list(events) == [_Double.server], events
+    assert [(what, binary) for _, what, binary in events[_Double.server]] == [("launch", "the-binary"), ("close", None)], events
+    assert events[_Double.server][0][0] < events[_Double.server][1][0]
+
+
+def test_a_demand_of_credentials_left_unanswered_is_found_and_the_first_start_group_is_not():
+    """``demands_never_answered``: a destination asked again without the credentials and never with them is red; the group born before the first 407, a request abandoned once and one answered later are not."""
+    from _dualstack_proxies import AUTH_FAILED, demands_never_answered
+
+    def records(*asked):
+        return [{"seq": n, "target": target, "port": 443, "outcome": AUTH_FAILED if not signed else "no_address"} for n, (target, signed) in enumerate(asked, 1)]
+
+    assert demands_never_answered(records(("a.test", False), ("a.test", False), ("a.test", False))) == [1, 2]
+    assert demands_never_answered(records(("a.test", True), ("a.test", False), ("a.test", False))) == [2]      # asked again after a success, never with them
+    assert demands_never_answered(records(("a.test", False), ("b.test", False), ("a.test", True), ("a.test", False), ("a.test", True))) == []
+    assert demands_never_answered(records(("a.test", False), ("b.test", True))) == []
+    assert demands_never_answered(records((None, False), (None, False))) == [1]      # an address outside the lab
+
+
+def test_the_page_of_the_lab_takes_at_most_one_request_without_credentials():
+    """The two cells that judge the exchange with a proxy that asks the login read ``second_requests_without_credentials`` for the page of the lab: a second request without them is red, though a later one answers both."""
+    from _dualstack_proxies import AUTH_FAILED, second_requests_without_credentials
+
+    one, two, served = ({"seq": n, "outcome": outcome} for n, outcome in enumerate((AUTH_FAILED, AUTH_FAILED, "ok"), 1))
+    assert second_requests_without_credentials([one, served]) == []
+    assert second_requests_without_credentials([one, two, served]) == [1, 2]

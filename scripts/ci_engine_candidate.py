@@ -8,7 +8,10 @@ the published engine (`source=branch`, ci/core-line names `release/<N>.x` with N
 is there if and only if the core of the round comes from a branch of a line with a new engine; the other three cases (pointer on a main round, no pointer on such a
 line, a pointer that does not hold) are red with a message that says where, what and how to correct it. There is no silent return to the published engine.
 
-    ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40 [--pointer PATH]
+    ci_engine_candidate.py core-wheel --dest DIR [--pointer PATH]
+        The wheel of the core's line run (`core_run` at `core_commit`, artifact `package-dist`): the core of this round is the file that will be published.
+
+    ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40 --core-run N --core-commit SHA40 [--pointer PATH]
         Writes the pointer from the run N of the series. Asks the API (and reads the small `release-plan` artifact of the run, for the seal tag) and downloads nothing
         else: the run is of the series, its head commit is the series commit of the plan, a candidate; the artifacts `asset-linux-x86_64` and `asset-win-x86_64` exist,
         have not expired, belong to that run and carry the `digest` (the sha256 of their zip) that goes into the file.
@@ -59,7 +62,8 @@ NETWORK = re.compile(r"ECONNRESET|connection reset|connection closed|closed netw
 
 _SHA40 = re.compile(r"[0-9a-f]{40}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
-_SEAL_TAG = re.compile(r"firefox-[0-9]+-candidate")
+_SEAL_TAG = re.compile(r"firefox-[0-9]+(-candidate)?")
+CORE_ARTIFACT = "package-dist"
 _LINE = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._/-]*")
 
 WHERE_ACTION = "ci/engine-candidate.json (step 'The engine of the round' of .github/actions/engine/action.yml)"
@@ -88,10 +92,10 @@ def _gh(path: str, dest: str | None = None) -> str | None:
     command = ["gh", "api", path]
     try:
         if dest is None:
-            done = subprocess.run(command, capture_output=True, text=True, timeout=API_TIMEOUT_SECONDS)
+            done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=API_TIMEOUT_SECONDS)
         else:
             with open(dest, "wb") as handle:
-                done = subprocess.run(command, stdout=handle, stderr=subprocess.PIPE, text=True, timeout=DOWNLOAD_TIMEOUT_SECONDS)
+                done = subprocess.run(command, stdout=handle, stderr=subprocess.PIPE, text=True, encoding="utf-8", timeout=DOWNLOAD_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         raise GhError(None, "timed out asking GitHub for %s" % path)
     except FileNotFoundError:
@@ -149,21 +153,22 @@ def read_pointer(path: Path, where: str) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
-        raise red(where, "%s cannot be read (%s)" % (path.as_posix(), error), "write it again with `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40`")
-    keys = {"line", "run_id", "series_sha", "core_sha", "seal_tag", "systems"}
+        raise red(where, "%s cannot be read (%s)" % (path.as_posix(), error), "write it again with `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40 --core-run N --core-commit SHA40`")
+    keys = {"line", "run_id", "series_sha", "core_sha", "seal_tag", "systems", "core_run", "core_commit"}
     if not isinstance(data, dict) or set(data) != keys:
         raise red(where, "%s has the keys %s, the keys are %s" % (path.as_posix(), sorted(data) if isinstance(data, dict) else type(data).__name__, sorted(keys)),
                   "write it again with `python scripts/ci_engine_candidate.py set ...`, never by hand")
     problems = []
     if not isinstance(data["line"], str) or not _LINE.fullmatch(data["line"]):
         problems.append("line is %r" % (data["line"],))
-    if not isinstance(data["run_id"], int) or isinstance(data["run_id"], bool) or data["run_id"] <= 0:
-        problems.append("run_id is %r" % (data["run_id"],))
-    for key in ("series_sha", "core_sha"):
+    for key in ("run_id", "core_run"):
+        if not isinstance(data[key], int) or isinstance(data[key], bool) or data[key] <= 0:
+            problems.append("%s is %r" % (key, data[key]))
+    for key in ("series_sha", "core_sha", "core_commit"):
         if not _is_sha40(data[key]):
             problems.append("%s is %r, a sha of 40 hexadecimal digits is expected" % (key, data[key]))
     if not isinstance(data["seal_tag"], str) or not _SEAL_TAG.fullmatch(data["seal_tag"]):
-        problems.append("seal_tag is %r, firefox-N-candidate is expected" % (data["seal_tag"],))
+        problems.append("seal_tag is %r, firefox-N or firefox-N-candidate is expected" % (data["seal_tag"],))
     systems = data["systems"]
     if not isinstance(systems, dict):
         problems.append("systems is not an object")
@@ -181,9 +186,9 @@ def read_pointer(path: Path, where: str) -> dict:
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------- set
 
-def _find_artifact(run_id: int, name: str, where: str) -> dict:
+def _find_artifact(run_id: int, name: str, where: str, repo: str = SERIES_REPO) -> dict:
     """The one artifact of the run with this name (looked up BY NAME: the list of a run without a filter holds 30 of its 200)."""
-    path = "repos/%s/actions/runs/%d/artifacts?name=%s&per_page=100" % (SERIES_REPO, run_id, name)
+    path = "repos/%s/actions/runs/%d/artifacts?name=%s&per_page=100" % (repo, run_id, name)
     found = [a for a in _json(path, where).get("artifacts", []) if a.get("name") == name]
     if not found:
         raise red(where, "the run %d of the series has no artifact named %s" % (run_id, name),
@@ -238,7 +243,7 @@ def cmd_set(args) -> int:
         raise red(where, "the series commit of the plan (%r) is not the head commit of the run (%s)" % (plan.get("series_commit"), head), "pick another run: the engine and its series would not be the same commit")
     seal_tag = plan.get("seal_tag")
     if not isinstance(seal_tag, str) or not _SEAL_TAG.fullmatch(seal_tag):
-        raise red(where, "the plan of the run %d names the seal tag %r, firefox-N-candidate is expected" % (args.run_id, seal_tag), "pick a candidate run")
+        raise red(where, "the plan of the run %d names the seal tag %r, firefox-N or firefox-N-candidate is expected" % (args.run_id, seal_tag), "pick a candidate run")
     systems = {}
     for system in sorted(SYSTEMS.values()):
         name = "asset-" + system
@@ -247,7 +252,10 @@ def cmd_set(args) -> int:
         if run_of.get("id") != args.run_id or run_of.get("head_sha") != head:
             raise red(where, "the artifact %s is of the run %r at %r, not of the run %d at %s" % (name, run_of.get("id"), run_of.get("head_sha"), args.run_id, head), "pick the run again")
         systems[system] = {"artifact": name, "sha256": _artifact_digest(artifact, args.run_id, where)}
-    pointer = {"line": args.line, "run_id": args.run_id, "series_sha": head, "core_sha": args.core_sha, "seal_tag": seal_tag, "systems": systems}
+    if not _is_sha40(args.core_commit):
+        raise red(where, "--core-commit is %r, a sha of 40 hexadecimal digits is expected" % args.core_commit, "give the full commit of the core's line")
+    pointer = {"line": args.line, "run_id": args.run_id, "series_sha": head, "core_sha": args.core_sha, "seal_tag": seal_tag, "systems": systems,
+               "core_run": args.core_run, "core_commit": args.core_commit}
     path = Path(args.pointer)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(pointer, indent=2) + "\n", encoding="utf-8")
@@ -317,7 +325,7 @@ def cmd_resolve(args) -> int:
             print("mode=published")
             return 0
         raise red(where, "this branch round builds its core from a branch but has no %s" % POINTER,
-                  "this branch round has no %s: run `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40` with the run of the line's candidate and commit the file "
+                  "this branch round has no %s: run `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40 --core-run N --core-commit SHA40` with the run of the line's candidate and commit the file "
                   "(a branch cut from the line has it already)" % POINTER)
     pointer = read_pointer(pointer_path, where)
     system = SYSTEMS[args.os]
@@ -414,6 +422,41 @@ def cmd_download(args) -> int:
     return 0
 
 
+# -------------------------------------------------------------------------------------------------------------------------------- the wheel of the core
+
+def cmd_core_wheel(args) -> int:
+    """The wheel the core's line built in its own run (the one that will be published), checked against the digest the API gives."""
+    where = "scripts/ci_engine_candidate.py core-wheel (workflow core-on-index.yml)"
+    pointer = read_pointer(Path(args.pointer), where)
+    run_id = pointer["core_run"]
+    run = _json("repos/%s/actions/runs/%d" % (CORE_REPO, run_id), where)
+    if run.get("head_sha") != pointer["core_commit"]:
+        raise red(where, "the run %d of the core is at %r, the pointer says %s" % (run_id, run.get("head_sha"), pointer["core_commit"]), "set the pointer again from the core's line run")
+    artifact = _find_artifact(run_id, CORE_ARTIFACT, where, repo=CORE_REPO)
+    digest = _artifact_digest(artifact, run_id, where)
+    dest = Path(args.dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    zipped = dest / "package.zip"
+    path = "repos/%s/actions/artifacts/%d/zip" % (CORE_REPO, artifact["id"])
+    try:
+        _ask(path, str(zipped))
+    except GhError as error:
+        raise _gh_red(where, path, error)
+    got = _sha256_of(str(zipped))
+    if got != digest:
+        zipped.unlink()
+        raise red(where, "the zip of %s has the sha256 %s, GitHub says %s" % (CORE_ARTIFACT, got, digest), "the download was damaged: run the round again")
+    with zipfile.ZipFile(zipped) as opened:
+        names = [n for n in opened.namelist() if re.fullmatch(r"invisible_core-[^/]+\.whl", n)]
+        if len(names) != 1:
+            raise red(where, "the artifact %s of the run %d holds %d wheels of the core, one is expected" % (CORE_ARTIFACT, run_id, len(names)), "pick the core's line run again")
+        opened.extract(names[0], dest)
+    zipped.unlink()
+    print("sha=%s" % pointer["core_commit"])
+    print("wheel=%s" % (dest / names[0]).resolve().as_posix())
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -421,6 +464,8 @@ def main(argv=None) -> int:
     one.add_argument("--run-id", type=int, required=True)
     one.add_argument("--line", required=True)
     one.add_argument("--core-sha", required=True)
+    one.add_argument("--core-run", type=int, required=True)
+    one.add_argument("--core-commit", required=True)
     one.add_argument("--pointer", default=POINTER)
     two = sub.add_parser("resolve", help="the engine this round runs on: published, or the candidate the pointer names")
     two.add_argument("--os", choices=sorted(SYSTEMS), required=True)
@@ -433,6 +478,9 @@ def main(argv=None) -> int:
     three = sub.add_parser("download", help="download, check and unpack the engine of the plan")
     three.add_argument("--plan", required=True)
     three.add_argument("--dest", required=True)
+    four = sub.add_parser("core-wheel", help="download and check the wheel of the core's line run")
+    four.add_argument("--dest", required=True)
+    four.add_argument("--pointer", default=POINTER)
     args = parser.parse_args(argv)
     # The lines of stdout go to $GITHUB_OUTPUT and into shell variables: "\n" and never "\r\n" (Windows would write the latter).
     try:
@@ -440,7 +488,7 @@ def main(argv=None) -> int:
     except (AttributeError, ValueError, OSError):
         pass
     try:
-        return {"set": cmd_set, "resolve": cmd_resolve, "download": cmd_download}[args.command](args)
+        return {"set": cmd_set, "resolve": cmd_resolve, "download": cmd_download, "core-wheel": cmd_core_wheel}[args.command](args)
     except Red as refusal:
         print("FAIL %s" % refusal, file=sys.stderr)
         return 1

@@ -152,7 +152,7 @@ def _back_to_back_contexts(mode, firefox_binary, doh, pages, gateway, trap, watc
             "handshake: %s)" % (doh.certificate_refusals(), doh.tls_failures) + why)
     else:
         # The launch proxy is the proxy of the default context too: its background names go to the DoH through the launch
-        # proxy (their handshakes fail BY DESIGN and are counted by the accounting above), so here nothing may go direct or
+        # proxy (their connections are counted by the accounting above), so here nothing may go direct or
         # ask the system resolver at all.
         _assert_stayed_home(watcher, trap, doh, launch_gateway)
 

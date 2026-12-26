@@ -1,0 +1,251 @@
+{
+ "automation/docshell-attrs": "the change is how the automation sets docShell attributes; no page API of its own (its folders are those of the values it sets)",
+ "automation/downloads": [
+  "html/semantics/links/downloading-resources"
+ ],
+ "automation/element-atoms": "element lookup of the automation, no page API",
+ "automation/file-chooser": [
+  "html/semantics/forms/the-input-element",
+  "FileAPI"
+ ],
+ "automation/first-page-after-nimbus": "the first page of the automation, no page API",
+ "automation/hybrid-xrays": "the automation world, no page API",
+ "automation/ignore-https-errors": "a launch option of the automation, off for a user",
+ "automation/input": [
+  "uievents",
+  "pointerevents",
+  "touch-events",
+  "input-events",
+  "selection"
+ ],
+ "automation/juggler": [
+  "html/browsers/browsing-the-web",
+  "dom/events",
+  "pointerevents",
+  "content-security-policy",
+  "shadow-dom"
+ ],
+ "automation/navigation": [
+  "html/browsers/browsing-the-web",
+  "navigation-timing",
+  "navigation-api"
+ ],
+ "automation/network-interception": [
+  "fetch",
+  "xhr",
+  "resource-timing"
+ ],
+ "automation/pipe": "the transport between the client and the browser, no page API",
+ "automation/window-size": [
+  "css/cssom-view"
+ ],
+ "fingerprint/audio/context-values": [
+  "webaudio"
+ ],
+ "fingerprint/audio/silent-output": [
+  "webaudio",
+  "html/semantics/embedded-content/media-elements"
+ ],
+ "fingerprint/canvas/color-profile": [
+  "html/canvas"
+ ],
+ "fingerprint/fonts/bundle": [
+  "css/css-fonts",
+  "css/css-text"
+ ],
+ "fingerprint/fonts/font-list": [
+  "css/css-fonts",
+  "css/css-font-loading"
+ ],
+ "fingerprint/fonts/idwr": [
+  "css/css-fonts"
+ ],
+ "fingerprint/fonts/metrics": [
+  "css/css-fonts",
+  "css/css-text",
+  "html/canvas"
+ ],
+ "fingerprint/fonts/synthetic-bold": [
+  "css/css-fonts",
+  "css/css-text",
+  "html/canvas"
+ ],
+ "fingerprint/geolocation/no-host-provider": [
+  "geolocation",
+  "permissions"
+ ],
+ "fingerprint/hardware/concurrency": [
+  "workers"
+ ],
+ "fingerprint/hardware/storage-quota": [
+  "storage",
+  "IndexedDB"
+ ],
+ "fingerprint/input/edit-commands": [
+  "input-events",
+  "selection",
+  "uievents"
+ ],
+ "fingerprint/input/event-birth": [
+  "uievents",
+  "pointerevents",
+  "dom/events",
+  "event-timing",
+  "hr-time"
+ ],
+ "fingerprint/input/host-pointer": [
+  "pointerevents",
+  "css/mediaqueries"
+ ],
+ "fingerprint/js-surface/branding": [
+  "webidl",
+  "html/webappapis"
+ ],
+ "fingerprint/js-surface/clipboard-html": [
+  "clipboard-apis"
+ ],
+ "fingerprint/js-surface/debugger": "what a page can see of the debugger is our own test (no web platform API)",
+ "fingerprint/js-surface/gzip-os-code": [
+  "compression"
+ ],
+ "fingerprint/js-surface/line-endings": [
+  "clipboard-apis",
+  "html/semantics/forms"
+ ],
+ "fingerprint/js-surface/opfs-names": "read by our own end-to-end test (tests/test_opfs_names_refuse_a_backslash_e2e.py); fs/ of the suite is not in the run",
+ "fingerprint/js-surface/stack-frames": [
+  "html/webappapis/scripting"
+ ],
+ "fingerprint/js-surface/webauthn-capabilities": "read by our own end-to-end test (tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py); webauthn/ of the suite is not in the run",
+ "fingerprint/locale-time/accept-language": [
+  "fetch"
+ ],
+ "fingerprint/locale-time/language": [
+  "ecmascript",
+  "html/webappapis"
+ ],
+ "fingerprint/locale-time/session-declaration": [
+  "html/webappapis/system-state-and-capabilities"
+ ],
+ "fingerprint/locale-time/timezone": [
+  "html/webappapis"
+ ],
+ "fingerprint/locale-time/workers": [
+  "workers"
+ ],
+ "fingerprint/media/bundled-h264-aac": [
+  "html/semantics/embedded-content/media-elements",
+  "media-capabilities"
+ ],
+ "fingerprint/media/decode-declaration": [
+  "media-capabilities",
+  "html/semantics/embedded-content/media-elements",
+  "mediacapture-record"
+ ],
+ "fingerprint/media/enumeration": [
+  "mediacapture-streams",
+  "permissions"
+ ],
+ "fingerprint/media/key-systems": "read by our own end-to-end test (tests/test_playready_names_answer_like_windows_e2e.py); encrypted-media/ of the suite is not in the run",
+ "fingerprint/media/presentation-times": "read by our own end-to-end test (tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py); webcodecs/ of the suite is not in the run",
+ "fingerprint/media/speech-voices": [
+  "speech-api"
+ ],
+ "fingerprint/screen-window/focus": [
+  "focus",
+  "page-visibility"
+ ],
+ "fingerprint/screen-window/geometry": [
+  "css/cssom-view"
+ ],
+ "fingerprint/screen-window/occlusion": [
+  "page-visibility"
+ ],
+ "fingerprint/screen-window/orientation": [
+  "screen-orientation"
+ ],
+ "fingerprint/screen-window/popup-position": [
+  "html/browsers/the-window-object",
+  "css/cssom-view"
+ ],
+ "fingerprint/screen-window/screen": [
+  "css/cssom-view",
+  "screen-orientation"
+ ],
+ "fingerprint/webgl/graphics-status": [
+  "webgl"
+ ],
+ "fingerprint/webgl/interpolator-noise": [
+  "webgl"
+ ],
+ "fingerprint/webgl/multisample": [
+  "webgl"
+ ],
+ "fingerprint/webgl/own-gl": [
+  "webgl"
+ ],
+ "fingerprint/webgl/parameters": [
+  "webgl"
+ ],
+ "fingerprint/webgl/shader-language": [
+  "webgl"
+ ],
+ "fingerprint/webgpu/adapter-declaration": "the upstream suite has no WebGPU test pages at this commit (webgpu/ holds metadata only)",
+ "fingerprint/webgpu/external-texture-vulkan": "the upstream suite has no WebGPU test pages at this commit (webgpu/ holds metadata only)",
+ "fingerprint/webrtc/declared-network": [
+  "webrtc"
+ ],
+ "network/doh": [
+  "fetch"
+ ],
+ "network/file-drive-url": [
+  "url"
+ ],
+ "network/ipv6-literal": [
+  "fetch",
+  "url"
+ ],
+ "network/proxy": [
+  "fetch",
+  "websockets",
+  "xhr"
+ ],
+ "network/proxy-udp": [
+  "webrtc",
+  "webtransport"
+ ],
+ "network/route": [
+  "fetch",
+  "xhr"
+ ],
+ "platform/backports/fontconfig-face-index": [
+  "css/css-fonts"
+ ],
+ "platform/backports/glean-init-shutdown-race": "a crash at start and shutdown, no page API",
+ "platform/backports/tls-handshake-done-priority": [
+  "fetch"
+ ],
+ "platform/breach-list": "memory of the parent process, no page API",
+ "platform/build-config": "build, packaging or process work with no page API of its own",
+ "platform/build-tools": "build, packaging or process work with no page API of its own",
+ "platform/ci": "build, packaging or process work with no page API of its own",
+ "platform/declaration-gate": "build, packaging or process work with no page API of its own",
+ "platform/hidden-desktop": "build, packaging or process work with no page API of its own",
+ "platform/launch-counter": "build, packaging or process work with no page API of its own",
+ "platform/prefs": "build, packaging or process work with no page API of its own",
+ "platform/release": "build, packaging or process work with no page API of its own",
+ "platform/repo": "build, packaging or process work with no page API of its own",
+ "platform/script-cache": [
+  "html/semantics/scripting-1"
+ ],
+ "platform/startup-cache": "build, packaging or process work with no page API of its own",
+ "platform/untrusted-modules": "build, packaging or process work with no page API of its own",
+ "platform/webrender-memory": "memory use of the compositor, no page API",
+ "platform/windows-version": "build, packaging or process work with no page API of its own",
+ "stillborn/api-keys": "removes keys and services of the build, no page API",
+ "stillborn/security-state": [
+  "fetch"
+ ],
+ "stillborn/telemetry": "removes telemetry, no page API",
+ "stillborn/updater": "removes the updater, no page API"
+}

@@ -257,6 +257,11 @@ class Reference:
         """The order the network of the run is declared to answer in (``AAAA_FIRST``): the same function as the one of ``Cell.aaaa_first``, written to the lab with ``held`` (``test_dualstack_matrix_e2e.World.set_network``)."""
         return aaaa_first(self.net, self.held, self.road, ipv6_off=ipv6_off_in_the_browser(self.prefs), sync=self.id in sync_reference_ids())
 
+    @property
+    def https_after_addresses(self) -> bool:
+        """``https_after_addresses`` of this retail run, written to the lab with ``held``."""
+        return https_after_addresses(self.net, self.road, ipv6_off=ipv6_off_in_the_browser(self.prefs), holds_https=holds_https(self), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
+
 
 def home_twin(r: Road) -> Road:
     """The same double as ``r`` (kind, exit policy, options) hosted where the dual-stack home reaches it (``WHERE_CTX``, the namespace ``pxa``), so a retail run in ``cli46`` can go through it."""
@@ -392,8 +397,8 @@ class Cell:
     #: The site holds the TLS of the IPv4 connection until the IPv6 one completed (``Reference.tls_after_ipv6``): its references are given the same network.
     tls_after_ipv6: bool = False
     #: The type of answer the network of the cell holds back (``Reference.held``): its references are given the same network. None: nothing is held, and a cell that ``aaaa_first`` says so of (both families at its client, IPv6 on in its browser, no road, no road in a context, not ``sync``) is then given the order ``AAAA_FIRST`` (``Cell.aaaa_first``);
-    #: Behind a road (its own or a context's), where nothing is held, the DoH of the lab alone sends the AAAA first (``doh_aaaa_first``).
     #: the family ours must read for a name of ``HE_DESTINATIONS`` is the one the condition of its reference declares (``declared_family``), whoever wins the race.
+    #: Behind a road (its own or a context's), where nothing is held, the DoH of the lab alone sends the AAAA first (``doh_aaaa_first``).
     held: Optional[str] = None
     #: A preconnect cell towards ``https://pre.test`` only: retail run directly in the same network towards ``http://pre.test`` (its twin cell's reference). Where the real request of the retail run of the
     #: families went over QUIC, ``preconnect.reuse`` and ``preconnect.openings`` are read against this one (``check_preconnect_readings``). None in every other cell.
@@ -420,6 +425,11 @@ class Cell:
     def aaaa_first(self) -> bool:
         """The order the network of the cell is declared to answer in (``AAAA_FIRST``): the same function as the one of ``Reference.aaaa_first``, written to the lab with ``held`` (``test_dualstack_matrix_e2e.World.set_network``)."""
         return aaaa_first(self.net, self.held, self.road, contexts=self.contexts, ipv6_off=ipv6_off_in_the_browser(self.prefs, self.declaration), sync=self.sync)
+
+    @property
+    def https_after_addresses(self) -> bool:
+        """``https_after_addresses`` of this cell, written to the lab with ``held``."""
+        return https_after_addresses(self.net, self.road, contexts=self.contexts, ipv6_off=ipv6_off_in_the_browser(self.prefs, self.declaration), holds_https=holds_https(self), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
 
     @property
     def doh_aaaa_first(self) -> bool:
@@ -681,7 +691,7 @@ def road_expects_v6(r: Road, family: Reference) -> bool:
 
 #: The first engine whose declaration is ``v4=<address>;v6=<0|1>`` and no more: the engine 74 refuses a third field, the engine 73 reads ``p6`` beside them.
 ENGINE_WITHOUT_P6 = 74
-#: The first engine whose core takes an IPv6 STUN server (``[ip]:port``) in ``udp_stun_servers`` and writes it to ``stealthfox.network.exit_stun_servers``: ours is launched with the lab's STUN over IPv4 and
+#: The first engine whose core takes an IPv6 STUN server (``[ip]:port``) in ``udp_stun_servers``: ours is launched with the lab's STUN over IPv4 and
 #: over IPv6 from this engine on, and over IPv4 alone before it, where the core refuses an IPv6 literal (on Linux every cell; on Windows the cells that ask it, and from this engine on only, see ``build_case``).
 ENGINE_WITH_STUN6 = 74
 #: The first engine whose HTTP/2 CONNECT names an origin the browser does not replace with an address it resolved as Mozilla's expression does (engine source commit 0510a2bbec, netwerk/protocol/http/StealthConnectTarget.cpp,
@@ -1958,25 +1968,7 @@ def context_webrtc_columns(record: Dict[str, Any], context: str, road: Optional[
 #: The further connections the page makes where its host ports are judged (the check ``host-ports`` and its reference), and the longest climb between two ports of one connection that still is one.
 HOST_PORTS_REPEATS = 2
 HOST_PORTS_CLIMB = 64
-#: The dynamic UDP ports of Windows, the range a port 0 comes from and ours too: after the last comes the first.
-HOST_PORTS_DYNAMIC = (49152, 65535)
-
-
-def host_port_climbs(ports: Sequence[int], kept: Sequence[Sequence[int]] = ()) -> List[int]:
-    """The climbs between the ports of one connection, counted in the ports the system could give: the ports of the ``kept`` blocks between two of them do not count, so 1 is the next port it could give. With every port in
-    ``HOST_PORTS_DYNAMIC`` the ports are on a circle and the longest climb is left out: it is the stretch the connection did not go through."""
-    ordered = sorted(ports)
-    first, last = HOST_PORTS_DYNAMIC
-
-    def held(low: int, high: int) -> int:
-        return sum(max(0, min(end, high) - max(start, low) + 1) for start, end in kept)
-
-    climbs = [b - a - held(a + 1, b - 1) for a, b in zip(ordered, ordered[1:])]
-    if all(first <= port <= last for port in ordered):
-        low, high = ordered[0], ordered[-1]
-        climbs.append((last - high) + (low - first) + 1 - held(high + 1, last) - held(first, low - 1))
-        climbs.remove(max(climbs))
-    return climbs
+HOST_PORTS_DYNAMIC, host_port_climbs = cells.HOST_PORTS_DYNAMIC, cells.host_port_climbs   # the one rule of the ports, shared with ``cells.ports_of_the_two_families_are_next``
 
 
 def host_ports_reading(webrtc: Any) -> str:
@@ -3678,6 +3670,13 @@ def aaaa_first(net: str, held: Optional[str], road: Optional[Road], *, contexts:
     run is not a race on purpose (``sync``). The one function ``Cell.aaaa_first`` and ``Reference.aaaa_first`` call, and the one ``declared_family`` takes the order from."""
     families = lab.client(net).families
     return held is None and road is None and not any(c.road is not None for c in contexts) and 4 in families and 6 in families and not ipv6_off and not sync
+
+
+def https_after_addresses(net: str, road: Optional[Road], *, contexts: Sequence[Context] = (), ipv6_off: bool = False, holds_https: bool, happy_eyeballs: bool) -> bool:
+    """Whether the network of a run holds the HTTPS record of a name until its A and AAAA questions arrived: the browser resolves the names itself, asks both families (a client with both, IPv6 on), has Happy Eyeballs on and keeps its
+    wait for the preferred address (``holds_https``), which the HTTPS answer alone would start. A run that is a race on purpose (``sync``) is one of these: the race is between the families, not with the HTTPS answer."""
+    families = lab.client(net).families
+    return road is None and not any(c.road is not None for c in contexts) and 4 in families and 6 in families and not ipv6_off and holds_https and happy_eyeballs
 
 
 def doh_order_problems(ours: RunData) -> List[str]:

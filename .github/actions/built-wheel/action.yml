@@ -8,7 +8,7 @@ inputs:
     required: true
   artifact:
     description: The name of the artifact of the build.
-    default: dist
+    default: package-dist
   path:
     description: Where the files are put.
     default: ""

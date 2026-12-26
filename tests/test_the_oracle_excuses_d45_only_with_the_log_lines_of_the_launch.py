@@ -358,6 +358,9 @@ def test_the_a_a_of_a_run_is_red_without_the_lines_and_the_a_b_is_not_run(tmp_pa
 
 
 def test_the_a_b_names_d45_too_with_the_log_of_the_candidate_and_the_version_of_its_engine(tmp_path, matcher, monkeypatch, capsys):
+    declared = tmp_path / "no-declared.json"  # synthetic leaves: no row of the repo's file is about one of them, so each family would be stale
+    declared.write_text(json.dumps({"format": ab.EXPECTED_FORMAT, "differences": [], "families": [], "digests": []}), encoding="utf-8")
+    monkeypatch.setattr(ab, "EXPECTED_FILE", declared)
     fake_dumps(monkeypatch, {TAG: TRUE, TAG + "-again": TRUE, "candidate": FALSE}, {"candidate": the_real_lines()})
     candidate = engines(tmp_path, "159.0", "candidate-engine")
     rc = ab.run_ab("win-x86_64", tmp_path / "out", TAG, (engines(tmp_path), None), candidate, tmp_path / "s.json", [VISIT])

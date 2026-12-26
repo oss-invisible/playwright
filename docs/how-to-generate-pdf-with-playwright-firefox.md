@@ -162,11 +162,9 @@ same GPU-drawn pixels, run after run. Diff two PNGs from two runs of the code ab
 only bytes that differ are the ones the site itself changed - the capture adds no
 per-run noise of its own.
 
-That was not always true. Full-page capture on this build once returned a frame of colored
-static instead of the page, a [now-closed readback bug](playwright-screenshot-returns-noise.md)
-that is worth reading for the shape of it. It returns the real page today, and the fact that
-it does so deterministically is what lets a screenshot double as a visual regression check,
-not just a one-off export.
+A screenshot taken this way is the real page, and the fact that it is deterministic is
+what lets it double as a visual regression check, not just a one-off export. How to
+check a capture is in [Playwright screenshot returns noise](playwright-screenshot-returns-noise.md).
 
 ## Conclusion
 

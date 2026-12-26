@@ -199,7 +199,7 @@ misses because that one page nests its table differently, and you are left guess
 whether the site changed or your machine did.
 
 That guess is what the `seed` argument removes. Every field the browser presents - GPU,
-canvas, fonts, screen, the roughly four hundred that make up the fingerprint - is derived
+canvas, screen, the roughly four hundred that make up the fingerprint - is derived
 from that one number, so the same seed is the same machine, byte for byte, run after run:
 
 ```python

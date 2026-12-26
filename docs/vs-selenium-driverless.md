@@ -67,7 +67,7 @@ engine and the identity.
 
 The identity is **reproducible from a seed**. The same seed yields the same visitor
 identity across every surface at once: the GPU string and the pixels it draws agree, the
-canvas hash is stable, the audio context, the font list and the screen geometry are all
+canvas hash is stable, the audio context and the screen geometry are all
 drawn from the same seed and are consistent with each other. That last word is the point.
 [Detectors rarely flag an unusual value; they flag two values that should agree and do
 not](playwright-detected-as-bot.md), and a per-surface random draw is exactly how you

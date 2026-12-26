@@ -1,12 +1,11 @@
 """The rare reds, looked for in the pull request that raises the version, before the merge.
 
 The tree that will be published runs the unit suite five times on each of its six legs and the whole e2e
-workflow three times (its own run and two copies called by tests.yml), all side by side, and `gate` wants
+workflow three times (the job `e2e` of tests.yml and its two copies), all side by side, and `gate` wants
 every one green. Any other pull request runs what it ran before.
 
   raised     is the version of this tree another one than the version of main, now?
   gate       the verdict on the copies, from the results of the jobs
-  first-e2e  wait for the e2e run of this pull request itself (the first of the three) and refuse unless green
   reds       the test, the copy and the leg of every red job of this run, without opening a log
 """
 from __future__ import annotations
@@ -17,7 +16,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 import tomllib
 
 #: how many times each leg of the unit suite runs: once, or five times when the version is raised.
@@ -40,7 +38,7 @@ def copies(is_raised: bool) -> list[int]:
     return list(range(1, UNIT_COPIES_RAISED + 1)) if is_raised else [1]
 
 
-def gate_problems(*, raised_result: str, is_raised: str, unit: str, copy2: str, copy3: str) -> list[str]:
+def gate_problems(*, raised_result: str, is_raised: str, unit: str, e2e: str, copy2: str, copy3: str) -> list[str]:
     """Why the copies do not pass. Results are those of `needs.<job>.result`; `is_raised` is the output of the job."""
     if raised_result != "success":
         return ["the version of this tree could not be compared with main's (job version-raised: %s)" % (raised_result or "none")]
@@ -48,7 +46,7 @@ def gate_problems(*, raised_result: str, is_raised: str, unit: str, copy2: str, 
         return []
     if is_raised != "true":
         return ["the job version-raised said neither true nor false: %r" % is_raised]
-    wanted = (("the unit suite, five copies of each leg", unit), ("the second e2e", copy2), ("the third e2e", copy3))
+    wanted = (("the unit suite, five copies of each leg", unit), ("the first e2e", e2e), ("the second e2e", copy2), ("the third e2e", copy3))
     return ["this change raises the version, and %s ended in %r (success is the only green)" % (what, result)
             for what, result in wanted if result != "success"]
 
@@ -89,8 +87,7 @@ def _gh(*args: str) -> str:
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
 
 
-def _print_reds(repo: str, run_id: str, copy: str = "") -> None:
-    """`copy` goes before the job name of a run whose names do not say their copy (the first e2e, a run of e2e.yml)."""
+def _print_reds(repo: str, run_id: str) -> None:
     pages = _gh("api", "--paginate", "repos/%s/actions/runs/%s/jobs?per_page=100" % (repo, run_id), "--jq", ".jobs[] | @json")
     for job in (json.loads(line) for line in pages.splitlines() if line.strip()):
         if job.get("conclusion") not in ("failure", "cancelled", "timed_out"):
@@ -101,34 +98,7 @@ def _print_reds(repo: str, run_id: str, copy: str = "") -> None:
         except subprocess.CalledProcessError as exc:
             log = ""
             print("::warning::the log of %s was not read: %s" % (job["name"], exc.stderr.strip()))
-        print("\n".join(describe_red({**job, "name": copy + job["name"]}, log)))
-
-
-def first_e2e_problem(runs: list[dict]) -> str | None:
-    """None when the e2e run of this head is green; "" while it is not over; else why not."""
-    if not runs:
-        return "no e2e run of this commit exists"
-    last = max(runs, key=lambda r: r["run_number"])
-    if last["status"] != "completed":
-        return ""
-    if last["conclusion"] != "success":
-        return "the e2e run of this pull request ended in %r: %s" % (last["conclusion"], last["html_url"])
-    return None
-
-
-def _wait_first_e2e(repo: str, sha: str, minutes: float) -> tuple[str | None, str]:
-    """(why the first e2e is not green or None, the id of its run when it ended red)."""
-    deadline = time.time() + minutes * 60
-    while True:
-        answer = _gh("api", "repos/%s/actions/workflows/e2e.yml/runs?head_sha=%s&event=pull_request" % (repo, sha))
-        found = json.loads(answer)["workflow_runs"]
-        problem = first_e2e_problem(found)
-        if problem != "":
-            return problem, str(max(found, key=lambda r: r["run_number"])["id"]) if problem and found else ""
-        if time.time() >= deadline:
-            return "the e2e run of this pull request did not end in %g minutes" % minutes, ""
-        print("the e2e run of this pull request is still going - waiting")
-        time.sleep(30)
+        print("\n".join(describe_red(job, log)))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -139,10 +109,6 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--main", required=True, help="pyproject.toml of main, as it is now")
     a.add_argument("--force", action="store_true", help="a hand run that asks for the copies")
     sub.add_parser("gate")
-    a = sub.add_parser("first-e2e")
-    a.add_argument("--repo", required=True)
-    a.add_argument("--sha", required=True)
-    a.add_argument("--wait-minutes", type=float, default=60.0)
     a = sub.add_parser("reds")
     a.add_argument("--repo", required=True)
     a.add_argument("--run", required=True)
@@ -159,17 +125,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if ns.command == "gate":
         problems = gate_problems(raised_result=os.environ.get("RAISED_RESULT", ""), is_raised=os.environ.get("RAISED", ""),
-                                 unit=os.environ.get("UNIT", ""), copy2=os.environ.get("COPY_2", ""), copy3=os.environ.get("COPY_3", ""))
+                                 unit=os.environ.get("UNIT", ""), e2e=os.environ.get("E2E", ""), copy2=os.environ.get("COPY_2", ""), copy3=os.environ.get("COPY_3", ""))
         for problem in problems:
             print("::error::%s" % problem)
         return 1 if problems else 0
-    if ns.command == "first-e2e":
-        problem, red_run = _wait_first_e2e(ns.repo, ns.sha, ns.wait_minutes)
-        if problem:
-            print("::error::%s" % problem)
-        if red_run:
-            _print_reds(ns.repo, red_run, copy="copy 1 / ")
-        return 1 if problem else 0
     _print_reds(ns.repo, ns.run)
     return 0
 

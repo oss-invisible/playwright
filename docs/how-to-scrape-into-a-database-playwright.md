@@ -192,10 +192,10 @@ if __name__ == "__main__":
 Here is why the seed matters for an update crawl specifically, and not just for
 debugging. The whole point of a refresh is that the same site sees you come back. If
 every run drew a fresh random identity, then from the site's side a brand-new machine,
-with a different GPU, different fonts and a different canvas hash, would appear each week
+with a different GPU and a different WebGL drawing, would appear each week
 and walk the entire catalog end to end. That pattern is more conspicuous than a returning
 visitor, not less. A fixed seed makes every field the identity implies come back
-identical, so the second pass presents a byte-identical fingerprint to the first: one
+identical, so the second pass presents the same fingerprint to the first: one
 client that checks back periodically, which is what an ordinary returning user looks
 like. The [quickstart](quickstart.md) shows the seed round-trip, and
 [pinning specific fingerprint fields](pinning.md) covers forcing one value while the rest
@@ -255,7 +255,7 @@ client fetching a whole catalog on a fixed schedule, so pace the requests separa
   commit and rollback behaviour above, and [Write-Ahead Logging](https://sqlite.org/wal.html)
   for the WAL journal mode, retrieved 2026-08-28.
 - This project's own API: the seed-to-identity round-trip from the quickstart, verified
-  against the reproducible-fingerprint behaviour where one seed yields a byte-identical
+  against the reproducible-fingerprint behaviour where one seed yields the same
   fingerprint on a later run.
 
 **See also:** [how to scrape paginated pages](how-to-scrape-paginated-pages-playwright.md)

@@ -221,6 +221,28 @@ def test_the_hold_of_the_connection_accepted_first_may_begin_after_the_second_ha
     the_hold_does_not_depend_on_which_connect_comes_first(proxy, target, late_gate)
 
 
+def test_a_hold_of_one_takes_the_first_connect_at_once_and_a_second_one_passes_untouched(proxy, target, gate):
+    order: List[str] = []
+    proxy.hold_first_accepted(target.port, 0.04, of=1)
+    first = Socks5Client(proxy, order, "first")
+    second = Socks5Client(proxy, order, "second")
+    try:
+        first.connect(target.port)
+        assert gate.entered.wait(DEADLINE), "the only CONNECT of the hold waited for a partner"
+        assert proxy.wait_for_both_connects_recorded(), "the record of the held CONNECT was never reported as written"
+        second.connect(target.port)
+        assert second.replied.wait(DEADLINE), "a second CONNECT of the arming was held"
+        assert not first.replied.is_set(), "the held CONNECT answered while it was held"
+        gate.open.set()
+        assert first.replied.wait(DEADLINE), "the held CONNECT never answered"
+        assert order == ["second", "first"]
+        records = connects(proxy, target.port)
+        assert [r.get("hold_ms") for r in records].count(40) == 1 and len(records) == 2, records
+    finally:
+        first.close()
+        second.close()
+
+
 def test_a_proxy_that_is_not_armed_holds_nothing(proxy, target, gate):
     order: List[str] = []
     first = Socks5Client(proxy, order, "accepted first")
@@ -974,7 +996,7 @@ def test_the_https_question_is_required_where_the_arm_asked_for_it_and_the_faked
     assert dns_timing._missing(a_visit(False)) == ["the FakeDoh never received the type 65 question _1._https.n1." + ZONE], "retail, behind no proxy, asked through the FakeDoh"
     assert dns_timing._missing(a_visit(True)) == []
     assert dns_timing._missing(a_visit(False, connections=1)) == [], "behind an HTTP(S) proxy the channel asks no HTTPS record for a tunnel"
-    assert dns_timing._missing(a_visit(False, connections=1, hold=True)) == ["the FakeDoh never received the type 65 question _1._https.n1." + ZONE, "the proxy served 0 tunnel(s) to the site, the hold needs at least 2",
+    assert dns_timing._missing(a_visit(False, connections=1, hold=True)) == ["the FakeDoh never received the type 65 question _1._https.n1." + ZONE, "the proxy served 0 tunnel(s) to the site, the hold needs exactly 1",
                                                                               "0 CONNECT(s) of the visit carry hold_ms (the mark of the held one, written before its hold), exactly 1 is needed"]
     assert dns_timing._missing(a_visit(False), https_required=True) == ["the resolver of the machine never received the type 65 question _1._https.n1." + ZONE]
     assert dns_timing._missing(a_visit(True), https_required=True) == [] and dns_timing._missing(a_visit(False), https_required=False) == []
@@ -1234,26 +1256,30 @@ def a_raw_pair(conns: Any, orders: Any = (0, 0)) -> dict:
 def test_a_round_in_which_the_site_did_not_record_a_stream_for_each_fetch_is_a_lab_problem_and_is_not_judged():
     round_ = dns_timing._read_round(a_raw_pair([3, None]))
     assert len(round_["problems"]) == 1 and "[1, 0]" in round_["problems"][0], round_
-    assert dns_timing._judge_round("retail", round_) is None and dns_timing._judge_round("ours", round_) is None
+    assert dns_timing._judge_round("retail", round_) is None and dns_timing._judge_round("https", round_) is None
 
 
 def test_the_judgement_of_a_round_asks_one_connection_of_retail_and_two_of_ours():
+    """Two of ours behind HTTPS only: behind HTTP ours is as retail, one."""
     one, two = (dns_timing._read_round(a_raw_pair(conns)) for conns in ([3, 3], [3, 4]))
     assert (one["count"], two["count"]) == (1, 2)
     assert dns_timing._judge_round("retail", one) is None, "retail on one connection is the control"
-    assert dns_timing._judge_round("ours", two) is None, "ours on two connections is what is declared"
+    assert dns_timing._judge_round("https", two) is None, "ours on two connections behind HTTPS is what is declared"
+    assert dns_timing._judge_round("http", one) is None, "ours behind HTTP is one connection, as retail"
+    split = dns_timing._judge_round("http", two)
+    assert split is not None and "HTTP" in split and "[3, 4]" in split, "two connections behind HTTP are red: %s" % split
     broken = dns_timing._judge_round("retail", two)
     assert broken is not None and "retail" in broken and "2 connections" in broken and "[3, 4]" in broken, "retail on two connections is a broken control: %s" % broken
-    closed = dns_timing._judge_round("ours", one)
+    closed = dns_timing._judge_round("https", one)
     assert closed is not None and "ONE connection" in closed and "[3, 3]" in closed and "is closed" in closed and "taken out of this test" in closed and dns_timing.PARALLEL_DIFFERENCE in closed, \
-        "ours on one connection says the point is closed and names what to take out: %s" % closed
+        "ours on one connection behind HTTPS says the point is closed and names what to take out: %s" % closed
 
 
 def test_the_judgement_of_a_round_says_which_connections_ours_used_when_it_is_neither_one_nor_two():
     many = {"problems": [], "count": 3, "conns": [3, 4, 5], "fetches": [{"path": "/x?1"}, {"path": "/x?2"}]}
-    text = dns_timing._judge_round("ours", many)
+    text = dns_timing._judge_round("https", many)
     assert text is not None and "3 connections" in text and "[3, 4, 5]" in text and dns_timing.PARALLEL_DIFFERENCE in text, text
-    assert dns_timing.PARALLEL_CONNECTIONS == {"retail": 1, "ours": 2}
+    assert dns_timing.PARALLEL_CONNECTIONS == {"retail": 1, "http": 1, "https": 2}
 
 
 def test_the_report_prints_the_sequential_pairs_and_the_round_of_started_together_of_an_arm():

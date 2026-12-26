@@ -1,0 +1,22 @@
+# pages whose outcomes retail does not settle, judged by how often each comes (the rule: the head of judge.py)
+url
+/content-security-policy/img-src/img-src-none-blocks-css-background-image.html
+/fetch/api/redirect/redirect-keepalive.https.any.html
+/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html
+/fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html
+/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html
+/resource-timing/resource_timing.worker.html
+/webrtc/RTCDataChannel-close.html
+/webrtc/RTCIceTransport.html?rest
+/workers/Worker-postMessage-happens-in-parallel.https.html
+/html/semantics/embedded-content/media-elements/track/track-element/track-cue-mutable-fragment.html
+/html/semantics/embedded-content/media-elements/track/track-element/track-mode-disabled.html
+/FileAPI/blob/Blob-constructor-endings.any.html
+/html/semantics/embedded-content/media-elements/media_fragment_seek.html
+/navigation-timing/nav2-test-attributes-values.html
+/navigation-timing/secure-connection-start-non-zero.https.html
+/resource-timing/buffer-full-increase-buffer-during-callback.html
+/resource-timing/delivery-type.tentative.any.serviceworker.html
+/resource-timing/interim-response-times.html
+/FileAPI/url/sandboxed-iframe.html
+/fetch/compression-dictionary/dictionary-fetch-no-cors.tentative.https.html

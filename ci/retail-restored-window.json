@@ -1,0 +1,368 @@
+{
+  "about": "What a page of retail Firefox 159 reads in a restored main window on a 1920x1080 panel, per scale and step, read from the capture by scripts/extract_retail_restored_window.py. Never edited by hand.",
+  "capture": {
+    "run": "51382518687",
+    "retail_captures_commit": "efcecb7d1144b2ef4645462304486a543ecd838a",
+    "panel": [
+      1920,
+      1080
+    ],
+    "browser": {
+      "firefox_version": "159.0",
+      "build_id": "20261022150525",
+      "installer_sha256": "8776887b79925abbdd407fcdfe257d8382b54e24be52a6466426b95a804d6790"
+    }
+  },
+  "files": [
+    {
+      "path": "restored/51382518687/restored-window-dpr1/restored.json",
+      "sha256": "711aa039789ba1630e722e33d424deaf3535a8cec2b92ae25f0efc5b335f9590"
+    },
+    {
+      "path": "restored/51382518687/restored-window-dpr1.25/restored.json",
+      "sha256": "e5d5ed1e36093e8d4426ae98a61aa65960ed6656de45421165b946bcd5439f29"
+    },
+    {
+      "path": "restored/51382518687/restored-window-dpr1.5/restored.json",
+      "sha256": "e3929caf68c930fb748f7ece39d46ba2768c8303cf739f36f1da79ded6ea10be"
+    },
+    {
+      "path": "restored/51382518687/restored-window-dpr1.75/restored.json",
+      "sha256": "db4268c6833acef1f63c8d208fe5dfa7a23cd3cf29dadd96a2fdfa4f982dc335"
+    }
+  ],
+  "scales": {
+    "1.0": {
+      "first": {
+        "iw": 1280,
+        "ih": 843,
+        "ow": 1296,
+        "oh": 936,
+        "sx": 4,
+        "sy": 4,
+        "mx": 12,
+        "my": 89,
+        "dpr": 1,
+        "vw": 1280,
+        "vh": 843,
+        "bar": 84,
+        "events": []
+      },
+      "restore": {
+        "iw": 1280,
+        "ih": 843,
+        "ow": 1296,
+        "oh": 936,
+        "sx": 4,
+        "sy": 4,
+        "mx": 12,
+        "my": 89,
+        "dpr": 1,
+        "vw": 1280,
+        "vh": 843,
+        "bar": 84,
+        "events": [
+          "resize",
+          "visualViewport.resize"
+        ]
+      },
+      "smaller": {
+        "iw": 1120,
+        "ih": 723,
+        "ow": 1136,
+        "oh": 816,
+        "sx": 4,
+        "sy": 4,
+        "mx": 12,
+        "my": 89,
+        "dpr": 1,
+        "vw": 1120,
+        "vh": 723,
+        "bar": 84,
+        "events": [
+          "resize",
+          "visualViewport.resize",
+          "media.min-width-1200"
+        ]
+      },
+      "bigger": {
+        "iw": 1240,
+        "ih": 813,
+        "ow": 1256,
+        "oh": 906,
+        "sx": 4,
+        "sy": 4,
+        "mx": 12,
+        "my": 89,
+        "dpr": 1,
+        "vw": 1240,
+        "vh": 813,
+        "bar": 84,
+        "events": [
+          "resize",
+          "visualViewport.resize",
+          "media.min-width-1200"
+        ]
+      },
+      "resize_to_small": {
+        "iw": 984,
+        "ih": 619,
+        "ow": 1000,
+        "oh": 700,
+        "sx": 4,
+        "sy": 4,
+        "mx": 12,
+        "my": 77,
+        "dpr": 1,
+        "vw": 984,
+        "vh": 619,
+        "bar": 72,
+        "events": [
+          "resize",
+          "visualViewport.resize",
+          "media.orientation"
+        ]
+      }
+    },
+    "1.25": {
+      "first": {
+        "iw": 1280,
+        "ih": 649,
+        "ow": 1294,
+        "oh": 741,
+        "sx": 3,
+        "sy": 3,
+        "mx": 10.399999618530273,
+        "my": 88,
+        "dpr": 1.25,
+        "vw": 1280,
+        "vh": 648.7999877929688,
+        "bar": 84,
+        "events": []
+      },
+      "restore": {
+        "iw": 1280,
+        "ih": 649,
+        "ow": 1294,
+        "oh": 741,
+        "sx": 3,
+        "sy": 3,
+        "mx": 10.399999618530273,
+        "my": 88,
+        "dpr": 1.25,
+        "vw": 1280,
+        "vh": 648.7999877929688,
+        "bar": 84,
+        "events": [
+          "resize",
+          "visualViewport.resize"
+        ]
+      },
+      "smaller": {
+        "iw": 1120,
+        "ih": 541,
+        "ow": 1134,
+        "oh": 621,
+        "sx": 3,
+        "sy": 3,
+        "mx": 10.399999618530273,
+        "my": 76,
+        "dpr": 1.25,
+        "vw": 1120,
+        "vh": 540.7999877929688,
+        "bar": 72,
+        "events": [
+          "resize",
+          "visualViewport.resize",
+          "media.min-width-1200"
+        ]
+      },
+      "bigger": {
+        "iw": 1240,
+        "ih": 631,
+        "ow": 1254,
+        "oh": 711,
+        "sx": 3,
+        "sy": 3,
+        "mx": 10.399999618530273,
+        "my": 76,
+        "dpr": 1.25,
+        "vw": 1240,
+        "vh": 631.2000122070312,
+        "bar": 72,
+        "events": [
+          "resize",
+          "visualViewport.resize",
+          "media.min-width-1200"
+        ]
+      },
+      "resize_to_small": {
+        "iw": 986,
+        "ih": 620,
+        "ow": 1000,
+        "oh": 700,
+        "sx": 3,
+        "sy": 3,
+        "mx": 10.399999618530273,
+        "my": 76,
+        "dpr": 1.25,
+        "vw": 985.5999755859375,
+        "vh": 620,
+        "bar": 72,
+        "events": [
+          "resize",
+          "visualViewport.resize"
+        ]
+      }
+    },
+    "1.5": {
+      "restore": {
+        "iw": 1153,
+        "ih": 531,
+        "ow": 1167,
+        "oh": 611,
+        "sx": 3,
+        "sy": 3,
+        "mx": 10,
+        "my": 75.33333587646484,
+        "dpr": 1.5,
+        "vw": 1152.6666259765625,
+        "vh": 531.3333129882812,
+        "bar": 72,
+        "events": [
+          "resize",
+          "visualViewport.resize",
+          "media.min-width-1200"
+        ]
+      },
+      "smaller": {
+        "iw": 993,
+        "ih": 411,
+        "ow": 1007,
+        "oh": 491,
+        "sx": 3,
+        "sy": 3,
+        "mx": 10,
+        "my": 75.33333587646484,
+        "dpr": 1.5,
+        "vw": 992.6666870117188,
+        "vh": 411.3333435058594,
+        "bar": 72,
+        "events": [
+          "resize",
+          "visualViewport.resize"
+        ]
+      },
+      "bigger": {
+        "iw": 1113,
+        "ih": 501,
+        "ow": 1127,
+        "oh": 581,
+        "sx": 3,
+        "sy": 3,
+        "mx": 10,
+        "my": 75.33333587646484,
+        "dpr": 1.5,
+        "vw": 1112.6666259765625,
+        "vh": 501.3333435058594,
+        "bar": 72,
+        "events": [
+          "resize",
+          "visualViewport.resize"
+        ]
+      },
+      "resize_to_small": {
+        "iw": 985,
+        "ih": 620,
+        "ow": 1000,
+        "oh": 700,
+        "sx": 3,
+        "sy": 3,
+        "mx": 10,
+        "my": 75.33333587646484,
+        "dpr": 1.5,
+        "vw": 985.3333129882812,
+        "vh": 620,
+        "bar": 72,
+        "events": [
+          "resize",
+          "visualViewport.resize"
+        ]
+      }
+    },
+    "1.75": {
+      "restore": {
+        "iw": 979,
+        "ih": 435,
+        "ow": 993,
+        "oh": 514,
+        "sx": 2,
+        "sy": 2,
+        "mx": 9.066666603088379,
+        "my": 74.80000305175781,
+        "dpr": 1.7647058823529411,
+        "vw": 979.2000122070312,
+        "vh": 434.6333312988281,
+        "bar": 72,
+        "events": [
+          "resize",
+          "visualViewport.resize"
+        ]
+      },
+      "smaller": {
+        "iw": 821,
+        "ih": 316,
+        "ow": 834,
+        "oh": 395,
+        "sx": 2,
+        "sy": 2,
+        "mx": 9.066666603088379,
+        "my": 74.80000305175781,
+        "dpr": 1.7647058823529411,
+        "vw": 820.5333251953125,
+        "vh": 315.6333312988281,
+        "bar": 72,
+        "events": [
+          "resize",
+          "visualViewport.resize"
+        ]
+      },
+      "bigger": {
+        "iw": 940,
+        "ih": 405,
+        "ow": 953,
+        "oh": 484,
+        "sx": 2,
+        "sy": 2,
+        "mx": 9.066666603088379,
+        "my": 74.80000305175781,
+        "dpr": 1.7647058823529411,
+        "vw": 939.5333251953125,
+        "vh": 404.6000061035156,
+        "bar": 72,
+        "events": [
+          "resize",
+          "visualViewport.resize"
+        ]
+      },
+      "resize_to_small": {
+        "iw": 987,
+        "ih": 621,
+        "ow": 1000,
+        "oh": 700,
+        "sx": 2,
+        "sy": 2,
+        "mx": 9.066666603088379,
+        "my": 74.80000305175781,
+        "dpr": 1.7647058823529411,
+        "vw": 986.566650390625,
+        "vh": 620.5,
+        "bar": 72,
+        "events": [
+          "resize",
+          "visualViewport.resize"
+        ]
+      }
+    }
+  }
+}

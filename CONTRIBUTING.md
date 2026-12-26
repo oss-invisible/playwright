@@ -42,12 +42,12 @@ One of: Windows x86_64, Linux x86_64.
 
 ## Running tests
 
-The verdict on a change is the CI run of its pull request: the job `gate` of `tests.yml` (the unit suite and the checks)
-and the browser suites of `e2e.yml`. On your own machine, `python -m pytest tests/test_<name>.py` runs the file you
+The verdict on a change is one job of the CI run of its pull request: `gate` of `tests.yml`, which waits for the unit suite,
+the checks and the browser suites (`e2e.yml`, `fakeweb.yml`, `linux-images.yml`, `web-tests.yml`, `official-suite.yml`). On your own machine, `python -m pytest tests/test_<name>.py` runs the file you
 changed.
 
 Markers are defined in `pyproject.toml`. The default selection excludes `slow` (builds a wheel or an sdist, selected
-with `-m slow`) and `e2e` (needs the patched binary and a display; run by `e2e.yml`).
+with `-m slow`) and `e2e` (needs the patched binary and a display; run by `e2e.yml`, which `tests.yml` calls).
 
 ## Pull requests
 

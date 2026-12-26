@@ -120,7 +120,7 @@ with InvisiblePlaywright(seed=42) as browser:
 ```
 
 The `seed` is the part that matters for debugging a block rather than guessing at it.
-Every field a page can read, roughly four hundred of them across GPU, canvas, audio, fonts
+Every field a page can read, roughly four hundred of them across GPU, canvas, audio
 and screen, is derived from that one seed, so the same seed reproduces the same machine on
 every run:
 

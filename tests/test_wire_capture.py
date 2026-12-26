@@ -310,6 +310,7 @@ def test_the_frame_tap_refuses_a_stream_that_does_not_start_with_the_preface_and
     assert [f["type"] for f in seen] == ["SETTINGS", "WINDOW_UPDATE"]
     assert seen[0]["settings"] == [[4, 131072], [1, 65536]] and seen[1]["increment"] == 99
     summary = wc.summarize_frames(tap.frames)
+    assert summary["settings_acks_sent_by_client"] == 0
     assert summary["settings"] == [[4, 131072], [1, 65536]] and summary["frames_after_the_first_request"] == 0
 
 

@@ -45,6 +45,7 @@ LISTS = ("SHA", "differences.tsv", "groups.tsv", "stock.tsv")
 # nothing. The most seen in the 64 branch runs with a verdict from 23 December, once the notes existed: 1 on linux (run 51400527787), 1 on
 # windows (run 51343695078). The number only goes down.
 MOST_STOCK_ALONE_FAILED = {"linux": 1, "windows": 1}
+
 #: plugin_log writes a test that failed in its call and then in its teardown as "<call> | teardown: <teardown>".
 TEARDOWN = " | teardown: "
 #: A call that only says it waited too long: what the client refused can be named by the teardown alone (an event listener raises, the call
@@ -337,10 +338,15 @@ def main(argv) -> int:
     reds = judge(stock, differences, groups, results, broken, fresh, release, notes)
     if "--base" in flags:
         base = flags[flags.index("--base") + 1]
-        if at(base, "official_suite/SHA") == (HERE / "SHA").read_text(encoding="utf-8"):
+        pinned = at(base, "official_suite/SHA")
+        if pinned is None and "--lists-required" in flags:
+            reds.append(f"the base commit {base} holds no official_suite lists, so nothing says they only shortened")
+        if pinned == (HERE / "SHA").read_text(encoding="utf-8"):
             reds += shortened(read_stock(at(base, "official_suite/stock.tsv")), stock,
                               read_differences(at(base, "official_suite/differences.tsv")), differences,
                               read_groups(at(base, "official_suite/groups.tsv")), groups)
+    # A message can hold half a surrogate pair (a test about lone surrogates), and no file or console takes one.
+    reds, notes = ([line.encode("utf-8", "backslashreplace").decode() for line in lines] for lines in (reds, notes))
     proposed(out, stock, differences, results, fresh)
     (out / "red.txt").write_text("".join(line + "\n" for line in reds), encoding="utf-8")
     print(f"{len(stock)} tests expected, {len(differences)} listed differences, {len(reds)} red")

@@ -209,7 +209,7 @@ throttle is built to catch.
 
 A seed-stable fingerprint is the right first half of the answer. Because every surface
 this browser exposes is derived from one seed, every request in a run carries the same
-GPU, the same fonts, the same audio device and the same canvas hash, so the session
+GPU, the same audio device and the same canvas hash, so the session
 reads as one returning visitor instead of a rotating swarm of strangers. Reuse the seed
 and you are the same person across the whole crawl; that consistency is what a
 per-identity limiter measures you against, and here it measures a coherent visitor.

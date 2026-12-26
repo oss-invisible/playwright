@@ -1,6 +1,6 @@
 ---
 title: "pydoll vs invisible_playwright: CDP without a driver"
-description: "pydoll drives Chrome over CDP without chromedriver; invisible_playwright ships patched Firefox whose seeded canvas, WebGL and fonts stay mutually consistent."
+description: "pydoll drives Chrome over CDP without chromedriver; invisible_playwright ships patched Firefox whose GPU, WebGL, screen and fonts stay mutually consistent."
 parent: "Comparisons"
 nav_order: 24
 ---
@@ -12,8 +12,8 @@ pydoll is an actively developed async Python library that automates Chrome by
 speaking the Chrome DevTools Protocol directly, with no chromedriver or WebDriver
 binary in the loop. Removing that binary removes a whole category of classic driver
 tells at their source. This project takes a different route: a Firefox patched at
-the C++ level, driven by stock Playwright, where every session's canvas, WebGL
-renderer and font metrics are derived from one seed and kept mutually consistent.
+the C++ level, driven by stock Playwright, where every session's WebGL drawing
+and renderer are derived from one seed and kept mutually consistent.
 
 The two tools sit at different layers of the same problem, and the honest short
 version is that each fixes something the other does not, while neither fixes the
@@ -80,8 +80,8 @@ own docs warn about exactly that failure mode: getting one layer right while ano
 contradicts it is worse than an unmodified browser.
 
 invisible_playwright generates those same surfaces together from one seed, with no
-profile file for you to copy or adjust. The canvas hash, the WebGL renderer string
-and the font metrics are drawn as one coherent identity by the tool itself, so they
+profile file for you to copy or adjust. The canvas hash and the WebGL renderer string
+are drawn as one coherent identity by the tool itself, so they
 agree with each other rather than depending on whoever assembled the profile getting
 every field right. That mutual consistency is what a tampering check like a consistency checker
 actually grades, and it is a harder property to hold one field at a time than it
@@ -163,7 +163,7 @@ generates what goes through it.
 - **Driver tells are your problem and you are on Chrome with real hardware?** pydoll
   removes the driver binary cleanly and gives you an async CDP API.
 - **Fingerprint layer gives you away on servers?** A seeded Firefox generates
-  canvas, WebGL and font values together so they stay mutually consistent by
+  canvas and WebGL values together so they stay mutually consistent by
   construction; pydoll's own injection call expects you to supply and adapt that
   profile yourself.
 - **Have existing Playwright code?** invisible_playwright is a two-line swap; pydoll
@@ -198,8 +198,8 @@ not generate or ship the profile behind that call, so you supply and adapt the
 values yourself. That is a one-time cost on a single real machine and a recurring
 one across a headless fleet.
 
-**What does invisible_playwright do that pydoll does not?** It generates canvas,
-WebGL renderer and font metrics together from one seed with no profile for you to
+**What does invisible_playwright do that pydoll does not?** It generates the WebGL
+drawing and renderer together from one seed with no profile for you to
 hand-adapt, and it runs on a real Firefox whose TLS handshake reads as Firefox.
 pydoll's own fingerprint call still needs a profile you build and match to the box
 yourself.

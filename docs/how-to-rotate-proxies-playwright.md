@@ -67,7 +67,7 @@ for i, proxy in enumerate(proxies):
 ```
 
 Each iteration is a separate process, a separate seed, and a separate proxy. Each one
-gets its own canvas hash, GPU string, font set and timezone, because those are derived
+gets its own canvas hash, GPU string and timezone, because those are derived
 from the seed and the exit, not left over from the previous session. That is
 also the property a shared-browser, proxy-per-context setup does not have: every
 context in one browser reports the same hardware regardless of which proxy it is

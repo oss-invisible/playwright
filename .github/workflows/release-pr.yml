@@ -54,7 +54,7 @@ jobs:
         run: python scripts/built_wheel.py describe dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: dist
+          name: package-dist
           path: dist/
           if-no-files-found: error
 
@@ -83,6 +83,7 @@ jobs:
     uses: ./.github/workflows/user-install.yml
     permissions:
       contents: read
+      actions: read
     with:
       digests: ${{ needs.build.outputs.digests }}
 

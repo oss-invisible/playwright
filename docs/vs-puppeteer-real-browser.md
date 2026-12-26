@@ -75,7 +75,7 @@ with InvisiblePlaywright(seed=42) as browser:
 ```
 
 The `seed=42` is the piece worth dwelling on. Every surface a detector reads -
-GPU, canvas hash, audio context, fonts, screen, roughly four hundred fields - is
+GPU, canvas hash, audio context, screen, roughly four hundred fields - is
 derived from that one seed, so the same seed gives the same machine every run.
 That turns a flaky "sometimes blocked" into something you can replay exactly,
 which is the difference between a bisect and a guess. Omit the seed and you get a

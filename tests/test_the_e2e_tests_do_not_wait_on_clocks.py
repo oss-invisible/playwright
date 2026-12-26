@@ -97,6 +97,23 @@ def test_an_entry_is_a_reviewed_sentence_of_a_closed_kind():
         assert item["rule"] in clocks.RULES and item["class"] == clocks.CLASS[item["rule"]], item
     problems = clocks.protocol_port_problems(document, clocks.scan())
     assert problems == [], "an entry of kind protocol-port is not exact:\n  " + "\n  ".join(problems)
+    problems = clocks.injected_delay_problems(document)
+    assert problems == [], "an entry of kind injected-delay is not exact:\n  " + "\n  ".join(problems)
+
+
+def test_an_injected_delay_entry_is_a_bound_of_the_wall_clock_lane_with_its_numbers(tmp_path):
+    (tmp_path / "test_lane.py").write_text("pytestmark = [pytest.mark.wall_clock]\n", encoding="utf-8")
+    (tmp_path / "test_other.py").write_text("pytestmark = [pytest.mark.e2e]\n", encoding="utf-8")
+    entry = {"file": "test_lane.py", "scope": "test_x", "rule": "bound", "nth": 1, "kind": "injected-delay", "reason": "Under 250 ms of the 500 ms the lab injects."}
+
+    def problems(**change):
+        return clocks.injected_delay_problems({"entries": [dict(entry, **change)]}, tmp_path)
+
+    assert problems() == []
+    assert len(problems(rule="sleep")) == 1 and "rule sleep" in problems(rule="sleep")[0]
+    assert len(problems(file="test_other.py")) == 1 and "wall_clock" in problems(file="test_other.py")[0]
+    assert len(problems(reason="Under half of the delay that the lab injects.")) == 1
+    assert problems(kind="stimulus", rule="sleep") == [], "the check is only of the kind injected-delay"
 
 
 def test_a_protocol_port_entry_is_on_the_rule_port_and_on_a_number_a_protocol_fixes():
@@ -162,6 +179,15 @@ def test_an_environ_write_is_refused_and_monkeypatch_is_not():
                  "import os\n\ndef test_x():\n    os.putenv('A', '1')\n"):
         assert rules_of(fake(body)) == ["env"], body
     assert rules_of(fake("import os\n\ndef test_x(monkeypatch):\n    monkeypatch.setenv('A', '1')\n    assert os.environ.get('A') == '1'\n")) == []
+
+
+def test_a_judge_that_returns_a_difference_on_an_absolute_bound_is_refused():
+    """The judges of the matrix hand their verdict back with ``return Difference(...)``."""
+    judge = "LIMIT_MS = 500\n\ndef judge(wall_ms):\n    if wall_ms > LIMIT_MS:\n        return Difference('t', 'slow')\n    return None\n"
+    assert rules_of(fake(judge)) == ["bound"]
+    assert rules_of(fake(judge.replace("return Difference('t', 'slow')", "return matrix.Difference('t', 'slow')"))) == ["bound"]
+    assert rules_of(fake(judge.replace("return Difference('t', 'slow')", "return wall_ms"))) == [], "an if that only hands a value back is logic"
+    assert rules_of(fake(judge.replace("wall_ms > LIMIT_MS", "wall_ms < LIMIT_MS"))) == [], "the reported condition is a lower bound"
 
 
 def test_no_wait_sleeps_for_what_the_client_delivers():

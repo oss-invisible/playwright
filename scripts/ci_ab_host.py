@@ -414,6 +414,9 @@ _PROC_NUMBER = re.compile(r"(?<=/)\d+(?=/|$)")
 #: The engine writes `C:\ProgramData\Mozilla-<install id>\uninstall_ping_<install hash>_<uuid>.json` (and `.json.tmp`) once per launch: a host path whose
 #: name carries the uuid of the ping. The folder and the name are compared, the random part is not.
 _UNINSTALL_PING = re.compile(r"(\\uninstall_ping_[0-9a-f]+_)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.json(?:\.tmp)?)$")
+#: The wrapper writes the font manifest of its core under its own cache as `bundle-fonts-<sha256 of the content, 16 digits>.list` (`invisible_core.launch.cached_font_manifest_path`):
+#: two cores with other fonts name it otherwise. The folder and the name are compared, the digest is not.
+_FONT_MANIFEST = re.compile(r"(\\cache\\fonts\\bundle-fonts-)[0-9a-f]{16}(\.list)$")
 
 
 def classify(path: str, ctx: Context) -> tuple | None:
@@ -455,7 +458,7 @@ def _classify_windows(path: str, ctx: Context):
     own = ctx.own(low)
     if own:
         return own
-    return "host", _UNINSTALL_PING.sub(r"\1<uuid>\2", low.rstrip("\\") or low)
+    return "host", _FONT_MANIFEST.sub(r"\1<sha>\2", _UNINSTALL_PING.sub(r"\1<uuid>\2", low.rstrip("\\") or low))
 
 
 def classify_paths(paths, ctx: Context) -> tuple:
@@ -1154,6 +1157,8 @@ PROCESS_PROVIDER, PROCESS_KEYWORD = "Microsoft-Windows-Kernel-Process", "0x10"  
 
 ACCESS_DENIED = (5, 0x80070005)  # ERROR_ACCESS_DENIED, as a Win32 code and as an HRESULT: the only failure that says "it needs an administrator"
 SESSION_GONE_LIMIT = 120.0  # the guard of the wait for a stopped session to leave the list of the sessions (a fence, not a pace: the wait is a condition read every 0.25 s)
+#: How many times `logman create trace` is asked before the trace is said not taken.
+SESSION_CREATE_ATTEMPTS = 3
 
 
 class TraceError(RuntimeError):
@@ -1236,6 +1241,7 @@ def parse_sessions(text: str) -> dict:
 
 
 EVENT_TRACE_CONTROL_STOP = 1
+EVENT_TRACE_CONTROL_FLUSH = 3  # writes the buffers of a running session to its file (ControlTraceW's documentation)
 ERROR_MORE_DATA = 234  # the properties did not fit the buffer: for a stop, ETW has already stopped the session (ControlTraceW's documentation)
 ETW_NAME_CHARS = 1024  # the room after the properties for each of the two names ETW writes back: the session's and its log file's
 #: EVENT_TRACE_PROPERTIES (evntrace.h) on 64-bit Windows: the WNODE_HEADER (48 bytes), then the session's settings and counters, then the offsets of the two
@@ -1262,11 +1268,11 @@ def etw_stop_buffer() -> bytearray:
     return buf
 
 
-def _stop_trace(name: str) -> None:
-    """Stops the ETW session `name` with ControlTraceW, by its name, in this process. `logman stop` resolves the GUIDs of the session's providers through
-    WMI and failed with 0x80071068 (ERROR_WMI_GUID_NOT_FOUND) with the session still running (candidate 47691111689, the A/A control of Windows), as
-    `logman query <name>` did in run 45257629988; ControlTraceW asks ETW alone. A TraceError with the Windows error code when ETW refuses; ERROR_MORE_DATA
-    is a stop that happened."""
+def _control_trace(name: str, control: int, what: str) -> None:
+    """ControlTraceW on the ETW session `name`, by its name, in this process. `logman stop` and `logman update` resolve the GUIDs of the session's providers
+    through WMI and fail with 0x80071068 (ERROR_WMI_GUID_NOT_FOUND, 4200) with the session still running: the stop in candidate 47691111689 (the A/A control
+    of Windows), the update that added a provider in job 158304171434; ControlTraceW asks ETW alone. A TraceError with the Windows error code when ETW
+    refuses; ERROR_MORE_DATA is an operation that happened."""
     import ctypes
 
     buf = etw_stop_buffer()
@@ -1274,9 +1280,25 @@ def _stop_trace(name: str) -> None:
     advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
     advapi32.ControlTraceW.restype = ctypes.c_ulong
     advapi32.ControlTraceW.argtypes = (ctypes.c_uint64, ctypes.c_wchar_p, ctypes.c_void_p, ctypes.c_ulong)
-    code = advapi32.ControlTraceW(0, name, ctypes.addressof(props), EVENT_TRACE_CONTROL_STOP)
+    code = advapi32.ControlTraceW(0, name, ctypes.addressof(props), control)
     if code not in (0, ERROR_MORE_DATA):
-        raise TraceError("ControlTraceW stop of %s failed with %d (0x%08X): %s" % (name, code, code, ctypes.FormatError(code).strip()), code)
+        raise TraceError("ControlTraceW %s of %s failed with %d (0x%08X): %s" % (what, name, code, code, ctypes.FormatError(code).strip()), code)
+
+
+def _stop_trace(name: str) -> None:
+    """Stops the session `name`."""
+    _control_trace(name, EVENT_TRACE_CONTROL_STOP, "stop")
+
+
+def _flush_trace(name: str) -> None:
+    """Writes the buffers of the running session `name` to its file."""
+    _control_trace(name, EVENT_TRACE_CONTROL_FLUSH, "flush")
+
+
+def providers_file_text() -> str:
+    """The file `logman create trace -pf` reads: one provider per line with its flags and level (Microsoft Learn, "logman create trace": "-pf <filename>
+    Specifies a file listing multiple Event Trace providers to enable. The file should be a text file containing one provider per line")."""
+    return "".join("%s %s 0xff\n" % pair for pair in ((FILE_PROVIDER, FILE_CREATE_KEYWORD), (PROCESS_PROVIDER, PROCESS_KEYWORD)))
 
 
 def _own_pid() -> int:
@@ -1701,11 +1723,13 @@ class WindowsTrace:
         newest = _tool(["wevtutil", "qe", "Security", "/c:1", "/rd:true", "/f:xml"])
         m = re.search(r"<EventRecordID>(\d+)</EventRecordID>", newest)
         self.first_record = int(m.group(1)) if m else 0
-        _tool(["logman", "create", "trace", self.name, "-p", FILE_PROVIDER, FILE_CREATE_KEYWORD, "0xff", "-o", str(self.etl), "-ets",
-               "-bs", "1024", "-nb", "64", "256"])
+        # ONE command creates the session with every provider: a second `logman update` that adds one resolves the running session through WMI (job
+        # 158304171434). The starts and ends of the processes are among them: every open is attributed to the life of its process (`attribute_opens`), so a
+        # trace without them says nothing.
+        providers = self.work / ("providers-%s.txt" % self.name)
+        providers.write_text(providers_file_text(), encoding="utf-8")
+        self._create_session(["logman", "create", "trace", self.name, "-pf", str(providers), "-o", str(self.etl), "-ets", "-bs", "1024", "-nb", "64", "256"], sleep)
         self.session = True
-        # The starts and ends of the processes: every open is attributed to the life of its process (`attribute_opens`), so a trace without them says nothing.
-        _tool(["logman", "update", "trace", self.name, "-p", PROCESS_PROVIDER, PROCESS_KEYWORD, "0xff", "-ets"])
         self.exits_ok = True
         # The provider is enabled a moment after the session exists (the first canary of the first launch of run 44963364060 was not seen): the canaries are written
         # with a round trip to the session between them, and it is the LAST one, written just before the launch, that must be in the trace. The round trip is the
@@ -1715,6 +1739,31 @@ class WindowsTrace:
             self._expect_running(sleep, now, limit)
             self._start_canary = self._canary("start%d" % n)
         self._expect_processes(sleep, now, limit)
+
+    def _create_session(self, argv, sleep) -> None:
+        """Creates the session, at most `SESSION_CREATE_ATTEMPTS` times: Windows refused one create with 0x80070103 and the side had no trace at all. Only the
+        creation is asked again, before the browser is launched; a measure is never taken twice. Between two attempts the name is stopped (a create that
+        failed may have left a session) and the sessions are printed, so the log says what was there."""
+        failures = []
+        for attempt in range(1, SESSION_CREATE_ATTEMPTS + 1):
+            try:
+                _tool(argv)
+                return
+            except TraceError as e:
+                failures.append(e)
+                print("the trace session %s was not created, attempt %d of %d: %s" % (self.name, attempt, SESSION_CREATE_ATTEMPTS, e), flush=True)
+            try:
+                _stop_trace(self.name)
+            except TraceError as e:
+                print("stop of %s by name: %s" % (self.name, e), flush=True)
+            try:
+                print("the sessions of the machine: %s" % sorted(self._sessions().items()), flush=True)
+            except TraceError as e:
+                print("the sessions of the machine could not be read: %s" % e, flush=True)
+            sleep(1.0)
+        codes = ", ".join("none" if e.code is None else "0x%08X" % e.code for e in failures)
+        raise TraceError("the trace was not taken: the session was not created in %d attempts (codes %s), the last error: %s"
+                         % (len(failures), codes, failures[-1]), failures[-1].code)
 
     def _expect_processes(self, sleep, now, limit) -> None:
         """The process provider is recording: a process of the oracle that started and ended is in the trace (run 51122545704: the file provider was, this one
@@ -1726,7 +1775,7 @@ class WindowsTrace:
         while True:
             started.add((_canary_process(), image))
             try:
-                _tool(["logman", "update", "trace", self.name, "-fd", "-ets"])
+                _flush_trace(self.name)
                 shutil.copyfile(self.etl, etl)
                 _tool(["tracerpt", str(etl), "-of", "XML", "-o", str(xml), "-y"])
                 if started & process_starts(xml):

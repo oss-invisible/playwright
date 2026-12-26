@@ -57,16 +57,26 @@ class Sink:
             with self._lock:
                 self.lines.extend(found)
 
+    def keep(self, output) -> None:
+        """Hold ``output`` for ``fail_if_any`` and let go of every reader that has already reached the end: its lines are in ``self.lines`` and there is nothing left to wait for. A test that launches many times would otherwise keep every
+        reader, its thread and its pipe alive to its end, and a test that measures what a launch leaves behind would measure this list."""
+        with self._lock:  # two launches on two threads: neither reader may be lost
+            self.outputs = [o for o in self.outputs if _still_reading(o)] + [output]
+
     def fail_if_any(self, wait: float = 0.5) -> None:
         """Fail the test, naming every line, when a browser of the test wrote one. A browser that has just closed has its last lines still in the pipe: its reader is given ``wait`` seconds to reach the end."""
         for output in self.outputs:
-            thread = getattr(output, "_thread", None)
-            if thread is not None and thread.is_alive():
-                thread.join(wait)
+            if _still_reading(output):
+                output._thread.join(wait)
         with self._lock:
             lines = list(self.lines)
         if lines:
             pytest.fail("the browser's output holds %d line(s) that fail an e2e test:\n  %s" % (len(lines), "\n  ".join(lines)), pytrace=False)
+
+
+def _still_reading(output) -> bool:
+    thread = getattr(output, "_thread", None)
+    return thread is not None and thread.is_alive()
 
 
 class ScanStream:
@@ -96,6 +106,6 @@ def install(monkeypatch, sink: Sink) -> None:
 
     def init(self, stream, *args, **kwargs):
         original(self, ScanStream(stream, sink), *args, **kwargs)
-        sink.outputs.append(self)
+        sink.keep(self)
 
     monkeypatch.setattr(ProcessOutput, "__init__", init)

@@ -151,6 +151,9 @@ def test_the_control_is_launched_by_the_core_it_was_built_for_never_by_the_candi
 
     monkeypatch.setattr(ab, "gate", _GateWithAFakeDump(script))
     monkeypatch.setattr(ab, "MIN_LEAVES", {1.0: 6})
+    declared = tmp_path / "no-declared.json"  # synthetic leaves: no row of the repo's file is about one of them, so each family would be stale
+    declared.write_text(json.dumps({"format": ab.EXPECTED_FORMAT, "differences": [], "families": [], "digests": []}), encoding="utf-8")
+    monkeypatch.setattr(ab, "EXPECTED_FILE", declared)
     # The machine the published set is given (scripts/ci_ab_machine.py) is read out of a real core's profile, and the two cores here are fakes with no profile: this test is about which
     # python launches the control, and the machine has its own tests (tests/test_ab_oracle.py). The dump still gets the `--machine` file, as it does in a run.
     monkeypatch.setattr(ab, "make_machine", lambda visits, out, work, python, candidate_seal=None: out / "machine.json" if python else None)
@@ -663,6 +666,40 @@ def test_what_the_set_s_python_imports_is_the_lock_from_its_own_venv(tmp_path):
 def test_a_set_that_cannot_import_is_an_error_not_a_pass():
     with pytest.raises(RuntimeError, match="could not import the published set"):
         ps.identity("py", run=lambda cmd, **k: types.SimpleNamespace(returncode=1, stdout="", stderr="ModuleNotFoundError: invisible_core"))
+
+
+def _newer_index():
+    return _index(extra={"invisible-playwright/json": _doc("invisible-playwright", "0.61.0", [], []),
+                         "invisible-playwright/0.61.0/json": _doc("invisible-playwright", "0.61.0", ["invisible-core==71.84.0"], [("w2.whl", H1, False)]),
+                         "invisible-core/71.84.0/json": _doc("invisible-core", "71.84.0", [], [("c2.whl", H3, False)])})
+
+
+def test_the_set_written_after_a_publication_waits_for_the_index_to_name_it():
+    answers = [_index(), _index(), _newer_index(), _newer_index()]   # one resolve reads the index three times
+    calls, waits = [], []
+
+    def get(url):
+        calls.append(url)
+        return answers[min((len(calls) - 1) // 3, len(answers) - 1)](url)
+
+    text = ps.resolve_at_least("0.61.0", get=get, sleep=waits.append, tries=5, pause=7)
+    assert ps.parse_lock(text)["wrapper"][0] == "0.61.0" and ps.parse_lock(text)["core"][0] == "71.84.0"
+    assert waits == [7, 7]
+
+
+def test_an_index_that_never_names_the_version_writes_no_set_and_a_later_version_is_enough():
+    with pytest.raises(ValueError, match="does not name invisible-playwright 0.61.0 or later after 3 tries; the last answer: 0.60.0"):
+        ps.resolve_at_least("0.61.0", get=_index(), sleep=lambda _: None, tries=3)
+    assert ps.parse_lock(ps.resolve_at_least("0.59.0", get=_index(), sleep=lambda _: None, tries=1))["wrapper"][0] == "0.60.0"
+
+
+def test_the_publication_writes_the_published_set_once_the_index_serves_it():
+    text = (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
+    job = text[text.index("\n  published-set:\n"):]
+    assert "needs: [already-published, upload, on-index]" in job
+    assert "ref: ${{ needs.upload.outputs.branch }}" in job and "branch: ${{ steps.ledger.outputs.branch }}" in text
+    assert 'python scripts/ci_published_set.py resolve --at-least "$VERSION" --write' in job
+    assert 'git push origin "HEAD:refs/heads/$BRANCH"' in job and "--force" not in job and "push -f" not in job
 
 
 # -

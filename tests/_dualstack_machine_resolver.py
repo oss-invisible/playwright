@@ -65,8 +65,10 @@ import contextlib
 import dataclasses
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -112,6 +114,8 @@ ROLE_PING, ROLE_GENERATOR = "ping", "generator"
 UNREAD = "unread"
 #: The key of ``record["machine_resolver"]`` (Windows, a tree with its lives) with the events whose number the run had and that are of no process of the run at their time: reported, never judged.
 KEPT_OUT = "kept_out_by_birth"
+#: The key of the record that says, for each question given to a process of the run, its number, image, first time and the birth and end of the life it was given to.
+GIVEN_TO = "given_to"
 #: ``prctl(PR_SET_CHILD_SUBREAPER, 1)``: the process of the test adopts the orphans of its descendants instead of the init of the machine, so that a ping process started at the close, whose parent has ended before the tree read it, still has the test as its parent.
 PR_SET_CHILD_SUBREAPER = 36
 
@@ -212,15 +216,20 @@ def type_name(number: int) -> str:
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the event log of Windows
 
-def _wevtutil(argv: Sequence[str]) -> str:
-    """The output of ``wevtutil`` with ``argv``; ``lab.LabError`` with what it said when it cannot run or exits with an error."""
+def _tool(tool: str, argv: Sequence[str]) -> str:
+    """The output of ``tool`` with ``argv``; ``lab.LabError`` with what it said when it cannot run or exits with an error."""
     try:
-        done = subprocess.run(["wevtutil"] + list(argv), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=COMMAND_DEADLINE_S)
+        done = subprocess.run([tool] + list(argv), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=COMMAND_DEADLINE_S)
     except (OSError, subprocess.TimeoutExpired) as failure:
-        raise lab.LabError("wevtutil %s could not run: %s" % (" ".join(argv), failure)) from failure
+        raise lab.LabError("%s %s could not run: %s" % (tool, " ".join(argv), failure)) from failure
     if done.returncode != 0:
-        raise lab.LabError("wevtutil %s exited %d: %s %s" % (" ".join(argv), done.returncode, done.stdout.strip(), done.stderr.strip()))
+        raise lab.LabError("%s %s exited %d: %s %s" % (tool, " ".join(argv), done.returncode, done.stdout.strip(), done.stderr.strip()))
     return done.stdout
+
+
+def _wevtutil(argv: Sequence[str]) -> str:
+    """``_tool`` for ``wevtutil``."""
+    return _tool("wevtutil", argv)
 
 
 def channel_state(text: str) -> Dict[str, Any]:
@@ -361,6 +370,165 @@ def read_channel() -> Dict[str, Any]:
     return channel_state(_wevtutil(["gl", CHANNEL]))
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the births of the processes, from the Security log of Windows
+
+# A process that lives a few milliseconds has ended before its command line is asked of it: reading more often does not win that race. The system writes the line when the process is born, in the event 4688 of the Security log
+# ("Process Creation", with the value ``ProcessCreationIncludeCmdLine_Enabled``), and ``ProcessTree`` takes from there the lines it could not read.
+
+SECURITY_LOG = "Security"
+EVENT_PROCESS_BIRTH = 4688
+#: The subcategory "Process Creation" of the audit policy by its GUID: ``auditpol`` wants its name in the language of the system.
+AUDIT_PROCESS_CREATION = "{0CCE922B-69AE-11D9-BED3-505054503030}"
+#: The value that makes the event 4688 carry the command line, under ``HKEY_LOCAL_MACHINE``.
+AUDIT_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit"
+AUDIT_VALUE = "ProcessCreationIncludeCmdLine_Enabled"
+#: How far the time of the event may be from the birth of the process it is of: the two are two readings of the clock during the creation of one process. A number the system gave again is another life, born later.
+BIRTH_MATCH_S = 0.5
+BIRTHS_DEADLINE_S = 60.0
+
+
+@dataclasses.dataclass(frozen=True)
+class Birth:
+    """One event 4688: the number, the image name, the time and the command line of a process that was born."""
+    pid: int
+    name: str
+    time: float
+    command: Tuple[str, ...]
+
+
+def split_command_line(line: str) -> List[str]:
+    """The arguments of a command line of Windows, by ``CommandLineToArgvW``, as ``psutil`` reads the line of a living process."""
+    import ctypes
+    from ctypes import wintypes
+
+    shell, kernel = ctypes.WinDLL("shell32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    shell.CommandLineToArgvW.argtypes, shell.CommandLineToArgvW.restype = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)], ctypes.POINTER(wintypes.LPWSTR)
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    count = ctypes.c_int()
+    found = shell.CommandLineToArgvW(line, ctypes.byref(count))
+    if not found:
+        raise OSError("CommandLineToArgvW failed: %d" % ctypes.get_last_error())
+    try:
+        return [found[index] for index in range(count.value)]
+    finally:
+        kernel.LocalFree(found)
+
+
+def births_of(events: Sequence[Dict[str, Any]], split: Callable[[str], List[str]] = split_command_line) -> List[Birth]:
+    """The ``Birth`` of each event 4688 that says when it was written and has a command line."""
+    found = []
+    for event in events:
+        data = event["data"]
+        line = data.get("CommandLine", "").strip()
+        if event["event"] != EVENT_PROCESS_BIRTH or event["time"] is None or not line:
+            continue
+        name = data.get("NewProcessName", "").rsplit("\\", 1)[-1]
+        found.append(Birth(int(data.get("NewProcessId") or "0", 0), name, event["time"], tuple(split(line))))
+    return found
+
+
+def birth_of(births: Sequence[Birth], pid: int, name: str, created: float) -> Optional[Birth]:
+    """The record of the birth of the process ``(pid, created)``: the same number and image, written within ``BIRTH_MATCH_S`` of its birth, the nearest of those; None when there is none (the line of another life of the number is not this one's)."""
+    same = [birth for birth in births if birth.pid == pid and birth.name.lower() == name.lower() and abs(birth.time - created) <= BIRTH_MATCH_S]
+    return min(same, key=lambda birth: abs(birth.time - created), default=None)
+
+
+def last_birth_record_id() -> int:
+    """The id of the last event of the Security log (0 when it is empty): the mark the births of a run are read from."""
+    events = parse_events(_wevtutil(["qe", SECURITY_LOG, "/c:1", "/rd:true", "/f:xml"]))
+    return max([e["record"] for e in events] or [0])
+
+
+def _births_after(after: int) -> List[Birth]:
+    text = _wevtutil(["qe", SECURITY_LOG, "/q:*[System[(EventID=%d) and (EventRecordID>%d)]]" % (EVENT_PROCESS_BIRTH, after), "/f:xml"])
+    try:
+        return births_of(parse_events(text))
+    except (ET.ParseError, ValueError, OSError) as failure:
+        raise lab.LabError("the events %d of the log %s were not understood: %s" % (EVENT_PROCESS_BIRTH, SECURITY_LOG, type(failure).__name__)) from failure
+
+
+def _start_marker(marker: str) -> None:
+    """A process born now whose command line holds ``marker``."""
+    try:
+        subprocess.run(["cmd", "/d", "/c", "rem", marker], capture_output=True, timeout=COMMAND_DEADLINE_S, check=True)
+    except (OSError, subprocess.SubprocessError) as failure:
+        raise lab.LabError("the process of the mark could not run: %s" % failure) from failure
+
+
+def read_births(after: int, deadline_s: float = BIRTHS_DEADLINE_S, read: Optional[Callable[[int], List[Birth]]] = None, start: Optional[Callable[[str], None]] = None) -> List[Birth]:
+    """The births the Security log holds after the event ``after``. The reading starts a process of its own and reads until that birth is there, with its line: the log is written in the order of the events, so what was born before is there too.
+    ``lab.LabError`` when it is not there at the guard."""
+    marker = "born-%s" % uuid.uuid4().hex
+    (start or _start_marker)(marker)
+    end = time.monotonic() + deadline_s
+    while True:
+        births = (read or _births_after)(after)
+        if any(marker in birth.command for birth in births):
+            return [birth for birth in births if marker not in birth.command]
+        if time.monotonic() >= end:
+            raise lab.LabError("a process started now is not in the log %s with its command line after %.0f s (%d births read)" % (SECURITY_LOG, deadline_s, len(births)))
+        time.sleep(0.2)
+
+
+def _auditpol(argv: Sequence[str]) -> str:
+    return _tool("auditpol", argv)
+
+
+def _audit_value() -> Optional[int]:
+    """``AUDIT_VALUE`` as it is, None when the machine does not have it."""
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, AUDIT_KEY, 0, winreg.KEY_QUERY_VALUE | winreg.KEY_WOW64_64KEY) as key:
+            return int(winreg.QueryValueEx(key, AUDIT_VALUE)[0])
+    except FileNotFoundError:
+        return None
+
+
+def _set_audit_value(value: Optional[int]) -> None:
+    """Writes ``AUDIT_VALUE``; None takes it away."""
+    import winreg
+
+    with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, AUDIT_KEY, 0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY) as key:
+        if value is not None:
+            winreg.SetValueEx(key, AUDIT_VALUE, 0, winreg.REG_DWORD, value)
+        else:
+            with contextlib.suppress(FileNotFoundError):
+                winreg.DeleteValue(key, AUDIT_VALUE)
+
+
+def enable_process_audit() -> Dict[str, Any]:
+    """The Security log records each process that is born with its command line; the state before (``restore_process_audit``). ``lab.LabError`` when it cannot be turned on, or when a process started after it is not in the log with its line;
+    what was changed is put back first."""
+    folder = tempfile.mkdtemp(prefix="process-audit-")
+    previous: Optional[Dict[str, Any]] = None
+    try:
+        backup = os.path.join(folder, "policy.csv")
+        _auditpol(["/backup", "/file:%s" % backup])
+        previous = {"folder": folder, "policy": backup, "command_line": _audit_value()}
+        _set_audit_value(1)
+        _auditpol(["/set", "/subcategory:%s" % AUDIT_PROCESS_CREATION, "/success:enable"])
+        read_births(last_birth_record_id())      # read back with a process of its own: a log that holds no birth, or no line, would fill nothing in silence
+    except (lab.LabError, OSError) as failure:
+        if previous is not None:
+            with contextlib.suppress(lab.LabError, OSError):      # the error to report is the one that could not turn it on
+                restore_process_audit(previous)
+        shutil.rmtree(folder, ignore_errors=True)
+        raise lab.LabError("the audit of the creation of processes (event %d) could not be turned on: %s" % (EVENT_PROCESS_BIRTH, failure)) from failure
+    return previous
+
+
+def restore_process_audit(previous: Dict[str, Any]) -> None:
+    """The audit policy and ``AUDIT_VALUE`` as they were before ``enable_process_audit``. ``lab.LabError`` when that cannot be done."""
+    try:
+        _set_audit_value(previous["command_line"])
+        _auditpol(["/restore", "/file:%s" % previous["policy"]])
+    except OSError as failure:
+        raise lab.LabError("the audit of the creation of processes could not be put back: %s" % failure) from failure
+    finally:
+        shutil.rmtree(previous["folder"], ignore_errors=True)
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the processes of a run
 
 def _read_processes() -> List[Tuple[int, int, str, float]]:
@@ -402,6 +570,52 @@ def _read_state(pid: int) -> str:
         return STATE_ENDED
     except psutil.Error:
         return STATE_ALIVE
+
+
+#: The step of the clock Windows stamps the end of a process with: an event that far after a written end may still be of that process.
+CLOCK_STEP_S = 0.016
+
+
+class _ProcessHandle:
+    """An open handle to a process of Windows: while it is open the system does not give the number of the process to another one."""
+
+    _QUERY_LIMITED_INFORMATION, _SYNCHRONIZE, _ERROR_INVALID_PARAMETER = 0x1000, 0x00100000, 87
+
+    def __init__(self, pid: int) -> None:
+        """``ProcessLookupError`` when no process has the number any more, ``OSError`` when the system refuses it."""
+        import ctypes
+        from ctypes import wintypes
+
+        self._ctypes, self._filetime = ctypes, wintypes.FILETIME
+        kernel = self._kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.argtypes, kernel.OpenProcess.restype = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], wintypes.HANDLE
+        kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        kernel.WaitForSingleObject.argtypes, kernel.WaitForSingleObject.restype = [wintypes.HANDLE, wintypes.DWORD], wintypes.DWORD
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        self._handle = kernel.OpenProcess(self._QUERY_LIMITED_INFORMATION | self._SYNCHRONIZE, False, pid)
+        if not self._handle:
+            error = ctypes.get_last_error()
+            raise (ProcessLookupError if error == self._ERROR_INVALID_PARAMETER else OSError)("OpenProcess(%d) failed: %d" % (pid, error))
+
+    def _times(self) -> Tuple[float, float]:
+        """``(birth, exit)`` in the seconds of ``time.time``; the exit means something only for a process that has ended."""
+        found = [self._filetime() for _ in range(4)]
+        if not self._kernel.GetProcessTimes(self._handle, *[self._ctypes.byref(one) for one in found]):
+            raise OSError("GetProcessTimes failed: %d" % self._ctypes.get_last_error())
+        born, exited = (((one.dwHighDateTime << 32 | one.dwLowDateTime) - 116444736000000000) / 1e7 for one in found[:2])
+        return born, exited
+
+    def born(self) -> float:
+        return self._times()[0]
+
+    def ended(self) -> Optional[float]:
+        """When the process ended, None while it runs."""
+        return self._times()[1] if self._kernel.WaitForSingleObject(self._handle, 0) == 0 else None
+
+    def close(self) -> None:
+        if self._handle:
+            self._kernel.CloseHandle(self._handle)
+            self._handle = None
 
 
 def role_of_command(name: str, command: Optional[Sequence[str]]) -> Optional[str]:
@@ -457,8 +671,7 @@ def tree_for_run(root_pid: int, linux: bool, subreaper: Callable[[], bool] = bec
     return ProcessTree(root_pid, adopter_pid=os.getpid() if adopts else None, release=leave if adopts else None, **more)
 
 
-def holder(lives: Sequence[Any], at: float) -> Optional[Any]:
-    """Who had a number at the time ``at``: of the lives of that number, in the order of their births, the last one born at ``at`` or before; None when none was born yet."""
+def _last_born(lives: Sequence[Any], at: float) -> Optional[Any]:
     found = None
     for life in lives:
         if life.created <= at:
@@ -466,21 +679,43 @@ def holder(lives: Sequence[Any], at: float) -> Optional[Any]:
     return found
 
 
+def holder(lives: Sequence[Any], at: float) -> Optional[Any]:
+    """Who had a number at the time ``at``: of the lives of that number, in the order of their births, the last one born at ``at`` or before; None when none was born yet, or when that one had ended before ``at`` (``Life.ended``)."""
+    found = _last_born(lives, at)
+    ended = getattr(found, "ended", None)
+    return None if ended is not None and at > ended + CLOCK_STEP_S else found
+
+
 @dataclasses.dataclass(frozen=True)
 class Life:
-    """One process that had a number: when it was born, its image name, whether it is of the run, and its role for the groups of questions (``role_of_command``, None for a browser or the core)."""
+    """One process that had a number: when it was born, its image name, whether it is of the run, and its role for the groups of questions (``role_of_command``, None for a browser or the core), and when it ended (None where that was not read)."""
     created: float
     name: str
     of_the_run: bool
     role: Optional[str] = None
+    ended: Optional[float] = None
 
 
 class Processes(Dict[int, str]):
     """``{pid: name}`` of the processes the run had (``ProcessTree.stop``), with ``lives``: for each of those numbers every ``Life`` it had while the tree was read, in the order of their births."""
 
-    def __init__(self, names: Mapping[int, str], lives: Mapping[int, Sequence[Life]]) -> None:
+    def __init__(self, names: Mapping[int, str], lives: Mapping[int, Sequence[Life]], holds: Optional[Mapping[Tuple[int, float], Any]] = None) -> None:
         super().__init__(names)
         self.lives: Dict[int, Tuple[Life, ...]] = {pid: tuple(found) for pid, found in lives.items()}
+        self._holds: Dict[Tuple[int, float], Any] = dict(holds or {})      # ``(pid, birth)``: the open handle of that process (``ProcessTree``)
+
+    def read_ends(self) -> None:
+        """Writes in ``lives`` when each held process ended; asked after the events of the channel were read, before ``close``."""
+        for (pid, created), held in self._holds.items():
+            ended = held.ended()
+            if ended is not None:
+                self.lives[pid] = tuple(dataclasses.replace(life, ended=ended) if life.created == created else life for life in self.lives[pid])
+
+    def close(self) -> None:
+        """Gives the numbers of the run back to the system."""
+        holds, self._holds = self._holds, {}
+        for held in holds.values():
+            held.close()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -494,6 +729,8 @@ class _Member:
     #: When the command line was not read: what the system said of the process at the last try (``zombie``, ``alive``, ``ended``), and the time of that try.
     state: Optional[str] = None
     seen: float = 0.0
+    #: A time the process is known to have ended by, when it had ended before a handle to it was open.
+    ended: Optional[float] = None
 
 
 class ProcessTree:
@@ -508,12 +745,20 @@ class ProcessTree:
 
     ``adopter_pid`` (Linux, the process of the test made a subreaper by ``become_subreaper``): a process of the browser whose parent is the adopter and that started after the root of the tree is an orphan of the run (the ping process that the browser started at its close, whose parent ended before
     the reader saw the child) and joins the set; without it the orphan has the init of the machine as parent and is in no reading. ``reap`` (the adopted orphans that ended stay zombies of the test until it waits for them) is called once with each adopted pid when the reader ends,
-    and then ``release``, once, whatever the last reading did: the process of the test adopts for the time of the run and no longer."""
+    and then ``release``, once, whatever the last reading did: the process of the test adopts for the time of the run and no longer.
+
+    ``hold`` (on Windows ``_ProcessHandle``; only the real reader of the machine opens handles) is called with each process of the run when it joins, and the handle stays open until ``Processes.close``: the number of a process that ended is not given to a process that the reader
+    does not see while the events of the channel are not read. A handle whose birth is not the one that was read, or no process to open, says the process had ended: by the birth of the new holder, or by the time of the try."""
 
     def __init__(self, root_pid: int, read: Callable[[], List[Tuple[int, int, str, float]]] = _read_processes, step_s: float = TREE_STEP_S,
                  read_command: Optional[Callable[[int], Optional[List[str]]]] = None, adopter_pid: Optional[int] = None, reap: Optional[Callable[[int], None]] = None,
-                 release: Optional[Callable[[], Any]] = None, read_state: Optional[Callable[[int], str]] = None, clock: Callable[[], float] = time.time) -> None:
+                 release: Optional[Callable[[], Any]] = None, read_state: Optional[Callable[[int], str]] = None, clock: Callable[[], float] = time.time, hold: Optional[Callable[[int], Any]] = None,
+                 births: Optional[Callable[[], Sequence[Birth]]] = None) -> None:
         self.root_pid = root_pid
+        self._births = births
+        #: How many processes got their command line from the record of their birth, and why the records could not be read.
+        self.filled = 0
+        self.births_failure: Optional[str] = None
         self._read = read
         self._read_command = read_command if read_command is not None else (_read_command if read is _read_processes else (lambda pid: None))
         self._read_state = read_state if read_state is not None else (_read_state if read is _read_processes else (lambda pid: STATE_ALIVE))
@@ -522,15 +767,40 @@ class ProcessTree:
         self._reap = reap if reap is not None else (_reap_child if read is _read_processes else (lambda pid: None))
         self._release = release if release is not None else (lambda: None)
         self._adopted: List[int] = []
+        self._hold = hold if hold is not None else (_ProcessHandle if read is _read_processes and sys.platform == "win32" else (lambda pid: None))
+        self._holds: Dict[Tuple[int, float], Any] = {}
         self._step_s = step_s
         self._members: Dict[int, List[_Member]] = {}      # for each number the run had, its lives in the order of their births
         self._stopped = threading.Event()
         self._thread = threading.Thread(target=self._loop, name="process-tree-%d" % root_pid, daemon=True)
 
     def _join(self, pid: int, ppid: int, name: str, created: float) -> None:
+        ended = self._take_hold(pid, created)      # before the line is read: the line is then of the process that is held
         command = self._read_command(pid)
         state = None if command else self._read_state(pid)
-        self._members.setdefault(pid, []).append(_Member(created, name, ppid, command, True, state, self._clock()))
+        self._members.setdefault(pid, []).append(_Member(created, name, ppid, command, True, state, self._clock(), ended))
+
+    def _take_hold(self, pid: int, created: float) -> Optional[float]:
+        """Opens the handle of the process ``(pid, created)``; a time it is known to have ended by when it was not there any more, else None."""
+        try:
+            held = self._hold(pid)
+        except ProcessLookupError:
+            return self._clock()
+        except OSError:
+            return None      # the system refused: the life has no end that is known
+        if held is None:
+            return None
+        born = held.born()
+        if abs(born - created) < 0.001:
+            self._holds[(pid, created)] = held
+            return None
+        held.close()
+        return born
+
+    def _close_holds(self) -> None:
+        holds, self._holds = self._holds, {}
+        for held in holds.values():
+            held.close()
 
     def _read_again(self, now: Mapping[int, float]) -> None:
         """The command line of each living process of the browser of the run that has none, or still its parent's (it was seen before the end of its ``exec``), read once more. A zombie has no line to give and is not asked again; a reading that gives nothing
@@ -600,14 +870,41 @@ class ProcessTree:
         if self._thread.is_alive():
             self._thread.join(TREE_JOIN_S)
         try:
-            self.observe()
-            for pid in self._adopted:      # the orphans of the run that have ended are zombies of the test: waited for once the last reading has seen them
-                self._reap(pid)
-        finally:
-            self._release()
-        roles = self._roles_of_lives()
-        return Processes({pid: member.name for pid, member in self._of_the_run()},
-                         {pid: [Life(m.created, m.name, m.of_the_run, roles.get((pid, m.created))) for m in found] for pid, found in self._members.items()})
+            try:
+                self.observe()
+                for pid in self._adopted:      # the orphans of the run that have ended are zombies of the test: waited for once the last reading has seen them
+                    self._reap(pid)
+            finally:
+                self._release()
+            self._fill_from_births()
+            roles = self._roles_of_lives()
+            found = Processes({pid: member.name for pid, member in self._of_the_run()},
+                              {pid: [Life(m.created, m.name, m.of_the_run, roles.get((pid, m.created)), m.ended) for m in lives] for pid, lives in self._members.items()},
+                              self._holds)
+        except BaseException:
+            self._close_holds()
+            raise
+        self._holds = {}      # the handles are of ``found`` now: ``Processes.close``
+        return found
+
+    def _fill_from_births(self) -> None:
+        """Each process of the browser of the run with no command line takes it from the record of its birth (``births``: on Windows ``read_births``), matched by number, image and time of birth (``birth_of``). The records are asked once, and only
+        when there is such a process. One with no record of its birth stays unread."""
+        blank = [(pid, index) for pid, lives in self._members.items() for index, member in enumerate(lives)
+                 if member.of_the_run and not member.command and member.name.lower().startswith(BROWSER_IMAGE_PREFIX)]
+        if not blank or self._births is None:
+            return
+        try:
+            births = self._births()
+        except lab.LabError as failure:
+            self.births_failure = str(failure)
+            return
+        for pid, index in blank:
+            member = self._members[pid][index]
+            birth = birth_of(births, pid, member.name, member.created)
+            if birth is not None:
+                self._members[pid][index] = dataclasses.replace(member, command=list(birth.command), state=None)
+                self.filled += 1
 
     def _of_the_run(self) -> List[Tuple[int, _Member]]:
         """``(pid, life)`` of each process of the run, in the order of their births."""
@@ -791,6 +1088,9 @@ def _names_of_the_run(tree: Mapping[int, str]) -> List[str]:
 def _why_kept_out(lives: Sequence[Life], life: Optional[Life], at: float) -> str:
     """Why an event at ``at`` of a number of the run is of no process of it: ``life`` is who had the number then."""
     if life is None:
+        born = _last_born(lives, at)
+        if born is not None:
+            return "%.3f s after the end of %s" % (at - born.ended, born.name)
         return "%.3f s before the birth of %s" % (lives[0].created - at, lives[0].name)
     return "%.3f s after the birth of %s, which is not of the run" % (at - life.created, life.name)
 
@@ -835,6 +1135,10 @@ def windows_record(events: Sequence[Dict[str, Any]], tree: Dict[int, str], harne
     options_read = False
     lives: Optional[Mapping[int, Sequence[Life]]] = getattr(tree, "lives", None)
     kept_out: List[str] = []
+    given: Dict[Tuple[str, str, int, float], Dict[str, Any]] = {}      # which life each question was given to: recorded, never judged
+    if lives is not None:
+        getattr(tree, "read_ends", lambda: None)()
+        lives = tree.lives
     for event in events:
         if event["name"] == asked:
             continue
@@ -852,6 +1156,7 @@ def windows_record(events: Sequence[Dict[str, Any]], tree: Dict[int, str], harne
                     other.add("%s %d%s" % (pair, event["pid"], " " + life.name if life is not None else ""))
                     continue
                 name, role = life.name, life.role
+                given.setdefault((event["name"], event["type"], event["pid"], life.created), {"name": event["name"], "type": event["type"], "pid": event["pid"], "image": life.name, "time": at, "born": life.created, "ended": life.ended})
             counted.add(pair)
             group = asked_by.setdefault(role, {}) if role in (ROLE_PING, ROLE_GENERATOR) else asked_by["browser" if name.lower().startswith(BROWSER_IMAGE_PREFIX) else "core"]
             flagged = 0
@@ -886,6 +1191,7 @@ def windows_record(events: Sequence[Dict[str, Any]], tree: Dict[int, str], harne
         found["processes"] = dict(processes)
     if lives is not None:
         found[KEPT_OUT] = sorted(kept_out)
+        found[GIVEN_TO] = [given[key] for key in sorted(given)]
     return found
 
 

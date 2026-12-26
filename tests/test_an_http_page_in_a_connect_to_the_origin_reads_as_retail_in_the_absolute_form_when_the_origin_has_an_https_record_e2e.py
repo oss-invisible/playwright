@@ -1,7 +1,7 @@
 """E2E: a page of an http origin that has an HTTPS record, loaded behind an HTTP proxy that accepts a CONNECT to the origin's port, reads what retail Firefox 159 of a user at home (directly connected, TRR mode 3) reads for the same origin and record.
 
 The reference. Behind a proxy the browser is the one machine of a user at home with Firefox 159 and the line of home (core decision ``core-19``, "like a machine at home with DoH": behind any proxy the browser behaves as a normal user with Firefox and the connection of home, and "retail behind the proxy" is not the reference).
-Inside the tunnel of the session ours resolves the origin with the DoH of the session and asks the HTTPS record as the direct retail does (``StealthChannelAsksForTheRecordInATunnel``), so a page whose origin has the record is upgraded to ``https`` and its TLS goes where the record says, host and port. The reference is therefore ``retail, direct, TRR 3, record``, which reads ``https:`` and is served by the TLS site; retail behind
+Inside the tunnel of the session ours resolves the origin with the DoH of the session and asks the HTTPS record as the direct retail does (``StealthChannelAsksForTheRecordInATunnel``), so a page whose origin has the record is upgraded to ``https`` and its TLS goes where the record says, host and port. The reference is therefore ``retail, direct, TRR 3, record``, which reads ``https:`` and is served over TLS; retail behind
 the proxy (it does not ask the record through an http proxy, ``nsHttpChannel.cpp:1113``) is a reading of the message, not the expected value. Before this the CONNECT of ours named the port of the origin, the TLS fell on the plain port and the page did not open (``SSL_ERROR_UNKNOWN``, found by this test).
 
 What it proves. Behind an http or https proxy whose road the core measured as one that accepts a CONNECT to port 80 (``forms.port_80`` ``accepted``), ours sends the request of an ``http://`` page in a tunnel, a ``CONNECT <name>:<port>`` with the GET written inside it
@@ -12,12 +12,16 @@ channel of a tunnelled request does not ask the HTTPS record of its origin (``ns
 (``netwerk/protocol/http/nsHttp.cpp:1169``, ``nsHttpChannel.cpp:1113``: ``shouldSkipUpgradeWithHTTPSRR`` skips the lookup when it is not ``PROXY_DNS_STRATEGY_ORIGIN``), so retail BEHIND THE PROXY does not upgrade, and that is a reading of the proxy, not of the user at home. The measure decides: if ours and the direct retail read
 different things the test stays red, and it is never loosened.
 
-What a site can read. ``location.protocol`` of the page it was loaded as, and the scheme and the port of the connection its own servers saw. A page upgraded by the record reads ``https:`` and is served by the TLS site of the lab at the port of the record; one that is not reads ``http:`` and is served by the plain page.
+What a site can read. ``location.protocol`` of the page it was loaded as, and the scheme and the port of the connection its own servers saw. A page upgraded by the record reads ``https:`` and is served over TLS, by the TLS site of the lab at the port of the record or at the port of the origin; one that is not reads ``http:`` and is served in plain by the plain page.
+The port that served is not asserted, the attempt at the port of the record is (the proxy of our arm records it, whichever attempt wins): Happy Eyeballs tries the endpoints of the record first and the plain origin after them (third_party/rust/happy-eyeballs/src/lib.rs:1630-1643), and starts the next attempt in parallel when the
+first one is not through after ``network.http.happy_eyeballs_connection_attempt_delay`` (50 ms, modules/libpref/init/StaticPrefList.yaml:17361-17363), so on a slow handshake the port of the origin is reached too.
+A real https origin speaks TLS at that port, and so does the port of the plain page of this lab
+(``Lab`` ``page_speaks_tls``): the page is then served over TLS by it.
 
 One lab (``_proxy_lab.Lab``: a FakeDoh, the CA, the plain page, the TLS site, the lab proxies; loopback only), one fresh browser per arm and a new name of the zone for each, because a browser caches the HTTPS record after its first lookup. In every arm of the proxy the name has the record
 ``1 . alpn=http/1.1 port=<port of the TLS site of the lab>`` under ``_<port of the plain page>._https.<name>``, and the stimulus is the top-level navigation to ``http://<name>:<port of the plain page>/``, waited to its load. The arms:
 
-* ``retail, direct, TRR 3, record`` and ``retail, direct, TRR 3, no record``: the control of the lab, as ``test_a_proxied_request_is_upgraded_by_the_https_record_as_retail_in_trr_mode_3_e2e.py`` has it: the first reads ``https:`` served by the TLS site only, the second ``http:`` served by the plain page only;
+* ``retail, direct, TRR 3, record`` and ``retail, direct, TRR 3, no record``: the control of the lab, as ``test_a_proxied_request_is_upgraded_by_the_https_record_as_retail_in_trr_mode_3_e2e.py`` has it: the first reads ``https:`` served over TLS, the second ``http:`` served by the plain page only;
   otherwise ``_stock_twin.BrokenControl`` is raised, because the lab or the reference is broken and that says nothing about ours;
 * ``retail, through the HTTP lab proxy, native resolver, record``: retail Firefox 159 of a user at home behind an http proxy (``_dualstack_cells.retail_road_prefs``: only the proxy and its port; no TRR pref, the lookups are the proxy's), on the retail user's values of the checks of the network
   (``_trr_columns.RETAIL_USER_PREFS``, as the model has them: the connectivity check decides whether a channel may ask the HTTPS record);
@@ -32,7 +36,7 @@ at the port of the plain page and at the port of the TLS site (``form`` is ``con
 The control of the form. The two retail arms must have sent the page to the proxy in the absolute form, and ours in a tunnel: if ours did not tunnel, the lab did not make the core measure that the proxy accepts a CONNECT to port 80 (or the engine did not ask for the tunnel), and what ours reads says nothing about the tunnel;
 ``BrokenControl`` says it, with the CONNECTs to port 80 the proxy of ours recorded (the probe of the core). If a retail arm did not send the absolute form, ``BrokenControl`` too.
 
-The verdict. Ours reads what the direct retail arm with the record reads (``https:``, served by the TLS site), in ``location.protocol`` and in the servers that answered. The two arms of retail behind the proxy are in the message of a failure with their forms, as readings of the proxy: they are not the expected value. The message lists every reading and the forms.
+The verdict. Ours reads what the direct retail arm with the record reads (``https:``, served over TLS), in ``location.protocol`` and in the schemes of the servers that answered (the port is not compared, for the race above). The two arms of retail behind the proxy are in the message of a failure with their forms, as readings of the proxy: they are not the expected value. The message lists every reading and the forms.
 
 Where it runs. The row ``wrapper.e2e.doh`` of ci/required-suites.json (Linux and Windows, the legs that install retail), on the engine under test of the series' gate.
 """
@@ -48,6 +52,7 @@ import _proxy_lab as lab_of
 import _trr_columns as shared
 from _doh_servers import QTYPE_HTTPS
 from _dualstack_dns import encode_https
+from _lab_timeline import timeline
 from _proxy_lab import Lab, LabProxy, ours_tab, retail_tab
 from _stock_twin import BrokenControl
 
@@ -57,6 +62,11 @@ pytestmark = pytest.mark.e2e
 ALPN = "http/1.1"
 #: The two forms the page can reach the proxy in, as ``_dualstack_proxies`` records them (``form``).
 TUNNEL, ABSOLUTE = "connect", "absolute"
+
+
+def _secured(reading: Dict[str, Any]) -> Tuple[str, List[str]]:
+    """What a reading says without the port: the protocol of the page and the schemes of the servers that answered (``https``: served over TLS). The port is a race of Mozilla's (see the docstring of the module)."""
+    return reading["protocol"], [scheme for scheme, _port in reading["served"]]
 
 
 def _line(label: str, reading: Dict[str, Any]) -> str:
@@ -128,7 +138,7 @@ def _only(reading: Dict[str, Any], form: str, ports: Tuple[int, ...]) -> bool:
 
 
 def test_an_http_page_in_a_connect_to_its_origin_reads_as_retail_does_in_the_absolute_form_when_the_origin_has_an_https_record(tmp_path):
-    lab = Lab(tmp_path, site_alpn=[ALPN])
+    lab = Lab(tmp_path, site_alpn=[ALPN], page_speaks_tls=True)
     try:
         assert shared.certificate_covers(lab.site_certificate[0], shared.new_name(lab)), "the certificate of the TLS site of the lab does not cover a new name of the zone"
         labels = ("retail, direct, TRR 3, record", "retail, direct, TRR 3, no record", "retail, through the HTTP lab proxy, native resolver, record",
@@ -142,9 +152,9 @@ def test_an_http_page_in_a_connect_to_its_origin_reads_as_retail_does_in_the_abs
         with retail_tab(lab, shared.RETAIL_USER_PREFS) as (evaluate, _pause, goto):
             readings[labels[1]] = _read(lab, goto, evaluate, names[labels[1]], False)
         direct = "; ".join(_line(label, readings[label]) for label in labels[:2])
-        if readings[labels[0]] != {"protocol": "https:", "served": [("https", lab.site_port)]} or readings[labels[1]] != {"protocol": "http:", "served": [("http", lab.page_port)]}:
-            raise BrokenControl("retail Firefox 159 in TRR mode 3, directly connected, did not read https: from the page whose origin has the HTTPS record (served by the TLS site) and http: from the page whose origin has none (served by the plain page), "
-                                "so the lab or the reference is broken and this says nothing about ours. %s" % direct)
+        if _secured(readings[labels[0]]) != ("https:", ["https"]) or readings[labels[1]] != {"protocol": "http:", "served": [("http", lab.page_port)]}:
+            raise BrokenControl("retail Firefox 159 in TRR mode 3, directly connected, did not read https: from the page whose origin has the HTTPS record (served over TLS) and http: from the page whose origin has none (served by the plain page), "
+                                "so the lab or the reference is broken and this says nothing about ours. %s TLS handshakes the servers of the lab saw fail: %s. %s" % (direct, lab.tls_errors or "none", timeline(lab.doh, [])))
         # The two retail arms behind the proxy of an http kind, which must send the page in the absolute form.
         for label, native in ((labels[2], True), (labels[3], False)):
             with _retail_behind_the_proxy(lab, native) as (evaluate, goto, proxy):
@@ -155,6 +165,7 @@ def test_an_http_page_in_a_connect_to_its_origin_reads_as_retail_does_in_the_abs
             raise BrokenControl("retail Firefox 159 behind the HTTP lab proxy did not send the page of the origin in the absolute form (%s), so the lab does not make retail send what a user at home sends and this says nothing about ours. %s" % (", ".join(wrong), everything))
         with ours_tab(lab, "http", lab.trust_model(), tmp_path) as (evaluate, _pause, goto, proxy):
             readings[labels[4]] = _read_behind(lab, goto, evaluate, proxy, names[labels[4]])
+            seen = timeline(lab.doh, [proxy])
             port_80 = [(str(r.get("command")), str(r.get("target")), r.get("outcome")) for r in proxy.records if r.get("port") == 80]
         listing = "; ".join(_line(label, readings[label]) for label in labels[2:])
         if not _only(readings[labels[4]], TUNNEL, (lab.page_port, lab.site_port)):
@@ -162,13 +173,15 @@ def test_an_http_page_in_a_connect_to_its_origin_reads_as_retail_does_in_the_abs
                                 "nothing about the tunnel. The CONNECTs and requests to port 80 the proxy recorded (command, target, outcome): %s. The records at the port of the plain page and at the port of the TLS site (command, target, port, outcome): %s. %s"
                                 % (port_80 or "none", readings[labels[4]]["records"] or "none", listing))
         ours_reading, direct_reading = readings[labels[4]], readings[labels[0]]
+        assert lab.site_port in {port for _command, _form, port in ours_reading["forms"]}, (
+            "ours behind an HTTP proxy never asked the proxy for the port of the HTTPS record (%d), which Happy Eyeballs tries first; the records at the two ports of the origin: %s. %s" % (lab.site_port, ours_reading["records"], listing))
         native_reading, trr3_reading = readings[labels[2]], readings[labels[3]]
-        # The verdict is on the protocol and on the servers that answered; the forms are the control above. The reference is retail directly connected (the user at home, core-19);
+        # The verdict is on the protocol and on the schemes of the servers that answered; the forms are the control above. The reference is retail directly connected (the user at home, core-19);
         # retail behind the proxy is a reading in the message.
-        ours_verdict, direct_verdict = (ours_reading["protocol"], ours_reading["served"]), (direct_reading["protocol"], direct_reading["served"])
+        ours_verdict, direct_verdict = _secured(ours_reading), _secured(direct_reading)
         assert ours_verdict == direct_verdict, (
             "ours behind an HTTP proxy, in a CONNECT to the origin, did not read what retail Firefox 159 of a user at home reads for a page whose origin has an HTTPS record (retail, directly connected, TRR 3: %s; ours: %s). "
-            "For reference, retail behind the proxy in the absolute form read: native resolver %s, TRR 3 %s. %s"
-            % (direct_verdict, ours_verdict, (native_reading["protocol"], native_reading["served"]), (trr3_reading["protocol"], trr3_reading["served"]), listing))
+            "For reference, retail behind the proxy in the absolute form read: native resolver %s, TRR 3 %s. %s\n  %s"
+            % (direct_verdict, ours_verdict, (native_reading["protocol"], native_reading["served"]), (trr3_reading["protocol"], trr3_reading["served"]), listing, seen))
     finally:
         lab.close()

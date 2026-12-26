@@ -1,6 +1,6 @@
 ---
 title: "How to take full-page screenshots with Playwright"
-description: "Take full-page screenshots with Playwright, and learn why your captured image is true rendered pixels while the same page's canvas fingerprint is substituted."
+description: "Take full-page screenshots with Playwright, and check that your captured image is the true rendered page and not a blank or incomplete one."
 parent: "Scraping with Playwright"
 grand_parent: "Guides"
 nav_order: 14
@@ -11,19 +11,13 @@ nav_order: 14
 
 To take a full-page screenshot in Playwright, call `page.screenshot(path="page.png",
 full_page=True)`: it captures the entire scrollable document as a single PNG, not just the
-visible viewport. Here the captured image is the true rendered pixels even though this
-browser spoofs fingerprints, because your screenshot and the page's own canvas fingerprint
-of those same pixels come off two different readback paths, on purpose.
+visible viewport. The captured image is the true rendered pixels, and the page's own canvas
+readbacks return what was drawn too: this browser changes no byte when a canvas is read.
 
 Most screenshot how-tos stop at `full_page=True` and a path. That gets you an image.
-What it does not tell you is whether the image is the real page or a doctored one, and
-on a browser that spoofs fingerprints that is a fair question to ask. It has a precise
-answer here, and the answer is the interesting part: your screenshot is the true
-rendered pixels, while the page's own canvas fingerprint of those same pixels is
-substituted.
-
-This page is the working API, the full-page mechanics people actually trip on, the two
-paths and why they diverge, and how to confirm your capture is real.
+What it does not tell you is whether the image is the real page or a blank or incomplete
+one. This page is the working API, the full-page mechanics people actually trip on, and how
+to confirm your capture is real.
 
 ## The two-line switch, then standard Playwright
 
@@ -128,44 +122,22 @@ across many pages regardless of what element lives there:
 
 `clip` and `full_page` are mutually exclusive; pick one per call.
 
-## Two readback paths: why your image is real and the fingerprint is not
+## Screenshots and canvas readback
 
-Your screenshot is the real page and the site's canvas fingerprint of that same page is
-not, because a rendered surface can be read back in two very different ways here and each
-is treated differently on purpose. This is the part specific to a fingerprint-spoofing
-browser, and the reason this page exists rather than pointing you at the upstream docs.
+`page.screenshot` uses the browser's own privileged capture, which page JavaScript cannot
+reach. A page's fingerprinting code reads canvases with `toDataURL`, `getImageData`,
+`readPixels` and related calls. Neither path changes the pixels. The only noise on drawing
+is inside the WebGL shaders, so it is part of what is drawn, on screen and in every
+readback alike; 2D canvas has none. The details are in
+[canvas fingerprint noise](canvas-fingerprint-noise.md).
 
-- **The browser's own privileged capture** is what `page.screenshot` uses. It reads the
-  composited result through an internal, trusted path that page JavaScript can never
-  reach. This project keeps that path clean, so the bytes you get are the true rendered
-  pixels: the actual page, on the real rendering pipeline, exactly as a person would see
-  it.
-- **Web-facing canvas readback** is what a page's own fingerprinting code uses:
-  `toDataURL`, `getImageData`, `readPixels` and the handful of related export calls.
-  That path is intercepted, and above a small entropy threshold the pixels are replaced
-  with output that is a pure function of the seed and each pixel's position, before the
-  script ever sees them. The details of why substitution beats added noise are in
-  [canvas fingerprint noise](canvas-fingerprint-noise.md).
-
-So the same page yields two different results depending on who is reading. Your
-screenshot is real. The site's canvas fingerprint of that identical page is
-seed-substituted and, because it is a pure function of the seed, comes back
-byte-identical on Windows and on Linux for the same identity. The consistency proof for
-that is in [canvas and WebGL fingerprints identical across OSes](canvas-webgl-cross-platform-consistency.md):
-same seed, byte-for-byte matching hash on both platforms.
-
-That these two paths stay separate is not free, and it is guarded. A privileged-readback
-patch was dropped once during a rebase, which quietly routed screenshot capture through
-the spoofed path instead of the clean one and corrupted every screenshot (the full
-write-up is [Playwright screenshot returns noise](playwright-screenshot-returns-noise.md)).
-It is now a release-gate check: the byte size of a privileged capture is verified, and the same
-render is confirmed still spoofed when read from the web side. The separation is a
-tested invariant, not a happy accident.
+[Playwright screenshot returns noise](playwright-screenshot-returns-noise.md) shows how to
+check a capture that looks like static.
 
 ## Verifying the capture is real pixels
 
-You do not have to take that claim on faith. Read both paths in one session
-and compare.
+You do not have to take that claim on faith. Take a capture and read a canvas twice in one
+session.
 
 ```python
 with InvisiblePlaywright(seed=42) as browser:
@@ -176,7 +148,7 @@ with InvisiblePlaywright(seed=42) as browser:
     png = page.screenshot(full_page=True)
     print("screenshot bytes:", len(png))
 
-    # path 2: web-facing canvas readback -> seed-substituted, and stable
+    # path 2: web-facing canvas readback -> the drawn pixels, and stable
     fp = page.evaluate("""() => {
         const c = document.createElement('canvas');
         const ctx = c.getContext('2d');
@@ -197,8 +169,7 @@ with InvisiblePlaywright(seed=42) as browser:
 ```
 
 The screenshot bytes are a nonzero PNG of the real page. The canvas readback is stable
-within the session (two reads agree, which is the cheap check a detector runs) and
-identical across sessions of the same seed, yet it is not the raw host render. Then do
+within the session (two reads agree, which is the cheap check a detector runs). Then do
 the thing the [bot-detection testing method](how-to-test-bot-detection.md) keeps
 insisting on: open the PNG and look at it. A screenshot proves what the page rendered in
 a way no text log or hash can, and it is the fastest way to catch a capture that came
@@ -215,12 +186,8 @@ and not a software-rasterized fallback.
 ## Conclusion
 
 The screenshot API is plain Playwright, and the only real work is the usual full-page
-work: scroll the lazy content in, let the layout settle, then capture. What is worth
-carrying away is the guarantee underneath it. Your screenshot comes off the browser's
-privileged capture path and is the true page; the site's canvas fingerprint of that same
-page comes off the web-facing readback path and is seed-substituted. Two paths, kept
-separate and gated, so a captured image and a captured fingerprint can honestly disagree
-about the same pixels.
+work: scroll the lazy content in, let the layout settle, then capture. Your screenshot is
+the true page, and the page's canvas readbacks are not rewritten either.
 
 ## Short answers to the questions that lead here
 
@@ -229,12 +196,7 @@ full_page=True)`. Scroll the page first if it lazy-loads, and wait for the layou
 settle rather than trusting `networkidle` alone.
 
 **Is my screenshot the real page or a spoofed one?** The real page. Screenshots use the
-browser's privileged capture path, which is kept clean. Only web-facing canvas readback
-is substituted.
-
-**Then why does the site's canvas fingerprint not match my screenshot?** Because it is
-read through a different, intercepted path on purpose. The fingerprint is a pure function
-of the seed; your screenshot is the actual rendered pixels.
+browser's privileged capture path, and canvas readbacks by the page are not rewritten.
 
 **Why is my full-page capture blank or full of placeholders?** Scroll-triggered content
 never loaded. Walk the page to the bottom, scroll back to the top, wait, then capture.
@@ -249,23 +211,17 @@ image rather than a software fallback.
 
 ## Sources
 
-- This project's render-readback interception work and its release gates, including the
-  privileged-readback check that exists because a dropped patch once corrupted every
-  screenshot, and the cross-platform validation (same-seed byte-identical canvas hashes
-  on Windows and Linux).
+- This package's tests, which check that a canvas reads as drawn.
 - Playwright's own screenshot documentation for
   [`full_page` and `clip`](https://playwright.dev/python/docs/api/class-page#page-screenshot),
   and locator screenshots, which apply unchanged because the returned browser is a real
   Playwright `Browser`.
 
-**See also:** [canvas and WebGL fingerprints identical across OSes](canvas-webgl-cross-platform-consistency.md)
-for the substitution path your fingerprint comes off, and
-[headless vs headful](headless-vs-headful.md) for why the hidden-window capture is still
-a real render.
+**See also:** [canvas fingerprint noise](canvas-fingerprint-noise.md) for what this
+browser does with canvas, and [headless vs headful](headless-vs-headful.md) for why the
+hidden-window capture is still a real render.
 
 ---
 
 *Written while maintaining [invisible_playwright](https://github.com/oss-invisible/playwright),
-a Firefox patched at the C++ level driven by stock Playwright. The privileged-readback
-gate on this page exists because losing that patch once corrupted every screenshot we
-took.*
+a Firefox patched at the C++ level driven by stock Playwright.*

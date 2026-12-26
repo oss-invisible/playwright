@@ -110,8 +110,10 @@ def test_the_engine_leaves_the_same_footprint_on_the_host_after_the_same_journey
         assert sorted(p.name for p in out.glob("footprint-*.json")) == expected_footprints(candidate, sys.platform)
         return
     control = json.loads((out / "diff-a-a.json").read_text(encoding="utf-8")) if (out / "diff-a-a.json").exists() else {}
-    assert done.returncode != 2, "the control is broken: the engine differs from itself, or a trace of the host could not be taken (LAB ERROR below); nothing is excused\n" + "\n".join(verdict[:80])
-    assert done.returncode == 0, "the host footprint differs:\n" + "\n".join(verdict[:80]) + "\n" + done.stderr[-1500:]
+    # The lines that say why a run failed come whole and first: the list of differences above them can be longer than the cut below.
+    why = [line for line in verdict if line.startswith(("FAIL ", "LAB ERROR", "BROKEN CONTROL"))]
+    assert done.returncode != 2, "the control is broken: the engine differs from itself, or a trace of the host could not be taken (LAB ERROR below); nothing is excused\n" + "\n".join(why + verdict[:80])
+    assert done.returncode == 0, "the host footprint differs:\n" + "\n".join(why + verdict[:80]) + "\n" + done.stderr[-1500:]
     assert control.get("verdict") == "green" and control.get("differences") == [] and control.get("problems") == []
     names = sorted(p.name for p in out.glob("footprint-*.json"))
     assert names == expected_footprints(candidate, sys.platform)

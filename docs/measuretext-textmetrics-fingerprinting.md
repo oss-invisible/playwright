@@ -1,6 +1,6 @@
 ---
 title: "measureText and TextMetrics as a fingerprinting surface"
-description: "measureText and TextMetrics leak font and platform data with no permission prompt. What the fields expose, why per-glyph noise backfires, and how we fixed it."
+description: "measureText and TextMetrics leak font and platform data with no permission prompt. What the fields expose, why per-glyph noise backfires, and why this package adds none."
 parent: "Canvas, WebGL, Fonts and Audio"
 grand_parent: "Guides"
 nav_order: 7
@@ -55,23 +55,17 @@ using a probe set narrowed to 43 code points out of the 125,000-plus surveyed.
 
 The obvious defence, the one [canvas image fingerprinting](canvas-fingerprint-noise.md)
 also reaches for first, is to add a small varying offset so repeated measurements do not
-collapse to one value across every install of the same browser version. We shipped a
-version of that and had to replace it.
+collapse to one value across every install of the same browser version.
 
-The first attempt added a small random-looking offset to every glyph's advance,
-cumulatively, as the string was shaped. It worked for a two- or three-character probe.
-It stopped working for a realistic one: the offset scaled with string length, so a
-longer probe string could drift by several pixels from what a real browser would ever
-report for that font at that size. A per-session number that grows with input length in
-a way no real rendering pipeline does is its own tell, and it measurably raised a
-commercial fingerprint scanner's tampering signal on exactly the profiles that used
-smaller fonts, where the accumulated drift was largest relative to the string.
+A small random-looking offset on every glyph's advance, added cumulatively as the
+string is shaped, works for a two- or three-character probe. It stops working for a
+realistic one: the offset scales with string length, so a longer probe string can
+drift by several pixels from what a real browser would ever report for that font at
+that size. A per-session number that grows with input length in a way no real
+rendering pipeline does is its own tell, and it shows most on small fonts, where the
+accumulated drift is largest relative to the string.
 
-The fix was to stop making it cumulative. A single, small, bounded offset, applied once,
-to the advance of the last glyph in the run only. Same per-seed determinism, same
-purpose, but the total possible drift on any string is now one small bounded value
-instead of one that grows with how much text you measure. The commercial scanner's
-tampering signal returned to its baseline once this shipped.
+This package adds no offset: `measureText` carries no per-seed value.
 
 ## The width is not the whole surface: vertical metrics need a different fix
 

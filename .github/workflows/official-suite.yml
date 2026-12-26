@@ -63,10 +63,16 @@ jobs:
       - name: The commit this change is compared with
         id: base
         env:
-          REF: ${{ inputs.wrapper_base || github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'main' }}
+          REF: ${{ inputs.wrapper_base || github.event.pull_request.base.sha || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) && github.event.before) || 'main' }}
         run: |
-          python scripts/ci_git_network.py git fetch --quiet --depth=1 origin "$REF"
-          echo "base=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+          if [ "$REF" = 0000000000000000000000000000000000000000 ]; then  # the first push of a line: the parent of its head
+            python scripts/ci_git_network.py git fetch --quiet --depth=2 origin "$GITHUB_SHA"
+            REF=FETCH_HEAD^
+          else
+            python scripts/ci_git_network.py git fetch --quiet --depth=1 origin "$REF"
+            REF=FETCH_HEAD
+          fi
+          echo "base=$(git rev-parse "$REF")" >> "$GITHUB_OUTPUT"
       - name: The sides of the round
         id: plan
         env:
@@ -231,6 +237,7 @@ jobs:
           python scripts/ci_git_network.py git fetch --quiet --depth=1 origin "$BASE"
           FLAGS=(--base "$BASE")
           case "$SIDES" in *stock*) FLAGS+=(--stock) ;; esac
+          case "${GITHUB_BASE_REF:-$GITHUB_REF_NAME}" in release/*) FLAGS+=(--lists-required) ;; esac
           python official_suite/judge.py judge reports verdict "${FLAGS[@]}" || {
             if [ -n "${{ inputs.core_under_test }}" ]; then
               echo "::error::With this core the official suite of the wrapper does not come out as the lists of the wrapper say. A line 'passed as stock: remove its line' is taken out of official_suite/differences.tsv on a branch of oss-invisible/playwright, and the pull request of the core names it with a line 'wrapper-ref: <branch>' in its body. Any other red is a regression of this change."

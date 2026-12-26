@@ -33,7 +33,7 @@ is the CI run of this pull request.
 - [ ] I have read [CONTRIBUTING.md](../CONTRIBUTING.md).
 - [ ] My commits follow [Conventional Commits](https://www.conventionalcommits.org/).
 - [ ] I added or updated tests covering the change.
-- [ ] The CI run of this pull request is green (`gate` of `tests.yml`; `e2e.yml` for a change the browser sees).
+- [ ] The CI run of this pull request is green (`gate` of `tests.yml`, which includes the browser suites).
 - [ ] I updated `README.md` / `docs/` if user-visible behavior changed.
 - [ ] My change is in scope for this repo (Python wrapper / sampler / CLI / packaging - not the patched Firefox C++ source).
 

@@ -104,10 +104,10 @@ replayed by the same machine that created it, not just by a browser holding the 
 cookie.
 
 A session is created by a specific fingerprint at the moment of login - a specific
-GPU string, canvas hash, audio context and font list, all derived from the seed. Some
+GPU string, canvas hash and audio context, which the same seed reproduces on the same machine. Some
 sites bind the session to more than the cookie, checking the fingerprint against what
 was recorded at login. Replay the same cookie from a different fingerprint and you are
-asking the site to believe the same identity changed its GPU and font set between one
+asking the site to believe the same identity changed its GPU between one
 request and the next. Passing a fixed `seed=42` to `InvisiblePlaywright` on both the
 login run and every reuse run is what keeps the "machine" identical across the saved
 session - the same reproducible-identity property described on the

@@ -78,6 +78,10 @@ def _watchdog_open():
 def pytest_configure(config):
     # A test that is not e2e and hangs writes the stacks of its threads to the log of the run (tests/_unit_watchdog.py).
     _unit_watchdog.register(config)
+    # On a Windows runner of GitHub the notifications go off before any worker or test: while one holds the front no window of a test can take it (tests/_runner_toasts.py). Never on a PC.
+    import _runner_toasts
+    for line in _runner_toasts.before_the_tests(sys.platform, os.environ, hasattr(config, "workerinput")):
+        print("[runner notifications] %s" % line)
     # Windows jobs that keep WER dumps (INVPW_WER_DUMPS, exported by the job): the controller and every xdist worker clear SEM_NOGPFAULTERRORBOX of their error mode,
     # which the runner gives them (0x0003) and which keeps a crashing worker from ever reaching Windows Error Reporting (tests/_wer_error_mode.py).
     import _wer_error_mode
@@ -602,6 +606,23 @@ def fixture_server():
 #  Fixtures shared by several e2e files. They live here, not in one file that the others import from: an imported fixture
 #  that a test then names as an argument is a redefinition (ruff F811, the lint of the `tests` job).
 # ======================================================================================================================
+@pytest.fixture(autouse=True)
+def _a_launch_behind_a_proxy_trusts_the_lab_doh(request):
+    """In an e2e, the DoH of the lab is as trusted as a real provider from the start of a session behind a proxy, so the road of the launch
+    confirms it and takes addresses (a road whose DoH does not answer is its own test, with a certificate of its own). The post-publication
+    files launch in a venv of their own, and this process has no invisible package by design (``tests/_post_publication.py``)."""
+    import _post_publication
+
+    if request.node.get_closest_marker("e2e") is None or request.node.path.name in _post_publication.FILES:
+        yield
+        return
+    from _doh_servers import session_ca_in_use
+    from _lab_pki import trust_on_proxied_launches
+
+    with trust_on_proxied_launches(session_ca_in_use):
+        yield
+
+
 @pytest.fixture
 def doh():
     import h2  # noqa: F401 - the dev extra installs it: a missing one is a failure, never a skip

@@ -34,7 +34,10 @@ reads them) is red until `write` has been run again.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import functools
 import hashlib
+import importlib
 import itertools
 import json
 import os
@@ -56,7 +59,8 @@ P = "zoom.stealth."
 WEBGL_PERSONA = P + "webgl.persona"
 #: dimension -> the prefs that are read together. A pref may be in more than one dimension (the DPR is in the panel and
 #: in the scale). "webgl_renderer" is the GPU pref (webgl.persona); the other webgl.* prefs must be a function of the renderer (checked). A dimension
-#: the core declares as a constant (the audio output, the codecs and the theme, until they are measured) has one value.
+#: the core declares as a constant (the theme, until it is measured) has one value. "codecs" has two: AV1 decoding
+#: follows the card the persona declares (hardware or software).
 DIMENSIONS = {
     "webgl_renderer": (WEBGL_PERSONA,),
     "gfx_feature_status": (P + "gfx.feature_status",),
@@ -64,11 +68,10 @@ DIMENSIONS = {
                      P + "screen.avail_device_height", "layout.css.devPixelsPerPx"),
     "dpr": ("layout.css.devPixelsPerPx", P + "screen.frame_border", P + "screen.popup_ui", P + "screen.popup_client_top"),
     "cores": (P + "hw_concurrency",),
-    "audio": (P + "audio.sample_rate", P + "audio.output_latency_ms", P + "audio.max_channel_count"),
+    "audio": ("media.cubeb.force_sample_rate", P + "audio.output_latency_ms", P + "audio.max_channel_count"),
     "codecs": ("media.av1.enabled", "media.encoder.webm.enabled", "media.mp4.enabled", "media.webm.enabled",
                P + "media.decode_support"),
     "dark_theme": ("ui.systemUsesDarkTheme", "layout.css.prefers-color-scheme.content-override"),
-    "render_noise": (P + "fpp.hw_seed",),
 }
 #: Dimensions that are not prefs: the label of the device the persona declares (the prefs carry only its blocklist
 #: outcome, gfx_feature_status, which has fewer values than there are devices).
@@ -76,8 +79,12 @@ PROFILE_DIMENSIONS = ("gfx_device",)
 ALL_DIMENSIONS = tuple(DIMENSIONS) + PROFILE_DIMENSIONS
 #: Prefs that vary and are not covered, with the reason: a dimension with hundreds of values cannot be visited.
 EXCLUDED = {
+    P + "fpp.hw_seed": "the render noise seed: drawn from the seed over every positive int32, so no class of seeds "
+                       "reaches its values; its tests are of the seed itself",
     P + "media.enumeration_ms": "the time of the first enumerateDevices(): a draw from its own stream, hundreds of values, "
                                 "no class of seeds to cover",
+    P + "storage.disk_capacity_kib": "the size of the volume: a disk size and the partitions beside it, each a draw of its "
+                                     "own stream, thousands of values, and the quota a page reads is the cap on every one",
 }
 #: Prefs that are a function of a dimension: {pref: the dimension}. They are not part of the dimension's value (so the
 #: stored features do not depend on which core emits them) and compute() CHECKS that, across the seeds, each takes exactly
@@ -94,6 +101,15 @@ DERIVED = {
     P + "screen.maximized_ui": "screen_panel",
     P + "screen.device_width": "screen_panel",
     P + "screen.device_height": "screen_panel",
+    # The smallest window Windows allows is a formula of the scale alone (window_frame.py of the core).
+    P + "screen.min_track_width": "dpr",
+    P + "screen.min_track_height": "dpr",
+    # The bars of the restored window in the two densities: of the frame at this scale, like the popup's.
+    P + "screen.normal_ui": "dpr",
+    P + "screen.compact_ui": "dpr",
+    # decodingInfo follows the card: the AV1 rows are power efficient only where the card decodes AV1, which decode_support
+    # of the codecs dimension already says ("swhw" or "sw").
+    P + "media.decoding_info": "codecs",
 }
 #: What the candidate run visits: the smallest set that reaches every one of these dimensions' values.
 CANDIDATE_DIMENSIONS = ("webgl_renderer", "dpr")
@@ -133,19 +149,51 @@ def seed_features(seed: int) -> tuple:
     return features, {k: json.dumps(v, sort_keys=True) for k, v in prefs.items()}
 
 
+#: (module of the core, function) read again for every seed although nothing of it can change while a range is computed: the GPU pool from its
+#: data files, the list of the system's zones, and the path of a branding archive. They were a third of the time of compute() (4.2 ms a seed, 2.9 with them read once).
+READ_ONCE = (("invisible_core._webgl_personas", "_gpu_pool"), ("invisible_core.prefs", "_iana_zones"), ("invisible_core.prefs", "branding_archive"))
+
+
+def _reader(module_name: str):
+    """The module of the core that looks a name of READ_ONCE up: where invisible_core.prefs is a package, that is its session module."""
+    if module_name == "invisible_core.prefs":
+        try:
+            return importlib.import_module("invisible_core.prefs.session")
+        except ModuleNotFoundError:
+            pass
+    return importlib.import_module(module_name)
+
+
+@contextlib.contextmanager
+def _core_read_once():
+    """READ_ONCE answered from a cache while the block runs, and the core's own functions back after it. The values are the ones the core gives:
+    the stored file is compared byte for byte with what this computes."""
+    saved = []
+    try:
+        for module_name, name in READ_ONCE:
+            module = _reader(module_name)
+            saved.append((module, name, getattr(module, name)))
+            setattr(module, name, functools.lru_cache(maxsize=None)(getattr(module, name)))
+        yield
+    finally:
+        for module, name, function in saved:
+            setattr(module, name, function)
+
+
 def _range(bounds: tuple) -> tuple:
     """(features per seed, {pref: up to 3 distinct values}) for seeds lo..hi-1."""
     lo, hi = bounds
     features, seen = {}, {}
-    for seed in range(lo, hi):
-        f, prefs = seed_features(seed)
-        features[seed] = f
-        for k, v in prefs.items():
-            s = seen.setdefault(k, set())
-            if len(s) < 3:
-                s.add(v)
-        for k in set(seen) - set(prefs):  # a pref this seed does not have varies too
-            seen[k].add("<absent>")
+    with _core_read_once():
+        for seed in range(lo, hi):
+            f, prefs = seed_features(seed)
+            features[seed] = f
+            for k, v in prefs.items():
+                s = seen.setdefault(k, set())
+                if len(s) < 3:
+                    s.add(v)
+            for k in set(seen) - set(prefs):  # a pref this seed does not have varies too
+                seen[k].add("<absent>")
     return features, seen
 
 

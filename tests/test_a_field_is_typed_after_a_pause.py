@@ -126,7 +126,7 @@ class _Field:
     def evaluate(self, frame, expression, **kw):
         return {"w": 1280, "h": 800}
 
-    def scroll_into_view(self, frame, element):
+    def scroll_into_view(self, frame, element, rect=None):
         return False
 
     def dispose(self, frame, element):

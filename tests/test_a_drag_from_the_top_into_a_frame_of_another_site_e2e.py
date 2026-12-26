@@ -34,12 +34,14 @@ from __future__ import annotations
 from typing import Any, Dict, Tuple
 
 import pytest
+import sys
 from _drag_record import RECORDER_JS, read_events, read_record, recorded, verdict
 from _fission_frames import Sites, wait_frame
 from _stock_twin import Chrome, run_twin
 from _window_origin import CASES, DEADLINE_S, wait_for
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
+pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
 
 #: The box that is dragged: 80x50 at (20, 20) of the top document; the mouse goes down at its centre.
 SOURCE = (60, 45)
@@ -116,7 +118,7 @@ def test_a_drag_from_the_top_into_a_frame_of_another_site_ends_as_on_stock(firef
     with Sites() as sites:
         sites.route("A", "/page", lambda handler: TOP % sites.url("B", "/drop"))
         sites.route("B", "/drop", FRAME)
-        stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(sites, page, chrome))
+        stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(sites, page, chrome), reads_focus=True)
     for kind in DROPS:
         record_property("recorded_differences_%s" % kind, "\n".join(recorded(stock["measured"][kind], ours["measured"][kind], kind, "%s drop" % kind)))
         message = verdict(case, kind, stock["measured"][kind], ours["measured"][kind])

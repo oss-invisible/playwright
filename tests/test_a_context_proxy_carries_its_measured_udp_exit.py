@@ -239,9 +239,8 @@ def test_every_entry_point_hands_the_list_to_the_geo_step():
 
 
 def test_no_stun_address_reaches_the_browsers_environment_argv_prefs_or_pipe():
-    """Except in the ONE pref the engine observes the exit from (core 74): the environment, the argv and the pipe never carry it."""
+    """The list is where the Python process measures from: the environment, the argv, the prefs and the pipe never carry it."""
     from invisible_core import decide_session_locale
-    from invisible_core.prefs import EXIT_STUN_SERVERS_PREF
     from invisible_playwright import InvisiblePlaywright
     servers = ["198.51.100.5:19302", "203.0.113.9:3478"]
     session = InvisiblePlaywright(seed=7, udp_stun_servers=servers, binary_path="firefox")
@@ -252,9 +251,6 @@ def test_no_stun_address_reaches_the_browsers_environment_argv_prefs_or_pipe():
                              executable=None, base_env={})
     # ...and what the engine is given: the prefs after the server took its own keys out, the environment, the pipe.
     browser_prefs, _seed, _budget = take_session_motion(prefs)
-    # The ONE carrier of the list to the engine is the pref it observes the exit from (`stealthfox.network.exit_stun_servers`, composed by the
-    # core from this very list: core 74); the environment, the argv and the pipe never carry it.
-    assert browser_prefs.pop(EXIT_STUN_SERVERS_PREF) == ",".join(servers)
     pipe = repr(_udp_exit.launch_proxy_command({"server": "socks5://10.0.0.1:1080"}, exit=_lab_egress.an_exit(verdict="coherent")))
     given = repr(browser_prefs) + repr(env) + pipe
     for needle in servers + ["198.51.100.5", "203.0.113.9"]:

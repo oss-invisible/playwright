@@ -178,6 +178,9 @@ SEEDS_FILE = ROOT / "ci" / "persona-seeds.json"
 #: The seeds the A/B oracle of the page uses today (scripts/ci_host_gate.py: SEEDS), when ci/persona-seeds.json has no "candidate" key.
 FALLBACK_SEEDS = (11, 12, 13)
 CANDIDATE = "candidate"
+#: The manifest a part of a split ``ab`` writes beside its transcripts, and the file it is in (see PARTS below).
+PART_FORMAT = "ab-network-part/1"
+PART_FILE = "part.json"
 #: The most times the engine sends one STUN request (a transmit and its retransmissions) before it gives the transaction up: the pref
 #: ``media.peerconnection.ice.stun_client_maximum_transmits`` (modules/libpref/init/all.js), 7. The first RTO is 100 ms and doubles, so how
 #: MANY transactions a walk has is the engine's and is compared, and how many datagrams each took is the network's timing and is not: a
@@ -194,6 +197,9 @@ MAX_ROUNDS = 8
 H3_VISITS = 5
 #: The safety nets of a run, in seconds: a launch that does not come back, a run that does not end. Never a verdict.
 RUN_TIMEOUT_S = 40 * 60
+#: The fewest leaves a comparison holds, per system. A minimal but complete run of ONE seed (one request on each road, tests/test_ab_network.py) holds about 670; a real one holds several
+#: times that. A floor of 500 says "the run saw something on every road" and nothing more: it is raised to a fraction of the measured count once the A/A has measured it.
+FLOOR = {"linux": 500, "win32": 500}
 WAIT_S = 30
 #: The guard of the two waits that end a visit of the HTTPS and HTTP/3 walks (``settle_visit``): the deadline of a HANG, as ``profile_p4.HANG_GUARD_MS`` is for the journey
 #: (a test holds the two equal). A healthy browser reaches both far inside it; one that reaches it has stopped, and the visit says so as an error of the transcript.
@@ -776,19 +782,19 @@ def measurements_of(transcript: Dict[str, Any]) -> Tuple[bool, List[str]]:
     return not missing, missing
 
 
-def exit_lines(transcript: Dict[str, Any], label: str, side: str, control: bool = False, notes: Optional[List[str]] = None) -> List[str]:
+def exit_lines(transcript: Dict[str, Any], label: str, side: str, notes: Optional[List[str]] = None) -> List[str]:
     """The red lines of the launches of one side that did not end with 0 (``exits``, which ``run`` writes: scripts/ci_crash_evidence.py). A transcript that has no ``exits``
     was not made by ``run`` and says nothing about it; one that has it and no launch in it is a run whose probe saw no browser, which is red.
 
-    ``control`` is the A/A's, the page oracle's rule (``ci_ab_oracle.dump_with_exits``): a core a browser left while its parent ended with 0 is then judged against the known Mozilla defects
-    (ci/mozilla-defects.json) with the core's matcher, with the run's measurements complete only as ``measurements_of`` says; a crash that matches is a line of ``notes`` and not a red line
-    (the engine whose version the list holds for is the ``binary`` the run recorded). Any other comparison, the A/B's, judges no core: every core is red."""
+    In the A/A and the A/B alike, on either side, a core a browser left while its parent ended with 0 is judged against the known Mozilla defects (ci/mozilla-defects.json)
+    with the core's matcher, the page oracle's rule (``ci_ab_oracle.dump_with_exits``), with the run's measurements complete only as ``measurements_of`` says; a crash that
+    matches is a line of ``notes`` and not a red line (the engine whose version the list holds for is the ``binary`` the run recorded). Every other core is red."""
     exits = transcript.get("exits")
     if exits is None:
         return []
     if not exits.get("launches"):
         return ["the run %s recorded no launch (side %s): the probe did not see a browser, so how its browsers ended is not known" % (label, side)]
-    complete, missing = measurements_of(transcript) if control else (None, [])
+    complete, missing = measurements_of(transcript)
     return crash.exit_problems(exits["launches"], label, transcript.get("platform") == "win32", side=side, notes=notes, measurements_complete=complete, missing=missing,
                                binary=transcript.get("binary"))
 
@@ -803,7 +809,7 @@ def _walked(entry: Dict[str, Any]) -> str:
 
 
 def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dict[str, str]], floor: int = 0,
-                        label_a: str = "A", label_b: str = "B", declared: Optional[List[Dict[str, Any]]] = None, control: bool = False) -> Dict[str, Any]:
+                        label_a: str = "A", label_b: str = "B", declared: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     """The verdict on two transcripts (the ``seeds`` of each, as ``run`` writes them).
 
     Red when a compared leaf differs (``differences``: path and both values), when a side reached the network around the proxy, when a page of a side asked on the browser's own road (``road_problems``), when the two sides did not
@@ -814,7 +820,7 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
     red and its id is in ``report["stale_declared"]``. The four kinds of entry are the headers of a request (``steps``), the HTTPS questions of the journey (``candidate_https_questions``),
     the HTTPS question of the channel of a page in the phases it names (``candidate_channel_https_questions``) and the AAAA that the candidate asks with the A (``candidate_added_type``).
 
-    ``control`` is the A/A's: the cores its two runs left are judged against the known Mozilla defects (``exit_lines``), and a crash that matches one is in ``report["known_defects"]``, said and not red."""
+    The cores the two runs left are judged against the known Mozilla defects (``exit_lines``), and a crash that matches one is in ``report["known_defects"]``, said and not red."""
     la, lb = flatten(a.get("seeds") or {}), flatten(b.get("seeds") or {})
     attribution, attribution_differences, unattributed = _udp_attribution(la, lb)
     overrun_paths, overruns = _udp_overruns(la, lb, label_a, label_b)
@@ -861,7 +867,7 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
     problems += ["a direct connection: " + d for d in direct]
     problems += ["a page on the browser's road: " + r for r in road]
     notes: List[str] = []
-    problems += exit_lines(a, label_a, "A", control, notes) + exit_lines(b, label_b, "B", control, notes)
+    problems += exit_lines(a, label_a, "A", notes) + exit_lines(b, label_b, "B", notes)
     problems += invariants
     problems += overruns
     problems += turn_problems
@@ -871,9 +877,14 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
     problems += nearly
     problems += ["%s: %s %s | %s %s" % (d["path"], label_a, json.dumps(d["a"], sort_keys=True)[:160], label_b, json.dumps(d["b"], sort_keys=True)[:160])
                  for d in differences]
+    problems += ["an error of the lab's attribution, not a difference of the network: side %s, seed %s: the lab did not find who opened a CONNECT to %s (%s, %d)"
+                 % (side, seed, TELEMETRY_TARGET, key[:-len(UNKNOWN_OPENER)], count)
+                 for side, t in ((label_a, a), (label_b, b)) for seed, launches in sorted(((t.get("evidence") or {}).get("telemetry_connects") or {}).items())
+                 for key, count in sorted(launches.items()) if key.endswith(UNKNOWN_OPENER)]
     return {"format": DIFF_FORMAT, "verdict": "red" if problems else "green", "problems": problems, "differences": differences, "leaves": len(compared),
             "by_category": dict(sorted(by_category.items())), "excused": excused, "volatile": used, "stale": stale, "declared": explained, "stale_declared": [e["id"] for e in stale_declared], "direct": direct, "invariants": invariants, "unattributed_datagrams": unattributed, "floor": floor,
-            "a": label_a, "b": label_b, "known_defects": notes}
+            "a": label_a, "b": label_b, "known_defects": notes,
+            "telemetry_connects": {side: (t.get("evidence") or {}).get("telemetry_connects") or {} for side, t in ((label_a, a), (label_b, b))}}
 
 
 def propose_volatile(report: Dict[str, Any]) -> List[str]:
@@ -907,6 +918,10 @@ def print_report(report: Dict[str, Any], control: bool) -> None:
             print("FAIL " + problem)
     for note in report.get("known_defects") or []:
         print("NOTE " + note)
+    for side, seeds in sorted((report.get("telemetry_connects") or {}).items()):
+        total = sum(n for launches in seeds.values() for key, n in launches.items() if not key.endswith(UNKNOWN_OPENER))
+        if total:
+            print("NOTE %s: %d CONNECTs to %s by the browser's parent, counted and not compared" % (side, total, TELEMETRY_TARGET))
     print("AB NETWORK %s %s: %d differences, %d problems" % ("A/A" if control else "A/B", "OK" if report["verdict"] == "green" else "FAILED", n, len(report["problems"])))
 
 
@@ -1412,18 +1427,29 @@ def make_lab_classes() -> Tuple[type, type, type]:
 
         def _look_up_opener(self, c: socket.socket) -> str:
             try:
-                return classify_pid(pid_of_client(c.getpeername()[1], self.port))
-            except OSError:
+                pid = pid_of_client(c.getpeername()[1], self.port)
+            except OSError as exc:
+                print("opener unknown: the client socket is already gone (%s)" % type(exc).__name__, flush=True)
                 return "unknown"
+            opener = classify_pid(pid)
+            if opener == "unknown":
+                print("opener unknown: %s" % ("no process owns the client end in the TCP table" if pid is None else "process %d could not be read" % pid), flush=True)
+            return opener
 
         def opener_of_connection(self, index: Optional[int]) -> Optional[str]:
             """Who opened the control connection ``index`` (None when the lab did not look at it)."""
             return self._openers.get(index) if index is not None else None
 
+        def _handle(self, c: socket.socket) -> None:
+            """Who opened the connection is read here, before the first byte of the greeting is answered: the client waits for that answer, so its end of the connection is
+            still owned by its process. Read later, a client that has already closed (a telemetry ping of a browser that is leaving) is a row of the TCP table with no pid."""
+            self._local.opened_by = self.opener_lookup(c) if self.attribute_in else None
+            super()._handle(c)
+
         def _note_opener(self, c: socket.socket) -> Optional[str]:
             if not self._attributing():
                 return None
-            opener = self.opener_lookup(c)
+            opener = self._local.opened_by
             index = getattr(self._local, "index", None)
             if index is not None:
                 self._openers[index] = opener
@@ -1632,8 +1658,8 @@ def classify_pid(pid: Optional[int], python_pid: Optional[int] = None, process: 
 
 def pid_of_client(source_port: int, gateway_port: int, connections: Optional[Callable[[], list]] = None) -> Optional[int]:
     """The pid that owns the client end of a connection to the gateway: the TCP connection whose local port is ``source_port`` (what the gateway sees as the port of its client)
-    and whose remote port is the gateway's. Linux and Windows both give it with ``psutil.net_connections``; it exists as long as the connection does, and the gateway looks at
-    it while it is serving the handshake."""
+    and whose remote port is the gateway's. Linux and Windows both give it with ``psutil.net_connections``; the pid is there while the client holds its end (a closed end stays in the table with no pid), so the gateway looks
+    before it answers the greeting."""
     if connections is None:
         import psutil
 
@@ -2028,6 +2054,18 @@ def _resumed(tls: Dict[str, Any]) -> bool:
     return "pre_shared_key" in (tls.get("extensions") or {})
 
 
+def _frames_of_its_own(h2: Dict[str, Any]) -> List[str]:
+    """The types of the frames a client sends before its first request, in order, without a SETTINGS(ACK) that is the LAST of them. The ACK answers the SETTINGS of the server, so it goes
+    just before or just after the first HEADERS by when the request arrives, not by what the engine is: in study run 51466714894 (a page that preconnects and starts its request on an event
+    of the server; Firefox retail direct, the engine behind SOCKS5) a request that starts on the preface with the server's SETTINGS not held, or on the ACK of the client, sends the ACK first in
+    60 connections of 60 on every arm; with the SETTINGS held 5 ms in 0 of 60 (3 of 60 on the arm that gives the proxy the name) and held 50 ms in 0 of 60. No connection sent the ACK anywhere
+    else before the request: an ACK in another place stays in the list. The ACK is also compared apart, by how many the client sends on the whole connection."""
+    types = h2["frame_types_before_the_first_request"]
+    if types and types[-1] == "SETTINGS" and "ACK" in h2["frame_flags_before_the_first_request"][-1]:
+        return types[:-1]
+    return types
+
+
 def fold_wire(summary: Dict[str, Any], transport_race: bool = False) -> Dict[str, Any]:
     """What a capture server saw over a whole walk, as what the ENGINE decides and not as what the connection pool did.
 
@@ -2099,9 +2137,9 @@ def fold_wire(summary: Dict[str, Any], transport_race: bool = False) -> Dict[str
                 count(shape)
             frames = (h2.get("priority") or []) + (h2.get("priority_update") or [])
             fingerprint = {"transport": "tcp", "alpn": c["alpn"], "tls": c["tls"],
-                           "h2": {"settings": h2.get("settings"), "frame_types_before_the_first_request": h2.get("frame_types_before_the_first_request"),
+                           "h2": {"settings": h2.get("settings"), "frame_types_before_the_first_request": _frames_of_its_own(h2),
                                   "window_updates_before_the_first_request": h2.get("window_updates_before_the_first_request"),
-                                  "settings_ack_sent_by_client": h2.get("settings_ack_sent_by_client"),
+                                  "settings_acks_sent_by_client": h2.get("settings_acks_sent_by_client"),
                                   "priority_frames": sorted(json.dumps(_without(f, "stream"), sort_keys=True) for f in frames)}}
             keep(fingerprint, orders, len(h2.get("requests") or []), _resumed(c["tls"]), "h2", marks)
         else:
@@ -2559,13 +2597,41 @@ def sentinel_questions(lab: Lab) -> frozenset:
     return frozenset({PAGE_NAME, "_%d._https.%s" % (lab.site.port, PAGE_NAME)})
 
 
+#: The one CONNECT that is not a leaf: the telemetry of the browser's parent through the proxy (``_doh_servers.parent_telemetry``, the rule of the lab: who sends it and why its number
+#: depends on the moment). The 77 and the 78 both ask the A and the AAAA of that name and the CONNECT leaves after the answer, inside or outside a window of a few seconds (77: 0 of 24
+#: launches, 78: 3 of 12; runs 51558327726, 51581698206, 51585262718): no site can see it. The pingsender, another process, another name and a connection around the proxy (``direct``)
+#: stay compared. Counted per launch in ``transcript["evidence"]["telemetry_connects"]``.
+TELEMETRY_TARGET = "incoming.telemetry.mozilla.org:443"
+TELEMETRY_CONNECTS: Dict[str, Any] = {}
+#: The suffix of the key of ``TELEMETRY_CONNECTS`` for the CONNECTs to the telemetry whose opener the lab looked for and did not find: ``compare_transcripts`` is red on each.
+UNKNOWN_OPENER = " opener unknown"
+
+
+def telemetry_connect(event: Dict[str, Any]) -> bool:
+    import _doh_servers as ds
+
+    host, _, port = str(event.get("target")).rpartition(":")
+    return event.get("kind") == "connect" and port.isdigit() and ds.parent_telemetry(host, int(port), opener=event.get("opener"))
+
+
+def note_telemetry(lab: Lab, seed: int, launch_name: str) -> None:
+    count = sum(1 for e in lab.rec.events if telemetry_connect(e))
+    TELEMETRY_CONNECTS.setdefault(str(seed), {})[launch_name] = count
+    # Who opened every CONNECT to the telemetry, counted as the parent's or kept as a leaf: without it a leaf cannot be told from an attribution that found no process.
+    openers = [str(e.get("opener")) for e in lab.rec.events if e.get("kind") == "connect" and e.get("target") == TELEMETRY_TARGET]
+    if openers:
+        print("telemetry CONNECT openers, seed %d %s: %s" % (seed, launch_name, ", ".join(openers)), flush=True)
+    if "unknown" in openers:     # recorded, not raised: an exception here would become the same {"error": ...} leaf on both sides, and the phase would not be compared
+        TELEMETRY_CONNECTS[str(seed)][launch_name + UNKNOWN_OPENER] = openers.count("unknown")
+
+
 def sentinel_signature(lab: Lab) -> Dict[str, Any]:
     """What the lab has seen that is not the sentinel: the destinations, the names, the datagram targets. Left out as the sentinel's: the CONNECTs to the page server (role ``page``)
     and the DoH questions of ``sentinel_questions``; left out as the lab's: the questions of the browser's own road (``connectivity_summary``, ``road_report``); everything else the lab saw is counted."""
     sentinel = lambda t: lab.norm.text(t).endswith(":page")  # noqa: E731
     own = sentinel_questions(lab)
     roads = roads_of(lab)
-    return {"connects": sorted({lab.norm.text(e["target"]) for e in lab.rec.events if e["kind"] == "connect" and not sentinel(e["target"])}),
+    return {"connects": sorted({lab.norm.text(e["target"]) for e in lab.rec.events if e["kind"] == "connect" and not sentinel(e["target"]) and not telemetry_connect(e)}),
             "dns": sorted({q.name for q, c in launch_questions(lab) if q.name not in own and not roads.of_the_browser(c)}),
             "udp": sorted({lab.norm.text(e["target"]) for e in lab.rec.events if e["kind"] == "udp"})}
 
@@ -2596,6 +2662,7 @@ def run_idle(binary: str, seed: int, condition: str, patch: Any) -> Dict[str, An
                         break
                     previous = now
             save_datareporting(session, seed, "idle-" + condition)
+        note_telemetry(lab, seed, "idle-" + condition)
         roads = road_report(lab)
         out.update(destinations=lab.norm.walk(sentinel_signature(lab)), connectivity=connectivity_summary(lab), page_on_browser_road=roads["page_on_browser_road"])
         BROWSER_DNS.setdefault(str(seed), {}).setdefault("idle", {})[condition] = roads["browser_dns"]
@@ -2687,7 +2754,7 @@ def run_exit_pings(binary: str, seed: int, patch: Any) -> Dict[str, Any]:
     the sessions closed in the first seconds."""
     from _leaks import Watcher
 
-    with open_lab(attribute_in=("exit",)) as lab:
+    with open_lab(attribute_in=("launch", "sentinel", "exit")) as lab:   # every stage: a second telemetry CONNECT must be counted
         trap = start_trap()
         watcher = Watcher(match=("firefox", Path(binary).stem.lower())).start()
         try:
@@ -2706,7 +2773,8 @@ def run_exit_pings(binary: str, seed: int, patch: Any) -> Dict[str, Any]:
             watcher.stop()
             if trap is not None:
                 trap.__exit__(None, None, None)
-        pings = [e for e in lab.rec.of("exit", "connect") if outside_the_lab(lab, e["target"])]
+        note_telemetry(lab, seed, "exit-pings")
+        pings = [e for e in lab.rec.of("exit", "connect") if outside_the_lab(lab, e["target"]) and not telemetry_connect(e)]
         out = exit_pings_summary([e["target"] for e in pings], lab.norm, [e.get("opener") for e in pings])
         out.update(glean)
         out["direct"] = direct_report(lab, watcher, trap)
@@ -2722,8 +2790,24 @@ def walk_seed(binary: str, seed: int, with_idle: bool, patch: Any) -> Dict[str, 
     return body
 
 
-def run(binary: str, label: str, seeds: Tuple[int, ...], out: Path) -> int:
-    """One engine, every seed: the transcript JSON. The idle launches run on the first seed only (what an idle browser asks is the engine's, not the persona's).
+def engine_identity(binary: str, seal: Optional[str]) -> Dict[str, Optional[str]]:
+    """What the parts of a split run must agree on: the ``BuildID=`` and ``Version=`` of the ``application.ini`` beside the browser, and the sha256 of the seal it ran under."""
+    identity: Dict[str, Optional[str]] = {"build": None, "version": None, "seal": None}
+    try:
+        text = (Path(binary).parent / "application.ini").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    for key, name in (("build", "BuildID"), ("version", "Version")):
+        found = re.search(r"^%s=(\S+)\s*$" % name, text, re.M)
+        identity[key] = found.group(1) if found else None
+    if seal and Path(seal).is_file():
+        identity["seal"] = hashlib.sha256(Path(seal).read_bytes()).hexdigest()
+    return identity
+
+
+def run(binary: str, label: str, seeds: Tuple[int, ...], out: Path, with_idle: bool = True) -> int:
+    """One engine, every seed: the transcript JSON. The idle launches run on the first seed only (what an idle browser asks is the engine's, not the persona's); a part of a split run
+    that does not hold the first seed of the whole list runs none (``with_idle``).
 
     A probe sees how every launch's parent ends (scripts/ci_crash_evidence.py): ``exits`` of the transcript, outside the leaves that are compared; a code other than 0 is red in
     ``compare_transcripts``, and what the launch left (the core through gdb, the build ids, the ``.extra`` and the minidump names; this oracle runs no strace) is saved in the folder
@@ -2738,16 +2822,18 @@ def run(binary: str, label: str, seeds: Tuple[int, ...], out: Path) -> int:
 
         _lab_egress.install(patch, work)
         transcript: Dict[str, Any] = {"format": FORMAT, "label": label, "platform": sys.platform, "binary": binary, "seeds": {}}
+        transcript["identity"] = engine_identity(binary, os.environ.get("INVISIBLE_SEAL_FILE"))
         EVIDENCE.clear()
         BROWSER_DNS.clear()
+        TELEMETRY_CONNECTS.clear()
         global RUN_LABEL
         RUN_LABEL = label
         for index, seed in enumerate(seeds):
             print("=== %s: seed %d" % (label, seed))
             sys.stdout.flush()
-            transcript["seeds"][str(seed)] = walk_seed(binary, seed, index == 0, patch)
+            transcript["seeds"][str(seed)] = walk_seed(binary, seed, with_idle and index == 0, patch)
         crash.stop_probe()
-        transcript["evidence"] = {"format": EVIDENCE_FORMAT, "seeds": dict(EVIDENCE), "browser_dns": dict(BROWSER_DNS)}
+        transcript["evidence"] = {"format": EVIDENCE_FORMAT, "seeds": dict(EVIDENCE), "browser_dns": dict(BROWSER_DNS), "telemetry_connects": dict(TELEMETRY_CONNECTS)}
         transcript["exits"] = probe.document()
         probe.write()
         for line in crash.exit_problems(probe.launches, label, windows=sys.platform == "win32"):
@@ -2789,12 +2875,14 @@ def engine_env(seal: Optional[str], python: Optional[str] = None) -> Dict[str, s
     return env
 
 
-def run_engine(binary: str, seal: Optional[str], label: str, seeds: Tuple[int, ...], out: Path, python: Optional[str] = None) -> int:
+def run_engine(binary: str, seal: Optional[str], label: str, seeds: Tuple[int, ...], out: Path, python: Optional[str] = None, with_idle: bool = True) -> int:
     """``run`` in a process of its own: the seal a process runs under is read at import, so each engine gets its own. `python` is the published set's: the control
     side runs in the venv that holds the published core and wrapper, never in the candidate's."""
     env = engine_env(seal, python)
     env[crash.CRASH_DIR_ENV] = str(Path(out).parent / (Path(out).stem + ".crash"))  # footprint-68.json -> transcript-68.crash/: what a launch that did not end with 0 left
     command = [python or sys.executable, "-u", str(Path(__file__).resolve()), "run", "--binary", binary, "--label", label, "--seeds", ",".join(map(str, seeds)), "--out", str(out)]
+    if not with_idle:
+        command.append("--no-idle")
     print("=== run %s: %s (seal %s)" % (label, binary, seal or "the one this process has"))
     sys.stdout.flush()
     from ci_ab_oracle import own_cache_env
@@ -2972,12 +3060,181 @@ def compare_files(a: Path, b: Path, out: Optional[Path], floor: int, volatile_pa
     """The comparison of two transcript files. ``declared_path`` is the A/B's file of declared differences (ci/ab-network-expected.json); the A/A never has one."""
     ta, tb = read_transcript(a), read_transcript(b)
     declared = None if control or declared_path is None else load_declared(declared_path)
-    report = compare_transcripts(ta, tb, load_volatile(volatile_path), floor, ta.get("label", "A"), tb.get("label", "B"), declared, control)
+    report = compare_transcripts(ta, tb, load_volatile(volatile_path), floor, ta.get("label", "A"), tb.get("label", "B"), declared)
     report["control"] = control
     if out is not None:
         write_json(out, report)
     print_report(report, control)
     return report
+
+
+def aa_step(args: argparse.Namespace, first: Path, again: Path, out: Path) -> Dict[str, Any]:
+    """The A/A of two transcripts: the diff, and the proposal of the volatile entries for the leaves that differed."""
+    aa = compare_files(first, again, out / "diff-a-a.json", args.floor, args.volatile, control=True)
+    proposal = propose_volatile(aa)
+    if proposal:
+        write_json(out / "volatile-proposal.json", {"format": VOLATILE_FORMAT + "-proposal", "patterns": proposal,
+                                                     "note": "leaves that differed between two runs of one engine; each needs a reason before it enters ci/ab-network-volatile.json"})
+    return aa
+
+
+def ab_step(args: argparse.Namespace, first: Path, candidate: Path, out: Path, broken: bool) -> int:
+    """The A/B of two transcripts and the exit code; a broken control is 2 whatever the candidate says."""
+    result = compare_files(first, candidate, out / "diff.json", args.floor, args.volatile, control=False, declared_path=args.declared)
+    return 2 if broken else judge(result, control=False)
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+#  PARTS. A run over many seeds is split by seed: part i of n runs seeds[i-1::n] with every engine (published, again, candidate) on one machine and judges nothing;
+#  `ab-join` puts the "seeds" of the parts together and runs the very same comparisons once. The idle launches and exit pings are in the part that holds the first seed.
+# ---------------------------------------------------------------------------------------------------------------------------------
+def parse_part(text: str) -> Tuple[int, int]:
+    """``i/n`` -> ``(i, n)`` with 1 <= i <= n and n at least 2."""
+    found = re.match(r"^(\d+)/(\d+)$", (text or "").strip())
+    if not found or not 1 <= int(found.group(1)) <= int(found.group(2)) or int(found.group(2)) < 2:
+        raise ValueError("--part is %r: expected i/n with 1 <= i <= n and n at least 2" % text)
+    return int(found.group(1)), int(found.group(2))
+
+
+def part_seeds(seeds: Tuple[int, ...], part: int, of: int) -> Tuple[int, ...]:
+    return tuple(seeds[part - 1::of])
+
+
+def transcript_names(tag: str, with_candidate: bool) -> List[Tuple[str, str]]:
+    """(file name, label) of the engines a run writes: the published one, its repetition and, with a candidate, the candidate."""
+    short = tag.rsplit("-", 1)[-1]
+    names = [("transcript-%s.json" % short, tag), ("transcript-%s-again.json" % short, tag + "-again")]
+    if with_candidate:
+        names.append(("transcript-%s.json" % CANDIDATE, CANDIDATE))
+    return names
+
+
+def cmd_part(args: argparse.Namespace, binary: str, seal: Optional[str], python: Optional[str], seeds: Tuple[int, ...], out: Path) -> int:
+    part, of = parse_part(args.part)
+    mine = part_seeds(seeds, part, of)
+    if not mine:
+        print("FAIL part %s of the %d seeds holds no seed" % (args.part, len(seeds)))
+        return 2
+    idle = {} if part == 1 else {"with_idle": False}
+    problems = []
+    for name, label in transcript_names(args.engine_tag, bool(args.candidate and not args.a_a)):
+        path = out / name
+        if label == CANDIDATE:
+            code = run_engine(args.candidate, args.candidate_seal, label, mine, path, **idle)
+        else:
+            code = run_engine(binary, seal, label, mine, path, **dict(idle, **({"python": python} if python else {})))
+        if code != 0 or not path.is_file():
+            problems.append("the run %s did not produce a transcript" % label)
+    write_json(out / PART_FILE, {"format": PART_FORMAT, "part": part, "of": of, "engine_tag": args.engine_tag, "seeds": list(seeds), "part_seeds": list(mine),
+                                 "candidate": bool(args.candidate and not args.a_a)})
+    if problems:
+        print("\n".join("FAIL " + p for p in problems))
+        return 2
+    print("part %d/%d written for seeds %s: nothing is judged here, ab-join judges the parts together" % (part, of, ",".join(map(str, mine))))
+    return 0
+
+
+def join_parts(folders: List[Path], seeds: Tuple[int, ...], with_candidate: bool, work: Path) -> Tuple[List[str], Dict[str, Dict[str, Any]]]:
+    """``(problems, {file name: merged transcript})``. A part, a seed or an engine that is missing, a seed twice, or a tag, build, version or seal that differs between the
+    parts or between the published engine and its repetition, is a problem; with any problem nothing is judged."""
+    problems: List[str] = []
+    parts: Dict[int, Tuple[Path, Dict[str, Any]]] = {}
+    for folder in folders:
+        try:
+            manifest = json.loads((Path(folder) / PART_FILE).read_text(encoding="utf-8"))
+            assert manifest["format"] == PART_FORMAT
+        except (OSError, ValueError, KeyError, AssertionError):
+            problems.append("%s holds no %s of format %s" % (folder, PART_FILE, PART_FORMAT))
+            continue
+        if manifest["part"] in parts:
+            problems.append("part %s is there twice" % manifest["part"])
+        parts[manifest["part"]] = (Path(folder), manifest)
+    if problems or not parts:
+        return problems or ["no part was given"], {}
+    of = parts[min(parts)][1]["of"]
+    tag = parts[min(parts)][1]["engine_tag"]
+    missing = [i for i in range(1, of + 1) if i not in parts]
+    if missing or len(parts) != of:
+        problems.append("the parts are %s of %d: missing %s" % (sorted(parts), of, missing))
+    for index, (folder, manifest) in sorted(parts.items()):
+        if (manifest["of"], manifest["engine_tag"]) != (of, tag):
+            problems.append("part %d is of %s parts of %s, the first of %d of %s" % (index, manifest["of"], manifest["engine_tag"], of, tag))
+        if manifest["seeds"] != list(seeds) or manifest["part_seeds"] != list(part_seeds(seeds, index, of)):
+            problems.append("part %d ran seeds %s of %s, not its seeds of %s" % (index, manifest["part_seeds"], manifest["seeds"], list(seeds)))
+        if manifest["candidate"] != with_candidate:
+            problems.append("part %d ran %s candidate" % (index, "with a" if manifest["candidate"] else "without a"))
+    if problems:
+        return problems, {}
+    merged: Dict[str, Dict[str, Any]] = {}
+    for name, label in transcript_names(tag, with_candidate):
+        loaded = []
+        for index, (folder, manifest) in sorted(parts.items()):
+            try:
+                t = json.loads((folder / name).read_text(encoding="utf-8"))
+                assert t["format"] == FORMAT and t["label"] == label and t["identity"]["build"] and t["identity"]["version"]
+                assert t["exits"]["format"] and t["evidence"]["format"]
+            except (OSError, ValueError, KeyError, TypeError, AssertionError):
+                problems.append("part %d has no whole transcript %s of the run %s (with its identity, exits and evidence)" % (index, name, label))
+                continue
+            if sorted(t["seeds"]) != sorted(str(s) for s in manifest["part_seeds"]):
+                problems.append("part %d, run %s: the transcript holds seeds %s, not %s" % (index, label, sorted(t["seeds"]), manifest["part_seeds"]))
+            idle = sorted(seed for seed, body in t["seeds"].items() if "idle" in body)
+            if idle != ([str(seeds[0])] if index == 1 else []):
+                problems.append("part %d, run %s: the idle launches ran on seeds %s" % (index, label, idle))
+            loaded.append((index, t))
+        if len(loaded) != of:
+            continue
+        head = loaded[0][1]
+        for index, t in loaded[1:]:
+            if (t["identity"], t["platform"]) != (head["identity"], head["platform"]):
+                problems.append("run %s: part %d ran %s on %s, part 1 ran %s on %s" % (label, index, t["identity"], t["platform"], head["identity"], head["platform"]))
+        whole = dict(head, seeds={}, evidence=dict(head["evidence"], seeds={}, browser_dns={}, telemetry_connects={}))
+        whole["exits"] = dict(head["exits"], launches=[], launches_without_connection=[],
+                              stderr_said=" ".join(t["exits"].get("stderr_said") or "" for _i, t in loaded).strip() or head["exits"].get("stderr_said"))
+        for _index, t in loaded:
+            whole["seeds"].update(t["seeds"])
+            whole["evidence"]["seeds"].update(t["evidence"].get("seeds") or {})
+            whole["evidence"]["browser_dns"].update(t["evidence"].get("browser_dns") or {})
+            whole["evidence"]["telemetry_connects"].update(t["evidence"].get("telemetry_connects") or {})
+            whole["exits"]["launches"] += t["exits"].get("launches") or []
+            whole["exits"]["launches_without_connection"] += t["exits"].get("launches_without_connection") or []
+        # The known Mozilla defects are judged by the engine version beside the binary: this machine has no engine, so it gets the version the parts recorded.
+        engine = work / label
+        engine.mkdir(parents=True, exist_ok=True)
+        (engine / "application.ini").write_text("[App]\nVersion=%s\n" % head["identity"]["version"], encoding="utf-8", newline="\n")
+        whole["binary"] = str(engine / "firefox")
+        merged[name] = whole
+    if not problems:
+        published, again = [merged[name]["identity"] for name, _label in transcript_names(tag, False)]
+        if published != again:
+            problems.append("the published engine ran %s and its repetition %s" % (published, again))
+    return problems, merged
+
+
+def cmd_join(args: argparse.Namespace) -> int:
+    load_declared(args.declared) if args.candidate else None
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    seeds = parse_seeds(args.seeds)
+    work = Path(tempfile.mkdtemp(prefix="ab-network-join-"))
+    try:
+        problems, merged = join_parts(list(args.parts), seeds, args.candidate, work)
+        if problems:
+            print("\n".join("FAIL " + p for p in problems))
+            return 2
+        names = []
+        for name, transcript in merged.items():
+            write_json(out / name, transcript)
+            names.append(out / name)
+        if args.floor is None:
+            args.floor = FLOOR["win32" if merged[names[0].name]["platform"] == "win32" else "linux"]
+        aa = aa_step(args, names[0], names[1], out)
+        broken = aa["verdict"] != "green"
+        if not args.candidate:
+            return judge(aa, control=True)
+        return ab_step(args, names[0], names[2], out, broken)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def cmd_ab(args: argparse.Namespace) -> int:
@@ -3002,6 +3259,8 @@ def cmd_ab(args: argparse.Namespace) -> int:
     work = Path(tempfile.mkdtemp(prefix="ab-network-"))
     try:
         binary, seal, python = published_engine(args, work)
+        if args.part:
+            return cmd_part(args, binary, seal, python, seeds, out)
         tag = args.engine_tag.rsplit("-", 1)[-1]
         first, again = out / ("transcript-%s.json" % tag), out / ("transcript-%s-again.json" % tag)
         problems = []
@@ -3011,11 +3270,7 @@ def cmd_ab(args: argparse.Namespace) -> int:
         if problems:
             print("\n".join("FAIL " + p for p in problems))
             return 2
-        aa = compare_files(first, again, out / "diff-a-a.json", args.floor, args.volatile, control=True)
-        proposal = propose_volatile(aa)
-        if proposal:
-            write_json(out / "volatile-proposal.json", {"format": VOLATILE_FORMAT + "-proposal", "patterns": proposal,
-                                                         "note": "leaves that differed between two runs of one engine; each needs a reason before it enters ci/ab-network-volatile.json"})
+        aa = aa_step(args, first, again, out)
         broken = aa["verdict"] != "green"
         if args.a_a or not args.candidate or (broken and not args.measure):
             return judge(aa, control=True)
@@ -3023,8 +3278,7 @@ def cmd_ab(args: argparse.Namespace) -> int:
         if run_engine(args.candidate, args.candidate_seal, CANDIDATE, seeds, candidate) != 0 or not candidate.is_file():
             print("FAIL the run of the candidate did not produce a transcript")
             return 2
-        result = compare_files(first, candidate, out / "diff.json", args.floor, args.volatile, control=False, declared_path=args.declared)
-        return 2 if broken else judge(result, control=False)
+        return ab_step(args, first, candidate, out, broken)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -3037,6 +3291,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     r.add_argument("--label", default="engine")
     r.add_argument("--seeds", default=None)
     r.add_argument("--out", type=Path, required=True)
+    r.add_argument("--no-idle", action="store_true", help="a part of a split run that does not hold the first seed of the whole list")
     h = sub.add_parser("hunt-run", help="one engine: the WebRTC walk of one seed, n times (what AB_NETWORK_HUNT makes `ab` run)")
     h.add_argument("--binary", required=True)
     h.add_argument("--label", required=True)
@@ -3066,16 +3321,27 @@ def main(argv: Optional[List[str]] = None) -> int:
     a.add_argument("--volatile", type=Path, default=VOLATILE_FILE)
     a.add_argument("--declared", type=Path, default=DECLARED_FILE, help="the declared differences of the A/B (the A/A never applies them)")
     a.add_argument("--a-a", action="store_true", help="only the A/A")
+    a.add_argument("--part", default=None, help="i/n: run only seeds[i-1::n] with every engine and judge nothing (ab-join judges the parts)")
+    w = sub.add_parser("ab-join", help="the parts of a split `ab`: their transcripts put together, judged as one run")
+    w.add_argument("--parts", type=Path, nargs="+", required=True, help="one folder per part (its transcripts and its part.json)")
+    w.add_argument("--out", type=Path, required=True)
+    w.add_argument("--candidate", action="store_true", help="the parts ran a candidate")
+    w.add_argument("--seeds", default=None)
+    w.add_argument("--floor", type=int, default=None, help="the fewest leaves (default: FLOOR of the parts' system)")
+    w.add_argument("--volatile", type=Path, default=VOLATILE_FILE)
+    w.add_argument("--declared", type=Path, default=DECLARED_FILE)
     a.add_argument("--measure", action="store_true", help="with a candidate: run the A/B even when the A/A is broken (the exit code is still 2)")
     args = ap.parse_args(argv)
     if args.cmd == "run":
-        return run(args.binary, args.label, parse_seeds(args.seeds), args.out)
+        return run(args.binary, args.label, parse_seeds(args.seeds), args.out, not args.no_idle)
     if args.cmd == "hunt-run":
         return hunt_run(args.binary, args.label, args.seed, args.n, args.out)
     if args.cmd == "compare":
         return judge(compare_files(args.a, args.b, args.out, args.floor, args.volatile, args.a_a, args.declared), args.a_a)
     if args.cmd == "judge":
         return judge(json.loads(args.diff.read_text(encoding="utf-8")), args.a_a)
+    if args.cmd == "ab-join":
+        return cmd_join(args)
     return cmd_ab(args)
 
 

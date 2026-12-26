@@ -76,7 +76,7 @@ _LEAKS = ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV",
           "INVISIBLE_CORE_AUTOFIX_TIMEOUT", "UV", "STEALTHFOX_GEOIP_MMDB", "STEALTHFOX_SECURITY_STATE",
           "STEALTHFOX_FONT_MANIFEST", "STEALTHFOX_WEBRTC_NETWORK", "STEALTHFOX_WINDOWS_VERSION",
           "INVPW_CURSOR_TIMER", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "INVISIBLE_CORE_AUTOFIX_ATTEMPTED", "STEALTHFOX_EXIT_HAS_NO_IPV4",
-          "INVPW_SESSION_TOKEN", "INVPW_DESKTOP")
+          "INVPW_SESSION_TOKEN", "INVPW_DESKTOP", "STEALTHFOX_PINGSENDER_ROUTE")
 
 
 def _clean_env(base=None):
@@ -87,7 +87,13 @@ def _clean_env(base=None):
     just with the sign flipped.
     """
     env = dict(os.environ if base is None else base)
-    removed = [k for k in _LEAKS if k in env]
+    # Only what was INHERITED: a value the caller wrote over the inherited one (the private cache of the fixture) is the
+    # subject of the run, and taking it out sends the run back to the developer's real cache.
+    removed = [k for k in _LEAKS if k in env and (base is None or env[k] == os.environ.get(k))]
+    # On the line the store of the engine of the train (.github/actions/line-engine writes both names) stays: the engine is not published, `fetch` adopts it.
+    store = os.environ.get("INVPW_E2E_ENGINE_STORE")
+    if store and env.get("INVISIBLE_PLAYWRIGHT_ENGINE_DIR") == store and "INVISIBLE_PLAYWRIGHT_ENGINE_DIR" in removed:
+        removed.remove("INVISIBLE_PLAYWRIGHT_ENGINE_DIR")
     for k in removed:
         env.pop(k, None)
     return env, removed
@@ -299,6 +305,10 @@ def isolated_cache_env(workspace: Path) -> dict:
     env = os.environ.copy()
     env["INVISIBLE_PLAYWRIGHT_CACHE_DIR"] = str(cache)
     env["XDG_CACHE_HOME"] = str(cache)
+    # On the line (`.github/actions/line-engine`) the engine of the train is not published: it is already in a store, under the seal of the core wheel, and
+    # `fetch` adopts it. Set here and not inherited, so `_clean_env` leaves it.
+    if os.environ.get("INVPW_E2E_ENGINE_STORE"):
+        env["INVISIBLE_PLAYWRIGHT_ENGINE_DIR"] = os.environ["INVPW_E2E_ENGINE_STORE"]
     return env
 
 

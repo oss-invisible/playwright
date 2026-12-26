@@ -26,6 +26,7 @@ import warnings
 
 import pytest
 
+from invisible_core.seedmix import sub_seed
 from invisible_playwright import _cursor
 from invisible_playwright._juggler import pointer as pointer_mod
 from invisible_playwright._juggler.pointer import ViewportUnknown
@@ -44,9 +45,10 @@ class _StubProfile:
         self.seed = seed
         self._rng = random.Random(seed)
 
-    def path(self, fx, fy, tx, ty):
+    def path(self, fx, fy, tx, ty, *, index=None):
         # Four waypoints wobbled by the seeded stream: enough for "the same
-        # seed gives the same first waypoint" to mean something.
+        # seed gives the same first waypoint" to mean something. Then the
+        # target, the last hop short: a real generator ends on it from any start.
         out = []
         for i in range(1, 5):
             t = i / 5.0
@@ -55,6 +57,8 @@ class _StubProfile:
                 fy + (ty - fy) * t + self._rng.uniform(-5, 5),
                 0.0,
             ))
+        out.append((fx + (tx - fx) * 0.995, fy + (ty - fy) * 0.995, 0.0))
+        out.append((tx, ty, 0.0))
         return out
 
 
@@ -259,11 +263,11 @@ def test_maxtime_is_never_set_without_the_toggle():
 
 @pytest.mark.unit
 def test_session_seed_reaches_the_generator(stub_motion):
-    """The seed and the cap the server was given, and the page's number, reach
-    the generator of that page's hand."""
+    """The seed and the cap the server was given reach the generator of the
+    hand: the session's seed, whatever the page."""
     _, pointer = make_pointer(seed=12345, max_seconds=1.25, number=0)
     assert pointer.active
-    assert pointer.hand._profile.seed == _cursor.page_motion_seed(12345, 0)
+    assert pointer.hand._profile.seed == sub_seed(12345, "server:drag")
     assert pointer.hand.max_seconds == 1.25
 
 
@@ -327,62 +331,30 @@ def test_the_off_engine_arms_nothing(stub_motion, monkeypatch):
 
 
 @pytest.mark.unit
-def test_each_page_gets_its_own_stream(stub_motion):
+def test_every_page_is_moved_by_the_hand_of_the_session(stub_motion):
+    """One person holds the mouse: the persona and the generator are the
+    session's on every page, and only the streams drawn from them change."""
+    from invisible_core.juggler import PointerPersona
+
     _, a = make_pointer(seed=999, max_seconds=1.0, number=0)
     _, b = make_pointer(seed=999, max_seconds=1.0, number=1)
-    assert a.hand.seed != b.hand.seed, "two tabs sharing one stream would couple their paths"
-    assert a.hand.seed == _cursor.page_motion_seed(999, 0)
-    assert b.hand.seed == _cursor.page_motion_seed(999, 1)
+    assert a.hand.seed == b.hand.seed == 999
+    assert a.hand.persona == b.hand.persona == PointerPersona.from_seed(999)
+    assert a.hand.nonce(1) != b.hand.nonce(1), "two tabs sharing one stream would couple their paths"
+    assert a.hand.rng("x").random() != b.hand.rng("x").random()
+    assert a.hand._next_path() != b.hand._next_path()
 
 
 @pytest.mark.unit
 def test_a_page_moved_first_keeps_the_number_the_server_gave_it(stub_motion):
     """[B237]. Known-bad, before: the cursor counted pages at their FIRST
     MOVEMENT, so a script that opened p0 and p1 and moved on p1 first gave p1
-    ordinal 0 there while the server, numbering at creation, gave it 1 - one
-    page, two numbers, two layers drawing apart. The hand is born with the
-    page and takes its number (`PageDispatcher.number`), so the order of the
-    movements cannot matter: there is nothing to count."""
+    ordinal 0 there while the server, numbering at creation, gave it 1. The
+    hand takes the page's number (`PageDispatcher.number`), so the order of
+    the movements cannot matter: there is nothing to count."""
     p1 = make_pointer(seed=999, max_seconds=1.0, number=1)[1]
     p0 = make_pointer(seed=999, max_seconds=1.0, number=0)[1]
-    assert p1.hand.seed == _cursor.page_motion_seed(999, 1)
-    assert p0.hand.seed == _cursor.page_motion_seed(999, 0)
-
-
-@pytest.mark.unit
-def test_the_motion_seed_reads_every_bit_of_the_page_number():
-    """A page the site opened is numbered above bit 62
-    (`_behaviour.popup_number`); with the old 16-bit mask two such numbers
-    that agreed on their low 16 bits drew the same paths. The pages the
-    script asks for keep the seeds they had: the values below are the old
-    formula's."""
-    from invisible_core.juggler._behaviour import popup_number
-
-    def old(seed, ordinal):
-        h = (seed & 0xFFFFFFFF) * 0x9E3779B1
-        h = (h ^ ((ordinal & 0xFFFF) * 0x85EBCA6B)) & 0xFFFFFFFF
-        h ^= h >> 16
-        return h & 0x7FFFFFFF
-
-    for seed in (0, 1, 106, 999, 2**31 - 1):
-        for ordinal in (0, 1, 2, 7, 65535):
-            assert _cursor.page_motion_seed(seed, ordinal) == old(seed, ordinal)
-    a = (1 << 62) | 0x1234
-    b = (1 << 62) | (1 << 40) | 0x1234
-    assert _cursor.page_motion_seed(106, a) != _cursor.page_motion_seed(106, b)
-    popups = {_cursor.page_motion_seed(106, popup_number(o, k))
-              for o in (None, 0, 1) for k in range(1, 6)}
-    assert len(popups) == 15
-    assert all(0 <= s < 2**31 for s in popups)
-
-
-@pytest.mark.unit
-def test_page_motion_seed_is_stable_and_in_range():
-    assert _cursor.page_motion_seed(42, 0) == _cursor.page_motion_seed(42, 0)
-    assert _cursor.page_motion_seed(42, 0) != _cursor.page_motion_seed(43, 0)
-    for seed in (0, 1, 42, 2**31 - 1):
-        for ordinal in range(4):
-            assert 0 <= _cursor.page_motion_seed(seed, ordinal) < 2**31
+    assert (p1.hand.page, p0.hand.page) == (1, 0)
 
 
 @pytest.mark.unit
@@ -517,7 +489,7 @@ def test_a_generator_whose_start_point_is_broken_says_so_once(stub_motion, monke
         def start_point(self, w, h):
             raise ValueError("nope")
 
-        def path(self, fx, fy, tx, ty):
+        def path(self, fx, fy, tx, ty, *, index=None):
             return []
 
     monkeypatch.setattr(_StubMotionModule, "CursorMotion", _BadStart, raising=False)
@@ -545,7 +517,7 @@ def test_waypoints_stay_inside_the_viewport(stub_motion, monkeypatch):
         def __init__(self, seed, *, style=None):
             pass
 
-        def path(self, fx, fy, tx, ty):
+        def path(self, fx, fy, tx, ty, *, index=None):
             return [(-500.0, -400.0, 0.0), (99999.0, 88888.0, 0.0), (tx, ty, 0.0)]
 
     monkeypatch.setattr(_StubMotionModule, "CursorMotion", _Wild, raising=False)
@@ -572,7 +544,7 @@ def test_the_endpoint_is_never_pre_empted(stub_motion, monkeypatch):
         def __init__(self, seed, *, style=None):
             pass
 
-        def path(self, fx, fy, tx, ty):
+        def path(self, fx, fy, tx, ty, *, index=None):
             return [(300.0, 200.0, 0.02)] * 5 + [(tx, ty, 0.02)] * 4
 
     monkeypatch.setattr(_StubMotionModule, "CursorMotion", _Stuttering, raising=False)
@@ -590,7 +562,7 @@ def test_waypoints_that_share_one_instant_become_one_event(stub_motion, monkeypa
         def __init__(self, seed, *, style=None):
             pass
 
-        def path(self, fx, fy, tx, ty):
+        def path(self, fx, fy, tx, ty, *, index=None):
             # Same instant, three different pixels: no device reports that.
             return [(300.0, 200.0, 0.05), (301.0, 201.0, 0.0),
                     (302.0, 202.0, 0.0), (tx, ty, 0.05)]
@@ -607,7 +579,7 @@ def test_a_broken_generator_never_breaks_an_action(stub_motion, monkeypatch):
         def __init__(self, seed, *, style=None):
             pass
 
-        def path(self, fx, fy, tx, ty):
+        def path(self, fx, fy, tx, ty, *, index=None):
             raise RuntimeError("generator exploded")
 
     monkeypatch.setattr(_StubMotionModule, "CursorMotion", _Broken, raising=False)
@@ -957,7 +929,7 @@ def test_a_skipped_waypoint_does_not_shorten_the_movement(stub_motion, monkeypat
         def __init__(self, seed, *, style=None):
             pass
 
-        def path(self, fx, fy, tx, ty):
+        def path(self, fx, fy, tx, ty, *, index=None):
             return [(300.0, 200.0, 0.05)] * 4 + [(tx, ty, 0.05)]
 
     monkeypatch.setattr(_StubMotionModule, "CursorMotion", _Stuttering, raising=False)
@@ -1161,23 +1133,6 @@ def test_no_copy_of_the_sub_stream_mix_lives_in_this_package():
 
 
 @pytest.mark.unit
-def test_the_page_seed_is_a_different_derivation_and_stays_one():
-    """``page_motion_seed`` is seed x tab ordinal, not seed x tag.
-
-    It is deliberately not the FNV mix - it answers a different question - and
-    the discovery test above is what keeps it that way: turning it into a
-    fourth FNV copy would show up there as an unexpected mixer.
-    """
-    assert ("_cursor", "page_motion_seed") not in _fnv_functions()
-    from invisible_core.seedmix import sub_seed as authoritative
-
-    for seed in _SEED_CORPUS[:40]:
-        assert 0 <= _cursor.page_motion_seed(seed, 0) < 2**31
-        # ...and it is genuinely its own function, not the mix under a name.
-        assert _cursor.page_motion_seed(seed, 0) != authoritative(seed, "0") & 0x7FFFFFFF
-
-
-@pytest.mark.unit
 def test_the_core_we_resolve_against_decides_the_cursor_default():
     """⛔ A BEHAVIOUR THIS PACKAGE DEPENDS ON, MADE INTO A NAME IT IMPORTS.
 
@@ -1201,3 +1156,20 @@ def test_the_core_we_resolve_against_decides_the_cursor_default():
     assert ip._build_prefs()["stealthfox.showcursor"] is DEFAULT_SHOW_CURSOR, (
         "the wrapper's silent default disagrees with the core's declaration; "
         "one of the two has grown a second opinion")
+
+
+@pytest.mark.unit
+def test_the_walk_counts_for_the_first_attempt_of_an_action_only(stub_motion):
+    """The second `run` of `act` is a new call: after an attempt that did not get there the hand is a hand that stood still."""
+    page, pointer = make_pointer(seed=99, max_seconds=1.0)
+    seen = []
+
+    def run(position, timeout):
+        seen.append(pointer.walked)
+        if len(seen) == 1:
+            raise TimeoutError("the first attempt ran out of time")
+
+    pointer.act("main", "#buy", None, 30.0, run)
+
+    assert seen == [True, False]
+

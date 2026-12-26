@@ -24,8 +24,10 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from invisible_core.seedmix import sub_seed
 
-from invisible_core.juggler import PageActs
+from invisible_core.juggler import PageActs, PointerPersona
+from invisible_core.juggler import _behaviour as core_behaviour
 from invisible_core.juggler import _stroke
 from invisible_core.juggler import actions as core_actions
 from invisible_core.juggler.actions import Actions
@@ -102,6 +104,7 @@ class FakeInjected:
         self.state_reads = 0
         self.queries = []
         self.disposed = []
+        self.scrolled = []
 
     def query_selector(self, f, selector, strict=False):
         self.queries.append(selector)
@@ -110,10 +113,18 @@ class FakeInjected:
             return "el"
         return None
 
+    def scroll_element(self, f, el, align):
+        # the whole element is taken to `align`, in view or not: the retries' scroll. The boxes of this double are
+        # already in the viewport, so the geometry stays; what was asked is kept.
+        assert align in ("end", "center", "start"), align
+        self.scrolled.append((el, align))
+
     def element_states(self, f, el, states, unless_hidden=False):
         return {"ok": True}
 
     def evaluate(self, f, expr, **kw):
+        if expr == "window.devicePixelRatio":
+            return 1.0      # the engine answers a number: core asks it before a hover
         return {"w": VIEWPORT["width"], "h": VIEWPORT["height"]}
 
     def check_hit_target(self, f, el, point):
@@ -142,8 +153,13 @@ class FakeInjected:
     def dispose(self, f, el):
         self.disposed.append(el)
 
-    def scroll_into_view(self, *a, **k):
-        raise AssertionError("not expected")
+    def scroll_into_view(self, f, el, rect=None):
+        # The client asks on every turn and the engine decides whether to move.
+        # These boxes are on screen, so nothing moves; what is asked about is
+        # one point inside the element.
+        box = self.boxes[self.conn.current]
+        assert rect is not None and rect["width"] == rect["height"] == 0, rect
+        assert 0 <= rect["x"] <= box["width"] and 0 <= rect["y"] <= box["height"], rect
 
 
 class Life:
@@ -266,15 +282,46 @@ def _normalised(log, strokes):
                 "between %.6f and %.6f" % (e.get("type", e["m"]), e["stroke"], e["at"], e["t"], start, earliest, born))
             e["t"] = born
         out.append({k: v for k, v in e.items() if k not in ("stroke", "at")})
-    return out
+    return _libm_free(out)
+
+
+def _libm_free(events):
+    """x and y held to the nine decimals of `t`: the last bit of a coordinate comes from the host's libm."""
+    return [{k: round(v, 9) if k in ("x", "y") and isinstance(v, float) else v for k, v in e.items()} for e in events]
 
 
 # ═══════════════════════════════════════════════════════════════════════════
 # 1. Through the server, a plain action draws what the client used to draw
 # ═══════════════════════════════════════════════════════════════════════════
 
+def _as_the_golden_was_recorded(monkeypatch):
+    """The golden holds the walks of 5d9ad70, whose hand was one per PAGE: seed
+    mixed with the page number, curves numbered by the generator's own count.
+    The session holds one hand now (`session_hand`, its own tests), so the
+    golden proves what is left of it, that the server delivers what the client
+    delivered for the same hand, and the old hand is rebuilt here for it."""
+    real_hand = pointer_mod._Hand
+
+    def hand_of_the_page(session_seed, number, budget_s, factory, synced):
+        ordinal = int(number)
+        h = (int(session_seed) & 0xFFFFFFFF) * 0x9E3779B1
+        h = (h ^ ((ordinal & 0xFFFF) * 0x85EBCA6B)) & 0xFFFFFFFF
+        high = ordinal >> 16
+        while high > 0:
+            h = ((h ^ (high & 0xFFFF)) * 0xC2B2AE35) & 0xFFFFFFFF
+            high >>= 16
+        h ^= h >> 16
+        return real_hand(h & 0x7FFFFFFF, 0, budget_s, factory, synced)
+
+    monkeypatch.setattr(real_hand, "_next_path", lambda self: None)
+    monkeypatch.setattr(pointer_mod, "session_hand",
+                        lambda seed, factory: (PointerPersona.from_seed(seed), factory(seed)))
+    monkeypatch.setattr(pointer_mod, "_Hand", hand_of_the_page)
+    monkeypatch.setattr(core_behaviour, "path_index", lambda act, nonce: nonce)
+
+
 @pytest.mark.parametrize("name", sorted(GOLDEN))
-def test_a_plain_action_draws_the_walk_the_client_used_to_draw(clock, name):
+def test_a_plain_action_draws_the_walk_the_client_used_to_draw(clock, monkeypatch, name):
     """Same seed, same page number, same targets, same idle gaps: the engine
     receives the same events at the same instants as from the client-side
     walk of 5d9ad70. One test per session of the golden: clicks, hovers, a
@@ -282,11 +329,12 @@ def test_a_plain_action_draws_the_walk_the_client_used_to_draw(clock, name):
     a tight cap, a landing the server refuses, an explicit move, a
     `Mouse.click` and three wheels."""
     spec = GOLDEN[name]["spec"]
+    _as_the_golden_was_recorded(monkeypatch)
     page = build_page(clock, _boxes_of(name), seed=spec["seed"],
                       number=spec["number"], budget=spec["budget"],
                       hits=spec.get("hits", "all"))
     play(page, clock, spec["ops"])
-    expected = GOLDEN[name]["engine_events"]
+    expected = _libm_free(GOLDEN[name]["engine_events"])
     got = _normalised(page.log, clock.strokes)
     assert len(got) == len(expected)
     assert got == expected
@@ -327,7 +375,8 @@ def test_a_session_whose_pointer_is_not_the_servers_adds_nothing(clock):
     play(page, clock, [["click", "#b"], ["hover", "#c"], ["wheel", 0.0, 900.0]])
     assert [e["type"] for e in page.log if e["m"].endswith("MouseEvent")] == [
         "mousemove", "mousedown", "mouseup", "mousemove"]
-    assert len([e for e in page.log if e["m"].endswith("WheelEvent")]) == 1
+    wheels = [e for e in page.log if e["m"].endswith("WheelEvent")]
+    assert [(e["notchX"], e["notchY"]) for e in wheels] == [(0, 1)] * 9, "900 px with no hand: the notches and nothing else"
 
 
 def test_an_explicit_mouse_move_is_not_walked(clock):
@@ -376,10 +425,21 @@ def test_a_caller_supplied_position_is_never_overridden(clock):
 
 def test_the_landing_is_off_the_centre_and_differs_between_actions(clock):
     page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
-    play(page, clock, [["click", "#b"], ["wait", 0.1], ["click", "#b"]])
+    # a hand that has left the control alone for a long while: after a short pause it presses where it is (the test below)
+    play(page, clock, [["click", "#b"], ["wait", 30.0], ["click", "#b"]])
     downs = [(e["x"], e["y"]) for e in page.log if e["type"] == "mousedown"]
     assert len(downs) == 2 and downs[0] != downs[1]
     assert (450.0, 320.0) not in downs
+
+
+def test_a_second_action_on_the_control_presses_where_the_hand_is(clock):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    play(page, clock, [["click", "#b"]])
+    first = len(page.log)
+    play(page, clock, [["wait", 0.1], ["click", "#b"]])
+    downs = [(e["x"], e["y"]) for e in page.log if e["type"] == "mousedown"]
+    assert len(downs) == 2 and downs[0] == downs[1]
+    assert [e for e in page.log[first:] if e.get("type") == "mousemove"] == []
 
 
 def test_the_landing_can_be_switched_off(clock, monkeypatch):
@@ -417,7 +477,9 @@ def test_an_offscreen_target_is_scrolled_to_by_the_action_and_then_walked_to(clo
 
     page.injected_fake.scroll_into_view = scroll
     page.frame.op_click({"selector": "#far", "noWaitAfter": True})
-    assert scrolled == [[]], "one scroll, and nothing was sent before it"
+    # the loop asks the engine on every turn (a no-op in view): two turns before anything is sent, one after the walk
+    assert scrolled[:2] == [[], []], "nothing was sent before the scroll"
+    assert len(scrolled) == 3 and all(e["type"] == "mousemove" for e in scrolled[2])
     assert len(_moves_before_the_press(page)) > 3
     downs = [(e["x"], e["y"]) for e in page.log if e["type"] == "mousedown"]
     assert len(downs) == 1 and downs[0] != (450.0, 320.0)
@@ -436,6 +498,10 @@ def test_an_element_that_comes_late_is_walked_to_like_one_that_was_there(clock, 
         return ask(f, selector, strict)
 
     page.injected_fake.query_selector = late
+    if kind == "tap":   # every tap is refused, before anything is sent
+        with pytest.raises(Exception, match="tap is not implemented"):
+            page.frame.op_tap({"selector": "#b", "noWaitAfter": True})
+        assert page.log == []
     params = {"selector": "#b", "noWaitAfter": True}
     if kind == "tap":
         _tap_the_walk(page, params)   # the server refuses the tap; the walk of a late element is what is asked here
@@ -546,11 +612,11 @@ def test_another_seed_or_another_page_walks_differently(clock):
     assert _first_move(clock, 4242, 1) != base
 
 
-def test_the_motion_seed_is_the_pages_own(clock, monkeypatch):
-    """One derivation for the session seed and the page number, the client's
-    (`_cursor.page_motion_seed`)."""
+def test_the_hand_is_the_sessions_and_the_page_keeps_its_number(clock, monkeypatch):
+    """The generator takes the session seed; the page number goes to the streams."""
     page = build_page(clock, _boxes_of("x"), seed=4242, number=3, budget=0.75)
-    assert page.pointer.hand._profile.seed == _cursor.page_motion_seed(4242, 3)
+    assert page.pointer.hand._profile.seed == sub_seed(4242, "server:drag")
+    assert page.pointer.hand.page == 3
     assert page.pointer.hand.max_seconds == 0.75
 
 

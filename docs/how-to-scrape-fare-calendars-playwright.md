@@ -151,7 +151,7 @@ with InvisiblePlaywright(seed=42) as browser:
 
 The `seed=42` is doing real work across a twelve-month sweep, and it is the part most
 guides skip. A sweep is a dozen or more round trips to the same host in a row. If the
-browser's fingerprint - its GPU string, its fonts, its canvas hash, its screen - changed
+browser's fingerprint - its GPU string, its canvas hash, its screen - changed
 between month-turns, the host would see one visitor become a new device every few seconds,
 which is a stronger signal than any single request carries. A seed-consistent fingerprint
 keeps the whole sweep one real browser: the same machine on month one and month twelve. If

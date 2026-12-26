@@ -84,7 +84,7 @@ def twin(monkeypatch):
         yield FakeBrowser()
 
     class FakeSession:
-        def __init__(self, executable, dpr):
+        def __init__(self, executable, dpr, reads_focus=False):
             pass
 
         def __enter__(self):

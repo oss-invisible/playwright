@@ -5,21 +5,22 @@ What it fixes, from the page's side (`matchMedia`):
   * `(device-width: Wpx)` / `(device-height: Hpx)` are the declared screen (`zoom.stealth.screen.width/height`), not the
     host's monitor.
   * `(pointer: ...)` / `(any-pointer: ...)` / `(hover: ...)` are the declared pointer capabilities
-    (`zoom.stealth.pointer.primary` / `.all`, the bitmask Coarse 1, Fine 2, Hover 4), not the host's (a Windows machine
-    with a digitizer adds Coarse by itself).
+    (`ui.primaryPointerCapabilities` / `ui.allPointerCapabilities`, the prefs Firefox reads before it asks the machine;
+    the bitmask is Coarse 1, Fine 2, Hover 4), not the host's (a Windows machine with a digitizer adds Coarse by itself).
+    Before firefox-78 the engine read them from `zoom.stealth.pointer.primary` / `.all`.
   * `has_touch=True` on a PC that declares a touch screen: up to firefox-77 Juggler's touch override decides before the
     declaration and the context reads a COARSE pointer; from firefox-78 no call turns the touch on, the context reads
     what every other one reads. A retail Firefox on a PC with a mouse and a touch screen says `(pointer: fine)` and
     `(any-pointer: coarse)`, and the core declares exactly that for a PC with touch points.
 
-Engine hook: `fingerprint/screen-window/css-media` of the engine series (`layout/style/nsMediaFeatures.cpp`:
-`GetDeviceSize`, `GetPointerCapabilities`; the declarations in `StealthMediaFeatures.h`).
+From firefox-78 the engine has no hook in the media features: the size queries read the declared Screen objects and the
+pointer queries read Mozilla's own `ui.*` prefs.
 
 Negative controls, in the same test: the device size is read on a launch declared with ANOTHER screen (2623x1411): the
 wrapper hands the declared screen to the browser by two roads (the screen prefs and the screen of the context, which Juggler
 emulates), so a launch with the prefs at 0 still reads the pinned screen; the queries must follow each declaration. The
-pointer is read with the engine off (`hw_seed` 0, stock Firefox: an active engine refuses a declaration cleared with -1), the
-host's answer; and has_touch is read in a context without it, on the same launch.
+pointer is read on a launch that does not ask for the coarse one (the engine off: `hw_seed` 0): it must read a pointer that
+is not the coarse one; and has_touch is read in a context without it, on the same launch.
 
 Linux and Windows run the same assertions: the declared values are the ones no runner has (a 2731x1537 screen; a coarse
 primary pointer on a machine with a mouse).
@@ -60,29 +61,37 @@ def _launch(binary, pin=None, extra_prefs=None):
                                extra_prefs=extra_prefs)
 
 
-def _read_pointer(binary, primary=None, every=None):
+def _pointer_prefs(declared_by_the_machine, primary, every):
+    """The two prefs of the pointer declaration, by the names the engine under test reads."""
+    names = (("ui.primaryPointerCapabilities", "ui.allPointerCapabilities") if declared_by_the_machine
+             else ("zoom.stealth.pointer.primary", "zoom.stealth.pointer.all"))
+    return dict(zip(names, (primary, every)))
+
+
+def _read_pointer(binary, declared_by_the_machine, primary=None, every=None):
     """Declared pointer prefs, or (both None) the engine off."""
-    prefs = ENGINE_OFF if primary is None else {"zoom.stealth.pointer.primary": primary, "zoom.stealth.pointer.all": every}
+    prefs = ENGINE_OFF if primary is None else _pointer_prefs(declared_by_the_machine, primary, every)
     with _launch(binary, extra_prefs=prefs) as browser:
         page = browser.new_page()
         page.goto("about:blank", timeout=30000)
         return page.evaluate(READ_POINTER)
 
 
-def test_a_declared_pointer_is_what_the_media_queries_read(firefox_binary):
-    declared = _read_pointer(firefox_binary, COARSE, COARSE)
+def test_a_declared_pointer_is_what_the_media_queries_read(firefox_binary, engine_reaches):
+    new = engine_reaches("firefox-78")
+    declared = _read_pointer(firefox_binary, new, COARSE, COARSE)
     assert declared == {"pointer_coarse": True, "pointer_fine": False, "any_coarse": True, "any_fine": False,
                         "hover_none": True, "any_hover_none": True}, (
         "a coarse pointer without hover is declared and the page reads %r" % declared)
 
-    # The control: the engine off is not that machine. A fine pointer with hover is the declaration of a desktop; the host
-    # with no declaration answers its own, and it is not a coarse one without hover.
-    undeclared = _read_pointer(firefox_binary)
+    # The control: a launch that does not ask for the coarse pointer is not that machine. A fine pointer with hover is the
+    # declaration of a desktop; it and a host with no declaration answer a pointer that is not coarse.
+    undeclared = _read_pointer(firefox_binary, new)
     assert undeclared != declared, "with no pointer declared the page reads the same as with a coarse one: %r" % undeclared
     assert undeclared["pointer_coarse"] is False and undeclared["any_coarse"] is False, (
         "with no pointer declared the page reads %r" % undeclared)
 
-    fine = _read_pointer(firefox_binary, FINE | HOVER, FINE | HOVER)
+    fine = _read_pointer(firefox_binary, new, FINE | HOVER, FINE | HOVER)
     assert fine == {"pointer_coarse": False, "pointer_fine": True, "any_coarse": False, "any_fine": True,
                     "hover_none": False, "any_hover_none": False}, (
         "a fine pointer with hover is declared and the page reads %r" % fine)
@@ -93,8 +102,7 @@ def test_has_touch_reads_a_coarse_pointer_even_when_a_fine_one_is_declared(firef
     touch screen is its declaration in every context: fine as the primary one, a coarse one among the others."""
     declared_by_the_machine = engine_reaches("firefox-78")
     # firefox-78: the core's own declaration for a PC with a touch screen. Before it: a fine pointer alone, to be overridden.
-    prefs = None if declared_by_the_machine else {"zoom.stealth.pointer.primary": FINE | HOVER,
-                                                  "zoom.stealth.pointer.all": FINE | HOVER}
+    prefs = None if declared_by_the_machine else _pointer_prefs(False, FINE | HOVER, FINE | HOVER)
     with _launch(firefox_binary, pin=TOUCH_PC, extra_prefs=prefs) as browser:
         plain = browser.new_context().new_page()
         plain.goto("about:blank", timeout=30000)

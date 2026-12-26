@@ -92,7 +92,7 @@ covers the pool-and-queue variant of the same idea for larger job lists.
 ## One seed per worker keeps identities distinct and reproducible
 
 Passing a distinct `seed` to each launch gives each worker its own machine: its own GPU,
-canvas hash, audio context, fonts and screen, all derived from that seed. Two workers
+canvas hash, audio context and screen, all derived from that seed. Two workers
 with two seeds are two different browsers, and they stay different every run because the
 seed fixes them. Two workers with the *same* seed are the same machine twice, which is a
 correlation a detector can use, so pick distinct seeds when the identities are meant to

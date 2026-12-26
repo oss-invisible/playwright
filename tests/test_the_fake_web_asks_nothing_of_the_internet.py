@@ -76,10 +76,13 @@ def test_the_e2e_tests_of_the_fake_web_are_in_a_row_of_the_required_suites_on_bo
     wanted = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").glob("test_fakeweb_*_e2e.py"))
     cell = "tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py"      # the fake web behind a double of a proxy: the same row, it needs Playwright's Firefox as the others
     sizes = "tests/test_sizes_are_counted_as_on_stock_e2e.py"      # its own server, not a page of the fake web: here for Playwright's Firefox
-    hops = "tests/test_the_hops_of_a_redirect_are_linked_e2e.py"      # its own server too, compares with Playwright's Firefox
-    downloads = "tests/test_downloads_after_the_close_answer_as_stock_e2e.py"      # the same: its own server, Playwright's Firefox as the reference
+    frame = "tests/test_a_screencast_shows_the_window_and_not_what_is_under_its_edge_e2e.py"      # its own server too: here for Playwright's Firefox
     asked = "tests/test_what_the_program_asks_arrives_as_with_stock_e2e.py"      # its own server too: here for Playwright's Firefox
-    assert sorted(row["tests"]) == sorted(wanted + [cell, sizes, hops, downloads, asked]) and len(wanted) == 2
+    hops = "tests/test_the_hops_of_a_redirect_are_linked_e2e.py"      # its own server too, compares with Playwright's Firefox
+    late = "tests/test_a_response_asked_before_it_arrives_ends_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
+    sheet = "tests/test_a_sheet_from_the_memory_cache_is_told_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
+    downloads = "tests/test_downloads_after_the_close_answer_as_stock_e2e.py"      # the same: its own server, Playwright's Firefox as the reference
+    assert sorted(row["tests"]) == sorted(wanted + [cell, sizes, asked, frame, hops, late, sheet, downloads]) and len(wanted) == 2
 
 
 def test_no_e2e_file_of_the_row_names_a_host_of_the_internet_or_listens_on_all_interfaces():

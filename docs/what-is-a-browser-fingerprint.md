@@ -84,7 +84,7 @@ is that the values were assembled from different sources - some real, some faked
 left blank - so they do not describe a single coherent machine.
 
 invisible_playwright takes the opposite approach: it derives every attribute in the set
-from one seed. Canvas, WebGL, fonts, audio, screen, hardware counts and the rest all
+from one seed. Canvas, WebGL, audio, screen, hardware counts and the rest all
 come out of the same generator, so they are internally consistent by construction and
 they match a real Firefox-on-Windows profile rather than a datacenter default. Because
 the seed is the only input, the same seed reproduces the same machine every run, which
@@ -95,7 +95,7 @@ Switching from stock Playwright is two lines, and after that every method is the
 ```python
 from invisible_playwright import InvisiblePlaywright
 
-# One seed drives canvas, WebGL, fonts, audio, screen, timezone and hardware
+# One seed drives WebGL, audio, screen, timezone and hardware
 # together, so the join is internally consistent and reproducible.
 with InvisiblePlaywright(seed=42) as browser:
     page = browser.new_page()
@@ -196,7 +196,7 @@ is stable rather than randomised per call.
 
 - The public per-surface and per-suite detectors documented elsewhere in this set
   (a consistency checker, BotD, an open-source fingerprinting library, a basic bot-test page, a raw-value inspector), each read from its own source.
-- This project's seed-derived generator, which produces canvas, WebGL, font, audio,
+- This project's seed-derived generator, which produces canvas, WebGL, audio,
   screen and hardware attributes from a single seed so the join is consistent by
   construction.
 - MDN Web Docs, [Canvas API](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API),

@@ -192,7 +192,7 @@ with InvisiblePlaywright(seed=42) as browser:
 
 The condition that makes this safe is that the fingerprint stays paired with the session.
 A cookie proves who logged in; it does not prove the request came from the same browser.
-Replaying `session.json` from `seed=99` describes an account whose GPU, fonts and canvas
+Replaying `session.json` from `seed=99` describes an account whose GPU and canvas
 output changed overnight, which is exactly the cross-session inconsistency detectors look
 for. Keep the seed that created the session, or go one step further and
 [pin one profile directory to one seed](persistent-profiles.md) so the identity that

@@ -113,7 +113,7 @@ Stated plainly so a clean fingerprint is not mistaken for a clean session.
 
 What the swap gives the agent's page loads:
 
-- A per-session fingerprint (GPU, audio, fonts, screen, roughly 400 fields) that
+- A per-session fingerprint (GPU, audio, screen, roughly 400 fields) that
   reads as a real Firefox, reproducible from a seed.
 - A TLS handshake and driver layer that match that story, which no in-page property
   patch can reach.

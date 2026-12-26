@@ -1,0 +1,152 @@
+# web-platform-tests (the commit in wpt_bank/SHA) run by this wrapper and by retail Firefox 159 on the same runner, sub-test by sub-test.
+# The suite is downloaded and never edited, except for the file it provides for the runner's reporting (resources/testharnessreport.js).
+# wpt_bank/judge.py gives the one verdict: a sub-test whose outcome is not the one retail gives is red unless retail itself does not
+# settle it (wpt_bank/unstable.tsv) or wpt_bank/differences.tsv lists it, a listed one that no longer differs is red, and the lists only
+# shorten (unstable.tsv grows only with the study of retail that proves the line). A sub-test red with mixed outcomes on a side puts its page in a
+# second round of 100 passes per side (at most 40 pages), and the verdict judges it on that sample alone; so does a page retail is
+# silent on in its one leading pass. The rounds are web-tests-part.yml.
+# Called by tests.yml, whose `gate` needs it, and by publish.yml before the upload.
+name: web-tests
+
+on:
+  workflow_call:
+    inputs:
+      core_artifact:
+        description: The `artifact` output of core-on-index.yml.
+        type: string
+        required: false
+        default: ''
+      core_source:
+        description: The `source` output of core-on-index.yml.
+        type: string
+        required: true
+      core_sha:
+        description: The `core_sha` output of core-on-index.yml.
+        type: string
+        required: false
+        default: ''
+      pages:
+        description: A file of page addresses to study alone, ten times each on each side, in twenty parts per system. No verdict.
+        type: string
+        required: false
+        default: ''
+      release:
+        description: A release cannot carry a difference of a class that is still open.
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+# For the engine download.
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  bank:
+    uses: ./.github/workflows/web-tests-part.yml
+    with:
+      core_artifact: ${{ inputs.core_artifact }}
+      core_source: ${{ inputs.core_source }}
+      core_sha: ${{ inputs.core_sha }}
+      pages: ${{ inputs.pages }}
+
+  # The pages the first round leaves red with mixed outcomes: the second round runs them alone, and the verdict judges them on it.
+  settle-list:
+    needs: bank
+    if: always() && inputs.pages == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      pages: ${{ steps.list.outputs.pages }}
+      jobs: ${{ steps.list.outputs.jobs }}
+      shards: ${{ steps.list.outputs.shards }}
+      exclude: ${{ steps.list.outputs.exclude }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: wpt-*
+          path: reports
+      - id: list
+        name: The pages of the second round
+        run: |
+          set -euo pipefail
+          python wpt_bank/judge.py --settle-list reports settle.txt "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-tests-settle-list
+          path: settle.txt
+          if-no-files-found: error
+
+  settle:
+    needs: settle-list
+    if: always() && needs.settle-list.outputs.pages != '' && needs.settle-list.outputs.pages != '0'
+    uses: ./.github/workflows/web-tests-part.yml
+    with:
+      core_artifact: ${{ inputs.core_artifact }}
+      core_source: ${{ inputs.core_source }}
+      core_sha: ${{ inputs.core_sha }}
+      settle: web-tests-settle-list
+      jobs: ${{ needs.settle-list.outputs.jobs }}
+      shards: ${{ needs.settle-list.outputs.shards }}
+      exclude: ${{ needs.settle-list.outputs.exclude }}
+
+  verdict:
+    needs: [bank, settle-list, settle]
+    if: always() && inputs.pages == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: true }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: wpt-*
+          path: reports
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.settle-list.outputs.pages != '0'
+        with:
+          pattern: settle-*
+          path: settled
+      - name: Every folder of the patch series has its folders of the suite, or a reason
+        run: |
+          # The series of this round's engine: the commit the pointer names on a line round (main of the series is still the release before), else main.
+          REF=$(python wpt_bank/folders.py ref)
+          curl -fsS --retry 3 --retry-all-errors -o SERIES "https://raw.githubusercontent.com/oss-invisible/firefox_antidetect_patch/${REF%$'\r'}/SERIES"
+          python wpt_bank/folders.py check SERIES
+      - name: The verdict
+        if: always()
+        env:
+          REF: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'main' }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          python scripts/ci_git_network.py git fetch --quiet --depth=1 origin "$REF"
+          mkdir -p settled
+          FLAGS=(--base "$(git rev-parse FETCH_HEAD)" --settled settled)
+          [ "$RELEASE" != true ] || FLAGS+=(--release)
+          python wpt_bank/judge.py reports verdict "${FLAGS[@]}"
+      - name: Every part ran to its end
+        if: always()
+        env:
+          PART: ${{ needs.bank.result }}
+          LIST: ${{ needs.settle-list.result }}
+          PAGES: ${{ needs.settle-list.outputs.pages }}
+          SECOND: ${{ needs.settle.result }}
+        run: |
+          [ "$PART" = success ] || { echo "a part of the suite did not end: $PART"; exit 1; }
+          [ "$LIST" = success ] || { echo "the list of the second round was not written: $LIST"; exit 1; }
+          [ "$PAGES" = 0 ] || [ "$SECOND" = success ] || { echo "the second round of $PAGES pages did not end: $SECOND"; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: web-tests-verdict
+          path: verdict

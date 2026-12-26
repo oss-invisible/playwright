@@ -2,7 +2,9 @@ name: tests
 
 on:
   push:
-    branches: [main]
+    # engine/**: the round of a LINE, on the engine of the train (ci/engine-candidate.json). It runs every suite of the browser and of the built package and
+    # signs the verdict that publish.yml promotes on.
+    branches: [main, 'engine/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -198,6 +200,17 @@ jobs:
       from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       caller: tests
 
+  # The web-platform-tests in this wrapper and in retail Firefox (web-tests.yml). The gate needs it.
+  web-tests:
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    uses: ./.github/workflows/web-tests.yml
+    with:
+      release: ${{ startsWith(github.ref, 'refs/heads/engine/') }}
+      core_artifact: ${{ needs.core-on-index.outputs.artifact }}
+      core_source: ${{ needs.core-on-index.outputs.source }}
+      core_sha: ${{ needs.core-on-index.outputs.core_sha }}
+
   # Every commit and tag this change makes public must carry a GitHub noreply
   # email (author, committer, tagger). The judge lives in oss-invisible/core and
   # is read from its main, never from this branch.
@@ -235,8 +248,24 @@ jobs:
           git show origin/main:pyproject.toml > "$RUNNER_TEMP/main-pyproject.toml"
           python3 scripts/ci_hunt.py raised --head pyproject.toml --main "$RUNNER_TEMP/main-pyproject.toml" $HUNT
 
-  # The second and the third e2e of a pull request that raises the version; the first is the run of e2e.yml itself. The names do not start with `e2e`:
-  # scripts/e2e_is_green.py reads the check-runs of a commit by that prefix.
+  # The workflows of the browser, called here so that the one verdict (`gate`) waits for them: they have no trigger of their own on a push or a pull request.
+  # The job is named `e2e`: scripts/e2e_is_green.py reads the check-runs of a commit by that word.
+  e2e:
+    uses: ./.github/workflows/e2e.yml
+    secrets: inherit
+
+  fakeweb:
+    uses: ./.github/workflows/fakeweb.yml
+    secrets: inherit
+
+  # The pairs of the distributions; `all` and the start of a published engine are a hand run of linux-images.yml.
+  linux-images:
+    uses: ./.github/workflows/linux-images.yml
+    with:
+      set: pr
+    secrets: inherit
+
+  # The second and the third e2e of a pull request that raises the version; the first is the job `e2e` above. The names do not start with `e2e`.
   copy-2:
     name: copy 2
     needs: version-raised
@@ -430,7 +459,9 @@ jobs:
           done < "$RUNNER_TEMP/unit_args.txt"
           rc=0
           python -m pytest "@$RUNNER_TEMP/unit_args.txt" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
-          python -m pytest tests/ "@$RUNNER_TEMP/unit_ignore.txt" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs || rc=$?
+          # A record of use of its own: with one file this run wrote over what the run above had asked GitHub.
+          GEOIP_USED_OUT="$GEOIP_USED_OUT.rest" \
+            python -m pytest tests/ "@$RUNNER_TEMP/unit_ignore.txt" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs || rc=$?
           exit $rc
 
       # The leg ran with the pinned database, and the core never went past it to GitHub (tests/geoip_used.py wrote what it did).
@@ -440,6 +471,9 @@ jobs:
         run: |
           python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
           python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+          if [ "${{ matrix.python == '3.11' || env.JUDGED == 'yes' }}" = "true" ]; then
+            python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT.rest"
+          fi
 
       # This repo has the largest suite of the three and was the only one with
       # no floor. pytest's exit code cannot distinguish "everything passed"
@@ -644,6 +678,14 @@ jobs:
           print(f"{passed} of {len(held)} test(s) of the wheel passed")
           PY
 
+  # A user's first install while GitHub or the disk misbehaves, on Linux and Windows (.github/workflows/install-lab.yml).
+  install-lab:
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    uses: ./.github/workflows/install-lab.yml
+    with:
+      artifact: ${{ needs.core-on-index.outputs.artifact }}
+
   # `gate` is the ONLY context main requires, so a check this job does not wait
   # for is a check the branch protection cannot see. It waited for three of the
   # five, and the two it left out are not minor ones: `english` is the gate
@@ -683,10 +725,120 @@ jobs:
       core_source: ${{ needs.core-on-index.outputs.source }}
       core_sha: ${{ needs.core-on-index.outputs.core_sha }}
 
+  # THE BUILT PACKAGE OF A LINE ROUND, built once: the suites below run these bytes and `gate` signs them; publish.yml uploads them without building.
+  build:
+    if: startsWith(github.ref, 'refs/heads/engine/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read          # the wheel of the core's line run
+      id-token: write        # the signature of who built these files
+      attestations: write
+    outputs:
+      digests: ${{ steps.describe.outputs.digests }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      # publish.yml refuses a ledger that misses a version the index serves, and it asks after the browser of the release is public.
+      - name: the ledger of the line records every version the index serves
+        run: python scripts/release_line.py covered
+      # A LINE DOES NOT WAIT FOR THE VERDICT OF THE ROUND ABOVE IT: it checks, before anything else, who built the core wheel it runs on
+      # (signer the core's ci.yml, source digest the commit the pointer names). The verdict of the core's round is judged before the upload.
+      - name: the core wheel of this line was built by the core's workflow from the commit the pointer names
+        if: hashFiles('ci/engine-candidate.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python scripts/ci_engine_candidate.py core-wheel --dest "$RUNNER_TEMP/core-dist"
+          COMMIT=$(python3 -c 'import json; print(json.load(open("ci/engine-candidate.json"))["core_commit"])')
+          gh attestation verify "$RUNNER_TEMP"/core-dist/*.whl --repo oss-invisible/core \
+            --signer-workflow oss-invisible/core/.github/workflows/ci.yml --source-digest "$COMMIT"
+      - run: python -m pip install --upgrade pip build twine
+      - run: python -m build
+      - name: twine check
+        run: twine check dist/*
+      - id: describe
+        run: python scripts/built_wheel.py describe dist
+      - name: the version of the package
+        id: version
+        run: python3 -c 'import tomllib; print("version=" + tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: package-dist
+          path: dist/
+          if-no-files-found: error
+      # WHO BUILT THESE FILES, signed as soon as they exist: a line downstream (the MCP server) checks this signature instead of waiting
+      # for the verdict of this round. It says nothing about the tests: the verdict `gate` signs does.
+      - if: github.event_name == 'merge_group' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/firefox-'))
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+
+  real-sites:
+    needs: build
+    if: startsWith(github.ref, 'refs/heads/engine/')
+    uses: ./.github/workflows/real-sites.yml
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    with:
+      digests: ${{ needs.build.outputs.digests }}
+      version: ${{ needs.build.outputs.version }}
+
+  launch-matrix:
+    needs: build
+    if: startsWith(github.ref, 'refs/heads/engine/')
+    uses: ./.github/workflows/firefox-launch-matrix.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      digests: ${{ needs.build.outputs.digests }}
+
+  # The half of the user's install that exists before the release: the built wheel installed by the README's block and started, the engine already in the store.
+  # The download from the public release is publish.yml's.
+  user-install:
+    needs: build
+    if: startsWith(github.ref, 'refs/heads/engine/')
+    uses: ./.github/workflows/user-install.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      digests: ${{ needs.build.outputs.digests }}
+
+  real-geoip-database:
+    if: startsWith(github.ref, 'refs/heads/engine/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: The engine of the line, where fetch looks
+        uses: ./.github/actions/line-engine
+      - name: Install the wrapper (its core is the wheel of the line)
+        run: python -m pip install -e . maxminddb
+      - name: The real GeoIP database - the product's road, the lab database against it, every zone known
+        run: python scripts/ci_real_geoip_check.py
+
   gate:
-    needs: [core-on-index, version-raised, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity, list-against-main, regressions-prove, official]
+    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests]
     if: always()
     runs-on: ubuntu-latest
+    # id-token and attestations are used only on a line round, but a job cannot ask for them by event: every caller of this workflow grants them.
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
       # A pull request that raises the version wants every copy green: a skipped one is red (scripts/ci_hunt.py).
@@ -695,15 +847,10 @@ jobs:
           RAISED_RESULT: ${{ needs.version-raised.result }}
           RAISED: ${{ needs.version-raised.outputs.raised }}
           UNIT: ${{ needs.unit.result }}
+          E2E: ${{ needs.e2e.result }}
           COPY_2: ${{ needs.copy-2.result }}
           COPY_3: ${{ needs.copy-3.result }}
         run: python3 scripts/ci_hunt.py gate
-      # The first e2e is another workflow, which `needs` cannot name: its run for this head is waited for and read.
-      - name: the first e2e of a version raised is green too
-        if: "!cancelled() && needs.version-raised.outputs.raised == 'true' && github.event_name == 'pull_request'"
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/ci_hunt.py first-e2e --repo "${{ github.repository }}" --sha "${{ github.event.pull_request.head.sha }}"
       - name: the test, the copy and the leg of every red
         if: failure() && needs.version-raised.outputs.raised == 'true'
         env:
@@ -721,9 +868,23 @@ jobs:
           echo "way-in:        ${{ needs.way-in.result }}"
           echo "version:       ${{ needs.version.result }}"
           echo "install-job:   ${{ needs.install-job.result }}"
+          echo "install-lab:   ${{ needs.install-lab.result }}"
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
           echo "list-against-main: ${{ needs.list-against-main.result }}"
           echo "official:      ${{ needs.official.result }}"
+          echo "e2e:           ${{ needs.e2e.result }}"
+          echo "fakeweb:       ${{ needs.fakeweb.result }}"
+          echo "linux-images:  ${{ needs.linux-images.result }}"
+          # The workflows of the browser run on every event of this one: success is the only green.
+          for result in "${{ needs.e2e.result }}" "${{ needs.fakeweb.result }}" "${{ needs.linux-images.result }}"; do
+            if [ "$result" != "success" ]; then
+              echo "a workflow of the browser (e2e, fakeweb, linux-images) is not green"; exit 1
+            fi
+          done
+          # A round that builds the core from its branch and has none would skip the suites above and read green.
+          if [ "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}" = "true" ] && [ "${{ needs.core-on-index.outputs.available }}" != "true" ]; then
+            echo "no core for this round: the suites did not run"; exit 1
+          fi
           case "${{ needs.changed-tests.result }}" in
             failure|cancelled) echo "a changed test file is red"; exit 1 ;;
           esac
@@ -754,6 +915,9 @@ jobs:
           case "${{ needs.install-job.result }}" in
             failure|cancelled) echo "the user-install job would not run on a release, or leaks"; exit 1 ;;
           esac
+          case "${{ needs.install-lab.result }}" in
+            failure|cancelled) echo "a first install with GitHub misbehaving is red"; exit 1 ;;
+          esac
           # The proof of the new rows: on a pull request or a branch it must have run and passed, on main it does not run.
           if [ "${{ (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && needs.core-on-index.outputs.available == 'true' }}" = "true" ]; then
             if [ "${{ needs.regressions-prove.result }}" != "success" ]; then
@@ -768,13 +932,79 @@ jobs:
           if [ "${{ needs.list-against-main.result }}" != "success" ]; then
             echo "the suite list does not agree with main's, or it was not compared"; exit 1
           fi
+          echo "web-tests:     ${{ needs.web-tests.result }}"
+          if [ "${{ needs.web-tests.result }}" != "success" ]; then
+            if [ "${{ needs.web-tests.result }}" != "skipped" ] || [ "${{ needs.core-on-index.outputs.available }}" = "true" ]; then
+              echo "the web-platform-tests are not green"; exit 1
+            fi
+          fi
           # A suite that did not run is red; it is skipped only when the core of the pin is not to be had.
           if [ "${{ needs.official.result }}" != "success" ]; then
             if [ "${{ needs.official.result }}" != "skipped" ] || [ "${{ needs.core-on-index.outputs.available }}" = "true" ]; then
               echo "the official suite is not green"; exit 1
             fi
           fi
+          # The jobs of the built package exist only on a line round, and there each one must have run and passed.
+          if [ "${{ startsWith(github.ref, 'refs/heads/engine/') }}" = "true" ]; then
+            for result in "${{ needs.build.result }}" "${{ needs.real-sites.result }}" "${{ needs.launch-matrix.result }}" "${{ needs.user-install.result }}" "${{ needs.real-geoip-database.result }}"; do
+              if [ "$result" != "success" ]; then
+                echo "a check of the built package of the line is not green: $result"; exit 1
+              fi
+            done
+          fi
           echo "ok"
+
+      # The verdict of every job of every attempt (oss-invisible/core): a red run again until green stays red, and a skip is green only if it is declared here.
+      - name: one verdict for every job of the run
+        id: verdict
+        uses: oss-invisible/core/.github/actions/verdict@a5929eb5397b791668ae30641a0253862a10085b # core r79, the verdict action
+        with:
+          needs: ${{ toJSON(needs) }}
+          declared-skips: |
+            # the copies of a suite run only when the version is raised; refused above when it was and one did not run
+            copy-2, copy-3, copy 2, copy 3
+            # the second round of the web tests runs only when the first leaves pages to settle; a skip with pages to settle is refused
+            # by "Every part ran to its end" of web-tests / verdict
+            web-tests / settle
+            *engine cost (*
+            *e2e (windows-11-arm*fonts against retail)
+            *e2e (page oracle*is it touched)
+            *e2e (page oracle*final seeds *
+            copy */ e2e (dualstack*seconds of each run)
+            *engine starts
+            *the core of the branch*built
+            *linux-deps-prove
+            ${{ github.event_name != 'pull_request' && 'version' || '' }}
+            ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'changed-tests, regressions-prove, *prove (*' || '' }}
+            ${{ !startsWith(github.ref, 'refs/heads/engine/') && 'build, real-sites, launch-matrix, user-install, real-geoip-database' || '' }}
+            ${{ startsWith(github.ref, 'refs/heads/engine/') && '*admit (*, *admission report' || '' }}
+
+      # THE SIGNATURE (line rounds): the tree, the wheel and sdist, the engine and the proofs. publish.yml promotes these bytes and refuses any other.
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/')
+        with:
+          python-version: "3.12"
+      - name: the engine and the core wheel of the line
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/')
+        uses: oss-invisible/core/.github/actions/engine-candidate@66cb65080154ebf399509193b32ed6e692c6dc4c # core r79, the engine-candidate action
+      - name: the built package of this run
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/')
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: package-dist
+          path: package-dist
+      - name: sign the verdict
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/')
+        uses: oss-invisible/core/.github/actions/attest-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d # core r79, the attest-verdict action
+        with:
+          report: ${{ steps.verdict.outputs.report }}
+          seal: ${{ env.INVISIBLE_SEAL_FILE }}
+          engine-tag: firefox-79
+          package-name: invisible-playwright
+          package-version: ${{ needs.build.outputs.version }}
+          package-files: |
+            package-dist/*.whl
+            package-dist/*.tar.gz
 
   # Measured 2026-09-04: 0.10.0 was on the index while main sat on 0.10.0 with
   # FIFTEEN commits of different content on top of the tag - 39 files, 841
@@ -814,6 +1044,17 @@ jobs:
           JUDGE="$RUNNER_TEMP/main/ci_verdict.py"
           grep -q "^def cmd_list" "$JUDGE" || JUDGE=scripts/ci_verdict.py
           python "$JUDGE" list --required ci/required-suites.json --main-required "$RUNNER_TEMP/main/required-suites.json"
+      - name: every folder of the web platform tests that main runs is still run
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git cat-file -e origin/main:wpt_bank/folders.json; then
+            git show origin/main:wpt_bank/folders.json > "$RUNNER_TEMP/main/folders.json"
+            git show origin/main:wpt_bank/folders.py > "$RUNNER_TEMP/main/folders.py"
+            JUDGE="$RUNNER_TEMP/main/folders.py"
+            grep -q "^def dropped" "$JUDGE" || JUDGE=wpt_bank/folders.py
+            python "$JUDGE" kept "$RUNNER_TEMP/main/folders.json" wpt_bank/folders.json
+          fi
 
   version:
     if: github.event_name == 'pull_request'

@@ -1,6 +1,6 @@
 ---
 title: "AudioContext fingerprinting, and why adding noise backfired"
-description: "AudioContext fingerprinting is usually beaten with noise. We shipped that defence, measured it, and it made sessions easier to detect. The seven values and why."
+description: "AudioContext fingerprinting is usually beaten with noise. Measured on and off, it makes sessions easier to detect. The seven values and why."
 parent: "Canvas, WebGL, Fonts and Audio"
 grand_parent: "Guides"
 nav_order: 8
@@ -14,8 +14,8 @@ not for the reason usually given.
 
 The usual reason is that the audio pipeline is low-level and mathematically involved.
 The real reason is simpler and more annoying: **the obvious defence makes you easier
-to detect, not harder.** We shipped that defence, measured it, and turned it off. This
-page is what the measurements said.
+to detect, not harder.** This package adds no audio noise. This page is what the
+measurements say.
 
 ## What is actually being measured
 
@@ -58,10 +58,10 @@ individual value in it is unusual.
 ## The mistake: noise that gets asked about twice
 
 The intuitive defence is the canvas one: add a small amount of noise to the rendered
-samples so the hash differs per session. We implemented exactly that, seeded so the
-same identity always produced the same audio.
+samples so the hash differs per session, seeded so the same identity always produces
+the same audio.
 
-Two things went wrong, and the second one is the interesting one.
+Two things go wrong with it, and the second one is the interesting one.
 
 ## Silence is a trap
 
@@ -92,24 +92,24 @@ have to recognise your noise. It only has to ask a question whose correct answer
 
 ## The defence was the signal
 
-The second problem was not expected: with the noise correctly guarded and passing the
-silence checks, a commercial fingerprinting service still scored the browser as
-tampered. We isolated the audio noise with a kill switch and ran it both ways on the
-same machine and the same identity:
+The second problem is less expected: with the noise correctly guarded and passing the
+silence checks, a commercial fingerprinting service can still score the browser as
+tampered. An A/B measurement with the audio noise switched on and off, on the same
+machine and the same identity, gives:
 
 | Audio noise | tampering score |
 |---|---|
 | on | 0.4349 |
 | off | 0.0564 |
 
-Nearly an order of magnitude, from one feature. The audio noise was not one
-contributor among many, it was the dominant one.
+Nearly an order of magnitude, from one feature. The audio noise is not one
+contributor among many, it is the dominant one.
 
-So we ship with it **off**. The un-noised audio output is still host-independent,
-because the values around it are set from the seed and the render is deterministic, and
-it matches what a real Firefox on that configuration produces. Turning the noise off
-did not make sessions linkable: it made them identical to the honest answer, which is
-what everything else on that machine is claiming anyway.
+That is why the package adds none. The un-noised audio output is still
+host-independent, because the render is deterministic and reads the same under every
+seed, and it matches what a real Firefox on that configuration produces. It does not
+make sessions linkable: it makes them identical to the honest answer, which is what
+everything else on that machine is claiming anyway.
 
 That inversion is the lesson worth carrying:
 
@@ -124,18 +124,19 @@ the disguise.
 
 ## Getting the details right, if you do add noise
 
-Two things we got wrong on the first attempt and had to measure our way out of.
+Two things are easy to get wrong.
 
 **Scale is per-surface.** Frequency data is in decibels, roughly -100 to 0. Time domain
 data is amplitude, -1 to 1. The same epsilon on both is either invisible on one and
-enormous on the other. We ended up around `1e-4` for frequency, `1e-7` for time domain,
-and `1e-5` for the compressor's single reduction float.
+enormous on the other. The workable orders of magnitude are around `1e-4` for
+frequency, `1e-7` for time domain, and `1e-5` for the compressor's single reduction
+float.
 
 **The noise has to be a function of the seed and the position, not of a random number
 generator.** If it is random per call, reading the same value twice returns two
-different answers, and a script that reads it twice is a script anyone can write. Ours
-hashes the seed together with the channel index and the sample position, so the same
-identity renders the same buffer forever, and two reads agree.
+different answers, and a script that reads it twice is a script anyone can write. A
+hash of the seed, the channel index and the sample position renders the same buffer
+for the same identity every time, and two reads agree.
 
 That second point is the one that catches most tools. It is easy to check and it is
 checked.
@@ -190,9 +191,8 @@ help. Against a system asking whether you are tampering, they are the thing it f
 harder to fake convincingly, because it is seven values that have to agree plus a
 render that has to look like it came from the device the other six describe.
 
-**Why does my audio fingerprint differ between headless and headed?** Usually the audio
-device. A headless container often has none, so the values fall back to defaults that
-say so.
+**Why does my audio fingerprint differ between headless and headed?** It does not: with no
+sound device the browser answers as a PC that has one.
 
 ## Sources
 

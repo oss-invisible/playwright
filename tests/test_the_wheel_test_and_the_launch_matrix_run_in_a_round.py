@@ -149,8 +149,8 @@ def wheel_problems(tests_yml: str) -> List[str]:
     return out
 
 
-def launch_matrix_problems(launch_yml: str, publish_yml: str) -> List[str]:
-    """What is wrong with the way these texts of firefox-launch-matrix.yml and publish.yml launch the package that goes out (empty: nothing)."""
+def launch_matrix_problems(launch_yml: str, tests_yml: str) -> List[str]:
+    """What is wrong with the way these texts of firefox-launch-matrix.yml and tests.yml launch the package that goes out (empty: nothing)."""
     out = []
     on = block(launch_yml, "on", 0) or block(launch_yml, '"on"', 0)
     if block(block(on or "", "workflow_call", 2) or "", "digests", 6) is None:
@@ -162,12 +162,12 @@ def launch_matrix_problems(launch_yml: str, publish_yml: str) -> List[str]:
         paths = values(pull, "paths")
         if paths is not None and LAUNCH_PATH not in paths:
             out.append(f"the `pull_request` paths are {paths}, without {LAUNCH_PATH}: a change of the file does not start it")
-    publish = jobs_of(publish_yml)
-    call = publish.get("launch-matrix") or ""
+    round_ = jobs_of(tests_yml)
+    call = round_.get("launch-matrix") or ""
     if "uses: ./" + LAUNCH_PATH not in call or "digests: ${{ needs.build.outputs.digests }}" not in call:
-        out.append("publish.yml does not call the matrix with the digests of its build")
-    if "launch-matrix" not in (values(publish.get("upload") or "", "needs") or []):
-        out.append("the `upload` of publish.yml does not need `launch-matrix`: the package would go out without the launches")
+        out.append("tests.yml does not call the matrix with the digests of its build")
+    if "launch-matrix" not in (values(round_.get("gate") or "", "needs") or []):
+        out.append("the `gate` of tests.yml does not need `launch-matrix`: the verdict would be signed without the launches")
     jobs = jobs_of(launch_yml)
     smoke = jobs.get("smoke") or ""
     if "uses: ./.github/actions/built-wheel" not in smoke or 'pip install "$BUILT_WHEEL"' not in smoke:
@@ -176,7 +176,8 @@ def launch_matrix_problems(launch_yml: str, publish_yml: str) -> List[str]:
     if (values(launched, "needs") != ["smoke"] or "if: always() && inputs.digests != ''" not in launched
             or 'test "$SMOKE" = success' not in launched):
         out.append("no job is red when the launches of a built package were skipped: the call would be green without them")
-    if "from-branch: ${{ inputs.digests == '' &&" not in (jobs.get("core-on-index") or ""):
+    if ("from-branch: ${{ startsWith(github.ref, 'refs/heads/engine/') || (inputs.digests == '' &&"
+            not in (jobs.get("core-on-index") or "")):
         out.append("a built package may take its core from a branch: a user's install takes it from the index")
     return out
 
@@ -206,7 +207,7 @@ def test_the_tests_workflow_runs_the_slow_test_of_the_wheel_on_linux_and_windows
 
 
 def test_the_launch_matrix_launches_the_built_package_before_the_upload_and_on_a_change_of_its_file():
-    problems = launch_matrix_problems(LAUNCH.read_text(encoding="utf-8"), PUBLISH.read_text(encoding="utf-8"))
+    problems = launch_matrix_problems(LAUNCH.read_text(encoding="utf-8"), TESTS.read_text(encoding="utf-8"))
     assert not problems, "firefox-launch-matrix.yml does not run on what goes out:\n  " + "\n  ".join(problems)
 
 
@@ -242,8 +243,8 @@ def test_the_wheel_check_is_red_on_each_way_to_lose_the_job(what):
 _PULL = "  pull_request:\n    paths:\n      - '.github/workflows/firefox-launch-matrix.yml'\n"
 LAUNCH_BREAKS = {
     "the matrix cannot be called": (LAUNCH, None, "  workflow_call:\n", "  workflow_gone:\n"),
-    "publish does not call it": (PUBLISH, "launch-matrix", "uses: ./.github/workflows/firefox-launch-matrix.yml", "uses: ./.github/workflows/fakeweb.yml"),
-    "the upload does not wait for it": (PUBLISH, "upload", ", launch-matrix,", ","),
+    "the round does not call it": (TESTS, "launch-matrix", "uses: ./.github/workflows/firefox-launch-matrix.yml", "uses: ./.github/workflows/fakeweb.yml"),
+    "the gate does not wait for it": (TESTS, "gate", "[build, real-sites, launch-matrix,", "[build, real-sites,"),
     "no pull_request": (LAUNCH, None, _PULL, ""),
     "the pull_request is on another path": (LAUNCH, None, _PULL, "  pull_request:\n    paths:\n      - 'README.md'\n"),
     "the smoke installs the checkout": (LAUNCH, "smoke", 'pip install "$BUILT_WHEEL"', "pip install ."),
@@ -255,9 +256,9 @@ LAUNCH_BREAKS = {
 @pytest.mark.parametrize("what", sorted(LAUNCH_BREAKS))
 def test_the_launch_matrix_check_is_red_on_each_way_to_lose_its_events(what):
     file, job, old, new = LAUNCH_BREAKS[what]
-    texts = {LAUNCH: LAUNCH.read_text(encoding="utf-8"), PUBLISH: PUBLISH.read_text(encoding="utf-8")}
+    texts = {LAUNCH: LAUNCH.read_text(encoding="utf-8"), TESTS: TESTS.read_text(encoding="utf-8")}
     texts[file] = _break(texts[file], job, old, new)
-    assert launch_matrix_problems(texts[LAUNCH], texts[PUBLISH]), f"the check stays green when {what}"
+    assert launch_matrix_problems(texts[LAUNCH], texts[TESTS]), f"the check stays green when {what}"
 
 
 def test_every_workflow_started_by_another_refuses_a_publication_of_a_fork():

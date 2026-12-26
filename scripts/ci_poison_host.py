@@ -181,7 +181,7 @@ def declared(seed: int, reference=None, dpr: float = 1.0) -> dict:
     return {"timezone": intl["DateTimeFormat"]["timeZone"], "offsets": intl["offsets"], "locale": intl["DateTimeFormat"]["locale"],
             "language": intl["languages"][0], "date_full": intl["strings"][4], "number": intl["strings"][3],
             "dark": bool(prefs["ui.systemUsesDarkTheme"]),
-            "sample_rate": prefs[personas.P + "audio.sample_rate"], "max_channels": prefs[personas.P + "audio.max_channel_count"]}
+            "sample_rate": prefs["media.cubeb.force_sample_rate"], "max_channels": prefs[personas.P + "audio.max_channel_count"]}
 
 
 def _is_canary_width(width) -> bool:

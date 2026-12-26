@@ -692,11 +692,6 @@
     0.0,
     1
    ],
-   "tests/test_moz_element_paints_a_webgl_canvas_as_drawn_e2e.py": [
-    19.8,
-    0.0,
-    1
-   ],
    "tests/test_native_line_endings_are_windows_e2e.py": [
     7.6,
     0.0,
@@ -1876,11 +1871,6 @@
    ],
    "tests/test_mouse_events_keep_their_values_e2e.py": [
     9.3,
-    0.0,
-    1
-   ],
-   "tests/test_moz_element_paints_a_webgl_canvas_as_drawn_e2e.py": [
-    16.9,
     0.0,
     1
    ],

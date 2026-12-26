@@ -43,13 +43,13 @@ seed-derived identity gives you.
 ## One seed per watched identity
 
 `invisible_playwright` derives roughly 400 fingerprint fields - GPU string, canvas hash,
-audio context, font list, screen geometry - from a single integer seed. Pass the same
+audio context, screen geometry - from a single integer seed. Pass the same
 seed and you get the same machine, deterministically, every run:
 
 ```python
 from invisible_playwright import InvisiblePlaywright
 
-# Day 1 and day 30 produce a byte-identical browser.
+# Day 1 and day 30 produce the same browser.
 with InvisiblePlaywright(seed=42) as browser:
     page = browser.new_page()
     page.goto("https://example.com/product/widget")
@@ -185,7 +185,7 @@ A seed pins the machine. It does not pin the two other things that a returning v
 also keeps constant, and if the price is personalised, those matter as much as the
 fingerprint.
 
-The first is the network exit. A byte-identical browser that appears on a different
+The first is the network exit. The same browser that appears on a different
 country's IP every day is telling two contradictory stories: the same device, teleporting.
 For a monitor, pin the proxy exit the same way you pin the seed, and let the browser's
 timezone follow it so the two agree. `invisible_playwright` derives timezone from the
@@ -223,7 +223,7 @@ the page shell, so an immediate read gets the skeleton. Wait for the price eleme
 
 **Should I use a new fingerprint for each run?** Not for a monitor. A monitor revisits the
 same URLs daily, and a fresh random device each time reads as one page being polled by a
-rotating cast. Use one fixed seed per watched identity so day 2 is byte-identical to day 1.
+rotating cast. Use one fixed seed per watched identity so day 2 is the same browser as day 1.
 
 **How do I detect a price change?** Persist every sample to an append-only file and compare
 today's value for a URL against the last one you recorded for that same URL. The series is

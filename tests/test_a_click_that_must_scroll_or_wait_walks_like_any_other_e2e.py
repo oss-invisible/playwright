@@ -4,6 +4,10 @@ of `pointermove`, then the press off the centre of the box (oss-invisible/playwr
 The page is asked: it keeps every `pointermove` before the press with the scroll it was read at, and the point of the press. Before the fix such a click was ONE
 `pointermove` onto the exact centre. The order asked is a hand's: the element is there, the page scrolls, the hand goes, presses; so no `pointermove` is read at
 a scroll other than the one the press is read at. The unit test (`test_pointer_server`) holds what the engine is sent; this holds what the page hears.
+
+The points are read with `getCoalescedEvents()`, each with its own `timeStamp`: Firefox fuses the moves of one refresh into one `pointermove`, so on a slow frame
+two events as dispatched are one step twice as long, and the step judged would be the machine's. `getCoalescedEvents` is only in a secure context, hence the
+`https` document.
 """
 from __future__ import annotations
 
@@ -20,7 +24,8 @@ SEEDS = (4261, 7, 991)
 
 RECORD = """<script>
 window.moves = []; window.down = null; window.clicks = 0; window.ups = 0;
-document.addEventListener('pointermove', e => { if (window.down === null) window.moves.push([e.clientX, e.clientY, window.scrollY]); }, true);
+document.addEventListener('pointermove', e => { if (window.down === null)
+    for (const c of e.getCoalescedEvents()) window.moves.push([c.clientX, c.clientY, window.scrollY, c.timeStamp]); }, true);
 document.addEventListener('pointerdown', e => { if (window.down === null) window.down = [e.clientX, e.clientY, window.scrollY]; }, true);
 document.addEventListener('pointerup', () => window.ups++, true);
 document.addEventListener('click', e => { if (e.target.id === 'b') window.clicks++; }, true);
@@ -43,10 +48,42 @@ FRAMED = _document('<iframe id="f" style="position:absolute;left:0;top:0;width:9
 CASES = {"in view": IN_VIEW, "below the fold": BELOW, "late": LATE, "in a frame": FRAMED}
 
 
-def _clicked(browser, case):
-    """The page's record after one `click` on the case's button."""
+#: Secure, so that `getCoalescedEvents` is there; answered by the route, never by a network.
+URL = "https://walk.test/"
+
+
+def _load(page, document):
+    page.route(URL, lambda route: route.fulfill(content_type="text/html", body=document))
+    page.goto(URL, wait_until="load")
+
+
+#: `event.timeStamp` is clamped to 1000 us and jittered one step forward (Firefox `StaticPrefList.yaml`,
+#: `privacy.resistFingerprinting.reduceTimerPrecision.microseconds` and `.jitter`): a difference of two is off by less than 2 ms.
+TIMESTAMP_SLACK_MS = 2.0
+#: Each of two points read is within a pixel of the planned one.
+PIXEL_SLACK = 2.0
+
+
+def _record_plans(monkeypatch):
+    """The plans the hand hands to the core, as they are: `(origin, [(t_ms, x, y), ...])` for each walk."""
+    from invisible_core.juggler.actions import Actions
+
+    plans, walk = [], Actions.walk
+
+    def recorded(self, events, **kw):
+        evs = list(events)
+        plans.append((kw.get("origin") or self.position, [(e.t_ms, e.x, e.y) for e in evs]))
+        return walk(self, evs, **kw)
+
+    monkeypatch.setattr(Actions, "walk", recorded)
+    return plans
+
+
+def _clicked(browser, case, plans):
+    """The page's record after one `click` on the case's button, and the plans of that click."""
     page = browser.new_context().new_page()
-    page.set_content(CASES[case])
+    _load(page, CASES[case])
+    del plans[:]
     if case == "in a frame":
         page.frame_locator("#f").locator("#b").click()
         frame = page.frames[1]
@@ -54,28 +91,85 @@ def _clicked(browser, case):
         page.click("#b")
         frame = page
     seen = frame.evaluate("({moves: window.moves, down: window.down, clicks: window.clicks})")
+    #: The points outside the frame, which its document does not hear (the frame is at the origin: same coordinates).
+    seen["outside"] = page.evaluate("window.moves") if case == "in a frame" else []
+    seen["plans"] = list(plans)
     page.context.close()
     return seen
 
 
+def _at_the_speed_of_the_plan(moves, plans, what):
+    """No two points read are further apart than the plan's peak speed carries in the time between their `timeStamp`s.
+
+    The engine gives each event of a stroke the birth its plan has, however late it is sent (`juggler/StrokeBirth.js`), and a sample
+    the pacer drops adds its distance and its time to the next: a slow machine stretches times and steps together, a jump does not."""
+    speeds = []
+    for origin, evs in plans:
+        points = [(0.0, origin[0], origin[1])] + evs
+        speeds += [math.hypot(b[1] - a[1], b[2] - a[2]) / (b[0] - a[0]) for a, b in zip(points, points[1:]) if b[0] > a[0]]
+    peak = max(speeds)
+    for a, b in zip(moves, moves[1:]):
+        step, ms = math.hypot(b[0] - a[0], b[1] - a[1]), b[3] - a[3]
+        assert step <= peak * (ms + TIMESTAMP_SLACK_MS) + PIXEL_SLACK, (
+            "%s: %.0f px in %.1f ms, the plan's peak is %.1f px/ms: %r" % (what, step, ms, peak, moves))
+
+
+def _reach(plans):
+    """The longest step the pacer can send: twice a plan's largest step, or its first point from where the pointer stands."""
+    reaches = []
+    for origin, evs in plans:
+        step = max((math.hypot(b[1] - a[1], b[2] - a[2]) for a, b in zip(evs, evs[1:])), default=0.0)
+        reaches.append(max(2.0 * step, math.hypot(evs[0][1] - origin[0], evs[0][2] - origin[1]) if evs else 0.0))
+    return max(reaches)
+
+
+def _no_step_beyond_the_reach(moves, plans, what):
+    """Whatever time passed: a merge stays within the pacer's reach, so a longer step is a jump, even one stamped at the plan's pace."""
+    reach = _reach(plans)
+    for a, b in zip(moves, moves[1:]):
+        step = math.hypot(b[0] - a[0], b[1] - a[1])
+        assert step <= reach + PIXEL_SLACK, "%s: one step of %.0f px, the pacer's reach is %.0f: %r" % (what, step, reach, moves)
+
+
+def _every_planned_point_is_near_one_read(read, plans, what):
+    """The page read the points of the plan but those the pacer merged: it drops one only while the next lies within its reach,
+    twice the plan's largest step, of the last one sent (`invisible_core.juggler._pacing.Pacer`)."""
+    for origin, evs in plans:
+        reach = 2.0 * max((math.hypot(b[1] - a[1], b[2] - a[2]) for a, b in zip(evs, evs[1:])), default=0.0)
+        heard = [(m[0], m[1]) for m in read] + [tuple(origin)]
+        for _, x, y in evs:
+            near = min(math.hypot(x - q[0], y - q[1]) for q in heard)
+            assert near <= reach + PIXEL_SLACK, (
+                "%s: the planned point (%.0f, %.0f) is %.0f px from any point read, the pacer's reach is %.0f: %r" % (what, x, y, near, reach, read))
+
+
 def _walked(seen, what):
     assert seen["clicks"] == 1, "%s: the button was not clicked: %r" % (what, seen)
-    moves, down = seen["moves"], seen["down"]
+    moves, down, plans = seen["moves"], seen["down"], seen["plans"]
     assert len(moves) > 3, "%s: the page read %d pointermove before the press (a jump, not a walk): %r" % (what, len(moves), seen)
-    steps = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(moves, moves[1:])]
-    assert max(steps) < 250, "%s: the path has one step of %.0f px: %r" % (what, max(steps), moves)
+    assert any(evs for _, evs in plans), "%s: the click walked no plan: %r" % (what, plans)
+    _at_the_speed_of_the_plan(moves, plans, what)
+    _every_planned_point_is_near_one_read(moves + seen["outside"], plans, what)
+    _no_step_beyond_the_reach(moves, plans, what)
+    #: The judgements are red on a jump: one point 296 px further 8 ms after the last, and one past the reach however late.
+    last = moves[-1]
+    with pytest.raises(AssertionError):
+        _at_the_speed_of_the_plan(moves + [[last[0] + 296, last[1], last[2], last[3] + 8.0]], plans, what)
+    with pytest.raises(AssertionError):
+        _no_step_beyond_the_reach(moves + [[last[0] + _reach(plans) + 50, last[1], last[2], last[3] + 1000.0]], plans, what)
     assert {m[2] for m in moves} == {down[2]}, "%s: a pointermove was read before the page had scrolled to the element: %r" % (what, seen)
 
 
 @pytest.mark.e2e
-def test_a_click_walks_and_lands_off_the_centre_whether_it_scrolls_waits_or_is_in_a_frame(firefox_binary):
+def test_a_click_walks_and_lands_off_the_centre_whether_it_scrolls_waits_or_is_in_a_frame(firefox_binary, monkeypatch):
     from invisible_playwright import InvisiblePlaywright
 
+    plans = _record_plans(monkeypatch)
     pressed = {case: [] for case in CASES}
     for seed in SEEDS:
         with InvisiblePlaywright(seed=seed, binary_path=firefox_binary, headless=True, humanize=True) as browser:
             for case in CASES:
-                seen = _clicked(browser, case)
+                seen = _clicked(browser, case, plans)
                 _walked(seen, "%s, seed %d" % (case, seed))
                 x, y, scrolled = seen["down"]
                 top = BELOW_THE_FOLD if case == "below the fold" else TOP
@@ -91,7 +185,7 @@ def test_a_drag_below_the_fold_walks_to_its_source(firefox_binary):
     document = _document(_button(BELOW_THE_FOLD, "a") + _button(BELOW_THE_FOLD + 200, "b"))
     with InvisiblePlaywright(seed=SEEDS[0], binary_path=firefox_binary, headless=True, humanize=True) as browser:
         page = browser.new_context().new_page()
-        page.set_content(document)
+        _load(page, document)
         page.drag_and_drop("#a", "#b")
         seen = page.evaluate("({moves: window.moves, down: window.down, ups: window.ups})")
     assert seen["ups"] == 1 and len(seen["moves"]) > 3, seen
@@ -106,7 +200,7 @@ def test_an_element_that_never_comes_fails_in_the_callers_time_with_the_actions_
     for humanize in (True, False):
         with InvisiblePlaywright(seed=SEEDS[0], binary_path=firefox_binary, headless=True, humanize=humanize) as browser:
             page = browser.new_context().new_page()
-            page.set_content(IN_VIEW)
+            _load(page, IN_VIEW)
             began = time.monotonic()
             with pytest.raises(Exception) as failed:
                 page.click("#nothing", timeout=2000)

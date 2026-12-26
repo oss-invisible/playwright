@@ -494,7 +494,7 @@ def junit_of(tmp_path, items, retail=None, legs=None, make_dumps=True):
     out = tmp_path / "gate-junit" / "host-gate.xml"
     from unittest import mock
     with mock.patch.object(gate, "load_exceptions", lambda: {}):  # the repository's own list is not the subject here
-        rc = gate.main(["compare", str(dumps), "--reference", str(ref), "--junit", str(out)])
+        rc = gate.main(["compare", str(dumps), "--reference", str(ref), "--junit", str(out), "--legs", *LEGS])
     cases = {}
     for tc in ET.parse(out).getroot().iter("testcase"):
         assert tc.get("classname") == "scripts.ci_host_gate"  # the judge reads it as scripts/ci_host_gate.py

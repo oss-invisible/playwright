@@ -40,7 +40,8 @@ from _retail_reference import Driver, run_retail_twin
 from _stock_twin import both, differences
 from _window_origin import CASES, DEADLINE_S, wait_for
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
+pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
 
 #: ``LookAndFeel::kDefaultTooltipOffset`` (widget/LookAndFeel.h:349): how far below the pointer an unanchored tooltip opens, CSS pixels, at the default cursor size.
 DEFAULT_TOOLTIP_OFFSET = 21
@@ -157,7 +158,7 @@ def test_a_tooltip_opens_at_the_pointer_as_on_retail(firefox_binary, monkeypatch
     with Sites() as sites:
         sites.route("A", "/page", lambda handler: TOP % sites.url("B", "/tip"))
         sites.route("B", "/tip", FRAME)
-        retail, ours = run_retail_twin(case, firefox_binary, lambda driver: _steps(sites, driver))
+        retail, ours = run_retail_twin(case, firefox_binary, lambda driver: _steps(sites, driver), reads_focus=True)
     # two device pixels: the point is a device pixel and the popup's position is rounded once more
     relation = lambda record: {name: {key: value[key] for key in ("dx", "dy")} for name, value in record["measured"].items()}  # noqa: E731
     differing = differences(relation(retail), relation(ours), {"dx": 2.0, "dy": 2.0}, "measured")

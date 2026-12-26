@@ -1,0 +1,42 @@
+# For the jobs of a LINE round (a push to engine/**) that install the built package and then fetch the engine the way a user does: the engine of the train is not
+# published yet. It takes the engine and the core wheel the pointer names (the core's engine-candidate action, pinned), puts the tree where `invisible_playwright
+# fetch` looks for it, and names the folder of the core wheel for pip and uv. `fetch` verifies the tree against the seal and adopts it without a download. The job has
+# `permissions: contents: read, actions: read`. Without ci/engine-candidate.json it does nothing. Use it after setup-python, only on the line: publish.yml
+# downloads from the public release, which is what it has to prove.
+name: the engine of the line, where fetch looks
+description: Puts the engine of the train in the engine store and names the core wheel of the line for pip and uv.
+runs:
+  using: composite
+  steps:
+    - id: candidate
+      uses: oss-invisible/core/.github/actions/engine-candidate@66cb65080154ebf399509193b32ed6e692c6dc4c # core r79, the engine-candidate action
+    - if: steps.candidate.outputs.mode == 'candidate'
+      shell: bash
+      env:
+        CORE_DIST: ${{ steps.candidate.outputs.core-dist }}
+      run: |
+        set -euo pipefail
+        TEMP_DIR="$RUNNER_TEMP"
+        if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+        STORE="$TEMP_DIR/engine-store"
+        INVISIBLE_PLAYWRIGHT_ENGINE_DIR="$STORE" python - <<'PY'
+        import os, platform, shutil, sys
+        from pathlib import Path
+
+        from invisible_core.download import cache_dir_for_seal
+        from invisible_core.seal import active_seal
+
+        seal = active_seal()
+        root = Path(os.environ["FF"])
+        for _ in Path(seal.asset_for(sys.platform, platform.machine()).entry_rel).parts:
+            root = root.parent
+        shutil.copytree(root, cache_dir_for_seal(seal), symlinks=True)
+        print("the engine of the line is in the store:", cache_dir_for_seal(seal))
+        PY
+        {
+          echo "INVISIBLE_PLAYWRIGHT_ENGINE_DIR=$STORE"
+          echo "INVPW_E2E_ENGINE_STORE=$STORE"
+          echo "PIP_FIND_LINKS=$CORE_DIST"
+          echo "UV_FIND_LINKS=$CORE_DIST"
+          echo "INVISIBLE_SEAL_FILE="
+        } >> "$GITHUB_ENV"

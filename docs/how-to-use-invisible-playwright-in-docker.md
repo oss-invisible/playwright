@@ -163,8 +163,8 @@ the container, both with `seed=42`, and diff the three printed lines. They
 should match exactly: same user agent, same core count, same WebGL
 renderer string. Nothing about being inside a container changes any of
 them, because none of the three is read from the host - the renderer
-string, the font list behind it, the audio device and the screen values
-all come from the seeded profile, not from what the container
+string, the audio device and the screen values
+come from the seeded profile and the font list behind them comes with the browser, not from what the container
 actually has, which is the gap [the container detection
 page](playwright-docker-detection.md) describes as the one thing a stock
 setup cannot fix without help.

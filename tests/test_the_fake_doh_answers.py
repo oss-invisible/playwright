@@ -255,11 +255,61 @@ def test_the_certificate_covers_the_doh_host_and_loopback(doh):
 def test_a_client_that_refuses_the_certificate_is_listed_as_a_tls_failure(doh):
     context = ssl.create_default_context()  # verifies, and does not trust the self-signed certificate
     context.minimum_version = ssl.TLSVersion.TLSv1_2
+    ds.refused_handshake(("127.0.0.1", doh.port), context, DOH_HOST)
+    assert ds.wait_until(lambda: doh.tls_failures, 5), "the failed handshake is recorded"
+    assert ds.wait_until(lambda: doh.unknown_ca, 5) and doh.unknown_ca[0][1] == "direct", "and as a refusal for an unknown CA: %s" % doh.tls_failures
+
+
+def test_a_client_that_refuses_the_certificate_ends_the_connection_in_order(doh):
+    """The server of the lab records a refusal of its CA from the alert it reads; a reset that reaches it first discards
+    the alert. So the server here reads the connection to its end, whenever it gets to it, and the end is a FIN."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(LISTEN_QUEUE)
+    ending = []
+
+    def serve():
+        conn, _ = listener.accept()
+        conn.settimeout(30)
+        incoming, outgoing = ssl.MemoryBIO(), ssl.MemoryBIO()
+        tls = doh._context.wrap_bio(incoming, outgoing, server_side=True)
+        try:
+            try:
+                while True:
+                    try:
+                        tls.do_handshake()
+                        break
+                    except ssl.SSLWantReadError:
+                        conn.sendall(outgoing.read())      # the whole flight in one send
+                        incoming.write(conn.recv(65536))
+            except ssl.SSLError as exc:
+                ending.append(str(exc))
+            while conn.recv(65536):
+                pass
+            ending.append("closed in order")
+        except ConnectionError as exc:
+            ending.append(type(exc).__name__)
+        finally:
+            conn.close()
+
+    server = threading.Thread(target=serve, daemon=True)
+    server.start()
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    try:
+        ds.refused_handshake(listener.getsockname(), context, DOH_HOST)
+        server.join(30)
+    finally:
+        listener.close()
+    assert ending[-1:] == ["closed in order"] and "UNKNOWN_CA" in ending[0].upper(), ending
+
+
+def test_a_client_that_drops_the_handshake_is_no_refusal_of_the_ca(doh):
     raw = socket.create_connection(("127.0.0.1", doh.port), timeout=10)
-    with pytest.raises(ssl.SSLError):
-        context.wrap_socket(raw, server_hostname=DOH_HOST)
+    raw.sendall(b"not a handshake\r\n\r\n")
     raw.close()
     assert ds.wait_until(lambda: doh.tls_failures, 5), "the failed handshake is recorded"
+    assert doh.unknown_ca == []
 
 
 # ------------------------------------------------------------------------------------------------------- h2

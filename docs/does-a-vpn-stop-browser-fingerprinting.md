@@ -100,7 +100,7 @@ invisible_playwright is a Firefox patched at the C++ level and driven by stock
 Playwright. It is built to look like a real browser driven by a real person, which is
 why the fingerprint, the TLS handshake and the driver layer read as a genuine
 Firefox rather than as automation. It owns the half a VPN cannot reach: it derives a
-complete, internally consistent identity - GPU, canvas, audio, fonts, screen, roughly
+complete, internally consistent identity - GPU, canvas, audio, screen, roughly
 400 fields - from a single seed, so the values agree with each other instead of being
 a plausible field sitting next to a contradicting one.
 

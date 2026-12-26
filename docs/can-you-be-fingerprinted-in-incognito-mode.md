@@ -82,17 +82,12 @@ promised no leftover state, and it delivers that.
 
 ## What changes when the values change
 
-![Two panels listing three values. localStorage is available in both browsers, and both
-report that the screen and the viewport differ, so neither looks like
-resistFingerprinting is on. The canvas pixel hash differs between the two
-panels.](https://raw.githubusercontent.com/oss-invisible/playwright/main/docs/img/can-you-be-fingerprinted-in-incognito-mode-values.png)
+A probe page served from `127.0.0.1` reads `localStorage` in both a normal and a
+private window: private mode is about state, and it leaves the machine's values as they
+are. A canvas read of the same drawing on the same machine gives the same bytes in both.
 
-Three values, read from one page served from `127.0.0.1`. `localStorage` is available in
-both, which is the point of the section above: private mode is about state, and this
-probe is not reading state.
-
-The line that moves is the canvas, hashed from `getImageData` bytes rather than from
-`toDataURL`, and the reason for that choice is measured in
+When you compare canvas reads, hash the `getImageData` bytes rather than the
+`toDataURL` string; the reason is measured in
 [why a canvas hash changes between runs](canvas-fingerprint-changes-every-run.md): the
 encoded string moves on its own even when the pixels do not.
 
@@ -100,8 +95,7 @@ encoded string moves on its own even when the pixels do not.
 
 If the problem is that the fingerprint values are stable and readable, the fix is to
 change the values, which is the specific thing private mode does not do. That is what
-invisible_playwright does: a Firefox patched at the C++ level so that canvas, WebGL,
-fonts, screen and the rest report seed-derived values, driven by stock Playwright.
+invisible_playwright does: a Firefox patched at the C++ level so that the GPU, WebGL, the screen and the rest report seed-derived values, driven by stock Playwright.
 
 Two lines to launch, and the browser you get back is a real Playwright
 [`Browser`](https://playwright.dev/python/docs/api/class-browser) with every standard
@@ -113,7 +107,7 @@ from invisible_playwright import InvisiblePlaywright
 with InvisiblePlaywright(seed=42) as browser:
     page = browser.new_page()
     page.goto("https://example.com")
-    # canvas, WebGL, fonts, screen all report seed-42 values,
+    # GPU, WebGL and screen report seed-42 values,
     # not this machine's values
 ```
 
@@ -123,15 +117,15 @@ same machine with its storage wiped, a new seed gives you a genuinely different 
 that happens to be internally consistent:
 
 ```python
-# a different, self-consistent identity - a different GPU, fonts, canvas hash
+# a different, self-consistent identity - a different GPU, screen and WebGL drawing
 with InvisiblePlaywright(seed=7) as browser:
     page = browser.new_page()
     page.goto("https://example.com")
 ```
 
 You can prove the difference to yourself. Open a public fingerprinting suite with
-`seed=42`, note the visitor ID or the canvas hash, close it, reopen with `seed=42`, and
-it matches. Change to `seed=7` and it moves. That is the value changing, which is the
+`seed=42`, note the GPU, the screen and the WebGL drawing, close it, reopen with `seed=42` on the same machine,
+and they match. Change to `seed=7` and they move. That is the value changing, which is the
 axis incognito leaves fixed. For the Firefox `about:config` route to the neighbouring
 problem, [`privacy.resistFingerprinting` and what it trades away](resist-fingerprinting.md)
 is worth reading before you reach for it.

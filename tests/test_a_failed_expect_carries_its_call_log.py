@@ -157,8 +157,11 @@ def test_each_call_gets_its_own_log_titled_from_its_metadata():
             seen.append((dispatcher.current_call().title, list(dispatcher.current_call().lines)))
             dispatcher.current_call().log("line")
 
+        def of_page(self):
+            return None        # a dispatcher with no page: no close of a page waits for its calls
+
         def events_owed(self):
-            return None        # a dispatcher with no page: its reply waits for no event
+            return None        # and its reply waits for no event
 
     s = dispatcher.Server.__new__(dispatcher.Server)
     s.root_guid = "root"

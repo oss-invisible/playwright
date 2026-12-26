@@ -51,12 +51,12 @@ is red for every arm, and so is the rule of the arm (at least one of the ``VISIT
 for each visit that gives them. Why this is an open defect and not a declared difference: the serialized times appear only when the steps of the channel are slow, and no stimulus in the lab makes them slow without changing the product path, so no test of this file turns red when the defect goes away; the serialized times are taken out with the correction of
 the engine of 76 (the lookup of the origin behind such a proxy starts when the channel opens, beside the resolution of the proxy, as ``MaybeStartDNSPrefetch`` does on the fast path, ``nsHttpChannel.cpp:8067``), which brings its own test, red on the old code (a delay imposed before the transaction).
 
-The SOCKS5 hold. A visit behind a SOCKS5 proxy must make at least two tunnels to the site (the second is the connection the channel opens speculatively while it waits for the HTTPS record). The lab proxy
-holds the connection it accepted FIRST by ``HOLD_MS`` before its SOCKS5 reply, bound to an event: the hold begins when the second CONNECT to the site has arrived (``LabProxy.hold_first_accepted``, armed
-for one visit and disarmed after it), so the case is the same on a machine of any speed. The record of the held CONNECT is written before its hold and carries ``hold_ms`` from then on, and the
-records of the visit are counted only after the event that both CONNECTs of the hold are recorded (``wait_for_both_connects_recorded``, bound by a guard): the fetch often ends on the other tunnel
-before the held CONNECT has woken up, and a count made at that moment would miss it. The hold is the stimulus of the lab (a connection that is slow on purpose); a visit whose record does not
-have exactly one held CONNECT, or has fewer than two tunnels, ran another case and is a lab failure, never a pass.
+The SOCKS5 hold. A visit behind a SOCKS5 proxy must make exactly one tunnel to the site: the connection the channel opens speculatively waits for the lookup, and the transaction goes out on it. The lab proxy holds that CONNECT by
+``HOLD_MS`` before its SOCKS5 reply (``LabProxy.hold_first_accepted`` with ``of=1``, armed for one visit and disarmed after it). The record of the held CONNECT is written before its hold and carries ``hold_ms`` from then on, and the
+records of the visit are counted only after the event that it is written (``wait_for_both_connects_recorded``, bound by a guard). The hold is the stimulus of the lab (a connection that is slow on purpose). The source of the count is
+retail Firefox 159 behind the same SOCKS5 proxy, which runs in the same run, under the same hold, before ours (``retail_behind_socks5``): every visit of retail shows one tunnel and one held CONNECT, else it is a
+``BrokenControl`` (measured: study probe run 51498755525, one connection and one CONNECT in 8 visits of 8, direct and behind SOCKS5). A second tunnel of ours is red, with the tunnel counts of both; a visit of ours with none,
+or with no held CONNECT, ran another case and is a lab failure, never a pass.
 
 The name road. NAME_ROAD_DIFFERENCE: declared difference, closes with the correction of the DNS phase on the name road in the next engine: behind a SOCKS5 proxy whose road is not measured the name goes to the proxy and the transaction is held for the engine's own lookup, so in some visits the page reads a DNS phase of almost zero attached to connectStart (dns <= 1 and gap + dns < DELAY_MS - 1), where retail Firefox 159 connected directly reads the resolution as DNS time. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase.
 That difference is intermittent (measured on Windows, candidate run 50425391584: 2 visits of 8 read gap 0.0, dns 0.0, connect about 257 ms, the other six the prefetch's times), so the test of that arm has the same lab and the same control of retail as the others and judges EVERY visit alone: each gives one of the admitted outcomes, the prefetch's times, the connection's times, the serialized times (``SERIAL_TIMES``, as every arm behind a proxy of the session) or the numbers above (``NAME_ROAD_TIMES``, admitted only in this arm), and any other result is red. It is red also when no visit gives the prefetch's times, when a visit shows no tunnel of its own, or when a CONNECT to the site carries an address (the lab did not run the name road: a failure of the lab). It is never red because no visit shows the numbers above: a count of visits that must show an intermittent result would be a random red. The count k of N is only printed. When the correction of the DNS phase on the name road is in the engine, this case is narrowed to the two outcomes of retail (the prefetch's times and the connection's times) and ``NAME_ROAD_TIMES`` is taken out. On the address road (the ``socks5`` case) those numbers are not admitted.
@@ -84,8 +84,8 @@ about ours); (2) the verdict on ours: the ``used`` fetch has, pair by pair, the 
 gives one of the outcomes of its arm in every pair; the held time that is nowhere is a finding. No value is asked of retail that retail was not measured to read.
 
 Two fetches started together. One round per arm of two fetches of one new name started in one task (``_proxy_lab.pair``, the second connection of the site held until the first has answered) says on how many connections of the site
-the two came (the distinct ``conn`` of their two streams). Retail connected directly: one. Ours behind an HTTP or an HTTPS proxy: two, in every pair of every run so far. known difference, closes in 76: two fetches started together behind an HTTP or an HTTPS proxy come on two connections. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy.
-Retail must show 1, else it is a ``BrokenControl``; ours must show 2, and any other number of ours is red with the connections used in the message: when it is 1 the point is closed and its declaration is taken out of the test.
+the two came (the distinct ``conn`` of their two streams). Retail connected directly: one. Ours behind an HTTP proxy: one. Ours behind an HTTPS proxy: two, in every pair of every run so far. known difference: two fetches started together behind an HTTPS proxy come on two connections. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy.
+Retail must show 1, else it is a ``BrokenControl``; ours must show 1 behind HTTP and 2 behind HTTPS, and any other number of ours is red with the connections used in the message: when HTTPS shows 1 the point is closed and its declaration is taken out of the test.
 A round in which the site did not record one stream for each of the two fetches is a failure of the lab.
 """
 from __future__ import annotations
@@ -95,6 +95,7 @@ from typing import Any, Dict, List, Optional
 
 import pytest
 
+import _dualstack_cells as cells
 from _stock_twin import BrokenControl
 
 import _dualstack_proxies as dsp
@@ -113,10 +114,10 @@ VISITS = 8
 HOLD_MS = 40
 #: Pairs of fetches of one new name in one browser, for the fetch on a connection already used.
 PAIRS = 3
-#: What the round of two fetches started together says of the connections of the site, by arm: retail connected directly came on one, ours behind an HTTP or an HTTPS proxy on two. It is the sentence of the module docstring.
+#: What the round of two fetches started together says of the connections of the site, by arm: retail connected directly and ours behind an HTTP proxy came on one, ours behind an HTTPS proxy on two. It is the sentence of the module docstring.
 #: stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy
-PARALLEL_DIFFERENCE = "known difference, closes in 76: two fetches started together behind an HTTP or an HTTPS proxy come on two connections"
-PARALLEL_CONNECTIONS = {"retail": 1, "ours": 2}
+PARALLEL_DIFFERENCE = "known difference: two fetches started together behind an HTTPS proxy come on two connections"
+PARALLEL_CONNECTIONS = {"retail": 1, "http": 1, "https": 2}
 #: The serialized times, the name of the third outcome (``dns >= DELAY_MS - 1`` and ``gap >= DELAY_MS``) behind a proxy of the session (http, https, socks5), where ours gives it by construction; every other arm gives the same numbers as ``LATE_TIMES`` (it is the sentence of the module docstring, "The third outcome behind a proxy"). It is an open defect, not a declared difference: no test turns red when it goes away.
 SERIAL_DIFFERENCE = "open defect, not a declared difference: no stimulus in the lab makes ResolveProxy slow without changing the product path; the test of 76 closes it, red on the old code. What happens: behind a proxy of the session the lookup of the origin starts in BeginConnect, after the proxy of the request is resolved (ResolveProxy, OnProxyAvailable), for http, https and socks5, where retail connected directly starts it when the channel opens, so a slow resolution of the proxy comes before the whole lookup. Retail gives the same numbers only when something delays the start of its lookup (published-gate 50315334890, retail_direct, visit 5: gap 74 ms, dns 60 ms, the lookup that started late); ours behind a proxy gives them by construction, because BeginConnect, where the lookup starts, runs after ResolveProxy"
 SERIAL_KINDS = ("http", "https", "socks5")
@@ -150,17 +151,17 @@ def trust_model(lab):
 def _visits(lab: Lab, evaluate: Any, pause: Any, proxy: Optional[lab_of.LabProxy] = None, hold: bool = False, trap: Any = None) -> List[Dict[str, Any]]:
     """``VISITS`` fetches of new names in the one browser; a fetch that fails is a failure of the lab, with what the page said and what the proxy recorded. ``asked`` says whether the type 65 question of the
     name reached the resolver the browser asks: the FakeDoh, or, with ``trap`` (the arm resolves with the resolver of the machine), the resolver trap. With ``hold`` the proxy holds the
-    connection it accepted first of the two that ask for the site, during that visit only; the records of the proxy are counted after the event that both CONNECTs of the hold are recorded
-    (``wait_for_both_connects_recorded``, bound by its guard), never at the moment the page says the fetch ended: the fetch often ends on the other tunnel before the held CONNECT has woken up."""
+    CONNECT that asks for the site, during that visit only; the records of the proxy are counted after the event that the record of the held CONNECT is written
+    (``wait_for_both_connects_recorded``, bound by its guard), never at the moment the page says the fetch ended."""
     out = []
     for _ in range(VISITS):
         first_record = len(proxy.records) if proxy is not None else 0
         if hold:
-            proxy.hold_first_accepted(lab.site_port, HOLD_MS / 1000)
+            proxy.hold_first_accepted(lab.site_port, HOLD_MS / 1000, of=1)
         try:
             reading = visit(lab, evaluate, pause, proxy=proxy)
             if hold:
-                proxy.wait_for_both_connects_recorded()        # False (the guard ended) leaves fewer than two tunnels in the count below: a lab failure there, with what the proxy found
+                proxy.wait_for_both_connects_recorded()        # False (the guard ended) leaves no held CONNECT in the count below: a lab failure there
         finally:
             if hold:
                 proxy.disarm_hold()
@@ -170,7 +171,7 @@ def _visits(lab: Lab, evaluate: Any, pause: Any, proxy: Optional[lab_of.LabProxy
         out.append(dict(reading["timing"], url=reading["url"], tunnels=reading["tunnels"], connections=reading["connections"], hold=hold,
                         question="_%d._https.%s" % (lab.site_port, lab_of.host_of(reading["url"])),
                         asked=bool(trap.asked("_%d._https.%s" % (lab.site_port, lab_of.host_of(reading["url"])), QTYPE_HTTPS)) if trap is not None else lab_of.asked_the_https_record(lab, reading["url"]),
-                        held=[r for r in tunnels if "hold_ms" in r], alone=[r for r in tunnels if r.get("hold") == "alone"]))
+                        held=[r for r in tunnels if "hold_ms" in r]))
     return out
 
 
@@ -257,7 +258,7 @@ def _why(visit_: Dict[str, Any], kind: str) -> List[str]:
 
 
 def _missing(visit_: Dict[str, Any], https_required: Optional[bool] = None) -> List[str]:
-    """What the lab needed to see in a visit and did not: the type 65 question of its name, and behind the SOCKS5 proxy two tunnels to the site of which exactly one was held.
+    """What the lab needed to see in a visit and did not: the type 65 question of its name, and behind the SOCKS5 proxy exactly one tunnel to the site, held.
 
     The question is required of retail connected directly with DoH and of ours behind SOCKS5 (``https_required`` None: behind an HTTP(S) proxy the channel asks no HTTPS record for a tunnel). An arm that
     resolves with the resolver of the machine has no such rule of its own, because that resolver may not ask type 65 at all (Firefox asks it natively only where the platform has a native HTTPS-record query,
@@ -270,10 +271,10 @@ def _missing(visit_: Dict[str, Any], https_required: Optional[bool] = None) -> L
     if https_required and not visit_["asked"]:
         missing.append("%s never received the type 65 question %s" % (resolver, visit_["question"]))
     if visit_["hold"]:
-        if visit_["tunnels"] < 2:
-            missing.append("the proxy served %d tunnel(s) to the site, the hold needs at least 2" % visit_["tunnels"])
+        if visit_["tunnels"] != 1:
+            missing.append("the proxy served %d tunnel(s) to the site, the hold needs exactly 1" % visit_["tunnels"])
         if len(visit_["held"]) != 1:
-            missing.append("%d CONNECT(s) of the visit carry hold_ms (the mark of the held one, written before its hold), exactly 1 is needed%s" % (len(visit_["held"]), " (the proxy found no partner for %d of them in the guard)" % len(visit_["alone"]) if visit_["alone"] else ""))
+            missing.append("%d CONNECT(s) of the visit carry hold_ms (the mark of the held one, written before its hold), exactly 1 is needed" % len(visit_["held"]))
     return missing
 
 
@@ -349,14 +350,37 @@ def retail_arm(lab):
     return lab.arms["retail"]
 
 
+@pytest.fixture(scope="module")
+def retail_behind_socks5(lab):
+    """The tunnels to the site of retail Firefox 159 behind the SOCKS5 lab proxy with the prefs a user's proxy settings write, under the same hold as ours, one number per visit: the source of the count of ours.
+    A visit that does not show one tunnel, held, is a ``BrokenControl``."""
+    proxy = lab_of._start_proxy(lab, "socks5", "retail-socks5")
+    try:
+        prefs = cells.retail_road_prefs({"kind": "socks5", "host": "127.0.0.1", "port": proxy.port})
+        with retail_page(lab, prefs=prefs) as (evaluate, pause):
+            visits = _visits(lab, evaluate, pause, proxy=proxy, hold=True)
+    finally:
+        proxy.stop()
+    tunnels, held = [v["tunnels"] for v in visits], [len(v["held"]) for v in visits]
+    if tunnels != [1] * len(visits) or held != [1] * len(visits):
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 behind the SOCKS5 proxy does not show one tunnel to the site, held, in every visit (tunnels %s, held %s)" % (tunnels, held))
+    return tunnels
+
+
+def _require_no_second_tunnel(arm: Dict[str, Any], retail_tunnels: List[int]) -> None:
+    """Ours opens no more tunnels to the site than retail behind the same proxy: a second one is a finding, with the counts of both."""
+    ours = [v["tunnels"] for v in arm["visits"]]
+    assert max(ours) <= 1, "a first visit of a new name opens a second tunnel to the site, that retail Firefox 159 behind the same proxy does not: ours %s, retail %s" % (ours, retail_tunnels)
+
+
 # ============================================================================================================ tests
 @pytest.mark.parametrize("kind", KINDS)
-def test_a_new_name_costs_dns_time_behind_a_proxy(kind, lab, retail_arm, trust_model, engine_at_least, tmp_path):
+def test_a_new_name_costs_dns_time_behind_a_proxy(kind, lab, retail_arm, trust_model, engine_at_least, request, tmp_path):
     """The time of resolving a name never seen is read by a page as DNS time in every fetch behind a ``kind`` proxy, as on retail connected directly: each visit gives one of the two outcomes of ``nsHttpChannel::OnStopRequest``.
 
     The source is ``netwerk/protocol/http/nsHttpChannel.cpp:10426-10434``: the channel copies the times of its DNS prefetch into the timings of the transaction only when the prefetch ended no later than ``connectStart``,
     a race between threads of Firefox that retail itself loses in some visits (measured on retail Firefox 159: the copy in 7 of 8 visits, one visit stalled by its own main thread). So each of the ``VISITS`` visits
-    gives the prefetch's times (``dns >= DELAY_MS - 1`` and ``gap < DELAY_MS``) or the connection's times (``gap + dns >= DELAY_MS - 1`` and ``dns < DELAY_MS - 1``); the numbers that retail gives as the lookup that started late (``dns >= DELAY_MS - 1`` and ``gap >= DELAY_MS``) are, behind a proxy of the session, the serialized times (``SERIAL_DIFFERENCE``, an open defect that closes in 76, why it is not a declared difference is in the module docstring); the held time that is nowhere is a finding with the numbers and the conditions. A visit shows a tunnel of its own, and behind SOCKS5 has two tunnels of which the proxy held the one accepted first. At least one visit must give the prefetch's times, else it is a finding that
+    gives the prefetch's times (``dns >= DELAY_MS - 1`` and ``gap < DELAY_MS``) or the connection's times (``gap + dns >= DELAY_MS - 1`` and ``dns < DELAY_MS - 1``); the numbers that retail gives as the lookup that started late (``dns >= DELAY_MS - 1`` and ``gap >= DELAY_MS``) are, behind a proxy of the session, the serialized times (``SERIAL_DIFFERENCE``, an open defect that closes in 76, why it is not a declared difference is in the module docstring); the held time that is nowhere is a finding with the numbers and the conditions. A visit shows a tunnel of its own, and behind SOCKS5 has exactly one, which the proxy held, as retail behind the same proxy. At least one visit must give the prefetch's times, else it is a finding that
     names the count (0 of 8): the code that held the transaction behind a proxy while the name resolved never gives them, because the prefetch is refused behind a proxy, and the test is red on it. The control
     first: retail follows the same criterion (every visit one of the two outcomes or the lookup that started late, at least one the prefetch's times) and the FakeDoh must have received its type 65 question, else it is a lab failure and nothing
     is said about ours. A visit that lacks what the lab needs is a failure of the lab, not a finding.
@@ -364,39 +388,44 @@ def test_a_new_name_costs_dns_time_behind_a_proxy(kind, lab, retail_arm, trust_m
     The ``socks5`` case runs the ADDRESS road, the common one in production: the lab proxy declares its exit and the core measures it THROUGH the proxy (the question of the exit crosses it to the echo of the lab), so the exit is the one
     of a proxy that answered the exit echoes and tunnels every form (forms ``accepted``) and the engine resolves the name with its DoH through the proxy and the CONNECT carries the address; the lab proxy's record of every CONNECT to the site must
     say so (ATYP 1 or 4), else it is a failure of the lab and never a finding about ours. The name road, where the CONNECT carries the name, is the test ``test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase``."""
-    engine_at_least("firefox-74")
+    engine_at_least("firefox-78")
     _require_the_retail_control(lab, retail_arm)
+    retail_tunnels = request.getfixturevalue("retail_behind_socks5") if kind == "socks5" else []
     with ours_page(lab, kind, trust_model, tmp_path) as (evaluate, pause, proxy):
         lab.arms[kind] = _arm(_visits(lab, evaluate, pause, proxy=proxy, hold=kind == "socks5"), kind)
         connects = _site_connects(lab, proxy) if kind == "socks5" else []
     print("dns timing, one block per arm (every visit judged alone):%s" % _report(lab, kind))
     arm = lab.arms[kind]
+    if kind == "socks5":
+        _require_no_second_tunnel(arm, retail_tunnels)
     if not arm["lab_ok"]:
         pytest.fail("LAB FAILURE, no finding about ours: a visit behind the %s proxy lacks what the lab needs (%s):%s"
                     % (kind, " | ".join("visit %d: %s" % (n + 1, "; ".join(m)) for n, m in enumerate(arm["missing"]) if m), _report(lab, kind)), pytrace=False)
     if kind == "socks5" and _wrong_road(connects, "address", ADDRESS_ATYPS):
         pytest.fail("LAB FAILURE, no finding about ours: %s:%s" % (_wrong_road(connects, "address", ADDRESS_ATYPS), _report(lab, kind)), pytrace=False)
+    tunnel_counts = " (tunnels to the site per visit: ours %s, retail behind SOCKS5 %s)" % ([v["tunnels"] for v in arm["visits"]], retail_tunnels) if kind == "socks5" else ""
     assert arm["ok"], ("a name never seen costs no DNS time behind the %s proxy as it does on retail: %d of %d visits give neither the prefetch's times (dns >= %d ms and gap < %d ms) nor the connection's times (gap + dns >= %d ms and dns < %d ms) "
                        "of nsHttpChannel.cpp:10426-10434, or show no tunnel of their own; %s (the lab holds each answer %d ms; ours against retail visit by visit):%s"
                        % (kind, len([w for w in arm["whys"] if w]), len(arm["whys"]), DELAY_MS - 1, DELAY_MS, DELAY_MS - 1, DELAY_MS - 1,
-                          "; ".join(arm["arm_why"]) or "at least one visit gave the prefetch's times", DELAY_MS, _report(lab, kind)))
+                          "; ".join(arm["arm_why"]) or "at least one visit gave the prefetch's times", DELAY_MS, _report(lab, kind))) + tunnel_counts
 
 
 # ----------------------------------------------------------------------------------------------------------- the name road
-def test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase(lab, retail_arm, trust_model, engine_at_least, tmp_path):
+def test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase(lab, retail_arm, retail_behind_socks5, trust_model, engine_at_least, engine_reaches, tmp_path):
     """Behind a SOCKS5 proxy whose road is not measured (the exit has every form ``unmeasured``: the NAME road, the CONNECT carries the name, ATYP 3) a visit may read what NAME_ROAD_DIFFERENCE says: declared difference, closes with the correction of the DNS phase on the name road in the next engine: behind a SOCKS5 proxy whose road is not measured the name goes to the proxy and the transaction is held for the engine's own lookup, so in some visits the page reads a DNS phase of almost zero attached to connectStart (dns <= 1 and gap + dns < DELAY_MS - 1), where retail Firefox 159 connected directly reads the resolution as DNS time. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase.
 
     That difference is intermittent (2 visits of 8 on Windows, candidate run 50425391584), so it is ADMITTED in every visit and never required: each visit must give one of the admitted outcomes (``_other_outcome`` for ``NAME_ROAD_ARM``: the prefetch's times, the
     connection's times, the serialized times, or ``NAME_ROAD_TIMES``, the numbers above), and any other result is red. The test is also red when (a) a visit shows no tunnel of its own or (b) no visit gives the prefetch's times (the rule of the arm, as in the
-    other arms). It is NOT red when no visit shows the numbers above: the report prints the count (k of ``VISITS``) and nothing more. The correction of the DNS phase on the name road is the open defect of the next engine: when it is in, this case is narrowed to the two
-    outcomes of retail and ``NAME_ROAD_TIMES`` is taken out. The control is the one of the other arms: retail connected directly first (``BrokenControl`` otherwise), and the lab must see what it needs in every visit (two tunnels to the site of which one is held, and the
+    other arms). It is NOT red when no visit shows the numbers above: the report prints the count (k of ``VISITS``) and nothing more. The correction of the DNS phase on the name road is in the engine from firefox-78: from there a visit with ``NAME_ROAD_TIMES`` is red.
+    The control is the one of the other arms: retail connected directly first (``BrokenControl`` otherwise), and the lab must see what it needs in every visit (one tunnel to the site, held, and the
     type 65 question of the name); on top of that every CONNECT the proxy recorded to the site must carry the NAME (ATYP 3), else the case did not run the name road, a failure of the lab and never a finding about ours."""
-    engine_at_least("firefox-74")
+    engine_at_least("firefox-78")
     _require_the_retail_control(lab, retail_arm)
     with ours_page(lab, "socks5", trust_model, tmp_path, exit_ip=None) as (evaluate, pause, proxy):      # a proxy that answers no echo: the core measures nothing, every form is ``unmeasured``
         lab.arms[NAME_ROAD_ARM] = _arm(_visits(lab, evaluate, pause, proxy=proxy, hold=True), NAME_ROAD_ARM)
         connects = _site_connects(lab, proxy)
     arm = lab.arms[NAME_ROAD_ARM]
+    _require_no_second_tunnel(arm, retail_behind_socks5)
     shown = [n + 1 for n, outcome in enumerate(arm["outcomes"]) if outcome == NAME_ROAD_TIMES]
     print("dns timing, name road, one block per arm (every visit judged alone; a visit with the numbers of the name road is admitted, never required: %d of %d visits show them, visits %s):%s"
           % (len(shown), len(arm["visits"]), shown, _report(lab, NAME_ROAD_ARM)))
@@ -406,9 +435,12 @@ def test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_differenc
     if _wrong_road(connects, "name", NAME_ATYPS):
         pytest.fail("LAB FAILURE, no finding about ours: %s:%s" % (_wrong_road(connects, "name", NAME_ATYPS), _report(lab, NAME_ROAD_ARM)), pytrace=False)
     findings = ["visit %d: %s" % (n + 1, "; ".join(whys)) for n, whys in enumerate(arm["whys"]) if whys] + arm["arm_why"]
+    if engine_reaches("firefox-78"):      # the lookup holds the new connection and is its DNS phase: the numbers of the name road are a defect again
+        findings += ["visit %d: %s, that no engine from firefox-78 may give" % (n, NAME_ROAD_TIMES) for n in shown]
     assert not findings, ("a new name given by name to a SOCKS5 proxy whose road is not measured does not read what is admitted (every visit gives the prefetch's times, the connection's times, the serialized times or the numbers of the name road; "
                           "%d of %d visits show the numbers of the name road, which is never required; the lab holds each answer %d ms): %s%s"
-                          % (len(shown), len(arm["visits"]), DELAY_MS, "; ".join(findings), _report(lab, NAME_ROAD_ARM)))
+                          % (len(shown), len(arm["visits"]), DELAY_MS, "; ".join(findings), _report(lab, NAME_ROAD_ARM))
+                          + " (tunnels to the site per visit: ours %s, retail behind SOCKS5 %s)" % ([v["tunnels"] for v in arm["visits"]], retail_behind_socks5))
 
 
 # ------------------------------------------------------------------------------------------------- a fetch on a connection already used
@@ -474,8 +506,8 @@ def _parallel_round(lab: Lab, evaluate: Any, pause: Any) -> Dict[str, Any]:
 
 
 def _judge_round(arm: str, round_: Dict[str, Any]) -> Optional[str]:
-    """What is wrong with the connections of a round of two fetches started together, or None. ``arm`` is ``"retail"`` (the control: it must show ``PARALLEL_CONNECTIONS["retail"]``) or ``"ours"`` (it must show
-    ``PARALLEL_CONNECTIONS["ours"]``, which is ``PARALLEL_DIFFERENCE``); a round the lab did not see whole is not judged (its ``problems`` are the lab's failure)."""
+    """What is wrong with the connections of a round of two fetches started together, or None. ``arm`` is ``"retail"`` (the control: it must show ``PARALLEL_CONNECTIONS["retail"]``), ``"http"`` (ours behind an HTTP proxy: the same as retail) or ``"https"`` (ours behind an HTTPS proxy: it must show
+    ``PARALLEL_CONNECTIONS["https"]``, which is ``PARALLEL_DIFFERENCE``); a round the lab did not see whole is not judged (its ``problems`` are the lab's failure)."""
     if round_["problems"]:
         return None
     used = "the connections of the site used: %s for %s" % (round_["conns"], [f["path"] for f in round_["fetches"]])
@@ -483,12 +515,14 @@ def _judge_round(arm: str, round_: Dict[str, Any]) -> Optional[str]:
         if round_["count"] != PARALLEL_CONNECTIONS["retail"]:
             return "retail, connected directly, brought the two fetches started together on %d connections of the site, not %d (%s)" % (round_["count"], PARALLEL_CONNECTIONS["retail"], used)
         return None
-    if round_["count"] == PARALLEL_CONNECTIONS["ours"]:
+    if round_["count"] == PARALLEL_CONNECTIONS[arm]:
         return None
+    if arm == "http":
+        return "ours behind an HTTP proxy brought the two fetches started together on %d connections of the site, retail comes on %d (%s)" % (round_["count"], PARALLEL_CONNECTIONS["retail"], used)
     if round_["count"] == PARALLEL_CONNECTIONS["retail"]:
         return ("ours brought the two fetches started together on ONE connection of the site, as retail does (%s): the point '%s' is closed, and its declaration is to be taken out of this test, which then requires %d"
                 % (used, PARALLEL_DIFFERENCE, PARALLEL_CONNECTIONS["retail"]))
-    return "ours brought the two fetches started together on %d connections of the site, and '%s' says %d (%s)" % (round_["count"], PARALLEL_DIFFERENCE, PARALLEL_CONNECTIONS["ours"], used)
+    return "ours brought the two fetches started together on %d connections of the site, and '%s' says %d (%s)" % (round_["count"], PARALLEL_DIFFERENCE, PARALLEL_CONNECTIONS["https"], used)
 
 
 def _fetch_text(fetch: Optional[Dict[str, Any]], outcome: Optional[str] = None) -> str:
@@ -531,7 +565,7 @@ def test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy(k
     the ``other`` fetch gives one of the outcomes of retail in every pair (the held time that is nowhere, on retail, means the lab or the rule is wrong, so nothing is said about ours). The h2 site gives every name its own certificate, so no name can
     be coalesced onto an earlier connection. A pair in which the site did not record exactly one fetch on a used connection is a failure of the lab.
 
-    One round of two fetches started together, the second connection of the site held until the first has answered, says on how many connections of the site they came. known difference, closes in 76: two fetches started together behind an HTTP or an HTTPS proxy come on two connections. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy.
+    One round of two fetches started together, the second connection of the site held until the first has answered, says on how many connections of the site they came. known difference: two fetches started together behind an HTTPS proxy come on two connections. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy.
     Retail must show one connection (else it is a ``BrokenControl``) and ours two; any other number of ours is red, with the connections used in the message, and when it is one the point is closed and its declaration is taken
     out of this test. A round in which the site did not record one stream for each fetch is a failure of the lab. The report prints the pairs and the round of both arms."""
     engine_at_least("firefox-74")
@@ -570,9 +604,9 @@ def test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy(k
                                 % (number + 1, key, mine["used"][key], "non-zero" if mine["used"][key] > 0 else "zero", key, theirs["used"][key], "non-zero" if theirs["used"][key] > 0 else "zero"))
         if _opening_finding(number, mine["other"], kind):
             findings.append(_opening_finding(number, mine["other"], kind))
-    if _judge_round("ours", ours_round):
-        findings.append("two fetches started together: %s" % _judge_round("ours", ours_round))
+    if _judge_round(kind, ours_round):
+        findings.append("two fetches started together: %s" % _judge_round(kind, ours_round))
     assert not findings, ("a fetch behind the %s proxy does not read what retail reads: pair by pair, the fetch on the used connection must have the same zero or non-zero pattern as retail for dns and for connect, "
                           "and in every pair the fetch that opened the connection must give one of the two outcomes of nsHttpChannel.cpp:10426-10434, never compared index by index with retail (a race between threads; "
                           "retail varies from pair to pair); and the two fetches started together must come on %d connections of the site (%s, retail comes on %d): %s%s"
-                          % (kind, PARALLEL_CONNECTIONS["ours"], PARALLEL_DIFFERENCE, PARALLEL_CONNECTIONS["retail"], "; ".join(findings), report))
+                          % (kind, PARALLEL_CONNECTIONS[kind], PARALLEL_DIFFERENCE, PARALLEL_CONNECTIONS["retail"], "; ".join(findings), report))

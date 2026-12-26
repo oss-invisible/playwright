@@ -181,7 +181,7 @@ def compile_lock(in_text: str, uv: str = "uv") -> str:
         src.write_text("\n".join(parsed["requirements"]) + "\n", encoding="utf-8")
         out = subprocess.run([uv, "pip", "compile", str(src), "--universal", "--generate-hashes", "--no-build", "--no-header", "--no-annotate", "--quiet",
                               "--python-version", meta["python-version"], "--exclude-newer", meta["exclude-newer"]],
-                             check=True, capture_output=True, text=True).stdout
+                             check=True, capture_output=True, text=True, encoding="utf-8").stdout
     return normalise(out, lock_header(in_text, meta))
 
 

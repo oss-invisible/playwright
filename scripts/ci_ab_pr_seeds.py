@@ -68,8 +68,8 @@ def pr_seed_count(variable: str, default: int, environ=None) -> int:
 
 def changed_files(base: str, run=subprocess.run) -> list:
     """The files that differ between the base commit of the pull request and HEAD (the merge commit of the checkout)."""
-    run(["git", "fetch", "--no-tags", "--depth=1", "origin", base], check=True, capture_output=True, text=True)
-    done = run(["git", "diff", "--name-only", base, "HEAD"], check=True, capture_output=True, text=True)
+    run(["git", "fetch", "--no-tags", "--depth=1", "origin", base], check=True, capture_output=True, text=True, encoding="utf-8")
+    done = run(["git", "diff", "--name-only", base, "HEAD"], check=True, capture_output=True, text=True, encoding="utf-8")
     return [line.strip() for line in done.stdout.splitlines() if line.strip()]
 
 

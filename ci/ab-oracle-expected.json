@@ -1,4 +1,6 @@
 {
- "format": "ab-oracle-expected/1",
- "differences": []
+  "format": "ab-oracle-expected/1",
+  "differences": [],
+  "families": [],
+  "digests": []
 }

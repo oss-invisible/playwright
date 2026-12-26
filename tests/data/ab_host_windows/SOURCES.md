@@ -35,6 +35,25 @@ The same as for the fixture of run 49951965644 above, and nothing else of the fi
 
 The row of `ci/ab-host-expected.json` for `sapi.dll` is the output of `scripts/ci_ab_retail.py host-only --os windows` on this fixture, so its `diff_sha256` is the fixture's. The A/B of the run is red on this one leaf only, in seeds 0, 2, 4 and 56 (the same sides in each: published absent, candidate loaded by the parent process).
 
+# Source of the fixture of run 51167766658
+
+- what: Windows, the A/B verdict (`diff.json`) of the host oracle in the candidate run (suite wrapper.e2e.ab_host, leg win-x86_64, job 158090838841, artifact `wrapper.e2e.ab_host-windows`, file `ab-host/diff.json`)
+- repository: oss-invisible/firefox_antidetect_patch
+- run: 51167766658
+
+| fixture | origin file | sha256 of the origin file | sha256 of the fixture | bytes |
+|---|---|---|---|---|
+| diff-51167766658.json | ab-host/diff.json | 85c5108e81e899aa7bd6a665a3d5f14db967b01a9686a3bb75f133baf8ba6112 (29979 bytes) | cf0116e4f02f089198185b393467d75a728e2b30d7ce243e6804a63fea5c152e | 30045 |
+
+## Reduction
+
+The same as for the fixture of run 49951965644 above, and nothing else of the file changes.
+
+- **Users folder.** `users` is renamed `profiles` in every path (22 of them, all under the runner's own profile folder) and in the `user_root` of the file. The folder is still found through `user_root`, and the rows the script derives keep their names (the colour files are under the Windows folder).
+- The origin file holds no public address, so no address is replaced.
+
+The four rows of `ci/ab-host-expected.json` are the output of `scripts/ci_ab_retail.py host-only --os windows` on this fixture, so their `diff_sha256` is the fixture's. The A/B of the run is red on these four leaves only, in seeds 0, 2, 10, 56, 323, 666 and 2494.
+
 # Source of the fixture of run 51228374371
 
 - what: Windows, the A/B verdict (`diff.json`) of the host oracle in the gate run (suite wrapper.e2e.ab_host, leg win-x86_64, job 158236125399, artifact `wrapper.e2e.ab_host-windows`, file `ab-host/diff.json`)
@@ -53,3 +72,22 @@ The same as for the fixture of run 49951965644 above, and nothing else of the fi
 - The origin file holds no public address, so no address is replaced.
 
 The row for the local application data folder (in `ci/ab-host-expected.json` while the published set created the folder) is the output of `scripts/ci_ab_retail.py host-only --os windows` on this fixture, so its `diff_sha256` is the fixture's. The A/B of the run is red on this one leaf only, in seeds 0, 2, 10, 56, 323, 666 and 2494.
+
+# Source of the fixture of run 51301031643
+
+- what: Windows, the A/B verdict (`diff.json`) of the host oracle in the candidate run (suite wrapper.e2e.ab_host, leg win-x86_64, job 158530699854, artifact `wrapper.e2e.ab_host-windows`, file `ab-host/diff.json`)
+- repository: oss-invisible/firefox_antidetect_patch
+- run: 51301031643
+
+| fixture | origin file | sha256 of the origin file | sha256 of the fixture | bytes |
+|---|---|---|---|---|
+| diff-51301031643.json | ab-host/diff.json | 719f82cbae0a772806487a4b48d4c912a712a2b6c62832e0b5ec9784fe3ff833 (30449 bytes) | a26f977a0384737e60a88bab42dcffef208711fe43c77306349e088873f77e3d | 30527 |
+
+## Reduction
+
+The same as for the fixture of run 49951965644 above, and nothing else of the file changes.
+
+- **Users folder.** `users` is renamed `profiles` in every path (26 of them, all under the runner's own profile folder) and in the `user_root` of the file. The row the script derives keeps its name (`c:\windows\system32\drivers\etc\hosts`, not under the profile).
+- The origin file holds no public address, so no address is replaced.
+
+The row of `ci/ab-host-expected.json` for the hosts file is the output of `scripts/ci_ab_retail.py host-only --os windows` on this fixture, so its `diff_sha256` is the fixture's. The A/B of the run is red on this one leaf only, in seeds 0, 2, 10, 56, 323, 666 and 2494.

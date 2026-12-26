@@ -2,6 +2,7 @@
 (scripts/ci_hunt.py, the jobs `version-raised`, `unit`, `copy-2`, `copy-3` and `gate` of tests.yml). No network: the answers of GitHub are written here."""
 from __future__ import annotations
 
+import fnmatch
 import pathlib
 import json
 import re
@@ -15,7 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import ci_hunt  # noqa: E402
 
-GREEN = {"raised_result": "success", "is_raised": "true", "unit": "success", "copy2": "success", "copy3": "success"}
+GREEN = {"raised_result": "success", "is_raised": "true", "unit": "success", "e2e": "success", "copy2": "success", "copy3": "success"}
 
 
 def _workflow(name: str) -> str:
@@ -100,23 +101,36 @@ def test_a_red_that_named_no_test_says_which_step_ended_it():
     assert "Run this part" in ci_hunt.describe_red(job, "nothing here")[0]
 
 
-def test_the_first_e2e_is_green_only_when_its_last_run_ended_well():
-    run = {"run_number": 1, "status": "completed", "conclusion": "success", "html_url": "u"}
-    assert ci_hunt.first_e2e_problem([run]) is None
-    assert ci_hunt.first_e2e_problem([])
-    assert ci_hunt.first_e2e_problem([run, {**run, "run_number": 2, "conclusion": "failure"}])
-    assert ci_hunt.first_e2e_problem([{**run, "status": "in_progress", "conclusion": None}]) == ""
+def test_the_first_e2e_is_green_only_when_its_job_ended_well():
+    for result in ("failure", "cancelled", "skipped", ""):
+        assert ci_hunt.gate_problems(**{**GREEN, "e2e": result}), result
+
+
+def test_gate_waits_for_every_workflow_of_the_browser_and_takes_only_success():
+    """`gate` is the required check: a workflow with a trigger of its own on a push or a pull request is one it does not wait for."""
+    jobs = _jobs("tests.yml")
+    needs = _value(jobs["gate"], "needs", 4).strip("[]").split(", ")
+    for job, workflow in (("e2e", "e2e.yml"), ("fakeweb", "fakeweb.yml"), ("linux-images", "linux-images.yml"),
+                          ("web-tests", "web-tests.yml"), ("official", "official-suite.yml")):
+        assert job in needs and _value(jobs[job], "uses", 4) == "./.github/workflows/%s" % workflow
+        triggers = _workflow(workflow).split("\non:\n", 1)[1]
+        triggers = re.split(r"(?m)^(?=[A-Za-z])", triggers)[0]
+        assert re.findall(r"(?m)^  (push|pull_request|schedule|workflow_run):", triggers) == [], workflow
+        assert re.search(r"(?m)^  workflow_call:", triggers), workflow
+    final = _step(jobs["gate"], 'echo "ok"')
+    assert 'for result in "${{ needs.e2e.result }}" "${{ needs.fakeweb.result }}" "${{ needs.linux-images.result }}"; do' in final
+    assert 'if [ "$result" != "success" ]; then' in final
 
 
 def test_gate_waits_for_the_copies_and_hands_their_results_to_the_judge():
     gate = _jobs("tests.yml")["gate"]
     needs = _value(gate, "needs", 4).strip("[]").split(", ")
-    assert {"version-raised", "unit", "copy-2", "copy-3"} <= set(needs)
+    assert {"version-raised", "unit", "e2e", "copy-2", "copy-3"} <= set(needs)
     assert _value(gate, "if", 4) == "always()"
     judge = _step(gate, "ci_hunt.py gate")
     assert not re.search(r"(?m)^        if:", judge)
     for key, value in (("RAISED_RESULT", "needs.version-raised.result"), ("RAISED", "needs.version-raised.outputs.raised"),
-                       ("UNIT", "needs.unit.result"), ("COPY_2", "needs.copy-2.result"), ("COPY_3", "needs.copy-3.result")):
+                       ("UNIT", "needs.unit.result"), ("E2E", "needs.e2e.result"), ("COPY_2", "needs.copy-2.result"), ("COPY_3", "needs.copy-3.result")):
         assert _value(judge, key, 10) == "${{ %s }}" % value
 
 
@@ -158,23 +172,6 @@ def test_the_copies_of_the_e2e_share_no_artifact_and_no_concurrency_group():
     assert re.search(r"if: always\(\) && !inputs\.copy && ", text)
 
 
-def test_a_red_first_e2e_names_its_jobs_and_tests_as_copy_1(monkeypatch, capsys):
-    run = {"id": 7, "run_number": 1, "status": "completed", "conclusion": "failure", "html_url": "u"}
-    job = {"id": 9, "name": "e2e (linux, part 1)", "conclusion": "failure"}
-
-    def gh(*args):
-        if "workflows/e2e.yml/runs" in args[1]:
-            return json.dumps({"workflow_runs": [run]})
-        if args[1] == "--paginate":
-            assert "actions/runs/7/jobs" in args[2]
-            return json.dumps(job)
-        return "FAILED tests/test_a.py::test_b - boom"
-
-    monkeypatch.setattr(ci_hunt, "_gh", gh)
-    assert ci_hunt.main(["first-e2e", "--repo", "o/r", "--sha", "a" * 40]) == 1
-    assert "::error::copy 1 / e2e (linux, part 1) (failure): tests/test_a.py::test_b" in capsys.readouterr().out
-
-
 def test_a_job_log_with_terminal_colours_is_read_and_its_test_named(monkeypatch, capsys):
     job = {"id": 9, "name": "pytest (windows-latest, py3.14, copy 5)", "conclusion": "failure"}
 
@@ -190,9 +187,49 @@ def test_a_job_log_with_terminal_colours_is_read_and_its_test_named(monkeypatch,
     assert "::error::pytest (windows-latest, py3.14, copy 5) (failure): tests/test_a.py::test_b" in capsys.readouterr().out
 
 
-def test_the_first_e2e_is_read_after_a_red_judge_too_and_every_e2e_run_prints_its_failures():
-    step = _step(_jobs("tests.yml")["gate"], "ci_hunt.py first-e2e")
-    assert _value(step, "if", 8).strip('"').startswith("!cancelled() && needs.version-raised.outputs.raised == 'true'")
+def test_every_e2e_run_prints_its_failures():
     text = _workflow("e2e.yml")
     assert re.findall(r"(?<= )-rs(?=\s)", text) == [] and "-rfEs" in text
 
+
+
+def _declared_skips_on_the_line() -> list:
+    """The patterns of the verdict step of `gate` as the action gets them on a push to engine/*, split as its `names` splits them: a comment after `#`, one pattern per line or per comma."""
+    block = _step(_jobs("tests.yml")["gate"], "declared-skips: |").split("declared-skips: |\n", 1)[1]
+    text = []
+    for line in block.splitlines():
+        if line.strip() and not line.startswith(" " * 12):
+            break
+        for expression in re.findall(r"\$\{\{(.*?)\}\}", line):
+            # a push to engine/*: not main, and `!startsWith(..., 'refs/heads/engine/')` is false
+            said = "" if "== 'refs/heads/main' &&" in expression or "!startsWith" in expression else re.search(r"&& '([^']*)'", expression).group(1)
+            line = line.replace("${{" + expression + "}}", said)
+        text += [part.strip() for part in line.split("#", 1)[0].split(",") if part.strip()]
+    return text
+
+
+def _admitted(name: str, patterns: list) -> bool:
+    """The action's `matches`: fnmatch on the whole name, `[` plain, and a pattern without `*` also names each leg."""
+    return any(fnmatch.fnmatchcase(name, p.replace("[", "[[]")) or ("*" not in p and name.startswith((p + " (", p + " / "))) for p in patterns)
+
+
+def test_no_declared_skip_of_the_gate_admits_a_job_that_has_to_run():
+    """The action splits the block on commas: a job name with a comma gave two patterns, and one of them was a lone `*` that admitted every skip."""
+    patterns = _declared_skips_on_the_line()
+    # jobs and needs of a line round that must never be skipped, as the API names them
+    must_run = [
+        "unit", "e2e", "web-tests", "official", "build",
+        "pytest (windows-latest, py3.11)", "official / plan", "build", "real-geoip-database",
+        "web-tests / verdict", "web-tests / linux part 0", "e2e / e2e (windows, part 1)", "e2e / e2e (dualstack, linux, pair 1)",
+        "the suite list against main", "the README promises nothing it cannot support",
+    ]
+    assert [n for n in must_run if _admitted(n, patterns)] == []
+    # and each skip of a line round that leaves the version alone is still declared, the names with a comma included
+    skipped = [
+        "version", "web-tests / settle", "linux-images / engine starts", "real-sites / admission report",
+        "real-sites / admit (${{ matrix.os }}, pass ${{ matrix.repeat }})", "e2e / engine cost (${{ matrix.os }})",
+        "e2e / e2e (windows-11-arm, fonts against retail)", "e2e / e2e (page oracle, is it touched)",
+        "e2e / e2e (page oracle, final seeds ${{ matrix.shard }}/5, linux)", "copy 2 / e2e (dualstack, windows, seconds of each run)",
+        "copy 3 / engine cost (${{ matrix.os }})",
+    ]
+    assert [n for n in skipped if not _admitted(n, patterns)] == []

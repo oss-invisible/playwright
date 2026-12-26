@@ -73,7 +73,7 @@ for contradicting itself than for being common.
 A seed-reproducible browser sits naturally on the confident side of that score, because
 the same seed reproduces every fingerprint field exactly, which is what a confidence
 score rewards. invisible_playwright derives every fingerprint field from one seed: pass
-the same seed and the GPU, canvas hash, audio context, fonts and screen come back
+the same seed and the GPU, canvas hash, audio context and screen come back
 identical on every run.
 
 ```python

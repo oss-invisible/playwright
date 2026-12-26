@@ -48,7 +48,7 @@ model. You bring those, or you bring the ones you already have.
 What it gives you instead is the browser. The realness comes from the engine
 matching a real Windows Firefox down at the level a detector actually reads: the TLS
 handshake is a genuine Firefox handshake, `navigator.webdriver` reports what a clean
-browser reports rather than a patched value, and the GPU, audio, fonts and screen
+browser reports rather than a patched value, and the GPU, audio and screen
 are internally consistent because they are derived together from one seed. That is
 [why the automation-flag layer is mostly not your problem here](navigator-webdriver-explained.md):
 it is answered by the engine, not painted on top of it.

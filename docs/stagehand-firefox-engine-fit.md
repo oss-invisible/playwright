@@ -106,7 +106,7 @@ invisible_playwright is built to look like a real Firefox driven by a real perso
 that is genuinely most of the fingerprint problem - but it is easy to over-read what
 swapping the engine buys you, so the framing has to stay honest.
 
-The GPU, canvas, audio, fonts and screen are seed-derived and internally consistent; the
+The GPU, canvas, audio and screen are seed-derived and internally consistent; the
 TLS handshake is a real Firefox handshake because it is a real Firefox; and there is no
 driver flag announcing automation. Those are the layers a public suite like
 [a consistency checker, a basic bot-test page or BotD](how-to-test-bot-detection.md) reads, and they are the layers

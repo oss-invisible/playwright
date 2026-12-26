@@ -586,8 +586,9 @@ class _Reader(ast.NodeVisitor):
 
     def visit_If(self, node: ast.If) -> None:
         """``bound`` in a judge that hands its problems back as sentences instead of asserting: ``if wall > first + MARGIN_MS: problems.append(...)`` is the same verdict
-        on the machine as the assert. Only an ``if`` that REPORTS (appends, raises, fails) counts: the other ifs of a test are its logic."""
+        on the machine as the assert. Only an ``if`` that REPORTS (appends, raises, fails, returns a ``Difference``) counts: the other ifs of a test are its logic."""
         reports = any(isinstance(sub, ast.Raise) or (isinstance(sub, ast.Call) and _dotted(sub.func).rsplit(".", 1)[-1] in ("append", "fail"))
+                      or (isinstance(sub, ast.Return) and isinstance(sub.value, ast.Call) and _dotted(sub.value.func).rsplit(".", 1)[-1] == "Difference")
                       for stmt in node.body for sub in ast.walk(stmt))
         if reports:
             for found in self._upper_bounds(node.test, violated=True):
@@ -832,7 +833,8 @@ GATE_FILE = TESTS / "gates" / "e2e_clock_exceptions.json"
 #:   test server's loop.
 #: * ``virtual-port``: a port number that is never bound: the gateway of the test answers for it by name.
 #: * ``protocol-port``: a port number that a protocol imposes and that no address with a port can change (DNS 53, which a resolv.conf and a name-resolution policy rule do not
-#:   name; HTTP 80 and HTTPS 443, which a http URL and an https URL with no port imply, an HTTPS record with no port too). It is bound only inside the network of the lab (a namespace on Linux, the address
+#:   name; HTTP 80 and HTTPS 443, which a http URL and an https URL with no port imply, an HTTPS record with no port too; multicast DNS 5353,
+#:   which its group traffic is sent to, so a listener of the group binds it, sharing it with SO_REUSEADDR and never sending). The others are bound only inside the network of the lab (a namespace on Linux, the address
 #:   of the lab adapter alone on Windows), so no worker and no other program holds it. The kind is exact: the rule must be ``port`` and the number must be in ``PROTOCOL_PORTS``
 #:   (``protocol_port_problems`` says where, what and how to correct).
 #: * ``post-publication``: the round after a publication (``tests/_post_publication.py``).
@@ -840,16 +842,35 @@ GATE_FILE = TESTS / "gates" / "e2e_clock_exceptions.json"
 #:   the product's own timeout, or a wait with no clock whose end is an event of the test's own server; it ends a hang, it judges no speed.
 #: * ``cpu-budget``: a bound on the CPU seconds of a process (user + kernel), not on a time that passes: a machine that is slow or stops stretches the clock and not the CPU,
 #:   and the bound has a margin measured on the runner (it is not a structure, so the reason says the numbers).
-KINDS = ("negative-window", "stimulus", "instrument", "virtual-port", "protocol-port", "post-publication", "hang-detector", "cpu-budget")
+#: * ``injected-delay``: a threshold at half of a named delay that the lab itself injects, which tells which of two things happened (something waited for the delayed answer
+#:   or it did not). A slow machine can turn it red, never green, so it is only for the rule ``bound`` in a file of the ``wall_clock`` lane, and the reason says the numbers
+#:   (``injected_delay_problems`` says where, what and how to correct).
+KINDS = ("negative-window", "stimulus", "instrument", "virtual-port", "protocol-port", "post-publication", "hang-detector", "cpu-budget", "injected-delay")
 
 #: The ports a protocol fixes, with where the protocol says so: the only numbers a ``protocol-port`` entry may carry.
-PROTOCOL_PORTS = {53: "DNS (RFC 1035 section 4.2)", 80: "HTTP (RFC 9110 section 4.2.1)", 443: "HTTPS (RFC 9110 section 4.2.2)"}
+PROTOCOL_PORTS = {53: "DNS (RFC 1035 section 4.2)", 80: "HTTP (RFC 9110 section 4.2.1)", 443: "HTTPS (RFC 9110 section 4.2.2)", 5353: "multicast DNS (RFC 6762 section 3)"}
 
 
 def port_of(text: str) -> Optional[int]:
     """The number of a constant that is written ``NAME = 53`` (the text of a ``port`` occurrence); ``None`` for any other shape (a bind call, a keyword, a dict)."""
     found = re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]* = (\d+)", text.strip())
     return int(found.group(1)) if found else None
+
+
+def injected_delay_problems(document: Dict[str, object], directory: Path = TESTS) -> List[str]:
+    """Why an ``injected-delay`` entry is not one: it is on another rule, its file is not of the ``wall_clock`` lane, or its reason gives no number. One line each."""
+    out: List[str] = []
+    for item in document["entries"]:  # type: ignore[union-attr]
+        if item.get("kind") != "injected-delay":
+            continue
+        where = "%s %s %s #%s" % (item["file"], item["scope"], item["rule"], item["nth"])
+        if item["rule"] != "bound":
+            out.append("%s: kind injected-delay is only for the rule bound, and this one is rule %s: give it the kind that says why this %s is deliberate" % (where, item["rule"], item["rule"]))
+        elif "pytest.mark.wall_clock" not in (directory / item["file"]).read_text(encoding="utf-8"):
+            out.append("%s: a threshold on a duration belongs to the wall_clock lane: mark the file pytest.mark.wall_clock" % where)
+        elif not re.search(r"\d", item["reason"]):
+            out.append("%s: say in the reason the injected delay and the threshold, in numbers" % where)
+    return out
 
 
 def protocol_port_problems(document: Dict[str, object], found: Iterable[Violation]) -> List[str]:

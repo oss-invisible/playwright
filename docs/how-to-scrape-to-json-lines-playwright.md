@@ -164,8 +164,7 @@ is the honest caveat of this whole approach.
 
 Every session gets a full fingerprint, and by default a fresh one each run. If a 40,000
 page crawl dies at 12,000 and you relaunch with a new random identity, page 12,001 is now
-served to a different machine than pages 1 through 12,000: a different GPU, different
-canvas hash, different fonts, different screen. To a site that fingerprints, one logical
+served to a different machine than pages 1 through 12,000: a different GPU, different WebGL drawing, different screen. To a site that fingerprints, one logical
 crawl has suddenly become two visitors mid-session, and a fingerprint that changes partway
 through a linked set of requests is itself a signal, not a fix. Pinning the identity is
 what makes a failure reproducible in the first place, which the

@@ -30,11 +30,13 @@ from __future__ import annotations
 from typing import Any, Dict, List
 
 import pytest
+import sys
 from _fission_frames import Sites
 from _stock_twin import BrokenControl, Chrome, both, differences, run_twin
 from _window_origin import CASES, DEADLINE_S, observe, wait_for
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
+pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
 
 #: The input, 200 x 30 at (20, 20); the far box, 250 x 100 at (450, 250), and the point of the press, its centre. The smallest viewport of the cases is 800 x 479 CSS pixels, so every point is inside it.
 INPUT_CENTRE = (120, 35)
@@ -142,7 +144,7 @@ def test_a_press_outside_an_open_datalist_list_ends_as_on_stock(firefox_binary, 
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
     with Sites() as sites:
         sites.route("A", "/page", PAGE)
-        stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(sites, page, chrome))
+        stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(sites, page, chrome), reads_focus=True)
     differing = differences(stock["press"], ours["press"], None, "press")
     assert not differing, (
         "%s: a press outside the open list of a datalist ends otherwise on ours than on stock (the page's events as [type, target, trusted], the state of #PopupAutoComplete after, the focused element):\n  %s%s"

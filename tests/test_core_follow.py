@@ -75,9 +75,12 @@ def test_a_proposed_branch_is_left_to_its_round_and_a_red_round_is_refused():
 def test_the_line_moves_only_after_both_rounds_and_the_tag_after_the_line():
     text = (ROOT / ".github" / "workflows" / "core-follow.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
     head, steps = text.split("\n  advance:\n", 1)[1].split("\n    steps:\n", 1)
-    assert "needs: [tests, e2e]" in head and not re.search(r"(?m)^    if:", head)
+    assert "needs: [tests]" in head and not re.search(r"(?m)^    if:", head)
     order = [steps.index(s) for s in ("core_follow.py advance", "release_line.py decide", "gh workflow run publish.yml")]
     assert order == sorted(order)
-    for called in ("tests", "e2e"):
-        job = text.split(f"\n  {called}:\n", 1)[1].split("\n\n", 1)[0]
-        assert "startsWith(github.ref_name, 'follow/')" in job
+    job = text.split("\n  tests:\n", 1)[1].split("\n\n", 1)[0]
+    assert "startsWith(github.ref_name, 'follow/')" in job
+    # the second round is inside the first: tests.yml calls e2e.yml with no condition
+    tests = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
+    e2e = tests.split("\n  e2e:\n", 1)[1].split("\n\n", 1)[0]
+    assert "uses: ./.github/workflows/e2e.yml" in e2e and not re.search(r"(?m)^    (if|needs):", e2e)

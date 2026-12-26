@@ -75,6 +75,12 @@ def wants_stock(engine: list[dict], suites: list[dict], os_name: str) -> bool:
                for row in engine for s in browser_suites(row["test"], suites, os_name))
 
 
+def wants_retail(engine: list[dict], suites: list[dict], os_name: str) -> bool:
+    """Does a browser row of this system sit in a suite that installs the retail Firefox reference (``needs_retail``: true, or the systems)?"""
+    return any(s.get("needs_retail") is True or os_name in (s.get("needs_retail") or [])
+               for row in engine for s in browser_suites(row["test"], suites, os_name))
+
+
 def not_set_up(test: str, suites: list[dict], os_name: str) -> str:
     """What the suites of the row declare that this job does not set up, and where it is added; empty when they declare none of it."""
     found = ["suite %s declares %s" % (s["id"], key) for s in browser_suites(test, suites, os_name) for key, declared in (
@@ -89,7 +95,7 @@ def not_set_up(test: str, suites: list[dict], os_name: str) -> str:
 
 def passes_on_the_change(row: dict, root: Path, junit: Path, timeout: float) -> str | None:
     """None when the row's test ran and passed on the code of the change, else what happened."""
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
     env.pop("PYTHONPATH", None)
     if (root / "src").is_dir():
         env["PYTHONPATH"] = str(root.resolve() / "src")
@@ -158,7 +164,8 @@ def plan(args) -> int:
     for os_name in OSES:
         _, engine, _ = split(fresh, suites, os_name, args.repo)
         lines = ["engine_%s=%s" % (os_name, "true" if engine else "false"),
-                 "stock_%s=%s" % (os_name, "true" if wants_stock(engine, suites, os_name) else "false")]
+                 "stock_%s=%s" % (os_name, "true" if wants_stock(engine, suites, os_name) else "false"),
+                 "retail_%s=%s" % (os_name, "true" if wants_retail(engine, suites, os_name) else "false")]
         print("\n".join(lines))
         for row in engine:
             print("  %s: %s" % (os_name, row["test"]))

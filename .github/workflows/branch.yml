@@ -1,15 +1,15 @@
 name: branch
 
 # A BRANCH NAMED probe/**, proof/**, study/**, caccia/**, tmp/**, retail/** OR e78/** STARTS NO ROUND on its pushes. A pull request from
-# such a branch into main still has its own round (tests.yml, e2e.yml); a release line has no pull_request round but this
+# such a branch into main still has its own round (tests.yml); a release line has no pull_request round but this
 # one, so scratch-branches.yml refuses such a pull request into release/**.
 
-# The test rounds (tests.yml and e2e.yml) on every push of a branch that is not
+# The test round (tests.yml, which calls the workflows of the browser) on every push of a branch that is not
 # main, so a change is judged on the commit that was pushed and not only once a
 # pull request exists. main has its own rounds (their `push` trigger), a release
 # line has release-line.yml, and a
 # pull request has its own (their `pull_request` trigger); this workflow starts
-# neither of those and only calls the two files as they are.
+# neither of those and only calls that file as it is.
 #
 # The required status check `gate` (branch protection on main, app GitHub
 # Actions, strict) comes only from the pull_request and main rounds. A check of
@@ -18,7 +18,7 @@ name: branch
 #
 # A branch with an open pull request against main is covered by the
 # pull_request round on that same commit, and a second round would only double
-# the runners. `route` asks the API and `tests` and `e2e` start only without
+# the runners. `route` asks the API and `tests` starts only without
 # one. The steps that read the pull request (base sha, body, labels) run only in
 # the pull_request round, so a branch round never needs a pull request to exist.
 # The residual duplicate: a pull request opened while the branch round runs
@@ -29,7 +29,7 @@ on:
     # is not matched. The merge queue branches are rounds of their own.
     # e78/**: those branches ask for the engine of the next line, so a round here is red on the released one by construction;
     # they are proved in the gate of the series, with their own engine.
-    branches-ignore: [main, "gh-readonly-queue/**", "release/**", "probe/**", "proof/**", "study/**", "caccia/**", "tmp/**", "retail/**", "e78/**"]
+    branches-ignore: [main, "gh-readonly-queue/**", "release/**", "probe/**", "proof/**", "study/**", "caccia/**", "tmp/**", "retail/**", "e78/**", "engine/**"]
 
 permissions:
   contents: read
@@ -42,7 +42,7 @@ concurrency:
 
 jobs:
   # Is there an open pull request against main from this branch? The same filter
-  # as the pull_request trigger of tests.yml and e2e.yml (base main). A failed
+  # as the pull_request trigger of tests.yml (base main). A failed
   # call is red, never read as "no pull request": a round that doubled, or one
   # that did not run at all, would be a silent miss.
   route:
@@ -89,28 +89,17 @@ jobs:
     permissions:
       contents: read
       actions: read
-
-  # The union of e2e.yml and what it calls (core-on-index.yml, linux-deps.yml):
-  # contents: read, as at e2e.yml:52, core-on-index.yml:73 and linux-deps.yml:48,
-  # and actions: read, as the jobs e2e-dualstack-run-seconds and
-  # e2e-dualstack-run-seconds-windows of e2e.yml (gh api lists and downloads the
-  # artifacts of this run).
-  e2e:
-    needs: route
-    if: needs.route.outputs.run == 'true'
-    uses: ./.github/workflows/e2e.yml
-    secrets: inherit
-    permissions:
-      contents: read
-      actions: read
+      pull-requests: read
+      id-token: write
+      attestations: write
 
   # The one verdict of this workflow. Green when a pull request covers the
-  # commit (the two rounds were skipped on purpose) or when both rounds are
+  # commit (the round was skipped on purpose) or when the round is
   # green. A skipped round while this one says to run, a cancelled or a failed
   # one is red: always() keeps this job from being skipped with them.
   verdict:
     name: verdict
-    needs: [route, tests, e2e]
+    needs: [route, tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -119,11 +108,9 @@ jobs:
           ROUTE: ${{ needs.route.result }}
           RUN: ${{ needs.route.outputs.run }}
           TESTS: ${{ needs.tests.result }}
-          E2E: ${{ needs.e2e.result }}
         run: |
           echo "route: $ROUTE (run=$RUN)"
           echo "tests: $TESTS"
-          echo "e2e:   $E2E"
           if [ "$ROUTE" != "success" ]; then
             echo "red: the route did not answer"
             exit 1
@@ -132,8 +119,8 @@ jobs:
             echo "green: a pull request against main runs the round on this commit"
             exit 0
           fi
-          if [ "$RUN" = "true" ] && [ "$TESTS" = "success" ] && [ "$E2E" = "success" ]; then
-            echo "green: tests and e2e are green"
+          if [ "$RUN" = "true" ] && [ "$TESTS" = "success" ]; then
+            echo "green: the round is green"
             exit 0
           fi
           echo "red: the round is not green"

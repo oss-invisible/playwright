@@ -18,12 +18,13 @@ What is measured, in-process (`InvisiblePlaywright`) and served (`launch_server`
     (the step before its main Frame and its Page are created) until the opener (`opener-held`) or the context (`context-held`) is gone.
 
 Cases: `race` (no hold, 40 rounds: the natural race of the dispose against the popup's build), `opener-held` and `context-held` (3 rounds
-each: the build is parked until the dispose, then goes on). Every wait is bounded and on an event; none is a verdict.
+each: the build is parked until the dispose, then goes on). Every wait is on an event, bounded only by a guard against a hang
+(``HANG_GUARD_S``): when it expires the round is red as blocked.
 
 In the held cases the context is closed only AFTER the hook says the popup's adoption thread is parked (`parked`, set in the hook of
 `_main_frame_unless_gone` just before it waits for the dispose): the adoption thread and the driver are two threads, and a close that
 wins the order makes the product leave in silence before the hold (it is right to: a popup whose context is gone is dropped), which the
-check of the holds would then call red. The wait for `parked` is a guard of the test (15 s, and the red says what the hooks saw), not an
+check of the holds would then call red. The wait for `parked` is that same guard (and the red says what the hooks saw), not an
 outcome; the check that every round was held stays as it was.
 
 Red on the server that builds the popup after the dispose: the held cases send the popup's `__create__` under the disposed context, or a
@@ -45,7 +46,10 @@ from _waits import GESTURE_NEVER_EXPIRES
 
 pytestmark = pytest.mark.e2e
 
-WAIT_S = 15.0
+#: a guard against a hang, never an outcome: an event that has not come when it expires makes the round red as blocked. The product puts no
+#: bound of its own on the construction of a popup, so a tight one here would judge the machine (an engine that answered the init scripts
+#: after 17.95 s was red under the 15 s this file waited).
+HANG_GUARD_S = 120.0
 SETTLE_S = 5.0
 HOLD = {"race": None, "opener-held": "opener_gone", "context-held": "context_gone"}
 ROUNDS = {"race": 40, "opener-held": 3, "context-held": 3}
@@ -249,8 +253,8 @@ class _Rig:
             event_name = HOLD[rig.case]
             if mine is not None and event_name is not None:
                 mine.parked.set()
-                if not getattr(mine, event_name).wait(WAIT_S):
-                    rig.finding(mine.label, "[hook] the popup's build was held for %.0f s and the %s event never came" % (WAIT_S, event_name))
+                if not getattr(mine, event_name).wait(HANG_GUARD_S):
+                    rig.finding(mine.label, "[blocked] the popup's build was held for %.0f s and the %s event never came" % (HANG_GUARD_S, event_name))
                 else:
                     rig.held += 1
             return main_frame(self_page, *args, **kwargs)
@@ -366,13 +370,13 @@ def _rounds(rig, case, site, new_context):
             this.context_guid = context._impl_obj._guid
             page.goto(site + "main", wait_until="load")
             page.click("#late")
-            if not this.building.wait(WAIT_S):
-                rig.finding(label, "the popup's adoption never started" + rig.what_the_hook_saw(this))
-            elif HOLD[case] is not None and not this.parked.wait(WAIT_S):
+            if not this.building.wait(HANG_GUARD_S):
+                rig.finding(label, "[blocked] the popup's adoption never started" + rig.what_the_hook_saw(this))
+            elif HOLD[case] is not None and not this.parked.wait(HANG_GUARD_S):
                 # The close of a held case waits for the thread to be parked: it is what makes every round held, whatever the order of the threads.
-                rig.finding(label, "[hook] the popup's adoption started but its build never reached the hold of its main frame within %.0f s "
+                rig.finding(label, "[blocked] the popup's adoption started but its build never reached the hold of its main frame within %.0f s "
                             "(adoption thread ended: %s, opener disposed: %s, context disposed: %s)"
-                            % (WAIT_S, this.finished.is_set(), this.opener_gone.is_set(), this.context_gone.is_set()))
+                            % (HANG_GUARD_S, this.finished.is_set(), this.opener_gone.is_set(), this.context_gone.is_set()))
             context.close()
         except Exception as exc:
             rig.finding(label, "[driver] the round stopped with %r" % (exc,))

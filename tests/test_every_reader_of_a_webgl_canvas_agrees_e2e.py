@@ -1,20 +1,16 @@
 """Every road by which a page reads a WebGL canvas gives it the same bytes: the element, an OffscreenCanvas, the placeholder of
 ``transferControlToOffscreen`` (e2e, every OS; written on firefox-68, which the engine of the series must keep).
 
-The engine applies its canvas noise (``gfx::StealthProjectPixels``, a pure function of the seed and of what the canvas holds) when a page
-reads a WebGL or WebGPU canvas, and does not touch a 2D canvas, as on retail. Until firefox-50 the noise was bolted onto five read methods
-and every other road read the real pixels: a page saw it by reading the canvas twice. The hooks that keep it one function are the page snapshot of
-``HTMLCanvasElement`` (``GetSurfaceSnapshot``, whose Mozilla body is the as-drawn reader), the snapshot of ``OffscreenCanvas``, and the snapshot of
-the display helper behind a transferred placeholder (``fingerprint/canvas/noise-projection``: dom/html/HTMLCanvasElement.cpp,
-dom/canvas/OffscreenCanvas.cpp, dom/canvas/OffscreenCanvasDisplayHelper.cpp). A page reads each of these roads with its own API and compares
-the answers.
+The engine's canvas noise is in the drawing of a WebGL canvas (``fingerprint/webgl/interpolator-noise``), and a 2D canvas is not touched, as
+on retail. No read is rewritten, so every road reads what the canvas holds; a noise bolted onto some read methods and not others (up to
+firefox-50) showed itself to a page that read the canvas twice. A page reads each of these roads with its own API and compares the answers.
 
-Three properties, each with its control IN THE SAME TEST (the canvas noise declared off, ``zoom.stealth.canvas.substitute_pixels`` false, every
+Three properties, each with its control IN THE SAME TEST (the canvas noise declared off, ``zoom.stealth.webgl.interpolator_noise`` false, every
 other declaration the same: a second launch of the same page):
 
 * ``test_every_reader_of_a_webgl_canvas_element_reads_the_same_bytes``: ``readPixels``, ``drawImage``, ``createImageBitmap``, the PNG of
   ``toDataURL`` and of ``toBlob`` read the same bytes, which are not the bytes of the un-noised canvas (the noise is there) and differ from them
-  only in the low bit of R, G and B. A 2D canvas drawn with the same triangles, translucent fills and a shadow reads as drawn through every reader,
+  by no more than one level in any channel. A 2D canvas drawn with the same triangles, translucent fills and a shadow reads as drawn through every reader,
   noised or not: its bytes are equal in the two launches.
 * ``test_an_offscreen_webgl_canvas_reads_as_its_element_does``: an ``OffscreenCanvas`` on the page's thread and one in a worker, each with a WebGL
   context, read through every reader (``drawImage`` onto a 2D canvas, ``createImageBitmap``, ``convertToBlob``, ``transferToImageBitmap``,
@@ -113,16 +109,16 @@ def _read(firefox_binary, noised, call):
         return cr.run(page, call)
 
 
-def _the_noise_is_a_change_of_low_bits(what, noised, plain):
-    """The control: the noise is there (the reads differ), and it is only the low bit of R, G and B."""
+def _the_noise_is_a_change_of_one_level(what, noised, plain):
+    """The control: the noise is there (the reads differ), and no channel moves by more than one level."""
     n = cr.differing_pixels(noised, plain)
     assert n > 0, (
         "%s: the canvas read with the noise declared on is byte for byte the canvas read with it declared off: no pixel of the scene was "
         "touched, so this test would pass on an engine that applies no noise at all" % what)
-    beyond = cr.only_the_low_bit_of_rgb(noised, plain)
+    beyond = cr.more_than_one_level(noised, plain)
     assert not beyond, (
-        "%s: %d pixels of the noised read differ from the plain one by more than the low bit of R, G and B (first: %r); the noise writes "
-        "nothing else" % (what, len(beyond), beyond[:5]))
+        "%s: %d pixels of the noised read differ from the plain one by more than one level (first: %r); the noise "
+        "moves nothing further" % (what, len(beyond), beyond[:5]))
     return n
 
 
@@ -135,7 +131,7 @@ def test_every_reader_of_a_webgl_canvas_element_reads_the_same_bytes(firefox_bin
 
     cr.assert_agree("WebGL element, noise on", webgl_on)
     cr.assert_agree("WebGL element, noise declared off", webgl_off)
-    _the_noise_is_a_change_of_low_bits("WebGL element", webgl_on["direct"], webgl_off["direct"])
+    _the_noise_is_a_change_of_one_level("WebGL element", webgl_on["direct"], webgl_off["direct"])
 
     # the control of the other side: a 2D canvas is not noised by any reader, with the engine on or off
     assert cr.distinct_colours(flat_off["direct"]) > 100, (
@@ -161,7 +157,7 @@ def test_an_offscreen_webgl_canvas_reads_as_its_element_does(firefox_binary):
     webgl_on, webgl_off = every(on), every(off)
     cr.assert_agree("an element, an OffscreenCanvas and an OffscreenCanvas in a worker, noise on", webgl_on, "element/direct")
     cr.assert_agree("an element, an OffscreenCanvas and an OffscreenCanvas in a worker, noise declared off", webgl_off, "element/direct")
-    _the_noise_is_a_change_of_low_bits("OffscreenCanvas", webgl_on["worker/direct"], webgl_off["worker/direct"])
+    _the_noise_is_a_change_of_one_level("OffscreenCanvas", webgl_on["worker/direct"], webgl_off["worker/direct"])
 
 
 @pytest.mark.timeout(300, method="thread")
@@ -177,4 +173,4 @@ def test_a_transferred_placeholder_reads_noised_like_its_worker(firefox_binary):
     webgl_on, webgl_off = every(on), every(off)
     cr.assert_agree("the placeholder and its worker, noise on", webgl_on, "worker/direct")
     cr.assert_agree("the placeholder and its worker, noise declared off", webgl_off, "worker/direct")
-    _the_noise_is_a_change_of_low_bits("the placeholder", webgl_on["placeholder/drawImage"], webgl_off["placeholder/drawImage"])
+    _the_noise_is_a_change_of_one_level("the placeholder", webgl_on["placeholder/drawImage"], webgl_off["placeholder/drawImage"])

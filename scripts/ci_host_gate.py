@@ -872,7 +872,14 @@ def describe(a, b) -> str:
     return "%s vs %s" % (text(a), text(b))
 
 
-def compare(dumps: Path, reference: Path, exceptions: dict, notes: list | None = None) -> list:
+def leg_problems(found: list, expected: list) -> list:
+    """The legs the gate was to judge against the legs that left a dump: a leg
+    that left nothing is compared with no one, so its silence would pass."""
+    return (["legs: no dump of the expected leg %s" % leg for leg in sorted(set(expected) - set(found))]
+            + ["legs: a dump of the leg %s, which is not expected" % leg for leg in sorted(set(found) - set(expected))])
+
+
+def compare(dumps: Path, reference: Path, exceptions: dict, notes: list | None = None, expected_legs: list | None = None) -> list:
     """Every failure as one line. Empty means the gate passes. notes, when
     given, receives what was not checked and why (REFERENCE_PENDING)."""
     visits = {}   # (leg, dpr, seed) -> items
@@ -886,6 +893,8 @@ def compare(dumps: Path, reference: Path, exceptions: dict, notes: list | None =
     if not visits:
         return ["no dumps in %s" % dumps]
     legs = sorted({k[0] for k in visits})
+    if expected_legs is not None:
+        failures += leg_problems(legs, expected_legs)
     refs = {}
     pending = {}  # dpr -> the REFERENCE_PENDING namespaces the reference does not record yet
     for dpr in DPRS:
@@ -976,7 +985,7 @@ JUNIT_CLASSNAME = "scripts.ci_host_gate"
 #: The checks of compare() other than the invariants, with the prefix of the
 #: failure lines each one owns.
 CHECKS = (
-    ("dumps_complete", ("no dumps", "no retail reference")),
+    ("dumps_complete", ("no dumps", "no retail reference", "legs:")),
     ("host_independence", ("host ",)),
     ("retail_equality", ("retail ",)),
     ("exceptions_current", ("known defect",)),
@@ -1042,6 +1051,9 @@ def main(argv=None) -> int:
     c.add_argument("dumps", type=Path)
     c.add_argument("--reference", type=Path, default=REFERENCE)
     c.add_argument("--junit", type=Path, help="also write the verdict as a junit (xunit2) file")
+    # required: from here or from HOST_GATE_LEGS, which a workflow can set for a script of any age (an older one ignores it)
+    c.add_argument("--legs", nargs="+", default=os.environ.get("HOST_GATE_LEGS", "").split(), metavar="LEG",
+                   help="every leg that owes a dump (default: HOST_GATE_LEGS): red if one is missing or another is there")
     args = ap.parse_args(argv)
     if args.cmd == "dump":
         visits = None
@@ -1051,8 +1063,10 @@ def main(argv=None) -> int:
             ap.error("--machine gives the machine, the scale of its screen included: it is refused without --no-pin (a DPR pinned as well would be a second truth)")
         return dump(args.firefox, args.leg, args.out, args.reference, visits=visits, pin_dpr=not args.no_pin,
                     relaunch_seeds=tuple(args.relaunch_seed), ab=args.ab, machine=load_machine(args.machine) if args.machine else None)
+    if not args.legs:
+        ap.error("compare needs the expected legs: --legs or HOST_GATE_LEGS")
     notes = []
-    failures = compare(args.dumps, args.reference, load_exceptions(), notes)
+    failures = compare(args.dumps, args.reference, load_exceptions(), notes, expected_legs=args.legs)
     for n in notes:
         print("NOTE " + n)
     for f in failures:

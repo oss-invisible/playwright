@@ -33,3 +33,6 @@ runs:
           exit 1
         fi
         python -m pip install "$1"
+        # A test that installs the package in a venv of its own (user-install.yml, real-sites.yml) finds the pinned core here, not on the index.
+        echo "PIP_FIND_LINKS=$RUNNER_TEMP/core-wheel" >> "$GITHUB_ENV"
+        echo "UV_FIND_LINKS=$RUNNER_TEMP/core-wheel" >> "$GITHUB_ENV"

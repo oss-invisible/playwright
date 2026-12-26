@@ -70,7 +70,7 @@ Everything the machine reports about itself, because there is one machine:
 - **The canvas hash**, identical across contexts.
 - **The WebGL renderer and its numeric parameters.**
   [Which do not vary by GPU anyway](webgl-parameters-are-identical.md).
-- **The font set**, which belongs to the host.
+- **The font set**, which ships with the browser.
   [And is a comparison, not a count](headless-fonts-differ.md).
 - **The audio profile**, the speech voice list, the codec support.
 - **The screen dimensions** and their relationships.
@@ -144,7 +144,7 @@ with InvisiblePlaywright(seed=99, proxy=proxy_jp) as browser: ...
 ```
 
 Each launch resolves its own timezone and locale from its own exit, and each carries a
-different canvas, GPU, font set and audio profile because those come from the seed.
+different WebGL drawing, GPU and audio latency because those come from the seed.
 
 It costs more. Several browser processes use more memory than several contexts in one,
 and that is the real trade. The question to ask is which resource you are short of: if it
