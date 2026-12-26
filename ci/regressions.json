@@ -6950,7 +6950,7 @@
    "linux",
    "windows"
   ],
-  "pr": "oss-invisible/playwright#832",
+  "pr": "oss-invisible/playwright#836",
   "test": "tests/test_dualstack_matrix_homes.py::test_a_cell_whose_first_reading_lacks_a_declared_difference_is_read_three_more_times_with_its_retail_runs_and_says_it_is_gone_only_when_no_reading_has_it"
  },
  {
@@ -7936,7 +7936,7 @@
     "linux",
     "windows"
    ],
-   "pr": "oss-invisible/playwright#0",
+   "pr": "oss-invisible/playwright#836",
    "test": "tests/test_the_two_looks_judge.py::test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_published_package"
   },
   {"test": "tests/test_wpt_bank_judge.py::test_ours_farther_from_retail_than_the_published_version_is_red_in_either_direction_even_with_a_line", "os": ["linux", "windows"], "defect": "The web tests asked ours to be as retail on every unstable page of every round, so each round turned a new page red for a difference the published version already had, and no list of declared pages could end it", "fix": "oss-invisible/playwright@c04462e8b31addd6c2996edc59dd0172a8a8cb26", "pr": "oss-invisible/playwright#824", "added": "2026-12-25"},
