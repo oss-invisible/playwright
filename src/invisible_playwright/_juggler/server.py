@@ -842,6 +842,10 @@ def _well_formed(text: str) -> str:
     return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
 
 
+#: The words `clear_cookies` filters arrive in: a string, or a pattern's source (its flags travel beside it and filter nothing alone).
+_COOKIE_FILTERS = ("name", "nameRegexSource", "domain", "domainRegexSource", "path", "pathRegexSource")
+
+
 def _refuse_parameter(operation: str, parameter: str, **fields):
     """Refuse one parameter of a served operation with the sentence `perimeter.REFUSED_PARAMETERS` holds for it.
 
@@ -7007,12 +7011,11 @@ class BrowserContextDispatcher(Dispatcher):
         # ⛔ Juggler clears the WHOLE context: it takes no filter. Playwright's
         # client can ask for a subset, and pretending to honour that by
         # clearing everything would be worse than refusing - so the filtered
-        # form is refused and the unfiltered one works.
-        if any(params.get(k) for k in ("name", "domain", "path")):
-            raise ProtocolException(
-                "clear_cookies() with a filter is not supported: the engine "
-                "command clears the whole context, and quietly clearing more "
-                "than asked is worse than refusing")
+        # form is refused and the unfiltered one works. A filter arrives in one
+        # of two shapes: a string (`name`) or a pattern (`nameRegexSource`);
+        # a pattern that went unread cleared every cookie of the context.
+        if any(params.get(k) for k in _COOKIE_FILTERS):
+            _refuse_parameter("clear_cookies", "filter")
         self._browser_send("Browser.clearCookies", {})
         return None
 

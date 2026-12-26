@@ -263,6 +263,10 @@ REFUSED_PARAMETERS = {
         "that limits scripts or styles: the content is written with the page's own permissions, so the policy would still "
         "block what it blocks, and this package does not switch the policy off (a page can tell). Call set_content on a page "
         "without such a policy (about:blank has none), or add what the policy blocks with add_script_tag or add_style_tag.",
+    ("clear_cookies", "filter"):
+        "clear_cookies() with a filter (name, domain or path, as a string or as a pattern) is not served: the engine command "
+        "clears the whole context and takes no filter, and clearing more than was asked would sign the session out. Call "
+        "clear_cookies() without arguments to clear everything.",
     ("screenshot", "mask"):
         "screenshot(mask=...) is not served: Playwright covers the masked elements by modifying the page (an overlay is "
         "put on it before the picture), and this package does not touch a page to take a picture. maskColor goes with "
