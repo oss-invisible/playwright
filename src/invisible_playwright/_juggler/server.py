@@ -3878,12 +3878,29 @@ class RouteDispatcher(Dispatcher):
         if body is not None and not params.get("isBase64"):
             import base64 as _b64
             body = _b64.b64encode(str(body).encode("utf-8")).decode("ascii")
+        headers = _headers_array(params.get("headers"))
         return self._send("Network.fulfillInterceptedRequest", only_set({
             "status": params.get("status") or 200,
             "statusText": params.get("statusText") or "",
-            "headers": _headers_array(params.get("headers")),
+            "headers": headers + self._cors_headers(headers),
             "base64body": body,
         }))
+
+    def _cors_headers(self, headers: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        """What Playwright's server adds after the caller's headers to a fulfilled answer (`_maybeAddCorsHeaders`), so that a mock
+        is read by a page of another origin: nothing unless the request says an `Origin`, its URL is http(s) of another origin, and
+        the caller did not write `access-control-allow-origin` itself."""
+        origin = next((h["value"] for h in self.request.raw_headers if h["name"].lower() == "origin"), None)
+        if not origin:
+            return []
+        url = urlsplit(self.request.url)
+        if not url.scheme.startswith("http") or url.scheme + "://" + url.netloc.rpartition("@")[2] == origin.strip():
+            return []
+        if any(h["name"] == "access-control-allow-origin" for h in headers):
+            return []
+        return [{"name": "access-control-allow-origin", "value": origin},
+                {"name": "access-control-allow-credentials", "value": "true"},
+                {"name": "vary", "value": "Origin"}]
 
     def op_redirect(self, params: Dict) -> Any:
         # A redirect may go from `http` to `https` (a recorded one does); to any other protocol it is the command of `op_continue`.

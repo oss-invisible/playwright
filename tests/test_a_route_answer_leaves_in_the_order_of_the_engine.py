@@ -102,7 +102,7 @@ class Session:
 
     def route(self) -> str:
         self.routes += 1
-        request = SimpleNamespace(page=self.page, request_id="R%d" % self.routes, url="https://site.test/",
+        request = SimpleNamespace(page=self.page, request_id="R%d" % self.routes, url="https://site.test/", raw_headers=[],
                                   channel={"guid": "request@%d" % self.routes}, overridden=lambda params: None)
         return RouteDispatcher(self.server, request).guid
 
