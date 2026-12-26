@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from invisible_playwright._juggler import dispatcher, params, perimeter, remote, server, slow_mo_commands, variants
-from invisible_playwright._juggler.dispatcher import ProtocolException, Server
+from invisible_playwright._juggler.dispatcher import ProtocolException
 from invisible_playwright._pw._repo_version import version as CLIENT_VERSION
 
 pytestmark = pytest.mark.unit
@@ -399,18 +399,3 @@ def test_slow_mo_holds_the_commands_the_protocol_flags_and_no_other():
 
 def test_a_folder_for_traces_asks_for_nothing_while_tracing_is_refused():
     assert params.refusal("BrowserType", "launch", {"tracesDir": "traces"}) is None
-
-
-def test_the_server_refuses_before_the_handler_runs(monkeypatch):
-    seen = []
-    monkeypatch.setattr(server.FrameDispatcher, "op_title", lambda self, sent: seen.append(sent) or {})
-    frame = server.FrameDispatcher.__new__(server.FrameDispatcher)
-    switch = Server()
-    frame.server, frame.guid, frame.parent, frame.disposed = switch, "frame@1", None, False
-    frame.page = None
-    switch.register(frame)
-    with pytest.raises(ProtocolException, match="someFieldOfTheFuture"):
-        switch.handle({"guid": "frame@1", "method": "title", "params": {"someFieldOfTheFuture": 1}})
-    assert seen == []
-    switch.handle({"guid": "frame@1", "method": "title", "params": {}})
-    assert len(seen) == 1

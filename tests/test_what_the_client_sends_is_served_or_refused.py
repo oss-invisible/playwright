@@ -625,3 +625,19 @@ def test_subscribing_to_an_event_that_never_fires_warns_once_and_is_no_error(typ
         owner.on("console", lambda *a: None)
     assert [str(w.message) for w in said] == [cls._never_sent[event]]
     assert len(owner.listeners(event)) == 2
+
+
+def test_the_server_refuses_before_the_handler_runs(monkeypatch):
+    """The refusal of the dispatcher itself, for a parameter no table knows: the handler never sees the call."""
+    seen = []
+    monkeypatch.setattr(FrameDispatcher, "op_title", lambda self, sent: seen.append(sent) or {})
+    frame = FrameDispatcher.__new__(FrameDispatcher)
+    switch = Server()
+    frame.server, frame.guid, frame.parent, frame.disposed = switch, "frame@1", None, False
+    frame.page = None
+    switch.register(frame)
+    with pytest.raises(ProtocolException, match="someFieldOfTheFuture"):
+        switch.handle({"guid": "frame@1", "method": "title", "params": {"someFieldOfTheFuture": 1}})
+    assert seen == []
+    switch.handle({"guid": "frame@1", "method": "title", "params": {}})
+    assert len(seen) == 1
