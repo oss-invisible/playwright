@@ -57,7 +57,8 @@ QUIT_S = 150.0
 
 def profiler_env(arm):
     return {"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_INTERVAL": "1", "MOZ_PROFILER_STARTUP_ENTRIES": str(1 << 24),
-            "MOZ_PROFILER_STARTUP_FEATURES": "js,ipcmessages,cpu", "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain,Socket Thread",
+            "MOZ_PROFILER_STARTUP_FEATURES": "js,ipcmessages,cpu,stackwalk",
+            "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain,Socket Thread,Compositor,Renderer,WR,SwComposite",
             "MOZ_PROFILER_SHUTDOWN": str(PROFILES["dir"] / (arm + ".json"))}
 ARRIVAL_S, READY_S, REFOCUS_S, HOLD_S = 20.0, 90.0, 8.0, 0.05
 
@@ -452,6 +453,20 @@ def kept_prefs(arm):
 
 
 def make(arm, url):
+    if arm.endswith("-prof"):
+        base = arm[: -len("-prof")]
+        if base == "ours-sys":
+            return Ours(url, extra_env=profiler_env(arm))
+        if base.startswith("abl-"):
+            return Ours(url, engine=ENGINES[base], extra_env=profiler_env(arm))
+        quiet = {"browser.warnOnQuit": False, "browser.tabs.warnOnClose": False, "browser.warnOnQuitShortcut": False}
+        if base.startswith("engine-minus-"):
+            prefs, env = kept_prefs(base), PRODUCT["env"]
+        elif base == "engine-prefs":
+            prefs, env = PRODUCT["prefs"], PRODUCT["env"]
+        else:
+            prefs, env = {}, os.environ
+        return Retail(url, executable=os.environ["FF"], extra=dict(prefs, **quiet), env=dict(env, **profiler_env(arm)))
     if arm.startswith("abl-"):
         return Ours(url, engine=ENGINES[arm])
     if arm == "engine-onlyprefs":
@@ -460,14 +475,6 @@ def make(arm, url):
         return Retail(url, executable=os.environ["FF"], env=PRODUCT["env"])
     if arm.startswith(("engine-only-", "engine-minus-")):
         return Retail(url, executable=os.environ["FF"], extra=kept_prefs(arm), env=PRODUCT["env"])
-    if arm.endswith("-prof"):
-        base = arm[: -len("-prof")]
-        if base == "ours-sys":
-            return Ours(url, extra_env=profiler_env(arm))
-        prefs = dict(PRODUCT["prefs"] if base == "engine-prefs" else {}, **{"browser.warnOnQuit": False, "browser.tabs.warnOnClose": False,
-                                                                           "browser.warnOnQuitShortcut": False})
-        env = dict(PRODUCT["env"] if base == "engine-prefs" else os.environ, **profiler_env(arm))
-        return Retail(url, executable=os.environ["FF"], extra=prefs, env=env)
     if arm == "retail-prefs":
         return Retail(url, extra=PRODUCT["prefs"])
     if arm == "engine-bare":
@@ -597,7 +604,8 @@ async def amain(args):
     order = order[args.shard % len(order):] + order[:args.shard % len(order)]
     for arm in order:
         if arm.startswith("abl-"):
-            ENGINES[arm] = ablate.engine(os.environ["FF"], arm, tempfile.gettempdir())
+            base = arm[: -len("-prof")] if arm.endswith("-prof") else arm
+            ENGINES[base] = ablate.engine(os.environ["FF"], base, tempfile.gettempdir())
     async with Ours(url + "shape") as browser:
         first = Arm("shape", system, browser, "shape")
         await first.ready(0)

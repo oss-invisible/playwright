@@ -14,6 +14,8 @@ permissions:
 env:
   GITHUB_TOKEN: ${{ github.token }}
   SEAL_TAG: firefox-79
+  PROF_LIN: engine-prefs-prof,engine-minus-zseed-prof
+  PROF_WIN: engine-prefs-prof,engine-minus-zseed-prof,abl-abc-prof
   ABLATION: retail,retail2,ours-sys,abl-repack,abl-a,abl-b,abl-c,abl-ab,abl-abc
   PREF_ARMS: retail,retail2,engine-bare,engine-prefs,engine-minus-zseed,engine-minus-zdisplay,engine-minus-zfocus,engine-minus-zwidget,engine-minus-zlib,engine-minus-zmisc
 
@@ -26,7 +28,6 @@ jobs:
       playwright_wrapper_ref: ${{ github.sha }}
 
   windows:
-    if: false
     name: windows ${{ matrix.load }} ${{ matrix.n }}
     runs-on: windows-latest
     timeout-minutes: 30
@@ -41,7 +42,7 @@ jobs:
       max-parallel: 11
       matrix:
         load: [idle]
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        n: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -71,7 +72,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           DEBUG: pw:browser
-        run: python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms $ABLATION --rounds 60 --out "$RUNNER_TEMP/popup-request-time"
+        run: python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms $PROF_WIN --forms popup --rounds 40 --out "$RUNNER_TEMP/popup-request-time"
       - name: Keep the record
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -81,7 +82,6 @@ jobs:
           if-no-files-found: warn
 
   linux:
-    if: false
     name: linux ${{ matrix.load }} ${{ matrix.n }}
     needs: linux-deps
     runs-on: ubuntu-24.04
@@ -91,7 +91,7 @@ jobs:
       max-parallel: 11
       matrix:
         load: [idle]
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        n: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -136,7 +136,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           DEBUG: pw:browser
-        run: xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms $ABLATION --rounds 60 --out "$RUNNER_TEMP/popup-request-time"
+        run: xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms $PROF_LIN --forms popup --rounds 40 --out "$RUNNER_TEMP/popup-request-time"
       - name: Keep the record
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -146,6 +146,7 @@ jobs:
           if-no-files-found: warn
 
   linux-f:
+    if: false
     name: linux prefs ${{ matrix.load }} ${{ matrix.n }}
     needs: linux-deps
     runs-on: ubuntu-24.04
