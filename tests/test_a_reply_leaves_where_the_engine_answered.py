@@ -26,7 +26,7 @@ from invisible_core.juggler.injected import UTILITY_WORLD, InjectedScript
 
 from invisible_playwright._juggler.dispatcher import NO_REPLY_METHODS, Dispatcher, Server, may_answer_later
 from invisible_playwright._juggler.server import (BrowserContextDispatcher, BrowserDispatcher, ElementHandleDispatcher, PageDispatcher,
-                                                   _leave_before_a_world_is_awaited, _note_the_writes_of)
+                                                   _note_the_writes_of)
 from invisible_playwright._juggler.transport import InProcessTransport
 from test_evaluate_replies_keep_the_order_of_the_browser import BOUND_S, NO_ARGUMENT, Engine, Session, number
 
@@ -478,6 +478,9 @@ def test_a_read_made_again_in_the_next_world_of_its_frame_holds_no_place_while_i
     """`title` is a read the core makes itself. The engine refuses it because its world has gone, and the refusal takes the place of the
     reply; the core then waits for the next world of the frame (the real `InjectedScript`, whose wait the server's wrapper is put on). What
     the engine said meanwhile reaches the client."""
+    # imported here: the rest of this file also runs on the code before these names, where the regression registry proves it
+    from invisible_playwright._juggler.server import _leave_before_a_world_is_awaited
+
     _leave_before_a_world_is_awaited(frames.injected)
     frames.ask(1, "title", {})
     refused = frames.engine.next()

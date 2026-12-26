@@ -8135,5 +8135,27 @@
   "fix": "oss-invisible/playwright@67352c200ae86a097e1836a2e9c7d5d45eb078c5",
   "pr": "oss-invisible/playwright#831",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_reply_leaves_where_the_engine_answered.py::test_the_reply_reaches_the_client_before_what_the_engine_said_after_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the reply of a command was said by a thread of the answer pool that waited for the engine, not at the place the engine answered, so a handler of an event the page produced after the answer could run before the call had returned",
+  "fix": "oss-invisible/playwright@0d015109de773fb3ca5f910bc1b1b0bffcbb9349",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_binding_call_is_said_when_it_is_made.py::test_the_client_hears_the_call_before_the_dialog_written_after_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the server asked the page for its address before it said a call of an exposed function, so a dialog the page opened right after the call held the call back and reached the client before it",
+  "fix": "oss-invisible/playwright@850fc59a5ff41838954261128c636ca5e39acd47",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
  }
 ]
