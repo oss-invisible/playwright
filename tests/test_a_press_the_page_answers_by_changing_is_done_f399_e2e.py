@@ -142,7 +142,7 @@ def test_a_press_that_does_its_job_is_done_as_on_stock(firefox_binary, base, pat
     assert stock_raised is None and "pointerdown go" in stock_log and "click go" not in stock_log, \
         "broken control: stock raised %r and the page saw %r" % (stock_raised, stock_log)
     raised, log = _ours(firefox_binary, base + path)
-    assert raised is None, "ours raised %r; the page saw %r" % (raised, log)
+    assert raised is None, "ours raised %r; the page saw %r, and on stock %r" % (raised, log, stock_log)
     assert log == stock_log, "ours %r, stock %r" % (log, stock_log)
 
 
