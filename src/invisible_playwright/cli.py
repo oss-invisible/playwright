@@ -1,6 +1,11 @@
 """Command-line interface for invisible_playwright.
 
-TWO COMMANDS, and that is the whole surface.
+THREE COMMANDS, and that is the whole surface.
+
+`key` gets the personal key the browser starts only with: the core's sign-in
+(`invisible_core.tracking.get_key`), which shows what is tracked first. It is a
+command because it needs a person: a code is confirmed on github.com, and a
+launch cannot wait for that.
 
 It was six: fetch, fetch --force, path, version, clear-cache, doctor. Every one
 of them was a step somebody had to know to take, in a package whose entire
@@ -132,6 +137,21 @@ def _cmd_version(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_key(_args: argparse.Namespace) -> int:
+    """Get the tracking key. The text, the sign-in and the storing are the core's; only the exit code is this command's."""
+    from invisible_core import tracking
+
+    try:
+        tracking.get_key()
+    except (tracking.TrackingError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("stopped: no key was saved", file=sys.stderr)
+        return 130
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="invisible-playwright", description="invisible_playwright CLI")
     # Top-level `--version` / `-V` flag so `python -m invisible_playwright --version`
@@ -145,6 +165,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="download the engine and the GeoIP database if missing, check "
                         "every cached engine against the seal, print the path")
     sub.add_parser("version", help="print wrapper, core and engine versions")
+    sub.add_parser("key",
+                   help="get your personal key, which the browser starts only with; "
+                        "shows what is tracked first")
     return p
 
 
@@ -157,9 +180,10 @@ def main(argv: list[str] | None = None) -> int:
         # the top-level `--version` flag (argparse demands a subcommand even
         # when --version is the only token). parser.error() preserves the
         # original "no subcommand" exit semantics tests expect.
-        parser.error("a subcommand is required (try --help, --version, or one of: fetch, version)")
+        parser.error("a subcommand is required (try --help, --version, or one of: fetch, key, version)")
     dispatch = {
         "fetch": _cmd_fetch,
+        "key": _cmd_key,
         "version": _cmd_version,
     }
     return dispatch[args.cmd](args)

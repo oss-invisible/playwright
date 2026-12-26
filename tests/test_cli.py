@@ -33,12 +33,16 @@ def test_help_subcommand():
     )
     assert r.returncode == 0
     assert "fetch" in r.stdout
+    assert "key" in r.stdout
     assert "version" in r.stdout
 
 
 @pytest.mark.unit
-def test_the_cli_offers_exactly_two_commands():
-    """Six subcommands became two, and this is what keeps it there.
+def test_the_cli_offers_exactly_three_commands():
+    """Six subcommands became two, `key` made three, and this is what keeps it there.
+
+    `key` is the one added: a browser starts only with a personal key, and getting one needs a person, who reads what is
+    tracked and confirms a code on github.com. A launch cannot wait for that.
 
     `path`, `clear-cache`, `doctor` and `fetch --force` were each a step somebody
     had to know to take, in a package whose promise is that the browser handles
@@ -63,7 +67,43 @@ def test_the_cli_offers_exactly_two_commands():
     parser = cli.build_parser()
     actions = [a for a in parser._actions if isinstance(a, argparse._SubParsersAction)]
     assert len(actions) == 1, actions
-    assert set(actions[0].choices) == {"fetch", "version"}, sorted(actions[0].choices)
+    assert set(actions[0].choices) == {"fetch", "key", "version"}, sorted(actions[0].choices)
+
+
+@pytest.mark.unit
+def test_key_signs_in_through_the_core_and_exits_zero(monkeypatch):
+    """The text, the sign-in and the storing are the core's (`invisible_core.tracking.get_key`, tested there): this command runs it."""
+    from invisible_core import tracking
+
+    called = []
+    monkeypatch.setattr(tracking, "get_key", lambda *a, **k: called.append((a, k)))
+    assert cli.main(["key"]) == 0
+    assert called == [((), {})]
+
+
+@pytest.mark.unit
+def test_a_refused_key_is_an_error_line_and_exit_one(monkeypatch, capsys):
+    from invisible_core import tracking
+
+    def refuses(*a, **k):
+        raise tracking.TrackingError("no key: this account is not allowed")
+
+    monkeypatch.setattr(tracking, "get_key", refuses)
+    assert cli.main(["key"]) == 1
+    assert capsys.readouterr().err == "error: no key: this account is not allowed\n"
+
+
+@pytest.mark.unit
+def test_stopping_the_sign_in_says_that_no_key_was_saved(monkeypatch, capsys):
+    """The first-run text says to stop with Ctrl+C whoever does not agree: that answer is a line and exit 130, never a traceback."""
+    from invisible_core import tracking
+
+    def stopped(*a, **k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(tracking, "get_key", stopped)
+    assert cli.main(["key"]) == 130
+    assert capsys.readouterr().err == "stopped: no key was saved\n"
 
 
 @pytest.mark.unit
@@ -297,7 +337,7 @@ def test_no_test_invokes_the_cli_with_arguments_it_rejects():
     assert not problems, (
         "these tests invoke the CLI with arguments its own parser refuses, so "
         "they exit 2 wherever they actually run:\n  " + "\n  ".join(problems)
-        + "\nThe surface is `fetch` and `version`, and `fetch` takes nothing.")
+        + "\nThe surface is `fetch`, `key` and `version`, and `fetch` takes nothing.")
 
 
 @pytest.mark.unit
@@ -352,4 +392,4 @@ def test_no_workflow_invokes_the_cli_with_arguments_it_rejects():
         "these workflows invoke the CLI with arguments its own parser refuses, "
         "so the jobs fail before reaching the assertion they exist to run:\n  "
         + "\n  ".join(problems)
-        + "\nThe surface is `fetch` and `version`, and `fetch` takes nothing.")
+        + "\nThe surface is `fetch`, `key` and `version`, and `fetch` takes nothing.")

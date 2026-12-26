@@ -30,7 +30,7 @@ from ._cursor import (ENGINE_PYTHON,
                       max_seconds_for as _cursor_max_seconds)
 from ._engine import resolve_executable
 from ._juggler.server import (COMPOSED_PREF, DECLARED_SCREEN_PREF, GEO_SEED_PREF, MOTION_BUDGET_PREF, POINTER_PREF, SESSION_SEED_PREF, EXIT_PREF,
-                              UDP_STUN_PREF, declared_viewport, merged_context_kwargs, EXIT_DEFAULTS)
+                              UDP_STUN_PREF, TRACKING_CLIENT, declared_viewport, merged_context_kwargs, EXIT_DEFAULTS)
 from typing import Any, Dict, Optional
 
 from invisible_core import Exit, compose_session_prefs, context_geometry, make_virtual_display, windows_version_to_declare
@@ -226,7 +226,7 @@ def build_env(
         manifest_path = cached_font_manifest_path(manifest)
     return build_launch_env({}, network_declared=network_declared,
                             windows_version_declared=windows_version_declared,
-                            exit_has_no_ipv4=exit_has_no_ipv4,
+                            exit_has_no_ipv4=exit_has_no_ipv4, tracking_client=TRACKING_CLIENT,
                             manifest_path=manifest_path, base_env=base_env,
                             display_env=display_env)
 

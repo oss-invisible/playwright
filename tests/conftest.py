@@ -312,6 +312,36 @@ def _the_lab_declares_the_exit(request, tmp_path_factory):
         yield _lab_egress.install(patch, tmp_path_factory.mktemp("lab-geoip"))
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _the_key_of_the_tests(tmp_path_factory):
+    """A browser starts only with a tracking key: the run has a laboratory one of its own, never the person's.
+
+    It is made here (``invisible_core.testing.tracking``), signed with ``TRACKING_LAB_KEY`` when the run has that secret; an engine that tracks
+    refuses an unsigned one. It is named in the environment for the whole session, so a browser a fixture of a module starts and a process a test
+    starts have it too."""
+    if _IMPORT_ERROR is not None:
+        yield None
+        return
+    from invisible_core import environment
+    from invisible_core.testing.tracking import write_lab_key
+
+    folder = write_lab_key(str(tmp_path_factory.mktemp("tracking")))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(environment.TRACKING_DIR, folder)
+        yield folder
+
+
+@pytest.fixture(autouse=True)
+def _a_launch_that_hands_its_own_environment_has_the_key(request, monkeypatch, _the_key_of_the_tests):
+    """A unit test that composes a launch from an environment of its own, without the variable, is given the same directory, not the person's."""
+    if request.node.get_closest_marker("e2e") is not None or _the_key_of_the_tests is None:
+        return
+    from invisible_core import environment, tracking
+
+    named = tracking.directory
+    monkeypatch.setattr(tracking, "directory", lambda env: named(env) if env.get(environment.TRACKING_DIR) else _the_key_of_the_tests)
+
+
 @pytest.fixture(autouse=True)
 def _no_test_asks_the_world_where_it_leaves_from():
     """A test fails when the question of the exit reached a proxy of the tests that forwards for real.
