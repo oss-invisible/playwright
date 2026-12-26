@@ -481,6 +481,10 @@ def make(arm, url):
         return Retail(url, executable=os.environ["FF"])
     if arm == "engine-prefs":
         return Retail(url, executable=os.environ["FF"], extra=PRODUCT["prefs"], env=PRODUCT["env"])
+    if arm == "engine-norestore":
+        return Retail(url, executable=os.environ["FF"], extra=dict(PRODUCT["prefs"], **{"browser.restoreWindowState.disabled": True}), env=PRODUCT["env"])
+    if arm == "engine-owned":
+        return Retail(url, executable=os.environ["FF"], extra=dict(PRODUCT["prefs"], **{"zoom.stealth.display.core_owned": True}), env=PRODUCT["env"])
     return Retail(url) if arm.startswith("retail") else Ours(url, no_viewport=arm == "ours-nv")
 
 
