@@ -45,7 +45,7 @@ def test_the_list_is_a_list_the_matchers_check_accepts_for_the_engine_it_was_see
 
 def test_the_list_holds_d31_and_names_no_frame_because_the_top_frames_depend_on_the_runner(matcher):
     rows = matcher.load(ROOT / "ci" / "mozilla-defects.json")
-    assert [row["id"] for row in rows] == ["D31", "D45", "D77"]
+    assert [row["id"] for row in rows] == ["D31", "D45", "D77", "D82"]
     signature = rows[0]["signature"]
     assert signature == {"process": "backgroundtask", "phase": ["run", "exit"], "thread": "FSBroker",
                          "reason": "MOZ_CRASH(mozilla::detail::MutexImpl::mutexLock: pthread_mutex_lock failed)"}
@@ -57,7 +57,7 @@ def test_the_list_holds_d45_as_a_reading_with_the_two_log_lines_of_the_utility_d
     (run 49951965644). The matcher's `check` is green for 159.0 and red for 160.0, where the row has to be justified again or dropped."""
     rows = matcher.load(ROOT / "ci" / "mozilla-defects.json")
     assert rows[1] == {
-        "id": "D45", "bug": "", "firefox": {"from": "159.0", "to": "159.0"},
+        "id": "D45", "bug": "https://bugzilla.mozilla.org/show_bug.cgi?id=2108519", "firefox": {"from": "159.0", "to": "159.0"},
         "reading": {"leaf": "surface.media.capabilities.audio.opus", "read": [False, False, False], "instead_of": [True, True, True],
                     "thread_lines": ["D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus",
                                      "D/PlatformDecoderModule Sandbox Utility WMF decoder rejects requested type audio/opus"]},
@@ -66,6 +66,19 @@ def test_the_list_holds_d45_as_a_reading_with_the_two_log_lines_of_the_utility_d
     assert "PDMFactory::Supports (dom/media/platforms/PDMFactory.cpp)" in rows[1]["why"] and "\n" not in rows[1]["why"]
     assert matcher.problems(rows, "159.0") == [] and matcher.problems(rows, "159.0.1") == []
     assert matcher.problems(rows, "160.0"), "the port that moves the engine justifies D45 again or drops it"
+
+
+def test_d82_is_the_road_of_d45_on_flac_a_row_of_its_own(matcher):
+    """The matcher takes one leaf and one pair of lines per row, and one row per id: the same Mozilla bug on another type is a row of its own. A type gets a row when the oracle's page reads
+    it as a leaf AND a browser log has shown the two lines of that type: opus (D45) and flac (D82). The page's mp3 leaf asks `audio/mpeg` with no codecs, so it reads TypeError on every
+    launch; vorbis and wav have no leaf."""
+    rows = {row["id"]: row for row in matcher.load(ROOT / "ci" / "mozilla-defects.json")}
+    row = rows["D82"]
+    assert (row["bug"], row["firefox"]) == (rows["D45"]["bug"], rows["D45"]["firefox"])
+    assert row["reading"] == {"leaf": "surface.media.capabilities.audio.flac", "read": [False, False, False], "instead_of": [True, True, True],
+                              "thread_lines": ["D/PlatformDecoderModule Sandbox Utility WMF decoder %s requested type audio/flac" % verb for verb in ("supports", "rejects")]}
+    assert row["why"].startswith("D45 on FLAC") and "\n" not in row["why"]
+    assert matcher.problems(list(rows.values()), "159.0") == []
 
 
 def test_the_crash_of_the_real_core_matches_d31_and_no_other_core_does(matcher):

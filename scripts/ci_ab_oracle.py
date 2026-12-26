@@ -83,8 +83,9 @@ during a visit (the core's `cannot find session`, a closed target), is the leaf 
 `TAB CRASH side B seed 12 dpr 1.5 launch visit at step ...`. That leaf alone makes the verdict red; the leaves the dead tab could not read (or that only the other side has) are not listed as a
 cascade of `<missing>`: they are counted in that line.
 
-KNOWN MOZILLA DEFECTS OF THE KIND `reading`. A difference of value is excused in ONE case: it is a reading that ci/mozilla-defects.json names (today D45: the audio/opus capability of
-Firefox 159 reads [false, false, false] on a launch that the Utility WMF decoder answered twice, before and after its support report) AND the browser log of THAT launch, on the side that
+KNOWN MOZILLA DEFECTS OF THE KIND `reading`. A difference of value is excused in ONE case: it is a reading that ci/mozilla-defects.json names (today D45 on audio/opus and, by the same road,
+D82 on audio/flac: the capability of Firefox 159 reads [false, false, false] on a launch that the Utility WMF decoder answered twice, before and after its support
+report; a row names one leaf and the two lines of one type, so each format has its own) AND the browser log of THAT launch, on the side that
 read the value, holds the log lines of the row consecutive on one thread. Every dump of this oracle runs with MOZ_LOG=PlatformDecoderModule:4 (MEDIA_MOZ_LOG, `process_env(media_log=True)`) and no MOZ_LOG_FILE: the probe already saves what
 the browser writes (`<out>/crash/<run>/stderr/<launch>.txt`, the children write on the same pipe), and the judge is the matcher of the core's main (`match_reading`, `verdict_readings`). The
 difference leaves `differences` and `problems`, is in report["mozilla_defects"] and is printed as `MOZILLA DEFECT D<n> (<bug or not filed>) ...`, with a `COUNT D<n>: <k> case(s)` line;
@@ -162,7 +163,7 @@ MISSING = "<missing>"
 #: How the verdict names a tab that died (or a session that was lost) during a visit, first of all the lines: the dump records it as the leaf `crash.tab.<launch>`
 #: (scripts/ci_crash_evidence.py), and the leaves the dead tab could not read are consequences, not differences.
 TAB_CRASH = "TAB CRASH"
-#: What every dump of this oracle logs (the engine's own MOZ_LOG module): the line that tells which decoder answered the audio/opus capability is at level Debug
+#: What every dump of this oracle logs (the engine's own MOZ_LOG module): the line that tells which decoder answered an audio capability is at level Debug
 #: (dom/media/ipc/RemoteDecoderModule.cpp:81 of Firefox 159). With no MOZ_LOG_FILE the log goes to stderr, where the launch probe saves it.
 MEDIA_MOZ_LOG = "PlatformDecoderModule:4"
 #: Said by the run when no visit is dumped within this time (the host gate's own budget is 180 s per page).
@@ -899,7 +900,7 @@ def run_dump(binary: str, seal: Path | None, leg: str, out: Path, visits: list |
     dump of the control side runs in the venv that holds the published core and wrapper, never in the candidate's. `machine` is the machine file that the dump launches its seeds with
     (`--machine`): `make_machine`'s for the published set, `common_of` it for the candidate."""
     # The dumps of the page oracle log the same module for every engine and every side, to the browser's stderr (`media_log`; the host oracle's runs are not logged):
-    #  * the line that makes a known reading (ci/mozilla-defects.json, D45) is Debug level (dom/media/ipc/RemoteDecoderModule.cpp:81 of Firefox 159);
+    #  * the line that makes a known reading (ci/mozilla-defects.json, D45, D82) is Debug level (dom/media/ipc/RemoteDecoderModule.cpp:81 of Firefox 159);
     #  * with no MOZ_LOG_FILE the log goes to stderr, which the launch probe saves for every launch (crash/<run>/stderr/<NN>-<seed>-<dpr>-<launch>.txt);
     #  * the children write on the same pipe (Windows: security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp:459-460);
     #  * stderr has no buffer, so a line is not lost when a child exits at once;
