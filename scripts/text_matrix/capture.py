@@ -3,8 +3,9 @@
     python scripts/text_matrix/capture.py retail <folder of firefox.exe> <out-dir> [--scales 1.0,1.25,1.5] [--launches 1] [--branches product]
     python scripts/text_matrix/capture.py ours <out-dir> --binary <browser> [--scales 1.0,1.25,1.5] [--seeds 0,7]
 
-``retail`` starts the official build on a new profile (the scale is ``layout.css.devPixelsPerPx``), on a page of this script on 127.0.0.1, with no automation
-protocol. ``ours`` starts the product through the wrapper, with ``screen.dpr`` pinned to the scale. One file per launch and scale:
+``retail`` starts the official build twice on a new profile (the scale is ``layout.css.devPixelsPerPx``), on a page of this script on 127.0.0.1. The first launch
+of a profile draws some text differently from every later one, so the reading kept is that of the second launch, which has no automation protocol; what the
+first launch posted goes to the ``first-launch`` sub-folder under the label ``first-<label>`` (that launch has Marionette, to be quit cleanly). ``ours`` starts the product through the wrapper, with ``screen.dpr`` pinned to the scale. One file per launch and scale:
 ``<label>.json.gz``; ``meta-<label>.json`` says what ran (versions, sha256 of the libraries and of the font files). With ``--branches`` other than
 ``product`` each branch of BRANCHES writes into its own sub-folder, and after the page has posted a second launch reads, over Marionette, what about:support
 says of its graphics (``about_support`` in the meta).
@@ -215,9 +216,9 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def start(firefox: Path, prefs: dict, arguments: list, env: dict = None) -> tuple:
-    """The official build on a new profile with these prefs; returns the process and the profile folder."""
-    profile = tempfile.mkdtemp(prefix="text-matrix-")
+def start(firefox: Path, prefs: dict, arguments: list, env: dict = None, profile: str = "") -> tuple:
+    """The official build on this profile, or on a new one, with these prefs; returns the process and the profile folder."""
+    profile = profile or tempfile.mkdtemp(prefix="text-matrix-")
     Path(profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in prefs.items()), encoding="utf-8")
     return subprocess.Popen([str(firefox), "-no-remote", "-wait-for-browser", "-profile", profile] + arguments, env={**os.environ, **(env or {})}), profile
 
@@ -226,6 +227,44 @@ def stop(browser, profile: str) -> None:
     subprocess.run(["taskkill", "/T", "/F", "/PID", str(browser.pid)], capture_output=True)
     browser.wait(30)
     shutil.rmtree(profile, ignore_errors=True)
+
+
+def quit_browser(browser, port: int) -> None:
+    """Ends the browser the way a user's ends (the windows are closed, the profile is written and unlocked), so that the next launch of its profile is
+    an ordinary second launch and restores nothing."""
+    client = marionette.Marionette(port, timeout=PAGE_SECONDS)
+    try:
+        client.command("WebDriver:NewSession", {})
+        try:
+            client.command("Marionette:Quit", {"flags": ["eAttemptQuit"]})
+        except OSError:  # the connection closed before the answer: the browser is going
+            pass
+    finally:
+        client.close()
+    browser.wait(60)
+
+
+def first_launch(firefox: Path, prefs: dict, body: bytes, out: Path, label: str, meta: dict) -> tuple:
+    """The first launch of a new profile: what it posts is kept under `label` in `out`, and the browser is quit cleanly. Returns the profile and "",
+    or "" and why there is nothing to read on (the profile is then removed)."""
+    port = free_port()
+    served = Served(body)
+    browser, profile = start(firefox, {**prefs, "marionette.port": port, "remote.prefs.recommended": False}, ["-marionette", served.url + "?retail=1"])
+    why = "the first launch was not finished"
+    try:
+        why = served.wait(PAGE_SECONDS, BEAT_SECONDS, alive=lambda: browser.poll() is None)
+        if not why:
+            quit_browser(browser, port)
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+        why = "the first launch did not quit: %s: %s" % (type(error).__name__, error)
+    finally:
+        served.close()
+        if why:
+            stop(browser, profile)
+    if why:
+        return "", why
+    keep(out, label, served.result(), meta)
+    return profile, ""
 
 
 def about_support(firefox: Path, prefs: dict) -> dict:
@@ -254,19 +293,22 @@ def retail(folder: Path, out: Path, scales: list, launches: int, branches: list)
     for branch, launch, scale in ((b, n, s) for b in branches for n in range(1, launches + 1) for s in scales):
         label = "retail-s%s-l%d" % (scale, launch)
         print("%s %s" % (branch, label), flush=True)
-        served = Served(body)
         prefs = {**PREFS, **BRANCHES[branch], "layout.css.devPixelsPerPx": scale}
-        browser, profile = start(firefox, prefs, [served.url + "?retail=1"])
-        try:
-            why = served.wait(PAGE_SECONDS, BEAT_SECONDS, alive=lambda: browser.poll() is None)
-        finally:
-            stop(browser, profile)
-            served.close()
+        meta = {**base, "scale": scale, "launch": launch, "branch": branch}
+        kept = out / branch if asked else out
+        profile, why = first_launch(firefox, prefs, body, kept / "first-launch", "first-" + label, {**meta, "first_launch": True})
+        if not why:
+            served = Served(body)
+            browser, _ = start(firefox, prefs, [served.url + "?retail=1"], profile=profile)
+            try:
+                why = served.wait(PAGE_SECONDS, BEAT_SECONDS, alive=lambda: browser.poll() is None)
+            finally:
+                stop(browser, profile)
+                served.close()
         if why:
             print("  %s %s: %s" % (branch, label, why), flush=True)
             silent.append("%s %s" % (branch, label))
             continue
-        meta = {**base, "scale": scale, "launch": launch, "branch": branch}
         if asked:
             state = about_support(firefox, prefs)
             meta["about_support"] = state
@@ -274,7 +316,7 @@ def retail(folder: Path, out: Path, scales: list, launches: int, branches: list)
             features = {f.get("name"): f.get("status") for f in graphics.get("featureLog", {}).get("features", [])}
             print("  adapter %s; accelerated canvas %s; webrender %s; %s" % (graphics.get("adapterDescription"), features.get("ACCELERATED_CANVAS2D"),
                                                                             features.get("WEBRENDER"), state.get("error", "")), flush=True)
-        keep(out / branch if asked else out, label, served.result(), meta)
+        keep(kept, label, served.result(), meta)
     if silent:
         raise SystemExit("no reading from: %s" % ", ".join(silent))
 

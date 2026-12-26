@@ -4,7 +4,8 @@
 
 A retail 162.0.2 that runs for the first time on a windows-2025 runner draws some text differently from every later launch. This says whether our
 engine changes side once the retail has run, and prints what changed in the machine before each launch: services, the font cache files and the
-names (never the data) of the current user's registry values.
+names (never the data) of the current user's registry values. A retail reading of capture.py is the second launch of its profile; the first one is
+listed as ``<number>-retail-first``.
 """
 
 import gzip
@@ -63,7 +64,7 @@ def changes(before: dict, after: dict) -> list:
 
 
 def items(folder: Path) -> dict:
-    (found,) = [p for p in folder.rglob("*.json.gz")]
+    (found,) = [p for p in folder.glob("*.json.gz")]
     with gzip.open(found, "rt", encoding="utf-8") as f:
         return json.load(f)["items"]
 
@@ -91,6 +92,8 @@ def main() -> None:
         else:
             args = ["retail", str(retail), str(out / label), "--scales", "1.0", "--branches", "product"]
         subprocess.run([sys.executable, CAPTURE, *args], check=True, timeout=600)
+        if who == "retail":
+            readings[label + "-first"] = items(out / label / "first-launch")
         readings[label] = items(out / label)
     print("== after the last launch")
     for line in machine() + ["registry %s" % c[:200] for c in changes(was, registry())[:60]]:
@@ -98,13 +101,13 @@ def main() -> None:
     print("== drawings whose pixels differ (all / of group f367)")
     f367 = {s["id"] for s in matrix.drawings() if s["group"] == "f367"}
     refs = ("2-retail", "5-retail")
-    print("   %-10s %s" % ("", "  ".join("%-20s" % ("vs " + r) for r in refs)))
+    print("   %-16s %s" % ("", "  ".join("%-20s" % ("vs " + r) for r in refs)))
     for label, read in readings.items():
         cells = []
         for ref in refs:
             names = differing(read, readings[ref])
             cells.append("%-20s" % ("%d / %d" % (len(names), sum(n in f367 for n in names))))
-        print("   %-10s %s" % (label, "  ".join(cells)))
+        print("   %-16s %s" % (label, "  ".join(cells)))
 
 
 if __name__ == "__main__":
