@@ -69,6 +69,12 @@ EXCLUDED = {
         (("linux",), "the reference of the click is retail Firefox on Windows: the rows of Windows run it; a stock Firefox on Linux under an Xvfb with no window manager gives the popup it opens no focus (run 51486927515)"),
     "tests/test_a_sheet_from_the_memory_cache_is_told_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same two pages on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_a_web_socket_is_told_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_a_goto_referer_reaches_the_server_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_a_mocked_answer_of_another_origin_is_read_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_install_lab_download_e2e.py":
         (_BOTH, ".github/workflows/install-lab.yml: it redirects the runner's hosts file to a server of its own and installs the wheel of the tree, so it runs alone on its runner"),
     "tests/test_install_lab_environment_e2e.py":
@@ -300,7 +306,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.coherence.4: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 121
+EXCLUDED_COUNT = 124
 
 
 @functools.lru_cache(maxsize=None)

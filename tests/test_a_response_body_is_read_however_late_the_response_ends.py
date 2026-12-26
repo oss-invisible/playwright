@@ -7,6 +7,7 @@ import pytest
 
 from invisible_playwright._juggler.dispatcher import Deferred, ProtocolException, Server, TargetClosedError, may_answer_later
 from invisible_playwright._juggler.server import FrameDispatcher, PageDispatcher, ResponseDispatcher
+from invisible_playwright._juggler.web_sockets import PageWebSockets
 
 
 class _Page:
@@ -56,6 +57,7 @@ class _Page_of_events:
         page.frame = SimpleNamespace(frame_id="frame-1")
         page.frame_for = lambda frame_id: SimpleNamespace(channel={"guid": "page@1"})
         page._requests, page._request_log = {}, []
+        page.web_sockets = PageWebSockets(page)
         server.register(page)
         page._on_juggler_event("Network.requestWillBeSent", {"requestId": "1", "url": "http://here/", "frameId": "frame-1"})
         return page

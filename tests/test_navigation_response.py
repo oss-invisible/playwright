@@ -55,6 +55,7 @@ def _bare_page():
     than a re-description of it.
     """
     from invisible_playwright._juggler.server import JugglerServer, PageDispatcher
+    from invisible_playwright._juggler.web_sockets import PageWebSockets
 
     server = JugglerServer()
     up: list = []
@@ -68,6 +69,7 @@ def _bare_page():
     page.initializer = {}
     page._requests = {}
     page._request_log = []
+    page.web_sockets = PageWebSockets(page)
     page._navigation_requests = {}
     page._announced_closed = False
     page._calls_waiting, page._binding_ends = {}, {}
