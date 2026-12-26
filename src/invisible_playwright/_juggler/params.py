@@ -17,10 +17,15 @@ handler runs. A parameter nobody has decided about is refused too.
               itself does nothing with it on Firefox, INTERNAL it is bookkeeping
               between the client and the server that changes no result.
   difference  read by nobody, and written in the page it names.
+  wire        written by the served client beside the protocol, and dropped by
+              Playwright's server: LABEL names the call in the client's log,
+              FOLDED is already in another name of the message, DEPRECATED is an
+              argument the client documents as having no effect.
 
-A parameter the protocol of no served version has (`PROTOCOL_VERSIONS`) is what a
-newer client sends: it is refused with a sentence that says so. The table is read
-into names and paths once, at import.
+A name that neither the protocol of a served version has (`PROTOCOL_VERSIONS`) nor
+the served client writes beside it (`wire`) is what a newer client sends: it is
+refused with a sentence that says so. The table is read into names and paths once,
+at import.
 
 "Asks for something" means: not None, False, "" or an empty list or object.
 `timeout` is never refused: `variants` adds it to any command from the call's
@@ -38,6 +43,10 @@ NO_EFFECT = "Playwright does nothing with it on Firefox"
 INTERNAL = "bookkeeping between client and server, no result depends on it"
 NO_TRACE = "only a trace is written there, and tracing is refused"
 IGNORED_REASONS = (NOT_SENT, NO_EFFECT, INTERNAL, NO_TRACE)
+LABEL = "the name of the call in the client's log"
+FOLDED = "the client has put what it says in another name of the same message"
+DEPRECATED = "the client documents it as having no effect, and the protocol has it for click and press"
+WIRE_REASONS = (LABEL, FOLDED, DEPRECATED)
 
 #: The versions of Playwright whose protocol the table decides (`tests/data/playwright_protocol.json`).
 PROTOCOL_VERSIONS = ("1.61", "1.62")
@@ -58,6 +67,8 @@ class Command(NamedTuple):
     difference: Mapping[str, str]
     #: Added by this package's own client or remote server: not in the protocol, and not a parameter of a caller.
     own: tuple
+    #: Written by the served client beside the protocol, each with one of `WIRE_REASONS`.
+    wire: Mapping[str, str]
     #: The names a message may carry at its top level.
     known: frozenset
     #: `refusals`, with each path split into its steps.
@@ -74,7 +85,8 @@ def _steps(path: str) -> Tuple[str, ...]:
 
 
 def _m(served: str = "", by_handler: str = "", refused: str = "", declared: Optional[dict] = None,
-       ignored: Optional[dict] = None, difference: Optional[dict] = None, own: str = "") -> Command:
+       ignored: Optional[dict] = None, difference: Optional[dict] = None, own: str = "",
+       wire: Optional[dict] = None) -> Command:
     """One command. Each string holds parameter paths separated by spaces."""
     refusals = {path: Refuse() for path in refused.split()}
     for paths, refuse in (declared or {}).items():
@@ -86,15 +98,18 @@ def _m(served: str = "", by_handler: str = "", refused: str = "", declared: Opti
         ignored={path: why for paths, why in (ignored or {}).items() for path in paths.split()},
         difference={path: page for paths, page in (difference or {}).items() for path in paths.split()},
         own=tuple(own.split()),
+        wire={path: why for paths, why in (wire or {}).items() for path in paths.split()},
         known=frozenset(),
         checks=tuple((path, _steps(path), refuse) for path, refuse in refusals.items()),
     )
-    return command._replace(known=frozenset(_steps(path)[0] for path in (*command.paths(), *command.own)))
+    return command._replace(known=frozenset(_steps(path)[0] for path in (*command.paths(), *command.own, *command.wire)))
 
 
 _PROXY = "proxy proxy.bypass proxy.password proxy.server proxy.username "
 _GEOLOCATION = "geolocation geolocation.accuracy geolocation.latitude geolocation.longitude "
 _CREDENTIALS = "httpCredentials httpCredentials.origin httpCredentials.password httpCredentials.username "
+#: `no_wait_after`, on the actions that have it only in the client.
+_NO_WAIT = {"noWaitAfter": DEPRECATED}
 #: `send` is for Playwright's request client; Playwright's server does not give it to the browser.
 _CONTEXT_IGNORED = {"httpCredentials.send": NO_EFFECT}
 _RECORD_VIDEO = ("recordVideo recordVideo.dir recordVideo.showActions recordVideo.showActions.cursor "
@@ -191,23 +206,24 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
     # A `JSHandle` command is answered by the same object as an `ElementHandle` one.
     "ElementHandle": {
         "boundingBox": _m(),
-        "check": _m(served="force position timeout trial", declared=_SCROLL),
+        "check": _m(served="force position timeout trial", declared=_SCROLL, wire=_NO_WAIT),
         "click": _m(served="button clickCount delay force modifiers noWaitAfter position steps timeout trial",
                     declared=_SCROLL),
         "contentFrame": _m(),
-        "dblclick": _m(served="button delay force modifiers position steps timeout trial", declared=_SCROLL),
+        "dblclick": _m(served="button delay force modifiers position steps timeout trial", declared=_SCROLL,
+                       wire=_NO_WAIT),
         "dispatchEvent": _m(served="eventInit type"),
         "dispose": _m(),
         "evalOnSelector": _m(served="arg expression selector strict", ignored=_EVALUATE_IGNORED),
         "evalOnSelectorAll": _m(served="arg expression selector", ignored=_EVALUATE_IGNORED),
         "evaluateExpression": _m(served="arg expression", ignored=_EVALUATE_IGNORED),
         "evaluateExpressionHandle": _m(served="arg expression", ignored=_EVALUATE_IGNORED),
-        "fill": _m(served="force timeout value"),
+        "fill": _m(served="force timeout value", wire=_NO_WAIT),
         "focus": _m(),
         "getAttribute": _m(served="name"),
         "getProperty": _m(served="name"),
         "getPropertyList": _m(),
-        "hover": _m(served="force modifiers position timeout trial", declared=_SCROLL),
+        "hover": _m(served="force modifiers position timeout trial", declared=_SCROLL, wire=_NO_WAIT),
         "innerHTML": _m(),
         "innerText": _m(),
         "inputValue": _m(),
@@ -234,8 +250,8 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
             by_handler="directoryStream",
             difference={"payloads[].mimeType": _DIFFERENCES}),
         "textContent": _m(),
-        "type": _m(served="delay text timeout"),
-        "uncheck": _m(served="force position timeout trial", declared=_SCROLL),
+        "type": _m(served="delay text timeout", wire=_NO_WAIT),
+        "uncheck": _m(served="force position timeout trial", declared=_SCROLL, wire=_NO_WAIT),
         "waitForElementState": _m(served="state timeout"),
         "waitForSelector": _m(served="selector state strict timeout"),
     },
@@ -244,16 +260,16 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "addStyleTag": _m(served="content url"),
         "ariaSnapshot": _m(served="boxes depth mode selector timeout", ignored={"track": NOT_SENT}),
         "blur": _m(served="selector strict timeout"),
-        "check": _m(served="force position selector strict timeout trial", declared=_SCROLL),
+        "check": _m(served="force position selector strict timeout trial", declared=_SCROLL, wire=_NO_WAIT),
         "click": _m(
             served="button clickCount delay force modifiers noWaitAfter position selector steps strict timeout trial",
             declared=_SCROLL),
         "content": _m(),
         "dblclick": _m(served="button delay force modifiers position selector steps strict timeout trial",
-                       declared=_SCROLL),
+                       declared=_SCROLL, wire=_NO_WAIT),
         "dispatchEvent": _m(served="eventInit selector strict timeout type"),
         "dragAndDrop": _m(served="force source sourcePosition steps strict target targetPosition timeout trial",
-                          declared=_SCROLL),
+                          declared=_SCROLL, wire=_NO_WAIT),
         "evalOnSelector": _m(served="arg expression selector strict", ignored=_EVALUATE_IGNORED),
         "evalOnSelectorAll": _m(served="arg expression selector", ignored=_EVALUATE_IGNORED),
         "evaluateExpression": _m(served="arg expression", ignored=_EVALUATE_IGNORED,
@@ -262,12 +278,13 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "expect": _m(
             served="expectedNumber expectedText expectedValue expression expressionArg isNot pseudo selector timeout "
                    "useInnerText"),
-        "fill": _m(served="force selector strict timeout value"),
+        "fill": _m(served="force selector strict timeout value", wire={**_NO_WAIT, "title": LABEL}),
         "focus": _m(served="selector strict timeout"),
         "frameElement": _m(),
         "getAttribute": _m(served="name selector strict timeout"),
         "goto": _m(served="referer timeout url waitUntil"),
-        "hover": _m(served="force modifiers position selector strict timeout trial", declared=_SCROLL),
+        "hover": _m(served="force modifiers position selector strict timeout trial", declared=_SCROLL,
+                    wire=_NO_WAIT),
         "innerHTML": _m(served="selector strict timeout"),
         "innerText": _m(served="selector strict timeout"),
         "inputValue": _m(served="selector strict timeout"),
@@ -293,10 +310,10 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
             difference={"payloads[].mimeType": _DIFFERENCES}),
         "textContent": _m(served="selector strict timeout"),
         "title": _m(),
-        "type": _m(served="delay selector strict text timeout"),
-        "uncheck": _m(served="force position selector strict timeout trial", declared=_SCROLL),
+        "type": _m(served="delay selector strict text timeout", wire=_NO_WAIT),
+        "uncheck": _m(served="force position selector strict timeout trial", declared=_SCROLL, wire=_NO_WAIT),
         "waitForFunction": _m(served="arg expression pollingInterval timeout", by_handler="selector",
-                              ignored={"isFunction strict": NOT_SENT}),
+                              ignored={"isFunction strict": NOT_SENT}, wire={"polling": FOLDED}),
         "waitForSelector": _m(served="selector state strict timeout", ignored={"omitReturnValue": NOT_SENT}),
         "waitForTimeout": _m(served="waitTimeout"),
     },
@@ -328,7 +345,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "keyboardPress": _m(served="delay key"),
         "keyboardType": _m(served="delay text"),
         "keyboardUp": _m(served="key"),
-        "mouseClick": _m(served="button clickCount delay x y"),
+        "mouseClick": _m(served="button clickCount delay x y", wire={"title": LABEL}),
         "mouseDown": _m(served="button clickCount"),
         "mouseMove": _m(served="steps x y", own="humanise"),      # `_cursor.py`
         "mouseUp": _m(served="button clickCount"),
@@ -372,7 +389,8 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
     "Route": {
         "abort": _m(served="errorCode"),
         "continue": _m(served="headers method postData url", ignored={"isFallback": INTERNAL}),
-        "fulfill": _m(served="body headers isBase64 status", refused="fetchResponseUid"),
+        "fulfill": _m(served="body headers isBase64 status", refused="fetchResponseUid",
+                      wire={"contentType json": FOLDED}),
         "redirectNavigationRequest": _m(served="url"),
     },
     "Stream": {

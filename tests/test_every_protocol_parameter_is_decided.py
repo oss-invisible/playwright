@@ -117,6 +117,8 @@ def test_what_is_ours_is_not_in_the_protocol():
         for method, command in commands.items():
             there = set(PROTOCOL["commands"]["%s.%s" % (type_, method)]["params"])
             assert not set(command.own) & there, "%s.%s: %s is in the protocol" % (type_, method, command.own)
+            assert not set(command.wire) & there, "%s.%s: %s is in the protocol" % (type_, method, list(command.wire))
+            assert set(command.wire.values()) <= set(params.WIRE_REASONS), "%s.%s" % (type_, method)
     for type_, methods in params.OWN_COMMANDS.items():
         for method in methods.split():
             assert "%s.%s" % (type_, method) not in PROTOCOL["commands"], "%s.%s is in the protocol" % (type_, method)

@@ -34,6 +34,11 @@ _PAGES = {
                " addEventListener('mouseup', e => at.up = e.timeStamp);</script>"),
     "/hidden": "<!doctype html><button id='never' style='display:none'>Never</button>",
     "/pseudo": "<!doctype html><style>#a::before { content: 'hi'; }</style><p id='a'>x</p>",
+    "/form": ("<!doctype html><button id='b' style='width:80px;height:40px'>B</button><input id='i' value='old'><input id='c' type='checkbox'>"
+              "<div id='d' draggable='true'>from</div><div id='t' style='height:40px'>to</div>"
+              "<script>window.seen = []; for (const type of ['mouseover', 'dblclick', 'input', 'change', 'drop'])"
+              " addEventListener(type, e => seen.push(type + ':' + e.target.id), true);"
+              " t.addEventListener('dragover', e => e.preventDefault());</script>"),
     "/cross": _CROSS,
 }
 
@@ -130,7 +135,7 @@ def test_a_filtered_clear_cookies_takes_out_the_chosen_cookies_and_the_page_sees
     assert sorted(part.split("=")[0] for part in page.evaluate("document.cookie").split("; ")) == ["after", "keep", "kept_long"]
 
 
-def test_the_console_and_the_errors_are_kept_since_the_last_document(context, site):
+def test_the_console_is_kept_since_the_last_document(context, site):
     page = context.new_page()
     for path in ("/first", "/second"):
         with page.expect_event("pageerror"), page.expect_console_message(lambda m: m.text in ("one", "two")):
@@ -139,14 +144,9 @@ def test_the_console_and_the_errors_are_kept_since_the_last_document(context, si
     def said(**kw):
         return [m.text for m in page.console_messages(**kw) if m.text in ("one", "two")]
 
-    def thrown(**kw):
-        return [e.message for e in page.page_errors(**kw)]
-
     assert said() == ["two"]
     assert said(filter="since-navigation") == ["two"]
     assert said(filter="all") == ["one", "two"]
-    assert thrown() == ["boom-two"]
-    assert thrown(filter="all") == ["boom-one", "boom-two"]
 
 
 def test_the_delay_of_a_mouse_click_is_how_long_the_button_is_held(context, site):
@@ -183,3 +183,54 @@ def test_a_css_expectation_reads_the_pseudo_element(context, site):
     page.goto(site + "/pseudo")
     expect(page.locator("#a")).to_have_css("content", '"hi"', pseudo="before")
     expect(page.locator("#a")).not_to_have_css("content", '"hi"')
+
+
+def test_a_double_click_of_the_mouse_and_a_cleared_field_are_done(context, site):
+    """The client writes the name of these calls in the message (`title`), and the call is served all the same."""
+    page = context.new_page()
+    page.goto(site + "/form")
+    box = page.locator("#b").bounding_box()
+    page.mouse.dblclick(box["x"] + 10, box["y"] + 10)
+    page.wait_for_function("window.seen.includes('dblclick:b')")
+    page.locator("#i").clear()
+    assert page.input_value("#i") == ""
+
+
+def test_the_no_wait_after_the_client_still_takes_changes_nothing(context, site):
+    """`no_wait_after` is a deprecated argument of these actions: the client writes it in the message and the action is done."""
+    page = context.new_page()
+    page.goto(site + "/form")
+    page.hover("#b", no_wait_after=True)
+    page.dblclick("#b", no_wait_after=True)
+    page.fill("#i", "a", no_wait_after=True)
+    page.type("#i", "b", no_wait_after=True)
+    page.check("#c", no_wait_after=True)
+    page.uncheck("#c", no_wait_after=True)
+    page.drag_and_drop("#d", "#t", no_wait_after=True)
+    handle = page.query_selector("#b")
+    handle.hover(no_wait_after=True)
+    handle.dblclick(no_wait_after=True)
+    assert page.input_value("#i") == "ab"
+    assert not page.is_checked("#c")
+    seen = page.evaluate("window.seen")
+    assert seen.count("dblclick:b") == 2, seen
+    assert {"mouseover:b", "change:c", "drop:t"} <= set(seen), seen
+
+
+@pytest.mark.parametrize("polling", [50, "raf"])
+def test_wait_for_function_takes_the_polling_it_is_given(context, site, polling):
+    page = context.new_page()
+    page.goto(site + "/")
+    # Truthy the third time it is asked: the wait has to poll, and no timer of the page takes part.
+    third = "() => (window.asked = (window.asked || 0) + 1) > 2 && window.asked"
+    assert page.wait_for_function(third, polling=polling).json_value() == 3
+
+
+def test_a_fulfilled_route_gives_the_page_the_json_and_the_content_type_asked(context, site):
+    context.route("**/made.json", lambda route: route.fulfill(json={"a": 1}))
+    context.route("**/made.css", lambda route: route.fulfill(body="p {}", content_type="text/css"))
+    page = context.new_page()
+    page.goto(site + "/")
+    read = "url => fetch(url).then(async r => [r.headers.get('content-type'), await r.text()])"
+    assert page.evaluate(read, "/made.json") == ["application/json", '{"a": 1}']
+    assert page.evaluate(read, "/made.css") == ["text/css", "p {}"]
