@@ -1,0 +1,133 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>speech recognition</title>
+<button id="install">install</button>
+<script>
+"use strict";
+// Read by retail Firefox (scripts/capture_retail_speech.py) and by ours (tests/test_speech_recognition_as_retail_e2e.py): one page.
+// Nothing here waits for a time: a wait ends by an event, or by round trips to the parent process.
+
+const errorOf = e => ({name: e.name, message: e.message});
+const settle = async promise => { try { return {value: await promise}; } catch (e) { return {error: errorOf(e)}; } };
+const attempt = call => { try { return {value: call() ?? null}; } catch (e) { return {error: errorOf(e)}; } };
+const turn = () => new Promise(resolve => {
+  const channel = new MessageChannel();
+  channel.port1.onmessage = () => resolve();
+  channel.port2.postMessage(0);
+});
+// A round trip to the parent and back, then one turn: what the engine had queued for the page before it has reached it.
+const roundTrip = async () => { await SpeechRecognition.available({langs: ["en-US"], processLocally: true}); await turn(); };
+const roundTrips = async count => { for (let i = 0; i < count; i++) await roundTrip(); };
+
+const EVENTS = ["audiostart", "soundstart", "speechstart", "speechend", "soundend", "audioend", "result", "nomatch", "error", "start", "end"];
+function record(recognition) {
+  const log = [];
+  for (const type of EVENTS) {
+    recognition.addEventListener(type, e => log.push([e.type, e.constructor.name, e.error ?? null, e.message ?? null]));
+  }
+  return log;
+}
+const once = (target, type) => new Promise(resolve => target.addEventListener(type, () => resolve(), {once: true}));
+// Whether the event came within that many round trips to the parent.
+async function arrives(event, count) {
+  let done = false;
+  event.then(() => { done = true; });
+  for (let i = 0; i < count && !done; i++) await roundTrip();
+  return done;
+}
+
+function surface() {
+  const out = {recognition: typeof window.SpeechRecognition, webkit: typeof window.webkitSpeechRecognition};
+  if (out.recognition !== "function") return out;
+  const one = new SpeechRecognition();
+  out.same = window.SpeechRecognition === window.webkitSpeechRecognition;
+  out.name = SpeechRecognition.name;
+  out.statics = Object.getOwnPropertyNames(SpeechRecognition).sort();
+  out.prototype = Object.getOwnPropertyNames(SpeechRecognition.prototype).sort();
+  out.text = [SpeechRecognition.available, SpeechRecognition.install, SpeechRecognition.prototype.start].map(String);
+  out.defaults = {};
+  for (const name of ["lang", "continuous", "interimResults", "unspokenPunctuation", "maxAlternatives", "processLocally"]) {
+    out.defaults[name] = one[name] ?? null;
+  }
+  out.lists = {grammars: String(one.grammars), phrases: Object.prototype.toString.call(one.phrases), phrasesLength: one.phrases?.length ?? null};
+  out.handlers = Object.keys(SpeechRecognition.prototype).filter(name => name.startsWith("on")).sort().map(name => [name, one[name]]);
+  out.related = ["SpeechRecognitionEvent", "SpeechRecognitionErrorEvent", "SpeechGrammar", "SpeechGrammarList", "webkitSpeechGrammar",
+                 "webkitSpeechGrammarList", "SpeechRecognitionPhrase", "SpeechRecognitionResult", "SpeechRecognitionAlternative",
+                 "SpeechRecognitionResultList"].map(name => [name, typeof window[name]]);
+  return out;
+}
+
+const QUERIES = [
+  ["en-US", ["en-US"], true],
+  ["it-IT", ["it-IT"], true],
+  ["is-IS", ["is-IS"], true],
+  ["en-US and it-IT", ["en-US", "it-IT"], true],
+  ["en-US, not on the device", ["en-US"], false],
+  ["no language", [], true],
+  ["not a tag", ["***"], true],
+];
+
+async function availability() {
+  const out = {};
+  for (const [label, langs, processLocally] of QUERIES) {
+    out[label] = await settle(SpeechRecognition.available({langs, processLocally}));
+  }
+  return out;
+}
+
+// A start the engine leaves waiting for the download of the model: a second start, what arrives meanwhile, then abort.
+async function waiting(recognition) {
+  const log = record(recognition);
+  const first = attempt(() => recognition.start());
+  const second = attempt(() => recognition.start());
+  await roundTrips(3);
+  const before = log.slice();
+  const ended = once(recognition, "end");
+  recognition.abort();
+  const got = await arrives(ended, 20);
+  return {first, second, before, after: log.slice(before.length), ended: got};
+}
+
+async function starts() {
+  const out = {};
+  const american = new SpeechRecognition();
+  american.lang = "en-US";
+  out.english = await waiting(american);
+  out.untouched = await waiting(new webkitSpeechRecognition());
+  const outside = new SpeechRecognition();
+  outside.lang = "is-IS";
+  const log = record(outside);
+  const errored = once(outside, "error");
+  const first = attempt(() => outside.start());
+  const got = await arrives(errored, 20);
+  await roundTrips(3);
+  out.outsideTheCatalogue = {first, errored: got, events: log};
+  return out;
+}
+
+async function run() {
+  const out = {activation: {active: navigator.userActivation.isActive, been: navigator.userActivation.hasBeenActive}};
+  // is-IS (Icelandic) is a language no model of Firefox 162 covers (dom/media/webspeech/recognition/models.yaml).
+  // The install() without a gesture goes first, called before anything else can act on the page.
+  const withoutGesture = window.SpeechRecognition
+    ? [["en-US", settle(SpeechRecognition.install({langs: ["en-US"]}))], ["is-IS", settle(SpeechRecognition.install({langs: ["is-IS"]}))]]
+    : [];
+  out.surface = surface();
+  if (out.surface.recognition !== "function") return out;
+  out.installWithoutGesture = {};
+  for (const [label, promise] of withoutGesture) out.installWithoutGesture[label] = await promise;
+  out.availability = await availability();
+  out.start = await starts();
+  return out;
+}
+
+window.install = {state: "not clicked"};
+document.getElementById("install").addEventListener("click", () => {
+  window.install = {state: "waiting", active: navigator.userActivation.isActive};
+  SpeechRecognition.install({langs: ["en-US"]}).then(
+    value => { window.install = {state: "resolved", value}; },
+    e => { window.install = {state: "rejected", error: errorOf(e)}; });
+});
+window.installAfter = async () => { await roundTrips(5); return window.install; };
+if (location.search !== "?install") window.result = run();
+</script>
