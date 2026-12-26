@@ -6,7 +6,7 @@ Arms (a fresh browser per arm and pass, arms rotating): the client (new_page, go
 own; and Marionette on retail, on our binary with no Juggler pipe and on the product with the pipe, each opening a tab or a window per page (a window as the client's new_page opens it).
 The runner of the web bank is used as it is (wpt_bank/run.py): the server, the trust in its CA, one browser per pass and arm, the guard of a page.
 
-Pages of a pass (one browser): the TAO page, the img-src page, the TAO page again, and for some arms the keepalive page.
+Pages of a pass (one browser): the img-src page, the keepalive page, the TAO page, for every arm.
 """
 import argparse
 import contextlib
@@ -34,7 +34,6 @@ MARIONETTE = {"m2": ("off", "tab", False, False), "m2-win": ("off", "win", False
               "m2-win-c": ("off-c", "win", False, False), "m2-win-d": ("off-d", "win", False, False), "m2-win-e": ("off-e", "win", False, False),
               "m3-win": ("off-m3", "win", False, False), "m2-cont": ("off", "win", True, False), "n-cont": ("off-n", "win", True, True)}
 ARMS = ("retail", "retail-win", "ours", "off", "off-a", "off-d", "off-newctx", "m-ours", "m-ours-win", *MARIONETTE)
-KEEPALIVE_ARMS = {"retail", "retail-win", "ours", "off", "off-newctx", "m-ours-win", "m2-win"}
 
 IMG = "/content-security-policy/img-src/img-src-none-blocks-css-background-image.html"
 KEEPALIVE = "/fetch/api/redirect/redirect-keepalive.https.any.html"
@@ -335,7 +334,7 @@ def main() -> int:
             number = args.shard * args.passes + turn
             start = number % len(ARMS)
             for side in ARMS[start:] + ARMS[:start]:
-                pages = [TAO, IMG, TAO] + ([KEEPALIVE] if side in KEEPALIVE_ARMS else [])
+                pages = [IMG, KEEPALIVE, TAO]        # the TAO page in a browser that has run the two others, as in the run that showed the gap (52003155877)
                 loaded = []
                 begun = time.monotonic()
 
