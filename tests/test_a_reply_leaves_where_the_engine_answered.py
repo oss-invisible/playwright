@@ -220,11 +220,22 @@ def _heard(session: Session, count: int) -> List[str]:
     return out
 
 
-class _Permits(_Gate):
-    """Each `set` lets one `wait` pass."""
+class _Permits:
+    """Each `set` lets one `wait` pass, also when it comes before the one that the set before it lets pass was taken. A
+    `SimpleQueue`, not a semaphore, for the reason of `_Gate`."""
+
+    def __init__(self) -> None:
+        self._let: queue.SimpleQueue = queue.SimpleQueue()
+
+    def set(self) -> None:
+        self._let.put(None)
 
     def wait(self, timeout: float) -> bool:
-        return self._lock.acquire(timeout=timeout)
+        try:
+            self._let.get(timeout=timeout)
+        except queue.Empty:
+            return False
+        return True
 
 
 def _hold_the_line(session: Session) -> _Gate:
@@ -245,8 +256,9 @@ def test_the_reply_of_a_chain_reaches_the_client_before_what_the_engine_said_aft
 
 
 def test_a_click_is_replied_to_where_its_last_command_answered(session, monkeypatch):
-    """A click is a move, a press and a release, each written once the one before is answered: the reply takes the place of the answer
-    of the last one, and what the engine said after the earlier ones reaches the client while the click goes on."""
+    """A click is a move, then a press and a release written as one stroke, neither waiting for the answer of the other: the reply
+    takes the place of the answer of the last one, and what the engine said after the earlier ones reaches the client while the click
+    goes on."""
     permits = _Permits()
     wait = juggler.PendingReply.wait
 
