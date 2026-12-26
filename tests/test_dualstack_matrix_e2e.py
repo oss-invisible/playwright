@@ -13,7 +13,8 @@ writes a report (JSON and Markdown, one pair for each part) in the folder ``DUAL
   trusts the CA of the lab, Nimbus enrols, a clean quit) as a child process in the network of ``cli46``; each observed run of the side is then launch 2, on a copy of that model (``case["profile_model"]``). A model that was not made is a
   line of the controls and the observed runs of its side are not launched. The report puts the ``timeline`` of each of those runs (when the rollout pref arrived, when the first request started) next to its cell.
 * The v6 the core declares is read from the environment of the browser's own process (``STEALTHFOX_WEBRTC_NETWORK``) while the cell runs: what the core wrote, never a comment.
-* The known differences are ``tests/gates/dualstack_known_differences.json``: a difference nobody declares is red, and a declared one that is no longer seen is red.
+* The known differences are ``tests/gates/dualstack_known_differences.json``: a difference nobody declares is red, and a declared one that is no longer seen is red. A reading of a cell that does not have one of its declared
+  differences is made ``matrix.MORE_LOOKS`` more times (ours and the retail runs it is read against), and the difference is no longer seen only when none of the readings has it.
 * Each known difference is measured against retail in the same run: stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared.
 
 Windows runs the cells it can (the dual-stack adapter with the ``--declared-exits`` of the services, and the ones of the proxies: an address of their own for each namespace of proxies) and says, with ``lab.WINDOWS_WHY_OS``, why each other one is not there; the report holds that perimeter.
@@ -684,6 +685,18 @@ def _run_name(text: str) -> str:
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the matrix
 
 @dataclass
+class Look:
+    """One more reading of a cell (or of a proxy diagnosis) whose first reading did not have one of its declared differences (``matrix.declared_not_shown``): ours again, and the retail runs it is read against made
+    again with it, in the same lab and under the same conditions.
+    stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"""
+    ours: matrix.RunData
+    ours_name: str
+    #: The retail runs made again for this reading, by ``Reference.id`` (a diagnosis: its one retail run, by the id of the diagnosis), and the name each was run under.
+    references: Dict[str, matrix.RunData]
+    reference_names: Dict[str, str]
+
+
+@dataclass
 class Measured:
     selected: List[matrix.Cell]
     perimeters: Dict[str, matrix.Perimeter]
@@ -703,6 +716,9 @@ class Measured:
     models_of_homes: Dict[str, Dict[str, "Model"]] = field(default_factory=dict)
     #: The lines of the controls for each lab that was not built (a lab error, never a finding about ours): its runs were not launched.
     lab_problems: List[str] = field(default_factory=list)
+    #: By cell or diagnosis, the further readings (``matrix.MORE_LOOKS``) of one whose first reading did not have one of its declared differences; a cell that had them all has no entry.
+    #: stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared
+    looks: Dict[str, List[Look]] = field(default_factory=dict)
 
     @property
     def model_problems(self) -> List[str]:
@@ -875,7 +891,11 @@ def run_matrix(world: World, part: Tuple[int, int], open_lab: Optional[Callable[
     ``world`` is the lab of the dual-stack home, built. Each cell runs in the lab of its home (``Perimeter.lab_home``), and so does each reference it is read against (``matrix.homes_of_part``): where the part has cells of another
     home (Windows: ``direct-cli4``), everything of the dual-stack home is run first (models, references, cells, diagnoses), the structure of that lab is read and it is closed (``World.close``), and ``open_lab(home)`` builds the lab of
     the next home, which runs its references and cells (and makes its own models: a model profile trusts the CA of the lab it was made in); the last lab is left up for the caller. A lab that is not built is a line of the controls
-    (``Measured.lab_problems``: ``the lab was not built, no finding about ours``) and the runs of its home are records of runs that were not launched."""
+    (``Measured.lab_problems``: ``the lab was not built, no finding about ours``) and the runs of its home are records of runs that were not launched.
+
+    A cell (or a diagnosis) whose reading does not have one of the differences the file declares for it (``matrix.read_known``, the file ``judge_all`` judges against) is read ``matrix.MORE_LOOKS`` more times at once,
+    ours and the retail runs it is read against, while its lab is up (``Measured.looks``)."""
+    known = matrix.read_known()["differences"]
     perimeters = {cell.id: matrix.perimeter(cell, world.platform) for cell in matrix.cells_catalogue()}
     plan = matrix.part_plan(matrix.cells_catalogue(), part, world.platform)
     groups = matrix.homes_of_part(plan, world.platform)
@@ -897,7 +917,7 @@ def run_matrix(world: World, part: Tuple[int, int], open_lab: Optional[Callable[
             if current.home != group.home:
                 raise ValueError("the lab that was built is the one of the home %r, and the cells of the home %r are to run in it" % (current.home, group.home))
             measured.worlds[group.home] = current
-        _run_group(current, group, measured)
+        _run_group(current, group, measured, known)
     return measured
 
 
@@ -924,8 +944,58 @@ def _lab_not_built(measured: Measured, group: matrix.HomeGroup, failure: BaseExc
     measured.lab_problems.append(why)
 
 
-def _run_group(world: World, group: matrix.HomeGroup, measured: Measured) -> None:
-    """What ``group`` (the references, cells and, in the dual-stack lab, diagnoses of one home) runs in the lab ``world``, in the order of one lab: the models, the references, the cells, the diagnoses. The runs are put in ``measured``."""
+def _reference_run(world: World, ref: matrix.Reference, models: Dict[str, "Model"], suffix: str = "") -> matrix.RunData:
+    """One run of the retail reference ``ref`` in the lab ``world``, under the name ``retail-<id>`` and ``suffix``."""
+    name = _run_name("retail-" + ref.id + suffix)
+    roads = [ref.road] if ref.road is not None else []
+    case = matrix.build_reference_case(ref, world.ports, str(world.ca_bundle), str(world.services_log), [str(path) for path in world.proxy_logs], machine_resolver(world))
+    if returns_reference(ref):
+        if models["retail"].problem:
+            return _not_launched(world, name, "retail", models["retail"].problem)
+        case["profile_model"] = str(models["retail"].directory)
+    return execute(world, name, ref.executor, "retail", case, _net(world, ref.net), roads, watch=False,
+                   observed=matrix.observed_by_the_control(ref.executor, ref.road, ref.workload), held=ref.held, aaaa_first=ref.aaaa_first, tls_after_ipv6=ref.tls_after_ipv6,
+                   https_after_addresses=ref.https_after_addresses)
+
+
+def _cell_run(world: World, cell: matrix.Cell, models: Dict[str, "Model"], suffix: str = "") -> matrix.RunData:
+    """One run of ours of ``cell`` in the lab ``world``, under the name ``ours-<id>`` and ``suffix``."""
+    name = _run_name("ours-" + cell.id + suffix)
+    roads = ([cell.road] if cell.road is not None else []) + [c.road for c in cell.contexts]
+    case = matrix.build_case(cell, world.ports, str(world.ca_bundle), str(world.geoip), str(world.services_log), platform=world.platform, proxy_logs=[str(path) for path in world.proxy_logs], resolver=machine_resolver(world))
+    if returns_cell(cell):
+        if models["ours"].problem:
+            return _not_launched(world, name, cell.side, models["ours"].problem)
+        case["profile_model"] = str(models["ours"].directory)
+    return execute(world, name, cell.executor, cell.side, case, _net(world, cell.net), roads, watch=True,
+                   observed=matrix.observed_by_the_control(cell.executor, cell.road, cell.workload), held=cell.held, aaaa_first=cell.aaaa_first, doh_aaaa_first=cell.doh_aaaa_first, tls_after_ipv6=cell.tls_after_ipv6, https_after_addresses=cell.https_after_addresses, probe_udp=matrix.DIRECT_UDP_CHECK in cell.checks,
+                   probe_relay_of=(probed, cell.road) if (probed := matrix.relay_probe_module(cell)) is not None else None)
+
+
+def _diagnosis_runs(world: World, diagnosis: matrix.ProxyDiagnosis, suffix: str = "") -> Tuple[matrix.RunData, matrix.RunData]:
+    """The run of retail and then the run of ours of one proxy diagnosis, returned as ``(ours, retail)``."""
+    theirs = execute(world, _run_name("retail-" + diagnosis.id + suffix), matrix.EXECUTOR_CELLS, "retail", matrix.build_reference_case(diagnosis.reference, world.ports, str(world.ca_bundle)),
+                     _net(world, diagnosis.net), [diagnosis.road], watch=False)
+    mine = execute(world, _run_name("ours-" + diagnosis.id + suffix), matrix.EXECUTOR_CELLS, "ours", matrix.build_case(diagnosis.cell, world.ports, str(world.ca_bundle), str(world.geoip), platform=world.platform),
+                   _net(world, diagnosis.net), [diagnosis.road], watch=False)
+    return mine, theirs
+
+
+def _look_suffix(number: int) -> str:
+    return ".look%d" % number
+
+
+def _look_again(world: World, measured: Measured, item_id: str, known: Sequence[Dict[str, Any]], perimeter: matrix.Perimeter, first: Callable[[], matrix.CellResult], again: Callable[[int], Look]) -> None:
+    """``matrix.MORE_LOOKS`` more readings of ``item_id`` (a cell or a diagnosis) when its first reading does not have one of the differences ``known`` declares for it: one reading cannot show that a difference is gone."""
+    if not any(entry["cell"] == item_id for entry in known):
+        return
+    if matrix.declared_not_shown(first(), known, perimeter, system=world.platform):
+        measured.looks[item_id] = [again(number) for number in range(2, matrix.MORE_LOOKS + 2)]
+
+
+def _run_group(world: World, group: matrix.HomeGroup, measured: Measured, known: Sequence[Dict[str, Any]] = ()) -> None:
+    """What ``group`` (the references, cells and, in the dual-stack lab, diagnoses of one home) runs in the lab ``world``, in the order of one lab: the models, the references, the cells, the diagnoses. The runs are put in ``measured``.
+    A cell or diagnosis whose reading does not have one of its differences of ``known`` is read again right after it (``_look_again``)."""
     wanted: List[matrix.Reference] = list(group.references) + (list(matrix.DIAGNOSTICS) if group.diagnostics else [])
     coming_back = {"retail": [_run_name("retail-" + ref.id) for ref in wanted if returns_reference(ref)], "ours": [_run_name("ours-" + cell.id) for cell in group.cells if returns_cell(cell)]}
     models = measured.models if world.home == lab.DUAL_STACK else measured.models_of_homes.setdefault(world.home, {})
@@ -937,34 +1007,34 @@ def _run_group(world: World, group: matrix.HomeGroup, measured: Measured) -> Non
     measured.reference_list.extend(wanted)
     measured.reference_homes.update({ref.id: world.home for ref in wanted})
     for ref in wanted:
-        executor = ref.executor
-        roads = [ref.road] if ref.road is not None else []
-        case = matrix.build_reference_case(ref, world.ports, str(world.ca_bundle), str(world.services_log), [str(path) for path in world.proxy_logs], machine_resolver(world))
-        if returns_reference(ref):
-            if models["retail"].problem:
-                measured.references[ref.id] = _not_launched(world, _run_name("retail-" + ref.id), "retail", models["retail"].problem)
-                continue
-            case["profile_model"] = str(models["retail"].directory)
-        measured.references[ref.id] = execute(world, _run_name("retail-" + ref.id), executor, "retail", case, _net(world, ref.net), roads, watch=False,
-                                              observed=matrix.observed_by_the_control(executor, ref.road, ref.workload), held=ref.held, aaaa_first=ref.aaaa_first, tls_after_ipv6=ref.tls_after_ipv6,
-                                              https_after_addresses=ref.https_after_addresses)
+        measured.references[ref.id] = _reference_run(world, ref, models)
     for cell in group.cells:
-        roads = ([cell.road] if cell.road is not None else []) + [c.road for c in cell.contexts]
-        case = matrix.build_case(cell, world.ports, str(world.ca_bundle), str(world.geoip), str(world.services_log), platform=world.platform, proxy_logs=[str(path) for path in world.proxy_logs], resolver=machine_resolver(world))
-        if returns_cell(cell):
-            if models["ours"].problem:
-                measured.ours[cell.id] = _not_launched(world, _run_name("ours-" + cell.id), cell.side, models["ours"].problem)
-                continue
-            case["profile_model"] = str(models["ours"].directory)
-        measured.ours[cell.id] = execute(world, _run_name("ours-" + cell.id), cell.executor, cell.side, case, _net(world, cell.net), roads, watch=True,
-                                         observed=matrix.observed_by_the_control(cell.executor, cell.road, cell.workload), held=cell.held, aaaa_first=cell.aaaa_first, doh_aaaa_first=cell.doh_aaaa_first, tls_after_ipv6=cell.tls_after_ipv6, https_after_addresses=cell.https_after_addresses, probe_udp=matrix.DIRECT_UDP_CHECK in cell.checks,
-                                         probe_relay_of=(probed, cell.road) if (probed := matrix.relay_probe_module(cell)) is not None else None)
+        measured.ours[cell.id] = _cell_run(world, cell, models)
+        perimeter = measured.perimeters[cell.id]
+
+        def first(cell: matrix.Cell = cell) -> matrix.CellResult:
+            return matrix.judge_cell(cell, measured.ours[cell.id], measured.references, world.ports, matrix.zone_reader(world.geoip), measured.perimeters[cell.id].skip_slots)
+
+        def again(number: int, cell: matrix.Cell = cell) -> Look:
+            suffix = _look_suffix(number)
+            needed = matrix.needed_references(cell, measured.perimeters[cell.id])
+            references = {ref.id: _reference_run(world, ref, models, "%s.%s" % (suffix, cell.id)) for ref in needed}
+            names = {ref.id: _run_name("retail-%s%s.%s" % (ref.id, suffix, cell.id)) for ref in needed}
+            return Look(_cell_run(world, cell, models, suffix), _run_name("ours-" + cell.id + suffix), references, names)
+
+        _look_again(world, measured, cell.id, known, perimeter, first, again)
     for diagnosis in matrix.PROXY_DIAGNOSES if group.diagnostics else ():      # made once, by the part of the division that has them
-        theirs = execute(world, _run_name("retail-" + diagnosis.id), matrix.EXECUTOR_CELLS, "retail", matrix.build_reference_case(diagnosis.reference, world.ports, str(world.ca_bundle)),
-                         _net(world, diagnosis.net), [diagnosis.road], watch=False)
-        mine = execute(world, _run_name("ours-" + diagnosis.id), matrix.EXECUTOR_CELLS, "ours", matrix.build_case(diagnosis.cell, world.ports, str(world.ca_bundle), str(world.geoip), platform=world.platform),
-                       _net(world, diagnosis.net), [diagnosis.road], watch=False)
-        measured.diagnoses[diagnosis.id] = (mine, theirs)
+        measured.diagnoses[diagnosis.id] = _diagnosis_runs(world, diagnosis)
+
+        def first_of_diagnosis(diagnosis: matrix.ProxyDiagnosis = diagnosis) -> matrix.CellResult:
+            return matrix.judge_diagnosis(diagnosis, measured.diagnoses[diagnosis.id][0], world.ports)
+
+        def diagnosis_again(number: int, diagnosis: matrix.ProxyDiagnosis = diagnosis) -> Look:
+            suffix = _look_suffix(number)
+            mine, theirs = _diagnosis_runs(world, diagnosis, suffix)
+            return Look(mine, _run_name("ours-" + diagnosis.id + suffix), {diagnosis.id: theirs}, {diagnosis.id: _run_name("retail-" + diagnosis.id + suffix)})
+
+        _look_again(world, measured, diagnosis.id, known, matrix.Perimeter(), first_of_diagnosis, diagnosis_again)
 
 
 def _report_folder() -> Path:
@@ -985,6 +1055,8 @@ class Outcome:
     results: List[matrix.CellResult]
     #: What the report says of the names, never red by itself: the names the lab's DNS and its trap refused (``names_asked_outside_the_zone``) and the structure that closes the lab (``names_structure``: what was read, what sets it, its problems).
     names_report: Dict[str, Any] = field(default_factory=dict)
+    #: By cell or diagnosis, what was judged of each further reading of it (``Measured.looks``); the first reading is the one in ``results``.
+    more: Dict[str, List[matrix.CellResult]] = field(default_factory=dict)
 
     @property
     def red(self) -> List[str]:
@@ -999,6 +1071,11 @@ def names_runs(measured: Measured, home: Optional[str] = None) -> Dict[str, matr
     for diagnosis_id, (mine, theirs) in measured.diagnoses.items():
         if home in (None, lab.DUAL_STACK):
             runs[_run_name("ours-" + diagnosis_id)], runs[_run_name("retail-" + diagnosis_id)] = mine, theirs
+    for item_id, looks in measured.looks.items():
+        if home in (None, measured.home_of_cell(item_id)):
+            for look in looks:
+                runs[look.ours_name] = look.ours
+                runs.update({look.reference_names[ref_id]: run for ref_id, run in look.references.items()})
     return runs
 
 
@@ -1040,8 +1117,23 @@ def judge_all(measured: Measured) -> Outcome:
                                  measured.perimeters[cell.id].skip_slots) for cell in measured.selected]
     judged = [d for d in matrix.PROXY_DIAGNOSES if d.id in measured.diagnoses]      # the part that has the diagnoses judges ours there; retail's run is only reported
     results += [matrix.judge_diagnosis(d, measured.diagnoses[d.id][0], world.ports) for d in judged]
+    more: Dict[str, List[matrix.CellResult]] = {}      # the further readings of the cells and diagnoses that had them, judged as the first one was, against the retail runs made with each
+    for cell in measured.selected:
+        for look in measured.looks.get(cell.id, ()):
+            home = measured.home_of_cell(cell.id)
+            more.setdefault(cell.id, []).append(matrix.judge_cell(cell, look.ours, {**measured.references, **look.references}, measured.lab_of(home).ports, zone_of.get(home, zone_of[world.home]),
+                                                                  measured.perimeters[cell.id].skip_slots))
+    for d in judged:
+        for look in measured.looks.get(d.id, ()):
+            more.setdefault(d.id, []).append(matrix.judge_diagnosis(d, look.ours, world.ports))
     controls = matrix.control_problems(measured.references, measured.reference_list, system=world.platform)
     controls += matrix.he_control_problems(results)      # what Happy Eyeballs was given is a control of the lab too
+    for item_id, looks in measured.looks.items():      # the runs of the further readings are held to the same controls
+        total = len(looks) + 1
+        for number, (look, result) in enumerate(zip(looks, more.get(item_id, ())), 2):
+            made = [ref for ref in measured.reference_list if ref.id in look.references]
+            said = matrix.control_problems(look.references, made, system=world.platform) + matrix.he_control_problems([result])
+            controls += ["[look %d of %d of %s] %s" % (number, total, item_id, problem) for problem in said]
     controls += matrix.leg_problems(world.platform, world.windows_build)      # a Windows leg that did not record its build cannot judge the entries with a reference
     controls += measured.model_problems      # a model profile that was not made is a lab error, and the runs that come back from it were not launched
     controls += measured.lab_problems      # so is a lab that was not built
@@ -1062,8 +1154,8 @@ def judge_all(measured: Measured) -> Outcome:
     if table_status == "unknown" and status != "unknown":
         file_problems.append("the catalogue of main cannot be read (the slots it does not judge): fetch %s, or name a copy of the table in %s" % (matrix.MAIN_REF, matrix.MAIN_UNJUDGED_VARIABLE))
     verdict = matrix.judge(results, raw.get("differences", []) if isinstance(raw, dict) else [], measured.perimeters,
-                           [c.id for c in measured.selected] + [d.id for d in judged], system=world.platform, host_build=world.windows_build)
-    return Outcome(measured, controls, verdict, file_problems, results, names_report)
+                           [c.id for c in measured.selected] + [d.id for d in judged], system=world.platform, host_build=world.windows_build, more_looks=more)
+    return Outcome(measured, controls, verdict, file_problems, results, names_report, more)
 
 
 def _file_name(text: str) -> str:
@@ -1076,6 +1168,10 @@ def write_records(measured: Measured, folder: Path) -> None:
     runs = [("ours-" + cell_id, data) for cell_id, data in measured.ours.items()] + [("ref-" + ref_id, data) for ref_id, data in measured.references.items()]
     for name, (mine, theirs) in measured.diagnoses.items():
         runs += [("ours-" + name, mine), ("ref-" + name, theirs)]
+    for looks in measured.looks.values():
+        for look in looks:
+            runs.append((look.ours_name, look.ours))
+            runs += [("ref-" + look.reference_names[ref_id][len("retail-"):], data) for ref_id, data in look.references.items()]
     for name, data in runs:
         (folder / (_file_name(name) + ".json")).write_text(json.dumps(data.record, indent=2, sort_keys=True, default=list) + "\n", encoding="utf-8")
 
@@ -1159,7 +1255,7 @@ def write_report(outcome: Outcome, part: Tuple[int, int]) -> Path:
     for cell in measured.selected:
         rows = [row for row in outcome.verdict.rows if row["cell"] == cell.id]
         result = results[cell.id]
-        bad = any(r["status"] in ("differs", "unmeasured", "no longer seen") for r in rows) or bool(result.reference_problems)
+        bad = any(r["status"] in ("differs", "unmeasured", "no longer seen") for r in rows) or any(reading.reference_problems for reading in [result, *outcome.more.get(cell.id, ())])
         ours = measured.ours[cell.id]
         report_cells[cell.id] = {"references": [r.id for r in cell.references] or ["(none: measured against the plan of the lab)"], "status": "RED" if bad else "declared" if rows else "same",
                                  "rows": rows, "readings_ours": result.readings_ours, "readings_retail": result.readings_retail, "declared_v6": matrix.declared_v6(ours.declared),
@@ -1194,6 +1290,8 @@ def write_report(outcome: Outcome, part: Tuple[int, int]) -> Path:
         diagnosis["other_labs"] = {home: each.description for home, each in others.items()}
         diagnosis["mozlog_of_other_labs"] = {home: write_diagnostic_logs(each, folder, "%s-%s" % (stem, home)) for home, each in others.items()}
     report = {"part": "%d/%d" % part, "platform": measured.world.platform, "windows_build": measured.world.windows_build, "mozilla_unreachable": mozilla.unreachable(), "known_file": matrix.KNOWN_RELATIVE, "red": outcome.red, **outcome.names_report, "known": outcome.verdict.known, "cells": report_cells, "os_perimeter": perimeter,
+              "second_looks": {item_id: [{"differences": [d.signature for d in reading.differences], "reference_problems": reading.reference_problems, "readings_ours": reading.readings_ours, "readings_retail": reading.readings_retail}
+                                         for reading in [results[item_id], *more]] for item_id, more in outcome.more.items()},
               "models": {side: {"made": model.directory is not None, "rollout_pref": model.rollout_pref, "problem": model.problem or None} for side, model in sorted(measured.models.items())},
               "diagnosis": diagnosis}
     if len(measured.labs) > 1 or measured.lab_problems:      # a part with cells of another home: which lab each run was made in, and the models and problems of each
@@ -1234,6 +1332,22 @@ def _say_in_the_log(request: Any) -> Callable[[str], None]:
     return say
 
 
+def second_look_lines(outcome: Outcome) -> List[str]:
+    """What the log of the job says of the further readings: how many cells had them, how many of the readings of each had each declared difference, and every reading."""
+    # stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared
+    lines = ["[second look] %d cell%s read again: a declared difference was not in the first reading" % (len(outcome.more), "" if len(outcome.more) == 1 else "s")]
+    first = {result.cell: result for result in outcome.results}
+    for item_id, more in outcome.more.items():
+        declared = [entry for entry in outcome.verdict.known if entry["cell"] == item_id]
+        lines += ["[second look] %s: %r seen in %d of %d looks" % (item_id, entry["signature"], entry["seen_in"], entry["looks"]) for entry in declared]
+        columns = [str(entry["signature"]).split(" ", 1)[0] for entry in declared]
+        for number, reading in enumerate([first[item_id], *more], 1):
+            read = "; ".join("%s ours=%s retail=%s" % (column, reading.readings_ours.get(column, "-"), reading.readings_retail.get(column, "-")) for column in columns)
+            found = "; ".join(difference.signature for difference in reading.differences) or "none"
+            lines.append("[second look] %s look %d: %s | differences: %s%s" % (item_id, number, read, found, " | reference: " + "; ".join(reading.reference_problems) if reading.reference_problems else ""))
+    return lines
+
+
 @pytest.fixture(scope="module")
 def measured(tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest) -> Any:
     """Everything of this part, measured once: the lab built, the references run, ours run, the lab closed. Each home of the part has its own lab (``run_matrix``): the first is built here, the others by ``open_lab`` where the
@@ -1269,10 +1383,13 @@ def measured(tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRe
 
 
 @pytest.fixture(scope="module")
-def outcome(measured: Any) -> Outcome:
+def outcome(measured: Any, request: pytest.FixtureRequest) -> Outcome:
     run, part = measured
     found = judge_all(run)
     write_report(found, part)
+    say = _say_in_the_log(request)
+    for line in second_look_lines(found):
+        say(line)
     return found
 
 

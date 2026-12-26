@@ -336,6 +336,8 @@ jobs:
           PIN: ${{ needs.probe.outputs.pin }}
           GH_TOKEN: ${{ github.token }}
         # The body is untrusted: it reaches the script through `env:` and a file, never through an interpolation in `run:`.
+        # A run of the merge queue has no pull request in its event: the script reads the head branch and the body of the pull request of the
+        # queue entry from the API, by the number in the entry's branch name (GH_TOKEN).
         run: |
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.txt"
           python scripts/ci_core_branch.py resolve --event "$EVENT" --ref-name "$REF_NAME" --head-ref "$HEAD_REF" --body-file "$RUNNER_TEMP/pr_body.txt" --pin "$PIN" --line-file ci/core-line
