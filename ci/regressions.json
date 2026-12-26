@@ -8333,5 +8333,214 @@
   "fix": "oss-invisible/firefox_antidetect_patch@c909e311bde9813eaf2b6c15a7aca1d93702b815",
   "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_a_filtered_clear_cookies_takes_out_the_chosen_cookies_and_touches_no_other[name]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "clear_cookies() with a filter given as a regular expression removed every cookie of the context, and a filter given as a string was refused",
+  "fix": "oss-invisible/playwright@a55ecb01a1a4138a775db93e7e3fed4728916238",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_a_context_with_credentials_hands_the_engine_only_the_words_it_has[send]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "new_context(http_credentials=) with `send` failed: the word of Playwright's request client was passed to the browser, which refused it",
+  "fix": "oss-invisible/playwright@cc1a093df5d9030db86670572ff051d0b706972c",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_an_element_handle_serves_every_method_of_the_client.py::test_scroll_into_view_is_asked_again_while_the_node_has_no_layout",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "scroll_into_view_if_needed() failed at once on an element not laid out yet and did not read its timeout",
+  "fix": "oss-invisible/playwright@5c707b2cd138648e1df65117c328a2546e784664",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_every_protocol_parameter_is_decided.py::test_the_server_refuses_before_the_handler_runs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a parameter of a Playwright call that the server does not serve was dropped, and the call ran without it and said nothing",
+  "fix": "oss-invisible/playwright@7e7caf29292800f58ca60c1cf9f599adad982db9",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_slow_mo_holds_the_reply_of_a_command_the_protocol_flags[a-result]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "launch(slow_mo=) was ignored",
+  "fix": "oss-invisible/playwright@7a8db2cb70455fee485d05edc0fe6acb03d44795",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_a_call_in_flight_at_a_close_says_the_reason_of_the_close[the-page-of-a-page-call]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the reason given to close() was ignored: the calls the close ended failed with the generic message",
+  "fix": "oss-invisible/playwright@23bd22c1d42080dfcb1bcde6b6842f1f3b70b98b",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_strict_selectors_of_a_context_is_what_a_call_without_strict_takes[the-contexts-default]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "strict_selectors=True of a context was ignored: a selector that matched several elements acted on the first",
+  "fix": "oss-invisible/playwright@9d89923c59246b8272e48b169e13c537eb606387",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_the_contrast_of_a_new_context_is_said_to_the_engine[the-neutral-value]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "contrast of a new context was ignored",
+  "fix": "oss-invisible/playwright@643c0be63efc711d1765df36245e09894cf3697e",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_the_delay_of_a_mouse_click_is_how_long_each_press_is_held[a-click]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.mouse.click(delay=) and page.mouse.dblclick(delay=) ignored the delay",
+  "fix": "oss-invisible/playwright@1d4044f8ced0e5305826678da00def4cd609f8f9",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_the_console_and_the_errors_are_read_since_the_last_document[the-default]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "console_messages() and page_errors() answered everything, whatever the filter, instead of what came since the last navigation",
+  "fix": "oss-invisible/playwright@691cff2334c506d900ee89b8cb884737aa35a272",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_the_console_and_the_errors_are_read_since_the_last_document[all]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.page_errors() raised KeyError as soon as the page had an uncaught error",
+  "fix": "oss-invisible/playwright@bf4a69328dc6b11ec87ce9589bc19f3f1dc7e83e",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_the_snapshot_for_ai_holds_the_tree_of_every_frame_and_its_refs_lead_back_to_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "aria_snapshot(mode=\"ai\") left the frames of the page empty, and an aria-ref of a frame did not lead back to its element",
+  "fix": "oss-invisible/playwright@ac09fd49a0458bb400fe84d98e9a04c6e585e061",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_a_locators_snapshot_is_strict_and_takes_depth_and_boxes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "locator.aria_snapshot() answered for the first of several matching elements and ignored depth and boxes",
+  "fix": "oss-invisible/playwright@ac09fd49a0458bb400fe84d98e9a04c6e585e061",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_a_css_expectation_of_a_pseudo_element_hands_the_injected_script_that_pseudo_element",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "to_have_css(pseudo=) was refused instead of reading the pseudo-element",
+  "fix": "oss-invisible/playwright@b722434b3c5b9391a0fa94d8baeca464c8e36e66",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_the_downloads_of_a_launch_land_in_the_folder_it_names_and_go_with_their_context[downloadsPath]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "downloads_path and artifacts_dir of a launch were ignored",
+  "fix": "oss-invisible/playwright@c5a3045282ecb5d09fee4b804136b61fc0a57b2b",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_the_public_modules_give_the_expect_that_takes_their_own_locators",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "expect was not exported by the public modules, and the expect of an installed playwright does not take this package's locators",
+  "fix": "oss-invisible/playwright@6aa5b37ce6a068afc79ff4c9e20a215f699a5af9",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_what_the_client_sends_is_served_or_refused.py::test_subscribing_to_an_event_that_never_fires_warns_once_and_is_no_error[Page-worker]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "subscribing to an event that never fires said nothing",
+  "fix": "oss-invisible/playwright@65ba90c7c07ff969d0358b076dd1ccce60cb216c",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_screen_other_than_the_seeds_is_refused.py::test_another_scale_is_refused_and_nothing_reaches_the_engine[viewport]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "device_scale_factor= of a context changed devicePixelRatio while the window kept the scale of the seed",
+  "fix": "oss-invisible/playwright@fcaec6ca7370938390cff50a98cb28f6d53cf783",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_nothing_the_client_writes_is_refused_as_unknown.py::test_no_name_the_method_writes_is_unknown_to_the_server[Mouse._click]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the refusal of an unknown parameter failed calls whose names the client writes beyond the protocol: mouse.dblclick, locator.clear, wait_for_function(polling=), route.fulfill(json=), no_wait_after on hover, fill, type, check and drag",
+  "fix": "oss-invisible/playwright@1aef13c8e6667e9e814d40f5006a75872b62afb6",
+  "pr": "oss-invisible/playwright#837",
+  "added": "2026-12-26"
  }
 ]
