@@ -5518,7 +5518,8 @@ class PageDispatcher(Dispatcher):
             return self.actions.click_at(
                 params["x"], params["y"],
                 button=_button(params.get("button")),
-                clicks=params.get("clickCount") or 1)
+                clicks=params.get("clickCount") or 1,
+                delay_ms=params.get("delay"))
 
         if self.pointer is None:
             click()

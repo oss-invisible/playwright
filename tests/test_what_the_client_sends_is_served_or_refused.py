@@ -23,6 +23,11 @@ from invisible_playwright._juggler.server import (BrowserContextDispatcher, Brow
 from invisible_playwright._juggler.way_out import ANSWERING
 from invisible_playwright._pw._impl._browser_context import BrowserContext
 from test_a_closed_context_leaves_nothing_in_the_registry import ScriptedJuggler
+import test_pointer_server as _pointer_server
+from test_pointer_server import _boxes_of, build_page
+
+#: the fixture of the other module, under its own name
+clock = _pointer_server.clock
 
 
 class _Channel:
@@ -357,3 +362,11 @@ def test_the_contrast_of_a_new_context_is_said_to_the_engine(asked, told):
         assert [params["contrast"] for method, params in engine.sent if method == "Browser.setContrast"] == told
     finally:
         server.shutdown()
+
+
+@pytest.mark.parametrize("clicks", [1, 2], ids=["a-click", "a-double-click"])
+def test_the_delay_of_a_mouse_click_is_how_long_each_press_is_held(clock, clicks):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    page.call("mouseClick", {"x": 120.0, "y": 60.0, "clickCount": clicks, "delay": 150})
+    presses = [e for e in page.log if e["m"] == "Page.dispatchMouseEvent" and e["type"] in ("mousedown", "mouseup")]
+    assert [up["at"] - down["at"] for down, up in zip(presses[::2], presses[1::2])] == pytest.approx([150.0] * clicks)
