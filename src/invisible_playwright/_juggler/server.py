@@ -1166,29 +1166,42 @@ class ElementHandleDispatcher(Dispatcher):
     def op_is_editable(self, params: Dict) -> Any:
         return {"value": self._state("editable")}
 
-    def op_wait_for_element_state(self, params: Dict) -> Any:
-        """Wait until THIS node is in `state`: the injected script's own
-        actionability check, asked again after 0, 20, 100, 100 and then 500 ms
-        (stock's `ElementHandle.waitForElementState` through `_retryAction`).
-        A node that left the document is not waited for: it never will be, and
-        stock says so at once."""
-        state = params["state"]
+    def _until_the_node_is_ready(self, params: Dict, attempt: Callable[[], Optional[str]]) -> None:
+        """Ask `attempt` about THIS node until it answers None; what it answers
+        otherwise is what the node is missing. Stock's `_retryAction`: again after
+        0, 20, 100, 100 and then 500 ms, until the caller's timeout. A node that
+        left the document is not waited for: it never will be back, and stock says
+        so at once."""
         deadline = Deadline(self.frame._timeout(params))
         turn = 0
         while True:
-            verdict = self.injected.element_states(
-                self.frame.frame_id, self.object_id, [state])
-            if verdict.get("ok"):
-                return None
-            if verdict.get("missing") == "error:notconnected":
+            missing = attempt()
+            if missing is None:
+                return
+            if missing == "error:notconnected":
                 raise ProtocolException(_NOT_ATTACHED)
             if deadline.passed():
                 raise TimeoutError(
                     "Timeout %dms exceeded waiting for the element to be %s"
-                    % (round(deadline.seconds * 1000), state))
+                    % (round(deadline.seconds * 1000), missing))
             leave_the_place()
             time.sleep(deadline.slice(_RETRY_WAITS[min(turn, len(_RETRY_WAITS) - 1)]))
             turn += 1
+
+    def _missing_state(self, state: str) -> Optional[str]:
+        """What the injected script's own actionability check says of `state`, in
+        the words of `_until_the_node_is_ready`."""
+        verdict = self.injected.element_states(self.frame.frame_id, self.object_id, [state])
+        if verdict.get("ok"):
+            return None
+        return "error:notconnected" if verdict.get("missing") == "error:notconnected" else state
+
+    def op_wait_for_element_state(self, params: Dict) -> Any:
+        """Wait until THIS node is in `state` (stock's
+        `ElementHandle.waitForElementState`)."""
+        state = params["state"]
+        self._until_the_node_is_ready(params, lambda: self._missing_state(state))
+        return None
 
     def op_text_content(self, params: Dict) -> Any:
         return {"value": self.injected.text_content(
@@ -1275,14 +1288,33 @@ class ElementHandleDispatcher(Dispatcher):
         """Bring the element into view, through the core's
         `InjectedScript.scroll_into_view`, the one the click path uses too.
 
+        Stock's `ElementHandle.scrollIntoViewIfNeeded`: the node is stable, then
+        it is scrolled to, and both are asked again while the node moves or has
+        no layout, until the caller's timeout.
+
         The core sends the engine's `Page.scrollIntoViewIfNeeded` (firefox-58):
         the page's own `scrollIntoView` through the Xray, only when the element
         is not in full view, centred. Until firefox-58 that command failed on
         every node [B184] and the core scrolled with a script in the page.
         A `rect` in the call is handed on; the public method sends none.
         """
-        self.injected.scroll_into_view(self.frame.frame_id, self.object_id,
-                                       params.get("rect"))
+        def attempt() -> Optional[str]:
+            missing = self._missing_state("stable")
+            if missing is not None:
+                return missing
+            try:
+                self.injected.scroll_into_view(self.frame.frame_id, self.object_id,
+                                               params.get("rect"))
+            except juggler.ProtocolError as refused:
+                # The page can take the node away between the two questions.
+                if "Node is detached from document" in str(refused):
+                    return "error:notconnected"
+                if "Node does not have a layout object" not in str(refused):
+                    raise
+                return "visible"
+            return None
+
+        self._until_the_node_is_ready(params, attempt)
         return None
 
     def op_screenshot(self, params: Dict) -> Any:
