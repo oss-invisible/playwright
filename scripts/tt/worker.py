@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import tempfile
 
 from invisible_playwright import InvisiblePlaywright
 
@@ -11,12 +12,14 @@ if plain:       # the recommended prefs of Marionette off, as on the retail refe
     prefs.update({"remote.prefs.recommended": False, "widget.windows.window_occlusion_tracking.enabled": False})
 READ = """() => { const n = performance.getEntriesByType('navigation')[0];
   return {dcl: n.domContentLoadedEventEnd - n.responseEnd, load: n.loadEventEnd - n.responseEnd, gap: window.probe.gap,
-          long_tasks: window.probe.longTasks.reduce((a, b) => a + b, 0), request: n.responseEnd - n.requestStart}; }"""
+          long_tasks: window.probe.longTasks.reduce((a, b) => a + b, 0), request: n.responseEnd - n.requestStart, reduce: matchMedia('(prefers-reduced-motion: reduce)').matches}; }"""
 prefs.update(json.loads(os.environ.get("TT_PREFS", "{}")))
 pin = {"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}
+default = len(sys.argv) > 4 and sys.argv[4] == "default"      # the default container, as retail's new window is
+extra = {"profile_dir": tempfile.mkdtemp(prefix="invpw-default-")} if default else {}
 with InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, humanize=False,
-                         extra_args=["-marionette", "-remote-allow-system-access"], extra_prefs=prefs) as browser:
-    context = browser.new_context()
+                         extra_args=["-marionette", "-remote-allow-system-access"], extra_prefs=prefs, **extra) as opened:
+    context = opened if default else opened.new_context()
     pages = {"first": context.new_page()}
     print(json.dumps("ready"), flush=True)
     for line in sys.stdin:

@@ -1,0 +1,89 @@
+# Temporary, never merged: F372 measured again with the system animations of the Windows runner on. Three machines per system, the same engine
+# and the same retail as the defect.
+name: motion probe (F372)
+
+on:
+  push:
+    branches: [probe/80-motion-f372]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  linux-deps-hunt:
+    name: linux-deps-hunt
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: hunt
+      packages: xvfb openbox
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  measure:
+    name: motion timing (${{ matrix.os }} ${{ matrix.n }})
+    needs: linux-deps-hunt
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        n: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The system animations on, as on a home Windows, before any browser
+        if: runner.os == 'Windows'
+        run: python tests/_runner_animations.py
+      - name: The candidate wrapper and its core
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@2e1e26a0bb275b39962543b2799ba89528e12de0"
+          python -m pip install ".[dev]" psutil
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: runner.os == 'Linux'
+        with:
+          name: ${{ needs.linux-deps-hunt.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - uses: ./.github/actions/retail-firefox
+        timeout-minutes: 10
+      - id: engine
+        uses: ./.github/actions/engine
+        with:
+          core-source: branch
+          core-sha: 2e1e26a0bb275b39962543b2799ba89528e12de0
+      - name: Measure
+        timeout-minutes: 45
+        env:
+          PYTHONUNBUFFERED: "1"
+          ROUNDS: "40"
+        run: |
+          export PREFF="$(python scripts/tt/preload.py "$FF" "$(cygpath -m "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")/pre")"
+          python -u scripts/tt/run.py "$FF" - - "$RUNNER_TEMP/tt.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: tt-${{ matrix.os }}-${{ matrix.n }}
+          path: ${{ runner.temp }}/tt.json

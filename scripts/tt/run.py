@@ -20,14 +20,14 @@ from _servers import LocalServer
 from _stock_twin import MARIONETTE_ARGS, RETAIL_FOCUS_PREFS
 from test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e import PAGE
 
-ROUNDS = 24
+ROUNDS = int(os.environ.get("ROUNDS", "24"))
 WHERE = """const url = arguments[0];
 for (const w of Services.wm.getEnumerator("navigator:browser")) for (const b of w.gBrowser.browsers)
   if (b.currentURI && b.currentURI.spec === url) return JSON.stringify([b.browsingContext.currentWindowGlobal.osPid, Services.appinfo.processID]);
 return JSON.stringify([null, Services.appinfo.processID]);"""
 READ = """(() => { const n = performance.getEntriesByType('navigation')[0];
   return {dcl: n.domContentLoadedEventEnd - n.responseEnd, load: n.loadEventEnd - n.responseEnd, gap: window.probe.gap,
-          long_tasks: window.probe.longTasks.reduce((a, b) => a + b, 0), request: n.responseEnd - n.requestStart}; })()"""
+          long_tasks: window.probe.longTasks.reduce((a, b) => a + b, 0), request: n.responseEnd - n.requestStart, reduce: matchMedia('(prefers-reduced-motion: reduce)').matches}; })()"""
 
 
 class Site:
@@ -58,12 +58,12 @@ class Site:
 
 
 class Ours:
-    def __init__(self, python, binary, port, plain):
+    def __init__(self, python, binary, port, plain, default=False):
         env = dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1")
         if python != sys.executable:        # the published wrapper takes its own seal and binary
             env.pop("INVISIBLE_SEAL_FILE", None)
             env.pop("INVPW_BINARY_PATH", None)
-        self.p = subprocess.Popen([python, "-u", os.path.join(HERE, "worker.py"), binary, str(port), "plain" if plain else "test"],
+        self.p = subprocess.Popen([python, "-u", os.path.join(HERE, "worker.py"), binary, str(port), "plain" if plain else "test"] + (["default"] if default else []),
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
         assert self.reply() == "ready"
         self.m = webfont_probe._Marionette(port)
@@ -153,7 +153,11 @@ def main():
         window = Retail(session, "window")
         cand = Ours(sys.executable, candidate, 2841, True)
         pre = Ours(sys.executable, os.environ["PREFF"], 2842, True)
-        drivers = {"2 retail new window": window, "3 candidate new page": cand, "3p candidate new page, modules loaded at process birth": pre}
+        plain_default = Ours(sys.executable, candidate, 2843, True, default=True)
+        pre_default = Ours(sys.executable, os.environ["PREFF"], 2844, True, default=True)
+        drivers = {"2 retail new window": window, "3 candidate new page": cand, "3p candidate new page, modules loaded at process birth": pre,
+                   "3d candidate new page, default container": plain_default,
+                   "3pd candidate new page, default container, modules loaded at process birth": pre_default}
         sites = {arm: Site("127.0.0.1") for arm in drivers}
         held = {}
         mains = {arm: d.where("-")[1] for arm, d in list(drivers.items()) + list(held.items())}
@@ -167,7 +171,7 @@ def main():
                     for k, label in ((0, "second"), (1, "third")):
                         rows.append(measure(arm + " (" + label + " goto)", held[arm], sites[arm], 2 * n + k, "goto", "held", mains[arm]))
                 time.sleep(1.0)
-        for d in (cand, pre):
+        for d in (cand, pre, plain_default, pre_default):
             d.p.stdin.write(json.dumps({"do": "quit"}) + "\n")
             d.p.stdin.flush()
             d.p.wait(timeout=60)
@@ -179,6 +183,11 @@ def main():
         print("TABLE %s | %d | %s [%s-%s] | %s | %s | %s | %d/%d | %s | %s | %d" % (
             arm, len(mine), med("dcl"), min(r["dcl"] for r in mine), max(r["dcl"] for r in mine), med("load"), med("gap"), med("long_tasks"),
             sum(r["born"] for r in mine), len(mine), med("main_cpu"), med("wall"), sum(r["favicon"] for r in mine)))
+    seen = {arm: sorted({str(r["reduce"]) for r in rows if r["arm"] == arm}) for arm in sorted({r["arm"] for r in rows})}
+    same = len({tuple(v) for v in seen.values()}) == 1
+    print("MOTION prefers-reduced-motion reduce %s %s" % (seen, "same" if same else "DIFFERENT"), flush=True)
+    if not same:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
