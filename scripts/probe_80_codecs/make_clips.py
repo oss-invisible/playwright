@@ -1,4 +1,7 @@
-"""One second of every codec and container the product declares, made with ffmpeg (and fdkaac for HE-AAC) on the runner.
+"""One second of every codec and container the product declares, made with ffmpeg on the runner.
+
+HE-AAC cannot be encoded there (the distribution's fdk-aac has no SBR): its clips are remuxed from he-aac.frag.mp4,
+Firefox's dom/media/mediasource/test/whitenoise-he-aac-5s.mp4 (five seconds, implicit SBR).
 
     python make_clips.py OUT_DIR
 
@@ -87,14 +90,8 @@ def main():
     for kind, table, source in (("video", VIDEO, VSRC), ("audio", AUDIO, ASRC)):
         for name, codec, args, containers in table:
             master = None
-            if args is None:  # HE-AAC: the ffmpeg encoder has no SBR
-                wav = out / "he-aac.source.wav"
-                m4a = out / "he-aac.source.m4a"
-                if ffmpeg(*ASRC, "-ac", "2", wav) and run(["fdkaac", "-S", "-p", "5", "-b", "48000", "-o", str(m4a), str(wav)]):
-                    master = ["-i", m4a, "-c", "copy"]
-                else:
-                    missing.append(name)
-                    continue
+            if args is None:  # HE-AAC: no encoder with SBR on the runner
+                master = ["-i", Path(__file__).with_name("he-aac.frag.mp4"), "-c", "copy"]
             for container in containers:
                 ext = "m4a" if kind == "audio" and container == "mp4" else container
                 base = f"{name}.{ext}"
@@ -108,7 +105,8 @@ def main():
                 if container == "mp4":
                     mse = f"{name}.frag.{ext}"
                     frag = FRAG + (["-frag_duration", "200000"] if kind == "audio" else [])
-                    if not ffmpeg(*body, *extra, *frag, *muxer, out / mse):
+                    # A remux of the finished file: its configuration box (av1C) is known before the first fragment.
+                    if not ffmpeg("-i", out / base, "-c", "copy", *extra, *frag, *muxer, out / mse):
                         mse = None
                 elif container == "wav":
                     mse = None
