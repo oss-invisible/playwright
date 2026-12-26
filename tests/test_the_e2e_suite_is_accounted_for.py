@@ -127,6 +127,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.dnd (eighth file): the same key on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_goto_answers_on_the_committed_document_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.dnd (seventh file): the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_the_modifiers_and_the_delay_of_a_click_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.dnd (the last file): the same clicks and hovers on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_content_reads_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.dnd (fourth file): the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_storage_state_lists_the_localstorage_as_on_stock_e2e.py":
@@ -306,7 +308,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.coherence.4: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 124
+EXCLUDED_COUNT = 125
 
 
 @functools.lru_cache(maxsize=None)
