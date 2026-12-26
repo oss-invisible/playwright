@@ -32,7 +32,7 @@ THE VISITS. A destination gets the extra visits that look for HTTP/3 (``H3_VISIT
 no proxy road). On cli46u and behind a proxy without a UDP relay HTTP/3 cannot arrive and ``tcp.<dest>`` reads the first visit, so a case there visits each destination once (``extra_visits``).
 
 THE KNOWN DIFFERENCES (``tests/gates/dualstack_known_differences.json``): one entry per difference, ``cell``, ``signature`` (the text ``judge`` recomputes from the records), ``why``, ``closes``, ``until_engine`` where an engine closes it (the entry declares nothing from that engine on) and ``os`` (``linux`` or ``windows``) where only one system has the difference (the entry declares nothing on the other) and, on an entry of Windows that is a difference of the lab's retail only, ``reference`` (``windows-below-22000``: the retail of the lab is Windows Server 2022, build 20348, and the machine declared is Windows 11; the entry is red on a host of build 22000 or more). A difference no entry declares
-is red; an entry whose difference is no longer seen is red; the file may only shorten against ``origin/main``, except for an entry on a column that main did not judge on that cell and an entry with a ``reference`` (``known_problems``, ``main_unjudged_slots``).
+is red; an entry whose difference is no longer seen, neither in the reading of its cell nor in the ``MORE_LOOKS`` readings then made of it, is red; the file may only shorten against ``origin/main``, except for an entry on a column that main did not judge on that cell and an entry with a ``reference`` (``known_problems``, ``main_unjudged_slots``).
 Each known difference is measured against retail in the same run: stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared.
 """
 from __future__ import annotations
@@ -4779,12 +4779,31 @@ class Verdict:
     known: List[Dict[str, Any]] = field(default_factory=list)
 
 
+#: How many more times a cell is read, in the same job, when one of its declared differences is not in the reading of it. A reading that sees a difference shows it is there; one that does not shows nothing, because a
+#: difference can come from a race inside the browser that this reading did not hit (connect-5s-contexts, third context, run 51953217757). So "no longer seen" is said only when none of the readings has it.
+MORE_LOOKS = 3
+
+
+def declared_not_shown(result: CellResult, known: Sequence[Dict[str, Any]], perimeter: Perimeter = Perimeter(), engine: Optional[int] = None, system: Optional[str] = None) -> List[str]:
+    """The signatures ``known`` declares for the cell of ``result`` that this one reading does not have: the ones ``judge`` would call "no longer seen" on it alone (an entry that applies and is not ``may_be_absent``,
+    of a column the system reads). Empty for a reading whose browser did not launch: nothing was read there."""
+    if any(d.column == "launch" for d in result.differences):
+        return []
+    shown = {d.signature for d in result.differences}
+    return [e["signature"] for e in known
+            if e["cell"] == result.cell and e["signature"] not in shown and entry_applies(e, engine, system) and e.get("may_be_absent") is not True
+            and slot_of(str(e["signature"]).split(" ", 1)[0].split("/")[-1]) not in perimeter.skip_slots]
+
+
 def judge(results: Sequence[CellResult], known: Sequence[Dict[str, Any]], perimeters: Dict[str, Perimeter], executed: Sequence[str], engine: Optional[int] = None, system: Optional[str] = None,
-          host_build: Optional[int] = None) -> Verdict:
+          host_build: Optional[int] = None, more_looks: Optional[Dict[str, Sequence[CellResult]]] = None) -> Verdict:
     """The one verdict "same outcome as retail": red for a difference no entry declares, a difference that cannot be declared (not measured), a reference that was not measured, and an entry of a cell
     that ran whose difference is no longer seen. ``perimeters`` says which slots a system could not read (an entry of such a column is not judged there). An entry the engine under test has closed
     (``until_engine``, see ``entry_applies``; ``engine`` is ``engine_number`` when None) and an entry of the other system (``os``; ``system`` is ``system_name`` when None) declare nothing. An entry that applies and has a ``reference`` is red, seen or not, on a host of Windows build ``WINDOWS_11_BUILD`` or more (``host_build``, the build of the Windows of the leg that
-    ran, None where there is none: nothing is read from this process): the retail of the lab is no longer below it, so the entry goes."""
+    ran, None where there is none: nothing is read from this process): the retail of the lab is no longer below it, so the entry goes. ``more_looks`` has, by cell, the other readings of a cell whose first reading (the one
+    of ``results``) did not have one of its declared differences (``declared_not_shown``, ``MORE_LOOKS``): a declared difference that any reading has is seen, one that no reading has is "no longer seen"; a difference no
+    entry declares, or a broken reference, is red in whichever reading it is, and said once.
+    stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"""
     verdict = Verdict()
     known = [e for e in known if entry_applies(e, engine, system)]
     for entry in known:
@@ -4794,30 +4813,45 @@ def judge(results: Sequence[CellResult], known: Sequence[Dict[str, Any]], perime
     index = {(e["cell"], e["signature"]): e for e in known}
     used: set = set()
     seen: set = set()
-    not_launched = {r.cell for r in results if any(d.column == "launch" for d in r.differences)}      # nothing else was read there: nothing is "no longer seen"
-    for result in results:
-        for problem in result.reference_problems:
-            if problem.startswith("he.control ") and "answers go through" in problem:      # the browser-part problems of ``heorder.control`` name the DNS path (``answers_by_path``); the lab-side ones do not
-                suffix = ("control broken: no finding about ours; the answers of the lab's DNS reach the browser through the DNS path of the client machine named in the line, which the lab sets at its build "
-                          "(tests/_dualstack_lab.py, WindowsLab); correct that path")
-            else:
-                suffix = "control broken: no finding about ours; correct the lab or the retail build"
-            verdict.red.append("cell %s: %s (%s)" % (result.cell, problem, suffix))
-        for difference in result.differences:
-            entry = index.get((result.cell, difference.signature))
-            if entry is not None:
-                used.add((result.cell, difference.signature))      # seen, or not measured: either way it is not also "no longer seen"
-            if entry is not None and not difference.unmeasured and not is_time_column(difference.column):      # the time of a page is never declared (``check_connect_start``)
-                seen.add((result.cell, difference.signature))
-                verdict.rows.append({"cell": result.cell, "column": difference.column, "signature": difference.signature, "status": "declared", "why": entry["why"], "closes": entry["closes"]})
-                continue
-            status = "unmeasured" if difference.unmeasured else "differs"
-            verdict.rows.append({"cell": result.cell, "column": difference.column, "signature": difference.signature, "status": status})
-            if entry is not None and is_time_column(difference.column):
-                verdict.red.append("cell %s: the entry %r declares the time of a page, and that cannot be declared (%s). Where: %s. How: delete the entry and correct the product" % (result.cell, difference.signature, status, KNOWN_RELATIVE))
-            verdict.red.append("cell %s: %s [%s]. Where: the browser of the cell (tests/_dualstack_matrix.py, cell %s)%s. How: correct the product so that it reads what retail reads; only a difference "
-                               "the product cannot close yet is declared, in %s with its why and the line of the list of 74 that closes it (the file may only shorten against main)"
-                               % (result.cell, difference.signature, status, result.cell, "; the UDP of the cell, in the run of ours: " + result.udp_where if result.udp_where else "", KNOWN_RELATIVE))
+    more = more_looks or {}
+    looks_of = [(result, [result, *more.get(result.cell, ())]) for result in results]
+    not_launched = {result.cell for result, looks in looks_of if any(d.column == "launch" for look in looks for d in look.differences)}      # nothing else was read there: nothing is "no longer seen"
+    shown_in: Dict[Tuple[str, str], Set[int]] = {}      # the readings of its cell each declared difference was seen in
+    for result, looks in looks_of:
+        said: Set[str] = set()      # the problems and the signatures an earlier reading of the cell already has
+        for number, look in enumerate(looks, 1):
+            which = "" if number == 1 else " (look %d of %d)" % (number, len(looks))
+            for problem in look.reference_problems:
+                if problem in said:
+                    continue
+                if problem.startswith("he.control ") and "answers go through" in problem:      # the browser-part problems of ``heorder.control`` name the DNS path (``answers_by_path``); the lab-side ones do not
+                    suffix = ("control broken: no finding about ours; the answers of the lab's DNS reach the browser through the DNS path of the client machine named in the line, which the lab sets at its build "
+                              "(tests/_dualstack_lab.py, WindowsLab); correct that path")
+                else:
+                    suffix = "control broken: no finding about ours; correct the lab or the retail build"
+                verdict.red.append("cell %s%s: %s (%s)" % (result.cell, which, problem, suffix))
+            for difference in look.differences:
+                key = (result.cell, difference.signature)
+                entry = index.get(key)
+                if entry is not None:
+                    used.add(key)      # seen, or not measured: either way it is not also "no longer seen"
+                if entry is not None and not difference.unmeasured and not is_time_column(difference.column):      # the time of a page is never declared (``check_connect_start``)
+                    seen.add(key)
+                    shown_in.setdefault(key, set()).add(number)
+                    if difference.signature not in said:
+                        verdict.rows.append({"cell": result.cell, "column": difference.column, "signature": difference.signature, "status": "declared", "why": entry["why"], "closes": entry["closes"]})
+                    continue
+                if difference.signature in said:
+                    continue
+                status = "unmeasured" if difference.unmeasured else "differs"
+                verdict.rows.append({"cell": result.cell, "column": difference.column, "signature": difference.signature, "status": status})
+                if entry is not None and is_time_column(difference.column):
+                    verdict.red.append("cell %s%s: the entry %r declares the time of a page, and that cannot be declared (%s). Where: %s. How: delete the entry and correct the product" % (result.cell, which, difference.signature, status, KNOWN_RELATIVE))
+                verdict.red.append("cell %s%s: %s [%s]. Where: the browser of the cell (tests/_dualstack_matrix.py, cell %s)%s. How: correct the product so that it reads what retail reads; only a difference "
+                                   "the product cannot close yet is declared, in %s with its why and the line of the list of 74 that closes it (the file may only shorten against main)"
+                                   % (result.cell, which, difference.signature, status, result.cell, "; the UDP of the cell, in the run of ours: " + look.udp_where if look.udp_where else "", KNOWN_RELATIVE))
+            said.update(look.reference_problems)
+            said.update(d.signature for d in look.differences)
     for entry in known:
         cell_id = entry["cell"]
         column = str(entry["signature"]).split(" ", 1)[0]
@@ -4833,7 +4867,10 @@ def judge(results: Sequence[CellResult], known: Sequence[Dict[str, Any]], perime
             state = "not judged: the column was not measured"
         else:
             state = "not seen"
-        verdict.known.append({"cell": cell_id, "signature": entry["signature"], "closes": entry["closes"], "status": state})
+        item = {"cell": cell_id, "signature": entry["signature"], "closes": entry["closes"], "status": state}
+        if more.get(cell_id):
+            item.update(looks=1 + len(more[cell_id]), seen_in=len(shown_in.get((cell_id, entry["signature"]), ())))
+        verdict.known.append(item)
     for entry in known:
         cell_id = entry["cell"]
         if cell_id not in executed or (cell_id, entry["signature"]) in used or cell_id in not_launched or entry.get("may_be_absent") is True:      # ``may_be_absent``: both a run that sees it and one that does not are fine
@@ -4842,9 +4879,10 @@ def judge(results: Sequence[CellResult], known: Sequence[Dict[str, Any]], perime
         if slot in perimeters.get(cell_id, Perimeter()).skip_slots:
             continue
         verdict.rows.append({"cell": cell_id, "column": entry["signature"].split(" ", 1)[0], "signature": entry["signature"], "status": "no longer seen", "why": entry["why"], "closes": entry["closes"]})
+        readings = " in any of the %d looks of the cell" % (1 + len(more[cell_id])) if more.get(cell_id) else ""
         # Each known difference is measured against retail in the same run: stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared
-        verdict.red.append("cell %s: the known difference %r is no longer seen (%s). Where: %s. How: delete the entry, the product closed it (a known difference that is not seen anymore fails the gate)"
-                           % (cell_id, entry["signature"], entry["closes"], KNOWN_RELATIVE))
+        verdict.red.append("cell %s: the known difference %r is no longer seen%s (%s). Where: %s. How: delete the entry, the product closed it (a known difference that is not seen anymore fails the gate)"
+                           % (cell_id, entry["signature"], readings, entry["closes"], KNOWN_RELATIVE))
     return verdict
 
 
@@ -4899,7 +4937,13 @@ def render_markdown(report: Dict[str, Any]) -> str:
         lines.append("| %s | %s | %s | %s |" % (cell_id, ", ".join(item["references"]), item["status"], differences.replace("|", "\\|")))
     if report.get("known"):
         lines += ["", "Declared differences (calibration):", "", "| cell | signature | status |", "|---|---|---|"]
-        lines += ["| %s | %s | %s |" % (k["cell"], k["signature"].replace("|", "\\|"), k["status"]) for k in report["known"]]
+        lines += ["| %s | %s | %s |" % (k["cell"], k["signature"].replace("|", "\\|"), k["status"] + (" (in %d of %d looks)" % (k["seen_in"], k["looks"]) if "looks" in k else "")) for k in report["known"]]
+    if "second_looks" in report:
+        again = report["second_looks"]
+        # How often a declared difference was not in the first reading of its cell: a difference that begins to come and go shows here.
+        # stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared
+        lines += ["", "Second looks: %d cell%s read again because a declared difference was not in the first reading%s" % (
+            len(again), "" if len(again) == 1 else "s", ": " + ", ".join(sorted(again)) + "." if again else ".")]
     if report["os_perimeter"]:
         lines += ["", "Not run on this system (why_os):", ""] + ["- %s: %s (%s)" % (cell_id, "; ".join(key for key, _w, _c in why), "; ".join(c for _k, _w, c in why)) for cell_id, why in report["os_perimeter"].items()]
     asked = [(cell_id, item["readings_ours"]) for cell_id, item in report["cells"].items() if "dns.names" in (item.get("readings_ours") or {})]
