@@ -130,7 +130,8 @@ def _retail(url: str, upload: str) -> Record:
             driver.wait_for_timeout(50)
 
         def wait_for(what: str, found: Callable[[], Any]) -> None:
-            assert wait_until(found, _DEADLINE_S, pump), "BROKEN CONTROL (retail, system input): %s; the window in front is %r" % (what, system.foreground())
+            assert wait_until(found, _DEADLINE_S, pump), "BROKEN CONTROL (retail, system input): %s; the window in front is %r, its focused control holds %r" % (
+                what, system.foreground(), system.focused_text())
 
         def at(x: float, y: float) -> None:
             system.move((origin["x"] + x) * origin["dpr"], (origin["y"] + y) * origin["dpr"])
@@ -178,7 +179,14 @@ def _retail(url: str, upload: str) -> Record:
             wait_for("the dialog of the system on #%s never closed" % element, lambda: system.foreground()[0] != "#32770")
 
         def files() -> None:
-            dialog("f", 0.08, lambda control: control == "Edit", lambda: (system.text(upload), system.key("enter")))
+            def name() -> None:
+                # Put in at once, not typed: the listeners hear the dialog closing with a file, however its name box was filled,
+                # and a path typed key by key with Enter after it left the dialog open on the runner.
+                system.set_focused_text(upload)
+                wait_for("the name box of the dialog on #f does not hold the path", lambda: system.focused_text() == upload)
+                system.key("enter")
+
+            dialog("f", 0.08, lambda control: control == "Edit", name)
 
         def color() -> None:
             def red() -> None:
