@@ -21,6 +21,9 @@ one, and the unit suite and the checks that install this package run against tha
         again would otherwise bring back an old core, and the line is taken instead. The line file has comments (`#`)
         and exactly one branch name; no file is no line. The commit is asked once, here, and the job checks out that sha: a branch that moves in the
         middle of the round is not read twice. Writes `branch` and `sha` to $GITHUB_OUTPUT.
+        A run of the merge queue (`--event merge_group`) is judged as the pull request its entry tries, by the same rule: its head
+        branch and body are not in the event, so they are asked of GitHub's API by the number in the name of the entry's branch,
+        `gh-readonly-queue/<base>/pr-<number>-<sha>`. A branch of any other shape, or no answer, is red.
 
     ci_core_branch.py check-wheel --dir DIR --pin VERSION --branch NAME --sha SHA
         The wheel the build left in DIR: exactly one `invisible_core-*.whl`, pure Python (`py3-none-any`: one wheel serves
@@ -46,6 +49,8 @@ CORE_REPO_URL = "https://github.com/oss-invisible/core"
 CORE_CLOSED_PULLS_URL = "https://api.github.com/repos/oss-invisible/core/pulls?state=closed&per_page=100&head=oss-invisible:"
 #: GitHub's comparison of a commit with a branch: `status` says whether the branch holds the commit.
 CORE_COMPARE_URL = "https://api.github.com/repos/oss-invisible/core/compare/"
+#: A pull request of THIS repository (a queue run asks for the one its entry tries).
+WRAPPER_PULL_URL = "https://api.github.com/repos/oss-invisible/playwright/pulls/"
 
 #: One question to the core's repository is asked up to LS_REMOTE_ATTEMPTS times, each bounded by LS_REMOTE_TIMEOUT_SECONDS; an
 #: exit 0 is an answer (an empty one too: the branch does not exist), and a call that gave none is red, never "no such branch".
@@ -56,6 +61,8 @@ _DECLARATION = re.compile(r"^core-ref[ \t]*:", re.IGNORECASE)
 _DECLARATION_OK = re.compile(r"^core-ref: ([A-Za-z0-9._/-]+)$")
 _NAME_OK = re.compile(r"[A-Za-z0-9._/-]+")
 _SHA40 = re.compile(r"[0-9a-f]{40}")
+#: GitHub names the branch of a queue entry after the pull request it tries.
+_QUEUE_REF = re.compile(r"gh-readonly-queue/.+/pr-(?P<number>[0-9]+)-[0-9a-f]{40}")
 _WHEEL = re.compile(r"^(?P<name>[A-Za-z0-9_.]+)-(?P<version>[^-]+)-(?P<tag>[^-]+-[^-]+-[^-]+)\.whl$")
 
 
@@ -113,6 +120,29 @@ def _ask_api(url: str, unanswered: str) -> str:
 def _closed_pulls(branch: str) -> str:
     """What GitHub says about the closed pull requests of the core whose head is ``branch``."""
     return _ask_api(CORE_CLOSED_PULLS_URL + branch, f"`{branch}` is not a branch of the core, and its merged pull requests cannot be asked")
+
+
+def _pull(number: int) -> str:
+    """What GitHub says about the pull request ``number`` of this repository."""
+    return _ask_api(WRAPPER_PULL_URL + str(number), f"pull request #{number}, the one this queue entry tries, cannot be asked")
+
+
+def queued_pull_request(ref_name: str, ask=None) -> tuple[str, str]:
+    """(head branch, body) of the pull request the queue entry of the branch ``ref_name`` tries. Raises ``CoreBranchError``."""
+    found = _QUEUE_REF.fullmatch(ref_name or "")
+    if not found:
+        raise CoreBranchError(f"the branch of this queue run, {ref_name!r}, is not `gh-readonly-queue/<base>/pr-<number>-<sha>`: the "
+                              "pull request it tries is not known")
+    number = int(found.group("number"))
+    text = (ask or _pull)(number)
+    try:
+        answer = json.loads(text)
+        head, body = answer["head"]["ref"], answer["body"] or ""
+    except (ValueError, TypeError, KeyError) as exc:
+        raise CoreBranchError(f"the answer about pull request #{number} cannot be read: {exc!r}") from None
+    if not isinstance(head, str) or not isinstance(body, str):
+        raise CoreBranchError(f"the answer about pull request #{number} has no head branch and body of text")
+    return head, body
 
 
 def _in_line(sha: str, line: str) -> bool:
@@ -192,7 +222,8 @@ def choose_core_branch(event: str, ref_name: str, head_ref: str | None = None, b
         if problem:
             raise CoreBranchError(f"the branch {ref_name!r} cannot name a core branch: {problem}")
         return ref_name, "the branch of the same name as this one"
-    raise CoreBranchError(f"event `{event}` is not one the core of a branch round is chosen for (a push, a manual run, a pull request)")
+    raise CoreBranchError(f"event `{event}` is not one the core of a branch round is chosen for here (a push, a manual run, a pull request; "
+                          "`resolve` turns a queue run into its pull request)")
 
 
 def read_core_line(path) -> str | None:
@@ -210,12 +241,16 @@ def read_core_line(path) -> str | None:
 
 
 def resolve(event: str, ref_name: str, head_ref: str | None, body: str | None, pin: str | None, ls_remote=None,
-            closed_pulls=None, line_file=None, in_line=None) -> tuple[str, str, str]:
-    """(branch, sha, why). ``ls_remote(branch)`` returns the text of `git ls-remote --heads`, ``closed_pulls(branch)`` the
+            closed_pulls=None, line_file=None, in_line=None, pull=None) -> tuple[str, str, str]:
+    """(branch, sha, why). ``pull(number)`` returns the text of GitHub's answer about a pull request of this repository (a
+    queue run only), ``ls_remote(branch)`` returns the text of `git ls-remote --heads`, ``closed_pulls(branch)`` the
     answer of GitHub about the closed pull requests with that head, ``in_line(sha, line)`` whether the core line holds a
     commit (all injected by the tests; no question about pull requests without the second). A branch that is gone because it
     was merged is taken before the core line, and where the line stands in only if it was merged into the line, which holds it."""
     ask = ls_remote or _ls_remote_heads
+    if event == "merge_group":
+        head_ref, body = queued_pull_request(ref_name, pull)
+        event = "pull_request"
     branch, why = choose_core_branch(event, ref_name, head_ref, body)
     text = ask(branch)
     there = _listed(text, branch)

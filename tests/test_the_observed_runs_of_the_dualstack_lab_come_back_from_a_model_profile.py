@@ -189,6 +189,7 @@ def stood_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Dict[str, Any]:
 
     monkeypatch.setattr(_e2e(), "make_model", make)
     monkeypatch.setattr(_e2e(), "execute", execute)
+    monkeypatch.setattr(_matrix(), "read_known", lambda: {"differences": []})      # no declared difference: nothing is read a second time
     return seen
 
 

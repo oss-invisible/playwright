@@ -333,6 +333,7 @@ class Session:
         monkeypatch.setattr(e2e, "make_model", self.make_model)
         monkeypatch.setattr(e2e, "execute", self.execute)
         monkeypatch.setattr(structure, "read_back", lambda platform: self.events.append(("structure",)) or {"platform": platform})
+        monkeypatch.setattr(matrix, "read_known", lambda: {"differences": []})      # no declared difference: nothing is read a second time
 
     def open_lab(self, home: str) -> e2e.World:
         self.events.append(("open", home))
@@ -575,3 +576,82 @@ def test_a_report_of_a_part_with_one_lab_has_no_trace_of_labs_of_other_homes(ses
     measured = e2e.run_matrix(session.worlds[lab.DUAL_STACK], (1, 3), session.open_lab)
     assert list(measured.labs) == [lab.DUAL_STACK] and measured.worlds == {lab.DUAL_STACK: session.worlds[lab.DUAL_STACK]}
     assert measured.lab_problems == [] and measured.models_of_homes == {} and measured.reference_homes and set(measured.reference_homes.values()) == {lab.DUAL_STACK}
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- a cell whose first reading lacks a declared difference is read three more times
+# stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared
+
+SECOND_SIG = "tcp.dual ours=ok/4/h2 retail=ok/6/h2"
+
+
+def test_a_cell_whose_first_reading_lacks_a_declared_difference_is_read_three_more_times_with_its_retail_runs_and_says_it_is_gone_only_when_no_reading_has_it(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """``run_matrix`` reads again, then ``judge_all`` judges the four readings together and the report and the records keep every one (run 51953217757: one reading of ``connect-5s-contexts`` did not have its difference)."""
+    session = Session(monkeypatch, tmp_path)
+    world = session.worlds[lab.DUAL_STACK]
+    world.platform = "linux"
+    plan = matrix.part_plan(matrix.cells_catalogue(), (1, 1), "linux")
+    once, always, never = [c for c in plan.cells if matrix.needed_references(c, matrix.perimeter(c, "linux"))][:3]
+    diagnosis = matrix.PROXY_DIAGNOSES[0]
+    shows = {once.id: {3}, always.id: {1}, never.id: set(), diagnosis.id: {4}}      # the readings (by number) of each that have the difference
+    known = [{"cell": item_id, "signature": SECOND_SIG, "why": "a reason", "closes": "74: a line"} for item_id in shows]
+    plain = session.execute
+
+    def execute(world: e2e.World, run_id: str, *args: Any, **kwargs: Any) -> matrix.RunData:
+        ran = plain(world, run_id, *args, **kwargs)
+        ran.record["run"] = run_id
+        return ran
+
+    def read(item_id: str, ours: matrix.RunData) -> matrix.CellResult:
+        name = ours.record["run"]
+        number = int(name.rsplit(".look", 1)[1]) if ".look" in name else 1
+        return matrix.CellResult(item_id, [matrix.Difference("tcp.dual", SECOND_SIG, False)] if number in shows.get(item_id, set()) else [], [])
+
+    monkeypatch.setattr(e2e, "execute", execute)
+    monkeypatch.setattr(matrix, "zone_reader", lambda mmdb: None)
+    monkeypatch.setattr(matrix, "judge_cell", lambda cell, ours, references, ports, zone_of, skip=(): read(cell.id, ours))
+    monkeypatch.setattr(matrix, "judge_diagnosis", lambda d, mine, ports: read(d.id, mine))
+    for attribute, value in (("control_problems", lambda *a, **k: []), ("he_control_problems", lambda results: []), ("leg_problems", lambda *a, **k: []), ("NAMES_CONTROL_ON", True), ("read_known", lambda: {"differences": known}),
+                             ("main_known", lambda: (None, None)), ("main_unjudged_slots", lambda: ("absent", {})), ("known_problems", lambda *a, **k: []), ("judged_ids", lambda: []),
+                             ("names_control_problems", lambda runs, known, diagnostic=None: []), ("stun_report", lambda *a, **k: None), ("readings", lambda record, sync=False: {}), ("dns_report", lambda log: {})):
+        monkeypatch.setattr(matrix, attribute, value)
+    monkeypatch.setattr(e2e, "known_names", lambda world: [])
+    monkeypatch.setattr(e2e, "asked_names", lambda world: [])
+    monkeypatch.setattr(e2e.structure, "judge", lambda reading, rule=None: [])
+    monkeypatch.setattr(e2e, "write_diagnostic_logs", lambda world, folder, stem: {})
+    monkeypatch.setenv(matrix.REPORT_VARIABLE, str(tmp_path / "report"))
+
+    measured = e2e.run_matrix(world, (1, 1), session.open_lab)
+    outcome = e2e.judge_all(measured)
+
+    assert len(outcome.verdict.red) == 1, "only the difference that no reading has is gone: %s" % outcome.verdict.red
+    (red,) = outcome.verdict.red
+    assert never.id in red and "is no longer seen in any of the 4 looks of the cell" in red, outcome.verdict.red
+    assert set(measured.looks) == {once.id, never.id, diagnosis.id}, "a cell that had its difference in the first reading is not read again, and neither is a cell with nothing declared"
+    assert [len(looks) for looks in measured.looks.values()] == [matrix.MORE_LOOKS] * 3
+    ran = [event[2] for event in session.events if event[0] == "run"]
+    needed = matrix.needed_references(once, matrix.perimeter(once, "linux"))
+    first = ran.index(e2e._run_name("ours-" + once.id))
+    again = [name for number in (2, 3, 4) for name in [e2e._run_name("retail-%s.look%d.%s" % (r.id, number, once.id)) for r in needed] + [e2e._run_name("ours-%s.look%d" % (once.id, number))]]
+    assert ran[first + 1:first + 1 + len(again)] == again, "right after the cell, in the same lab: the retail runs it is read against and then ours, three times"
+    assert not [name for name in ran if ".look" in name and always.id in name]
+    assert set(again) | {e2e._run_name("ours-" + once.id)} <= set(e2e.names_runs(measured)), "the names every browser asked are judged for the further runs too"
+
+    states = {k["cell"]: (k["status"], k.get("seen_in"), k.get("looks")) for k in outcome.verdict.known}
+    assert states == {once.id: ("seen", 1, 4), always.id: ("seen", None, None), never.id: ("not seen", 0, 4), diagnosis.id: ("seen", 1, 4)}
+    said = e2e.second_look_lines(outcome)
+    # stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared
+    assert said[0] == "[second look] 3 cells read again: a declared difference was not in the first reading"
+    assert "[second look] %s: %r seen in 1 of 4 looks" % (once.id, SECOND_SIG) in said and "[second look] %s: %r seen in 0 of 4 looks" % (never.id, SECOND_SIG) in said
+    assert len([line for line in said if line.startswith("[second look] %s look " % once.id)]) == 4, "every reading is said"
+
+    path = e2e.write_report(outcome, (1, 1))
+
+    report = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+    assert set(report["second_looks"]) == {once.id, never.id, diagnosis.id}
+    assert [reading["differences"] for reading in report["second_looks"][once.id]] == [[], [], [SECOND_SIG], []]
+    assert "Second looks: 3 cells read again" in path.with_suffix(".md").read_text(encoding="utf-8")
+    assert report["cells"][once.id]["status"] == "declared" and report["cells"][never.id]["status"] == "RED"
+    records = path.parent / (path.stem + ".records")
+    for name in ["ours-%s.look4" % once.id] + ["ref-%s.look4.%s" % (r.id, once.id) for r in needed]:
+        assert (records / (e2e._file_name(name) + ".json")).is_file(), name

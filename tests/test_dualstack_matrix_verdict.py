@@ -1768,6 +1768,81 @@ def test_a_difference_nobody_declares_is_red_and_says_where_what_and_how_to_corr
         assert word in verdict.red[0]
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------------------- a declared difference that a reading does not have is read three more times
+# stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared
+
+CELL = "proxy-http-v4first"
+OTHER = "h3.dual ours=no-h3 retail=h3/6"
+
+
+def readings(*shown: int) -> Tuple[m.CellResult, Dict[str, List[m.CellResult]]]:
+    """The first reading of ``CELL`` and its further looks (``judge``'s ``more_looks``), with the declared difference ``SIG`` in the readings whose number is in ``shown``."""
+    looks = [result(CELL, *([SIG] if number in shown else [])) for number in range(1, m.MORE_LOOKS + 2)]
+    return looks[0], {CELL: looks[1:]}
+
+
+@pytest.mark.parametrize("shown", [(2, 3, 4), (4,)], ids=["seen in 3 of 4", "seen in 1 of 4"])
+def test_a_declared_difference_that_the_first_reading_lacks_and_a_further_look_has_is_declared_and_counted(shown):
+    """Run 51953217757 (e2e dualstack, linux, pair 3, part 6): ``connect-5s-contexts`` read the third context without its declared difference, and was red as "no longer seen"; 113 other readings of the cell had it. One reading
+    cannot show that a difference is gone."""
+    first, more = readings(*shown)
+    alone = m.judge([first], [entry()], {}, [CELL])
+    assert len(alone.red) == 1 and "is no longer seen" in alone.red[0], "what the first reading alone says, and what the run was red for"
+    verdict = m.judge([first], [entry()], {}, [CELL], more_looks=more)
+    assert verdict.red == []
+    assert [(k["status"], k["seen_in"], k["looks"]) for k in verdict.known] == [("seen", len(shown), 4)]
+    assert [(row["signature"], row["status"]) for row in verdict.rows] == [(SIG, "declared")], "one row, however many readings have it"
+
+
+def test_a_declared_difference_that_none_of_the_four_readings_has_is_no_longer_seen():
+    first, more = readings()
+    verdict = m.judge([first], [entry()], {}, [CELL], more_looks=more)
+    assert len(verdict.red) == 1 and "is no longer seen in any of the 4 looks of the cell" in verdict.red[0] and SIG in verdict.red[0]
+    assert [(k["status"], k["seen_in"], k["looks"]) for k in verdict.known] == [("not seen", 0, 4)]
+    assert [row["status"] for row in verdict.rows] == ["no longer seen"]
+
+
+def test_a_difference_nobody_declares_is_red_from_the_first_reading_whatever_the_further_looks_read():
+    first, more = readings(2, 3, 4)
+    first.differences.append(m.Difference("h3.dual", OTHER, False))
+    verdict = m.judge([first], [entry()], {}, [CELL], more_looks=more)      # no further look has it
+    assert len(verdict.red) == 1 and verdict.red[0].startswith("cell %s: %s [differs]" % (CELL, OTHER)), verdict.red
+
+
+def test_a_difference_or_a_broken_reference_that_only_a_further_look_has_is_red_and_names_the_look():
+    first, more = readings(2, 3, 4)
+    more[CELL][1].differences.append(m.Difference("h3.dual", OTHER, False))      # the third reading
+    more[CELL][2].reference_problems.append("cli46/standard: did not launch")
+    verdict = m.judge([first], [entry()], {}, [CELL], more_looks=more)
+    assert len(verdict.red) == 2, verdict.red
+    assert verdict.red[0].startswith("cell %s (look 3 of 4): %s [differs]" % (CELL, OTHER)), verdict.red
+    assert verdict.red[1].startswith("cell %s (look 4 of 4): cli46/standard: did not launch (control broken" % CELL), verdict.red
+
+
+def test_what_one_reading_does_not_show_of_what_is_declared():
+    """The question that decides the further looks: the signatures ``judge`` would call "no longer seen" on the one reading."""
+    known = [entry(), entry(cell=CELL, signature=OTHER), entry(cell="proxy-https-v4first"), entry(cell=CELL, signature="tcp.lit6 ours=error retail=ok/6/h2", may_be_absent=True)]
+    assert m.declared_not_shown(result(CELL), known) == [SIG, OTHER], "never the entry of another cell, nor one that may be absent"
+    assert m.declared_not_shown(result(CELL, SIG, OTHER), known) == []
+    assert m.declared_not_shown(result(CELL, "launch ours=failed:GeoTimezoneError retail=ok"), known) == [], "nothing was read: there is nothing to read again"
+    assert m.declared_not_shown(result(CELL), [entry(until_engine=74)], engine=74) == [] and m.declared_not_shown(result(CELL), [entry(os="windows")], system="linux") == []
+    udp_column = m.slot_of("h3.dual")
+    assert m.declared_not_shown(result(CELL), [entry(signature=OTHER)], m.Perimeter(True, (udp_column,), ())) == [], "a column the system does not read"
+
+
+def test_the_report_counts_the_further_looks_also_when_there_were_none():
+    first, more = readings(2, 3, 4)
+    verdict = m.judge([first], [entry()], {}, [CELL], more_looks=more)
+    report = {"part": "1/1", "platform": "linux", "red": verdict.red, "diagnosis": {}, "os_perimeter": {}, "cells": {}, "known": verdict.known}
+    text = m.render_markdown({**report, "second_looks": {CELL: []}})
+    assert "| seen (in 3 of 4 looks) |" in text
+    # stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared
+    assert "Second looks: 1 cell read again because a declared difference was not in the first reading: %s." % CELL in text
+    none = m.render_markdown({**report, "known": [], "second_looks": {}})
+    # stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared
+    assert "Second looks: 0 cells read again because a declared difference was not in the first reading." in none
+
+
 def _udp_record(port: int, outcome: str, road: str, direction: str = "out") -> Dict[str, Any]:
     return {"proxy": road, "command": "UDP", "outcome": outcome, "direction": direction, "port": port, "target_kind": "lit4", "family": 4}
 
