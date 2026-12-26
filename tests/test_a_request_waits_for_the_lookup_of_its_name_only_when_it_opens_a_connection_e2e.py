@@ -7,7 +7,7 @@ lookup, requests with a wait before ``connectStart``) that retail gave: on Linux
 (``_dns_wait_rule.STUDIED``). A request that finds an open connection to its host waits for no lookup at all, even when the record of the name has expired.
 
 The stimulus. The FakeDoh holds every answer for the names of the zone ``DELAY_S`` and the site keeps each request on the closing path ``HOLD_S`` before it answers and
-closes: two named delays, so where a wait falls is read by any machine with a margin of half of ``HOLD_S``. Loopback only, as the rest of the lab.
+closes: two named delays, each judged at its half: a DNS phase of a lookup from half of ``DELAY_S``, a wait for a connection from half of ``HOLD_S``. Loopback only, as the rest of the lab.
 
 The arms: retail Firefox 159 connected directly with DNS over HTTPS to the same FakeDoh (the control), and ours behind an HTTP proxy, a SOCKS5 proxy whose exit the core
 measured (the address road) and a SOCKS5 proxy whose road is not measured (the name road).
@@ -32,9 +32,13 @@ from _waits import wait_until
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 DELAY_S = 0.5
-HOLD_S = 0.3
+#: Long beside a stall of the machine. The wait a queued request reads is this hold less the time by which the end of its lookup is written late: 200 ms with the main thread busy
+#: (run 51876814581, job 160386732642: a lookup of 515 ms read as 705-714, so a hold of 0.3 s left 122-125 ms of wait).
+HOLD_S = 1.0
 #: A wait a page reads as one: half of the time the site holds a request, which is what a queued request waits for a free connection.
 WAIT_MS = HOLD_S * 1000 / 2
+#: A DNS phase a page reads as a lookup: half of the time the FakeDoh holds its answer, a cached name costs nothing.
+LOOKUP_MS = DELAY_S * 1000 / 2
 REQUESTS = 12
 #: The first engine whose lookup holds the new connection and not the request. On an older engine the arms run and print what they read, and only the lab is judged.
 FIXED_IN = "firefox-78"
@@ -100,7 +104,7 @@ def _waiting(readings: List[Dict[str, Any]]) -> List[int]:
 
 def _looked_up(readings: List[Dict[str, Any]]) -> List[int]:
     """The requests whose DNS phase is one a page reads as a lookup: the FakeDoh holds its answer for ``DELAY_S``, a cached name costs nothing."""
-    return [n for n, r in enumerate(readings) if r.get("dns", 0) >= WAIT_MS]
+    return [n for n, r in enumerate(readings) if r.get("dns", 0) >= LOOKUP_MS]
 
 
 def _several(lab: Lab, evaluate: Any, pause: Any) -> List[List[Dict[str, Any]]]:
@@ -214,7 +218,7 @@ def _as_direct(readings: List[Dict[str, Any]]) -> bool:
 def _as_direct_on_new_names(readings: List[Dict[str, Any]]) -> bool:
     """The same of the reference, retail connected directly to loopback: a new connection is read by the lookup of its new name, which the FakeDoh holds for ``DELAY_S``, and not by a connection phase longer than
     zero, which there is as long as the clock of the page rounds it (run 51676694055, job 159742608934: one of the eight readings had connectStart == connectEnd, so both roads were red on the reference)."""
-    return all(r.get("dns", 0) >= WAIT_MS and not r.get("before") and not r.get("held") for r in readings)
+    return all(r.get("dns", 0) >= LOOKUP_MS and not r.get("before") and not r.get("held") for r in readings)
 
 
 def _as_a_proxy(readings: List[Dict[str, Any]]) -> bool:
