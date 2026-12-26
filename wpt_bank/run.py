@@ -54,6 +54,18 @@ def quiet_url(url: str) -> str:
     return "/".join(url.split("/")[:3]) + f"/_invpw/{name}.https.html"
 
 
+MOTION_QUERY = "matchMedia('(prefers-reduced-motion: reduce)').matches"
+
+
+def motion(side: str, value) -> None:
+    """What one browser of one side reads for prefers-reduced-motion, in the log of the job and in the file of the way."""
+    print(f"MOTION side={side} reduce={value}", flush=True)
+    log = os.environ.get("MOTIONLOG")
+    if log:
+        with open(log, "a") as file:
+            file.write(json.dumps({"side": side, "reduce": value}) + "\n")
+
+
 def rest_until_quiet(title, started: float) -> float:
     state = ""
     while not state.startswith("quiet") and time.monotonic() < started + 15:
@@ -117,6 +129,7 @@ class Retail(retail.RetailSession):
             port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
             self._marionette = webfont_probe._Marionette(port)
             self._marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {"pageLoadStrategy": "none"}}})
+            motion("retail", self.call("content", "WebDriver:ExecuteScript", {"script": f"return {MOTION_QUERY};", "args": []})["value"])
         except BaseException:
             self.__exit__(None, None, None)
             raise
@@ -132,6 +145,7 @@ def ours(trust_model: Path, dpr: float):
         cells.copy_trust_model(trust_model, profile)
         with InvisiblePlaywright(seed=SEED, binary_path=ENGINE, headless=True, humanize=False, show_cursor=False, profile_dir=profile, timezone=ZONE, locale=LANGUAGE) as context:
             open_page = context.pages[0] if context.pages else context.new_page()
+            motion("ours", open_page.evaluate(MOTION_QUERY))
 
             def go(url):
                 nonlocal open_page

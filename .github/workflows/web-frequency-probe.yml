@@ -1,26 +1,19 @@
-# Temporary, never merged: the frequency of the mixed reds of one round, FREQUENCY_PASSES per side and system.
+# Temporary, never merged: F413 measured again (Linux), with both sides reading prefers-reduced-motion in the log. Same engine
+# (ci/engine-candidate.json) and same core (its core_commit) as the defect.
 name: web-frequency-probe
 
 on:
   push:
-    branches: [probe/79-worker-latency4]
+    branches: [probe/80-motion-f413]
 
 permissions:
   contents: read
   actions: read
 
 jobs:
-  core-on-index:
-    uses: ./.github/workflows/core-on-index.yml
-    with:
-      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
-      caller: web-frequency-probe
-
   study:
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
     uses: ./.github/workflows/web-tests.yml
     with:
-      core_artifact: ${{ needs.core-on-index.outputs.artifact }}
-      core_source: ${{ needs.core-on-index.outputs.source }}
-      core_sha: ${{ needs.core-on-index.outputs.core_sha }}
+      core_artifact: ''
+      core_source: branch
+      core_sha: 7e9f0eb736c786578672a1c9d6828f44b03e1725

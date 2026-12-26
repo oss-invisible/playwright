@@ -88,6 +88,9 @@ jobs:
         run: sudo timedatectl set-timezone America/Los_Angeles
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
+      - name: The system animations on, as on a home Windows, before any browser
+        if: env.SYSTEM == 'windows'
+        run: python tests/_runner_animations.py
       - name: The commit of the suite
         id: suite
         run: echo "sha=$(tr -d '[:space:]' < wpt_bank/SHA)" >> "$GITHUB_OUTPUT"
@@ -153,6 +156,7 @@ jobs:
       - name: The wrapper, and what the test server needs
         run: |
           set -euo pipefail
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@7e9f0eb736c786578672a1c9d6828f44b03e1725"
           python -m pip install ".[dev]" -r wpt/tools/serve/requirements.txt -r wpt/tools/manifest/requirements.txt -r wpt/tools/webtransport/requirements.txt
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
@@ -188,8 +192,23 @@ jobs:
           for way in $order; do
             mkdir -p "out/$way"
             warm=""; [ $way = B ] && warm=1
-            WARM=$warm WARMLOG="$PWD/out/$way/warm.jsonl" xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out "out/$way" --shards 1 --shard 0 --pages wpt_bank/probe-windows.tsv --repeats 13 || true
+            WARM=$warm WARMLOG="$PWD/out/$way/warm.jsonl" MOTIONLOG="$PWD/out/$way/motion.jsonl" xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out "out/$way" --shards 1 --shard 0 --pages wpt_bank/probe-windows.tsv --repeats 13 || true
           done
+      - name: The two sides read one look of the system animations
+        if: always()
+        run: |
+          python - <<'PY'
+          import glob, json, sys
+          seen = {}
+          for path in glob.glob("out/*/motion.jsonl"):
+              for line in open(path):
+                  row = json.loads(line)
+                  seen.setdefault(row["side"], set()).add(str(row["reduce"]))
+          seen = {side: sorted(values) for side, values in seen.items()}
+          same = set(seen) == {"retail", "ours"} and seen["retail"] == seen["ours"] and len(seen["ours"]) == 1
+          print("MOTION prefers-reduced-motion reduce %s %s" % (seen, "same" if same else "DIFFERENT"))
+          sys.exit(0 if same else 1)
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
