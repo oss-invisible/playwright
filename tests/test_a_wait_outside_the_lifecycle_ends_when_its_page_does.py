@@ -160,7 +160,8 @@ def test_the_page_says_it_is_over_the_same_way_whichever_way_it_ends():
 
 def _bare_artifact():
     artifact = object.__new__(ArtifactDispatcher)
-    artifact.finished = threading.Event()
+    artifact.server = types.SimpleNamespace(artifacts_changed=threading.Condition())
+    artifact.finished = False
     artifact.error = None
     artifact.disposed = False
     return artifact
