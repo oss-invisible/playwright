@@ -49,10 +49,11 @@ that names the reason.
 - **`add_script_tag(content=)` and `add_style_tag(content=)` refused by the page's
   Content Security Policy** raise, as in Playwright, with an English message that names
   the directive. A `Content-Security-Policy-Report-Only` policy does not raise here,
-  because the script ran or the style applies; Playwright raises on the console line
-  that says it would be blocked. Only a refusal of the tag you added raises here;
-  Playwright raises for any Content Security Policy error the page logs while the tag
-  is being added.
+  because the script ran or the style applies; Playwright reads the console line that
+  says it would be blocked, and raises for such a script. A page that stops the
+  `securitypolicyviolation` event on `window` before it is read hides the refusal here.
+  Only a refusal of the tag you added raises here; Playwright raises for any Content
+  Security Policy error the page logs while the tag is being added.
 - **Language.** `locale="auto"` (the default) declares the language of a Firefox
   build people in the proxy's country actually run. An explicit `locale` is
   `navigator.language`, followed by the fallbacks Firefox itself adds

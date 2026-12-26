@@ -2884,10 +2884,12 @@ class FrameDispatcher(Dispatcher):
         adopted. The console's sentence is not read: it is in the language of
         this Firefox. The element stays in the page, as with stock.
 
-        Two differences from stock. A report-only policy does not raise: the
-        tag ran or applies (stock raises on the console line "would be
-        blocked"). A page whose own capture listener on `window` stops that
-        event before ours hides the refusal, and the call answers the element.
+        Two differences from stock, both measured on Playwright's own Firefox
+        (stock-test: tests/test_a_tag_stock_raises_where_ours_answers_e2e.py::test_report_only_and_a_hidden_event_raise_on_stock_only).
+        A report-only policy does not raise: the tag ran or applies (stock
+        raises the console line of what it would have blocked). A page whose
+        own capture listener on `window` stops that event at once, before ours,
+        hides the refusal, and the call answers the element.
 
         ⛔ IT LIVES ON THE FRAME BECAUSE THAT IS WHERE THE CLIENT SENDS IT.
         `page.add_script_tag` is `page.main_frame.add_script_tag`, so the call
@@ -6581,7 +6583,6 @@ class BrowserContextDispatcher(Dispatcher):
         "clearCookies": "one engine command of the parent process",
         "clearPermissions": "one engine command of the parent process",
         "setOffline": "one engine command of the parent process",
-        "pause": "answers or refuses at once: no engine command",
         "setExtraHTTPHeaders": "refuses at once: not wired",
         "setNetworkInterceptionPatterns": "two engine commands of the parent process (the interception switch)",
         "setWebSocketInterceptionPatterns": "refuses at once: not implemented",
