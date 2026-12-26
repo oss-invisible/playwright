@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [79.70.0] - 2026-12-26
+
+### Fixed
+- The reply of a read or of a script (`evaluate`, `query_selector`, `text_content`, `is_visible`, `cookies`, `screenshot` and the
+  others) now reaches your program where the browser answered, among the events of the same page and context. A console line, a dialog
+  or a request that the page produced after the answer could run its handler before the call had returned.
+- A call of a function you exposed with `expose_function` or `expose_binding` now reaches your program before a dialog that the page
+  opens right after making it.
+- `browser.on("disconnected")` now runs after the `close` events of the pages and contexts, also while a reply is still on its way.
+
 ## [79.69.0] - 2026-12-26
 
 ### Fixed
