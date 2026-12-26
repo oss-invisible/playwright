@@ -1,6 +1,6 @@
 name: probe-observer
 
-# Probe branch only: what Juggler's network observer costs a page, on the published engine, arm by arm (probe/observer/). Measures, judges nothing.
+# Probe branch only: which part of Juggler costs a page what it costs with the network observer off, and what of the observer the 1 MiB scripts pay (probe/observer/). Measures, judges nothing.
 on:
   push:
     branches: [probe/80-network-observer]
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]                # Linux of this tree's arms: run 51986682914
+        os: [ubuntu-24.04, windows-latest]
         machine: [1, 2, 3]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -75,11 +75,6 @@ jobs:
           set -euo pipefail
           RUN=(python -u probe/observer/run.py "$WORK/arms.json" "$OUT" ${{ matrix.machine }})
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
-      - name: Milliseconds of the parent by function
-        if: always() && matrix.machine == 1 && runner.os == 'Linux'
-        shell: bash
-        run: |
-          for f in "$OUT"/profile-*.json; do python probe/observer/profile_report.py "$f"; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

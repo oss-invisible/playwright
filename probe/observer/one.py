@@ -1,10 +1,10 @@
 """Probe (branch only): one browser in a process of its own. It takes commands as JSON lines on stdin and answers on stdout with lines that start with ``ARM ``.
 
-    python probe/observer/one.py <chrome|plain> <retail|ours|m-plain|m-ours|off-shown> <firefox or -> <bodies site> <long site> <identity site>
+    python probe/observer/one.py <chrome> <ours|m-ours|off-shown|m2|m2-shown> <firefox> <bodies site>
 
-``chrome`` is the browser with Marionette (the work of the cache and of the pages of 100 scripts, as the test of the response bodies asks it); ``plain`` is the browser of the two looks
-(the long page, no Marionette on ours; retail with the focus prefs). ``m-plain`` and ``m-ours`` are our executable driven as retail is, with no Juggler pipe: ``m-plain`` with the preferences
-of retail only, ``m-ours`` with the profile and the environment the product launches with. ``off-shown`` is the product with a window on a display of the kind retail is on.
+The browser is driven with Marionette in scope (the work of the cache and of the pages of 100 scripts, as the test of the response bodies asks it). ``ours`` and ``off-shown`` are driven by
+the client; ``m-ours`` is our executable driven as retail is, with no Juggler pipe, with the profile and the environment the product launches with; ``m2`` and ``m2-shown`` are the product
+with its Juggler pipe, the pages opened and driven as retail is. ``-shown`` is the product with a window on a display of the kind retail is on.
 """
 import json
 import os
@@ -68,8 +68,25 @@ def declared(binary, case, launch_case):
     return prefs, env, kept
 
 
-def serve(driver, chrome_mode, bodies_site, long_site, identity_base, browser=None, recorder=None):
-    import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as long_test
+class Session:
+    """The commands of the retail driver over the Marionette connection of the product."""
+
+    def __init__(self, chrome):
+        self.marionette, self.context = chrome._m, "chrome"
+
+    def call(self, context, command, params):
+        if self.context != context:
+            self.marionette.call("Marionette:SetContext", {"value": context})
+            self.context = context
+        return self.marionette.call(command, params)
+
+
+# The container of the tab that loads: the content arms patch only userContextId 0, so an arm that patched nothing has to be seen.
+CONTAINER_JS = ('return JSON.stringify({uc: Services.wm.getMostRecentWindow("navigator:browser")'
+                '.gBrowser.selectedBrowser.browsingContext.originAttributes.userContextId});')
+
+
+def serve(driver, bodies_site):
     import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as bodies
 
     waited = False
@@ -88,78 +105,54 @@ def serve(driver, chrome_mode, bodies_site, long_site, identity_base, browser=No
         elif what == "scripts":
             with bodies._fresh_page(driver) as page:
                 load = bodies._load(bodies_site, page, "small")
-                value = {"load": load["load"], "count": load["count"]}
+                value = {"load": load["load"], "count": load["count"], "uc": page.chrome.script(CONTAINER_JS)["uc"]}
         elif what == "big":
             with bodies._fresh_page(driver) as page:
                 load = bodies._load(bodies_site, page, "big")
                 value = {"load": load["load"], "count": load["count"], "y": statistics.median(load["durations"])}
-        elif what == "identity":
-            import identity
-
-            answers = identity.scenario(browser, identity_base, recorder)
-            Path(ask["path"]).write_text(json.dumps({"answers": answers, "messages": recorder.take()}), encoding="utf-8")
-            value = len(answers)
-        elif what == "long":
-            value = long_test._load(long_site, driver, ask["same_page"], False)["times"]
-        elif what == "profile_start":
-            value = driver.chrome.script(
-                "return Services.profiler.StartProfiler(Math.pow(2, 23), 0.25, ['js', 'stackwalk', 'cpu'], ['GeckoMain'])"
-                ".then(() => JSON.stringify({on: Services.profiler.IsActive()}))")
-        elif what == "profile_stop":
-            driver.chrome._m.call("WebDriver:SetTimeouts", {"script": 600000})     # writing the profile out is longer than the 30 s of a script
-            value = driver.chrome.script(
-                "const path = arguments[0]; return Services.profiler.dumpProfileToFileAsync(path)"
-                ".then(() => { Services.profiler.StopProfiler(); return JSON.stringify({path}); })", (ask["path"],))
         else:
             raise SystemExit("unknown command %r" % what)
         answer({"value": value, "seconds": time.monotonic() - started})
 
 
-def main(mode, who, firefox, bodies_base, long_base, identity_base):
+def main(mode, who, firefox, bodies_base):
     os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
     import pytest
 
     import _lab_egress
-    import identity
     import webfont_probe
-    from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession, retail_executable
-    from _stock_twin import MARIONETTE_ARGS, RETAIL_FOCUS_PREFS, Chrome, OwnDisplay
+    from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession
+    from _stock_twin import MARIONETTE_ARGS, Chrome, OwnDisplay
     from _window_origin import CASES, launch_case
     from invisible_playwright import InvisiblePlaywright
     from test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e import CASE
 
-    bodies_site, long_site = Address(bodies_base), Address(long_base)
-    chrome_mode = mode == "chrome"
+    bodies_site = Address(bodies_base)
     patch = pytest.MonkeyPatch()
     _lab_egress.install(patch, Path(tempfile.mkdtemp(prefix="invpw-lab-")))     # as the tests have it (conftest): no launch asks the internet where it leaves from
-    binary = None if firefox == "-" else firefox
+    binary = firefox
 
-    if who in ("retail", "m-plain", "m-ours"):
-        prefs = {} if chrome_mode else dict(RETAIL_FOCUS_PREFS)
-        executable = retail_executable() if who == "retail" else firefox
-        if who == "m-ours":
-            ours, env, kept = declared(firefox, CASE, launch_case)
-            prefs = dict(ours, **prefs)
-            os.environ.update(env)
-            plain_log = webfont_probe.open_launch_log
+    if who == "m-ours":
+        ours, env, kept = declared(firefox, CASE, launch_case)
+        os.environ.update(env)
+        plain_log = webfont_probe.open_launch_log
 
-            def with_declared_files(profile, *rest):
-                shutil.copytree(kept, profile, ignore=shutil.ignore_patterns("user.js"), dirs_exist_ok=True)
-                return plain_log(profile, *rest)
+        def with_declared_files(profile, *rest):
+            shutil.copytree(kept, profile, ignore=shutil.ignore_patterns("user.js"), dirs_exist_ok=True)
+            return plain_log(profile, *rest)
 
-            webfont_probe.open_launch_log = with_declared_files
-            print("m-ours: %d declared prefs, files %s" % (len(ours), sorted(p.name for p in kept.iterdir())), file=sys.stderr, flush=True)
-        with RetailSession(executable, CASES[CASE][0], prefs=prefs) as session:
+        webfont_probe.open_launch_log = with_declared_files
+        print("m-ours: %d declared prefs, files %s" % (len(ours), sorted(p.name for p in kept.iterdir())), file=sys.stderr, flush=True)
+        with RetailSession(firefox, CASES[CASE][0], prefs=ours) as session:
             answer({"ready": True})
-            serve(RetailDriver(session), chrome_mode, bodies_site, long_site, identity_base)
+            serve(RetailDriver(session), bodies_site)
         patch.undo()
         return
 
-    recorder = identity.Recorder()
-    extra = {"extra_args": MARIONETTE_ARGS, "extra_prefs": {"marionette.port": 0}} if chrome_mode else {}
+    extra = {"extra_args": MARIONETTE_ARGS, "extra_prefs": {"marionette.port": 0}}
     display = None
     try:
-        if who == "off-shown":
+        if who.endswith("-shown"):
             display = OwnDisplay().__enter__()
             os.environ.update(display.environ())
             dpr, panel = CASES[CASE]
@@ -169,13 +162,13 @@ def main(mode, who, firefox, bodies_base, long_base, identity_base):
             launching = launch_case(binary, CASE, **extra)
         with launching as browser:
             page = browser.new_context().new_page()
-            chrome = Chrome(page) if chrome_mode else None
+            chrome = Chrome(page)
+            driver = RetailDriver(Session(chrome)) if who.startswith("m2") else PlaywrightDriver(page, chrome)
             answer({"ready": True})
             try:
-                serve(PlaywrightDriver(page, chrome), chrome_mode, bodies_site, long_site, identity_base, browser, recorder)
+                serve(driver, bodies_site)
             finally:
-                if chrome is not None:
-                    chrome.close()
+                chrome.close()
     finally:
         if display is not None:
             display.__exit__(None, None, None)
