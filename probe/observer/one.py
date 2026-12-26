@@ -46,7 +46,7 @@ def declared(binary, case, launch_case):
     got = {}
 
     def take(executable, argv, env):
-        shutil.copytree(argv[argv.index("-profile") + 1], kept)
+        shutil.copytree(argv[argv.index("-profile") + 1], kept, ignore=shutil.ignore_patterns(".owner.lock"))        # held locked by this process on Windows
         got.update(env=dict(env))
         raise RuntimeError("probe: the launch is taken here")
 
