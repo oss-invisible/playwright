@@ -5,23 +5,54 @@ the waited-for thing needs, a dialog of the page first of all. `send` is this wa
 be read (`wait(0)`): nothing waits there.
 
 The same while the answer of the running call holds its place (`way_out.Answer`, taken by the reader): there a reply that has not come,
-a `sleep` and a wait on a condition are each the error."""
+a `sleep` and a wait on a condition are each the error.
+
+The watch is put in once, for the whole session: what it wraps stays wrapped once, whatever a test replaces and puts back, and a test
+only judges what was refused (`tests/conftest.py`). The `time` of the process is not changed: each module of the product and of the core
+that sleeps is given its own (`_module_time.own_time`). Not seen, because they do not read the `time` of their module when they sleep:
+the default `wait=time.sleep` of the core's `juggler/_stroke.py`, `download._SLEEP` and `release._sleep`, all bound when the module is
+imported, and the stamp writer of `seal`, which imports `time` itself."""
 from __future__ import annotations
 
 import contextlib
+import functools
+import importlib
 import threading
 import time
+from pathlib import Path
+
+from _module_time import own_time
+
+#: the packages whose modules that sleep are watched
+PACKAGES = ("invisible_playwright", "invisible_core")
+
+#: what was waited for where a place was held, since a test last judged it
+waits: list = []
+#: each message that held back every lane, because it named a guid its server never registered (R3), since a test last judged it
+strangers: list = []
 
 
-@contextlib.contextmanager
-def watch():
-    """While the block runs, each wait made where a place of the way out is held raises and is listed."""
+def _sleepers():
+    """The modules of `PACKAGES` that sleep, found in their sources."""
+    for name in PACKAGES:
+        root = Path(importlib.import_module(name).__file__).parent
+        for path in sorted(root.rglob("*.py")):
+            if "time.sleep" not in path.read_text(encoding="utf-8"):
+                continue
+            parts = path.relative_to(root).with_suffix("").parts
+            module = importlib.import_module(".".join([name, *(part for part in parts if part != "__init__")]))
+            if getattr(module, "time", None) is time:
+                yield module
+
+
+def install(patch) -> None:
+    """Puts the watch in through `patch`, a `pytest.MonkeyPatch` whose end takes it out."""
     from invisible_core.juggler.connection import PendingReply
+    from invisible_playwright._juggler.dispatcher import Server
     from invisible_playwright._juggler.way_out import ANSWERING, Place
 
-    filling, waits = threading.local(), []
-    fill, wait = Place.filling, PendingReply.wait
-    sleep, condition_wait = time.sleep, threading.Condition.wait
+    filling = threading.local()
+    fill, wait, condition_wait, lanes_of = Place.filling, PendingReply.wait, threading.Condition.wait, Server._lanes_of
 
     def answering_holds_a_place() -> bool:
         answer = ANSWERING.get()
@@ -31,6 +62,7 @@ def watch():
         waits.append(what)
         raise AssertionError("a place is held while %s is waited for" % what)
 
+    @functools.wraps(fill)
     @contextlib.contextmanager
     def watched_filling(place):
         with fill(place):
@@ -40,6 +72,7 @@ def watch():
             finally:
                 filling.depth -= 1
 
+    @functools.wraps(wait)
     def watched_wait(reply, timeout=30.0):
         if getattr(filling, "depth", 0):
             if not (timeout == 0 and reply.done()):
@@ -53,39 +86,24 @@ def watch():
     def watched_sleep(seconds):
         if answering_holds_a_place():
             refuse("a sleep")
-        return sleep(seconds)
+        return time.sleep(seconds)
 
+    @functools.wraps(condition_wait)
     def watched_condition_wait(condition, timeout=None):
         if answering_holds_a_place():
             refuse("a condition")
         return condition_wait(condition, timeout)
 
-    Place.filling, PendingReply.wait = watched_filling, watched_wait
-    time.sleep, threading.Condition.wait = watched_sleep, watched_condition_wait
-    try:
-        yield waits
-    finally:
-        Place.filling, PendingReply.wait = fill, wait
-        time.sleep, threading.Condition.wait = sleep, condition_wait
-
-
-@contextlib.contextmanager
-def strangers():
-    """R3 of the way out: while the block runs, each message that held back every lane, because it named a guid its server never registered,
-    is listed."""
-    from invisible_playwright._juggler.dispatcher import Server
-
-    found: list = []
-    told = Server._lanes_of
-
-    def watched(server, message, about):
-        lanes = told(server, message, about)
+    @functools.wraps(lanes_of)
+    def watched_lanes_of(server, message, about):
+        lanes = lanes_of(server, message, about)
         if lanes is None:
-            found.append(message)
+            strangers.append(message)
         return lanes
 
-    Server._lanes_of = watched
-    try:
-        yield found
-    finally:
-        Server._lanes_of = told
+    patch.setattr(Place, "filling", watched_filling)
+    patch.setattr(PendingReply, "wait", watched_wait)
+    patch.setattr(threading.Condition, "wait", watched_condition_wait)
+    patch.setattr(Server, "_lanes_of", watched_lanes_of)
+    for module in _sleepers():
+        own_time(patch, module, sleep=watched_sleep)

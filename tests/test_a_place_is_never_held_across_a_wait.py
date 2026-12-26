@@ -5,15 +5,20 @@ list the guard judges at the end of the test."""
 from __future__ import annotations
 
 import functools
+import importlib
+import inspect
+import sys
 import threading
 import time
+from collections import Counter
 from types import SimpleNamespace
 
 import pytest
 
 from invisible_core.juggler.connection import Connection, PendingReply
 from invisible_playwright._juggler import server as juggler
-from invisible_playwright._juggler.way_out import ANSWERING, Answer, Lanes, WayOut
+from invisible_playwright._juggler.dispatcher import Server
+from invisible_playwright._juggler.way_out import ANSWERING, Answer, Lanes, Place, WayOut
 
 METHOD = "Page.getContentQuads"
 
@@ -72,7 +77,7 @@ def answering():
 
 #: what is waited for, and the name the guard gives it
 WAITS = {"a reply that is not in": (lambda: _reply(False).wait(0), METHOD),
-         "a sleep": (lambda: time.sleep(0), "a sleep"),
+         "a sleep": (lambda: juggler.time.sleep(0), "a sleep"),
          "a condition": (lambda: threading.Event().wait(0), "a condition")}
 
 
@@ -89,7 +94,7 @@ def test_a_wait_while_the_answer_holds_its_place_is_an_error(a_place_is_filled_w
 def test_a_reply_that_is_in_is_read_and_an_answer_that_left_its_place_waits_freely(a_place_is_filled_without_waiting, answering):
     assert _reply(True).wait(5) == ({}, 0)
     answering.leave()
-    time.sleep(0)
+    juggler.time.sleep(0)
     threading.Event().wait(0)
     assert a_place_is_filled_without_waiting == []
 
@@ -114,3 +119,63 @@ def test_a_command_written_after_the_reply_holds_nothing_back():
     heard: list = []
     way.send(heard.append, {"guid": "page@1"})
     assert answer.place is None and heard == [{"guid": "page@1"}]
+
+
+#: modules of the product and of the core that sleep, each in a way the watch sees
+SLEEPERS = ("invisible_playwright._juggler.pointer", "invisible_playwright._juggler.remote", "invisible_playwright._juggler.server",
+            "invisible_core.juggler._pacing", "invisible_core.juggler.actions", "invisible_core.juggler.keyboard", "invisible_core.process")
+
+
+def test_the_sleep_of_each_module_that_sleeps_is_watched_and_the_time_of_the_process_is_not():
+    assert inspect.isbuiltin(time.sleep)
+    for name in SLEEPERS:
+        assert importlib.import_module(name).time.sleep.__name__ == "watched_sleep", name
+
+
+def _watched(call) -> Counter:
+    """How many layers of each function of the watch ran in `call`, on this thread."""
+    frames: dict = {}
+
+    def profile(frame, event, arg):
+        if event == "call" and frame.f_code.co_filename.endswith("_place_watch.py") and frame.f_code.co_name.startswith("watched_"):
+            frames[frame] = frame.f_code.co_name
+
+    previous = sys.getprofile()
+    sys.setprofile(profile)
+    try:
+        call()
+    finally:
+        sys.setprofile(previous)
+    return Counter(frames.values())
+
+
+def _filled() -> None:
+    with _place().filling():
+        pass
+
+
+def _waited_on_a_condition() -> None:
+    condition = threading.Condition()
+    with condition:
+        condition.wait(0)
+
+
+def _lanes_of_a_reply() -> None:
+    server = SimpleNamespace(_objects={}, _disposed=set(), _merge=lambda named, ended=None: "the lanes", strangers=0)
+    Server._lanes_of(server, {"id": 1, "result": {}}, SimpleNamespace())
+
+
+#: what the watch wraps: where it is, a call that passes through it, and the function of the watch that call runs
+WRAPPED = {"a wait for the engine": (PendingReply, "wait", lambda: _reply(True).wait(5), "watched_wait"),
+           "a place being filled": (Place, "filling", _filled, "watched_filling"),
+           "a wait on a condition": (threading.Condition, "wait", _waited_on_a_condition, "watched_condition_wait"),
+           "the lanes of a message": (Server, "_lanes_of", _lanes_of_a_reply, "watched_lanes_of")}
+
+
+@pytest.mark.parametrize("turn", range(4))
+def test_the_watch_is_one_layer_after_tests_that_replaced_what_it_wraps(monkeypatch, turn):
+    """`monkeypatch` is made before the watch of a test (`_offline_session_geo` takes it first), so it puts back after it: a watch put in
+    per test would be left once more by each test that replaces something it wraps."""
+    for name, (owner, attribute, call, watched) in WRAPPED.items():
+        assert _watched(call) == {watched: 1}, name
+        monkeypatch.setattr(owner, attribute, getattr(owner, attribute))
