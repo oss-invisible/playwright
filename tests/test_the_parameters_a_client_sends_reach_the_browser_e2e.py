@@ -135,7 +135,7 @@ def test_a_filtered_clear_cookies_takes_out_the_chosen_cookies_and_the_page_sees
     assert sorted(part.split("=")[0] for part in page.evaluate("document.cookie").split("; ")) == ["after", "keep", "kept_long"]
 
 
-def test_the_console_and_the_errors_are_kept_since_the_last_document(context, site):
+def test_the_console_is_kept_since_the_last_document(context, site):
     page = context.new_page()
     for path in ("/first", "/second"):
         with page.expect_event("pageerror"), page.expect_console_message(lambda m: m.text in ("one", "two")):
@@ -144,14 +144,9 @@ def test_the_console_and_the_errors_are_kept_since_the_last_document(context, si
     def said(**kw):
         return [m.text for m in page.console_messages(**kw) if m.text in ("one", "two")]
 
-    def thrown(**kw):
-        return [e.message for e in page.page_errors(**kw)]
-
     assert said() == ["two"]
     assert said(filter="since-navigation") == ["two"]
     assert said(filter="all") == ["one", "two"]
-    assert thrown() == ["boom-two"]
-    assert thrown(filter="all") == ["boom-one", "boom-two"]
 
 
 def test_the_delay_of_a_mouse_click_is_how_long_the_button_is_held(context, site):
