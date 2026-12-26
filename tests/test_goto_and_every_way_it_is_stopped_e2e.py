@@ -21,7 +21,11 @@ and `second_goto_probe.py upstream`, measured 2026-10-14):
 - history.pushState, a meta refresh the page adds, nothing: the goto lands
   on its page;
 - a second goto from the caller: the first is "interrupted by another
-  navigation", the second lands.
+  navigation", the second lands. The same for a second goto made together with
+  the first by another task, before the first one has left;
+- a goto over a go_back, go_forward or reload of the caller that is in flight:
+  the move raises the abort or "interrupted by another navigation", the goto
+  lands.
 
 One answer is ours and not upstream's word for word: `history.back()`. Our
 build keeps the back-forward cache on, as retail Firefox does, and upstream's
@@ -130,6 +134,12 @@ def _when_the_goto_arrives(key, act):
             " 50);" % (key, act))
 
 
+#: The page a history move of the caller goes to. The unload listener keeps it
+#: out of the back-forward cache, so going to it again asks the server.
+HISTORY_PAGE = "<html><body><p>history</p><script>addEventListener('unload', () => {});</script></body></html>"
+HISTORY_MOVES = {"back": "go_back", "forward": "go_forward", "reload": "reload"}
+
+
 def _old_page(kind, key):
     if kind == "iframe_top":
         inner = _when_the_goto_arrives(key, "top.location = '/other?from=iframe';")
@@ -149,6 +159,13 @@ def server():
                 ARRIVED.add(query)
                 _hold(query)
                 body = "<html><body><p>new</p></body></html>"
+            elif path == "/history":
+                # Held only once the test has registered a gate: the loads
+                # that build the history before that are answered at once.
+                if query in GATES:
+                    ARRIVED.add(query)
+                    GATES[query].wait()
+                body = HISTORY_PAGE
             elif path == "/act":
                 body = "go" if query in ARRIVED else "wait"
             elif path == "/old":
@@ -162,6 +179,8 @@ def server():
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.send_header("Content-Length", str(len(body)))
+            if path == "/history":
+                self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
 
@@ -280,5 +299,89 @@ def test_a_second_goto_interrupts_the_first_and_lands(firefox_binary, server):
                 assert first is not None and "is interrupted by another navigation" in first, first
                 assert second is None, second
                 assert page.url == base + "/second?i=%d" % i
+
+    asyncio.run(run())
+
+
+def _a_task_of(call):
+    """A task that runs `call` and answers with its error, or with None."""
+    async def run():
+        try:
+            await call()
+            return None
+        except Exception as e:
+            return str(e)
+
+    return asyncio.ensure_future(run())
+
+
+def _was_replaced(error):
+    return error is not None and ("NS_BINDING_ABORTED" in error or "is interrupted by another navigation" in error)
+
+
+@pytest.mark.wall_clock
+def test_two_gotos_made_together_replace_the_first_and_never_hang(firefox_binary, server):
+    from invisible_playwright.async_api import InvisiblePlaywright
+
+    base = "http://127.0.0.1:%d" % server
+
+    async def run():
+        async with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
+                                       headless=True) as browser:
+            page = await browser.new_page()
+            for i in range(10):
+                await page.goto(base + "/start?together=%d" % i)
+                # Held until both calls have returned: the first can only end by
+                # being replaced, and nothing tells the second that it left.
+                gate = GATES["together=%d" % i] = threading.Event()
+                try:
+                    first, second = await asyncio.gather(*[
+                        _a_task_of(lambda url=url: page.goto(url, wait_until="domcontentloaded",
+                                                             timeout=GOTO_TIMEOUT_MS))
+                        for url in (base + "/held?together=%d" % i, base + "/second?together=%d" % i)])
+                finally:
+                    gate.set()
+                assert _was_replaced(first), (i, first)
+                assert second is None, (i, second)
+                assert page.url == base + "/second?together=%d" % i
+
+    asyncio.run(run())
+
+
+@pytest.mark.wall_clock
+@pytest.mark.parametrize("move", list(HISTORY_MOVES))
+def test_a_goto_over_a_history_move_in_flight_lands(firefox_binary, server, move):
+    from invisible_playwright.async_api import InvisiblePlaywright
+
+    base = "http://127.0.0.1:%d" % server
+    query = "move=%s" % move
+
+    async def run():
+        async with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
+                                       headless=True) as browser:
+            page = await browser.new_page()
+            held, other, target = [base + "/%s?%s" % (path, query) for path in ("history", "start", "second")]
+            GATES.pop(query, None)
+            if move == "back":
+                await page.goto(held)
+                await page.goto(other)
+            elif move == "forward":
+                await page.goto(other)
+                await page.goto(held)
+                await page.go_back()
+            else:
+                await page.goto(held)
+            ARRIVED.discard(query)
+            gate = GATES[query] = threading.Event()
+            try:
+                moving = _a_task_of(lambda: getattr(page, HISTORY_MOVES[move])(timeout=GOTO_TIMEOUT_MS))
+                left = await awatch(lambda: query in ARRIVED, bool, GOTO_TIMEOUT_MS / 1000, lambda: asyncio.sleep(0.02))
+                assert left.ok, "the history move never asked the server: %s" % left.render()
+                await page.goto(target, wait_until="domcontentloaded", timeout=GOTO_TIMEOUT_MS)
+                error = await moving
+            finally:
+                gate.set()
+            assert _was_replaced(error), error
+            assert page.url == target
 
     asyncio.run(run())

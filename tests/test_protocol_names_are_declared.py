@@ -28,6 +28,10 @@ def _unknown_names(root: pathlib.Path) -> dict:
         # protocol, whose method names share these domain prefixes.
         if "_pw" in source.relative_to(root).parts:
             continue
+        # `_juggler/params.py` is the table of that same protocol: nothing in it is sent to the engine, and
+        # tests/test_every_protocol_parameter_is_decided.py holds every name of it to the extract of the protocol.
+        if source.relative_to(root).as_posix() == "_juggler/params.py":
+            continue
         for name in _PATTERN.findall(source.read_text(encoding="utf-8")):
             if name not in COMMANDS and name not in EVENTS:
                 unknown.setdefault(name, []).append(source.name)

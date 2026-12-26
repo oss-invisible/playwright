@@ -39,12 +39,12 @@ def _hold_the_first_command_until_the_prompt_is_open(monkeypatch):
             changed.notify_all()
         return original_dispatch(self, method, params, session)
 
-    def send_placed(self, method, params=None, session=None, timeout=30.0):
+    def send_placed(self, method, params=None, session=None, timeout=30.0, **more):
         with changed:
             if session in popups:
                 # The bound only keeps a broken engine from hanging the test: the assertions below say what happened.
                 changed.wait_for(lambda: session in prompted, 60)
-        return original_send(self, method, params, session, timeout)
+        return original_send(self, method, params, session, timeout, **more)
 
     monkeypatch.setattr(Connection, "dispatch_event", dispatch_event)
     monkeypatch.setattr(Connection, "send_placed", send_placed)

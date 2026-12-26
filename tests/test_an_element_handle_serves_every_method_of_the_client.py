@@ -37,6 +37,7 @@ from unittest.mock import Mock
 import pytest
 
 from invisible_core.juggler.connection import EventListeners
+from invisible_core.juggler.connection import ProtocolError
 from invisible_core.juggler.injected import EvaluationError
 from invisible_core.juggler.keyboard import MODIFIER_MASK
 from invisible_core.juggler.lifecycle import Lifecycle
@@ -340,6 +341,54 @@ def test_wait_for_element_state_that_is_never_met_ends_in_a_timeout(page, elemen
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------
+#  scroll_into_view_if_needed(timeout=): stock's `_waitAndScrollIntoViewIfNeeded`, the node stable, then the scroll, asked again until the timeout
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
+NO_LAYOUT = "Protocol error (Page.scrollIntoViewIfNeeded): Node does not have a layout object"
+DETACHED = "Protocol error (Page.scrollIntoViewIfNeeded): Node is detached from document"
+
+
+def test_scroll_into_view_waits_until_the_node_is_stable(page, element):
+    page.injected.element_states.side_effect = [{"ok": False, "missing": "stable"}, {"ok": True}]
+    assert element.call("scrollIntoViewIfNeeded", {"timeout": 5000}) is None
+    page.injected.element_states.assert_called_with("main", "el-1", ["stable"])
+    page.injected.scroll_into_view.assert_called_once_with("main", "el-1", None)
+
+
+def test_scroll_into_view_is_asked_again_while_the_node_has_no_layout(page, element):
+    page.injected.element_states.return_value = {"ok": True}
+    page.injected.scroll_into_view.side_effect = [ProtocolError(NO_LAYOUT), ProtocolError(NO_LAYOUT), None]
+    assert element.call("scrollIntoViewIfNeeded", {"timeout": 5000}) is None
+    assert page.injected.scroll_into_view.call_count == 3
+
+
+def test_scroll_into_view_of_a_node_that_never_has_a_layout_ends_in_the_caller_s_timeout(page, element):
+    page.injected.element_states.return_value = {"ok": True}
+    page.injected.scroll_into_view.side_effect = ProtocolError(NO_LAYOUT)
+    with pytest.raises(TimeoutError, match="Timeout 150ms exceeded"):
+        element.call("scrollIntoViewIfNeeded", {"timeout": 150})
+
+
+@pytest.mark.parametrize("answer", ["state", "scroll"])
+def test_scroll_into_view_of_a_node_that_left_the_document_says_so_at_once(page, element, answer):
+    page.injected.element_states.return_value = {"ok": True}
+    if answer == "state":
+        page.injected.element_states.return_value = {"ok": False, "missing": "error:notconnected"}
+    else:
+        page.injected.scroll_into_view.side_effect = ProtocolError(DETACHED)
+    with pytest.raises(ProtocolException) as failure:
+        element.call("scrollIntoViewIfNeeded", {"timeout": 5000})
+    assert str(failure.value) == NOT_ATTACHED
+    assert page.injected.scroll_into_view.call_count == (0 if answer == "state" else 1)
+
+
+def test_a_scroll_the_engine_refuses_for_another_reason_is_the_caller_s_error(page, element):
+    page.injected.element_states.return_value = {"ok": True}
+    page.injected.scroll_into_view.side_effect = ProtocolError("Protocol error: Failed to find frame with id = main")
+    with pytest.raises(ProtocolError, match="Failed to find frame"):
+        element.call("scrollIntoViewIfNeeded", {"timeout": 5000})
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
 #  The gestures: the actions of the node, as `op_click`'s
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------
 def the_call(mock):
@@ -349,12 +398,12 @@ def the_call(mock):
 
 def test_dblclick_is_the_actions_dblclick_on_this_node(page, element):
     assert element.call("dblclick", {"position": {"x": 3, "y": 4}, "button": "right", "modifiers": ["Shift"],
-                                     "delay": 40, "timeout": 5000}) is None
+                                     "delay": 40, "timeout": 5000, "steps": 3}) is None
     call = the_call(page.actions.dblclick)
     assert call.args == (HANDLE,)
     assert call.kwargs == {"position": {"x": 3, "y": 4}, "button": 2, "modifiers": MODIFIER_MASK["Shift"], "delay_ms": 40,
                            "timeout": 5.0, "frame_id": "main", "element_id": "el-1",
-                           "trial": False, "strict": False, "force": False}, call.kwargs
+                           "trial": False, "strict": False, "force": False, "steps": 3}, call.kwargs
     page.injected.query_selector.assert_not_called()      # the node is not looked up again, and the caller's handle is not disposed
     page.injected.dispose.assert_not_called()
 

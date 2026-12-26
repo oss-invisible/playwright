@@ -1,4 +1,4 @@
-"""A goto issued while the navigation before it is moving the page to another process is not aborted.
+"""A goto issued while the navigation before it is moving, or may still move, the page to another process is not aborted.
 
 A page of 127.0.0.1 does `location.replace` to localhost, another site: once the response of localhost has arrived the
 parent moves the page to the process of that site. A goto issued within those milliseconds reached the browsing context
@@ -21,11 +21,19 @@ process priorities off: that is not a user's browser. So the test reads the requ
 
 The engine's own trace says that every round did change process: without that the test would pass on a browser that
 never moves a page, where there is no abort to begin with.
+
+The second test is the same user one step earlier: a goto of a page the server answers late is given up by its own
+timeout and the next goto follows at once, while the answer may still arrive and move the page. The new goto has to stop
+the old load first, as the Stop button does: left to the content process, an answer that arrived first moved the page
+under the new load, which died with NS_BINDING_ABORTED in 3 to 9 of 100 tries. What the server reads, and what the last
+page reads of its own navigation, are those of Playwright's own Firefox in the rounds where its goto succeeded. A goto of
+the late page that is let run shows that its answer does move the page to another process.
 """
 from __future__ import annotations
 
 import collections
 import threading
+import time
 from http.server import BaseHTTPRequestHandler
 
 import pytest
@@ -44,11 +52,23 @@ SETTLED = None
 DELAYS_MS = (0, 1, 2, 5, 10)
 ROUNDS = 5
 
+#: How late the server answers ``/late``, and how long after that the client gives up the goto of it: the next goto starts
+#: before the answer, or while the answer is moving the page to the process of the other site.
+LATE_S = 0.3
+GIVE_UP_AFTER_MS = (0, 5, 10, 20, 40)
+#: A wait that only ends a test whose request for ``/late`` never reached the server.
+HANG_S = 30
+
+#: What the last page of a round reads of the navigation that loaded it.
+ARRIVAL = "() => [document.referrer, performance.getEntriesByType('navigation')[0].type]"
+
 
 class Sites:
     def __init__(self):
         self.requests = collections.Counter()
-        requests = self.requests
+        #: path of a late page -> set when the request for it is at the server
+        self.arrived = {}
+        requests, arrived = self.requests, self.arrived
 
         class Handler(BaseHTTPRequestHandler):
             timeout = 10
@@ -59,6 +79,9 @@ class Sites:
             def do_GET(self):
                 if self.path != "/favicon.ico":
                     requests["%s %s" % (self.headers.get("Host", "").split(":")[0], self.path)] += 1
+                if self.path.startswith("/late"):
+                    arrived.setdefault(self.path, threading.Event()).set()
+                    time.sleep(LATE_S)
                 body = ("<!doctype html><title>%s</title><p>%s" % (self.path, self.path)).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html")
@@ -110,6 +133,38 @@ def rounds(context, sites):
     return failures, collections.Counter(sites.requests), expected, between, failed
 
 
+def given_up_rounds(context, sites):
+    """``(failures, requests, expected requests, what each last page read, rounds whose last goto failed)`` of the
+    rounds that give a goto up, a page per round as in ``rounds``."""
+    failures, expected, arrivals, failed = [], collections.Counter(), {}, set()
+    sites.requests.clear()
+    sites.arrived.clear()
+    for round_ in range(ROUNDS):
+        for after in GIVE_UP_AFTER_MS:
+            key = "?n=%d-%d" % (round_, after)
+            page = context.new_page()
+            page.goto(sites.at("127.0.0.1", "/start" + key))
+            late, target = sites.at("localhost", "/late" + key), sites.at("localhost", "/read" + key)
+            try:
+                page.goto(late, timeout=LATE_S * 1000 + after)
+            except Exception as error:  # the class of the client that runs this: ours or Playwright's
+                if type(error).__name__ != "TimeoutError":
+                    raise
+            # The next goto may stop a request not sent yet: on a slow machine too the server is asked first.
+            asked = sites.arrived.setdefault("/late" + key, threading.Event()).wait(HANG_S)
+            assert asked, "broken test: the server was never asked for the late page"
+            try:
+                response = page.goto(target)
+                assert response.url == page.url == target
+                arrivals[(round_, after)] = page.evaluate(ARRIVAL)
+            except Exception as error:  # every round is told, not the first one only
+                failures.append("%d ms: %s" % (after, str(error).splitlines()[0]))
+                failed.add((round_, after))
+            expected.update(("127.0.0.1 /start" + key, "localhost /late" + key, "localhost /read" + key))
+            page.close()
+    return failures, collections.Counter(sites.requests), expected, arrivals, failed
+
+
 def of_the_rounds_it_made(requests, failed):
     """``requests`` without the addresses of the rounds ``failed``, a set of ``(round, delay)``."""
     skipped = {"n=%d-%s" % which for which in failed}
@@ -128,12 +183,12 @@ def check_requests(failures, requests, expected, stock_requests, stock_failed, s
         "stock failures: %r" % stock_failures)
 
 
-def on_stock(sites):
+def on_stock(sites, steps=rounds):
     def run():
         with stock_client()() as p, OwnDisplay() as display:
             browser = p.firefox.launch(headless=False, env=display.environ())
             try:
-                return rounds(browser.new_context(), sites)
+                return steps(browser.new_context(), sites)
             finally:
                 browser.close()
 
@@ -155,5 +210,34 @@ def test_a_goto_right_after_a_cross_site_replace_is_not_aborted(firefox_binary):
             stayed = [which for which, url in between.items() if not moved_lines(lines, navigation_ids_of(lines, url))]
             assert stayed == [], "broken test: no change of process in these rounds"
             check_requests(failures, requests, expected, stock_requests, stock_failed, stock_failures)
+    finally:
+        sites.close()
+
+
+def test_a_goto_after_a_goto_that_timed_out_is_not_aborted(firefox_binary):
+    """The client gives a goto up while its answer is on its way, and goes elsewhere."""
+    from invisible_playwright import InvisiblePlaywright
+
+    sites = Sites()
+    try:
+        stock_failures, stock_requests, expected, stock_arrivals, stock_failed = on_stock(sites, given_up_rounds)
+        with FailureEvidence("a-goto-after-a-goto-that-timed-out") as evidence:
+            evidence.arm()
+            with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, headless=True) as browser:
+                context = browser.new_context()
+                failures, requests, _, arrivals, _ = given_up_rounds(context, sites)
+                page = context.new_page()
+                page.goto(sites.at("127.0.0.1", "/start?n=let-run"))
+                let_run = sites.at("localhost", "/late?n=let-run")
+                page.goto(let_run)
+                lines = read_trace(evidence.trace_dir)
+            assert moved_lines(lines, navigation_ids_of(lines, let_run)), \
+                "broken test: the answer of the late page does not move the page to another process"
+            assert failures == []
+            assert requests == expected
+            assert stock_arrivals, "broken reference: its last goto failed in every round: %r" % stock_failures
+            assert of_the_rounds_it_made(stock_requests, stock_failed) == of_the_rounds_it_made(expected, stock_failed), (
+                "stock failures: %r" % stock_failures)
+            assert {which: arrivals[which] for which in stock_arrivals} == stock_arrivals
     finally:
         sites.close()
