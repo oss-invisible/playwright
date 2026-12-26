@@ -1,4 +1,4 @@
-"""The retail reference of the chrome-scope twins: RETAIL Firefox 159, driven by Marionette alone (no Playwright), headed on a display of its own (the wrapper's mechanism); and one driver for it and for ours.
+"""The retail reference of the chrome-scope twins: RETAIL Firefox 162.0.2, driven by Marionette alone (no Playwright), headed on a display of its own (the wrapper's mechanism); and one driver for it and for ours.
 
 Playwright's own Firefox is not a reference for the popups the browser chrome opens (a select dropdown, a tooltip): nothing says its build takes ``-marionette``, and it is not the
 browser a user runs. The reference of these twins is the official retail build, the one the retail capture rounds measured. The chrome-scope relations (the popup against its
@@ -8,7 +8,7 @@ element, the tooltip against the pointer) are read in the same way on both sides
 WHERE THE RETAIL BINARY COMES FROM. The file named by the environment variable ``INVPW_RETAIL_FIREFOX`` (the path of ``firefox.exe`` on Windows, of ``firefox`` on Linux, where the reference is Mozilla's own Linux 159 build, fetched and verified the same way
 and extracted to ``<work>/extracted/firefox/firefox``): a missing variable or file is RED ("MISSING REFERENCE, reference unavailable"), never a skip. The launcher is the same on both: no ``.exe``, the display is one of its own, made as the wrapper makes ours (``_stock_twin.OwnDisplay``: ``make_virtual_display()``, an Xvfb on Linux, the desktop of the job on Windows), not the job's: the rows run pytest without xvfb-run.
 The legs of the rows ``wrapper.e2e.stock_twin.select`` and ``wrapper.e2e.stock_twin.tooltip`` put it there with the mechanism the retail captures already use, in the repository oss-invisible/core: ``scripts/retail/firefox_build.py fetch
---version 159.0 --work DIR`` (it downloads ``Firefox Setup 159.0.exe`` and SHA256SUMS and SHA256SUMS.asc from archive.mozilla.org, checks the signature against the release key committed in
+--version 162.0.2 --work DIR`` (it downloads ``Firefox Setup 162.0.2.exe`` and SHA256SUMS and SHA256SUMS.asc from archive.mozilla.org, checks the signature against the release key committed in
 ``captures/runner/``, checks the installer's sha256 against SHA256SUMS, extracts it with 7z and writes DIR/build.json with the path of firefox.exe).
 
 HOW IT IS LAUNCHED (what ``scripts/retail/window_geometry/run_scale.py`` does for the captures): ``firefox -no-remote -profile <empty directory> -marionette``, with ``-remote-allow-system-access`` for the
@@ -62,8 +62,8 @@ class MissingReference(AssertionError):
 def retail_executable() -> str:
     path = os.environ.get(ENV_VARIABLE, "")
     if not path or not Path(path).is_file():
-        raise MissingReference("MISSING REFERENCE, no finding about ours: %s names no retail Firefox 159 (%r). The leg of the rows wrapper.e2e.stock_twin.select, wrapper.e2e.stock_twin.tooltip, wrapper.e2e.stock_twin.bodies and wrapper.e2e.stock_twin.translations installs it with "
-                               "oss-invisible/core scripts/retail/firefox_build.py fetch --version 159.0 and sets the variable to the path of firefox.exe" % (ENV_VARIABLE, path))
+        raise MissingReference("MISSING REFERENCE, no finding about ours: %s names no retail Firefox 162.0.2 (%r). The leg of the rows wrapper.e2e.stock_twin.select, wrapper.e2e.stock_twin.tooltip, wrapper.e2e.stock_twin.bodies and wrapper.e2e.stock_twin.translations installs it with "
+                               "oss-invisible/core scripts/retail/firefox_build.py fetch --version 162.0.2 and sets the variable to the path of firefox.exe" % (ENV_VARIABLE, path))
     return path
 
 
