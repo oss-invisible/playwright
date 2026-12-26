@@ -9,7 +9,10 @@ serializer's own text, with "\r\n". A Linux Firefox has no envelope and writes
 "\n" in `dragstart` (hooks `fingerprint/js-surface/clipboard-html` and
 `line-endings`). The serializers give "\r\n" between the nodes of a document's prolog as well.
 
-The expected values are those retail Firefox 162 gave on Windows to this page.
+The expected values are those retail Firefox 159 gave on Windows to this page, with the style attribute of a
+copied element written as Firefox 162 serializes it again (nsHTMLContentSerializer, pref
+dom.serializer.normalize_inline_style_when_copying.enabled). On Windows the tests of the editor and of the paste
+types run retail of this release and hold them against it.
 """
 from __future__ import annotations
 
@@ -79,7 +82,7 @@ def _envelope(fragment):
     return "<html><body>\n<!--StartFragment-->" + fragment + "<!--EndFragment-->\n</body>\n</html>"
 
 
-#: What retail Firefox 162 on Windows gave to this page: per step, the `text/html`
+#: What retail Firefox 159 on Windows gave to this page, with the style as 162 writes it: per step, the `text/html`
 #: of the paste, `beforeinput` and `clipboard.read()`, the `text/plain`, and what
 #: a contenteditable holds after the paste.
 STEPS = {
