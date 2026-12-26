@@ -570,7 +570,7 @@ def test_closing_a_page_with_a_running_screencast_stops_it_once():
     page, up = _page(engine)
     engine.snapshot = lambda: len(_frames(up))
     try:
-        page.lifecycle = SimpleNamespace(detach=lambda: None)
+        page.lifecycle = SimpleNamespace(detach=lambda judge=True: None)
         page.injected = SimpleNamespace(detach=lambda: None)
         page.op_screencast_start(START)
         assert _wait_for(lambda: len(_frames(up)) >= 1, 30), "no frame ever arrived"

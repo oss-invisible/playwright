@@ -83,13 +83,17 @@ EXCLUDED = {
     P + "fpp.hw_seed": "the render noise seed: drawn from the seed over every positive int32, so no class of seeds "
                        "reaches its values; its tests are of the seed itself",
     P + "media.enumeration_ms": "the time of the first enumerateDevices(): a draw from its own stream, hundreds of values, "
-                                "no class of seeds to cover",
+                                "hundreds of values, no class of seeds to cover",
     P + "storage.disk_capacity_kib": "the size of the volume: a disk size and the partitions beside it, each a draw of its "
                                      "own stream, thousands of values, and the quota a page reads is the cap on every one",
     P + "webauthn.uvpaa_first_ms": "the time of the first isUserVerifyingPlatformAuthenticatorAvailable(): a draw from its "
                                    "own stream, hundreds of values, no class of seeds to cover",
     P + "webauthn.uvpaa_ms": "the times of the later calls of isUserVerifyingPlatformAuthenticatorAvailable(): a list drawn "
-                             "from its own stream, no class of seeds to cover",
+                             "from its own stream, hundreds of values, no class of seeds to cover",
+    P + "speech.available_first_ms": "the time of the first SpeechRecognition.available() the engine answers: a draw from its "
+                                     "own stream, hundreds of values, no class of seeds to cover",
+    P + "speech.available_ms": "the times of the later calls of SpeechRecognition.available(): drawn from their own stream, "
+                               "hundreds of values, no class of seeds to cover",
 }
 #: Prefs that are a function of a dimension: {pref: the dimension}. They are not part of the dimension's value (so the
 #: stored features do not depend on which core emits them) and compute() CHECKS that, across the seeds, each takes exactly

@@ -1,0 +1,491 @@
+[
+ {
+  "id": "h264-baseline",
+  "container": "mp4",
+  "kind": "video",
+  "file": "h264-baseline.mp4",
+  "mse": "h264-baseline.frag.mp4",
+  "types": [
+   "video/mp4; codecs=\"avc1.42E01E\"",
+   "video/mp4"
+  ]
+ },
+ {
+  "id": "h264-baseline",
+  "container": "mkv",
+  "kind": "video",
+  "file": "h264-baseline.mkv",
+  "mse": "h264-baseline.mkv",
+  "types": [
+   "video/x-matroska; codecs=\"avc1.42E01E\"",
+   "video/x-matroska",
+   "video/matroska; codecs=\"avc1.42E01E\""
+  ]
+ },
+ {
+  "id": "h264-main",
+  "container": "mp4",
+  "kind": "video",
+  "file": "h264-main.mp4",
+  "mse": "h264-main.frag.mp4",
+  "types": [
+   "video/mp4; codecs=\"avc1.4D401E\"",
+   "video/mp4"
+  ]
+ },
+ {
+  "id": "h264-main",
+  "container": "mkv",
+  "kind": "video",
+  "file": "h264-main.mkv",
+  "mse": "h264-main.mkv",
+  "types": [
+   "video/x-matroska; codecs=\"avc1.4D401E\"",
+   "video/x-matroska",
+   "video/matroska; codecs=\"avc1.4D401E\""
+  ]
+ },
+ {
+  "id": "h264-high",
+  "container": "mp4",
+  "kind": "video",
+  "file": "h264-high.mp4",
+  "mse": "h264-high.frag.mp4",
+  "types": [
+   "video/mp4; codecs=\"avc1.64001E\"",
+   "video/mp4"
+  ]
+ },
+ {
+  "id": "h264-high",
+  "container": "mkv",
+  "kind": "video",
+  "file": "h264-high.mkv",
+  "mse": "h264-high.mkv",
+  "types": [
+   "video/x-matroska; codecs=\"avc1.64001E\"",
+   "video/x-matroska",
+   "video/matroska; codecs=\"avc1.64001E\""
+  ]
+ },
+ {
+  "id": "hevc-main",
+  "container": "mp4",
+  "kind": "video",
+  "file": "hevc-main.mp4",
+  "mse": "hevc-main.frag.mp4",
+  "types": [
+   "video/mp4; codecs=\"hvc1.1.6.L90.B0\"",
+   "video/mp4"
+  ]
+ },
+ {
+  "id": "hevc-main",
+  "container": "mkv",
+  "kind": "video",
+  "file": "hevc-main.mkv",
+  "mse": "hevc-main.mkv",
+  "types": [
+   "video/x-matroska; codecs=\"hvc1.1.6.L90.B0\"",
+   "video/x-matroska",
+   "video/matroska; codecs=\"hvc1.1.6.L90.B0\""
+  ]
+ },
+ {
+  "id": "hevc-main10",
+  "container": "mp4",
+  "kind": "video",
+  "file": "hevc-main10.mp4",
+  "mse": "hevc-main10.frag.mp4",
+  "types": [
+   "video/mp4; codecs=\"hvc1.2.4.L90.B0\"",
+   "video/mp4"
+  ]
+ },
+ {
+  "id": "hevc-main10",
+  "container": "mkv",
+  "kind": "video",
+  "file": "hevc-main10.mkv",
+  "mse": "hevc-main10.mkv",
+  "types": [
+   "video/x-matroska; codecs=\"hvc1.2.4.L90.B0\"",
+   "video/x-matroska",
+   "video/matroska; codecs=\"hvc1.2.4.L90.B0\""
+  ]
+ },
+ {
+  "id": "av1-8",
+  "container": "mp4",
+  "kind": "video",
+  "file": "av1-8.mp4",
+  "mse": "av1-8.frag.mp4",
+  "types": [
+   "video/mp4; codecs=\"av01.0.04M.08\"",
+   "video/mp4"
+  ]
+ },
+ {
+  "id": "av1-8",
+  "container": "webm",
+  "kind": "video",
+  "file": "av1-8.webm",
+  "mse": "av1-8.webm",
+  "types": [
+   "video/webm; codecs=\"av01.0.04M.08\"",
+   "video/webm"
+  ]
+ },
+ {
+  "id": "av1-8",
+  "container": "mkv",
+  "kind": "video",
+  "file": "av1-8.mkv",
+  "mse": "av1-8.mkv",
+  "types": [
+   "video/x-matroska; codecs=\"av01.0.04M.08\"",
+   "video/x-matroska",
+   "video/matroska; codecs=\"av01.0.04M.08\""
+  ]
+ },
+ {
+  "id": "av1-10",
+  "container": "mp4",
+  "kind": "video",
+  "file": "av1-10.mp4",
+  "mse": "av1-10.frag.mp4",
+  "types": [
+   "video/mp4; codecs=\"av01.0.04M.10\"",
+   "video/mp4"
+  ]
+ },
+ {
+  "id": "av1-10",
+  "container": "webm",
+  "kind": "video",
+  "file": "av1-10.webm",
+  "mse": "av1-10.webm",
+  "types": [
+   "video/webm; codecs=\"av01.0.04M.10\"",
+   "video/webm"
+  ]
+ },
+ {
+  "id": "av1-10",
+  "container": "mkv",
+  "kind": "video",
+  "file": "av1-10.mkv",
+  "mse": "av1-10.mkv",
+  "types": [
+   "video/x-matroska; codecs=\"av01.0.04M.10\"",
+   "video/x-matroska",
+   "video/matroska; codecs=\"av01.0.04M.10\""
+  ]
+ },
+ {
+  "id": "vp8",
+  "container": "webm",
+  "kind": "video",
+  "file": "vp8.webm",
+  "mse": "vp8.webm",
+  "types": [
+   "video/webm; codecs=\"vp8\"",
+   "video/webm"
+  ]
+ },
+ {
+  "id": "vp8",
+  "container": "mkv",
+  "kind": "video",
+  "file": "vp8.mkv",
+  "mse": "vp8.mkv",
+  "types": [
+   "video/x-matroska; codecs=\"vp8\"",
+   "video/x-matroska",
+   "video/matroska; codecs=\"vp8\""
+  ]
+ },
+ {
+  "id": "vp9-p0",
+  "container": "mp4",
+  "kind": "video",
+  "file": "vp9-p0.mp4",
+  "mse": "vp9-p0.frag.mp4",
+  "types": [
+   "video/mp4; codecs=\"vp09.00.30.08\"",
+   "video/mp4"
+  ]
+ },
+ {
+  "id": "vp9-p0",
+  "container": "webm",
+  "kind": "video",
+  "file": "vp9-p0.webm",
+  "mse": "vp9-p0.webm",
+  "types": [
+   "video/webm; codecs=\"vp09.00.30.08\"",
+   "video/webm"
+  ]
+ },
+ {
+  "id": "vp9-p0",
+  "container": "mkv",
+  "kind": "video",
+  "file": "vp9-p0.mkv",
+  "mse": "vp9-p0.mkv",
+  "types": [
+   "video/x-matroska; codecs=\"vp09.00.30.08\"",
+   "video/x-matroska",
+   "video/matroska; codecs=\"vp09.00.30.08\""
+  ]
+ },
+ {
+  "id": "vp9-p2",
+  "container": "mp4",
+  "kind": "video",
+  "file": "vp9-p2.mp4",
+  "mse": "vp9-p2.frag.mp4",
+  "types": [
+   "video/mp4; codecs=\"vp09.02.30.10\"",
+   "video/mp4"
+  ]
+ },
+ {
+  "id": "vp9-p2",
+  "container": "webm",
+  "kind": "video",
+  "file": "vp9-p2.webm",
+  "mse": "vp9-p2.webm",
+  "types": [
+   "video/webm; codecs=\"vp09.02.30.10\"",
+   "video/webm"
+  ]
+ },
+ {
+  "id": "vp9-p2",
+  "container": "mkv",
+  "kind": "video",
+  "file": "vp9-p2.mkv",
+  "mse": "vp9-p2.mkv",
+  "types": [
+   "video/x-matroska; codecs=\"vp09.02.30.10\"",
+   "video/x-matroska",
+   "video/matroska; codecs=\"vp09.02.30.10\""
+  ]
+ },
+ {
+  "id": "aac-lc",
+  "container": "mp4",
+  "kind": "audio",
+  "file": "aac-lc.m4a",
+  "mse": "aac-lc.frag.m4a",
+  "types": [
+   "audio/mp4; codecs=\"mp4a.40.2\"",
+   "audio/mp4"
+  ]
+ },
+ {
+  "id": "aac-lc",
+  "container": "mkv",
+  "kind": "audio",
+  "file": "aac-lc.mkv",
+  "mse": "aac-lc.mkv",
+  "types": [
+   "audio/x-matroska; codecs=\"mp4a.40.2\"",
+   "audio/x-matroska",
+   "audio/matroska; codecs=\"mp4a.40.2\""
+  ]
+ },
+ {
+  "id": "he-aac",
+  "container": "mp4",
+  "kind": "audio",
+  "file": "he-aac.m4a",
+  "mse": "he-aac.frag.m4a",
+  "types": [
+   "audio/mp4; codecs=\"mp4a.40.5\"",
+   "audio/mp4"
+  ]
+ },
+ {
+  "id": "he-aac",
+  "container": "mkv",
+  "kind": "audio",
+  "file": "he-aac.mkv",
+  "mse": "he-aac.mkv",
+  "types": [
+   "audio/x-matroska; codecs=\"mp4a.40.5\"",
+   "audio/x-matroska",
+   "audio/matroska; codecs=\"mp4a.40.5\""
+  ]
+ },
+ {
+  "id": "opus",
+  "container": "webm",
+  "kind": "audio",
+  "file": "opus.webm",
+  "mse": "opus.webm",
+  "types": [
+   "audio/webm; codecs=\"opus\"",
+   "audio/webm"
+  ]
+ },
+ {
+  "id": "opus",
+  "container": "ogg",
+  "kind": "audio",
+  "file": "opus.ogg",
+  "mse": "opus.ogg",
+  "types": [
+   "audio/ogg; codecs=\"opus\"",
+   "audio/ogg"
+  ]
+ },
+ {
+  "id": "opus",
+  "container": "mp4",
+  "kind": "audio",
+  "file": "opus.m4a",
+  "mse": "opus.frag.m4a",
+  "types": [
+   "audio/mp4; codecs=\"opus\"",
+   "audio/mp4"
+  ]
+ },
+ {
+  "id": "opus",
+  "container": "mkv",
+  "kind": "audio",
+  "file": "opus.mkv",
+  "mse": "opus.mkv",
+  "types": [
+   "audio/x-matroska; codecs=\"opus\"",
+   "audio/x-matroska",
+   "audio/matroska; codecs=\"opus\""
+  ]
+ },
+ {
+  "id": "vorbis",
+  "container": "webm",
+  "kind": "audio",
+  "file": "vorbis.webm",
+  "mse": "vorbis.webm",
+  "types": [
+   "audio/webm; codecs=\"vorbis\"",
+   "audio/webm"
+  ]
+ },
+ {
+  "id": "vorbis",
+  "container": "ogg",
+  "kind": "audio",
+  "file": "vorbis.ogg",
+  "mse": "vorbis.ogg",
+  "types": [
+   "audio/ogg; codecs=\"vorbis\"",
+   "audio/ogg"
+  ]
+ },
+ {
+  "id": "vorbis",
+  "container": "mkv",
+  "kind": "audio",
+  "file": "vorbis.mkv",
+  "mse": "vorbis.mkv",
+  "types": [
+   "audio/x-matroska; codecs=\"vorbis\"",
+   "audio/x-matroska",
+   "audio/matroska; codecs=\"vorbis\""
+  ]
+ },
+ {
+  "id": "mp3",
+  "container": "mp3",
+  "kind": "audio",
+  "file": "mp3.mp3",
+  "mse": "mp3.mp3",
+  "types": [
+   "audio/mpeg",
+   "audio/mpeg; codecs=\"mp3\""
+  ]
+ },
+ {
+  "id": "mp3",
+  "container": "mp4",
+  "kind": "audio",
+  "file": "mp3.m4a",
+  "mse": "mp3.frag.m4a",
+  "types": [
+   "audio/mp4; codecs=\"mp3\"",
+   "audio/mp4"
+  ]
+ },
+ {
+  "id": "mp3",
+  "container": "mkv",
+  "kind": "audio",
+  "file": "mp3.mkv",
+  "mse": "mp3.mkv",
+  "types": [
+   "audio/x-matroska; codecs=\"mp3\"",
+   "audio/x-matroska",
+   "audio/matroska; codecs=\"mp3\""
+  ]
+ },
+ {
+  "id": "flac",
+  "container": "flac",
+  "kind": "audio",
+  "file": "flac.flac",
+  "mse": "flac.flac",
+  "types": [
+   "audio/flac",
+   "audio/flac; codecs=\"flac\""
+  ]
+ },
+ {
+  "id": "flac",
+  "container": "mp4",
+  "kind": "audio",
+  "file": "flac.m4a",
+  "mse": "flac.frag.m4a",
+  "types": [
+   "audio/mp4; codecs=\"flac\"",
+   "audio/mp4"
+  ]
+ },
+ {
+  "id": "flac",
+  "container": "ogg",
+  "kind": "audio",
+  "file": "flac.ogg",
+  "mse": "flac.ogg",
+  "types": [
+   "audio/ogg; codecs=\"flac\"",
+   "audio/ogg"
+  ]
+ },
+ {
+  "id": "flac",
+  "container": "mkv",
+  "kind": "audio",
+  "file": "flac.mkv",
+  "mse": "flac.mkv",
+  "types": [
+   "audio/x-matroska; codecs=\"flac\"",
+   "audio/x-matroska",
+   "audio/matroska; codecs=\"flac\""
+  ]
+ },
+ {
+  "id": "wav-pcm",
+  "container": "wav",
+  "kind": "audio",
+  "file": "wav-pcm.wav",
+  "mse": null,
+  "types": [
+   "audio/wav; codecs=\"1\"",
+   "audio/wav"
+  ]
+ }
+]
