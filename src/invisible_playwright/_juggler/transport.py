@@ -327,7 +327,7 @@ class InProcessTransport(Transport):
         self._answer_message(message)
 
     def _answer_message(self, message: Dict) -> None:
-        about = self._server.page_of_call(message.get("guid"))
+        about = self._server.callee(message.get("guid"))
         try:
             with may_answer_later():
                 result = self._server.handle(message)
@@ -354,7 +354,7 @@ class InProcessTransport(Transport):
             finally:
                 self._turns.done(ticket)
 
-    def _reply_later(self, msg_id: Optional[int], about: Optional[str]) -> Any:
+    def _reply_later(self, msg_id: Optional[int], about: Any) -> Any:
         def done(result: Any, failure: Optional[BaseException]) -> None:
             if failure is not None:
                 self.reply_error(msg_id, failure, about)
@@ -407,8 +407,8 @@ class InProcessTransport(Transport):
                 if self._pumping:
                     self._loop.call_soon(self._pump)
 
-    def reply(self, msg_id: Optional[int], result: Any, about: Optional[str] = None) -> None:
-        """`about` is the guid of the page the call was a call of (`Server.page_of_call`)."""
+    def reply(self, msg_id: Optional[int], result: Any, about: Any = None) -> None:
+        """`about` is the object the call was made on (`Server.callee`)."""
         if msg_id is None:
             return
         out: Dict[str, Any] = {"id": msg_id}
@@ -417,7 +417,7 @@ class InProcessTransport(Transport):
         self._server.answer(result, lambda: self._server.way_out.send(self.emit_message, out, about),
                             lambda failure: self.reply_error(msg_id, failure, about))
 
-    def reply_error(self, msg_id: Optional[int], failure: BaseException, about: Optional[str] = None) -> None:
+    def reply_error(self, msg_id: Optional[int], failure: BaseException, about: Any = None) -> None:
         """⛔ The shape matters: `Connection.dispatch` reads
         `msg["error"]["error"]["message"]`, and a flatter error is silently
         turned into a generic one, which is how a precise server-side reason

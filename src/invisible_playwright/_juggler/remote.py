@@ -531,7 +531,7 @@ class RemoteEndpoint:
 
     def _answer(self, client: RemoteClient, message: Dict) -> None:
         msg_id = message.get("id")
-        about = self.server.page_of_call(message.get("guid"))
+        about = self.server.callee(message.get("guid"))
         try:
             with may_answer_later():
                 result = self._dispatch(client, message)
@@ -692,7 +692,7 @@ class RemoteEndpoint:
                 "utils": self._utils().channel,
                 "preLaunchedBrowser": self.browser.channel}
 
-    def _reply(self, client: RemoteClient, msg_id: Any, result: Any, about: Optional[str] = None) -> None:
+    def _reply(self, client: RemoteClient, msg_id: Any, result: Any, about: Any = None) -> None:
         if msg_id is None:
             return
         out: Dict[str, Any] = {"id": msg_id}
@@ -702,7 +702,7 @@ class RemoteEndpoint:
                            lambda failure: self._reply_error(client, msg_id, failure, about))
 
     def _reply_error(self, client: RemoteClient, msg_id: Any,
-                     failure: BaseException, about: Optional[str] = None) -> None:
+                     failure: BaseException, about: Any = None) -> None:
         if msg_id is None:
             return
         out: Dict[str, Any] = {"id": msg_id,

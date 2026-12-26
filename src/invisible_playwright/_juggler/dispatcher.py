@@ -38,12 +38,12 @@ import itertools
 import os
 import threading
 import time
-from typing import Any, Callable, Dict, FrozenSet, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from . import perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
-from .way_out import WayOut
+from .way_out import Lanes, WayOut
 # One class for a target that is gone, raised here for a disposed object and
 # by the connection for a closed pipe. Defined there, the lower layer.
 from invisible_core.juggler.connection import ProtocolError, TargetClosedError  # noqa: F401 - re-exported on purpose
@@ -624,6 +624,13 @@ class Dispatcher:
         return method in self.METHODS and method not in self.AT_ONCE and method not in NO_REPLY_METHODS
 
 
+#: Guids that stand above every lane of the way out: the Root, which the client makes on its own side, and the Playwright object each client
+#: of a served browser is told of on its own and this server never registers (`remote.RemoteEndpoint._initialize`).
+ABOVE_EVERY_LANE = ("", "Playwright")
+#: A call or a message that names a guid this server never registered (`Server.callee`).
+STRANGER = object()
+
+
 class Server:
     """The guid registry, and the entry point the transport calls."""
 
@@ -657,7 +664,9 @@ class Server:
         self._transport: Any = None
         #: Every message to the client leaves here: events (`send_up`) and replies (the transports). Taken under the tree lock or
         #: without it, and nothing under it takes another lock of the server than a transport's or a served client's own.
-        self.way_out = WayOut(self._pages_of)
+        self.way_out = WayOut(self._lanes_of)
+        #: How many messages named a guid this server never registered and so held back every lane (`_lanes_of`). None is expected.
+        self.strangers = 0
         #: Guid "" is the Root the client creates on its own side. Nothing is
         #: registered for it here: it is only ever a PARENT.
         self.root_guid = ""
@@ -748,19 +757,28 @@ class Server:
         if self._transport is not None:
             self._transport.emit_message(message)
 
-    def page_of_call(self, guid: Optional[str]) -> Optional[str]:
-        """The guid of the page a call on `guid` is a call of, read when the call arrives: a call can end its own object (a route
-        continued, a dialog accepted, a handle disposed) before its reply is sent."""
+    def callee(self, guid: Optional[str]) -> Any:
+        """The object a call is made on, read when the call arrives: a call can end its own object (a route continued, a dialog accepted,
+        a handle disposed) before its reply is sent. None for one that stands above every lane or is gone, `STRANGER` for a guid this
+        server never registered."""
+        if guid is None or guid in ABOVE_EVERY_LANE:
+            return None
         obj = self._objects.get(guid)
-        page = obj.ending_page() if obj is not None else None
-        return page.guid if page is not None else None
+        if obj is not None:
+            return obj
+        return None if guid in self._disposed else STRANGER
 
-    def _pages_of(self, message: Dict, about: Optional[str]) -> Optional[FrozenSet[str]]:
-        """The pages `message` speaks of, for `way_out`: the page of the call it answers (`about`), of the object that says it, and of every object
-        named at the top of what it carries (its `params` or its `result`): the one it creates or adopts (`guid`), a channel, a list of
-        channels. Nothing deeper is read, so the cost does not grow with the value a call returns. None when it speaks of no page, and
-        then it waits for every place."""
-        guids = [about, message.get("guid")]
+    def lanes_of(self, obj: Dispatcher) -> Lanes:
+        """The lanes of what `obj` says, for a place of `way_out`."""
+        return self._merge([obj])
+
+    def _lanes_of(self, message: Dict, about: Any) -> Optional[Lanes]:
+        """The lanes `message` speaks of, for `way_out`: those of the object of the call it answers (`about`), of the object that says it, and
+        of every object named at the top of what it carries (its `params` or its `result`): the one it creates or adopts (`guid`), a
+        channel, a list of channels. Nothing deeper is read, so the cost does not grow with the value a call returns. A `__dispose__` is
+        also about the very object it ends, so it waits for all that lies within it. None, and then it waits for every place, only when
+        it names a guid this server never registered: it is counted (`strangers`)."""
+        guids = [message.get("guid")]
         body = message.get("params") if "method" in message else message.get("result")
         if isinstance(body, dict):
             guids.append(body.get("guid"))
@@ -768,13 +786,39 @@ class Server:
                 for item in value if isinstance(value, (list, tuple)) else (value,):
                     if isinstance(item, dict) and len(item) == 1:
                         guids.append(item.get("guid"))
-        pages = set()
+        named = [about] if about is not None else []
         for guid in guids:
-            obj = self._objects.get(guid) if isinstance(guid, str) else None
-            page = obj.ending_page() if obj is not None else None
+            if not isinstance(guid, str) or guid in ABOVE_EVERY_LANE:
+                continue
+            obj = self._objects.get(guid)
+            if obj is not None:
+                named.append(obj)
+            elif guid not in self._disposed:
+                named.append(STRANGER)
+        if STRANGER in named:
+            self.strangers += 1
+            return None
+        return self._merge(named, message["guid"] if message.get("method") == "__dispose__" else None)
+
+    @staticmethod
+    def _merge(named: list, ended: Optional[str] = None) -> Lanes:
+        """The lanes of the objects `named`: the pages they are of, or when none is of a page the contexts they lie within, and above each
+        everything it lies within. A page's lanes win over a context's: what a context says of one of its pages is that page's."""
+        pages, contexts, within = set(), set(), set()
+        for obj in named:
+            page = obj.ending_page()
             if page is not None:
                 pages.add(page.guid)
-        return frozenset(pages) or None
+            node = page.parent if page is not None else obj
+            while node is not None:
+                if page is None and node.TYPE == "BrowserContext":
+                    contexts.add(node.guid)
+                within.add(node.guid)
+                node = node.parent
+        own = pages or contexts
+        if ended is not None:
+            own.add(ended)
+        return Lanes(frozenset(own), frozenset(within))
 
     def new_guid(self, type_name: str) -> str:
         with self._lock:

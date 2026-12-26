@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from invisible_core.juggler.connection import Connection, PendingReply
-from invisible_playwright._juggler.way_out import WayOut
+from invisible_playwright._juggler.way_out import Lanes, WayOut
 
 METHOD = "Page.getContentQuads"
 
@@ -25,7 +25,7 @@ def _reply(answered: bool) -> PendingReply:
 
 
 def _place():
-    return WayOut(lambda message, about: None).take(frozenset({"page@1"}))
+    return WayOut(lambda message, about: None).take(Lanes(frozenset({"page@1"})))
 
 
 @pytest.mark.parametrize("answered", [False, True], ids=["not in yet", "in already"])

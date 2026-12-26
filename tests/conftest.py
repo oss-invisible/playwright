@@ -191,6 +191,20 @@ def a_place_is_filled_without_waiting():
 
 
 @pytest.fixture(autouse=True)
+def every_message_has_its_lanes():
+    """See `tests/_place_watch.py`: a message that holds back every lane of the way out, for a guid never registered, is an error of its test."""
+    try:
+        from _place_watch import strangers
+        import invisible_playwright._juggler.dispatcher  # noqa: F401
+    except Exception:  # the package is absent: the tests that need it say so
+        yield []
+        return
+    with strangers() as found:
+        yield found
+    assert not found, "a message named a guid its server never registered: %s" % found
+
+
+@pytest.fixture(autouse=True)
 def _offline_session_geo(request, monkeypatch):
     """Outside the e2e, the one network step of composing a session (the egress
     IP, `_session.session_geo`) answers a fixed geo: New York, en-US. A launch

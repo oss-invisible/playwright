@@ -38,3 +38,25 @@ def watch():
         yield waits
     finally:
         Place.filling, PendingReply.wait = fill, wait
+
+
+@contextlib.contextmanager
+def strangers():
+    """R3 of the way out: while the block runs, each message that held back every lane, because it named a guid its server never registered,
+    is listed."""
+    from invisible_playwright._juggler.dispatcher import Server
+
+    found: list = []
+    told = Server._lanes_of
+
+    def watched(server, message, about):
+        lanes = told(server, message, about)
+        if lanes is None:
+            found.append(message)
+        return lanes
+
+    Server._lanes_of = watched
+    try:
+        yield found
+    finally:
+        Server._lanes_of = told
