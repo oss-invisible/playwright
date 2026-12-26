@@ -11,6 +11,7 @@ from __future__ import annotations
 import http.server
 import socket
 import threading
+import time
 from pathlib import Path
 from typing import List, Tuple
 
@@ -38,10 +39,10 @@ def _serve(server) -> None:
 
 
 class PageServer:
-    """The page, on 127.0.0.1: a secure context, which the interface needs."""
+    """The page, on 127.0.0.1: a secure context, which the interface needs. ``body`` serves other bytes in its place."""
 
-    def __init__(self) -> None:
-        body = PAGE.read_bytes()
+    def __init__(self, body: bytes = None) -> None:
+        body = PAGE.read_bytes() if body is None else body
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -73,6 +74,8 @@ class Catalogue:
     def __init__(self) -> None:
         requests: List[Tuple[str, str]] = []
         self.requests = requests
+        delays = self._delays = []
+        lock = threading.Lock()
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -80,6 +83,10 @@ class Catalogue:
 
             def _answer(self, with_body: bool) -> None:
                 requests.append((self.command, self.path))
+                if delays and not self.path.startswith(OWN_PATHS):
+                    with lock:
+                        wait = delays.pop(0) if len(delays) > 1 else delays[0]
+                    time.sleep(wait / 1000)
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", "2")
@@ -108,6 +115,10 @@ class Catalogue:
             _serve(server)
         self.port = first.server_port
         self.url = catalogue_url(self.port)
+
+    def slow(self, first_ms: int, later_ms: int) -> None:
+        """From now on the first request for a model is answered after ``first_ms``, each later one after ``later_ms``: the time a far catalogue takes."""
+        self._delays[:] = [first_ms, later_ms]
 
     def asked(self) -> List[List[str]]:
         """What the browser asked of the catalogue, as a set in order: ``[method, path]``, without the test's own paths."""

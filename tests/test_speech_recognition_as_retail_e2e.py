@@ -8,13 +8,18 @@ page is `tests/data/speech_recognition_page.html`; retail Firefox's reading of i
 it knows. That request is Firefox's own: it goes by the SESSION's road, never by the road of the context that asked. When a context has a road of its own, a proxy
 other than the session's, the engine answers "downloadable" without the HEAD, so that nothing of the context's question leaves by another road; with no such
 context Mozilla's code runs unchanged and the HEAD goes out as on retail. A download of a model asked from a context with its own road is left waiting, like a
-prompt nobody answers. The cases:
+prompt nobody answers, also when the consent is given. The cases:
 
 * a context with a proxy of its own, the session with a proxy or without, the catalogue reachable or not: every context of the browser, the one on the session's
   road too, reads what retail reads and nothing is asked of the catalogue, neither through a proxy nor direct;
 * only the session's proxy: the HEAD goes out through it and the reading is retail's;
+* the time of available() is a reading too: retail's is that of the HEAD (longer the first time, the connection is new). With a context that has a road of its
+  own the engine waits the time it is told (``zoom.stealth.speech.available_first_ms``, then one of ``available_ms``) in place of the HEAD, and it reads within
+  5% of the time the session's road takes to the same catalogue; told to wait nothing, it does not;
 * the microphone blocked: start() reads as retail's with the microphone blocked;
-* install() with a gesture waits, in a context with a road of its own as on the session's.
+* install() with a gesture waits, in a context with a road of its own as on the session's;
+* the consent given (Mozilla's testing switch for its prompt, `ALLOWED`): in a context with a road of its own install() stays pending and nothing is asked of
+  the catalogue; with only the session's road Mozilla's code asks the catalogue for the model, through the session's proxy.
 
 The one residue is declared: with a context that has a road of its own in the browser, the contexts on the session's road do not send the HEAD either (the engine's
 question carries no context). The first case shows it.
@@ -25,7 +30,9 @@ Hermetic: the pages and the catalogue are on the loopback, the proxies are the l
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
+from statistics import median
 
 import pytest
 
@@ -38,6 +45,28 @@ pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("the_udp_line")]
 NEW = "firefox-80"
 RETAIL = json.loads((Path(__file__).resolve().parent / "data" / "retail_speech_recognition_162.json").read_text(encoding="utf-8"))["variants"]
 BLOCKED = {"permissions.default.microphone": 2}
+FIRST_PREF, LATER_PREF = "zoom.stealth.speech.available_first_ms", "zoom.stealth.speech.available_ms"
+#: What the lab's catalogue takes to answer a HEAD: the first one of a browser, and each later one.
+FIRST_MS, LATER_MS = 1500, 800
+#: Two times are the same within this share of the session's road's: the jitter of a runner between two readings of one wait.
+MARGIN = 0.05
+#: The consent of a model download answered "Allow" by Mozilla's own testing switch of its prompt, without a person to click it.
+ALLOWED = {"media.webspeech.recognition.model-download.prompt.testing": True, "media.navigator.permission.disabled": True}
+#: How long a download allowed by the consent may take to reach the catalogue: the case on the session's road holds it to this, so the case that expects none
+#: watches a window in which the other does arrive.
+DOWNLOAD_STARTS_S = 15
+BLANK = b"<!doctype html><meta charset=utf-8><title>time</title>"
+#: The call that only starts what the first question starts (Firefox's utility process), on a language no catalogue has: no HEAD, and no "first".
+WARM = 'async () => { await SpeechRecognition.available({langs: ["is-IS"], processLocally: true}); }'
+TIMED = """async n => {
+  const times = [];
+  for (let i = 0; i < n; i++) {
+    const start = performance.now();
+    const answer = await SpeechRecognition.available({langs: ["en-US"], processLocally: true});
+    times.push([performance.now() - start, answer]);
+  }
+  return times;
+}"""
 
 
 @pytest.fixture
@@ -77,6 +106,17 @@ def _control_in(context, port, name):
     page = context.new_page()
     page.goto(catalogue_url(port) + "control-" + name)
     page.close()
+
+
+def _model_requests(catalogue):
+    """What the browser asked of the catalogue for a model, as soon as there is a GET, or all there is after ``DOWNLOAD_STARTS_S``."""
+    deadline = time.monotonic() + DOWNLOAD_STARTS_S
+    while time.monotonic() < deadline:
+        asked = catalogue.asked()
+        if any(method == "GET" for method, _ in asked):
+            return asked
+        time.sleep(0.1)
+    return catalogue.asked()
 
 
 def test_the_retail_reading_is_the_one_the_cases_are_judged_by():
@@ -119,6 +159,58 @@ def test_a_context_with_a_road_of_its_own_answers_without_asking_the_catalogue(
                                          own.connects, session.connects if session else None)
 
 
+def _timed(page, url, calls):
+    """(first, later...) times in ms of ``calls`` available() in ``page``, which asks nothing on its own."""
+    page.goto(url)
+    page.evaluate(WARM)
+    answers = page.evaluate(TIMED, calls)
+    assert [answer for _, answer in answers] == ["downloadable"] * calls, answers
+    return [ms for ms, _ in answers]
+
+
+def _as_the_session(own, session):
+    """Whether the first call and the median of the later ones take what they take on the session's road, within MARGIN of it."""
+    return all(abs(a - b) <= MARGIN * b for a, b in ((own[0], session[0]), (median(own[1:]), median(session[1:]))))
+
+
+def test_the_time_of_an_answer_without_the_catalogue_is_the_time_of_the_session_s_road(firefox_binary, engine_reaches, gateway, catalogue):
+    reaches = engine_reaches(NEW)
+    blank = PageServer(BLANK)
+    own = gateway("context")
+    prefs = dict(PREFS, **{CATALOGUE_PREF: catalogue.url})
+    try:
+        if not reaches:
+            with _launch(firefox_binary, None, prefs) as browser:
+                context, page = _page_in(browser)
+                page.goto(blank.url)
+                assert page.evaluate("() => typeof SpeechRecognition") == "undefined"
+            return
+
+        # The session's road: no context of the browser has a road of its own, so Firefox's own code sends the HEAD.
+        catalogue.slow(FIRST_MS, LATER_MS)
+        with _launch(firefox_binary, None, prefs) as browser:
+            context, page = _page_in(browser)
+            session = _timed(page, blank.url, 5)
+        assert catalogue.asked(), ("the session's road did not ask the catalogue", catalogue.requests)
+        assert session[0] >= FIRST_MS and min(session[1:]) >= LATER_MS, ("the session's road did not wait the catalogue", session)
+
+        def with_a_road_of_its_own(first, later):
+            del catalogue.requests[:]
+            with _launch(firefox_binary, None, dict(prefs, **{FIRST_PREF: first, LATER_PREF: later})) as browser:
+                context, page = _page_in(browser, own.proxy)
+                times = _timed(page, blank.url, 5)
+            assert catalogue.asked() == [], (catalogue.asked(), own.connects)
+            return times
+
+        declared = with_a_road_of_its_own(FIRST_MS, ",".join([str(LATER_MS)] * 16))
+        broken = with_a_road_of_its_own(0, "")
+    finally:
+        blank.close()
+
+    assert _as_the_session(declared, session), ("declared", declared, "session", session)
+    assert not _as_the_session(broken, session), ("told to wait nothing and still as the session", broken, session)
+
+
 def test_with_only_the_session_s_road_the_catalogue_is_asked_as_retail_asks_it(firefox_binary, engine_reaches, gateway, site, catalogue):
     reaches = engine_reaches(NEW)
     session = gateway("session")
@@ -143,3 +235,40 @@ def test_with_the_microphone_blocked_a_start_reads_as_on_retail(firefox_binary, 
 
     assert reading == _expected("microphone_blocked", reaches)
     assert catalogue.asked() == [], (catalogue.asked(), own.connects)
+
+
+def test_a_context_with_a_road_of_its_own_downloads_nothing_when_the_download_is_allowed(firefox_binary, engine_reaches, gateway, site, catalogue):
+    reaches = engine_reaches(NEW)
+    own = gateway("context")
+    prefs = dict(PREFS, **ALLOWED, **{CATALOGUE_PREF: catalogue.url})
+    with _launch(firefox_binary, None, prefs) as browser:
+        context, page = _page_in(browser, own.proxy)
+        if not reaches:
+            page.goto(site.url)
+            assert page.evaluate("() => typeof SpeechRecognition") == "undefined"
+            return
+        install = _install_with_a_gesture(page, site.url)
+        asked = _model_requests(catalogue)
+        after = page.evaluate("() => window.install")
+        _control_in(context, catalogue.port, "own")
+
+    assert asked == [] == catalogue.asked(), ("a model was asked for a context with a road of its own", asked, catalogue.asked(), own.connects)
+    assert install == after == {"state": "waiting", "active": True}, (install, after)
+    assert "/control-own" in [path for _, path in catalogue.requests], ("the catalogue did not see the control request", catalogue.requests)
+
+
+def test_with_only_the_session_s_road_an_allowed_download_takes_it(firefox_binary, engine_reaches, gateway, site, catalogue):
+    reaches = engine_reaches(NEW)
+    session = gateway("session")
+    prefs = dict(PREFS, **ALLOWED, **{CATALOGUE_PREF: catalogue.url})
+    with _launch(firefox_binary, session.proxy, prefs) as browser:
+        context, page = _page_in(browser)
+        if not reaches:
+            page.goto(site.url)
+            assert page.evaluate("() => typeof SpeechRecognition") == "undefined"
+            return
+        _install_with_a_gesture(page, site.url)
+        asked = _model_requests(catalogue)
+
+    assert any(method == "GET" for method, _ in asked), ("the allowed download did not ask the catalogue for the model", asked, session.connects)
+    assert any(port == catalogue.port for _, port in session.connects), ("the download did not go through the session's proxy", session.connects)
