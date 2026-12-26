@@ -13,10 +13,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   of the browser's messages. It could arrive after the next event of the page, so a handler that changes state after
   `await route.continue_()` could be called for the next request before that line had run, and the error of a handler that raised
   after it could be raised one call late.
-
-## [79.68.0] - 2026-12-26
-
-### Fixed
 - A long session with a route no longer keeps the call stack of every request. Each routed request stored `inspect.stack(0)`, whose
   entries hold live frames and everything in them, message bodies included; the stack is now kept as plain data
   (backport of microsoft/playwright-python#3147).
