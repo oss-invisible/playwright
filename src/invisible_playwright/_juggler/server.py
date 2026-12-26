@@ -1470,7 +1470,7 @@ class ElementHandleDispatcher(Dispatcher):
     def op_hover(self, params: Dict) -> Any:
         self._by_hand(params, lambda position, timeout, **over: self.frame.actions.hover(
             _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position,
-            walked=self.frame._hand_walked()))
+            modifiers=self.frame._pointer(params)["modifiers"], walked=self.frame._hand_walked()))
         return None
 
     def op_dblclick(self, params: Dict) -> Any:
@@ -1533,7 +1533,7 @@ class ElementHandleDispatcher(Dispatcher):
 
     def op_select_option(self, params: Dict) -> Any:
         chosen = self.frame.actions.select_option(
-            None, params.get("options") or [], **self._act_args(params))
+            None, params.get("options") or [], elements=self.frame._option_nodes(params), **self._act_args(params))
         return {"values": chosen or []}
 
     def op_set_input_files(self, params: Dict) -> Any:
@@ -2056,7 +2056,7 @@ class FrameDispatcher(Dispatcher):
 
     @staticmethod
     def _pointer(params: Dict) -> Dict:
-        """`button`, `modifiers` and `clickCount`, read in ONE place.
+        """`button`, `modifiers`, `clickCount`, `delay` and `steps`, read in ONE place.
 
         ⛔ THEY WERE NEVER READ AT ALL, and the operations looked complete
         because the click happened. `page.click(button="right")` produced a
@@ -2094,6 +2094,7 @@ class FrameDispatcher(Dispatcher):
             # at all and the caller had no way to give it one. It reads as an
             # override of the session's hand, not as the only rhythm available.
             "delay_ms": params.get("delay"),
+            "steps": params.get("steps"),
         }
 
     def _act_opts(self, params: Dict) -> Dict:
@@ -2187,6 +2188,10 @@ class FrameDispatcher(Dispatcher):
         hand = self.page.pointer
         if hand is None or not hand.active:
             return run(self._position(params), self._timeout(params))
+        if (params.get("steps") or 1) > 1:
+            # `steps` is the caller's own path, as for `mouse.move` (`op_mouse_move`): the hand does not walk it.
+            return hand.without_walking(self._position(params), self._timeout(params), run,
+                                        trial=self._act_opts(params)["trial"])
         return hand.act(frame_id, selector, self._position(params),
                         self._timeout(params), run,
                         trial=self._act_opts(params)["trial"], element=element)
@@ -2219,7 +2224,7 @@ class FrameDispatcher(Dispatcher):
                       lambda position, timeout, **over: self.actions.hover(
                           selector, timeout=timeout, frame_id=frame_id,
                           **{**self._act_opts(params), **over}, position=position,
-                          walked=self._hand_walked()))
+                          modifiers=self._pointer(params)["modifiers"], walked=self._hand_walked()))
         return None
 
     def op_fill(self, params: Dict) -> Any:
@@ -2289,9 +2294,23 @@ class FrameDispatcher(Dispatcher):
         # option. Measured: ["b"] answered ['a'].
         frame_id, selector = self.enter_frames(params["selector"])
         chosen = self.actions.select_option(
-            selector, params.get("options") or [], frame_id=frame_id,
+            selector, params.get("options") or [], elements=self._option_nodes(params), frame_id=frame_id,
             timeout=self._timeout(params), **self._act_opts(params))
         return {"values": chosen or []}
+
+    def _option_nodes(self, params: Dict) -> list:
+        """The objectIds `select_option(element=)` names: each a handle of this frame, its node in the utility world (`_handle_of`)."""
+        nodes = []
+        for index, channel in enumerate(params.get("elements") or ()):
+            guid = channel.get("guid") if isinstance(channel, dict) else None
+            handle = self.server._objects.get(guid)
+            if not isinstance(handle, ElementHandleDispatcher):
+                raise ProtocolException("elements[%d]: no object with guid %s" % (index, guid))
+            if handle.frame is not self:
+                # the sentence of the stock server: the node lives in another document
+                raise ProtocolException("JSHandles can be evaluated only in the context they were created!")
+            nodes.append(handle.object_id)
+        return nodes
 
     def op_set_input_files(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
@@ -2349,7 +2368,7 @@ class FrameDispatcher(Dispatcher):
                 position = hand.landing_offset
             ends[end + "_position"] = position
         self.actions.drag_and_drop(params["source"], params["target"],
-                                   timeout=self._timeout(params),
+                                   timeout=self._timeout(params), steps=params.get("steps"),
                                    frame_id=self.frame_id, **ends, **opts)
         return None
 

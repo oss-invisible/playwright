@@ -825,6 +825,13 @@ class Pointer:
         return self._ended(run(position,
                                None if timeout is None else deadline.left(floor=0.05)))
 
+    def without_walking(self, position: Optional[dict], timeout: Optional[float], run: Callable[..., Any],
+                        *, trial: bool = False) -> Any:
+        """An action whose path is the caller's (`steps`): the hand only picks the point on the element, as for a drag
+        (`landing_offset`, which the action's loop asks once the element is ready), and its rest is counted from the end."""
+        done = run(position or self.landing_offset, timeout)
+        return done if trial else self._ended(done)
+
     def travel(self, x: float, y: float, what: str = "mouse.click") -> None:
         """Emit the intermediate waypoints of one plain stroke to (x, y), the
         endpoint itself left to the caller.
