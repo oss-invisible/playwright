@@ -438,7 +438,8 @@ _ACROSS_JS = r"""async () => {
   const t0 = performance.now();
   const pc = new RTCPeerConnection();
   const early = [];
-  let described = false, peerAddresses = null, opened = null, echoed = false;
+  let described = false, opened = null, echoed = false, statsCame;
+  const peerStats = new Promise(resolve => { statsCame = resolve; });
   const post = message => peer.postMessage(message, '*');
   pc.onicecandidate = e => { if (e.candidate && e.candidate.candidate) post({candidate: e.candidate.toJSON()}); };
   const dc = pc.createDataChannel('x');
@@ -453,7 +454,7 @@ _ACROSS_JS = r"""async () => {
       for (const c of early.splice(0)) await pc.addIceCandidate(c);
     } else if (m.candidate) {
       if (described) await pc.addIceCandidate(m.candidate); else early.push(m.candidate);
-    } else if (m.stats) peerAddresses = m.stats;
+    } else if (m.stats) statsCame(m.stats);
   });
   await pc.setLocalDescription(await pc.createOffer());
   post({offer: pc.localDescription.toJSON()});
@@ -467,7 +468,10 @@ _ACROSS_JS = r"""async () => {
     last = t;
   }
   post({stats: true});
-  while (performance.now() < deadline + 5000 && peerAddresses === null) await new Promise(r => setTimeout(r, 5));
+  // The wait ends with the message of the frame; the timer only ends the wait for a frame that never answers, and the test then fails on `peerAddresses`.
+  let cap;
+  const peerAddresses = await Promise.race([peerStats, new Promise(resolve => { cap = setTimeout(resolve, 30000, null); })]);
+  clearTimeout(cap);
   const stats = await pc.getStats();
   const byId = {};
   stats.forEach(r => { byId[r.id] = r; });
