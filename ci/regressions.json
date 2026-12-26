@@ -5718,6 +5718,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_a_curl_that_reads_waits_a_minute_between_its_first_try_and_its_last",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the step that reads SERIES for the verdict of the web round asked four times within seven seconds: the host answered 503 all four times (job 160718900559) and the whole round was red",
+  "fix": "oss-invisible/playwright@1d4e4eb1daa0fd3cf5302abdea4d766f7f4d9a30",
+  "pr": "oss-invisible/playwright#834",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_the_gate_of_a_tag_asks_again_when_the_checks_were_not_read",
   "os": [
    "linux",
