@@ -401,7 +401,7 @@ def test_dblclick_is_the_actions_dblclick_on_this_node(page, element):
                                      "delay": 40, "timeout": 5000}) is None
     call = the_call(page.actions.dblclick)
     assert call.args == (HANDLE,)
-    assert call.kwargs == {"position": {"x": 3, "y": 4}, "button": 2, "modifiers": MODIFIER_MASK["Shift"], "delay_ms": 40,
+    assert call.kwargs == {"position": {"x": 3, "y": 4}, "button": 2, "modifiers": MODIFIER_MASK["Shift"], "delay_ms": 40, "steps": None,
                            "timeout": 5.0, "frame_id": "main", "element_id": "el-1",
                            "trial": False, "strict": False, "force": False}, call.kwargs
     page.injected.query_selector.assert_not_called()      # the node is not looked up again, and the caller's handle is not disposed
