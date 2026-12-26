@@ -111,15 +111,28 @@ def test_the_callers_message_is_not_changed(world):
     assert metadata == {"timeout": 4000, "title": "t"}
 
 
-def test_a_field_this_server_does_not_know_is_not_a_failure(world):
+@pytest.mark.parametrize("extra,named", [
+    ({"scroll": "none"}, "`scroll`"),
+    ({"someFieldOfTheFuture": {"a": [1]}}, "`someFieldOfTheFuture`"),
+], ids=["a-value-not-served", "a-field-nobody-decided-about"])
+def test_what_a_newer_client_asks_for_and_this_server_does_not_serve_is_refused(world, extra, named):
+    """Known-bad: the click runs as if the field had not been there."""
+    server, seen = world
+    before = len(seen)
+    with pytest.raises(ProtocolException, match=named):
+        server.handle({"guid": "frame@1", "method": "click", "params": dict({"selector": "a"}, **extra),
+                       "metadata": {"timeout": 1000}})
+    assert len(seen) == before
+
+
+def test_what_a_newer_client_adds_and_asks_nothing_with_is_not_a_failure(world):
     server, seen = world
     server.handle({"guid": "frame@1", "method": "click",
-                   "params": {"selector": "a", "scroll": "none",
-                              "someFieldOfTheFuture": {"a": [1]}},
+                   "params": {"selector": "a", "scroll": "auto", "someFieldOfTheFuture": None},
                    "metadata": {"timeout": 1000, "stepId": "s", "other": 1}})
     op, timeout, params = seen[-1]
     assert op == "op_click" and timeout == 1.0
-    assert params["selector"] == "a" and params["scroll"] == "none"
+    assert params["selector"] == "a" and params["scroll"] == "auto"
 
 
 def test_an_element_handle_takes_the_timeout_from_the_metadata_too(world):

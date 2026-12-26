@@ -40,6 +40,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
+from . import params as protocol_params
 from . import perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
@@ -396,6 +397,13 @@ PREPARE = object()
 
 def _raise(failure: BaseException) -> None:
     raise failure
+
+
+def _check_parameters(obj: "Dispatcher", method: Optional[str], params: Dict) -> None:
+    """Refuse a parameter the served command does not serve (`params.py`). A method the object does not answer is left to
+    `call`, which says so."""
+    if method in obj.METHODS:
+        protocol_params.check(obj.TYPE, method, params)
 
 
 #: Where `Server.admit` leaves in a message the call it will be: its log, the page it is of (None for a call of no page), and the
@@ -1196,16 +1204,21 @@ class Server:
         # operation reads a parameter: see `variants.py`. A refusal of a
         # command this server does not serve is raised from there. With a
         # `PREPARE` the parameters are folded after it, on what it returns.
+        # ⛔ AND THE PARAMETERS ARE CHECKED HERE, before the handler: see
+        # `params.py`. `call`, `chain_for` and `send_now` all start below.
         prepare = message.get(PREPARE)
         if prepare is None:
             params = variants.to_internal(method, params, metadata)
+            _check_parameters(obj, method, params)
 
             def work() -> Any:
                 return obj.call(method, params)
         else:
             def work() -> Any:
                 prepared = prepare(message).get("params") or {}
-                return obj.call(method, variants.to_internal(method, prepared, metadata))
+                folded = variants.to_internal(method, prepared, metadata)
+                _check_parameters(obj, method, folded)
+                return obj.call(method, folded)
         # Only a caller that can post a reply from another thread (a transport's worker) is given a `Deferred`; a direct caller
         # gets the answer itself. And the work of a `Deferred` is never itself one: the flag is down while it runs.
         defers = _CAN_ANSWER_LATER.get()

@@ -267,6 +267,13 @@ REFUSED_PARAMETERS = {
         "clear_cookies() with a filter (name, domain or path, as a string or as a pattern) is not served: the engine command "
         "clears the whole context and takes no filter, and clearing more than was asked would sign the session out. Call "
         "clear_cookies() without arguments to clear everything.",
+    ("new_context", "isMobile"):
+        "is_mobile=True is not served: this browser is a desktop Firefox on Windows, which is never a mobile device, and "
+        "the engine ignores the request. Leave is_mobile out; a device of playwright.devices that sets it (a phone or a "
+        "tablet) cannot be used.",
+    ("new_context", "clientCertificates"):
+        "client_certificates is not served: this package has no way to hand a certificate to the engine, and a context made "
+        "without it would reach the site unauthenticated. Leave client_certificates out.",
     ("screenshot", "mask"):
         "screenshot(mask=...) is not served: Playwright covers the masked elements by modifying the page (an overlay is "
         "put on it before the picture), and this package does not touch a page to take a picture. maskColor goes with "

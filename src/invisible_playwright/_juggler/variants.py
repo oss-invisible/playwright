@@ -13,20 +13,20 @@ this file.
 ⛔ NO VERSION IS ASKED FOR, AND NONE IS REFUSED. The two forms do not conflict
 - a message carries its timeout in the parameters or in the metadata, never
 meaningfully in both - so the message is read by what it contains: a timeout in
-the parameters wins, one in the metadata fills the gap, and a field this
-server does not know is carried along unread, as the protocol's own optional
-fields are.
+the parameters wins, one in the metadata fills the gap. A parameter this server
+does not serve is refused when it asks for something, by the gate that runs
+after this module (`params.py`).
 
 What each 1.62 addition becomes here:
 
   * `metadata.timeout` (milliseconds, `0` = no limit, as in the parameters):
     read into `params["timeout"]` when the parameters carry none.
   * `scroll` ("auto" | "none") on click, dblclick, hover, tap, check, uncheck,
-    dragAndDrop: IGNORED ON PURPOSE. Every pointer action here scrolls the
-    target into view first, which is `auto`; `none` asks to act on the element
-    where it is, and honouring it needs an action path that does not scroll,
-    which does not exist. The action still happens, scrolled.
-  * `noGlobal` on exposeBinding: not read. The function is always defined on the page's `window`, as `expose_function` documents.
+    dragAndDrop: every pointer action here scrolls the target into view first,
+    which is `auto`; `none` asks to act on the element where it is, and there is
+    no action path that does not scroll: the gate refuses it.
+  * `noGlobal` on exposeBinding: the function is always defined on the page's
+    `window`, as `expose_function` documents, so `noGlobal` is refused by the gate.
   * `type` "webp" on screenshot: REFUSED. The engine captures PNG and JPEG, and
     answering a webp request with PNG bytes would hand the caller a file that
     is not the format it asked for.
