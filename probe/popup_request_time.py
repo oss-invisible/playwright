@@ -125,7 +125,8 @@ const q = new URLSearchParams(location.search), seq = +q.get('seq');
 addEventListener('load', () => {
   const n = performance.getEntriesByType('navigation')[0], o = performance.timeOrigin;
   navigator.sendBeacon('/nav', JSON.stringify({run: q.get('run'), seq, origin: o, fetchStart: o + n.fetchStart,
-                                               requestStart: o + n.requestStart, responseStart: o + n.responseStart, load: Date.now()}));
+                                               requestStart: o + n.requestStart, responseStart: o + n.responseStart, load: Date.now(),
+                                               reduce: matchMedia('(prefers-reduced-motion: reduce)').matches}));
   setTimeout(() => {
     if (q.get('form') === 'assign') {
       sessionStorage.setItem('seq', seq + 1);
@@ -370,6 +371,30 @@ class Retail:
         shutil.rmtree(self.profile, ignore_errors=True)
 
 
+class OursDefault:
+    """The product in its default container, the profile's own first tab, as retail is."""
+
+    def __init__(self, url):
+        self.url, self.session, self.page, self.profile = url, None, None, None
+
+    async def __aenter__(self):
+        from invisible_playwright.async_api import InvisiblePlaywright
+
+        os.environ.pop("INVISIBLE_SEAL_FILE", None)
+        self.profile = tempfile.mkdtemp(prefix="popup-time-ours-")
+        self.session = InvisiblePlaywright(seed=42, pin=PIN, binary_path=os.environ["FF"], humanize=False, headless=False, profile_dir=self.profile)
+        context = await self.session.__aenter__()
+        self.page = context.pages[0] if context.pages else await context.new_page()
+        await self.page.goto(self.url)
+        return self
+
+    async def __aexit__(self, *exc):
+        try:
+            await self.session.__aexit__(*exc)
+        finally:
+            shutil.rmtree(self.profile, ignore_errors=True)
+
+
 class Ours:
     """The product, launched as a user launches it."""
 
@@ -488,6 +513,8 @@ def make(arm, url):
         return Retail(url, executable=os.environ["FF"], extra=dict(PRODUCT["prefs"], **{"browser.restoreWindowState.disabled": True}), env=PRODUCT["env"])
     if arm == "engine-owned":
         return Retail(url, executable=os.environ["FF"], extra=dict(PRODUCT["prefs"], **{"zoom.stealth.display.core_owned": True}), env=PRODUCT["env"])
+    if arm == "ours-def":
+        return OursDefault(url)
     return Retail(url) if arm.startswith("retail") else Ours(url, no_viewport=arm == "ours-nv")
 
 
@@ -588,7 +615,7 @@ async def measure(arm, system, url, rounds, load, shape, counts, out):
                 if prev.get("seq") == row["seq"]:
                     row.update(stamp=prev.get("stamp"), ret=prev.get("ret"), win=prev.get("win"))
                 nav = NAV.get((run, row["seq"])) or {}
-                row.update({k: nav.get(k) for k in ("origin", "fetchStart", "requestStart", "responseStart")})
+                row.update({k: nav.get(k) for k in ("origin", "fetchStart", "requestStart", "responseStart", "reduce")})
                 row["loaded_at"] = nav.get("load")
             out.extend(rows)
 
@@ -649,7 +676,10 @@ async def amain(args):
     for arm in order:
         line = {form: (middle(rows, form, arm, "arrive", "call"), middle(rows, form, arm, "arrive", "inject")) for form in args.forms.split(",")}
         print("MEDIAN %s n=%d (request-call, request-key) %s" % (arm, sum(1 for r in rows if r["arm"] == arm), json.dumps(line)), flush=True)
-    return 1 if counts["errors"] or len(rows) < 0.9 * args.rounds * len(order) else 0
+    motion = {arm: sorted({str(r.get("reduce")) for r in rows if r["arm"] == arm}) for arm in order}
+    same = len({tuple(v) for v in motion.values()}) == 1 and "None" not in {x for v in motion.values() for x in v}
+    print("MOTION prefers-reduced-motion reduce %s %s" % (json.dumps(motion), "same" if same else "DIFFERENT"), flush=True)
+    return 1 if not same or counts["errors"] or len(rows) < 0.9 * args.rounds * len(order) else 0
 
 
 def main():
