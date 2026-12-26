@@ -5,6 +5,9 @@
 Arms, alternated round by round in one launch of the machine: A retail; B ours as built; C no JugglerFrame actor in a
 sub-frame; D the actor without initialize; E initialize without isolated worlds; F initialize without PageAgent.
 C to F change only what a sub-frame's process does: the page is driven from the top document.
+
+This run: A, B and G (ours as built, in the default container, as retail is). The page of each arm reads
+prefers-reduced-motion at the end, and the job is red if two arms read two values.
 """
 import json
 import os
@@ -12,6 +15,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import zipfile
 import zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +23,9 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.join(os.getcwd(), "tests"))
 import test_a_frame_of_another_site_starts_as_on_retail_e2e as t  # noqa: E402
 
-ARMS = "ABCDEF"
+ARMS = "ABG"
+t.LOADS = int(os.environ.get("LOADS", "40"))
+MOTION = "matchMedia('(prefers-reduced-motion: reduce)').matches"
 # F: in a frame the page agent is made 300 ms later, after the frame's first script has run. Never made, the
 # client stops answering on the top page (run 51756035757): the parent waits to be told of the frame.
 STUB = ("browsingContext.parent ? (() => { const stub = {gone: false, onWindowEvent() {}, enterCache() {}, leaveCache() {}, "
@@ -117,7 +123,7 @@ def main():
         engines[arm] = os.path.join(copy, os.path.basename(exe))
         seals[arm] = os.path.join(out, "seal-%s.json" % arm)
         subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", engines[arm], "--tag", os.environ["SEAL_TAG"], "-o", seals[arm]], check=True)
-    result = {"reach": {}, "rows": [], "broken": {}}
+    result = {"reduce": {}, "rows": [], "broken": {}}
     for warm in (False, True):
         sites = {a: t._Site() for a in ARMS}
         browsers, drivers = [], {}
@@ -133,16 +139,14 @@ def main():
                 os.environ["INVPW_BINARY_PATH"], os.environ["INVISIBLE_SEAL_FILE"] = engines[a], seals[a]
 
                 def start(a=a):
-                    launched = t.launch_case(engines[a], t.CASE)
-                    browser = launched.__enter__()
+                    extra = {"profile_dir": tempfile.mkdtemp(prefix="invpw-default-")} if a == "G" else {}
+                    launched = t.launch_case(engines[a], t.CASE, **extra)
+                    opened = launched.__enter__()
                     browsers.append((a, launched))
-                    page = browser.new_context().new_page()
-                    if not warm:
-                        try:
-                            result["reach"][a] = reach(page, sites[a].url(2000, False))
-                        except Exception as exc:        # noqa: BLE001
-                            result["broken"][a] = "reach: %s" % str(exc)[:200]
-                        print("reach", a, result["reach"].get(a, result["broken"].get(a)), flush=True)
+                    if a == "G":
+                        page = opened.pages[0] if opened.pages else opened.new_page()
+                    else:
+                        page = opened.new_context().new_page()
                     drivers[a] = t.PlaywrightDriver(page, None)
 
                 hands[a].submit(start).result()
@@ -155,12 +159,18 @@ def main():
                     try:
                         read = t._load(*load) if a == "A" else hands[a].submit(t._load, *load).result()
                     except Exception as exc:        # noqa: BLE001
-                        if a in "AB":
+                        if a in ARMS:
                             raise
                         result["broken"][a] = "load %d warm %d: %s" % (n, warm, str(exc)[:200])
                         print("broken", a, result["broken"][a], flush=True)
                         continue
                     result["rows"].append(dict(read, arm=a, warm=warm, round=n))
+            for a in ARMS:
+                def motion(driver=drivers[a]):
+                    return driver.eval(MOTION)
+
+                value = motion() if a == "A" else hands[a].submit(motion).result()
+                result["reduce"].setdefault(a, []).append(value)
         finally:
             for a, launched in browsers:
                 hands[a].submit(launched.__exit__, None, None, None).result()
@@ -173,6 +183,11 @@ def main():
         for a in ARMS:
             sel = [r for r in result["rows"] if r["arm"] == a and r["warm"] == warm]
             print("warm=%d arm %s n=%d %s" % (warm, a, len(sel), {k: sorted(r[k] for r in sel)[len(sel) // 2] for k in t.TIMES} if sel else {}), flush=True)
+    seen = {a: sorted({str(v) for v in values}) for a, values in result["reduce"].items()}
+    same = len(seen) == len(ARMS) and len({tuple(v) for v in seen.values()}) == 1
+    print("MOTION prefers-reduced-motion reduce %s %s" % (seen, "same" if same else "DIFFERENT"), flush=True)
+    if not same:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

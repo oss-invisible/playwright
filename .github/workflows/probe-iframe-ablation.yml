@@ -1,20 +1,20 @@
+# Temporary, never merged: F290 measured again with the system animations of the Windows runner on.
 name: probe-iframe-ablation
 on:
   push:
-    branches: [probe/80-iframe-ablation]
+    branches: [probe/80-motion-f290]
 permissions:
   contents: read
   actions: read
 jobs:
   lab:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 50
     strategy:
       fail-fast: false
-      max-parallel: 24
       matrix:
         os: [windows-latest, ubuntu-latest]
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        shard: [0, 1, 2]
     defaults:
       run:
         shell: bash
@@ -23,6 +23,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: The system animations on, as on a home Windows, before any browser
+        if: runner.os == 'Windows'
+        run: python tests/_runner_animations.py
       - name: engine of D1, core of the line, wrapper
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,8 +47,9 @@ jobs:
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 5
       - name: ablation
-        timeout-minutes: 22
+        timeout-minutes: 42
         env:
+          LOADS: '160'
           SEAL_TAG: firefox-79
           MOZ_PURGE_CACHES: '1'
           INVISIBLE_CORE_AUTOFIX: 'off'
