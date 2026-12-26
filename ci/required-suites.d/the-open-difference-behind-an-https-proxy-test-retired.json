@@ -1,0 +1,6 @@
+{
+ "wrapper.e2e.doh": -1,
+ "consumes": [
+  "tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own"
+ ]
+}

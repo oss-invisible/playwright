@@ -7730,6 +7730,28 @@
   "added": "2026-12-25"
  },
  {
+  "test": "tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct[https]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an HTTPS proxy a page read a connection of its own for a second name of the same certificate and more than one for six requests to a new name, where retail connected directly reads one (F431)",
+  "fix": "oss-invisible/firefox_antidetect_patch@SHA_DELL_EXPORT",
+  "pr": "oss-invisible/firefox_antidetect_patch#PR_DELLA_SERIE",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct[https-h2]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an HTTPS proxy a page read a connection of its own for a second name of the same certificate and more than one for six requests to a new name, where retail connected directly reads one (F431)",
+  "fix": "oss-invisible/firefox_antidetect_patch@SHA_DELL_EXPORT",
+  "pr": "oss-invisible/firefox_antidetect_patch#PR_DELLA_SERIE",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct[socks5]",
   "os": [
    "linux",
@@ -8038,7 +8060,7 @@
   "added": "2026-12-26"
  },
  {
-  "test": "tests/test_the_open_difference_behind_an_https_proxy_is_read_on_several_visits.py::test_one_visit_with_a_single_connection_for_the_six_leaves_the_difference_there",
+  "test": "tests/test_every_visit_behind_an_https_proxy_is_judged_against_retail.py::test_one_visit_unlike_retail_among_the_right_ones_is_red",
   "os": [
    "linux",
    "windows"
@@ -8046,7 +8068,12 @@
   "defect": "The difference left open behind an HTTPS proxy was read on one visit, so a visit where Firefox gave the six requests made at once one connection was red with the difference still there (runs 51761265150, 51879663702)",
   "fix": "oss-invisible/playwright@b9d9490c5bf4247c8c256e3f691477e9920d66ed",
   "pr": "oss-invisible/playwright#828",
-  "added": "2026-12-26"
+  "added": "2026-12-26",
+  "replaced": {
+   "old": "tests/test_the_open_difference_behind_an_https_proxy_is_read_on_several_visits.py::test_one_visit_with_a_single_connection_for_the_six_leaves_the_difference_there",
+   "why": "F431 is closed behind an HTTPS proxy too, so the judge of the case left open gave way to the judge of every visit against retail Firefox connected directly, still red when one visit alone reads unlike it",
+   "pr": "oss-invisible/playwright#PR_DEL_PACCHETTO"
+  }
  },
  {
   "test": "tests/test_the_e2e_of_a_windows_runner_start_with_its_notifications_off.py::test_on_a_windows_runner_of_github_both_switches_go_off_and_the_service_is_restarted_after_them",
