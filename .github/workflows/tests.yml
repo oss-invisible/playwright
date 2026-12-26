@@ -1054,7 +1054,7 @@ jobs:
       # The verdict of every job of every attempt (oss-invisible/core): a red run again until green stays red, and a skip is green only if it is declared here.
       - name: one verdict for every job of the run
         id: verdict
-        uses: oss-invisible/core/.github/actions/verdict@a5929eb5397b791668ae30641a0253862a10085b # core r79, the verdict action
+        uses: oss-invisible/core/.github/actions/verdict@c128b214d458d7b5ae14dda348c841813d7ff202 # core main, the verdict action
         with:
           needs: ${{ toJSON(needs) }}
           declared-skips: |
