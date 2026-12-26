@@ -669,12 +669,12 @@ class RemoteEndpoint:
         for obj in (self.browser_type, self.chromium, self.webkit, self.android,
                     self.electron, self._utils(), self.browser):
             parent = obj.parent.guid if obj.parent is not None else self.server.root_guid
-            client.post_message({"guid": parent, "method": "__create__",
-                                 "params": {"type": obj.TYPE, "guid": obj.guid,
-                                            "initializer": obj.initializer}})
-        client.post_message({"guid": self.server.root_guid, "method": "__create__",
-                             "params": {"type": "Playwright", "guid": "Playwright",
-                                        "initializer": self._playwright_initializer()}})
+            self.server.way_out.send(client.post_message, {"guid": parent, "method": "__create__",
+                                                           "params": {"type": obj.TYPE, "guid": obj.guid,
+                                                                      "initializer": obj.initializer}})
+        self.server.way_out.send(client.post_message, {"guid": self.server.root_guid, "method": "__create__",
+                                                       "params": {"type": "Playwright", "guid": "Playwright",
+                                                                  "initializer": self._playwright_initializer()}})
         return {"playwright": {"guid": "Playwright"}}
 
     def _utils(self) -> Any:

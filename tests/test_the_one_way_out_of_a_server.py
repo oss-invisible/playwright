@@ -4,7 +4,9 @@ names are registry entries that say which page is theirs and what they lie withi
 
 from __future__ import annotations
 
+import ast
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -303,3 +305,69 @@ def test_events_and_replies_of_a_served_browser_leave_by_the_way_out_and_its_cli
     assert got == [] and named == ["close"]
     place.close()
     assert [message.get("method") or message["id"] for message in got] == ["close", 1, 2]
+
+
+# -- nothing goes round the way out ------------------------------------------------------------------------------------------------------
+#: What hands a message to a client. Each is only given to `way_out.send`, or called by another of them.
+SINKS = {"emit_message", "post_message", "_tell"}
+ALSO_SINKS = {"dispatcher.py": {"_deliver"}}       # `Server._deliver`; the pages of `server.py` have a `_deliver` of their own
+#: What lies beneath the sinks, reached only by the functions that are its own.
+BENEATH = {"transport.py": {"on_message": {"emit_message"}},
+           "remote.py": {"post": {"post_message"}, "_outbox": {"__init__", "post", "pump", "stop_pump"}}}
+
+
+def _dotted(node) -> str:
+    if isinstance(node, ast.Attribute):
+        return _dotted(node.value) + "." + node.attr
+    return node.id if isinstance(node, ast.Name) else ""
+
+
+def _ways_round(source: str, module: str):
+    """The places of `source` that reach a client by another road than `way_out.send`, and how many deliveries it hands to it."""
+    tree = ast.parse(source)
+    sinks = SINKS | ALSO_SINKS.get(module, set())
+    handed, sends = set(), 0
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _dotted(node.func).endswith("way_out.send") and node.args:
+            sends += 1
+            handed.update(id(inner) for inner in ast.walk(node.args[0]))
+    found = []
+
+    def visit(node, function):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            function = node.name
+        name = node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else None
+        if name in sinks and id(node) not in handed and function not in sinks:
+            found.append("%s:%d %s in %s" % (module, node.lineno, name, function))
+        allowed = BENEATH.get(module, {}).get(name) if isinstance(node, ast.Attribute) else None
+        if allowed is not None and function not in allowed:
+            found.append("%s:%d %s in %s" % (module, node.lineno, name, function))
+        if isinstance(node, ast.Attribute) and _dotted(node).endswith("ws.send") and function != "pump":
+            found.append("%s:%d ws.send in %s" % (module, node.lineno, function))
+        for child in ast.iter_child_nodes(node):
+            visit(child, function)
+
+    visit(tree, None)
+    return found, sends
+
+
+def test_nothing_reaches_a_client_but_through_the_way_out():
+    found, sends = [], 0
+    for path in sorted(Path(dispatcher.__file__).parent.glob("*.py")):
+        here, handed = _ways_round(path.read_text(encoding="utf-8"), path.name)
+        found += here
+        sends += handed
+    assert found == []
+    assert sends >= 8, "the rule reads the handovers it allows: %d seen" % sends
+
+
+@pytest.mark.parametrize("module, source", [
+    ("server.py", "def announce(self):\n    self.transport.emit_message({})\n"),
+    ("remote.py", "def _initialize(self, client):\n    client.post_message({})\n"),
+    ("remote.py", "def shortcut(client, text):\n    client.post(text)\n"),
+    ("remote.py", "async def shortcut(client, text):\n    await client.ws.send(text)\n"),
+    ("transport.py", "def reply(self, out):\n    self.on_message(out)\n"),
+    ("dispatcher.py", "def send_up(self, message):\n    self._deliver(message)\n"),
+], ids=["a sink called", "a client told directly", "a text queued", "the socket written", "the connection told", "the wrapper called"])
+def test_the_rule_sees_each_road_round_the_way_out(module, source):
+    assert len(_ways_round(source, module)[0]) == 1
