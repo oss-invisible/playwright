@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import sys
+from functools import partial
 from typing import Any, Callable, Dict, List
 
 import pytest
@@ -67,6 +68,15 @@ EXPECTED = [
 Record = Dict[str, Dict[str, List[bool]]]
 
 
+def _heard(evaluate: Callable[[str], Any], events: Dict[str, bool]) -> Dict[str, List[bool]]:
+    rows = [json.loads(line) for line in evaluate(READ).splitlines()]
+    return {key: sorted({ran for at, ran in rows if at == key}) for key in events}
+
+
+def _ended(evaluate: Callable[[str], Any], events: Dict[str, bool], done: str) -> bool:
+    return all(_heard(evaluate, events).values()) and evaluate(done)
+
+
 def _perform(evaluate: Callable[[str], Any], gestures: Dict[str, Callable[[], None]], pump: Callable[[], None]) -> Record:
     """``{step: {event@element: the values seen}}``: each step is made and waited for, until the page has heard each event of the step and holds what the step leaves."""
     assert [step for step, _, _ in EXPECTED] == list(gestures), "the gestures are not the steps of the table"
@@ -74,14 +84,9 @@ def _perform(evaluate: Callable[[str], Any], gestures: Dict[str, Callable[[], No
     for step, events, done in EXPECTED:
         evaluate(CLEAR)
         gestures[step]()
-
-        def heard() -> Dict[str, List[bool]]:
-            rows = [json.loads(line) for line in evaluate(READ).splitlines()]
-            return {key: sorted({ran for at, ran in rows if at == key}) for key in events}
-
-        if not wait_until(lambda: all(heard().values()) and evaluate(done), _DEADLINE_S, pump):
+        if not wait_until(partial(_ended, evaluate, events, done), _DEADLINE_S, pump):
             raise AssertionError("the step %r never ended as it should (%s): the page heard %r" % (step, done, evaluate(READ)))
-        out[step] = heard()
+        out[step] = _heard(evaluate, events)
     return out
 
 
