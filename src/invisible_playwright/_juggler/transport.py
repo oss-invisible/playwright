@@ -327,7 +327,7 @@ class InProcessTransport(Transport):
         self._answer_message(message)
 
     def _answer_message(self, message: Dict) -> None:
-        about = message.get("guid")
+        about = self._server.page_of_call(message.get("guid"))
         try:
             with may_answer_later():
                 result = self._server.handle(message)
@@ -408,7 +408,7 @@ class InProcessTransport(Transport):
                     self._loop.call_soon(self._pump)
 
     def reply(self, msg_id: Optional[int], result: Any, about: Optional[str] = None) -> None:
-        """`about` is the guid of the object the call was made on."""
+        """`about` is the guid of the page the call was a call of (`Server.page_of_call`)."""
         if msg_id is None:
             return
         out: Dict[str, Any] = {"id": msg_id}

@@ -748,8 +748,15 @@ class Server:
         if self._transport is not None:
             self._transport.emit_message(message)
 
+    def page_of_call(self, guid: Optional[str]) -> Optional[str]:
+        """The guid of the page a call on `guid` is a call of, read when the call arrives: a call can end its own object (a route
+        continued, a dialog accepted, a handle disposed) before its reply is sent."""
+        obj = self._objects.get(guid)
+        page = obj.ending_page() if obj is not None else None
+        return page.guid if page is not None else None
+
     def _pages_of(self, message: Dict, about: Optional[str]) -> Optional[FrozenSet[str]]:
-        """The pages `message` speaks of, for `way_out`: of the object that says it or whose call it answers (`about`), and of every object
+        """The pages `message` speaks of, for `way_out`: the page of the call it answers (`about`), of the object that says it, and of every object
         named at the top of what it carries (its `params` or its `result`): the one it creates or adopts (`guid`), a channel, a list of
         channels. Nothing deeper is read, so the cost does not grow with the value a call returns. None when it speaks of no page, and
         then it waits for every place."""

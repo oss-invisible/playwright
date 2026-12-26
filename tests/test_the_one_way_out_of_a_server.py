@@ -168,6 +168,33 @@ def test_events_and_replies_of_the_in_process_transport_leave_by_the_way_out():
     assert [message.get("method") or message["id"] for message in sent] == ["close", 1, 2]
 
 
+@pytest.mark.parametrize("served", [False, True], ids=["in process", "served"])
+def test_a_reply_keeps_the_page_of_its_object_when_the_call_ends_the_object(served):
+    """A route continued, a dialog accepted, a handle disposed: the object is not there any more when the reply is sent. A reply of no page
+    would wait for every place, of every page."""
+    server, sent = dispatcher.Server(), []
+    one = _page(server, "page@1")
+    server._objects["route@1"] = SimpleNamespace(ending_page=lambda: one)
+
+    def handle(message):
+        del server._objects[message["guid"]]
+
+    server.handle = handle
+    message = {"id": 1, "guid": "route@1", "method": "continue"}
+    place = server.way_out.take(TWO)
+    if served:
+        endpoint = SimpleNamespace(server=server, _dispatch=lambda client, asked: server.handle(asked))
+        endpoint._reply = lambda *args: remote.RemoteEndpoint._reply(endpoint, *args)
+        remote.RemoteEndpoint._answer(endpoint, SimpleNamespace(post_message=sent.append), message)
+    else:
+        pipe = transport.InProcessTransport.__new__(transport.InProcessTransport)
+        pipe._server = server
+        pipe.emit_message = sent.append
+        pipe._answer_message(message)
+    assert sent == [{"id": 1}]
+    place.close()
+
+
 def test_events_and_replies_of_a_served_browser_leave_by_the_way_out_and_its_clients_are_named_when_they_are_sent():
     server, got, named = remote._SharedServer(), [], []
     _page(server, "page@1")

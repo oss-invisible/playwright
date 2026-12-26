@@ -531,7 +531,7 @@ class RemoteEndpoint:
 
     def _answer(self, client: RemoteClient, message: Dict) -> None:
         msg_id = message.get("id")
-        about = message.get("guid")
+        about = self.server.page_of_call(message.get("guid"))
         try:
             with may_answer_later():
                 result = self._dispatch(client, message)

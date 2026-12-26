@@ -50,7 +50,7 @@ class Place:
 
 class WayOut:
     def __init__(self, pages_of: Callable[[Dict, Optional[str]], Pages]) -> None:
-        #: Asked only of a message sent while a place is taken: the message, and the guid of the object whose call it answers.
+        #: Asked only of a message sent while a place is taken: the message, and the guid of the page whose call it answers.
         self._pages_of = pages_of
         self._lock = threading.RLock()
         #: Places and held messages, oldest first. Empty while no place is taken.
