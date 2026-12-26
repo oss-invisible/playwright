@@ -45,7 +45,7 @@ from . import perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
 from .slow_mo_commands import SLOW_MO_COMMANDS
-from .way_out import ANSWERING, Answer, Lanes, WayOut, leave_the_place
+from .way_out import ANSWERING, ENDS, Answer, Lanes, WayOut, leave_the_place
 # One class for a target that is gone, raised here for a disposed object and
 # by the connection for a closed pipe. Defined there, the lower layer.
 from invisible_core.juggler import waiting
@@ -912,7 +912,7 @@ class Server:
         if STRANGER in named:
             self.strangers += 1
             return None
-        return self._merge(named, message["guid"] if message.get("method") in ("close", "__dispose__") else None)
+        return self._merge(named, message["guid"] if message.get("method") in ENDS else None)
 
     @staticmethod
     def _merge(named: list, ended: Optional[str] = None) -> Lanes:

@@ -611,7 +611,8 @@ THE_CONTEXT_CLOSED = ["close", "__dispose__", "close", "__dispose__"]
 
 def test_a_context_says_it_closed_before_its_reply_which_leaves_where_the_engine_answered(session, held_back):
     """`Browser.removeBrowserContext` is answered once the pages of the context are gone: the call says their `close` and the context's
-    before its reply, and what the engine said after its answer comes after the reply.
+    before its reply. What the engine says of the context after its answer, and before the call has said its end, comes before that end:
+    after it the client has dropped the context, and it throws on a message that names what it dropped.
 
     The error of a call that waits for a command of one of those pages, or for a condition of it, stands after that page's `close`
     and `__dispose__` (`test_a_context_closed_under_a_command_says_the_error_of_it_after_the_close_of_its_page`,
@@ -623,7 +624,7 @@ def test_a_context_says_it_closed_before_its_reply_which_leaves_where_the_engine
     session.engine.answer({"id": command["id"], "result": {}}, EVENT)
     assert session.heard.wait(BOUND_S), "the reader never heard the event"
     held_back.set()
-    assert session.heard_by_the_client(6) == THE_CONTEXT_CLOSED + ["reply", "console"]
+    assert session.heard_by_the_client(6) == ["console"] + THE_CONTEXT_CLOSED + ["reply"]
 
 
 @pytest.mark.parametrize("answered", [False, True], ids=["before the answer", "after the answer, before the reply is written"])
@@ -641,7 +642,7 @@ def test_a_context_closed_as_the_pipe_closes_says_so_and_leaves_no_place_held(se
         assert session.heard.wait(BOUND_S), "the reader never heard the event"
     session.engine.close()
     held_back.set()
-    expected = THE_CONTEXT_CLOSED + ["reply"] + (["console"] if answered else [])
+    expected = (["console"] if answered else []) + THE_CONTEXT_CLOSED + ["reply"]
     assert session.heard_by_the_client(len(expected)) == expected
     os.close(write)
     assert a_place_is_filled_without_waiting == []
@@ -994,7 +995,7 @@ def test_a_context_closed_under_a_command_says_the_error_of_it_after_the_close_o
     session.engine.answer(DETACHED, {"id": command["id"], "result": {}}, _engine("Test.after"))
     assert told.wait(BOUND_S), "the reader never heard the event"
     held_back.set()
-    assert session.heard_by_the_client(7) == ["close", "__dispose__", "error", "close", "__dispose__", "reply", "console"]
+    assert session.heard_by_the_client(7) == ["close", "__dispose__", "error", "console", "close", "__dispose__", "reply"]
 
 
 # THE LOCK OF THE WAY OUT IS A LEAF: the reader and the calls take it while they hold the lifecycle's lock (`decided`), so nobody
