@@ -8069,5 +8069,49 @@
   "fix": "oss-invisible/playwright@e70cd3e57ae03d216ea1e7eded1557adac312d5e",
   "pr": "oss-invisible/playwright#829",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_lab_stops_a_service_on_windows.py::test_a_dependent_that_starts_between_the_look_and_the_stop_does_not_leave_the_service_running",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the script drives System.ServiceProcess with Windows PowerShell: the test is skipped elsewhere and listed only in the Windows row of the suites",
+  "defect": "the lab read the dependents of a service once and asked each to stop once: a dependent that starts after that look made the stop of the service fail, and the lab waited out its limit without asking again",
+  "fix": "oss-invisible/playwright@9bf599da204fb129d3ade6fd2dc2a0d47001495b",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_lab_stops_a_service_on_windows.py::test_a_dependent_that_is_starting_is_waited_for_and_asked_to_stop_only_after",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the script drives System.ServiceProcess with Windows PowerShell: the test is skipped elsewhere and listed only in the Windows row of the suites",
+  "defect": "a dependent that was starting was asked to stop at once, was refused, and the stop of the service was then an error although it ended Stopped: the note of the refused request was read as part of the state",
+  "fix": "oss-invisible/playwright@9bf599da204fb129d3ade6fd2dc2a0d47001495b",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_lab_stops_a_service_on_windows.py::test_a_service_that_never_stops_is_an_error_with_every_state_and_the_last_failure_under_one_limit",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the script drives System.ServiceProcess with Windows PowerShell: the test is skipped elsewhere and listed only in the Windows row of the suites",
+  "defect": "the error of a service that does not stop did not say the state of its dependents, and each service waited for had a limit of its own instead of one limit for the whole stop",
+  "fix": "oss-invisible/playwright@9bf599da204fb129d3ade6fd2dc2a0d47001495b",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_dualstack_lab_names.py::test_a_port_that_is_free_once_w3svc_is_stopped_leaves_was_and_what_depends_on_it_alone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "to free port 80 the Windows lab stopped WAS after W3SVC although the port was already free, and with WAS every service that depends on it: NetPipeActivator was on and did not stop for over 60 s, why is not known, and the lab was not built (run 51923109834, job 160534992576, dualstack on Windows)",
+  "fix": "oss-invisible/playwright@9bf599da204fb129d3ade6fd2dc2a0d47001495b",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
  }
 ]
