@@ -16,8 +16,8 @@ import ci_two_looks as judge  # noqa: E402
 Arms = Mapping[str, Mapping[str, Any]]
 
 
-def entry(expected: float, noise: float, margin: float, **more: Any) -> Dict[str, Any]:
-    return dict({"expected": expected, "noise": noise, "margin": margin, "run": 1}, **more)
+def entry(share: float, noise: float, margin: float, **more: Any) -> Dict[str, Any]:
+    return dict({"share": share, "fixed": 0, "noise": noise, "margin": margin, "estimated": 1, "verified": [2]}, **more)
 
 
 def config(cases: Dict[str, Any], rounds: int = 4) -> Dict[str, Any]:

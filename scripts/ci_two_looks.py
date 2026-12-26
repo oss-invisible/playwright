@@ -4,10 +4,14 @@
     python scripts/ci_two_looks.py verdict --config ci/two-looks.json --readings DIR
 
 ``DIR`` holds the files the measuring test writes, one per machine (``tests/test_the_times_of_a_long_page_e2e.py``): the loads of each browser, each with its readings. A CASE is a system and an
-arm of the page (``linux/same-page``). The config names, for each case and each reading, what the CANDIDATE is compared with (the REFERENCES ``published`` and ``retail``), and for each the
-EXPECTED value, the NOISE between machines, the MARGIN of an identical copy and the run that measured them. All is judged on the machine that read it: the value of a machine is the mean of the
-middle half of the loads of the candidate over that of the reference (with ``"kind": "ms"``, the difference of the two, in ms: for a reading that is 0 on both). The deviation is the mean of the
-values of the machines over the expected one, minus 1 (with ms, the mean minus the expected one).
+arm of the page (``linux/same-page``). The config names, for each case and each reading, what the CANDIDATE is compared with (the REFERENCES ``published`` and ``retail``), and for each how the
+candidate is expected to follow it (``fixed`` ms plus ``share`` of the reference), the NOISE between machines, the MARGIN of an identical copy, the run that ESTIMATED them and the runs, others than
+that one, the choice of ``fixed`` and ``share`` was VERIFIED against. All is judged on the machine that read it: a reading of a browser there is the mean of the middle half of its loads, and the deviation of a machine is the
+candidate over the expected one, ``fixed + share x reference``, minus 1 (with ``"kind": "ms"``, the candidate minus the expected one, in ms: for a reading that is 0 on both). The deviation judged is
+the mean of the machines'.
+
+``fixed`` is 0 where the candidate is a share of the reference on every machine; it is over 0 where part of a time does not grow with the speed of the machine, so that a slow one and a fast one
+read the same deviation.
 
 A deviation against ``published`` counts when the candidate is SLOWER; against ``retail``, whose expected value is what is declared to differ, in either direction: grown, or gone.
 
@@ -31,12 +35,18 @@ from typing import Any, Dict, List, Optional, Tuple
 CANDIDATE = "candidate"
 COPY = "published_bis"
 REFERENCES = ("published", "retail")
+#: What an entry of the config can say of a reading against a reference.
+FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified")
 #: (case, look, machine) -> the record of that machine.
 Records = Dict[Tuple[str, str, int], Dict[str, Any]]
 
 
 def _number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _run(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
 def check_config(config: Dict[str, Any]) -> List[str]:
@@ -61,13 +71,22 @@ def check_config(config: Dict[str, Any]) -> List[str]:
                 where = "config: %s %s against %s" % (case, reading, reference)
                 if entry.get("kind", "ratio") not in ("ratio", "ms"):
                     out.append("%s: kind is neither ratio nor ms" % where)
-                for name in ("expected", "noise", "margin"):
+                for name in sorted(set(entry) - set(FIELDS)):
+                    out.append("%s: %s is not a field of an entry" % (where, name))
+                if not (_number(entry.get("share")) and entry["share"] > 0):
+                    out.append("%s: share is not a number over 0" % where)
+                for name in ("noise", "margin"):
                     if not (_number(entry.get(name)) and entry[name] >= 0):
                         out.append("%s: %s is not a number from 0 up" % (where, name))
-                if entry.get("kind", "ratio") == "ratio" and entry.get("expected") == 0:
-                    out.append("%s: a ratio cannot be expected to be 0" % where)
-                if not (isinstance(entry.get("run"), int) and entry["run"] > 0):
-                    out.append("%s: no run that measured it" % where)
+                if not _number(entry.get("fixed")):
+                    out.append("%s: fixed is not a number" % where)
+                if not _run(entry.get("estimated")):
+                    out.append("%s: no run that estimated it" % where)
+                verified = entry.get("verified")
+                if not (isinstance(verified, list) and verified and all(map(_run, verified))):
+                    out.append("%s: no run that verified it" % where)
+                elif entry.get("estimated") in verified:
+                    out.append("%s: verified against the run that estimated it" % where)
     return out
 
 
@@ -107,28 +126,29 @@ def _read(record: Dict[str, Any], browser: str, reading: str, rounds: int) -> Op
     return middle_mean(values)
 
 
-def _values(records: List[Dict[str, Any]], browser: str, against: str, reading: str, kind: str, rounds: int, where: str, problems: List[str]) -> List[float]:
-    """``browser`` against ``against`` on each machine: a ratio, or with ``kind`` ms a difference."""
+def _deviations(records: List[Dict[str, Any]], browser: str, against: str, reading: str, entry: Dict[str, Any], rounds: int, where: str, problems: List[str]) -> List[float]:
+    """How far ``browser`` stands on each machine from what ``entry`` expects of it beside ``against``: a share of the expected time, or with ``kind`` ms a time."""
     out = []
     for record in records:
         mine, theirs = _read(record, browser, reading, rounds), _read(record, against, reading, rounds)
         at = "%s %s, %s look, machine %d" % (where, reading, record["look"], record["machine"])
         if mine is None or theirs is None:
             problems.append("%s: %s is missing on %s" % (at, reading, browser if mine is None else against))
-        elif kind == "ms":
-            out.append(mine - theirs)
-        elif theirs <= 0:
-            problems.append("%s: %s reads %s on %s, no ratio" % (at, reading, theirs, against))
         else:
-            out.append(mine / theirs)
+            expected = entry["fixed"] + entry["share"] * theirs
+            if entry.get("kind") == "ms":
+                out.append(mine - expected)
+            elif theirs <= 0 or expected <= 0:
+                problems.append("%s: %s reads %s on %s, no ratio" % (at, reading, theirs, against))
+            else:
+                out.append(mine / expected - 1)
     return out
 
 
-def _beyond(values: List[float], entry: Dict[str, Any], reference: str, factor: float) -> bool:
+def _beyond(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float) -> bool:
     """Whether the machines stand from the expected value by more than ``factor`` x their noise / sqrt(machines), and than the margin."""
-    mean = sum(values) / len(values)
-    deviation = mean - entry["expected"] if entry.get("kind") == "ms" else mean / entry["expected"] - 1
-    limit = max(factor * entry["noise"] / math.sqrt(len(values)), entry["margin"])
+    deviation = sum(deviations) / len(deviations)
+    limit = max(factor * entry["noise"] / math.sqrt(len(deviations)), entry["margin"])
     return (abs(deviation) if reference == "retail" else deviation) > limit
 
 
@@ -149,7 +169,7 @@ def first_look(config: Dict[str, Any], records: Records, problems: List[str]) ->
             continue
         for reading, references in readings.items():
             for reference, entry in references.items():
-                values = _values(machines, CANDIDATE, reference, reading, entry.get("kind", "ratio"), config["rounds"], "%s against %s" % (case, reference), problems)
+                values = _deviations(machines, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems)
                 if len(values) == len(machines):
                     out[(case, reading, reference)] = _beyond(values, entry, reference, config["doubt"])
     return out
@@ -174,15 +194,14 @@ def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str,
         both = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1)] + more
         for reading, references in config["cases"][case].items():
             if "published" in references:                              # the identical copy, on every reading of the case
-                entry = references["published"]
-                copies = _values(more, COPY, "published", reading, entry.get("kind", "ratio"), config["rounds"], "%s, the identical copy" % case, problems)
+                entry = dict(references["published"], fixed=0, share=1)      # a copy is expected to read what the other one reads
+                copies = _deviations(more, COPY, "published", reading, entry, config["rounds"], "%s, the identical copy" % case, problems)
                 if len(copies) == len(more):
-                    mean = sum(copies) / len(copies)
-                    if abs(mean if entry.get("kind") == "ms" else mean - 1) > entry["margin"]:
+                    if abs(sum(copies) / len(copies)) > entry["margin"]:
                         problems.append("%s %s: the bench is broken, two copies of the published package stand apart by more than the margin" % (case, reading))
             for reference, entry in references.items():
                 if found.get((case, reading, reference)):
-                    values = _values(both, CANDIDATE, reference, reading, entry.get("kind", "ratio"), config["rounds"], "%s against %s" % (case, reference), problems)
+                    values = _deviations(both, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems)
                     if len(values) == len(both):
                         red[(case, reading, reference)] = _beyond(values, entry, reference, config["red"])
     return red

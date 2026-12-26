@@ -111,7 +111,7 @@ def test_the_gap_of_each_machine_of_a_new_page_under_windows_is_green(tmp_path, 
     cfg = records.declared("windows/new-page", "longest_gap")
     references = cfg["cases"]["windows/new-page"]["longest_gap"]
     del references["published"]
-    references["retail"]["expected"] = statistics.fmean(ratios)
+    references["retail"]["share"] = statistics.fmean(ratios)
     red = []
     for first, ratio in enumerate(ratios):
         def arms(machine, first=first):

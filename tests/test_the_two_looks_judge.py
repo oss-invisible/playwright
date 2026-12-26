@@ -157,7 +157,7 @@ def test_a_value_of_a_machine_is_the_mean_of_the_middle_half_of_its_loads():
 
 @pytest.mark.parametrize("ms, red", [(0.0, False), (50.0, True)], ids=["none", "one-on-ours-alone"])
 def test_a_reading_that_is_zero_on_both_is_judged_in_ms(tmp_path, monkeypatch, ms, red):
-    zero = entry(0, 0, 0, kind="ms")
+    zero = entry(1, 0, 0, kind="ms")
     cfg = config({CASE: {"long_tasks": {"published": zero, "retail": zero}}})
     arms = {"retail": {"long_tasks": 0}, "published": {"long_tasks": 0}, "candidate": {"long_tasks": ms}}
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
@@ -168,10 +168,16 @@ def test_a_reading_that_is_zero_on_both_is_judged_in_ms(tmp_path, monkeypatch, m
     (lambda c: c.__setitem__("red", 0), "red is not a positive number"),
     (lambda c: c["cases"].clear(), "no case"),
     (lambda c: c["cases"][CASE][READ].__setitem__("serie", entry(1.0, 0.1, 0.1)), "is compared with"),
-    (lambda c: c["cases"][CASE][READ]["retail"].pop("run"), "no run that measured it"),
+    (lambda c: c["cases"][CASE][READ]["retail"].pop("estimated"), "no run that estimated it"),
+    (lambda c: c["cases"][CASE][READ]["retail"].pop("verified"), "no run that verified it"),
+    (lambda c: c["cases"][CASE][READ]["retail"].__setitem__("verified", []), "no run that verified it"),
+    (lambda c: c["cases"][CASE][READ]["retail"].__setitem__("verified", [2, 1]), "verified against the run that estimated it"),
     (lambda c: c["cases"][CASE][READ]["retail"].__setitem__("margin", -0.1), "margin is not a number from 0 up"),
-    (lambda c: c["cases"][CASE][READ]["retail"].__setitem__("expected", 0), "a ratio cannot be expected to be 0"),
-], ids=["no-rounds", "no-red-factor", "no-case", "an-unknown-reference", "no-run", "a-margin-under-zero", "a-ratio-of-zero"])
+    (lambda c: c["cases"][CASE][READ]["retail"].__setitem__("share", 0), "share is not a number over 0"),
+    (lambda c: c["cases"][CASE][READ]["retail"].pop("fixed"), "fixed is not a number"),
+    (lambda c: c["cases"][CASE][READ]["retail"].__setitem__("expected", 1.15), "expected is not a field of an entry"),
+], ids=["no-rounds", "no-red-factor", "no-case", "an-unknown-reference", "no-estimating-run", "no-verifying-run", "an-empty-list-of-verifying-runs", "verified-on-its-own-run",
+        "a-margin-under-zero", "a-share-of-zero", "no-fixed-part", "a-field-nobody-reads"])
 def test_a_config_that_cannot_judge_is_red(tmp_path, capsys, change, word):
     cfg = json.loads(json.dumps(CONFIG))
     change(cfg)
@@ -202,11 +208,24 @@ def _beyond(cfg, case, name, reference):
 @pytest.mark.parametrize("change", ["as-declared", "grown", "shorter-than-declared", "slower-than-published"])
 def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch, change, case, name):
     cfg = declared(case, name)
-    expected = cfg["cases"][case][name]["retail"]["expected"]
-    against_retail = expected * {"grown": 1 + _beyond(cfg, case, name, "retail"), "shorter-than-declared": 1 - _beyond(cfg, case, name, "retail")}.get(change, 1)
+    against_retail = {"grown": 1 + _beyond(cfg, case, name, "retail"), "shorter-than-declared": 1 - _beyond(cfg, case, name, "retail")}.get(change, 1)
     against_published = 1 + _beyond(cfg, case, name, "published") if change == "slower-than-published" else 1
-    arms = {"candidate": {name: 100.0}, "retail": {name: 100.0 / against_retail}, "published": {name: 100.0 / against_published}}
+
+    def reference(of, times):
+        """What the reference ``of`` reads for a candidate of 100 ms to stand ``times`` the time the config expects of it."""
+        value = cfg["cases"][case][name][of]
+        return {name: (100.0 / times - value["fixed"]) / value["share"]}
+
+    arms = {"candidate": {name: 100.0}, "retail": reference("retail", against_retail), "published": reference("published", against_published)}
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == (change != "as-declared")
+
+
+@pytest.mark.parametrize("retail_ms", [10.0, 100.0], ids=["a-fast-machine", "a-slow-machine"])
+@pytest.mark.parametrize("longer, red", [(1.0, False), (1.2, True)], ids=["as-declared", "a-fifth-longer"])
+def test_a_time_with_a_part_that_does_not_grow_with_the_machine_is_judged_alike_on_a_fast_and_a_slow_one(tmp_path, monkeypatch, retail_ms, longer, red):
+    cfg = config({CASE: {READ: {"retail": entry(0.772, 0.0478, 0.05, fixed=8.39)}}})
+    arms = {"retail": {READ: retail_ms}, "candidate": {READ: longer * (8.39 + 0.772 * retail_ms)}}
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
 @pytest.mark.parametrize("names", [["retail", "published", "candidate"], ["retail", "published", "candidate", "published_bis"]], ids=["first-look", "second-look"])
