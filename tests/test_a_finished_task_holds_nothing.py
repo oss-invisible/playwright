@@ -8,8 +8,7 @@ awaited-by set and removes it only from the futures that complete (CPython
 gh-152569). Every protocol message races the transport's `on_error_future`,
 which never completes while the connection is healthy, so every task that ever
 sent a message - with its frame, its locals and whatever result it was holding -
-stayed reachable until the browser closed: 178,299 finished tasks after ten
-minutes of a page fetching in a loop.
+stayed reachable until the browser closed.
 """
 from __future__ import annotations
 

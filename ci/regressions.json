@@ -8135,5 +8135,49 @@
   "fix": "oss-invisible/playwright@67352c200ae86a097e1836a2e9c7d5d45eb078c5",
   "pr": "oss-invisible/playwright#831",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_reply_leaves_where_the_engine_answered.py::test_the_reply_reaches_the_client_before_what_the_engine_said_after_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the reply of a command was said by a thread of the answer pool that waited for the engine, not at the place the engine answered, so a handler of an event the page produced after the answer could run before the call had returned",
+  "fix": "oss-invisible/playwright@0d015109de773fb3ca5f910bc1b1b0bffcbb9349",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_binding_call_is_said_when_it_is_made.py::test_the_client_hears_the_call_before_the_dialog_written_after_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the server asked the page for its address before it said a call of an exposed function, so a dialog the page opened right after the call held the call back and reached the client before it",
+  "fix": "oss-invisible/playwright@850fc59a5ff41838954261128c636ca5e39acd47",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_page_built_while_its_context_or_its_opener_closes_names_nothing_that_is_gone.py::test_a_page_built_while_a_reply_holds_its_place_is_announced_in_the_turn_of_its_context",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the main frame of a page is announced before the page has a guid, and reading it to order what the server says failed the newPage whenever a reply held its place on the way out",
+  "fix": "oss-invisible/playwright@b15ceb6fd06f73188792d6e57d524248bcf55fd9",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_reply_leaves_where_the_engine_answered.py::test_a_pipe_that_closes_under_a_command_is_waited_for_with_no_place_held",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the reader took a place on the way out for a command that the closing of the pipe settled, and the caller waited for the last lines of the browser with that place held",
+  "fix": "oss-invisible/playwright@b15ceb6fd06f73188792d6e57d524248bcf55fd9",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
  }
 ]

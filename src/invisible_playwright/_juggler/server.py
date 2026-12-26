@@ -37,7 +37,6 @@ import json
 import math
 import os
 import pathlib
-import queue
 import sys
 import tempfile
 import secrets
@@ -75,6 +74,7 @@ from invisible_core.juggler.lifecycle import Lifecycle
 # `user.js` writer are the core's since 0.30.0, and their tests are there.)
 from ._arguments import Argument, refuse_handles, split, _is_plain
 from .steps import Blocking, Call, Evaluate, World, run_blocking
+from .way_out import ANSWERING, leave_the_place
 from ._marshal import (_js_number, _as_script, _button, _caller_timeout,
                        _console_text,
                        _deserialize, _guid_of,
@@ -115,6 +115,7 @@ class DisposableDispatcher(Dispatcher):
     """
 
     TYPE = "Disposable"
+    IN_ENGINE_ORDER = frozenset({"dispose"})
     METHODS = {"dispose": "op_dispose"}
 
     def __init__(self, server, parent, undo) -> None:
@@ -884,6 +885,13 @@ class ElementHandleDispatcher(Dispatcher):
     AT_ONCE = {
     }
 
+    IN_ENGINE_ORDER = frozenset({
+        "boundingBox", "checkHitTarget", "textContent", "innerText", "innerHTML", "inputValue", "getAttribute",
+        "scrollIntoViewIfNeeded", "screenshot", "ownerFrame", "contentFrame", "getProperty", "getPropertyList",
+        "jsonValue", "querySelectorAll", "evalOnSelector", "evalOnSelectorAll", "isVisible", "isHidden", "isEnabled",
+        "isDisabled", "isChecked", "isEditable", "evaluateExpression", "evaluateExpressionHandle", "querySelector",
+        "waitForElementState"
+    })
     METHODS = {
         "dispose": "op_dispose",
         "boundingBox": "op_bounding_box",
@@ -1173,6 +1181,7 @@ class ElementHandleDispatcher(Dispatcher):
                 raise TimeoutError(
                     "Timeout %dms exceeded waiting for the element to be %s"
                     % (round(deadline.seconds * 1000), state))
+            leave_the_place()
             time.sleep(deadline.slice(_RETRY_WAITS[min(turn, len(_RETRY_WAITS) - 1)]))
             turn += 1
 
@@ -1506,6 +1515,12 @@ class FrameDispatcher(Dispatcher):
         "setTestIdAttributeName": "refuses at once: no client sends it to a Frame",
     }
 
+    IN_ENGINE_ORDER = frozenset({
+        "title", "content", "isVisible", "isHidden", "readAll", "frameElement", "resolveSelector", "evalOnSelector",
+        "evalOnSelectorAll", "evaluateExpression", "evaluateExpressionHandle", "querySelector", "querySelectorAll",
+        "queryCount", "waitForFunction", "getAttribute", "innerText", "innerHTML", "textContent", "inputValue",
+        "isChecked", "isDisabled", "isEditable", "isEnabled", "expect", "ariaSnapshot"
+    })
     METHODS = {
         "goto": "op_goto",
         "querySelector": "op_query_selector",
@@ -1636,9 +1651,6 @@ class FrameDispatcher(Dispatcher):
         #: The load states the client has been told this frame has (the initializer's, then each `loadstate`): what the hand-over of the
         #: page from its buffer to its dispatcher compares the lifecycle's states with (`PageDispatcher._reconcile_frame`).
         self.told_states = set(load_states or ["commit"])
-        #: The address the client has been TOLD (the initializer's, then each `navigated` once it has gone up). `url`
-        #: is set a moment before the event is sent; a BindingCall waits for this one (`_announce_binding`).
-        self.committed_url = url
         #: Same reason, and both navigation events report it: a same-document
         #: navigation carries no name, so it has to repeat the one the frame
         #: already has rather than blank it.
@@ -1826,6 +1838,7 @@ class FrameDispatcher(Dispatcher):
                 return {"value": value}
             if deadline.passed():
                 raise expired()
+            leave_the_place()
             time.sleep(deadline.slice(0.05))
 
     def op_text_content(self, params: Dict) -> Any:
@@ -2628,6 +2641,7 @@ class FrameDispatcher(Dispatcher):
                     % ("not " if is_not else "", expression,
                        round(deadline.seconds * 1000)),
                     details, call.lines)
+            leave_the_place()
             time.sleep(deadline.slice(0.1))
 
     #: What Playwright's server hands the injected `expect` of the caller's
@@ -3533,6 +3547,7 @@ class ResponseDispatcher(Dispatcher):
         "httpVersion": "reads what the object already holds: bookkeeping",
     }
 
+    IN_ENGINE_ORDER = frozenset({"body"})
     METHODS = {
         "body": "op_body",
         "rawResponseHeaders": "op_raw_response_headers",
@@ -4005,6 +4020,7 @@ class BindingCallDispatcher(Dispatcher):
     holding, in the context the call came from (`controller.deliver`, see `_bindings`)."""
 
     TYPE = "BindingCall"
+    IN_ENGINE_ORDER = frozenset({"resolve", "reject"})
     METHODS = {"resolve": "op_resolve", "reject": "op_reject"}
 
     def ending_page(self) -> "PageDispatcher":
@@ -4094,6 +4110,11 @@ class PageDispatcher(Dispatcher):
                  "when no thread of the pool gets the processor",
     }
 
+    IN_ENGINE_ORDER = frozenset({
+        "setViewportSize", "emulateMedia", "screenshot", "screencastStart", "bringToFront", "exposeBinding",
+        "requestGC", "webStorageItems", "webStorageGetItem", "webStorageSetItem", "webStorageRemoveItem",
+        "webStorageClear", "runBeforeUnload", "addInitScript", "setNetworkInterceptionPatterns", "screencastStop"
+    })
     METHODS = {
         "screencastFrameAck": "op_noop",
         "mouseMove": "op_mouse_move",
@@ -4255,6 +4276,7 @@ class PageDispatcher(Dispatcher):
             with context.browser.events_gate():
                 self.lifecycle = Lifecycle(conn, session)
                 self._injected = InjectedScript(conn, session)
+                _leave_before_a_world_is_awaited(self._injected)
                 conn.add_listener(self._route_juggler_event)
                 # ⛔ THE EVENTS THIS PAGE ALREADY MISSED, handed over now that the two things that need them exist. `Page.frameAttached` and
                 # the `Runtime.executionContextCreated` pair are sent by the browser BEFORE the `Browser.newPage` reply that told us which
@@ -4359,10 +4381,9 @@ class PageDispatcher(Dispatcher):
         self._dialogs_seen = 0
         #: `page.expose_binding` names -> the script that makes the function (see `_bindings`).
         self._exposed: Dict[str, str] = {}
-        #: The calls of exposed functions, announced in the order they were made, by one worker (see `_on_binding_called`).
-        self._binding_jobs: "queue.Queue" = queue.Queue()
-        self._binding_running = False
-        self._binding_lock = threading.Lock()
+        #: Calls of exposed functions the client cannot be told of yet, by execution context, in the order they were made: (frame id if
+        #: the context is known, the call). Under the lifecycle's lock (see `_tell_calls`).
+        self._calls_waiting: Dict[str, "collections.deque"] = {}
         #: (execution context, native name) -> objectId of the function that answers the calls made there (see `_bindings`).
         self._binding_ends: Dict[tuple, str] = {}
         self.main_frame_id = self._main_frame_unless_gone()
@@ -4610,6 +4631,7 @@ class PageDispatcher(Dispatcher):
                 return
             self.lifecycle.announce = self._on_lifecycle
             self._reconcile_frames()
+            self._tell_all_calls()
 
     @staticmethod
     def _last_commit(known: Any) -> Any:
@@ -4664,7 +4686,6 @@ class PageDispatcher(Dispatcher):
             frame.url, frame.name, frame.told_commit = url, name, commit
             navigation = known._commits[-1][1] if known._commits else None
             frame.emit("navigated", {"url": url, "name": name, "newDocument": self.navigation_document(navigation)})
-            frame.committed_url = url
         for state in self.CANON_STATES:
             if state in known.states:
                 # One the client knows already (the initializer's snapshot) is not said twice: `emit` only keeps it for the replay after the
@@ -4685,6 +4706,10 @@ class PageDispatcher(Dispatcher):
         # parent moved away was never retired: after six navigations
         # `page.frames` held eight entries for two frames (2026-10-12).
         if what == "frameDetached":
+            # A call still waiting for this frame is told while the client has it.
+            for context_id, waiting in list(self._calls_waiting.items()):
+                if waiting[0][0] == frame_id:
+                    self._tell_calls(context_id, gone=True)
             child = self._frames.pop(frame_id, None)
             self._told_attached.discard(frame_id)
             if child is not None:
@@ -4727,6 +4752,7 @@ class PageDispatcher(Dispatcher):
             # `_onSameDocumentNavigation` sends.
             child.url = url or ""
             child.emit("navigated", {"url": child.url, "name": child.name})
+            self._tell_all_calls()
         elif what == "documentOpened":
             # A `document.open()` of `set_content`: the states of the old document are gone, and the new one says its own.
             if self._announced_closed:
@@ -4756,7 +4782,7 @@ class PageDispatcher(Dispatcher):
                 "newDocument": self.navigation_document(navigation),
             })
             child.emit("loadstate", {"add": "commit"})
-            child.committed_url = child.url
+            self._tell_all_calls()
 
     #: Events held while the page is being built. The birth of a page is a
     #: burst of a few dozen; a page that never finishes building must not
@@ -4965,6 +4991,26 @@ class PageDispatcher(Dispatcher):
                 target=self._file_chooser_in_turn, args=(self._announcements.arrived(), params))
         elif method == "Page.bindingCalled":
             self._on_binding_called(params)
+        # What can end the wait of a call (`_tell_calls`), with the commit the lifecycle announces.
+        elif method == "Runtime.executionContextCreated":
+            if self._calls_waiting:
+                with self.lifecycle._cv:
+                    self._tell_calls(params["executionContextId"])
+        elif method == "Runtime.executionContextDestroyed":
+            if self._calls_waiting:
+                with self.lifecycle._cv:
+                    self._tell_calls(params["executionContextId"], gone=True)
+        elif method == "Runtime.executionContextsCleared":
+            if self._calls_waiting:
+                with self.lifecycle._cv:
+                    # The worlds the client held are over: a call of one of them is waited for by no event.
+                    for context_id, waiting in list(self._calls_waiting.items()):
+                        if waiting[0][0] is not None:
+                            self._tell_calls(context_id, gone=True)
+        elif method == "Page.navigationAborted":
+            if self._calls_waiting:
+                with self.lifecycle._cv:
+                    self._tell_all_calls()
         elif method == "Page.crashed":
             # Before the engine detaches the target: whoever its disposal wakes reads it.
             self.crashed = True
@@ -5803,12 +5849,9 @@ class PageDispatcher(Dispatcher):
         return {"disposable": handle.channel}
 
     def _on_binding_called(self, params: Dict) -> None:
-        """The page called an exposed function. Announced to the client from a worker, in order, and not here.
-
-        OFF THE READER THREAD, because the announcement may need an answer from the engine (the address of the document
-        that called, see `_announce_binding`), which only the reader can deliver. In order, because two calls made one
-        after the other are announced one after the other: one worker per page, started by the first call and gone after
-        thirty idle seconds."""
+        """The page called an exposed function: said to the client in the turn of the message, as Playwright's server does it
+        (`PageBinding.dispatch`), and with no question to the engine - a page stopped by the `alert` written after the call could not
+        answer one, and the client heard the dialog first."""
         payload = params.get("payload")
         if isinstance(payload, dict) and payload.get("bindingEnd"):
             # The page-side end of a binding, handed over by its script once, before any call: kept for the answers.
@@ -5817,53 +5860,62 @@ class PageDispatcher(Dispatcher):
         call = _bindings.read_call(payload)
         if call is None:
             return
-        self._binding_jobs.put((self._announcements.arrived(), params.get("executionContextId"), call))
-        with self._binding_lock:
-            if self._binding_running:
-                return
-            self._binding_running = True
-        # ⛔ NOT `Thread.start` HERE: this is the reader, and the browser's thread starter does it (`ThreadStarter`).
-        self.context.browser.thread_starter.start(target=self._binding_loop)
+        context_id = params.get("executionContextId")
+        with self.lifecycle._cv:
+            waiting = self._calls_waiting.setdefault(context_id, collections.deque())
+            waiting.append((self.injected.frame_of_context(context_id), call))
+            self._tell_calls(context_id)
 
-    def _binding_loop(self) -> None:
-        while True:
-            try:
-                number, context_id, call = self._binding_jobs.get(timeout=30.0)
-            except queue.Empty:
-                with self._binding_lock:
-                    if self._binding_jobs.empty():
-                        self._binding_running = False
-                        return
-                continue
-            try:
-                self._announce_binding(context_id, *call)
-            except Exception:
-                pass
-            finally:
-                self._announcements.said(number)
+    def _tell_all_calls(self) -> None:
+        for context_id in list(self._calls_waiting):
+            self._tell_calls(context_id)
 
-    def _announce_binding(self, context_id: str, name: str, seq: int, args: List[Any]) -> None:
-        """A BindingCall to the client, or an error to the page when nobody exposed `name` here (left alone the
-        page's promise would wait for ever).
+    def _tell_calls(self, context_id: str, gone: bool = False) -> None:
+        """Say the calls of `context_id` that can be said, oldest first. Under the lifecycle's lock. `gone`: the context or its frame is
+        over, nothing more will be said of it.
 
-        THE FRAME THE CLIENT IS TOLD OF HAS TO HAVE ITS ADDRESS. A script that calls the function in its first lines
-        runs before the lifecycle has told the client the document committed, and the call would name a frame whose
-        `url` is still the empty one. The address is asked of the document that called, and the call waits (a second
-        at most) until the client has been told that same address."""
-        injected = self.injected
-        native = self._exposed.get(name) or self.context._exposed.get(name)
-        if native is None:
-            return          # nothing exposed under this name here: the page's promise cannot be answered, and was not offered
-        frame = self.frame_for(injected.frame_of_context(context_id) or self.frame.frame_id)
-        try:
-            href = injected.call_raw(context_id, "() => location.href", [], by_value=True, timeout=5.0).get("value")
-        except Exception:
-            href = None
-        end = time.monotonic() + 1.0
-        while href and frame.committed_url != href and time.monotonic() < end:
-            time.sleep(0.005)
-        binding = BindingCallDispatcher(self.server, self, frame, context_id, native, name, seq, args)
-        self.emit("bindingCall", {"binding": binding.channel})
+        ⛔ THE CLIENT READS THE ADDRESS OF THE FRAME A CALL NAMES, so a call waits until the frame the client has is on the document that
+        called. The engine says a call at once, but holds the commit of an <iframe> of another process that has no name until the embedder
+        has said the name (`PageHandler._commitWithTheNameFromTheEmbedder`), with what the frame says after it. So a context the engine
+        has not said yet, or a document the frame is not on while one of its navigations is in flight, is waited for: by the event that
+        says it, never by time, and the reply of no command waits for it."""
+        waiting = self._calls_waiting.get(context_id)
+        while waiting and not self._announced_closed:
+            frame_id, call = waiting[0]
+            frame_id = frame_id or self.injected.frame_of_context(context_id)
+            name, seq, args, address = call
+            if not gone:
+                if frame_id is None:
+                    return
+                if not self._client_is_on(frame_id, address):
+                    waiting[0] = (frame_id, call)
+                    return
+            waiting.popleft()
+            native = self._exposed.get(name) or self.context._exposed.get(name)
+            if native is None:
+                continue        # nothing exposed under this name here: the page's promise cannot be answered, and was not offered
+            frame = self.frame
+            if frame_id is not None and (not gone or frame_id in self._frames):
+                frame = self.frame_for(frame_id)
+            binding = BindingCallDispatcher(self.server, self, frame, context_id, native, name, seq, args)
+            self.emit("bindingCall", {"binding": binding.channel})
+        self._calls_waiting.pop(context_id, None)
+
+    def _client_is_on(self, frame_id: str, address: str) -> bool:
+        """False while the frame the client has is not yet on the document at `address` and a navigation of it is in flight.
+        `address` is the document's `location.href`, which has no user and password; the engine's addresses keep them."""
+        frame = self.frame_for(frame_id)
+        if not address or address == _as_the_page_reads_it(frame.url or "about:blank"):
+            return True
+        known = self.lifecycle.frame(frame_id)
+        if known is None:
+            return True
+        if _as_the_page_reads_it(known.url or "") == address:
+            self._reconcile_frames()        # heard by the lifecycle and not yet said: a page being born
+            return True
+        navigation = known.navigation
+        return not (navigation in known._started and navigation not in known.aborted
+                    and not any(commit[1] == navigation for commit in known._commits))
 
     def op_bring_to_front(self, params: Dict) -> Any:
         self.send("Page.bringToFront", {})
@@ -6144,7 +6196,7 @@ class PageDispatcher(Dispatcher):
 
     @property
     def _announcements(self) -> Announcements:
-        """Made by the first event that needs it, on the engine's reader: a page with no function exposed and no file chooser has none."""
+        """Made by the first event that needs it, on the engine's reader: a page with no file chooser has none."""
         made = self.__dict__.get("_owed_events")
         if made is None:
             made = self.__dict__.setdefault("_owed_events", Announcements())
@@ -6237,6 +6289,15 @@ class PageDispatcher(Dispatcher):
 
 
 # ── context, browser, browser type ──────────────────────────────────────────
+def _as_the_page_reads_it(url: str) -> str:
+    """`url` without the user and password of its authority, as `location.href` of its document says it; every other byte stays."""
+    scheme, separator, rest = url.partition("://")
+    if not separator:
+        return url
+    end = min((found for found in map(rest.find, "/?#") if found >= 0), default=len(rest))
+    return scheme + separator + rest[:end].rpartition("@")[2] + rest[end:]
+
+
 def _address(context_id: Optional[str], params: Dict) -> Dict:
     """The context a `Browser.*` command is about, in the form Juggler reads.
 
@@ -6371,6 +6432,7 @@ class ArtifactDispatcher(Dispatcher):
     """
 
     TYPE = "Artifact"
+    IN_ENGINE_ORDER = frozenset({"cancel"})
     METHODS = {
         "pathAfterFinished": "op_path_after_finished",
         "saveAs": "op_save_as",
@@ -6486,6 +6548,11 @@ class BrowserContextDispatcher(Dispatcher):
         "createTempFiles": "makes a folder and the streams that fill it: disk and bookkeeping",
     }
 
+    IN_ENGINE_ORDER = frozenset({
+        "addInitScript", "exposeBinding", "addCookies", "cookies", "clearCookies", "grantPermissions",
+        "clearPermissions", "setGeolocation", "setSessionGeo", "setSessionRoad", "setOffline", "storageState",
+        "setStorageState", "setNetworkInterceptionPatterns"
+    })
     METHODS = {
         "newPage": "op_new_page",
         "close": "op_close",
@@ -7067,15 +7134,58 @@ NO_OVERRIDE = "no-override"
 NO_OVERRIDE_OPTIONS = ("colorScheme", "reducedMotion", "forcedColors")
 
 
+def _told_to_the_answer(write: Callable) -> Callable:
+    """`send_async` that tells the answer of the running call (`way_out.Answer`) of the command written, and, on the reader, of its
+    reply, before whoever asked to hear it. With no answer running it is `send_async` as it was handed in."""
+    def told(answer: Any, method: str, params: Optional[Dict] = None, session: Optional[str] = None,
+             on_done: Optional[Callable] = None, timeout: Optional[float] = None) -> Any:
+        command = answer.writing()
+
+        def heard(reply: Any) -> None:
+            # A closed pipe is no answer of the engine, and whoever waits for this reply goes on to wait for the browser's last lines
+            # (`PendingReply.closed`): no place is taken for it, so none is held over that wait.
+            if not reply.closed():
+                answer.answered(command)
+            if on_done is not None:
+                on_done(reply)
+
+        # A bound belongs to a command somebody hears: without one of theirs, none is set for ours.
+        bound = {} if on_done is None or timeout is None else {"timeout": timeout}
+        return write(method, params, session, on_done=heard, **bound)
+
+    def send(*args: Any, **kwargs: Any) -> Any:
+        answer = ANSWERING.get()
+        return write(*args, **kwargs) if answer is None else told(answer, *args, **kwargs)
+
+    return send
+
+
+def _leave_before_a_world_is_awaited(injected: Any) -> None:
+    """A world of a frame that the engine has not made yet is waited for, and a place of `way_out` is never held across a wait."""
+    wait_for = injected._world
+
+    def world(frame_id: str, name: str, deadline: Any) -> Any:
+        answer = ANSWERING.get()
+        if answer is not None and (frame_id, name) not in injected.contexts:
+            answer.leave()
+        return wait_for(frame_id, name, deadline)
+
+    injected._world = world
+
+
 def _note_the_writes_of(conn: Any) -> None:
     """Every command to the engine leaves through `send_async` (`send` is it and a wait) or `post`: the call writing one is marked
-    (`note_written`), whichever thread it runs on, its log travelling in the context."""
+    (`note_written`), whichever thread it runs on, its log travelling in the context, and the answer of the call hears of the commands
+    that have a reply."""
     if getattr(conn, "_writes_are_noted", False):
         return
     for name in ("send_async", "post"):
         write = getattr(conn, name, None)
         if write is None:
             continue
+
+        if name == "send_async":
+            write = _told_to_the_answer(write)
 
         def noted(*args: Any, _write: Callable = write, **kwargs: Any) -> Any:
             written = _write(*args, **kwargs)
@@ -7088,6 +7198,7 @@ def _note_the_writes_of(conn: Any) -> None:
 
 class BrowserDispatcher(Dispatcher):
     TYPE = "Browser"
+    IN_ENGINE_ORDER = frozenset({"setSessionRoad"})
     METHODS = {"newContext": "op_new_context", "close": "op_close",
                "newPage": "op_new_page", "setSessionRoad": "op_set_session_road", "setSessionGeo": "op_set_session_geo"}
 

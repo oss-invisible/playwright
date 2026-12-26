@@ -337,3 +337,28 @@ def test_the_function_has_run_when_the_command_that_called_it_returns(browser, u
     for n in range(20):
         page.evaluate("n => { notify(n); }", n)
         assert seen[-1:] == [n]
+
+
+def test_a_call_made_before_a_dialog_reaches_the_client_before_it(browser, url):
+    """`notify(); alert(1)` in one task of the page: the client hears the call and then the dialog, as from Playwright's server. Judged on
+    the wire, since a sync client promises no order between two handlers of its own. Known-bad: a call that asks the page for its address
+    before it is said, and the page stands on the dialog."""
+    page = browser.new_context().new_page()
+    page.goto(url, wait_until="load")
+    page.expose_function("notify", lambda: None)
+    page.on("dialog", lambda dialog: dialog.accept())
+    transport = page._impl_obj._connection._transport
+    heard, deliver = [], transport.on_message
+
+    def note(message):
+        if message.get("method") in ("bindingCall", "dialog"):
+            heard.append(message["method"])
+        deliver(message)
+
+    transport.on_message = note
+    try:
+        page.evaluate("() => { notify(); alert(1); }")
+        wait_until(lambda: len(heard) >= 2, 30, lambda: page.wait_for_timeout(50))
+    finally:
+        transport.on_message = deliver
+    assert heard == ["bindingCall", "dialog"]

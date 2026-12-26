@@ -8,7 +8,6 @@ Known-bad: `close` answered wholly by a thread of the pool.
 """
 from __future__ import annotations
 
-import queue
 import threading
 from types import SimpleNamespace
 from typing import Any, List
@@ -90,9 +89,7 @@ def _page(conn: _Conn) -> "tuple[Server, _HeldPool, PageDispatcher, List[str]]":
     page.context = SimpleNamespace(_exposed={}, browser=SimpleNamespace(conn=conn))
     page._exposed = {}
     page._request_log = []
-    page._binding_jobs = queue.Queue()
-    page._binding_running = False
-    page._binding_lock = threading.Lock()
+    page._calls_waiting = {}
     page._binding_ends = {}
     page._screencast_lock = threading.Lock()
     page._screencast_id = None

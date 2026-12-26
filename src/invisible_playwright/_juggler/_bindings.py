@@ -9,7 +9,9 @@ function", a controller) is the driver's signature. Nothing is left:
 * The script takes the native function off the window at once and keeps it in a closure; defines `foo` (an ordinary function whose
   source says nothing of what it is for); and hands the engine, through the native function, the function that answers a call
   (the engine keeps it as an object of that context and reports its id: `payload.bindingEnd`).
-* A call travels as a JSON string through the native function; the answer is `Runtime.callFunction` on the kept function.
+* A call travels through the native function as a JSON string, a newline and the address of the document that calls; the answer is
+  `Runtime.callFunction` on the kept function. The address is read by the script from `location`, which the page cannot replace, and
+  is never part of the object the page's `toJSON` sees: nothing a page reads is added by it.
 
 LIMIT, SAID HERE. Arguments and results cross as JSON: `undefined`, functions and `NaN` arrive as `null`, and a `Date` as its ISO
 string. A caller who needs one passes it as a string. Workers do not get the function (the engine installs bindings in the frames
@@ -25,14 +27,14 @@ def install_script(native: str, name: str) -> str:
     """Run by the engine in each document, after it exports the native function `native` on the window."""
     return (
         "(() => {"
-        " const send = globalThis[%(native)s];"
+        " const send = globalThis[%(native)s], here = location;"
         " try { delete globalThis[%(native)s]; } catch (e) {}"
         " if (typeof send !== 'function') return;"
         " const text = JSON.stringify, waiting = new Map();"
         " let last = 0;"
         " const ask = (name, args) => new Promise((resolve, reject) => {"
         "   const id = ++last; waiting.set(id, [resolve, reject]);"
-        "   try { send(text({ name, seq: id, args })); } catch (e) { waiting.delete(id); reject(e); } });"
+        "   try { send(text({ name, seq: id, args }) + '\\n' + here.href); } catch (e) { waiting.delete(id); reject(e); } });"
         " const f = { [%(name)s]: function (...args) { return ask(%(name)s, args); } }[%(name)s];"
         " Object.defineProperty(globalThis, %(name)s,"
         "   { value: f, writable: true, configurable: true, enumerable: true });"
@@ -54,10 +56,16 @@ DELIVER = "(end, seq, ok, value) => end(seq, ok, value)"
 
 
 def read_call(payload) -> tuple:
-    """`(name, seq, args)` of a `Page.bindingCalled` payload, or `None` if it is not a call."""
+    """`(name, seq, args, address)` of a `Page.bindingCalled` payload, or `None` if it is not a call. The address is of the document
+    that called (`install_script`); JSON text holds no raw newline."""
     try:
-        data = json.loads(payload) if isinstance(payload, str) else payload
-        return str(data["name"]), int(data["seq"]), list(data.get("args") or [])
+        address = ""
+        if isinstance(payload, str):
+            text, _, address = payload.partition("\n")
+            data = json.loads(text)
+        else:
+            data = payload
+        return str(data["name"]), int(data["seq"]), list(data.get("args") or []), address
     except (TypeError, ValueError, KeyError):
         return None
 
