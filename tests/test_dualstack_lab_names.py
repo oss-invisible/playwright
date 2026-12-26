@@ -722,22 +722,46 @@ Request queue name: Other
     assert "Number of registered URLs: 2" not in lab.parse_request_queues("Request queue name: A Number of registered URLs: 2 Registered URLs: HTTP://*:80/")[0].urls
 
 
+def _port_held_until_asked(monkeypatch: pytest.MonkeyPatch, shell: _FakePowerShell, service: str) -> None:
+    """netsh lists the pool queue on port 80 until ``service`` has been asked to stop, and nothing on the port from then on."""
+    reads: List[str] = []
+
+    def read() -> str:
+        reads.append(NETSH_EMPTY if service in shell.services() else _real_netsh())
+        return reads[-1]
+
+    monkeypatch.setattr(lab, "netsh_request_queues", read)
+
+
+def test_a_port_that_is_free_once_w3svc_is_stopped_leaves_was_and_what_depends_on_it_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Job 160534992576: the stop of WAS was refused because a service that depends on it (``NetPipeActivator``, which holds no port) could not be stopped, and the lab was not built. A port that is free after
+    W3SVC alone asks nothing of WAS."""
+    _Machine(monkeypatch, _real_netsh(), {}, refusals=[[]])
+    shell = _FakePowerShell(monkeypatch)
+    _port_held_until_asked(monkeypatch, shell, "W3SVC")
+    windows = lab.WindowsLab()
+    windows._free_http_port()
+    assert shell.services() == ["W3SVC"], shell.services()
+    assert [line.split(" (")[0] for line in windows.freed] == ["service W3SVC stopped"], windows.freed
+
+
 def test_a_pool_with_no_process_holding_port_80_is_freed_by_stopping_the_web_services_in_order_and_the_netsh_read_again_is_free(monkeypatch: pytest.MonkeyPatch) -> None:
     """Job 149707994864: ``stopped before: nothing`` and port 80 refused, because the queue lists no process. The services W3SVC then WAS are stopped through PowerShell, each waited for by its state."""
-    machine = _Machine(monkeypatch, _real_netsh(), {}, refusals=[[]], after=NETSH_EMPTY)
+    machine = _Machine(monkeypatch, _real_netsh(), {}, refusals=[[]])
     shell = _FakePowerShell(monkeypatch)
+    _port_held_until_asked(monkeypatch, shell, "WAS")
     windows = lab.WindowsLab()
     windows._free_http_port()
     assert shell.services() == ["W3SVC", "WAS"], shell.services()
-    assert machine.stopped == [] and machine.netsh_reads == 2, "no process and no pid service is stopped; netsh is read before and after"
+    assert machine.stopped == [], "no process and no pid service is stopped"
     assert [line.split(" (")[0] for line in windows.freed] == ["service W3SVC stopped", "service WAS stopped"], windows.freed
     assert all("request queue DefaultAppPool, HTTP://*:80/, no process attached" in line for line in windows.freed), windows.freed
     assert all("WaitForStatus('Stopped'" in script and "Start-Sleep" not in script for script in shell.scripts), "the wait is on the state of the service, never a fixed pause"
 
 
 def test_a_web_service_the_machine_does_not_have_is_written_as_not_installed_and_is_no_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    _Machine(monkeypatch, _real_netsh(), {}, refusals=[[]], after=NETSH_EMPTY)
-    _FakePowerShell(monkeypatch, {"WAS": "not installed"})
+    _Machine(monkeypatch, _real_netsh(), {}, refusals=[[]])
+    _port_held_until_asked(monkeypatch, _FakePowerShell(monkeypatch, {"WAS": "not installed"}), "WAS")
     windows = lab.WindowsLab()
     windows._free_http_port()
     assert windows.freed[0].startswith("service W3SVC stopped") and windows.freed[1].startswith("service WAS not installed"), windows.freed
