@@ -79,7 +79,8 @@ def test_a_difference_is_red(change, word):
                          ids=["slow-machine-inside", "slow-machine-over", "twice-as-slow-inside", "engine-77"])
 def test_the_ceiling_of_a_new_page_under_windows_follows_the_time_of_retail(tmp_path, monkeypatch, retail_ms, longer, red):
     cfg = records.config({"windows/new-page": {"load": {"retail": records.entry(1.6, 0.03, 0.05)}}})
-    arms = {"retail": {"load": retail_ms}, "candidate": {"load": retail_ms + longer}}
+    published = records.as_declared(cfg, "windows/new-page", "load", retail_ms)
+    arms = {"retail": {"load": retail_ms}, "published": {"load": published}, "candidate": {"load": retail_ms + longer}}
     assert records.red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
@@ -89,7 +90,8 @@ def test_the_ceilings_of_the_same_page_under_windows_follow_the_time_of_retail(t
     """The job of run 51823879333 was red on ceilings in ms: its machine is slower, and as a ratio to retail it reads what is declared."""
     cfg = records.declared("windows/same-page", name)
     del cfg["cases"]["windows/same-page"][name]["published"]
-    arms = {"retail": {name: retail_ms}, "candidate": {name: retail_ms + longer}}
+    published = records.as_declared(cfg, "windows/same-page", name, retail_ms)
+    arms = {"retail": {name: retail_ms}, "published": {name: published}, "candidate": {name: retail_ms + longer}}
     assert records.red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
@@ -116,7 +118,8 @@ def test_the_gap_of_each_machine_of_a_new_page_under_windows_is_green(tmp_path, 
     for first, ratio in enumerate(ratios):
         def arms(machine, first=first):
             read = ratios[first] if machine <= cfg["copies"] else ratios[(first + machine - cfg["copies"]) % len(ratios)]
-            return {"retail": {"longest_gap": 100.0}, "candidate": {"longest_gap": 100.0 * read}}
+            published = records.as_declared(cfg, "windows/new-page", "longest_gap", 100.0)
+            return {"retail": {"longest_gap": 100.0}, "published": {"longest_gap": published}, "candidate": {"longest_gap": 100.0 * read}}
         if records.red_of(tmp_path / str(first), monkeypatch, cfg, arms):
             red.append((first, ratio))
     assert red == []

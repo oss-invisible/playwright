@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -62,6 +64,12 @@ def declared(case: str, *readings: str) -> Dict[str, Any]:
     return dict(whole, rounds=4, cases={case: kept})
 
 
+def as_declared(cfg: Dict[str, Any], case: str, name: str, retail_ms: float) -> float:
+    """What the published package reads beside a retail of ``retail_ms`` when it stands from it as declared: the candidate is then judged on its own reading alone."""
+    entry = cfg["cases"][case][name]["retail"]
+    return entry["fixed"] + entry["share"] * retail_ms
+
+
 def write(folder: Path, case: str, look: str, machine: int, arms: Arms, loads: int, version: Optional[str] = VERSION) -> Path:
     system, page = case.split("/")
     record = {"system": system, "case": page, "look": look, "machine": machine, "arms": {name: [dict(values) for _ in range(loads)] for name, values in arms.items()}}
@@ -88,16 +96,12 @@ def look(name: str, folder: Path, cfg: Dict[str, Any], branch: Any = None, publi
     repo = folder / "repo"
     if not (repo / ".git").exists():
         commit(repo, cfg if published is None else published, VERSION)
-    here = os.getcwd()
-    saved = {name: os.environ.pop(name) for name in list(os.environ) if name.startswith("GIT_") or name == judge.LINE}
-    os.environ[judge.LINE] = "true" if line else "false"
-    os.chdir(repo)
-    try:
+    with pytest.MonkeyPatch.context() as patch:
+        for variable in [variable for variable in os.environ if variable.startswith("GIT_")]:
+            patch.delenv(variable)
+        patch.setenv(judge.LINE, "true" if line else "false")
+        patch.chdir(repo)
         return judge.main(args)
-    finally:
-        os.chdir(here)
-        os.environ.pop(judge.LINE, None)
-        os.environ.update(saved)
 
 
 def asked(output: Path):

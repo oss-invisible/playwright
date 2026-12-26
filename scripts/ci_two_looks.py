@@ -28,7 +28,8 @@ no longer true passes there, since the published package carries the same. So th
 candidate over its expected value, minus 1, either direction, nothing taken away), in doubt beyond the larger of ``doubt`` x sqrt(between_runs^2 + noise^2 / machines) and the margin, red the same
 way with ``red``. ``between_runs`` is how far the mean of a run stands from one run to the next: over the runs of ``between_runs_from``, the sample deviation of the mean of the published package
 over what is declared of it (the same binary in every run, so what moves is the run; the run that estimated the numbers reads 0 by construction), rounded up to 0.001, with the noise of the
-machines not taken off it. In any other round the row does not exist.
+machines not taken off it. In any other round the row does not exist. The declared differences are the ones this round reads:
+stock-test: tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers
 
 FIRST LOOK, ``copies`` machines per case: a reading is in doubt when its deviation is beyond the larger of ``doubt`` x noise / sqrt(copies) and the margin. ``first`` writes the machines of the
 second look (``more`` of each case with a doubt) as ``more=`` on ``GITHUB_OUTPUT``. SECOND LOOK, on those machines, with the published package a second time (``published_bis``): ``verdict`` judges
@@ -342,7 +343,7 @@ def _beyond(deviations: List[float], entry: Dict[str, Any], reference: str, fact
 
 #: Against each reference, what a reading has to do to be green.
 RULES = {"published": "the candidate is not slower than the published package", "retail": "the candidate differs from retail only as declared",
-         RAW: "on the line of a release, the difference declared from retail still holds on what this round read"}
+         RAW: "on the line of a release, what is declared of retail still holds on what this round read"}
 
 
 def _why(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float) -> str:
