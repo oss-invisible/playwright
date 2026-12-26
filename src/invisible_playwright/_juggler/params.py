@@ -106,7 +106,7 @@ _CERTIFICATES = ("clientCertificates clientCertificates[].cert clientCertificate
 _CONTEXT = (_PROXY + _GEOLOCATION + _CREDENTIALS +
             "acceptDownloads baseURL bypassCSP colorScheme deviceScaleFactor extraHTTPHeaders forcedColors "
             "hasTouch ignoreHTTPSErrors javaScriptEnabled locale noDefaultViewport offline permissions "
-            "reducedMotion serviceWorkers testIdAttributeName timezoneId userAgent ")
+            "reducedMotion serviceWorkers strictSelectors testIdAttributeName timezoneId userAgent ")
 _CONTEXT_DECLARED = {
     _CERTIFICATES: Refuse(("new_context", "clientCertificates")),
     "isMobile": Refuse(("new_context", "isMobile")),
@@ -146,7 +146,6 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
             served=_CONTEXT + "storageState storageState.cookies storageState.origins",
             by_handler=_RECORD_VIDEO + "screen screen.height screen.width selectorEngines "
                        "storageState.credentials viewport viewport.height viewport.width",
-            refused="strictSelectors",
             declared=_CONTEXT_DECLARED,
             ignored=_CONTEXT_IGNORED),
     },
@@ -181,7 +180,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
             served=_CONTEXT + "args env executablePath firefoxUserPrefs headless screen screen.height screen.width "
                    "slowMo timeout userDataDir viewport viewport.height viewport.width",
             by_handler=_RECORD_VIDEO + "selectorEngines",
-            refused=_LAUNCH_REFUSED + " strictSelectors",
+            refused=_LAUNCH_REFUSED,
             declared=_CONTEXT_DECLARED,
             ignored=dict(_LAUNCH_IGNORED, **_CONTEXT_IGNORED)),
     },

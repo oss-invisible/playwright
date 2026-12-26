@@ -312,3 +312,22 @@ def test_a_served_browser_says_the_reason_of_the_close_too():
     remote.RemoteEndpoint._reply_error(types.SimpleNamespace(server=server), types.SimpleNamespace(post_message=posted.append),
                                        7, TargetClosedError(_CLOSED), page)
     assert posted[0]["error"]["error"]["message"] == "the run is over"
+
+
+@pytest.mark.parametrize("of_context,said,strict", [
+    (True, {}, True), (True, {"strict": False}, False), (None, {}, False), (None, {"strict": True}, True),
+], ids=["the-contexts-default", "the-call-wins-over-it", "no-default", "the-call-alone"])
+def test_strict_selectors_of_a_context_is_what_a_call_without_strict_takes(of_context, said, strict):
+    """Playwright's `FrameSelectors`: the `strict` of the call, else the `strictSelectors` of the context."""
+    engine, server = ScriptedJuggler(), JugglerServer()
+    try:
+        browser_type = BrowserTypeDispatcher(server)
+        LocalUtilsDispatcher(server)
+        browser = BrowserDispatcher(server, browser_type, engine, "firefox/1")
+        asked = {} if of_context is None else {"strictSelectors": of_context}
+        context = server.object(server.handle({"guid": browser.guid, "method": "newContext", "params": asked})["context"]["guid"])
+        server.handle({"guid": context.guid, "method": "newPage", "params": {"pageNumber": 1}})
+        (page,) = browser._page_targets.values()
+        assert page.frame._act_opts(said)["strict"] is strict
+    finally:
+        server.shutdown()
