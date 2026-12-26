@@ -68,6 +68,7 @@ def _page_with_one_frame():
     page._request_log = []
     page._navigation_requests = {}
     page._announced_closed = False
+    page._calls_waiting, page._binding_ends = {}, {}
     page._frames = {}
     page._told_attached = set()
     page._frames_lock = __import__("threading").RLock()

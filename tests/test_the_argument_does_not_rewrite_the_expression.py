@@ -48,6 +48,7 @@ class _Injected:
         self.evaluated = list(evaluated)
         self.called = called if called is not None else {"value": "called"}
         self.context = context
+        self.contexts = {}
         self.log = []
 
     def caller_context(self, frame_id, **options):

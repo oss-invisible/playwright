@@ -10,6 +10,7 @@ import asyncio
 import threading
 
 from invisible_playwright._juggler.transport import InProcessTransport
+from invisible_playwright._juggler.way_out import WayOut
 
 #: A guard against a hang, never what a case is judged by.
 GUARD_S = 20
@@ -17,6 +18,9 @@ GUARD_S = 20
 
 class _Server:
     """What the transport asks of its server here: to be attached, to answer at once, to shut down."""
+
+    def __init__(self):
+        self.way_out = WayOut(lambda message, about: None)     # the server's one way out: nothing is held here
 
     def attach(self, transport):
         pass
