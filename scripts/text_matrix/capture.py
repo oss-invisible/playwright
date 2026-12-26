@@ -6,7 +6,7 @@
 ``retail`` starts the official build on a new profile (the scale is ``layout.css.devPixelsPerPx``), on a page of this script on 127.0.0.1, with no automation
 protocol. ``ours`` starts the product through the wrapper, with ``screen.dpr`` pinned to the scale. One file per launch and scale:
 ``<label>.json.gz``; ``meta-<label>.json`` says what ran (versions, sha256 of the libraries and of the font files). With ``--branches`` other than
-``product`` each branch of BRANCHES writes into its own sub-folder, and after the page has posted the launch reads, over Marionette, what about:support
+``product`` each branch of BRANCHES writes into its own sub-folder, and after the page has posted a second launch reads, over Marionette, what about:support
 says of its graphics (``about_support`` in the meta).
 """
 from __future__ import annotations
@@ -34,7 +34,7 @@ import matrix  # noqa: E402
 import rendering  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-WAIT_SECONDS = 900
+WAIT_SECONDS = 180
 PREFS = {
     "browser.shell.checkDefaultBrowser": False,
     "browser.aboutwelcome.enabled": False,
@@ -181,48 +181,68 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
+def start(firefox: Path, prefs: dict, arguments: list) -> tuple:
+    """The official build on a new profile with these prefs; returns the process and the profile folder."""
+    profile = tempfile.mkdtemp(prefix="text-matrix-")
+    Path(profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in prefs.items()), encoding="utf-8")
+    return subprocess.Popen([str(firefox), "-no-remote", "-wait-for-browser", "-profile", profile] + arguments), profile
+
+
+def stop(browser, profile: str) -> None:
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(browser.pid)], capture_output=True)
+    browser.wait(30)
+    shutil.rmtree(profile, ignore_errors=True)
+
+
+def about_support(firefox: Path, prefs: dict) -> dict:
+    """A second launch on the same prefs, with Marionette: what about:support says of its graphics. The launch that reads has no Marionette."""
+    port = free_port()
+    browser, profile = start(firefox, {**prefs, "marionette.port": port, "remote.prefs.recommended": False}, ["-marionette", "-remote-allow-system-access"])
+    try:
+        client = marionette.Marionette(port)
+        try:
+            return client.chrome(ABOUT_SUPPORT)
+        finally:
+            client.close()
+    except (OSError, RuntimeError, ValueError) as error:
+        return {"error": "%s: %s" % (type(error).__name__, error)}
+    finally:
+        stop(browser, profile)
+
+
 def retail(folder: Path, out: Path, scales: list, launches: int, branches: list) -> None:
     firefox = folder / "firefox.exe"
     base = {"browser": "retail", "application": application(folder), "libraries": libraries(folder), "host": host(),
             "fonts": fonts_of(Path(os.environ["SystemRoot"]) / "Fonts")}
     body = page()
     asked = branches != ["product"]
+    silent = []
     for branch, launch, scale in ((b, n, s) for b in branches for n in range(1, launches + 1) for s in scales):
         label = "retail-s%s-l%d" % (scale, launch)
         print("%s %s" % (branch, label), flush=True)
         served = Served(body)
-        profile = tempfile.mkdtemp(prefix="text-matrix-")
         prefs = {**PREFS, **BRANCHES[branch], "layout.css.devPixelsPerPx": scale}
-        arguments = [str(firefox), "-no-remote", "-wait-for-browser", "-profile", profile]
-        if asked:
-            port = free_port()
-            prefs.update({"marionette.port": port, "remote.prefs.recommended": False})
-            arguments += ["-marionette", "-remote-allow-system-access"]
-        Path(profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in prefs.items()), encoding="utf-8")
-        browser = subprocess.Popen(arguments + [served.url + "?retail=1"])
-        state = None
+        browser, profile = start(firefox, prefs, [served.url + "?retail=1"])
         try:
-            if not served.done.wait(WAIT_SECONDS):
-                raise SystemExit("%s: the page posted nothing in %ds" % (label, WAIT_SECONDS))
-            if asked:
-                client = marionette.Marionette(port)
-                try:
-                    state = client.chrome(ABOUT_SUPPORT)
-                finally:
-                    client.close()
+            posted = served.done.wait(WAIT_SECONDS)
         finally:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(browser.pid)], capture_output=True)
-            browser.wait(30)
+            stop(browser, profile)
             served.close()
-            shutil.rmtree(profile, ignore_errors=True)
+        if not posted:
+            print("  %s %s: the page posted nothing in %ds" % (branch, label, WAIT_SECONDS), flush=True)
+            silent.append("%s %s" % (branch, label))
+            continue
         meta = {**base, "scale": scale, "launch": launch, "branch": branch}
-        if state:
+        if asked:
+            state = about_support(firefox, prefs)
             meta["about_support"] = state
             graphics = state.get("graphics", {})
             features = {f.get("name"): f.get("status") for f in graphics.get("featureLog", {}).get("features", [])}
-            print("  adapter %s; accelerated canvas %s; webrender %s" % (graphics.get("adapterDescription"), features.get("ACCELERATED_CANVAS2D"),
-                                                                       features.get("WEBRENDER")), flush=True)
+            print("  adapter %s; accelerated canvas %s; webrender %s; %s" % (graphics.get("adapterDescription"), features.get("ACCELERATED_CANVAS2D"),
+                                                                            features.get("WEBRENDER"), state.get("error", "")), flush=True)
         keep(out / branch if asked else out, label, served.result(), meta)
+    if silent:
+        raise SystemExit("no reading from: %s" % ", ".join(silent))
 
 
 def ours(binary: Path, out: Path, scales: list, seeds: list) -> None:
