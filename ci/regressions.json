@@ -7992,5 +7992,16 @@
   "fix": "oss-invisible/playwright@2951b37d17f74e4e997293a9a0107dceafa02fbc",
   "pr": "oss-invisible/playwright#828",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_oracle_excuses_d45_only_with_the_log_lines_of_the_launch.py::test_the_recorded_log_of_the_launch_that_read_flac_false_is_d82",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A round of the page oracle was red for surface.media.capabilities.audio.flac, [true, true, true] against [false, false, false] (run 51883094420, job 160409278142, seed 70073 dpr 3.0): the Firefox defect already excused on audio/opus (bug 2108519) takes the same road on FLAC, with the two decoder lines in the log of that launch, and the list excused audio/opus only",
+  "fix": "oss-invisible/playwright@e70cd3e57ae03d216ea1e7eded1557adac312d5e",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
  }
 ]
