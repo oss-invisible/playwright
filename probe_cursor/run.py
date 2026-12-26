@@ -3,11 +3,9 @@
 Every job runs one round of each arm of its group, one after the other on the same machine, in an order that changes with the job.
   group g (all windows exist first, then goto "/" and "/again" in every window, then 10 s idle):
     S    retail Firefox 159.0 on Marionette as a user runs it (no test prefs, animations on), windows maximized one over the other
-    SO   S with the occlusion tracking off (covered windows keep drawing)           N, N2  ours as it is (two identical copies)
-    NC   ours with show_cursor=False                                                NCA    NC with the animations of the browser window off
-  group f (the cycle of the load test): FN, FN2 ours as it is (two copies), FNC ours with show_cursor=False
-  group p (as g, the first browser of each round under the Gecko profiler): S, SO, N
-  group q (as p, without the GPU process, so that its threads are in the profile): SOG (SO), NG (N), NAG (NCA)
+    N, N2  ours, two identical copies      NR  ours with the loading animations of the tabs off      NH  ours with them running, not drawn
+  group f (the cycle of the load test, ours only): FN, FN2, FNR, FNH
+  The copies of the engine are made by engines.py (every one of ours with its omni.ja rewritten the same way).
 """
 import argparse
 import collections
@@ -22,15 +20,15 @@ import time
 
 import psutil
 
+import engines
 import threads_win
 
 BROWSERS, CYCLES, IDLE = 6, 5, 10.0
 HERE = os.path.dirname(os.path.abspath(__file__))
-ARMS = {"S": ("retail", "goto", ""), "SO": ("retail", "goto", "drawcovered"), "N": ("ours", "goto", ""), "N2": ("ours", "goto", ""), "NC": ("ours", "goto", "nocursor"),
-        "NCA": ("ours", "goto", "nocursor+still"), "FN": ("ours", "full", ""), "FN2": ("ours", "full", ""), "FNC": ("ours", "full", "nocursor"),
-        "SOG": ("retail", "goto", "drawcovered+inproc"), "NG": ("ours", "goto", "inproc"), "NAG": ("ours", "goto", "nocursor+still+inproc")}
-GROUPS = {"g": ("S", "SO", "N", "N2", "NC", "NCA"), "f": ("FN", "FN2", "FNC"), "p": ("S", "SO", "N"), "q": ("SOG", "NG", "NAG")}
-
+ARMS = {"S": ("retail", "goto", ""), "N": ("ours", "goto", ""), "N2": ("ours", "goto", ""), "NR": ("ours", "goto", ""), "NH": ("ours", "goto", ""),
+        "FN": ("ours", "full", ""), "FN2": ("ours", "full", ""), "FNR": ("ours", "full", ""), "FNH": ("ours", "full", "")}
+ENGINES = {"N": "n", "N2": "n2", "NR": "rule", "NH": "hidden", "FN": "n", "FN2": "n2", "FNR": "rule", "FNH": "hidden"}
+GROUPS = {"g": ("S", "N", "N2", "NR", "NH"), "f": ("FN", "FN2", "FNR", "FNH")}
 
 class Sampler(threading.Thread):
     """CPU seconds per kind of process and per thread between open() and close(), and the busy share of the machine."""
@@ -209,7 +207,7 @@ def round_of(arm, label, site, sampler, out_dir, browsers=BROWSERS, cycles=CYCLE
         command += ["--gecko", profile]
     patience = 3 if gecko else 1
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
-                               env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+                               env=engines.environment(os.environ["PROBE_ENGINES"], ENGINES.get(arm, "n")))
     marks = queue.Queue()
     marker(process.stdout, marks)
 
@@ -289,7 +287,7 @@ def main():
     sampler.start()
     arms = GROUPS[args.group]
     dpr = 1.0
-    if args.group in ("g", "p", "q"):  # one browser, one window: warms the disk caches, and reads the scale ours declares for retail
+    if args.group == "g":  # one browser, one window: warms the disk caches, and reads the scale ours declares for retail
         ours_part = round_of("N", "warmN", site, sampler, args.out, browsers=1, cycles=1)
         dpr = ours_part["geometry"][0][8]
         print("retail runs at the scale of ours: %s" % dpr, flush=True)
@@ -298,7 +296,7 @@ def main():
         round_of(arms[0], "warm" + arms[0], site, sampler, args.out, browsers=1, cycles=1)
     shift = (args.job - 1) % len(arms)
     for arm in arms[shift:] + arms[:shift]:
-        round_of(arm, "%s%d%s" % (args.group, args.job, arm), site, sampler, args.out, dpr=dpr, gecko=args.group in ("p", "q"))
+        round_of(arm, "%s%d%s" % (args.group, args.job, arm), site, sampler, args.out, dpr=dpr)
     site_process.stdin.close()
 
 
