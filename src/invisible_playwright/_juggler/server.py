@@ -75,7 +75,7 @@ from invisible_core.juggler.lifecycle import Lifecycle
 # `user.js` writer are the core's since 0.30.0, and their tests are there.)
 from ._arguments import Argument, refuse_handles, split, _is_plain
 from .steps import Blocking, Call, Evaluate, World, run_blocking
-from .way_out import ANSWERING
+from .way_out import ANSWERING, keep_the_place, keeping_the_place, leave_the_place
 from ._marshal import (_js_number, _as_script, _button, _caller_timeout,
                        _console_text,
                        _deserialize, _guid_of,
@@ -1518,6 +1518,7 @@ class FrameDispatcher(Dispatcher):
     }
 
     IN_ENGINE_ORDER = frozenset({
+        "goto", "setContent",
         "title", "content", "isVisible", "isHidden", "readAll", "frameElement", "resolveSelector", "evalOnSelector",
         "evalOnSelectorAll", "evaluateExpression", "evaluateExpressionHandle", "querySelector", "querySelectorAll",
         "queryCount", "waitForFunction", "getAttribute", "innerText", "innerHTML", "textContent", "inputValue",
@@ -1709,10 +1710,12 @@ class FrameDispatcher(Dispatcher):
             url, base)
 
     def op_goto(self, params: Dict) -> Any:
-        result = self.lifecycle.goto(
-            self._navigation_url(params["url"]), frame_id=self.frame_id,
-            until=params.get("waitUntil") or "load",
-            timeout=self._timeout(params))
+        url = self._navigation_url(params["url"])
+        with keeping_the_place() as decided:
+            result = self.lifecycle.goto(
+                url, frame_id=self.frame_id,
+                until=params.get("waitUntil") or "load",
+                timeout=self._timeout(params), decided=decided)
         # Navigation events come from the engine, not a snapshot taken when
         # goto's lifecycle wait finished: another navigation may follow it.
         # ⛔ `goto` answers with a Response CHANNEL or null, never with a URL.
@@ -2325,22 +2328,29 @@ class FrameDispatcher(Dispatcher):
                   % (_js_string(marker), _js_string(params["html"])))
         self.page._set_content_markers[marker] = (self.frame_id, opened)
         try:
-            try:
-                self.injected.evaluate_in_caller(
-                    self.frame_id, script, by_value=True, timeout=deadline.left())
-            except ContextDestroyed:
-                # The written document navigated away, after its marker.
-                if not opened.is_set():
-                    raise
-            except juggler.ReplyTimeout:
-                raise TimeoutError("the content set did not reach '%s' in %.0fs"
-                                   % (state, deadline.seconds))
-            while not opened.is_set():
-                if deadline.passed():
-                    raise TimeoutError("the content set did not reach '%s' in %.0fs"
-                                       % (state, deadline.seconds))
-                self.page.wait_while_open(deadline.slice(0.05))
-            self.lifecycle.wait_for_state(self.frame_id, state, timeout=deadline.left())
+            with keeping_the_place() as decided:
+                # The wait is made before the script is written and its command's reply arms it: from there the reader decides it, and a
+                # state the frame already had counts only once the marker has started the frame over (`ready`).
+                with self.lifecycle.state_wait(self.frame_id, state, timeout=None, deadline=deadline,
+                                               decided=decided, ready=opened.is_set) as wait:
+                    try:
+                        self.injected.evaluate_in_caller(
+                            self.frame_id, script, by_value=True, timeout=deadline.left(),
+                            on_done=wait.arm if decided is not None else None)
+                    except ContextDestroyed:
+                        # The written document navigated away, after its marker.
+                        if not opened.is_set():
+                            raise
+                    except juggler.ReplyTimeout:
+                        raise TimeoutError("the content set did not reach '%s' in %.0fs"
+                                           % (state, deadline.seconds))
+                    while not opened.is_set():
+                        if deadline.passed():
+                            raise TimeoutError("the content set did not reach '%s' in %.0fs"
+                                               % (state, deadline.seconds))
+                        self.page.wait_while_open(deadline.slice(0.05))
+                    wait.look()
+                    wait.result()
         finally:
             self.page._set_content_markers.pop(marker, None)
         return None
@@ -3321,6 +3331,34 @@ def _decoded_length(data: Optional[str]) -> int:
 _REQUEST_END_LOCK = threading.Lock()
 
 
+class _Decides(threading.Event):
+    """An event whose `set` is the engine's word: it decides the reply of the calls that wait for it, and says so to each before any of them
+    is woken. `wake` wakes them with nothing decided (the connection ended, or the wait ends on news of the server's own)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._guard = threading.Lock()
+        self._decided: List[Callable[[], None]] = []
+
+    def waits(self, decided: Optional[Callable[[], None]]) -> None:
+        """`decided` of a call about to wait for this; None, or once it is set, keeps nothing."""
+        with self._guard:
+            if decided is not None and not self.is_set():
+                self._decided.append(decided)
+
+    def set(self) -> None:
+        with self._guard:
+            decided, self._decided = self._decided, []
+            for call in decided:
+                call()
+            super().set()
+
+    def wake(self) -> None:
+        with self._guard:
+            self._decided = []
+            super().set()
+
+
 def _one_per_cookie(headers: List[Dict]) -> List[Dict]:
     """The response's headers with one entry for each ``Set-Cookie`` line.
 
@@ -3348,6 +3386,7 @@ class RequestDispatcher(Dispatcher):
         "failure": "reads what the object already holds: bookkeeping",
     }
 
+    IN_ENGINE_ORDER = frozenset({"response"})
     METHODS = {
         "response": "op_response",
         "rawRequestHeaders": "op_raw_request_headers",
@@ -3455,30 +3494,32 @@ class RequestDispatcher(Dispatcher):
     def ending_page(self) -> "PageDispatcher":
         return self.page
 
-    def wait_end(self, timeout: Optional[float] = None) -> None:
+    def wait_end(self, timeout: Optional[float] = None, decided: Optional[Callable[[], None]] = None) -> None:
         """Return once the request has finished or failed, or nothing can say
         so any more (it was disposed, with its page or by the collector, or
-        the connection ended), or `timeout` seconds have passed."""
-        self._wait_for("_end_event", lambda: self.ended, timeout)
+        the connection ended), or `timeout` seconds have passed. `decided` is
+        said if what ends the wait is the engine's word (`_Decides`)."""
+        self._wait_for("_end_event", lambda: self.ended, timeout, decided)
 
-    def wait_response(self) -> None:
+    def wait_response(self, decided: Optional[Callable[[], None]] = None) -> None:
         """Return once the request has its response, or has ended without one
         (`wait_end`)."""
         self._wait_for("_answer_event",
-                       lambda: self.ended or self.response is not None, None)
+                       lambda: self.ended or self.response is not None, None, decided)
 
     def _wait_for(self, name: str, already: Callable[[], bool],
-                  timeout: Optional[float]) -> None:
+                  timeout: Optional[float], decided: Optional[Callable[[], None]] = None) -> None:
         with _REQUEST_END_LOCK:
             if already():
                 return
             event = getattr(self, name)
             if event is None:
-                event = threading.Event()
+                event = _Decides()
                 setattr(self, name, event)
+            event.waits(decided)
 
         def connection_ended() -> None:      # one per waiter: the listeners are a set
-            event.set()
+            event.wake()
 
         conn = self.page.conn
         conn.add_close_listener(connection_ended)
@@ -3520,7 +3561,8 @@ class RequestDispatcher(Dispatcher):
         the response arrives, or is null once the request has failed; a page,
         context or browser that goes first is the closed-target error. It
         holds no worker: `response` is not in `AT_ONCE`."""
-        self.wait_response()
+        with keeping_the_place() as decided:
+            self.wait_response(decided)
         response = self.response
         if response is not None:
             return {"response": response.channel}
@@ -3553,7 +3595,7 @@ class ResponseDispatcher(Dispatcher):
         "httpVersion": "reads what the object already holds: bookkeeping",
     }
 
-    IN_ENGINE_ORDER = frozenset({"body"})
+    IN_ENGINE_ORDER = frozenset({"body", "sizes"})
     METHODS = {
         "body": "op_body",
         "rawResponseHeaders": "op_raw_response_headers",
@@ -3712,8 +3754,9 @@ class ResponseDispatcher(Dispatcher):
         failed: before that nobody has the size of the body, and
         Content-Length or 0 would be a number made up. The wait holds no
         worker: `sizes` is not in `AT_ONCE`."""
-        if not self.request.ended:
-            self.request.wait_end()
+        with keeping_the_place() as decided:
+            if not self.request.ended:
+                self.request.wait_end(decided=decided)
         return self._sizes()
 
     def _sizes(self) -> Dict:
@@ -4117,6 +4160,7 @@ class PageDispatcher(Dispatcher):
     }
 
     IN_ENGINE_ORDER = frozenset({
+        "close", "goBack", "goForward", "reload",
         "setViewportSize", "emulateMedia", "screenshot", "screencastStart", "bringToFront", "exposeBinding",
         "requestGC", "webStorageItems", "webStorageGetItem", "webStorageSetItem", "webStorageRemoveItem",
         "webStorageClear", "runBeforeUnload", "addInitScript", "setNetworkInterceptionPatterns", "screencastStop",
@@ -4849,7 +4893,7 @@ class PageDispatcher(Dispatcher):
         """
         conn = self.conn
         conn.remove_listener(self._route_juggler_event)
-        self.lifecycle.detach()
+        self.lifecycle.detach(judge=False)
         self.injected.detach()
         self._stop_screencast()
 
@@ -5076,9 +5120,10 @@ class PageDispatcher(Dispatcher):
             # A request the registry already collected (`GC_LIMITS`) is not named again.
             if request is not None and not request.disposed:
                 response = ResponseDispatcher(self.server, request, params)
-                request.answered(response)
                 self.context.emit("response", {"response": response.channel,
                                                "page": self.channel})
+                # After the event, as from the driver: what waits for the response is answered behind it.
+                request.answered(response)
         elif method == "Network.requestFinished":
             request = self._requests.get(params.get("requestId"))
             # A redirect stays until the next hop names it, as in Playwright's
@@ -5091,7 +5136,6 @@ class PageDispatcher(Dispatcher):
                     request.response.protocol_version = (
                         params.get("protocolVersion") or "")
                     request.response.encoded_body_size = params.get("encodedBodySize")
-                request.end()
                 self.context.emit("requestFinished", {
                     "request": request.channel,
                     "response": request.response.channel
@@ -5099,11 +5143,11 @@ class PageDispatcher(Dispatcher):
                     "responseEndTiming": params.get("responseEndTime") or 0,
                     "page": self.channel,
                 })
+                request.end()
         elif method == "Network.requestFailed":
             request = self._requests.pop(params.get("requestId"), None)
             if request is not None and not request.disposed:
                 request.failure = params.get("errorCode") or "failed"
-                request.end()
                 self.context.emit("requestFailed", {
                     "request": request.channel,
                     # ⛔ NOT OPTIONAL. `_browser_context.py` reads it with
@@ -5122,6 +5166,7 @@ class PageDispatcher(Dispatcher):
                     "failureText": params.get("errorCode") or "failed",
                     "page": self.channel,
                 })
+                request.end()
         # `Page.navigationCommitted` and `Page.sameDocumentNavigation` are not
         # handled here: the lifecycle announces them (`_on_lifecycle`), so the
         # `navigated` they cause goes up BEFORE a wait they end answers.
@@ -5399,22 +5444,36 @@ class PageDispatcher(Dispatcher):
         # to one waited out its timeout and raised where Playwright answers
         # null at once ([B290]).
         since = self.lifecycle.mark(frame_id)
-        result = self.send(command, {"frameId": frame_id}
-                           if command != "Page.reload" else {}) or {}
-        if command != "Page.reload" and not result.get("success"):
-            # ⛔ NULL, not an error: `go_back` at the start of history is a
-            # normal answer in Playwright, and raising would turn an ordinary
-            # "there is nothing behind" into a failed script.
-            return {"response": None}
-        # ⛔ THE ANCHOR IS THE ANSWER. History gives back no navigationId, so
-        # the wait is what discovers which navigation this was - and it is the
-        # only thing that can, since reading the frame afterwards would race a
-        # navigation the page started on its own. Returning it is what lets
-        # `reload` answer with a Response like `goto` does: the same [B200],
-        # which would otherwise be reopened here in a month.
-        navigation = self.lifecycle.wait_for_new_navigation(
-            frame_id, since, params.get("waitUntil") or "load",
-            timeout=_caller_timeout(params))
+        args = {"frameId": frame_id} if command != "Page.reload" else {}
+        with keeping_the_place() as decided:
+            with self.lifecycle.new_navigation_wait(frame_id, since, params.get("waitUntil") or "load",
+                                                    timeout=_caller_timeout(params), decided=decided) as wait:
+
+                def at_reply(reply) -> None:  # on the reader, at the reply of the command
+                    try:
+                        moved = command == "Page.reload" or (reply.outcome()[0] or {}).get("success")
+                    except Exception:  # noqa: BLE001 - raised to the thread that sent the command
+                        return
+                    if moved:
+                        wait.arm()
+
+                if decided is None:
+                    result = self.send(command, args) or {}
+                else:
+                    result = self.conn.send_placed(command, args, session=self.session, timeout=None,
+                                                   on_done=at_reply)[0] or {}
+                if command != "Page.reload" and not result.get("success"):
+                    # ⛔ NULL, not an error: `go_back` at the start of history is a
+                    # normal answer in Playwright, and raising would turn an ordinary
+                    # "there is nothing behind" into a failed script.
+                    return {"response": None}
+                # ⛔ THE ANCHOR IS THE ANSWER. History gives back no navigationId, so
+                # the wait is what discovers which navigation this was - and it is the
+                # only thing that can, since reading the frame afterwards would race a
+                # navigation the page started on its own. Returning it is what lets
+                # `reload` answer with a Response like `goto` does: the same [B200],
+                # which would otherwise be reopened here in a month.
+                navigation = wait.result()
         return {"response": self.navigation_response(navigation)}
 
     def op_go_back(self, params: Dict) -> Any:
@@ -6131,6 +6190,11 @@ class PageDispatcher(Dispatcher):
             return functools.partial(self._close_after, owed)
         return self._send_close()
 
+    @property
+    def closes_waiting(self) -> List[Callable[[], None]]:
+        """The `decided` of each `close` of this page that is waiting for its end."""
+        return self.__dict__.setdefault("_closes_waiting", [])
+
     def _close_after(self, owed: List[threading.Event]) -> None:
         """A close the client sent after its answer to a dialog: written once that answer is."""
         for answered in owed:
@@ -6142,6 +6206,10 @@ class PageDispatcher(Dispatcher):
         """Write `Page.close` and return what waits for the close to end. Run by the worker that took the client's `close`
         (`SENT_AT_ONCE`): nothing here waits."""
         self._stop_screencast()
+        # The reply is decided by the end of the page, not by the engine's answer: `announce_closed` says it, after `close` and `__dispose__`.
+        decided = keep_the_place()
+        if decided is not None:
+            self.closes_waiting.append(decided)
         try:
             written = self.conn.send_async(
                 "Page.close", {"runBeforeUnload": False},
@@ -6280,6 +6348,12 @@ class PageDispatcher(Dispatcher):
             # the guard above, so two threads ending the page together cannot
             # both pass `dispose`'s own check and send `__dispose__` twice.
             self.dispose()
+            # Who waits on the page hears of its end after `close` and `__dispose__`, as from the driver: the waits the reader answers
+            # (left by `detach(judge=False)`) and the replies of the page's `close`. Nothing is decided by a closed connection.
+            self.lifecycle.judge()
+            if not getattr(self.conn, "_closed", False):
+                for decided in list(self.closes_waiting):
+                    decided()
         # ⛔ `close` FIRST, THEN `__dispose__`, which is the order the driver
         # uses and not a preference: the client resolves the close on the
         # event, and an object disposed before it is announced is one the
@@ -6443,7 +6517,7 @@ class ArtifactDispatcher(Dispatcher):
     """
 
     TYPE = "Artifact"
-    IN_ENGINE_ORDER = frozenset({"cancel"})
+    IN_ENGINE_ORDER = frozenset({"cancel", "delete", "failure", "pathAfterFinished", "saveAsStream", "stream"})
     METHODS = {
         "pathAfterFinished": "op_path_after_finished",
         "saveAs": "op_save_as",
@@ -6458,7 +6532,7 @@ class ArtifactDispatcher(Dispatcher):
                  path: str) -> None:
         self.uuid = uuid
         self.path = path
-        self.finished = threading.Event()
+        self.finished = _Decides()
         self.error: Optional[str] = None
         #: Held while the file is being copied or opened: the end of the context waits for it before it removes the file.
         self._reading = threading.Lock()
@@ -6467,10 +6541,15 @@ class ArtifactDispatcher(Dispatcher):
     def report_finished(self, error: Optional[str]) -> None:
         """The first end of a download is its end, as in stock (`Artifact.reportFinished`): a finish that arrives after the browser
         has gone changes nothing."""
-        if self.finished.is_set():
-            return
+        if self._ends_with(error):
+            self.finished.set()
+
+    def _ends_with(self, error: Optional[str]) -> bool:
+        """Note how the download ends; False when it had ended already. Who waits is woken by the caller."""
+        if self.finished.is_set() or self.error is not None:
+            return False
         self.error = error
-        self.finished.set()
+        return True
 
     def released(self) -> None:
         """⛔ THE BROWSER'S INDEX BY UUID LET GO TOO: it kept every download of
@@ -6489,11 +6568,14 @@ class ArtifactDispatcher(Dispatcher):
             raise ProtocolException("Target page, context or browser has been closed")
 
     def _until_finished(self) -> None:
-        """Wait for the download to end, or for the target to go: a page, a context or a browser that closes ends the wait."""
-        waiting.about_to_wait(False)
-        while not self.finished.wait(0.2):
-            if self.disposed:
-                raise ProtocolException("Target page, context or browser has been closed")
+        """Wait for the download to end, or for the target to go: a page, a context or a browser that closes ends the wait. A download
+        failed by the end of the browser is woken once its contexts are gone, so the error follows `close` and `__dispose__`."""
+        with keeping_the_place() as decided:
+            self.finished.waits(decided)
+            waiting.about_to_wait(False)
+            while not self.finished.wait(0.2):
+                if self.disposed and self.error is None:
+                    raise ProtocolException("Target page, context or browser has been closed")
 
     def _wait(self) -> None:
         self._until_finished()
@@ -6516,7 +6598,7 @@ class ArtifactDispatcher(Dispatcher):
 
     def op_save_as_stream(self, params: Dict) -> Any:
         self._wait()
-        with self._reading:
+        with waiting.held(self._reading):
             self._refuse_if_gone()
             return {"stream": StreamDispatcher(self.server, self, self.path).channel}
 
@@ -6535,8 +6617,10 @@ class ArtifactDispatcher(Dispatcher):
 
     def op_delete(self, params: Dict) -> Any:
         self.op_cancel(params)
-        waiting.about_to_wait(False)
-        self.finished.wait(10)
+        with keeping_the_place() as decided:
+            self.finished.waits(decided)
+            waiting.about_to_wait(False)
+            self.finished.wait(10)
         try:
             os.remove(self.path)
         except OSError:
@@ -6564,7 +6648,7 @@ class BrowserContextDispatcher(Dispatcher):
     IN_ENGINE_ORDER = frozenset({
         "addInitScript", "exposeBinding", "addCookies", "cookies", "clearCookies", "grantPermissions",
         "clearPermissions", "setGeolocation", "setSessionGeo", "setSessionRoad", "setOffline", "storageState",
-        "setStorageState", "setNetworkInterceptionPatterns", "close"
+        "setStorageState", "setNetworkInterceptionPatterns", "close", "newPage"
     })
     METHODS = {
         "newPage": "op_new_page",
@@ -6927,11 +7011,23 @@ class BrowserContextDispatcher(Dispatcher):
         # of a real audit, each one loading normally when repeated). The
         # reply still ends in one of two ways: the engine answers, or the pipe
         # closes and the connection raises TargetClosedError at once.
-        with browser._asking(self.context_id) as answered:
-            result = self.conn.send("Browser.newPage",
-                                    _address(self.context_id, {}), timeout=None)
-            answered(result["targetId"], number)
-        page = browser._wait_for_page(result["targetId"], timeout=60.0)
+        with keeping_the_place() as decided:
+            answer = ANSWERING.get()
+            if answer is not None:
+                # The reply is about the page it names, and about its context also when the call was asked of the browser.
+                answer.speaks_of(functools.partial(self.server.lanes_of, self))
+            with browser._asking(self.context_id) as answered:
+                result = self.conn.send("Browser.newPage",
+                                        _address(self.context_id, {}), timeout=None)
+                # The reply is not the engine's answer: a place held from it would keep the `page` of the reply behind the reply.
+                leave_the_place()
+                if decided is not None:
+                    browser._deciding_pages[result["targetId"]] = decided
+                answered(result["targetId"], number)
+            try:
+                page = browser._wait_for_page(result["targetId"], timeout=60.0)
+            finally:
+                browser._deciding_pages.pop(result["targetId"], None)
         return {"page": page.channel}
 
     # ── cookies, permissions, geolocation ───────────────────────────────────
@@ -7198,7 +7294,7 @@ def _note_the_writes_of(conn: Any) -> None:
 
 class BrowserDispatcher(Dispatcher):
     TYPE = "Browser"
-    IN_ENGINE_ORDER = frozenset({"setSessionRoad", "setSessionGeo", "newContext"})
+    IN_ENGINE_ORDER = frozenset({"setSessionRoad", "setSessionGeo", "newContext", "newPage"})
     METHODS = {"newContext": "op_new_context", "close": "op_close",
                "newPage": "op_new_page", "setSessionRoad": "op_set_session_road", "setSessionGeo": "op_set_session_geo"}
 
@@ -7487,6 +7583,8 @@ class BrowserDispatcher(Dispatcher):
         #: and waits for the answer - but only while an answer is pending.
         self._unanswered: Dict[Optional[str], int] = {}
         self._answered_numbers: Dict[str, int] = {}
+        #: By target, the `decided` of the `newPage` that waits for its page: said as the page is announced.
+        self._deciding_pages: Dict[str, Callable[[], None]] = {}
         #: Pages the site opened whose opener is not a page we know (a
         #: `noopener` window has no opener in the engine either): the rank of
         #: the last one, in a space of their own (`_behaviour.popup_number`).
@@ -7547,13 +7645,16 @@ class BrowserDispatcher(Dispatcher):
     def _close_what_it_holds(self) -> None:
         """The end of everything in the browser, in stock's order (`FFBrowser._onDisconnect`, then `Browser.didClose`): pages and contexts
         close; the downloads still under way fail. A download is failed before the dispose of its context, so a wait on it finds
-        the error and not only that its object is gone."""
-        for artifact in list(self._artifacts.values()):
-            artifact.report_finished(_TARGET_CLOSED)
-        for context in list(self.contexts):
-            if not context.disposed:
-                self.begin_closing(context)
-                context.announce_closed()
+        the error and not only that its object is gone, and woken after it, so the error follows `close` and `__dispose__`."""
+        ended = [artifact for artifact in list(self._artifacts.values()) if artifact._ends_with(_TARGET_CLOSED)]
+        try:
+            for context in list(self.contexts):
+                if not context.disposed:
+                    self.begin_closing(context)
+                    context.announce_closed()
+        finally:
+            for artifact in ended:
+                artifact.finished.wake()
 
     def _engine_ended(self) -> None:
         """The engine's connection has ended without anybody closing the browser: the client is told what `op_close` tells it."""
@@ -7810,6 +7911,9 @@ class BrowserDispatcher(Dispatcher):
             pending = self._take_downloads(adoption)
             self._page_targets[adoption.target_id] = page
             context.pages.append(page)
+            decided = self._deciding_pages.pop(adoption.target_id, None)
+            if decided is not None:
+                decided()
             self._pages_ready.notify_all()
         return gone, pending
 

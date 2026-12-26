@@ -286,6 +286,19 @@ def test_op_goto_answers_None_when_the_navigation_created_no_document():
     assert frame.op_goto({"url": "http://127.0.0.1/#x"}) == {"response": None}
 
 
+class _HistoryWait:
+    """What `Lifecycle.new_navigation_wait` gives: made before the command, and `result` is where the call waits."""
+
+    def __init__(self, result):
+        self.result = result
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
 def test_reload_and_goBack_answer_with_the_channel_of_the_new_navigation():
     """History gives no navigationId of its own, so the answer is anchored on
     the navigation the WAIT discovered - see the docstring above for why this
@@ -294,7 +307,7 @@ def test_reload_and_goBack_answer_with_the_channel_of_the_new_navigation():
     _navigate(page, "NAV-NEW")
     page.lifecycle = SimpleNamespace(
         mark=lambda fid: NavigationMark("NAV-OLD", 0),
-        wait_for_new_navigation=lambda *a, **kw: "NAV-NEW")
+        new_navigation_wait=lambda *a, **kw: _HistoryWait(lambda: "NAV-NEW"))
     page.send = lambda method, params=None: {"success": True}
 
     expected = {"response": page._navigation_requests["NAV-NEW"]
@@ -309,8 +322,8 @@ def test_goBack_at_the_start_of_history_is_still_None():
     page = _bare_page()
     page.lifecycle = SimpleNamespace(
         mark=lambda fid: NavigationMark("NAV-OLD", 0),
-        wait_for_new_navigation=lambda *a, **kw: pytest.fail(
-            "it waited for a navigation the browser refused to start"))
+        new_navigation_wait=lambda *a, **kw: _HistoryWait(lambda: pytest.fail(
+            "it waited for a navigation the browser refused to start")))
     page.send = lambda method, params=None: {"success": False}
 
     assert page.op_go_back({}) == {"response": None}

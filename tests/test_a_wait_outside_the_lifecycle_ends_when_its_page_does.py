@@ -15,7 +15,7 @@ import pytest
 
 from invisible_core.juggler.connection import TargetClosedError
 from invisible_playwright._juggler.dispatcher import ProtocolException
-from invisible_playwright._juggler.server import ArtifactDispatcher, FrameDispatcher, PageDispatcher
+from invisible_playwright._juggler.server import ArtifactDispatcher, FrameDispatcher, PageDispatcher, _Decides
 
 pytestmark = pytest.mark.unit
 
@@ -137,6 +137,7 @@ def _closable_page():
     page._announced_closed = False
     page.disposed = False
     page._detach_listeners = lambda: None
+    page.lifecycle = types.SimpleNamespace(judge=lambda: None)
     page.context = types.SimpleNamespace(browser=types.SimpleNamespace(conn=page.conn, _page_over=lambda _page: None))
     return page
 
@@ -160,7 +161,7 @@ def test_the_page_says_it_is_over_the_same_way_whichever_way_it_ends():
 
 def _bare_artifact():
     artifact = object.__new__(ArtifactDispatcher)
-    artifact.finished = threading.Event()
+    artifact.finished = _Decides()
     artifact.error = None
     artifact.disposed = False
     return artifact

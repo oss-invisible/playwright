@@ -7,8 +7,8 @@ pages), until it is closed; a message whose lanes cannot be told waits for every
 
 Nothing is held while no place is taken: a message then leaves as it is handed in, under one lock and with no look at what it says.
 
-An `Answer` is the place of the reply of one call: taken by the reader as it hears the answer of the command the reply is, so that what
-the engine says after that answer reaches the client after the reply."""
+An `Answer` is the place of the reply of one call: taken by the reader as it hears the answer of the command the reply is, or the
+message that decides what the call waits for, so that what the engine says after it reaches the client after the reply."""
 
 from __future__ import annotations
 
@@ -90,13 +90,35 @@ def _about_to_wait(for_reply: bool) -> None:
 waiting.about_to_wait = _about_to_wait
 
 
+def keep_the_place() -> Optional[Callable[[], None]]:
+    """`Answer.keep` of the running call; None for a call with no answer to place."""
+    answer = ANSWERING.get()
+    return None if answer is None else answer.keep()
+
+
+@contextlib.contextmanager
+def keeping_the_place() -> Iterator[Optional[Callable[[], None]]]:
+    """`Answer.keeping` of the running call: yields None for a call with no answer to place, whose wait then reads for itself."""
+    answer = ANSWERING.get()
+    if answer is None:
+        yield None
+        return
+    with answer.keeping() as decided:
+        yield decided
+
+
 class Answer:
     """The place of the reply of one call, one command after the other.
 
     `writing` is said by whoever writes a command of the call and `answered` by the reader when the engine answers it: the last command
-    written is the one whose answer the reply is, so the place taken for an earlier one is given up there. `say` sends the reply in that
-    place. `leave` gives the place up: before the call waits for anything, because a place is never held across a wait (what it holds
-    back may be what the wait is for)."""
+    written is the one whose answer the reply is, so the place taken for an earlier one is given up there. A call whose reply waits for
+    something the engine SAYS (a load, a history move, a page that closed) is decided by that message and not by an answer: around the
+    wait (`keeping`) it is handed `decided`, which the reader calls as the message decides, and the place is the one of that moment.
+    `say` sends the reply in the place. `leave` gives the place up: before the call waits for anything, because a place is never held
+    across a wait (what it holds back may be what the wait is for). A place taken by `decided` is that of a wait that is over, and stays.
+
+    `_lock` is a leaf lock, as `WayOut._lock` is: whoever holds one of them takes no lock of the core. The core calls `decided` under the
+    lock of a page's lifecycle, so a thread that held one of these and asked for that one would wait for the reader that waits for it."""
 
     def __init__(self, way: "WayOut", lanes: Callable[[], Optional[Lanes]]) -> None:
         self._way = way
@@ -107,12 +129,21 @@ class Answer:
         self._awaited = 0
         #: The reply is sent: no command written after it takes a place, which nobody would fill.
         self._said = False
+        #: Inside `keeping`, where `decided` counts, and `decided` was said: `leave` then keeps the place.
+        self._keeping = False
+        self._kept = False
         self.place: Optional[Place] = None
+
+    def speaks_of(self, lanes: Callable[[], Optional[Lanes]]) -> None:
+        """The reply is about what `lanes` names, and not only about the object the call was asked of: what the call creates."""
+        with self._lock:
+            self._lanes = lanes
 
     def writing(self) -> int:
         """A command of the call is about to be written: its number, to hand to `answered`."""
         with self._lock:
             self._give_up()
+            self._kept = False
             self._written += 1
             self._awaited = 0 if self._said else self._written
             return self._written
@@ -123,10 +154,38 @@ class Answer:
             if command == self._awaited and self.place is None:
                 self.place = self._way.take(self._lanes())
 
+    def keep(self) -> Callable[[], None]:
+        """`decided`, which counts from here to the reply: for a wait that ends on another thread than the one that sets it up."""
+        with self._lock:
+            self._keeping = True
+        return self.decided
+
+    @contextlib.contextmanager
+    def keeping(self) -> Iterator[Callable[[], None]]:
+        """Around the wait of a call whose reply is decided by what the engine says: yields `decided`, for that wait. What the call does
+        after the block keeps no place."""
+        try:
+            yield self.keep()
+        finally:
+            with self._lock:
+                self._keeping = self._kept = False
+
+    def decided(self) -> None:
+        """The message being read decides what the call waits for: the place of the reply is here. Asked by the thread that reads it,
+        under whatever lock of the core it holds; it does nothing outside `keeping`, nor once the reply is said."""
+        with self._lock:
+            if self._said or not self._keeping:
+                return
+            self._awaited = 0
+            self._give_up()
+            self.place = self._way.take(self._lanes())
+            self._kept = True
+
     def leave(self) -> None:
         with self._lock:
             self._awaited = 0
-            self._give_up()
+            if not self._kept:
+                self._give_up()
 
     def say(self, send: Callable[[], None]) -> None:
         """Run `send`, which sends the reply, in the place of the answer; a call that wrote nothing, or left its place, is said in turn."""
@@ -153,6 +212,7 @@ class WayOut:
     def __init__(self, lanes_of: Callable[[Dict, object], Optional[Lanes]]) -> None:
         #: Asked only of a message sent while a place is taken: the message, and `about`, what the sender says of the call it answers.
         self._lanes_of = lanes_of
+        #: A leaf lock (`Answer`): `deliver` only queues and `_lanes_of` reads the server's dispatchers, neither takes a lock of the core.
         self._lock = threading.RLock()
         #: Places and held messages, oldest first. Empty while no place is taken.
         self._queue: Deque[Place] = deque()

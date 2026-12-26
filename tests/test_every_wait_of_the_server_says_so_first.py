@@ -18,6 +18,8 @@ pytestmark = pytest.mark.unit
 
 PACKAGE = pathlib.Path(invisible_playwright.__file__).parent
 #: The names a wait is called by, beside a thread's `join` and a queue's `get` (`_is_wait`).
+#: The methods of `Lifecycle` that give a `Wait`.
+LIFECYCLE_WAITS = {"state_wait", "new_navigation_wait"}
 WAITS = {"sleep", "wait", "wait_for", "acquire", "result", "WaitForSingleObject", "communicate", "recv", "select"}
 
 _PENDING = "`PendingReply.wait`, which says it itself"
@@ -80,11 +82,12 @@ def _is_wait(node: ast.Call) -> bool:
 
 def _waits_of(source: pathlib.Path):
     """(function, line of the wait, whether it is said), for every wait of a module. Said: an `about_to_wait` of that function stands
-    before it, or it is the `sleep` of a `waiting.Sleeps` made in that function, which says it itself."""
+    before it, or it is the `sleep` of a `waiting.Sleeps` made in that function, which says it itself, or the `result` of a wait of the
+    lifecycle made there (`with ... as wait`), which says it itself when it sleeps (`Wait.result`, held by the core's own test)."""
     for function in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
         if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
-        calls, sleeps, todo = [], set(), list(function.body)
+        calls, sleeps, lifecycle_waits, todo = [], set(), set(), list(function.body)
         while todo:
             node = todo.pop()
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -94,12 +97,17 @@ def _waits_of(source: pathlib.Path):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
             if targets and isinstance(node.value, ast.Call) and _called(node.value) == "Sleeps":
                 sleeps.update(ast.unparse(target) for target in targets)
+            if isinstance(node, ast.withitem) and isinstance(node.context_expr, ast.Call) \
+                    and _called(node.context_expr) in LIFECYCLE_WAITS and node.optional_vars is not None:
+                lifecycle_waits.add(ast.unparse(node.optional_vars))
             todo.extend(ast.iter_child_nodes(node))
         said = [c.lineno for c in calls if _called(c) == "about_to_wait"]
         for call in calls:
             if _is_wait(call):
-                slept = _called(call) == "sleep" and isinstance(call.func, ast.Attribute) and ast.unparse(call.func.value) in sleeps
-                yield function.name, call.lineno, slept or any(line < call.lineno for line in said)
+                receiver = ast.unparse(call.func.value) if isinstance(call.func, ast.Attribute) else None
+                slept = _called(call) == "sleep" and receiver in sleeps
+                awaited = _called(call) == "result" and receiver in lifecycle_waits
+                yield function.name, call.lineno, slept or awaited or any(line < call.lineno for line in said)
 
 
 def test_every_wait_of_the_server_says_so_before_it_waits():

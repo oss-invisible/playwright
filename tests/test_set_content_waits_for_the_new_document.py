@@ -19,6 +19,22 @@ from invisible_playwright._juggler import server
 pytestmark = pytest.mark.unit
 
 
+class _StateWait:
+    """What `Lifecycle.state_wait` gives: made before the script is written, and `result` is where the call waits."""
+
+    def __init__(self, result):
+        self.result = result
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def look(self):
+        pass
+
+
 def _page():
     """The part of the page dispatcher `op_set_content` and its marker use."""
     seen = {"opened": [], "logged": [], "emitted": [], "states": []}
@@ -26,7 +42,7 @@ def _page():
         channel={"guid": "page"}, _console_log=[], _set_content_markers={},
         lifecycle=SimpleNamespace(
             document_opened=seen["opened"].append,
-            wait_for_state=lambda frame_id, state, **kwargs: seen["states"].append(state)),
+            state_wait=lambda frame_id, state, **kwargs: _StateWait(lambda: seen["states"].append(state))),
         context=SimpleNamespace(options={},
                                 emit=lambda name, entry: seen["emitted"].append(entry["text"])),
         _remember=lambda log, entry: seen["logged"].append(entry["text"]),

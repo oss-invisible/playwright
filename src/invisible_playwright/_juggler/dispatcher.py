@@ -612,9 +612,11 @@ class Dispatcher:
     #: command that must leave on the worker that takes it, without waiting for a thread of the pool, which may get the processor late.
     SENT_AT_ONCE: Dict[str, str] = {}
 
-    #: The methods of `METHODS` whose reply is the answer of the last command they write: it reaches the client where the engine gave
-    #: that answer, before what the engine said after it (`way_out.Answer`). Named one by one: a method that waits for something else
-    #: after its command (an event, a time, another message) is not one of them.
+    #: The methods of `METHODS` whose reply the engine decides, and what the engine said, each with its place: the reply reaches the client
+    #: there, before what the engine said after it (`way_out.Answer`). Either the answer of the last command they write decides it, or the
+    #: message that ends what they wait for (a load, a page that closed, a request's end), which whoever waits tells the answer
+    #: (`way_out.keeping_the_place`). Named one by one: a method that waits for something no message of the engine decides (a time, a
+    #: file, another call of the client) is not one of them.
     IN_ENGINE_ORDER: FrozenSet[str] = frozenset()
 
     def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
