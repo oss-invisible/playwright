@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Extracts the resolution delay of Happy Eyeballs of Firefox 159, and whether it is on by default, from its list of preferences, into ci/firefox-happy-eyeballs-delay.json.
+"""Extracts the resolution delay of Happy Eyeballs of Firefox 162, and whether it is on by default, from its list of preferences, into ci/firefox-happy-eyeballs-delay.json.
 
 The dual-stack lab holds the answer of one address family of a name for a multiple of this delay (``tests/_dualstack_latency.py``), so that the family that arrives first is the one the lab chose and not
 the one the machine's DNS client happened to send first. The delay is a number of Firefox, never one of ours: it is read from ``modules/libpref/init/StaticPrefList.yaml`` of the tag of the retail
 build, with the line it is on and the sha256 of the file. One command writes the file; without ``--write`` it compares what the list says with what the file holds:
 
-    git show FIREFOX_159_0_RELEASE:modules/libpref/init/StaticPrefList.yaml > StaticPrefList.yaml
-    python scripts/extract_happy_eyeballs_delay.py --yaml StaticPrefList.yaml --tag FIREFOX_159_0_RELEASE --commit 9a2dc53c369c7ae5172018b35988e1d2ffeff402 --write
+    git show FIREFOX_162_0_2_RELEASE:modules/libpref/init/StaticPrefList.yaml > StaticPrefList.yaml
+    python scripts/extract_happy_eyeballs_delay.py --yaml StaticPrefList.yaml --tag FIREFOX_162_0_2_RELEASE --commit 240969af5975604545e2a230c17bcb3868808f45 --write
 """
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ def extract_enabled(text: str) -> Dict[str, Any]:
 
 def record(text: str, tag: str, commit: str) -> Dict[str, Any]:
     found = extract(text)
-    return {"about": "The resolution delay of Happy Eyeballs of Firefox 159, and whether Happy Eyeballs is on by default, read from its list of preferences by scripts/extract_happy_eyeballs_delay.py; tests/_dualstack_latency.py holds an answer of the lab for a multiple of the delay, and tests/_dualstack_heorder.py judges a run that has no Happy Eyeballs line by the default. Never edited by hand.",
+    return {"about": "The resolution delay of Happy Eyeballs of Firefox 162, and whether Happy Eyeballs is on by default, read from its list of preferences by scripts/extract_happy_eyeballs_delay.py; tests/_dualstack_latency.py holds an answer of the lab for a multiple of the delay, and tests/_dualstack_heorder.py judges a run that has no Happy Eyeballs line by the default. Never edited by hand.",
             "enabled_by_default": extract_enabled(text),
             "source": {"file": SOURCE, "tag": tag, "commit": commit, "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "line": found["line"]},
             "pref": found["pref"], "type": found["type"], "value_ms": found["value_ms"]}
