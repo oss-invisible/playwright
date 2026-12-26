@@ -78,3 +78,50 @@ def test_the_platform_authenticator_takes_the_time_the_seed_declares(firefox_bin
     slow = [ms >= 1100 for ms in later]
     assert True in slow and False in slow, (first, later)
     assert any(a == b for a, b in itertools.pairwise(slow)), (first, later)
+
+
+# A request of the page, aborted and followed by a new one, five times; the outcome of the two requests of each time.
+# ``sameTask``: the new request is made by the task that aborts, and not 50 ms later.
+ABORT_AND_ASK_AGAIN = """async ({kind, sameTask}) => {
+    const bytes = () => crypto.getRandomValues(new Uint8Array(32));
+    const request = (signal) => kind === "create"
+        ? navigator.credentials.create({signal, publicKey: {
+            rp: {name: "test", id: location.hostname}, user: {id: bytes(), name: "u", displayName: "u"},
+            challenge: bytes(), pubKeyCredParams: [{type: "public-key", alg: -7}], timeout: 60000}})
+        : navigator.credentials.get({signal, publicKey: {challenge: bytes(), rpId: location.hostname, timeout: 60000}});
+    const outcome = (promise) => promise.then(() => "resolved", (error) => error.name);
+    const after = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const times = [];
+    for (let i = 0; i < 5; i++) {
+        const one = new AbortController();
+        const first = outcome(request(one.signal));
+        await after(200);
+        const two = new AbortController();
+        one.abort();
+        if (!sameTask) await after(50);
+        const second = outcome(request(two.signal));
+        times.push([await first, await Promise.race([second, after(1000).then(() => "pending")])]);
+        two.abort();
+        await second;
+        await after(100);
+    }
+    return times;
+}"""
+
+
+@pytest.mark.parametrize("same_task, second", [(True, "UnknownError"), (False, "pending")])
+@pytest.mark.parametrize("kind", ["create", "get"])
+def test_a_request_waits_as_in_a_session_with_a_window(kind, same_task, second, firefox_binary, fixture_server):
+    """F451: a declared machine that cannot show the dialog of Windows Hello keeps ``create()`` and ``get()`` waiting for a
+    person, as retail Firefox does with the dialog open, until the page aborts. In retail Firefox 162.0.2 for Windows, with a
+    window, a request made by the task that aborts the one before ends in ``UnknownError``, the cancel of the one before being
+    still under way, and one made 50 ms later waits. Known-bad: a request of a headless session that ends by itself, or a
+    second request of the same task that waits."""
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, locale="en-US", timezone="America/New_York") as browser:
+        page = browser.new_page()
+        # A relying party id is a name, never an address: the same server, by its name.
+        page.goto(fixture_server.replace("127.0.0.1", "localhost") + PAGE, timeout=60_000)
+        read = page.evaluate(ABORT_AND_ASK_AGAIN, {"kind": kind, "sameTask": same_task})
+    assert read == [["AbortError", second]] * 5, read
