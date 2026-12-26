@@ -4,7 +4,7 @@
 
 Phase ``content`` (pages of 100 scripts of 1 KiB; every sixth round 200 hits of the cache): ``retail`` (the stock Firefox of the job), ``m-ours`` (no Juggler), ``m2`` and ``m2-shown`` (the Juggler pipe, the observer off, the
 pages driven through Marionette), ``m2-a`` .. ``m2-e``, ``m3`` (``m2`` with a part of the content side taken away, ``arms.py``), ``off`` and ``off-shown`` (the same browser driven by the client).
-Phase ``big`` (pages of 100 scripts of 1 MiB): ``ours``, ``off``, ``nobody``, ``nofile``, ``nolistener``, ``cpplist`` (``arms.py``).
+Phase ``big`` (pages of 100 scripts of 1 MiB, the page F406 was seen on): ``retail``, ``ours``, ``off``, ``nobody``, ``nofile``, ``nolistener``, ``cpplist`` (``arms.py``).
 Phase ``net`` (pages of 100 scripts of 1 KiB, every fourth round 200 hits of the cache): ``off``, ``ours``, ``ab``, ``abfix``, ``cpplist`` (``arms.py``).
 Every load of every arm also counts the entries of its scripts: when they are not 100 (F406) the line ``F406 <arm>`` says, for each name read twice, every field of its entries and how
 many requests the server saw for it in that load, and the names the server was not asked exactly once.
@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 ANSWER_S = 400
 CONTENT_ROUNDS, BIG_ROUNDS = 24, 18
 CONTENT = ["retail", "m-ours", "m2", "m2-shown", "m2-a", "m2-b", "m2-c", "m2-d", "m2-e", "m3", "off", "off-shown"]
-BIG = ["ours", "off", "nobody", "nofile", "nolistener", "cpplist"]
+BIG = ["retail", "ours", "off", "nobody", "nofile", "nolistener", "cpplist"]
 # Step 0 of the native tap: 100 scripts and hits of the cache.
 NET = ["off", "ours", "ab", "abfix", "cpplist"]
 NET_ROUNDS = 24
