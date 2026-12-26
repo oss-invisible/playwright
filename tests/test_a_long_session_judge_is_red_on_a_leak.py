@@ -2,6 +2,8 @@
 red, also on a stock that moves; what is done once, or in the first half only, is not."""
 from __future__ import annotations
 
+import json
+
 import pytest
 
 import _load
@@ -59,3 +61,46 @@ def test_a_declared_count_per_action_is_given_and_no_more():
     assert _judged(handles=2) == ["all_handles"]
     assert _judged(handles=2, declared={"all_handles": 2}) == []
     assert _judged(handles=3, declared={"all_handles": 2}) == ["all_handles"]
+
+
+#: The pages session on Windows of run 51870536723, handles per action of stock, ours, stock, ours: ours 0.60 over stock (the 2 declared given).
+_NOISY_ROUND = [{"all_handles": 15.24, "browser_handles": 13.24}, {"all_handles": 18.36, "browser_handles": 14.36},
+                {"all_handles": 15.60, "browser_handles": 13.60}, {"all_handles": 17.68, "browser_handles": 13.68}]
+#: A round at what each side usually holds there.
+_USUAL_ROUND = [{"all_handles": 15.30, "browser_handles": 13.30}, {"all_handles": 17.30, "browser_handles": 13.28},
+                {"all_handles": 15.50, "browser_handles": 13.50}, {"all_handles": 17.30, "browser_handles": 13.28}]
+
+
+def _in_rounds(runs, declared={}):
+    """``judge_in_rounds`` over runs made by hand: the counts it names, and the sides it measured, in order."""
+    left, measured = list(runs), []
+
+    def measure(side):
+        measured.append(side)
+        return dict(left.pop(0))
+
+    return [line.split(":")[0] for line in _load.judge_in_rounds("by hand", measure, declared)], measured
+
+
+def test_a_session_over_on_a_noisy_round_is_judged_again_on_both_rounds(monkeypatch, tmp_path):
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    named, measured = _in_rounds(_NOISY_ROUND + _USUAL_ROUND, {"all_handles": 2})
+    assert named == []
+    assert measured == list(_load.SIDES) * 2
+    kept = json.loads((tmp_path / "invpw-evidence" / "load" / "load-by hand.json").read_text(encoding="utf-8"))
+    assert kept["growth"] == _NOISY_ROUND + _USUAL_ROUND and kept["sides"] == list(_load.SIDES) * 2
+    assert [line.split(":")[0] for line in kept["first_over"]] == ["all_handles", "browser_handles"] and kept["over"] == []
+
+
+def test_a_session_within_its_limits_is_measured_once():
+    assert _in_rounds([_run(), _run(), _run(), _run()]) == ([], list(_load.SIDES))
+
+
+def test_one_kept_per_action_is_red_on_both_rounds_too():
+    assert _in_rounds([_run(), _run(handles=1)] * 4) == (["all_handles"], list(_load.SIDES) * 2)
+
+
+def test_one_temporary_file_left_by_one_run_of_ours_is_still_red_after_a_second_round():
+    """A total of a whole side: a second round without it does not thin it below the limit."""
+    runs = [dict(_run(), temp_files_left=left) for left in (0, 1, 0, 0, 0, 0, 0, 0)]
+    assert _in_rounds(runs) == (["temp_files_left"], list(_load.SIDES) * 2)

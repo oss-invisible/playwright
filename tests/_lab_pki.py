@@ -272,6 +272,16 @@ _IN_THE_MACHINE_STORE: set = set()
 #: The proxy servers that a launch of this process was given (``trust_on_proxied_launches``): the roads of the launches, which a context's proxy is not (``_doh_servers.parent_telemetry``).
 LAUNCH_ROADS: set = set()
 
+#: For each server of ``LAUNCH_ROADS``, its launches and the beginnings of their closes: ``(event, "launch" or "close", binary)``, the event of ``_doh_servers.lab_event`` (``_doh_servers.background_at_close``).
+LAUNCH_EVENTS: Dict[str, List[Tuple[int, str, Optional[str]]]] = {}
+
+
+def note_on_the_road_of_a_launch(server: str, what: str, binary: Optional[str] = None) -> None:
+    """Adds to ``LAUNCH_EVENTS`` that a launch with the proxy ``server`` begins (``what`` "launch") or that its close does ("close")."""
+    from _doh_servers import lab_event
+
+    LAUNCH_EVENTS.setdefault(server, []).append((lab_event(), what, binary))
+
 
 def in_the_machine_store() -> bool:
     """True once a CA of this process is in the Root store of the machine: every process of Firefox on it trusts that CA."""
@@ -387,10 +397,18 @@ def trust_on_proxied_launches(wanted: Callable[[], Optional["LabCa"]]):
     context that could ignore certificate errors exists: the DoH of the lab must be trusted by then, as a real provider is. A launch with
     no proxy is left alone: its default context does not use the DoH, and the tests tell a leak to it by the refused certificate.
     On Windows in CI the CA also goes in the store of the machine, for the background processes of the browser (``trust_in_the_machine_store``).
-    The model profile is made once for each engine, with its own xpcshell (``add_ca_to_profile``); each launch gets a copy."""
-    from invisible_playwright._juggler.server import BrowserTypeDispatcher
+    The model profile is made once for each engine, with its own xpcshell (``add_ca_to_profile``); each launch gets a copy.
+    Each launch with a proxy, and the beginning of its close, are noted in ``LAUNCH_EVENTS``."""
+    from invisible_playwright._juggler.server import BrowserDispatcher, BrowserTypeDispatcher
 
     original = BrowserTypeDispatcher.op_launch
+    original_close = BrowserDispatcher.op_close
+
+    def op_close(self, params, *args, **kwargs):
+        if self.launch_proxy and not getattr(self, "_lab_close_noted", False):
+            self._lab_close_noted = True
+            note_on_the_road_of_a_launch(self.launch_proxy["server"], "close")
+        return original_close(self, params, *args, **kwargs)
     models: Dict[Tuple[str, str], Path] = {}
 
     with tempfile.TemporaryDirectory(prefix="invpw-lab-trust-", ignore_cleanup_errors=True) as directory:
@@ -398,6 +416,7 @@ def trust_on_proxied_launches(wanted: Callable[[], Optional["LabCa"]]):
             ca, binary = wanted(), params.get("executablePath")
             if params.get("proxy"):
                 LAUNCH_ROADS.add(params["proxy"]["server"])
+                note_on_the_road_of_a_launch(params["proxy"]["server"], "launch", binary)
             if isinstance(ca, LabCa) and params.get("proxy"):
                 trust_in_the_machine_store(ca)
             if ca is None or not binary or not params.get("proxy") or params.get("userDataDir"):
@@ -412,5 +431,5 @@ def trust_on_proxied_launches(wanted: Callable[[], Optional["LabCa"]]):
                 (profile / name).write_bytes((model / name).read_bytes())
             return original(self, dict(params, userDataDir=str(profile)), *args, **kwargs)
 
-        with mock.patch.object(BrowserTypeDispatcher, "op_launch", op_launch):
+        with mock.patch.object(BrowserTypeDispatcher, "op_launch", op_launch), mock.patch.object(BrowserDispatcher, "op_close", op_close):
             yield

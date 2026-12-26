@@ -3,7 +3,7 @@ times, and what the browser and its client still hold afterwards.
 
 The unit of measure is the action, never an hour. The verdict of a long session is "what stock Playwright with its own Firefox holds, in the same job":
 each side runs twice, in turns (stock, ours, stock, ours), and the growth per action of ours over that of stock may not reach a fixed limit per
-count (the rule is in ``judge``).
+count (the rule is in ``judge``). A session over a limit is measured a second round and judged on both (``judge_in_rounds``).
 
 Temporary files are counted twice. While a browser is open, the files under the profile folder of a running Firefox are its own working files (cache
 entries, security lists) and are left out, on both sides alike. Once the whole side is closed, every temporary file it left is counted
@@ -362,18 +362,19 @@ def on_side(side: str, firefox_binary: str, use: Callable[[Callable[[], Any]], A
     return result
 
 
-def judge(name: str, runs: List[Dict[str, Any]], declared: Dict[str, int] = {}) -> List[str]:
-    """``runs``: the growth of each entry of ``SIDES``, in order. Prints the tables; returns what ours holds over stock.
+def judge(name: str, runs: List[Dict[str, Any]], declared: Dict[str, int] = {}, first_over: Any = None) -> List[str]:
+    """``runs``: the growth of each entry of ``SIDES``, in order, for one round or for two. Prints the tables; returns what ours holds over stock.
+    ``first_over``: what the first round alone was over, when a second one was measured; it is kept in the evidence.
 
-    One rule for every count: the growth per action of ours (the mean of its two runs; on a run taken on floors, of the second half) less
-    that of stock's two runs, never taken below zero (a side that gives back holds nothing more, so stock giving back is no allowance and no
+    One rule for every count: the growth per action of ours (the mean of all its runs; on a run taken on floors, of the second half) less
+    that of stock's runs, never taken below zero (a side that gives back holds nothing more, so stock giving back is no allowance and no
     debt), may not reach the limit of the count.
 
     Handles, threads, processes and temporary files: ``COUNT_LIMIT``, half a thing per action. A leak that takes one thing at every action
     grows by one per action. THE BENCH DOES NOT SEE ONE BELOW HALF PER ACTION (one every three actions or fewer passes). Under the limit the
     two sides' own floors move: in run 51581546833 the second half's threads of the contexts session on Windows grew by 0.18 per action on
     ours and 0.13 on stock. ``temp_files_left`` is a total of a whole side, not a rate, held to the same number: one file more than stock in
-    one of our two runs is red.
+    one of our runs is red, after a second round too (the totals are added up over the rounds, never averaged with them).
 
     Memory: ``MEMORY_LIMIT``, one megabyte per action. THE BENCH DOES NOT SEE A MEMORY LEAK SMALLER THAN THAT. The second half's slope of
     stock alone spread (largest minus smallest of its runs, MB per action) by: contexts 0.28 on Linux and 1.03 on Windows, pages 1.13 and 0.35,
@@ -383,26 +384,29 @@ def judge(name: str, runs: List[Dict[str, Any]], declared: Dict[str, int] = {}) 
     and says nothing about what an action keeps, and a leak that only the first half had would still be there in the second.
 
     ``declared``: what ours holds more than stock per action for a difference with a known cause, given by the caller with that cause."""
-    print("\n%s: growth per action (stock, ours, stock, ours)" % name)
+    assert runs and not len(runs) % len(SIDES), "%d runs are not whole rounds of %s" % (len(runs), SIDES)
+    sides = SIDES * (len(runs) // len(SIDES))
+    print("\n%s: growth per action (%s)" % (name, ", ".join(sides)))
     over = []
-    for side, run in zip(SIDES, runs):
+    for side, run in zip(sides, runs):
         print("  new names held at the end, %s: %s" % (side, json.dumps(run.get("new", {}), sort_keys=True)))
         if "early_by_process" in run:
             print("  first half by process, %s: %s" % (side, json.dumps(run["early_by_process"], sort_keys=True)))
 
     def of(side_wanted: str, values: List[Any]) -> List[Any]:
-        return [value for side, value in zip(SIDES, values) if side == side_wanted]
+        return [value for side, value in zip(sides, values) if side == side_wanted]
 
     def show(label: str, values: List[float]) -> None:
         stock, ours = of("stock", values), of("ours", values)
-        print("  %-32s stock %14.2f %14.2f   ours %14.2f %14.2f" % (label, stock[0], stock[1], ours[0], ours[1]))
+        print("  %-32s stock %s   ours %s" % (label, " ".join("%14.2f" % one for one in stock), " ".join("%14.2f" % one for one in ours)))
 
     for key in sorted(set().union(*runs) - {"new", "early", "late", "early_by_process", "half_actions"}):
         values = [run.get(key, 0.0) for run in runs]
         show(key, values)
         stock, ours = of("stock", values), of("ours", values)
         limit = MEMORY_LIMIT if key.endswith("_memory") else COUNT_LIMIT
-        more = sum(ours) / len(ours) - max(sum(stock) / len(stock), 0) - declared.get(key, 0)
+        runs_of_a_side = len(SIDES) // 2 if key == "temp_files_left" else len(ours)
+        more = sum(ours) / runs_of_a_side - max(sum(stock) / runs_of_a_side, 0) - declared.get(key, 0)
         if more >= limit:
             over.append("%s: ours holds %.2f per action more than stock, limit %.2f" % (key, more, limit))
     for half, label in (("early", "first half "), ("late", "second half ")):
@@ -412,5 +416,21 @@ def judge(name: str, runs: List[Dict[str, Any]], declared: Dict[str, int] = {}) 
         evidence = os.path.join(os.environ["RUNNER_TEMP"], "invpw-evidence", "load")
         os.makedirs(evidence, exist_ok=True)
         with open(os.path.join(evidence, "load-%s.json" % name), "w", encoding="utf-8") as out:
-            json.dump({"sides": SIDES, "growth": runs, "over": over}, out, indent=1)
+            json.dump({"sides": sides, "growth": runs, "first_over": first_over, "over": over}, out, indent=1)
     return over
+
+
+def judge_in_rounds(name: str, measure: Callable[[str], Dict[str, Any]], declared: Dict[str, int] = {}) -> List[str]:
+    """One round of ``SIDES`` (``measure(side)`` once for each, in order), judged. When a count is over its limit a second round is measured and all
+    the runs of both are judged together, with the same limits: never the new ones alone, so what the first round held stays in the verdict.
+
+    The cause: a count of a whole session moves with the machine it runs on. Over 62 jobs of the pages session ours held 13.28 handles per page
+    (standard deviation 0.64) on every machine, and stock from 13.2 to 23.8 with the machine: the one red is where stock was at its lowest and
+    ours within its own spread (run 51870536723)."""
+    runs = [measure(side) for side in SIDES]
+    first_over = judge(name, runs, declared)
+    if not first_over:
+        return first_over
+    print("\n%s: over a limit on one round: a second one is measured, and both are judged" % name, flush=True)
+    runs += [measure(side) for side in SIDES]
+    return judge(name, runs, declared, first_over)

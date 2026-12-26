@@ -2476,8 +2476,9 @@ jobs:
     needs: [core-on-index, linux-deps-e2e]
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
-    # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
+    timeout-minutes: 60
+    # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274). A long session over a limit is
+    # measured a second round (tests/_load.py judge_in_rounds): the load row takes up to 23 minutes, and up to 41 with all three sessions twice.
     strategy:
       fail-fast: false
       matrix:
@@ -2536,7 +2537,7 @@ jobs:
       # No rerun plugin (a test that passes on its second try is not green), no options from outside, a junit that keeps the class of every test. The step reads its
       # own junit and refuses anything but exactly the number of tests of the row, all passed: a skipped test, a missing file or a shorter list is red.
       - name: Run the e2e of the row (${{ matrix.suite }}), exactly the tests of its row
-        timeout-minutes: 40
+        timeout-minutes: 50
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -2587,8 +2588,9 @@ jobs:
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: windows-latest
-    timeout-minutes: 50
-    # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
+    timeout-minutes: 60
+    # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274). A long session over a limit is
+    # measured a second round (tests/_load.py judge_in_rounds): the load row takes up to 23 minutes, and up to 41 with all three sessions twice.
     strategy:
       fail-fast: false
       matrix:
@@ -2668,7 +2670,7 @@ jobs:
       - name: The files of the row (in ci/required-suites.json)
         run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os windows --part 1 --of 1 > "$RUNNER_TEMP/load_args.txt"
       - name: Run the e2e of the row (${{ matrix.suite }}), exactly the tests of its row
-        timeout-minutes: 40
+        timeout-minutes: 50
         env:
           PYTHONUNBUFFERED: "1"
         run: |

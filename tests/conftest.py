@@ -78,6 +78,10 @@ def _watchdog_open():
 def pytest_configure(config):
     # A test that is not e2e and hangs writes the stacks of its threads to the log of the run (tests/_unit_watchdog.py).
     _unit_watchdog.register(config)
+    # On a Windows runner of GitHub the notifications go off before any worker or test: while one holds the front no window of a test can take it (tests/_runner_toasts.py). Never on a PC.
+    import _runner_toasts
+    for line in _runner_toasts.before_the_tests(sys.platform, os.environ, hasattr(config, "workerinput")):
+        print("[runner notifications] %s" % line)
     # Windows jobs that keep WER dumps (INVPW_WER_DUMPS, exported by the job): the controller and every xdist worker clear SEM_NOGPFAULTERRORBOX of their error mode,
     # which the runner gives them (0x0003) and which keeps a crashing worker from ever reaching Windows Error Reporting (tests/_wer_error_mode.py).
     import _wer_error_mode

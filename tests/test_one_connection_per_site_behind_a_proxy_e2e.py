@@ -10,7 +10,7 @@ the handshake (SNI), so what the browser shared is read by the server; the page 
 
 The arms: retail Firefox 159 connected directly (the control, ``BrokenControl`` if it does not serve them on one connection), ours behind the lab HTTP proxy, the lab SOCKS5 proxy and the lab SOCKS5
 proxy that takes names only. The HTTPS proxy is a named open difference (``test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own``): there the first HTTP/2 session is the proxy's, and
-no key is made for the site's; the test is red the day it is not.
+no key is made for the site's; the test reads several visits and is red the day it is not.
 
 Isolation, on ours: two contexts with the same proxy never share a connection, and a host the context sends past the proxy and one that takes the proxy never share one; in each the positive control is
 that within one context the two names do share.
@@ -34,6 +34,8 @@ CONNECT_HOLD_MS = 200
 AT_ONCE = 6
 #: The roads of the proxied arms: ``(kind, names_only)``. ``socks5`` takes a name and an address, ``socks5-names`` refuses an address.
 ROADS = {"http": ("http", False), "socks5": ("socks5", False), "socks5-names": ("socks5", True)}
+#: Visits of one browser the HTTPS proxy is read on, each with new names: how many connections Firefox opens for six requests made at once is a race of its own.
+HTTPS_VISITS = 5
 
 
 class CoalescingSite(H2SiteServer):
@@ -235,6 +237,11 @@ def retail_visit(lab, site):
     return read
 
 
+def _difference_holds(visits: List[Dict[str, Any]]) -> bool:
+    """The open difference behind an HTTPS proxy, on the visits of one browser: every one gives the second name a connection of its own, and at least one opens more than one for the six requests."""
+    return all(not visit["second_on_the_first"] for visit in visits) and any(visit["burst_connections"] > 1 for visit in visits)
+
+
 # ============================================================================================================ tests
 @pytest.mark.parametrize("road", sorted(ROADS))
 def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road, lab, site, retail_visit, trust_model, tmp_path):
@@ -249,11 +256,14 @@ def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road,
 
 
 def test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own(lab, site, retail_visit, trust_model, tmp_path):
-    """The open difference (no key behind an HTTPS proxy): retail direct reads one connection for the six requests, ours more than one, and the second name a connection of its own. Red when that changes. stock-test: tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own"""
+    """The open difference (no key behind an HTTPS proxy): retail direct reads one connection for the six requests; ours gives the second name a connection of its own on every visit and, on at least one of
+    ``HTTPS_VISITS``, opens more than one for the six. How many the six open is a race inside Firefox, almost always more than one and now and then one (connect [227, 0, 0, 0, 0, 0, 206, 206], run
+    51879663702; the same red in run 51761265150), so one visit was red with the difference still there. The second name on a connection of its own never changes. Red when that changes.
+    stock-test: tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own"""
     with ours_tab(lab, "https", trust_model, tmp_path) as (evaluate, pause, goto, _proxy):
-        ours = _visit(lab, site, evaluate, pause, goto)
+        ours = [_visit(lab, site, evaluate, pause, goto) for _ in range(HTTPS_VISITS)]
     print("https: ours %s; retail %s" % (ours, retail_visit))
-    assert ours["burst_connections"] > 1 and not ours["second_on_the_first"], "behind an HTTPS proxy the difference from retail is gone (ours %s): declare it closed here and in the row of the ledger (stock-test: tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own)" % ours
+    assert _difference_holds(ours), "behind an HTTPS proxy the difference from retail is gone (ours %s): declare it closed here and in the row of the ledger (stock-test: tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own)" % ours
 
 
 @pytest.mark.parametrize("road", sorted(ROADS))

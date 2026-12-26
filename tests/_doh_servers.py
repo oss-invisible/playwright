@@ -56,7 +56,7 @@ from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequenc
 from urllib.parse import parse_qs, urlsplit
 
 from _lab_echo import NoRoute, connect, is_destination, route
-from _lab_pki import LAUNCH_ROADS, LabCa
+from _lab_pki import LAUNCH_EVENTS, LAUNCH_ROADS, LabCa
 from _servers import LISTEN_QUEUE, taken_or_reset
 from _socks_servers import EXIT, UNKNOWN_NAME_REASON, Gateway, WEB_NAME, WHOAMI4, WHOAMI6, _REQUEST, echo_source_of
 from _tcp_nodelay import no_delay
@@ -1377,7 +1377,8 @@ def parent_telemetry(host: str, port: int, *, road: Optional[str] = None, opener
 
     **Why by name, and why in a number that depends on the moment.** A ping leaves when it is due (at the close of the browser among others), one connection or more. The zone of the lab does
     not hold the name, so the FakeDoh answers NXDOMAIN; in run 51566562148 of e2e-cells the parent then opened its sockets to ``incoming.telemetry.mozilla.org:443`` through the proxy, so the
-    CONNECT carried the name on a road that accepts addresses. Why the engine does not close the transaction there is NOT explained (F377); a DoH of a real provider answers that name.
+    CONNECT carried the name on a road that accepts addresses. The cause is known (F377, the same as F369 of :func:`background_at_close`): at the close of the browser the road is written ``doh-none``. In run
+    51875068008 (953 launches) 409 of the 409 CONNECTs that named this host after their launch came after the close of the browser began.
 
     **What stays judged.** It leaves only by the road of the launch: a double (``road``, its ``server``) that a launch of this process was given as its proxy (``_lab_pki.LAUNCH_ROADS``),
     never the proxy of a context, and never around the proxy (the watchers and the direct reports of the tests). Where the lab attributes the connections to processes (``opener``, no ``road``)
@@ -1385,6 +1386,42 @@ def parent_telemetry(host: str, port: int, *, road: Optional[str] = None, opener
     if host != TELEMETRY_HOST or port != 443:
         return False
     return road in LAUNCH_ROADS if road is not None else opener == "browser:parent"
+
+
+#: The hosts of the background services of each binary, read from its jars once (``_background_hosts``).
+_BACKGROUND_HOSTS: Dict[str, Set[str]] = {}
+
+
+def _background_hosts(binary: str) -> Set[str]:
+    hosts = _BACKGROUND_HOSTS.get(binary)
+    if hosts is None:
+        import _firefox_background_hosts as read
+
+        hosts = _BACKGROUND_HOSTS[binary] = set(read.measured_background_hosts(binary)) | set(read.codec_and_settings_hosts(binary))
+    return hosts
+
+
+def background_at_close(host: str, port: int, *, road: Optional[str], event: int) -> bool:
+    """True for a CONNECT to a background host of the binary under test, on port 443, that the road of a launch received after the close of that launch began: the ONE rule of the lab for it.
+
+    **The cause (F369).** At the close of the browser the DoH questions in flight are dropped, the new confirmation is cancelled and the road is written ``doh-none``: what a background service of Firefox starts then leaves
+    by NAME (the new tab page preloaded for the idle tasks that ``Browser.close`` waits for asks ``ads.mozilla.org``). REMOVE this rule when F369 is corrected.
+
+    **Measured** (run 51875068008, 953 launches on 12 jobs, none failed). After the close the profile held ``doh-none`` in 500 of 693 launches on Linux and 114 of 260 on Windows. 411 CONNECTs named a host after
+    their launch (409 the telemetry, 2 ``ads.mozilla.org`` on Windows): every one 147 to 642 ms after the close of the browser began, none with the browser alive, none during ``context.close``, and every launch
+    with one had ``doh-none``.
+
+    **What stays judged.** The road is a proxy that a launch of this process was given, never the proxy of a context; the CONNECT comes after the close of that launch began (``_lab_pki.LAUNCH_EVENTS``, ordered by
+    :func:`lab_event`) with no other launch on that proxy alive at that moment; the port is 443 and the host is one the binary names itself (``_firefox_background_hosts``, read from its jars). The name of a page, another
+    port, a browser alive, a second launch on the same proxy: judged as any CONNECT."""
+    if port != 443 or road is None:
+        return False
+    before = [(what, binary) for at, what, binary in list(LAUNCH_EVENTS.get(road, [])) if at < event]
+    launched = [binary for what, binary in before if what == "launch"]
+    closed = len(before) - len(launched)
+    if not closed or closed != len(launched):
+        return False
+    return any(host.lower() in _background_hosts(binary) for binary in launched if binary)
 
 
 def road_form_problems(double: object, doh: FakeDoh, zone: Optional[object] = None) -> List[str]:
@@ -1395,9 +1432,10 @@ def road_form_problems(double: object, doh: FakeDoh, zone: Optional[object] = No
     problems = zone_name_problems(double, doh, doh.names if zone is None else zone) + declared_forms_problems(double)
     if expected_form(double) == "address":
         doh_may_be_named = doh_server_target(double)[0] == DOH_HOST
-        named = [host for _event, host, port in list(double.connect_events)
+        named = [host for event, host, port in list(double.connect_events)
                  if not _is_address(host) and not (doh_may_be_named and host == DOH_HOST) and not is_destination(host, port)   # the question of the exit is not a form of the road of the site
-                 and not parent_telemetry(host, port, road=double.server)]
+                 and not parent_telemetry(host, port, road=double.server)
+                 and not background_at_close(host, port, road=double.server, event=event)]
         if named:
             problems.append("%s was sent a NAME in a CONNECT on a road that accepts addresses: %s" % (double.name, named))
     return problems
@@ -1408,5 +1446,5 @@ __all__ = [
     "QTYPE_AAAA", "QTYPE_HTTPS", "RCODE_NXDOMAIN", "RCODE_OK", "RCODE_REFUSED", "RCODE_SERVFAIL", "DohAnswer", "DohGateway", "DohQuery",
     "FAILURE_KINDS", "FakeDoh", "Query",
     "answer_for", "build_response", "encode_query", "is_loopback", "make_certificate", "parse_query", "pump",
-    "relay", "wait_until", "declared_forms_problems", "declared_port_80", "doh_server_problems", "doh_server_target", "expected_form", "lab_event", "page_target", "plain_http_road", "road_form_problems", "parent_telemetry", "zone_name_problems",
+    "relay", "wait_until", "declared_forms_problems", "declared_port_80", "doh_server_problems", "doh_server_target", "expected_form", "lab_event", "page_target", "plain_http_road", "road_form_problems", "parent_telemetry", "background_at_close", "zone_name_problems",
 ]

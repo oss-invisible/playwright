@@ -85,18 +85,20 @@ def _many_launches(base):
     return use
 
 
+# A second round (``_load.judge_in_rounds``) doubles a session: pages or contexts take about 435 s for four runs on Windows, so 870 s for eight, at the edge of the 900 s the step gives a test.
+@pytest.mark.timeout(1800, method="thread")
 @pytest.mark.parametrize("name,session", [("contexts", _many_contexts), ("pages", _many_pages), ("launches", _many_launches)],
                          ids=["contexts", "pages", "launches"])
 def test_a_long_session_holds_no_more_than_stock(firefox_binary, monkeypatch, name, session):
     monkeypatch.setattr(core_process, "CLOSED_KEPT", KEPT)
-    with _load.Site() as base:
-        runs = [_load.on_side(side, firefox_binary, session(base)) for side in _load.SIDES]
-    if name == "launches":
-        # ``register_tree`` prunes the trees closed at the time of a registration (``process.py:1542``): the limit, the tree being
-        # registered and the one before it, whose reaper may still be running.
-        assert len(core_process._registry) <= KEPT + 2
     # A download's artifact of ours holds two locks our server makes (``_juggler/server.py``, ``finished`` and ``_reading``), semaphores on
     # Windows, freed with the context as Playwright frees the artifact: the pages session, one download per action on one context, holds two
     # handles more per action for as long as the context lives (79-lista.md F365).
     declared = {"all_handles": 2} if name == "pages" and os.name == "nt" else {}
-    assert _load.judge(name, runs, declared) == []
+    with _load.Site() as base:
+        over = _load.judge_in_rounds(name, lambda side: _load.on_side(side, firefox_binary, session(base)), declared)
+    if name == "launches":
+        # ``register_tree`` prunes the trees closed at the time of a registration (``process.py:1542``): the limit, the tree being
+        # registered and the one before it, whose reaper may still be running.
+        assert len(core_process._registry) <= KEPT + 2
+    assert over == []

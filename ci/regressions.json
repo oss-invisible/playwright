@@ -7904,5 +7904,93 @@
   "fix": "oss-invisible/playwright@59f389dd4407897b883a99303f1e35703fb7af3a",
   "pr": "oss-invisible/playwright#828",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_a_background_host_may_be_named_only_after_the_close_of_the_launch_began",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The lab had no rule for a background service of Firefox named on the road of a launch after its close began (F369: the road is written doh-none at the close), so a run was red on ads.mozilla.org when the new tab page preloaded at the close asked it (run 51870536723)",
+  "fix": "oss-invisible/playwright@9333638c916bdf7da516b8eaa776be4a070cb742",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_long_session_judge_is_red_on_a_leak.py::test_a_session_over_on_a_noisy_round_is_judged_again_on_both_rounds",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A long session was judged on one round of two runs a side, and a count that moves with the machine was red on the one machine where stock was at its lowest (handles of the pages session, run 51870536723)",
+  "fix": "oss-invisible/playwright@2b37e8bef010a7dcdcd22b6ddb63cb685c450878",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_dns_wait_outcomes_of_ours_are_ones_retail_gives.py::test_a_queued_request_whose_lookup_is_written_late_still_reads_its_wait",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The wait of a queued request for its lookup was read with a hold of 0.3 s, so an end of the lookup written 200 ms late on a slow machine left less than half of it and the test was red on ours (run 51876814581)",
+  "fix": "oss-invisible/playwright@4f3f037c147dabbc04a71c62c22a4383dccfcb4c",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_retail_control_of_a_saved_login_needs_a_demand_before_the_tunnel.py::test_a_demand_a_background_request_took_leaves_retail_a_control",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The retail control of the proxy with a saved login asked the 407 at the port of the page, so a run in which a request of the background took the first 407 ended BROKEN CONTROL (run 51876814581)",
+  "fix": "oss-invisible/playwright@4dc526b5b6f571b7ebc5b48f12bae7b04e7916d2",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_dns_wait_outcomes_of_ours_are_ones_retail_gives.py::test_an_answer_a_stall_delays_is_not_read_as_a_tunnel",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The page told the tunnel of a proxy from the rest of a request at half of a 0.3 s answer to CONNECT, less than the 200 ms by which a stamp was seen written late on a slow machine, so a stall alone could be read as a tunnel (run 51876814581)",
+  "fix": "oss-invisible/playwright@8186b1969358d66db2e75af231fb41e074d54ab6",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_dns_wait_outcomes_of_ours_are_ones_retail_gives.py::test_a_connection_phase_a_stall_stretches_still_reads_the_tunnel_after_request_start",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The page told the tunnel of a proxy from the rest of a request at half of a 0.3 s answer to CONNECT, less than the 200 ms by which a stamp was seen written late on a slow machine, so a stall alone could be read as the other side of a tunnel (run 51876814581)",
+  "fix": "oss-invisible/playwright@8186b1969358d66db2e75af231fb41e074d54ab6",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_open_difference_behind_an_https_proxy_is_read_on_several_visits.py::test_one_visit_with_a_single_connection_for_the_six_leaves_the_difference_there",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The difference left open behind an HTTPS proxy was read on one visit, so a visit where Firefox gave the six requests made at once one connection was red with the difference still there (runs 51761265150, 51879663702)",
+  "fix": "oss-invisible/playwright@b9d9490c5bf4247c8c256e3f691477e9920d66ed",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_e2e_of_a_windows_runner_start_with_its_notifications_off.py::test_on_a_windows_runner_of_github_both_switches_go_off_and_the_service_is_restarted_after_them",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A Windows notification of the GitHub runner held the front of the desktop and no window a test opens could take it, so a whole part of the Windows e2e was red with our browser and with the retail Firefox of reference",
+  "fix": "oss-invisible/playwright@2951b37d17f74e4e997293a9a0107dceafa02fbc",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
  }
 ]
