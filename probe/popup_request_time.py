@@ -373,9 +373,9 @@ class Retail:
 class Ours:
     """The product, launched as a user launches it."""
 
-    def __init__(self, url, no_viewport=False, extra_env=None, engine=None):
+    def __init__(self, url, no_viewport=False, extra_env=None, engine=None, show_cursor=None):
         self.url, self.no_viewport, self.session, self.page = url, no_viewport, None, None
-        self.extra_env, self.engine = extra_env, engine
+        self.extra_env, self.engine, self.show_cursor = extra_env, engine, show_cursor
 
     async def __aenter__(self):
         from invisible_playwright.async_api import InvisiblePlaywright
@@ -384,7 +384,7 @@ class Ours:
         os.environ.pop("INVISIBLE_SEAL_FILE", None)
         if seal:
             os.environ["INVISIBLE_SEAL_FILE"] = seal
-        self.session = InvisiblePlaywright(seed=42, pin=PIN, binary_path=binary, humanize=False, headless=False)
+        self.session = InvisiblePlaywright(seed=42, pin=PIN, binary_path=binary, humanize=False, headless=False, show_cursor=self.show_cursor)
         if self.extra_env:
             # the core drops every MOZ_* it does not list (`_engine_env.without_the_hosts`): the profiler's are listed here, in this probe only
             from invisible_core import environment
@@ -467,6 +467,9 @@ def make(arm, url):
         else:
             prefs, env = {}, os.environ
         return Retail(url, executable=os.environ["FF"], extra=dict(prefs, **quiet), env=dict(env, **profiler_env(arm)))
+    if arm.endswith("-nocursor"):
+        # the same arm with the drawn pointer off (the public option show_cursor=False)
+        return Ours(url, engine=ENGINES.get(arm[: -len("-nocursor")]), show_cursor=False)
     if arm.startswith("abl-"):
         return Ours(url, engine=ENGINES[arm])
     if arm == "engine-onlyprefs":
@@ -608,8 +611,9 @@ async def amain(args):
     order = order[args.shard % len(order):] + order[:args.shard % len(order)]
     for arm in order:
         if arm.startswith("abl-"):
-            base = arm[: -len("-prof")] if arm.endswith("-prof") else arm
-            ENGINES[base] = ablate.engine(os.environ["FF"], base, tempfile.gettempdir())
+            base = arm.replace("-prof", "").replace("-nocursor", "")
+            if base not in ENGINES:
+                ENGINES[base] = ablate.engine(os.environ["FF"], base, tempfile.gettempdir())
     async with Ours(url + "shape") as browser:
         first = Arm("shape", system, browser, "shape")
         await first.ready(0)
