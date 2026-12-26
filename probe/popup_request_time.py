@@ -36,11 +36,17 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from _servers import LocalServer  # noqa: E402
 
+import ablate  # noqa: E402
+
 WINDOWS = sys.platform == "win32"
 ARMS = ("retail", "retail2", "ours-sys", "ours-nv", "ours-cli")
 # Diagnostic arms (--arms): retail with the product's prefs; the product's engine started as retail is, with no automation at all, with its
 # own prefs and environment (engine-prefs) or with neither (engine-bare).
 PRODUCT: dict = {}
+# Ablation arms (abl-*): the product on a copy of its engine with one piece of Juggler taken out (probe/ablate.py).
+ENGINES: dict = {}
+# Bisection arms (engine-slice-<i>): the engine with the product's environment and one of SLICES contiguous parts of its prefs, by name.
+SLICES = 6
 PIN = {"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}
 # Arms that end in "-prof" (engine-prefs-prof, engine-bare-prof, ours-sys-prof) start the Gecko profiler in the browser; the profile is written
 # when the browser quits, in OUT/profiles/<arm>.json.
@@ -357,14 +363,18 @@ class Retail:
 class Ours:
     """The product, launched as a user launches it."""
 
-    def __init__(self, url, no_viewport=False, extra_env=None):
+    def __init__(self, url, no_viewport=False, extra_env=None, engine=None):
         self.url, self.no_viewport, self.session, self.page = url, no_viewport, None, None
-        self.extra_env = extra_env
+        self.extra_env, self.engine = extra_env, engine
 
     async def __aenter__(self):
         from invisible_playwright.async_api import InvisiblePlaywright
 
-        self.session = InvisiblePlaywright(seed=42, pin=PIN, binary_path=os.environ["FF"], humanize=False, headless=False)
+        binary, seal = self.engine or (os.environ["FF"], None)
+        os.environ.pop("INVISIBLE_SEAL_FILE", None)
+        if seal:
+            os.environ["INVISIBLE_SEAL_FILE"] = seal
+        self.session = InvisiblePlaywright(seed=42, pin=PIN, binary_path=binary, humanize=False, headless=False)
         if self.extra_env:
             # the core drops every MOZ_* it does not list (`_engine_env.without_the_hosts`): the profiler's are listed here, in this probe only
             from invisible_core import environment
@@ -379,10 +389,27 @@ class Ours:
         return self
 
     async def __aexit__(self, *exc):
-        await self.session.__aexit__(*exc)
+        try:
+            await self.session.__aexit__(*exc)
+        finally:
+            os.environ.pop("INVISIBLE_SEAL_FILE", None)
+
+
+def slice_of(prefs, index):
+    names = sorted(prefs)
+    return names[len(names) * index // SLICES: len(names) * (index + 1) // SLICES]
 
 
 def make(arm, url):
+    if arm.startswith("abl-"):
+        return Ours(url, engine=ENGINES[arm])
+    if arm == "engine-onlyprefs":
+        return Retail(url, executable=os.environ["FF"], extra=PRODUCT["prefs"])
+    if arm == "engine-onlyenv":
+        return Retail(url, executable=os.environ["FF"], env=PRODUCT["env"])
+    if arm.startswith("engine-slice-"):
+        kept = {name: PRODUCT["prefs"][name] for name in slice_of(PRODUCT["prefs"], int(arm.rsplit("-", 1)[1]))}
+        return Retail(url, executable=os.environ["FF"], extra=kept, env=PRODUCT["env"])
     if arm.endswith("-prof"):
         base = arm[: -len("-prof")]
         if base == "ours-sys":
@@ -457,7 +484,7 @@ async def measure(arm, system, url, rounds, load, shape, counts, out):
             state.window = await until(system.main_window, 30)
             if state.window is None:
                 raise RuntimeError("%s: no single browser window" % arm)
-            if not arm.startswith("ours"):
+            if not arm.startswith(("ours", "abl-")):
                 system.set_shape(state.window, shape)
                 await asyncio.sleep(1.0)
                 if arm.endswith("-prof"):
@@ -518,6 +545,9 @@ async def amain(args):
     PROFILES["dir"] = args.out.resolve() / "profiles"
     PROFILES["dir"].mkdir(parents=True, exist_ok=True)
     order = order[args.shard % len(order):] + order[:args.shard % len(order)]
+    for arm in order:
+        if arm.startswith("abl-"):
+            ENGINES[arm] = ablate.engine(os.environ["FF"], arm, tempfile.gettempdir())
     async with Ours(url + "shape") as browser:
         first = Arm("shape", system, browser, "shape")
         await first.ready(0)
@@ -525,7 +555,12 @@ async def amain(args):
         PRODUCT["prefs"] = browser.session._build_prefs()
         PRODUCT["env"] = browser.session._build_env(PRODUCT["prefs"])
     counts["shape"]["asked"] = shape
+    for index in range(SLICES):
+        if "engine-slice-%d" % index in order:
+            # names only: the values of the product's prefs are never printed
+            print("SLICE %d %s" % (index, " ".join(slice_of(PRODUCT["prefs"], index))), flush=True)
     for arm in order:
+        print("ARM %s" % arm, file=sys.stderr, flush=True)
         try:
             await measure(arm, system, url, args.rounds, args.load, shape, counts, rows)
         except Exception:  # noqa: BLE001 - one arm that breaks leaves the others their rounds
@@ -538,7 +573,7 @@ async def amain(args):
     (args.out / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     print("META " + json.dumps(meta), flush=True)
     for arm in order:
-        line = {form: (middle(rows, form, arm, "arrive", "call"), middle(rows, form, arm, "arrive", "inject")) for form in ("popup", "tab", "link", "assign")}
+        line = {form: (middle(rows, form, arm, "arrive", "call"), middle(rows, form, arm, "arrive", "inject")) for form in args.forms.split(",")}
         print("MEDIAN %s n=%d (request-call, request-key) %s" % (arm, sum(1 for r in rows if r["arm"] == arm), json.dumps(line)), flush=True)
     return 1 if counts["errors"] or len(rows) < 0.9 * args.rounds * len(order) else 0
 
@@ -549,8 +584,13 @@ def main():
     parser.add_argument("--arms", default=",".join(ARMS))
     parser.add_argument("--shard", type=int, required=True)
     parser.add_argument("--rounds", type=int, default=30, help="openings per arm")
+    parser.add_argument("--forms", default="popup,tab,link", help="forms of opening, in turn")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    global OPENER
+    fixed = b"const FORMS = ['popup', 'tab', 'popup', 'tab', 'link', 'assign'];"
+    assert OPENER.count(fixed) == 1
+    OPENER = OPENER.replace(fixed, ("const FORMS = %s;" % json.dumps(args.forms.split(","))).encode())
     if WINDOWS:
         return asyncio.run(amain(args))
     from _x_window_frame import a_window_manager
