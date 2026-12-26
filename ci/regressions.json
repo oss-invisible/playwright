@@ -5779,7 +5779,7 @@
    "windows"
   ],
   "defect": "the gap that an idle gesture fills was counted from the end of the walk, so the pause before the press and the hold of the button counted as a hand at rest: of 60 clicks made one right after the other in the real engine, 11 started with an aimless detour of 80 to 1125 px",
-  "fix": "oss-invisible/playwright@a5ab984ec942726369c1abf8fc3052096c067451",
+  "fix": "oss-invisible/playwright@0f4ef03babf0497600bd7eeebeadecd5ee7a1573",
   "pr": "oss-invisible/playwright#825",
   "added": "2026-12-24"
  },
