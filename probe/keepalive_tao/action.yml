@@ -1,4 +1,4 @@
-name: the keepalive and TAO pages on four arms
+name: the TAO, img-src and keepalive pages on the arms of run.py
 description: Probe branch only. Everything one job does, for the smoke job and for the measure.
 inputs:
   passes:
@@ -88,7 +88,7 @@ runs:
     - name: The arms of the engine
       shell: bash
       env:
-        PROBE_ARMS: ours,off
+        PROBE_ARMS: ours,off,off-a,off-b,off-c,off-d,off-e,off-m3,off-n
         SEAL_TAG: firefox-79
       run: |
         TEMP_DIR="$RUNNER_TEMP"

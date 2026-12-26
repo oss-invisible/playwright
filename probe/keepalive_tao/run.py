@@ -1,14 +1,12 @@
-"""Probe (branch only): the keepalive page and the TAO page of the web platform tests on four arms of one job. Measures, judges nothing.
+"""Probe (branch only): which part of the product makes the TAO page fail more often than on retail. Measures, judges nothing.
 
     python probe/keepalive_tao/run.py --wpt wpt --venv <venv> --arms <arms.json> --out <dir> --passes N --shard K [--smoke]
 
-Arms: ``retail`` the stock Firefox of the job; ``ours`` the product (the repacked engine of arms.py, unchanged) driven by the client; ``m-ours`` the same binary driven as retail is, with
-no Juggler pipe, with the profile and the environment the product launches with; ``off`` the product on the engine whose Juggler has no network listener (arms.py).
+Arms (a fresh browser per arm and pass, arms rotating): the client (new_page, goto) on the product, on engines whose Juggler has pieces removed (arms.py), and in a container of its
+own; and Marionette on retail, on our binary with no Juggler pipe and on the product with the pipe, each opening a tab or a window per page (a window as the client's new_page opens it).
 The runner of the web bank is used as it is (wpt_bank/run.py): the server, the trust in its CA, one browser per pass and arm, the guard of a page.
 
-Pages of a pass (one browser): the page the bank runs before the keepalive one, the keepalive page, the TAO page, and a variant of the keepalive page, written here from its files,
-where the parent listens for the message of the iframe before the iframe is in the document and fails the sub-test if the message came before the load event.
-The variant and the original change places from one pass to the next.
+Pages of a pass (one browser): the TAO page, the img-src page, the TAO page again, and for some arms the keepalive page.
 """
 import argparse
 import contextlib
@@ -29,61 +27,92 @@ import run as bank  # noqa: E402  wpt_bank/run.py
 
 cells, retail = bank.cells, bank.retail
 
-ARMS = ("retail", "ours", "m-ours", "off")
+# name: the engine the client drives (new_page, then goto)
+CLIENT = {"ours": "ours", "off": "off", "off-a": "off-a", "off-b": "off-b", "off-d": "off-d"}
+# name: engine, tab or window per page, in a container of its own, no Juggler agents born in that container
+MARIONETTE = {"m2": ("off", "tab", False, False), "m2-win": ("off", "win", False, False), "m2-win-a": ("off-a", "win", False, False), "m2-win-b": ("off-b", "win", False, False),
+              "m2-win-c": ("off-c", "win", False, False), "m2-win-d": ("off-d", "win", False, False), "m2-win-e": ("off-e", "win", False, False),
+              "m3-win": ("off-m3", "win", False, False), "m2-cont": ("off", "win", True, False), "n-cont": ("off-n", "win", True, True)}
+ARMS = ("retail", "retail-win", "ours", "off", "off-a", "off-b", "off-d", "off-newctx", "m-ours", "m-ours-win", *MARIONETTE)
+KEEPALIVE_ARMS = {"retail", "retail-win", "ours", "off", "off-newctx", "m-ours-win", "m2-win"}
 
 IMG = "/content-security-policy/img-src/img-src-none-blocks-css-background-image.html"
 KEEPALIVE = "/fetch/api/redirect/redirect-keepalive.https.any.html"
-EARLY = "/fetch/api/redirect/redirect-keepalive-early.https.any.html"
 TAO = "/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html"
 
-LISTEN_AFTER = """    document.body.appendChild(iframe);
-    await iframeLoaded(iframe);
-    assert_equals(await getTokenFromMessage(), tokenToStash);
-    if (unloadIframe) {
-      iframe.remove();
-    }
-
-    assertStashedTokenAsync(
-        desc, tokenToStash, {expectTokenExist: expectFetchSucceed});
-  }, `${desc}; setting up`);
+# A window with the same arguments the client's new_page gives it (TargetRegistry._newPageInternal), from one.py of the observer probe.
+OPEN_WINDOW_JS = """
+const [uc] = arguments;
+const {AppConstants} = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
+const principal = Services.scriptSecurityManager.getSystemPrincipal();
+const args = Cc["@mozilla.org/array;1"].createInstance(Ci.nsIMutableArray);
+const url = Cc["@mozilla.org/supports-string;1"].createInstance(Ci.nsISupportsString);
+url.data = "about:blank";
+args.appendElement(url);
+for (let i = 0; i < 4; i++) args.appendElement(null);
+const id = Cc["@mozilla.org/supports-PRUint32;1"].createInstance(Ci.nsISupportsPRUint32);
+id.data = uc;
+args.appendElement(id);
+args.appendElement(null);
+args.appendElement(null);
+args.appendElement(principal);
+Services.ww.openWindow(null, AppConstants.BROWSER_CHROME_URL, "_blank", "chrome,dialog=no,all", args);
+return "{}";
+"""
+STARTED_JS = 'return JSON.stringify({ready: [...Services.wm.getEnumerator("navigator:browser")].every(w => w.gBrowserInit && w.gBrowserInit.delayedStartupFinished)});'
+NEW_CONTAINER_JS = """
+const {ContextualIdentityService} = ChromeUtils.importESModule("moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs");
+return JSON.stringify({uc: ContextualIdentityService.create("probe", "fingerprint", "blue").userContextId});
+"""
+NO_AGENTS_JS = 'const [uc] = arguments; Services.prefs.setIntPref("probe.agents.off", uc); return "{}";'
+# The tabs there are, with the container and the address of each (the smoke prints them: an arm that does not do what its name says is seen).
+WHERE_JS = """
+const out = [];
+for (const win of Services.wm.getEnumerator("navigator:browser"))
+  for (const tab of win.gBrowser.tabs)
+    out.push({uc: tab.linkedBrowser.browsingContext.originAttributes.userContextId, path: tab.linkedBrowser.currentURI.filePath, tabs: win.gBrowser.tabs.length});
+return JSON.stringify({windows: [...Services.wm.getEnumerator("navigator:browser")].length, pages: out});
 """
 
-LISTEN_BEFORE = """    const order = [];
-    const message = new Promise(resolve => window.addEventListener('message', event => {
-      order.push('message');
-      resolve(event.data);
-    }, {once: true}));
-    iframe.addEventListener('load', () => order.push('load'), {once: true});
-    document.body.appendChild(iframe);
-    await iframeLoaded(iframe);
-    assert_equals(await message, tokenToStash);
-    if (unloadIframe) {
-      iframe.remove();
-    }
 
-    assertStashedTokenAsync(
-        desc, tokenToStash, {expectTokenExist: expectFetchSucceed});
-    assert_equals(order[0], 'load', 'the message came before the load of the iframe');
-  }, `${desc}; setting up`);
-"""
+class Session:
+    """A Marionette connection that remembers the context it is in, as retail.RetailSession does."""
+
+    def __init__(self, marionette) -> None:
+        self.marionette, self.context = marionette, None
+
+    def call(self, context, command, params):
+        if self.context != context:
+            self.marionette.call("Marionette:SetContext", {"value": context})
+            self.context = context
+        return self.marionette.call(command, params)
 
 
-def replaced(text: str, old: str, new: str) -> str:
-    if text.count(old) != 1:
-        raise SystemExit("FAIL probe: %d places for %r" % (text.count(old), old[:70]))
-    return text.replace(old, new)
+def chrome_value(session, script: str, args=()):
+    return json.loads(session.call("chrome", "WebDriver:ExecuteScript", {"script": script, "args": list(args)})["value"])
 
 
-def early_variant(wpt: Path) -> None:
-    api = wpt / "fetch" / "api"
+def handles(session) -> list:
+    answer = session.call("content", "WebDriver:GetWindowHandles", {})
+    return answer["value"] if isinstance(answer, dict) else answer
 
-    def read(path):
-        return path.read_text(encoding="utf-8").replace("\r\n", "\n")
 
-    helper = replaced(read(api / "resources" / "keepalive-helper.js"), LISTEN_AFTER, LISTEN_BEFORE)
-    (api / "resources" / "keepalive-helper-early.js").write_text(helper, encoding="utf-8", newline="\n")
-    page = replaced(read(api / "redirect" / "redirect-keepalive.https.any.js"), "// META: script=../resources/keepalive-helper.js\n", "// META: script=../resources/keepalive-helper-early.js\n")
-    (api / "redirect" / "redirect-keepalive-early.https.any.js").write_text(page, encoding="utf-8", newline="\n")
+def window_go(session, url: str, uc: int) -> None:
+    """The page in a window of its own, as the client's new_page, then close of the old one, then goto."""
+    session.call("chrome", "WebDriver:ExecuteScript", {"script": "Services.cookies.removeAll();", "args": []})
+    before = set(handles(session))
+    chrome_value(session, OPEN_WINDOW_JS, (uc,))
+    deadline = time.monotonic() + 30
+    while True:
+        new = [handle for handle in handles(session) if handle not in before]
+        if new and chrome_value(session, STARTED_JS)["ready"]:
+            break
+        if time.monotonic() > deadline:
+            raise AssertionError("no window in container %d within 30 s" % uc)
+        time.sleep(0.02)
+    session.call("content", "WebDriver:CloseWindow", {})
+    session.call("content", "WebDriver:SwitchToWindow", {"handle": new[0], "focus": True})
+    session.call("content", "WebDriver:Navigate", {"url": url})
 
 
 @contextlib.contextmanager
@@ -166,16 +195,109 @@ class Declared(bank.Retail):
         return self
 
 
-def sides(arms: dict, declared: dict) -> dict:
+class RetailWindow(bank.Retail):
+    def go(self, url: str) -> None:
+        window_go(self, url, 0)
+
+
+class DeclaredWindow(Declared):
+    def go(self, url: str) -> None:
+        window_go(self, url, 0)
+
+
+@contextlib.contextmanager
+def session_of(arm: dict, trust_model: Path, **options):
+    """The product on the engine of <arm>, with the profile that holds the CA of the server: (the session, its persistent context)."""
+    from invisible_playwright import InvisiblePlaywright
+
+    before = os.environ.get("INVISIBLE_SEAL_FILE")
+    os.environ["INVISIBLE_SEAL_FILE"] = arm["seal"]
+    profile = Path(tempfile.mkdtemp(prefix="probe-session-"))
+    try:
+        cells.copy_trust_model(trust_model, profile)
+        session = InvisiblePlaywright(seed=bank.SEED, binary_path=arm["binary"], headless=True, humanize=False, show_cursor=False, profile_dir=profile,
+                                      timezone=bank.ZONE, locale=bank.LANGUAGE, **options)
+        with session as context:
+            yield session, context, profile
+    finally:
+        if before is None:
+            os.environ.pop("INVISIBLE_SEAL_FILE", None)
+        else:
+            os.environ["INVISIBLE_SEAL_FILE"] = before
+        shutil.rmtree(profile, ignore_errors=True)
+
+
+@contextlib.contextmanager
+def new_context_side(arm: dict, trust_model: Path, dpr: float):
+    """The client, in a context of its own of the same browser, with the context options of the product."""
+    with session_of(arm, trust_model) as (session, context, _):
+        other = context.browser.new_context(**session._default_context_kwargs())
+        open_page = context.pages[0] if context.pages else other.new_page()
+
+        def go(url):
+            nonlocal open_page
+            other.clear_cookies()
+            page = other.new_page()
+            open_page.close()
+            open_page = page
+            page.goto(url, wait_until="commit", timeout=30000)
+
+        yield go
+
+
+@contextlib.contextmanager
+def marionette_side(arm: dict, shape: str, own_container: bool, no_agents: bool, smoke: bool, trust_model: Path, dpr: float):
+    """The product with its Juggler pipe, the pages opened and driven through Marionette."""
+    os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
+    with session_of(arm, trust_model, extra_args=list(bank.MARIONETTE_ARGS), extra_prefs={"marionette.port": 0}) as (_, context, profile):
+        if not context.pages:
+            context.new_page()      # NewSession is answered once a window exists
+        marionette = bank.webfont_probe._Marionette(bank.webfont_probe.marionette_active_port(profile, timeout=120))
+        try:
+            marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {"pageLoadStrategy": "none"}}})
+            driver = Session(marionette)
+            uc = chrome_value(driver, NEW_CONTAINER_JS)["uc"] if own_container else 0
+            if no_agents:
+                chrome_value(driver, NO_AGENTS_JS, (uc,))
+            loads = 0
+
+            def go(url):
+                nonlocal loads
+                if smoke and loads == 1:
+                    print("where (container %d): %s" % (uc, chrome_value(driver, WHERE_JS)), flush=True)
+                loads += 1
+                if shape == "tab":
+                    bank.Retail.go(driver, url)
+                else:
+                    window_go(driver, url, uc)
+
+            yield go
+        finally:
+            marionette.close()
+
+
+def sides(arms: dict, declared: dict, smoke: bool) -> dict:
     @contextlib.contextmanager
-    def m_ours(trust_model, dpr):
-        with Declared(declared, dpr, trust_model) as session:
+    def m_ours(shape, trust_model, dpr):
+        with (Declared if shape == "tab" else DeclaredWindow)(declared, dpr, trust_model) as session:
             yield session.go
 
-    return {"retail": bank.real,
-            "ours": lambda trust_model, dpr: product(arms["ours"], trust_model, dpr),
-            "m-ours": m_ours,
-            "off": lambda trust_model, dpr: product(arms["off"], trust_model, dpr)}
+    @contextlib.contextmanager
+    def retail_window(trust_model, dpr):
+        with RetailWindow(retail.retail_executable(), dpr, trust_model) as session:
+            yield session.go
+
+    out = {"retail": bank.real, "retail-win": retail_window,
+           "m-ours": lambda trust_model, dpr: m_ours("tab", trust_model, dpr), "m-ours-win": lambda trust_model, dpr: m_ours("win", trust_model, dpr),
+           "off-newctx": lambda trust_model, dpr: new_context_side(arms["off"], trust_model, dpr)}
+    for name, engine in CLIENT.items():
+        out[name] = lambda trust_model, dpr, engine=engine: product(arms[engine], trust_model, dpr)
+    for name, (engine, shape, own, none) in MARIONETTE.items():
+        out[name] = lambda trust_model, dpr, engine=engine, shape=shape, own=own, none=none: marionette_side(arms[engine], shape, own, none, smoke, trust_model, dpr)
+    missing = [name for name in ARMS if name not in out]
+    if missing:
+        raise SystemExit("FAIL probe: no side for %s" % missing)
+    return out
 
 
 def main() -> int:
@@ -191,7 +313,6 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     system = platform.system().lower()
     arms = json.loads(args.arms.read_text(encoding="utf-8"))
-    early_variant(args.wpt)
     work = Path(tempfile.mkdtemp(prefix="probe-keepalive-"))
     reports = work / "reports"
     reports.mkdir()
@@ -208,26 +329,30 @@ def main() -> int:
         del os.environ["INVISIBLE_SEAL_FILE"]
         print(f"device pixel ratio of ours: {dpr}", flush=True)
         bank.SIDES.clear()
-        bank.SIDES.update(sides(arms, capture(arms["ours"], trust_model, dpr)))
+        bank.SIDES.update(sides(arms, capture(arms["ours"], trust_model, dpr), args.smoke))
         retail_seconds: dict = {}
         for turn in range(args.passes):
             number = args.shard * args.passes + turn
-            pair = (KEEPALIVE, EARLY) if number % 2 == 0 else (EARLY, KEEPALIVE)
-            pages = [IMG, pair[0], TAO, pair[1]]
             start = number % len(ARMS)
             for side in ARMS[start:] + ARMS[:start]:
+                pages = [TAO, IMG, TAO] + ([KEEPALIVE] if side in KEEPALIVE_ARMS else [])
+                loaded = []
                 begun = time.monotonic()
 
                 def record(url, seconds, report, outcome):
-                    results.write(json.dumps({"system": system, "arm": side, "pass": number, "position": pages.index(url), "url": url,
+                    results.write(json.dumps({"system": system, "arm": side, "pass": number, "position": len(loaded), "url": url,
                                               "seconds": round(seconds, 2), "report": report, "outcome": outcome}) + "\n")
                     results.flush()
+                    loaded.append(url)
                     if report is None:
                         silent.append((side, url, outcome))
                     elif side == "retail":
                         retail_seconds.setdefault(url, seconds)
 
-                bank.one_pass(side, [{"url": url, "timeout": None} for url in pages], trust_model, dpr, reports, record, retail_seconds)
+                try:
+                    bank.one_pass(side, [{"url": url, "timeout": None} for url in pages], trust_model, dpr, reports, record, retail_seconds)
+                except Exception as failure:  # noqa: BLE001  an arm whose browser does not start costs its own pass, not the job
+                    silent.append((side, "launch", f"{type(failure).__name__}: {str(failure)[:300]}"))
                 print(f"pass {number} {side}: {time.monotonic() - begun:.0f} s", flush=True)
     for side, url, outcome in silent:
         print(f"no report: {side} {url} {outcome}", flush=True)
