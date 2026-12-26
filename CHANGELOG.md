@@ -8,7 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [79.70.0] - 2026-12-26
 
+### Changed
+- `record_video_dir` is now refused with an error in `new_context`, `new_page` and `launch_persistent_context`. It was accepted
+  and no video was written.
+
 ### Fixed
+- `page.on("websocket")` now fires, for the page and its frames, with the frames each socket sends and receives, its errors
+  and its close. The event never arrived.
+- `page.goto(url, referer=...)` now sends that `Referer`. The argument was ignored.
+- `page.goto()` now adds `http://` to an address typed without a scheme that starts with `localhost` or `127.0.0.1`, as
+  Playwright does.
+- `route.fulfill()` of a request made to another origin now adds `access-control-allow-origin`,
+  `access-control-allow-credentials` and `vary: Origin` when your response has no `access-control-allow-origin`, as Playwright
+  does, so the page can read the answer you mocked.
 - The reply of a read or of a script (`evaluate`, `query_selector`, `text_content`, `is_visible`, `cookies`, `screenshot` and the
   others) now reaches your program where the browser answered, among the events of the same page and context. A console line, a dialog
   or a request that the page produced after the answer could run its handler before the call had returned.
