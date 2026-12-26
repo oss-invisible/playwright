@@ -177,6 +177,20 @@ def _require_package():
 
 
 @pytest.fixture(autouse=True)
+def a_place_is_filled_without_waiting():
+    """See `tests/_place_watch.py`: a wait for the engine by a thread that fills a place of the way out is an error of its test."""
+    try:
+        import invisible_playwright._juggler.way_out  # noqa: F401
+        from _place_watch import watch
+    except Exception:  # the package is absent: the tests that need it say so
+        yield []
+        return
+    with watch() as waits:
+        yield waits
+    assert not waits, "a place was held while the engine was waited for: %s" % waits
+
+
+@pytest.fixture(autouse=True)
 def _offline_session_geo(request, monkeypatch):
     """Outside the e2e, the one network step of composing a session (the egress
     IP, `_session.session_geo`) answers a fixed geo: New York, en-US. A launch
