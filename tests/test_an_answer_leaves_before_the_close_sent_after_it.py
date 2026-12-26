@@ -23,6 +23,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from invisible_core.juggler import waiting
 from invisible_core.juggler.connection import EventListeners, TargetClosedError
 from invisible_core.juggler.lifecycle import Lifecycle
 from test_page_close_is_written_by_the_thread_that_took_it import _page, _Written
@@ -360,6 +361,7 @@ def test_the_close_of_a_page_whose_navigation_waits_for_its_route_leaves_from_th
     def goto(url, **kwargs):
         page.conn.send_async("Page.navigate")
         sent.set()
+        waiting.about_to_wait(False)    # the wait for the load says it, as `Wait.result` does before it sleeps
         assert continued.wait(GUARD_S)
         return {"navigationId": "N1"}
     page.lifecycle.goto = goto

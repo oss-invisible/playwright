@@ -44,7 +44,7 @@ class HeldNavigation:
         #: The thread that ran the navigation.
         self.navigated_by = []
 
-        def goto(url, frame_id=None, until=None, timeout=None):
+        def goto(url, frame_id=None, until=None, timeout=None, decided=None):
             self.navigated_by.append(threading.current_thread().name)
             entered.append(number)
             # The bound of the wait, longer than any test's own: its expiry raises, it is never a condition of a test.

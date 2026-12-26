@@ -18,7 +18,7 @@ import threading
 from invisible_core.juggler.connection import TargetClosedError
 from typing import Any, Callable, Dict, Generator, Optional
 
-from .way_out import ANSWERING, leave_the_place
+from .way_out import ANSWERING
 
 #: The methods of the protocol whose work is a chain, so whose messages a transport hands to the line in the client's order.
 STEPPED_METHODS = frozenset({"evaluateExpression", "evaluateExpressionHandle", "querySelector", "querySelectorAll",
@@ -87,8 +87,6 @@ def run_blocking(chain: Generator) -> Any:
         value, failure = step.ready() if isinstance(step, World) else None, None
         if value is not None:
             continue
-        if isinstance(step, Blocking):
-            leave_the_place()        # it waits: nothing is held back meanwhile
         try:
             value = step.now()
         except BaseException as error:  # noqa: BLE001 - raised inside the chain, so its `finally` blocks run

@@ -16,6 +16,8 @@ from types import SimpleNamespace
 import pytest
 
 from invisible_core.juggler.connection import Connection, PendingReply
+from invisible_core.juggler.deadline import Deadline
+from invisible_core.juggler.injected import InjectedScript
 from invisible_playwright._juggler import server as juggler
 from invisible_playwright._juggler.dispatcher import Server
 from invisible_playwright._juggler.way_out import ANSWERING, Answer, Lanes, Place, WayOut
@@ -147,13 +149,12 @@ def test_a_reply_that_comes_between_the_two_looks_of_the_guard_is_no_error(a_pla
 
 @pytest.mark.parametrize("made", [False, True], ids=["not made yet", "made"])
 def test_the_place_is_left_before_a_world_of_a_frame_is_waited_for(a_place_is_filled_without_waiting, answering, made):
-    """A world the engine has not made is waited for inside the core: the server leaves the place before that wait, and only then."""
-    held = []
-    injected = SimpleNamespace(contexts={("frame", "main"): 1} if made else {},
-                               _world=lambda frame_id, world, deadline: held.append(answering.place is not None))
-    juggler._leave_before_a_world_is_awaited(injected)
-    injected._world("frame", "main", None)
-    assert held == [made]
+    """A world the engine has not made is waited for inside the core, which says the wait: the place is left before it, and only then."""
+    injected = InjectedScript(SimpleNamespace(add_listener=lambda listener: None), "session")
+    if made:
+        injected.contexts[("frame", "main")] = 1
+    assert injected._world("frame", "main", Deadline(0.05)) == (1 if made else None)
+    assert (answering.place is not None) is made
 
 
 def test_a_command_written_after_the_reply_holds_nothing_back():

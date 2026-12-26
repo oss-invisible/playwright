@@ -1,5 +1,6 @@
 """A command that the engine answers is replied to at that point of the engine's stream: what the engine says after it reaches the
-client after the reply.
+client after the reply. So is a call whose reply waits for something the engine says after its answer: the reply leaves where the engine
+said what decides it.
 
 ⛔ WHAT WENT WRONG. The reader says an event as soon as it reads it, while the thread that sent the command still has to wake up to write
 the reply: with the two in one read of the pipe, the client could hear the event first. Playwright's server writes a reply in the turn of
@@ -13,8 +14,10 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import json
 import os
 import queue
+import re
 import threading
 import time
 from types import SimpleNamespace
@@ -22,13 +25,20 @@ from typing import Any, List
 
 import pytest
 
+from invisible_core.juggler import PageActs, waiting
 from invisible_core.juggler import connection as juggler
-from invisible_core.juggler.injected import UTILITY_WORLD, InjectedScript
+from invisible_core.juggler.actions import Actions
+from invisible_core.juggler.injected import CALLER_WORLD, UTILITY_WORLD, InjectedScript
+from invisible_core.juggler.lifecycle import Lifecycle
 
+from invisible_playwright._juggler import remote
 from invisible_playwright._juggler.dispatcher import NO_REPLY_METHODS, Dispatcher, Server, may_answer_later
-from invisible_playwright._juggler.server import (BrowserContextDispatcher, BrowserDispatcher, ElementHandleDispatcher, PageDispatcher,
-                                                   _note_the_writes_of)
+from invisible_playwright._juggler.server import (ArtifactDispatcher, BrowserContextDispatcher,
+                                                  BrowserDispatcher, ElementHandleDispatcher, FrameDispatcher,
+                                                  JugglerServer, LocalUtilsDispatcher, PageDispatcher,
+                                                  RequestDispatcher, ResponseDispatcher, _note_the_writes_of)
 from invisible_playwright._juggler.transport import InProcessTransport
+from test_a_closed_context_leaves_nothing_in_the_registry import ScriptedJuggler
 from test_evaluate_replies_keep_the_order_of_the_browser import BOUND_S, NO_ARGUMENT, Engine, Session, number
 
 pytestmark = pytest.mark.unit
@@ -49,7 +59,9 @@ class _Session:
         page.server, page.guid, page.parent, page.disposed = server, "page@1", context, False
         page.context, page.session = context, "session"
         page.injected = InjectedScript(connection, "session")
+        page.lifecycle = Lifecycle(connection, "session")
         page.crashed, page._announced_closed = False, False
+        page.actions, page.pointer = Actions(connection, "session", None, page.injected, acts=PageActs(1)), None
         page._calls_waiting, page._binding_ends = {}, {}
         server.register(context)
         server.register(page)
@@ -57,7 +69,7 @@ class _Session:
         self.heard = threading.Event()
 
         def says(name: str, params: dict, session: Any) -> None:
-            if name == "Runtime.console":
+            if name == "Runtime.console" and not params.get("args"):    # one with arguments is for the case that sends it
                 page.emit("console", {})
                 self.heard.set()
 
@@ -145,6 +157,9 @@ COMMANDS = {
     "context.cookies": ("browsercontext@1", "cookies", {}, {"cookies": []}, ["reply", "console"]),
     "context.grantPermissions": ("browsercontext@1", "grantPermissions", {"permissions": ["geolocation"]}, {},
                                  ["reply", "console"]),
+    "page.keyboardDown": ("page@1", "keyboardDown", {"key": "a"}, {}, ["reply", "console"]),
+    "page.keyboardInsertText": ("page@1", "keyboardInsertText", {"text": "a"}, {}, ["reply", "console"]),
+    "page.mouseDown": ("page@1", "mouseDown", {}, {}, ["reply", "console"]),
 }
 
 
@@ -214,11 +229,22 @@ def _heard(session: Session, count: int) -> List[str]:
     return out
 
 
-class _Permits(_Gate):
-    """Each `set` lets one `wait` pass."""
+class _Permits:
+    """Each `set` lets one `wait` pass, also when it comes before the one that the set before it lets pass was taken. A
+    `SimpleQueue`, not a semaphore, for the reason of `_Gate`."""
+
+    def __init__(self) -> None:
+        self._let: queue.SimpleQueue = queue.SimpleQueue()
+
+    def set(self) -> None:
+        self._let.put(None)
 
     def wait(self, timeout: float) -> bool:
-        return self._lock.acquire(timeout=timeout)
+        try:
+            self._let.get(timeout=timeout)
+        except queue.Empty:
+            return False
+        return True
 
 
 def _hold_the_line(session: Session) -> _Gate:
@@ -236,6 +262,30 @@ def test_the_reply_of_a_chain_reaches_the_client_before_what_the_engine_said_aft
     assert frames.heard.acquire(timeout=BOUND_S), "the reader never heard the event"
     line.set()
     assert _heard(frames, 2) == ["reply", "console"]
+
+
+def test_a_click_is_replied_to_where_its_last_command_answered(session, monkeypatch):
+    """A click is a move, then a press and a release written as one stroke, neither waiting for the answer of the other: the reply
+    takes the place of the answer of the last one, and what the engine said after the earlier ones reaches the client while the click
+    goes on."""
+    permits = _Permits()
+    wait = juggler.PendingReply.wait
+
+    def late(self: Any, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return wait(self, *args, **kwargs)
+        finally:
+            assert permits.wait(BOUND_S)
+
+    monkeypatch.setattr(juggler.PendingReply, "wait", late)
+    session.ask("page@1", "mouseClick", {"x": 1, "y": 2})
+    for _ in ("move", "press", "release"):
+        command = session.engine.next()
+        session.heard.clear()
+        session.engine.answer({"id": command["id"], "result": {}}, EVENT)
+        assert session.heard.wait(BOUND_S), "the reader never heard the event"
+        permits.set()
+    assert session.heard_by_the_client(4) == ["console", "console", "reply", "console"]
 
 
 #: a command the server polls with: (what it is asked of, params, the reading that holds it back, the reading that ends it)
@@ -447,22 +497,11 @@ ELSEWHERE = {
     "writes its command and waits for no answer of it": "ElementHandle.dispose",
     "answered by the reader of the pipe (`AnsweredByTheReader`)": """
         Route.abort Route.continue Route.fulfill Route.redirectNavigationRequest Dialog.accept Dialog.dismiss""",
-    "the reply waits for something the engine says after its answer, or for another message of the client": """
-        Page.close BrowserContext.close Browser.close Page.goBack Page.goForward Page.reload Frame.goto Frame.setContent
-        Frame.waitForTimeout Frame.addScriptTag Frame.addStyleTag Page.addScriptTag Page.addStyleTag Request.response
-        Response.sizes Artifact.delete Artifact.failure Artifact.pathAfterFinished Artifact.saveAs Artifact.saveAsStream
-        Artifact.stream""",
-    "the reply is after the several commands that bring up a browser, a context or a page, or change the values of the session": """
-        BrowserType.launch BrowserType.launchPersistentContext Browser.newContext Browser.newPage BrowserContext.newPage
-        Browser.setSessionGeo""",
-    "the core sleeps after writing, or between two attempts, with no point where the place can be let go": """
-        ElementHandle.check ElementHandle.click ElementHandle.dblclick ElementHandle.dispatchEvent ElementHandle.fill
-        ElementHandle.focus ElementHandle.hover ElementHandle.press ElementHandle.selectOption ElementHandle.selectText
-        ElementHandle.setInputFiles ElementHandle.tap ElementHandle.type ElementHandle.uncheck ElementHandle.waitForSelector
-        Frame.blur Frame.check Frame.click Frame.dblclick Frame.dispatchEvent Frame.dragAndDrop Frame.fill Frame.focus Frame.hover
-        Frame.press Frame.selectOption Frame.selectText Frame.setInputFiles Frame.tap Frame.type Frame.uncheck Frame.waitForSelector
-        Frame.waitForElementState Page.keyboardDown Page.keyboardInsertText Page.keyboardPress Page.keyboardType Page.keyboardUp
-        Page.mouseClick Page.mouseDown Page.mouseMove Page.mouseUp Page.mouseWheel Page.touchscreenTap""",
+    "the reply waits for something no message of the engine says": """
+        Browser.close Frame.waitForTimeout Artifact.saveAs""",
+    "brings up a browser, which no message of an engine that already runs places": """
+        BrowserType.launch BrowserType.launchPersistentContext""",
+    "refused before it sends anything: the client has no touch": "ElementHandle.tap Frame.tap Page.touchscreenTap",
 }
 
 
@@ -473,6 +512,11 @@ def _types(of: type = Dispatcher):
         yield from _types(kind)
 
 
+#: Written without waiting for its command (`SENT_AT_ONCE`) and placed all the same: its reply is decided by a later message of the
+#: engine, and whoever answers it runs with the context of the call, so the place is filled.
+SENT_AT_ONCE_AND_PLACED = {("Page", "close")}
+
+
 def test_every_method_is_either_placed_by_the_engine_or_listed_with_why_not():
     listed = [method for methods in ELSEWHERE.values() for method in methods.split()]
     assert len(listed) == len(set(listed)), "a method is listed under two reasons"
@@ -481,7 +525,8 @@ def test_every_method_is_either_placed_by_the_engine_or_listed_with_why_not():
         methods = set(kind.METHODS) - NO_REPLY_METHODS
         assert kind.IN_ENGINE_ORDER <= set(kind.METHODS), kind.__name__
         # A command written without waiting for it has its reply said elsewhere: a place taken for one would be filled by nobody.
-        assert not kind.IN_ENGINE_ORDER & set(kind.SENT_AT_ONCE), kind.__name__
+        at_once = {(kind.TYPE, method) for method in kind.IN_ENGINE_ORDER & set(kind.SENT_AT_ONCE)}
+        assert at_once <= SENT_AT_ONCE_AND_PLACED, kind.__name__
         for method in methods:
             name = "%s.%s" % (kind.TYPE, method)
             replied.add(name)
@@ -493,12 +538,8 @@ def test_every_method_is_either_placed_by_the_engine_or_listed_with_why_not():
 
 def test_a_read_made_again_in_the_next_world_of_its_frame_holds_no_place_while_it_waits_for_it(frames):
     """`title` is a read the core makes itself. The engine refuses it because its world has gone, and the refusal takes the place of the
-    reply; the core then waits for the next world of the frame (the real `InjectedScript`, whose wait the server's wrapper is put on). What
-    the engine said meanwhile reaches the client."""
-    # imported here: the rest of this file also runs on the code before these names, where the regression registry proves it
-    from invisible_playwright._juggler.server import _leave_before_a_world_is_awaited
-
-    _leave_before_a_world_is_awaited(frames.injected)
+    reply; the core then waits for the next world of the frame (the real `InjectedScript`, which says that it is going to wait). What the
+    engine said meanwhile reaches the client."""
     frames.ask(1, "title", {})
     refused = frames.engine.next()
     frames.engine.answer({"id": refused["id"], "error": {"message": "Failed to find execution context with id = utility-one"}}, EVENT)
@@ -558,3 +599,427 @@ def test_the_browser_says_it_closed_after_all_that_its_contexts_say(session, hel
     held_back.set()
     assert session.heard_by_the_client(9) == ["reply", "console", "close", "__dispose__", "close", "__dispose__", "close",
                                               "__dispose__", "reply"]
+
+
+#: what a context says as it closes: the `close` of its page and its `__dispose__`, then its own
+THE_CONTEXT_CLOSED = ["close", "__dispose__", "close", "__dispose__"]
+
+
+def test_a_context_says_it_closed_before_its_reply_which_leaves_where_the_engine_answered(session, held_back):
+    """`Browser.removeBrowserContext` is answered once the pages of the context are gone: the call says their `close` and the context's
+    before its reply, and what the engine said after its answer comes after the reply.
+
+    The error of a call that waits for a command of one of those pages, or for a condition of it, stands after that page's `close`
+    and `__dispose__` (`test_a_context_closed_under_a_command_says_the_error_of_it_after_the_close_of_its_page`,
+    `test_the_error_of_a_wait_on_a_page_that_closed_stands_after_its_close`)."""
+    _a_browser_above(session)
+    session.ask("browsercontext@1", "close", {})
+    command = session.engine.next()
+    assert command["method"] == "Browser.removeBrowserContext"
+    session.engine.answer({"id": command["id"], "result": {}}, EVENT)
+    assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    held_back.set()
+    assert session.heard_by_the_client(6) == THE_CONTEXT_CLOSED + ["reply", "console"]
+
+
+@pytest.mark.parametrize("answered", [False, True], ids=["before the answer", "after the answer, before the reply is written"])
+def test_a_context_closed_as_the_pipe_closes_says_so_and_leaves_no_place_held(session, held_back, answered,
+                                                                              a_place_is_filled_without_waiting):
+    """The browser can end under the close of a context: what closed is said, the call is replied to, and no place stays taken, not
+    even while the browser's last lines are waited for."""
+    read, write = os.pipe()
+    session.engine.connection.output = juggler.ProcessOutput(os.fdopen(read, "rb"))
+    browser = _a_browser_above(session)
+    session.ask("browsercontext@1", "close", {})
+    command = session.engine.next()
+    if answered:
+        session.engine.answer({"id": command["id"], "result": {}}, EVENT)
+        assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    session.engine.close()
+    held_back.set()
+    expected = THE_CONTEXT_CLOSED + ["reply"] + (["console"] if answered else [])
+    assert session.heard_by_the_client(len(expected)) == expected
+    os.close(write)
+    assert a_place_is_filled_without_waiting == []
+    # A message of the browser waits for any place still taken below it.
+    browser.emit("console", {})
+    assert session.heard_by_the_client(1) == ["console"]
+
+
+# A CALL WHOSE REPLY WAITS FOR WHAT THE ENGINE SAYS AFTER ITS ANSWER is replied to where the engine said what decides it. Each case holds
+# the thread of the call back once it has done all it does: what the engine said after the deciding message reaches the client after
+# the reply all the same.
+
+
+def _engine(method: str, **params: Any) -> dict:
+    return {"method": method, "params": params, "sessionId": "session"}
+
+
+ATTACHED = _engine("Page.frameAttached", frameId="F1")
+STARTED = _engine("Page.navigationStarted", frameId="F1", navigationId="N2")
+COMMITTED = _engine("Page.navigationCommitted", frameId="F1", navigationId="N2", url="http://x/")
+LOADED = _engine("Page.eventFired", frameId="F1", name="load")
+
+
+def _on_the_engine(session: _Session, name: str, do: Any) -> None:
+    """`do(params)` for each message of the engine called `name`."""
+    def says(said: str, params: dict, of: Any) -> None:
+        if said == name:
+            do(params)
+
+    session.engine.connection.add_listener(says)
+
+
+def _the_reader_has_read(session: _Session, *messages: dict) -> None:
+    read = threading.Event()
+    _on_the_engine(session, "Test.read", lambda params: read.set())
+    session.engine.answer(*messages, _engine("Test.read"))
+    assert read.wait(BOUND_S), "the reader never read them"
+
+
+def _past_what_was_made(session: _Session) -> None:
+    """Reads what the client was told of the objects the case made."""
+    session.page.emit("built", {})
+    while session.heard_by_the_client(1) != ["built"]:
+        pass
+
+
+def _a_frame(session: _Session) -> FrameDispatcher:
+    """The main frame of the page, attached."""
+    page = session.page
+    page.context.options, page._navigation_requests = {}, {}
+    page.frame = FrameDispatcher(session.server, page, "F1")
+    page.frames, page.main_frame_id = {"F1": page.frame}, "F1"
+    _the_reader_has_read(session, ATTACHED)
+    return page.frame
+
+
+def _held_after(monkeypatch, kind: type, name: str):
+    """`kind.name` returns only once `gate` is set: a thread that the system wakes late, with what it had to do done."""
+    ended, gate = threading.Event(), _Gate()
+    call = getattr(kind, name)
+
+    def late(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return call(*args, **kwargs)
+        finally:
+            ended.set()
+            assert gate.wait(BOUND_S)
+
+    monkeypatch.setattr(kind, name, late)
+    return ended, gate
+
+
+def _asleep(monkeypatch) -> threading.Event:
+    """Set once a wait of the server says that it goes to sleep: what it waits for is registered."""
+    asleep, say = threading.Event(), waiting.about_to_wait
+
+    def said(*args: Any, **kwargs: Any) -> Any:
+        say(*args, **kwargs)
+        asleep.set()
+
+    monkeypatch.setattr(waiting, "about_to_wait", said)
+    return asleep
+
+
+def test_a_goto_is_replied_to_where_the_engine_committed_it(session, monkeypatch):
+    frame = _a_frame(session)
+    _past_what_was_made(session)
+    _, gate = _held_after(monkeypatch, FrameDispatcher, "op_goto")
+    session.ask(frame.guid, "goto", {"url": "http://x/", "timeout": 30000})
+    navigate = session.engine.next()
+    session.engine.answer({"id": navigate["id"], "result": {"navigationId": "N2"}}, STARTED, COMMITTED, LOADED, EVENT)
+    assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    gate.set()
+    assert session.heard_by_the_client(2) == ["reply", "console"]
+
+
+HISTORY = {"reload": {}, "goBack": {"success": True}, "goForward": {"success": True}}
+
+
+@pytest.mark.parametrize("method", sorted(HISTORY))
+def test_a_move_in_the_history_is_replied_to_where_the_engine_committed_it(session, monkeypatch, method):
+    _a_frame(session)
+    _the_reader_has_read(session, _engine("Page.navigationStarted", frameId="F1", navigationId="N1"),
+                         _engine("Page.navigationCommitted", frameId="F1", navigationId="N1", url="http://x/1"), LOADED)
+    _past_what_was_made(session)
+    _, gate = _held_after(monkeypatch, PageDispatcher, "_history")
+    session.ask("page@1", method, {"timeout": 30000})
+    command = session.engine.next()
+    session.engine.answer({"id": command["id"], "result": HISTORY[method]}, STARTED, COMMITTED, LOADED, EVENT)
+    assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    gate.set()
+    assert session.heard_by_the_client(2) == ["reply", "console"]
+
+
+def test_set_content_is_replied_to_where_the_new_document_reached_its_state(session, monkeypatch):
+    frame = _a_frame(session)
+    _the_reader_has_read(session, _engine("Runtime.executionContextCreated", executionContextId="caller-F1",
+                                          auxData={"frameId": "F1", "name": CALLER_WORLD}))
+    session.page._set_content_markers = {}
+    _on_the_engine(session, "Runtime.console",
+                   lambda params: params.get("args") and session.page._on_juggler_event("Runtime.console", params))
+    _past_what_was_made(session)
+    _, gate = _held_after(monkeypatch, FrameDispatcher, "op_set_content")
+    session.ask(frame.guid, "setContent", {"html": "<p>", "timeout": 30000})
+    evaluation = session.engine.next()
+    marker = re.search(r"--set-content--[0-9a-f]+", json.dumps(evaluation["params"])).group(0)
+    session.engine.answer(_engine("Runtime.console", type="debug", args=[{"value": marker}]),
+                          {"id": evaluation["id"], "result": {"result": {"type": "undefined"}}}, LOADED, EVENT)
+    assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    gate.set()
+    assert session.heard_by_the_client(2) == ["reply", "console"]
+
+
+def _a_request(session: _Session) -> RequestDispatcher:
+    """A request of the main frame, on its way, which the page hears the engine about."""
+    _a_frame(session)
+    page = session.page
+    page._requests = {"R1": RequestDispatcher(session.server, page, {"requestId": "R1", "url": "http://x/"}, None)}
+    for name in ("Network.responseReceived", "Network.requestFinished"):
+        _on_the_engine(session, name, functools.partial(page._on_juggler_event, name))
+    return page._requests["R1"]
+
+
+RESPONDED = _engine("Network.responseReceived", requestId="R1", status=200, statusText="OK", headers=[])
+FINISHED = _engine("Network.requestFinished", requestId="R1", protocolVersion="h2")
+
+
+def test_the_response_of_a_request_is_replied_to_where_the_engine_said_it(session, monkeypatch):
+    request = _a_request(session)
+    _past_what_was_made(session)
+    asleep = _asleep(monkeypatch)
+    _, gate = _held_after(monkeypatch, RequestDispatcher, "op_response")
+    session.ask(request.guid, "response", {})
+    assert asleep.wait(BOUND_S), "the call never waited"
+    session.engine.answer(RESPONDED, EVENT)
+    assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    gate.set()
+    assert session.heard_by_the_client(4) == ["__create__", "response", "reply", "console"]
+
+
+def test_the_sizes_of_a_response_are_replied_to_where_the_engine_finished_it(session, monkeypatch):
+    request = _a_request(session)
+    _the_reader_has_read(session, RESPONDED)
+    _past_what_was_made(session)
+    asleep = _asleep(monkeypatch)
+    _, gate = _held_after(monkeypatch, ResponseDispatcher, "op_sizes")
+    session.ask(request.response.guid, "sizes", {})
+    assert asleep.wait(BOUND_S), "the call never waited"
+    session.engine.answer(FINISHED, EVENT)
+    assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    gate.set()
+    assert session.heard_by_the_client(3) == ["requestFinished", "reply", "console"]
+
+
+@pytest.mark.parametrize("method, op", [("failure", "op_failure"), ("pathAfterFinished", "op_path_after_finished")])
+def test_what_a_download_says_once_finished_is_replied_to_where_the_engine_finished_it(session, monkeypatch, tmp_path,
+                                                                                      method, op):
+    browser = _a_browser_above(session)
+    artifact = ArtifactDispatcher(session.server, session.page.context, "u1", str(tmp_path / "u1"))
+    browser._artifacts["u1"] = artifact
+    browser._download_contexts, browser._finished_early = {}, {}
+    _on_the_engine(session, "Browser.downloadFinished", browser._on_download_finished)
+    _past_what_was_made(session)
+    asleep = _asleep(monkeypatch)
+    _, gate = _held_after(monkeypatch, ArtifactDispatcher, op)
+    session.ask(artifact.guid, method, {})
+    assert asleep.wait(BOUND_S), "the call never waited"
+    session.engine.answer({"method": "Browser.downloadFinished", "params": {"uuid": "u1"}}, EVENT)
+    assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    gate.set()
+    assert session.heard_by_the_client(2) == ["reply", "console"]
+
+
+def _a_page_the_engine_can_close(session: _Session) -> BrowserDispatcher:
+    """`_a_browser_above`, with what the browser does when the engine detaches the page."""
+    browser = _a_browser_above(session)
+    page = session.page
+    del page._detach_listeners    # the product's own: a page that closes stops listening, its lifecycle first
+    page.target_id = "t"
+    page._screencast_lock, page._screencast_id, page._screencast_starting = threading.Lock(), None, False
+    browser._page_targets, browser._gone_openers = {"t": page}, {}
+    browser._sessions_ready, browser._sessions = threading.Lock(), {}
+    browser._buffer_lock, browser._buffered, browser._live = threading.Lock(), {}, set()
+    _on_the_engine(session, "Browser.detachedFromTarget",
+                   lambda params: browser._handle_detach(params.get("targetId"), params.get("sessionId")))
+    return browser
+
+
+DETACHED = {"method": "Browser.detachedFromTarget", "params": {"sessionId": "session", "targetId": "t"}}
+
+
+@pytest.mark.parametrize("answered_first", [False, True], ids=["the page goes, then the answer", "the answer, then the page goes"])
+def test_a_page_close_is_replied_to_once_the_page_said_its_end(session, monkeypatch, answered_first):
+    """`Page.close` is answered and the page is detached, in either order: the reply leaves after the page's `close` and `__dispose__`,
+    whichever of the two came last."""
+    _a_page_the_engine_can_close(session)
+    context, told = session.page.context, threading.Event()
+
+    def after(params: dict) -> None:
+        context.emit("console", {})
+        told.set()
+
+    _on_the_engine(session, "Test.after", after)
+    _, gate = _held_after(monkeypatch, PageDispatcher, "_close_ended")
+    session.ask("page@1", "close", {})
+    command = session.engine.next()
+    assert command["method"] == "Page.close"
+    said = [{"id": command["id"], "result": {}}, DETACHED]
+    session.engine.answer(*(said if answered_first else said[::-1]), _engine("Test.after"))
+    assert told.wait(BOUND_S), "the reader never heard the event"
+    gate.set()
+    assert session.heard_by_the_client(4) == ["close", "__dispose__", "reply", "console"]
+
+
+class _Browsing(_Session):
+    """A browser the server built, over a scripted engine that makes its contexts and pages."""
+
+    def __init__(self) -> None:
+        self.server = JugglerServer()
+        browser_type = remote.SharedBrowserType(self.server)
+        LocalUtilsDispatcher(self.server)
+        self.browser = remote.SharedBrowserDispatcher(self.server, browser_type, ScriptedJuggler(), "firefox/1")
+        self.client: queue.Queue = queue.Queue()
+        self.loop = asyncio.new_event_loop()
+        threading.Thread(target=self.loop.run_forever, daemon=True).start()
+        self.transport = self._on_the_loop(self._connect())
+
+    def close(self) -> None:
+        self.loop.call_soon_threadsafe(self.transport.request_stop)
+        self._on_the_loop(self.transport.wait_until_stopped())
+        self.loop.call_soon_threadsafe(self.loop.stop)
+        self.server.shutdown()
+
+
+@pytest.fixture
+def browsing():
+    made = _Browsing()
+    yield made
+    made.close()
+
+
+@pytest.mark.parametrize("asked_of", ["the context", "the browser"])
+def test_a_new_page_is_replied_to_once_the_client_was_told_of_it(browsing, monkeypatch, asked_of):
+    """The reply of `newPage` names the page: it leaves where the page was announced, after `page`, and what the context says once the
+    call has done all it does comes after it."""
+    if asked_of == "the context":
+        guid = browsing.browser.op_new_context({})["context"]["guid"]
+        params = {"pageNumber": 1}
+    else:
+        guid, params = browsing.browser.guid, {"pageNumber": 1}
+    ended, gate = _held_after(monkeypatch, BrowserContextDispatcher, "op_new_page")
+    browsing.ask(guid, "newPage", params)
+    assert ended.wait(BOUND_S), "the page never came"
+    browsing.browser.contexts[-1].emit("console", {})
+    gate.set()
+    said = []
+    while "console" not in said or "reply" not in said:
+        said += browsing.heard_by_the_client(1)
+    assert said[-2:] == ["reply", "console"] and "page" in said, said
+
+
+# A CALL NOTHING OF THE ENGINE DECIDED HOLDS NOTHING BACK.
+
+
+def test_a_goto_the_engine_never_commits_times_out_with_no_place_held(session, a_place_is_filled_without_waiting):
+    frame = _a_frame(session)
+    _past_what_was_made(session)
+    session.ask(frame.guid, "goto", {"url": "http://x/", "timeout": 200})
+    navigate = session.engine.next()
+    session.engine.answer({"id": navigate["id"], "result": {"navigationId": "N2"}})
+    assert session.heard_by_the_client(1) == ["error"]
+    assert a_place_is_filled_without_waiting == []
+    _the_page_goes_on(session)
+
+
+def test_a_pipe_that_closes_under_a_goto_leaves_no_place_held(session, a_place_is_filled_without_waiting):
+    frame = _a_frame(session)
+    _past_what_was_made(session)
+    session.ask(frame.guid, "goto", {"url": "http://x/", "timeout": 30000})
+    navigate = session.engine.next()
+    session.engine.answer({"id": navigate["id"], "result": {"navigationId": "N2"}})
+    session.engine.close()
+    assert session.heard_by_the_client(1) == ["error"]
+    assert a_place_is_filled_without_waiting == []
+    _the_page_goes_on(session)
+
+
+# THE ERRORS OF WHAT A PAGE OR A CONTEXT THAT CLOSES WAS STILL DOING.
+
+
+def test_the_error_of_a_wait_on_a_page_that_closed_stands_after_its_close(session, monkeypatch):
+    _a_page_the_engine_can_close(session)
+    frame = _a_frame(session)
+    _past_what_was_made(session)
+    context, told = session.page.context, threading.Event()
+
+    def after(params: dict) -> None:
+        context.emit("console", {})
+        told.set()
+
+    _on_the_engine(session, "Test.after", after)
+    asleep = _asleep(monkeypatch)
+    _, gate = _held_after(monkeypatch, FrameDispatcher, "op_goto")
+    session.ask(frame.guid, "goto", {"url": "http://x/", "timeout": 30000})
+    navigate = session.engine.next()
+    session.engine.answer({"id": navigate["id"], "result": {"navigationId": "N2"}})
+    assert asleep.wait(BOUND_S), "the call never waited"
+    session.engine.answer(DETACHED, _engine("Test.after"))
+    assert told.wait(BOUND_S), "the reader never heard the event"
+    gate.set()
+    assert session.heard_by_the_client(4) == ["close", "__dispose__", "error", "console"]
+
+
+def test_a_context_closed_under_a_command_says_the_error_of_it_after_the_close_of_its_page(session, held_back):
+    """The engine detaches the page before it answers `Browser.removeBrowserContext`: the call that waits for a command of that page is
+    refused where the page was detached, after the page's `close` and `__dispose__` as Playwright's server orders them, and before
+    the context says its own end."""
+    _a_page_the_engine_can_close(session)
+    context, told = session.page.context, threading.Event()
+
+    def after(params: dict) -> None:
+        context.emit("console", {})
+        told.set()
+
+    _on_the_engine(session, "Test.after", after)
+    session.ask("page@1", "keyboardDown", {"key": "a"})
+    session.engine.next()
+    session.ask("browsercontext@1", "close", {})
+    command = session.engine.next()
+    session.engine.answer(DETACHED, {"id": command["id"], "result": {}}, _engine("Test.after"))
+    assert told.wait(BOUND_S), "the reader never heard the event"
+    held_back.set()
+    assert session.heard_by_the_client(7) == ["close", "__dispose__", "error", "close", "__dispose__", "reply", "console"]
+
+
+# THE LOCK OF THE WAY OUT IS A LEAF: the reader and the calls take it while they hold the lifecycle's lock (`decided`), so nobody
+# asks for the lifecycle's lock while holding it.
+
+
+class _Noted(threading.Condition):
+    """The lifecycle's condition, which notes who takes it while holding `held`."""
+
+    def __init__(self, held: Any) -> None:
+        super().__init__()
+        self.held, self.under = held, 0
+
+    def __enter__(self) -> bool:
+        self.under += self.held._is_owned()
+        return super().__enter__()
+
+
+def test_nobody_takes_the_lifecycle_lock_while_holding_the_way_out(session, monkeypatch):
+    lifecycle = session.page.lifecycle
+    lifecycle._cv = _Noted(session.server.way_out._lock)
+    frame = _a_frame(session)
+    _past_what_was_made(session)
+    _, gate = _held_after(monkeypatch, FrameDispatcher, "op_goto")
+    session.ask(frame.guid, "goto", {"url": "http://x/", "timeout": 30000})
+    navigate = session.engine.next()
+    # what is said while the place is taken goes through `_lanes_of`, under the way out's lock
+    session.engine.answer({"id": navigate["id"], "result": {"navigationId": "N2"}}, STARTED, COMMITTED, LOADED, EVENT, LOADED, EVENT)
+    assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    gate.set()
+    assert session.heard_by_the_client(3) == ["reply", "console", "console"]
+    assert lifecycle._cv.under == 0
