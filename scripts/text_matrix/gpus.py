@@ -393,6 +393,8 @@ def run(retail: Path, root: Path, reference: Path) -> int:
             "updater.exe", "updater.ini", "maintenanceservice*", "uninstall", "tobedeleted", "default-browser-agent.exe",
             "crashreporter.exe", "pingsender.exe"))
         exe = work / "app" / "firefox.exe"
+        say("a first launch of the copy, kept apart: a copy that has never run may draw differently")
+        launch(exe, work, len(plan), 2, "asis", "1.0", page, base, out / "first-launch", began + CAP_SECONDS, say)
         for number, (gpu, branch, scale) in enumerate(plan):
             if silent == 2 or time.monotonic() - began > CAP_SECONDS - capture.PAGE_SECONDS:
                 say("stopping after %d of %d readings: %s" % (number, len(plan), "two in a row gave nothing" if silent == 2 else "the time cap"))
@@ -471,6 +473,9 @@ def report(out: Path, reference: Path, say) -> None:
                          "big canvas" if s["id"].endswith(".big") else "canvas >=128x128" if accelerable(s) else "canvas small")
                for s in specs()}
     read = {(g, b, s): items_of(out / GPUS[g] / b / ("retail-s%s-l1.json.gz" % s)) for g in GPUS for b in BRANCHES for s in SCALES}
+    first = items_of(out / "first-launch" / GPUS[2] / "asis" / "retail-s1.0-l1.json.gz")
+    if first is not None:
+        table("the first launch of the copy vs the same arm afterwards (%s asis scale 1.0)" % GPUS[2], first, read[(2, "asis", "1.0")], classes, say)
     say("THE QUESTION: does the accelerated canvas change the bytes of text? (control shapes must differ, or acceleration was not in use)")
     for gpu in GPUS:
         for scale in SCALES:

@@ -126,6 +126,64 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
+  # scripts/text_matrix/order.py: ours and the retail by turns on one fresh runner, with the state of the machine between the launches.
+  launch-order:
+    name: first launch and later ones (windows-2025)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: the core's retail scripts (firefox_build.py and the release key)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: the official build, fetched and verified
+        timeout-minutes: 12
+        run: python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the wrapper of this branch and the Playwright it drives the browser with
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: the published engine
+        run: |
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          cd "$RUNNER_TEMP"
+          FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
+          [ -n "$FF" ] || exit 1
+          echo "FF=$FF" >> "$GITHUB_ENV"
+      - name: ours and the retail by turns
+        timeout-minutes: 25
+        run: python scripts/text_matrix/order.py "$RUNNER_TEMP/retail/extracted/core" "$FF" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: probe-launch-order
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 90
+
   ours-windows:
     strategy:
       fail-fast: false
