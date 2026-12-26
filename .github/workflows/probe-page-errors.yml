@@ -47,6 +47,7 @@ jobs:
           python -m pip install -q --upgrade pip
           python -m pip install -q ".[dev]"
           python -m pip install -q "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m playwright install firefox
       - name: Linux display and libraries
         if: runner.os == 'Linux'
         run: |
@@ -62,13 +63,13 @@ jobs:
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database
         run: python scripts/ci_lab_geoip.py build
-      - name: The two e2e files
+      - name: The three e2e files
         timeout-minutes: 12
         env:
           PYTHONUNBUFFERED: "1"
         run: |
           export INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF"
-          RUN=(python -m pytest tests/test_a_tag_the_policy_refuses_raises_e2e.py tests/test_bypass_csp_e2e.py -m e2e -o addopts= -v -rfEs -p no:cacheprovider)
+          RUN=(python -m pytest tests/test_a_tag_the_policy_refuses_raises_e2e.py tests/test_bypass_csp_e2e.py tests/test_a_tag_stock_raises_where_ours_answers_e2e.py -m e2e -o addopts= -v -rfEs -p no:cacheprovider)
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"
           else
