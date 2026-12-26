@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import os
 import queue
 import threading
 import time
@@ -403,6 +404,22 @@ def test_a_pipe_that_closes_leaves_no_place_held(session, held_back, answered):
     held_back.set()
     expected = ["reply", "console"] if answered else ["error"]
     assert session.heard_by_the_client(len(expected)) == expected
+    _the_page_goes_on(session)
+
+
+def test_a_pipe_that_closes_under_a_command_is_waited_for_with_no_place_held(session, a_place_is_filled_without_waiting):
+    """A closed pipe is no answer of the engine, and no place is taken for it: whoever waited for the reply goes on to wait for the
+    browser's last lines (`PendingReply.closed`), on another pipe that may not have ended yet. The reply of a binding still on its way
+    as its browser closed held its place over that wait (linux, `test_expose_binding_e2e`, 26/12)."""
+    read, write = os.pipe()
+    # The browser has not closed its output yet: its end is waited for, up to `ProcessOutput.DRAIN`.
+    session.engine.connection.output = juggler.ProcessOutput(os.fdopen(read, "rb"))
+    session.ask("page@1", "bringToFront", {})
+    session.engine.next()
+    session.engine.close()
+    assert session.heard_by_the_client(1) == ["error"]
+    os.close(write)
+    assert a_place_is_filled_without_waiting == []
     _the_page_goes_on(session)
 
 

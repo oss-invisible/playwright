@@ -31,13 +31,14 @@ def page():
     page = object.__new__(PageDispatcher)
     page.context = context
     page.lifecycle = Lifecycle(EventListeners(), "session")
-    page.injected = Mock()
+    page.injected = Mock(contexts={})
     page.actions = Mock()
     page._frames = {}
     page._told_attached = set()
     page._frames_lock = __import__("threading").RLock()
     page._navigation_requests = {}
     page._announced_closed = False
+    page._calls_waiting, page._binding_ends = {}, {}
     Dispatcher.__init__(page, server, context)
     page.frame = FrameDispatcher(server, page, "main")
     for fid, parent in (("main", None), ("payment", "main"), ("widget", "payment")):

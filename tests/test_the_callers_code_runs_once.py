@@ -33,6 +33,7 @@ class _Injected:
         self.called = list(called)
         self.calls = []
         self.repeatable = False
+        self.contexts = {}
 
     def evaluate_raw(self, context, expression, *, by_value=False, timeout=30.0):
         self.calls.append(("evaluate_raw", expression))

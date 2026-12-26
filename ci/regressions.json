@@ -8157,5 +8157,27 @@
   "fix": "oss-invisible/playwright@850fc59a5ff41838954261128c636ca5e39acd47",
   "pr": "oss-invisible/playwright#832",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_page_built_while_its_context_or_its_opener_closes_names_nothing_that_is_gone.py::test_a_page_built_while_a_reply_holds_its_place_is_announced_in_the_turn_of_its_context",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the main frame of a page is announced before the page has a guid, and reading it to order what the server says failed the newPage whenever a reply held its place on the way out",
+  "fix": "oss-invisible/playwright@b15ceb6fd06f73188792d6e57d524248bcf55fd9",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_reply_leaves_where_the_engine_answered.py::test_a_pipe_that_closes_under_a_command_is_waited_for_with_no_place_held",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the reader took a place on the way out for a command that the closing of the pipe settled, and the caller waited for the last lines of the browser with that place held",
+  "fix": "oss-invisible/playwright@b15ceb6fd06f73188792d6e57d524248bcf55fd9",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
  }
 ]

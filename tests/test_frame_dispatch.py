@@ -32,7 +32,7 @@ def page():
     # The connection's own registry, as every stand-in for it inherits
     # (`EventListeners`): it carries the event count the lifecycle reads.
     page.lifecycle = Lifecycle(EventListeners(), "session")
-    page.injected = Mock()
+    page.injected = Mock(contexts={})
     page.actions = Mock()
     page._frames = {}
     page._told_attached = set()
@@ -42,6 +42,7 @@ def page():
     page._said_before_announcement = []
     page._navigation_requests = {}
     page._announced_closed = False
+    page._calls_waiting, page._binding_ends = {}, {}
     Dispatcher.__init__(page, server, context)
     page.frame = FrameDispatcher(server, page, "main")
     for fid, parent in (("main", None), ("payment", "main"), ("widget", "payment")):
@@ -577,10 +578,12 @@ def test_to_match_aria_is_refused_by_name(page):
 def test_an_error_with_details_sends_them_where_the_client_reads_them():
     from invisible_playwright._juggler.dispatcher import ExpectNotMet
     from invisible_playwright._juggler.transport import InProcessTransport
+    from invisible_playwright._juggler.way_out import WayOut
 
     sent = []
     transport = object.__new__(InProcessTransport)
     transport.emit_message = sent.append
+    transport._server = SimpleNamespace(way_out=WayOut(lambda message, about: None))
     transport.reply_error(7, ExpectNotMet("no", {"timedOut": True}))
     transport.reply_error(8, RuntimeError("plain"))
     assert sent[0]["errorDetails"] == {"timedOut": True}
