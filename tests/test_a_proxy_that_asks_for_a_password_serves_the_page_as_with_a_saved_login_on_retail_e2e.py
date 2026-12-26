@@ -4,6 +4,9 @@ A user of retail Firefox saves the password of the proxy, and with ``signon.auto
 ``moz-proxy://host:port`` and the realm answers the 407). Retail Firefox 159 is run that way first, in the same test, and then ours with the credentials of the launch. Both are judged on the outcome of the
 navigation and on what the proxy saw: every demand of credentials answered, at most ONE request without them for the port of the page, then the CONNECT that opens its tunnel. No count over all the records: a channel gets
 the credentials when it is born, so at the first start the destinations a browser opens in parallel leave without them (retail Firefox 159: three, run 51567212330 of e2e-cells; ours, whose CONNECT waits for the DoH, more).
+
+Retail is a control of the test when the page loaded through a tunnel of the proxy, nothing is wrong in the records and the proxy had asked someone for the credentials before that tunnel. The demand may
+be of any destination: a request of the background can take the first one (content-signature-2.cdn.mozilla.net, run 51876814581), and the CONNECT of the page then leaves with the credentials.
 """
 from __future__ import annotations
 
@@ -77,6 +80,14 @@ def _text(records: list) -> str:
     return "[%s]" % "; ".join("#%s %s %r:%s %s" % (r.get("seq"), r.get("command"), r.get("target"), r.get("port"), r.get("outcome")) for r in records[:60])
 
 
+def _control_holds(outcome: str, answers: list, records: list, port: int) -> bool:
+    """Whether what retail did is the control of ours: the page loaded, its port ends in a tunnel, nothing is wrong, and before that tunnel the proxy asked a request for the credentials."""
+    if outcome != LOADED or answers[-1:] != ["tunnel"] or _wrong(records, port):
+        return False
+    tunnel = max(r["seq"] for r in records if r.get("command") == "CONNECT" and r.get("port") == port and r.get("outcome") != dsp.AUTH_FAILED)
+    return any(r.get("outcome") == dsp.AUTH_FAILED and r["seq"] < tunnel for r in records)
+
+
 def _retail(lab: Lab, url: str, port: int) -> tuple:
     proxy = _start_proxy(lab, "http", "stock-http-password", credentials=CREDENTIALS)
     try:
@@ -118,7 +129,7 @@ def test_a_proxy_that_asks_for_a_password_serves_the_page_as_on_retail_with_a_sa
     port = lab.h2_site.port
     url = lab.new_url(port)
     outcome, answers, records = _retail(lab, url, port)
-    if (outcome, answers) != (LOADED, ["407", "tunnel"]) or _wrong(records, port):
+    if not _control_holds(outcome, answers, records, port):
         raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 with the password of the proxy saved ended %r for %s; records of the proxy %s" % ((outcome, answers), host_of(url), _text(records)))
     outcome, answers, records = _ours(lab, url, port, tmp_path / "profile")
     assert outcome == LOADED and answers[-1:] == ["tunnel"] and not _wrong(records, port), (
