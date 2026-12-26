@@ -201,7 +201,7 @@ def test_a_close_behind_an_unanswered_ping_destination_waits_for_no_process_of_a
     """`close()` returns while the engine's own senders are ALIVE, and while a process that a sender started is alive: its
     command line says nothing of the task, so only its ancestor tells what it is (red on the core that took such a process,
     the socket process of the task, for a process of the browser). The engine's task starts no process of its own
-    (tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py), so the sender that has one is the test's."""
+    (Firefox 162 has no socket process, bug 2077172), so the sender that has one is the test's."""
     _the_core_has_a_reaper()
     import psutil
     from _waits import wait_until

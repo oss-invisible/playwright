@@ -75,6 +75,12 @@
    "both ends of one connection together, the peer port and the port of the server, at the moment of accept"
   ]
  },
+ "tests/_held_ping.py": {
+  "port-alone": [
+   2,
+   "both ends of one loopback connection together, the port of the client and the port of the server"
+  ]
+ },
  "tests/_os_cursor.py": {
   "by-number": [
    1,
@@ -227,12 +233,6 @@
   "port-alone": [
    1,
    "the holder of a listening port: a port has one listener on that address"
-  ]
- },
- "tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py": {
-  "port-alone": [
-   2,
-   "both ends of one loopback connection together, the port of the client and the port of the server"
   ]
  },
  "tests/test_the_windows_version_is_the_declared_one_e2e.py": {
