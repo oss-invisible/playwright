@@ -218,14 +218,23 @@ class AnsweredByTheReader(Deferred):
     page, or the reply of a command the engine answered later, reached the client first (F427: the client raised the error of a route
     handler one call late).
 
-    `write(on_done=...)` writes the command, with `on_done` in place before it leaves (`Connection.send_async`), so no answer is missed. The
-    answer is not read: the command is may-fail (the engine's error, a page gone, a closed pipe), and reading the error of a closed pipe
-    waits for the browser's last lines, which the reader must not. What follows is `obj.dispose()` and the reply, neither of which waits.
-    A route owes its reply no event of its page (`events_owed` is None), so nothing here waits for any."""
+    `write(on_done=...)` writes the command, with `on_done` in place before it leaves (`Connection.send_async`), so no answer is missed.
+    Without `then` the answer is not read: the command is may-fail (the engine's error, a page gone, a closed pipe), and what follows is
+    `obj.dispose()` and the reply. With `then(answer)` the answer IS read and the client is told what it raises, as `Connection.send`
+    raises it (a dialog that could not be answered); what could not be written is told too.
 
-    def __init__(self, server: "Server", obj: "Dispatcher", write: Callable[..., Any]) -> None:
+    ⛔ THE READER NEVER WAITS. An answer that has an event of the page still owed (`obj.events_owed`), or that is a closed pipe (whose
+    error waits for the browser's last lines), is read and said from a thread of the pool.
+
+    `before` is what must pass before the command is written (the pause of a dialog): a thread of the pool runs it and then writes."""
+
+    def __init__(self, server: "Server", obj: "Dispatcher", write: Callable[..., Any],
+                 then: Optional[Callable[[Any], Any]] = None, before: Optional[Callable[[], None]] = None) -> None:
         super().__init__(server, obj.dispose)
+        self._obj = obj
         self._write = write
+        self._then = then
+        self._before = before
 
     def begin(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
         server = self._server
@@ -235,11 +244,13 @@ class AnsweredByTheReader(Deferred):
             with contextlib.suppress(ProtocolError, TargetClosedError):
                 self._context.run(self._write)
             return
+        then = self._then
+        over = functools.partial(_raise, TargetClosedError("Target page, context or browser has been closed"))
 
-        def heard(_answer: Any = None) -> None:
+        def say(work: Callable[[], Any]) -> None:
             try:
                 try:
-                    result = self._work()
+                    result = work()
                 except Exception as failure:  # noqa: BLE001 - the client is told, as for a command answered at once
                     done(None, _as_the_client_says_it(failure))
                 else:
@@ -247,15 +258,46 @@ class AnsweredByTheReader(Deferred):
             finally:
                 server._deferred_ended(self)
 
-        try:
-            self._context.run(self._write, on_done=heard)
-        except (ProtocolError, TargetClosedError):
-            heard()                    # may-fail: nothing was written, and nothing is held any more
-        except Exception as failure:  # noqa: BLE001 - the client is told
+        def heard(answer: Any = None) -> None:
+            if then is None:
+                say(self._work)
+                return
+            owed = self._obj.events_owed()
+            if owed is None and not answer.closed():
+                say(functools.partial(then, answer))
+                return
+
+            def read() -> Any:
+                if owed is not None:
+                    owed()
+                return then(answer)
+
+            def could_not_read(why: str) -> None:
+                say(over)
+
+            if not server.answer_pool.submit(functools.partial(say, read), could_not_read):
+                say(over)
+
+        def write() -> None:
             try:
-                done(None, _as_the_client_says_it(failure))
-            finally:
-                server._deferred_ended(self)
+                self._context.run(self._write, on_done=heard)
+            except Exception as failure:  # noqa: BLE001 - the client is told
+                if then is None and isinstance(failure, (ProtocolError, TargetClosedError)):
+                    heard()            # may-fail: nothing was written, and nothing is held any more
+                else:
+                    say(functools.partial(_raise, failure))
+
+        if self._before is None:
+            write()
+            return
+
+        def paused() -> None:
+            self._before()
+            write()
+
+        # ⛔ THE COMMAND ALWAYS GOES OUT (a dialog left open blocks the page's script for good): with no thread to pause on, at once.
+        if not server.answer_pool.submit(paused, lambda why: write()):
+            write()
 
 
 class CallLog:
