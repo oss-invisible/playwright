@@ -1,15 +1,15 @@
 """What a command caused reaches the client before the reply of the command, as it does from Playwright's server.
 
-⛔ WHAT WENT WRONG. A `bindingCall` is said by a thread of its own, because saying it asks the engine for the address of the
-document that called. The reply of the command did not wait for that thread, so `page.evaluate("window.notify()")` could return
-before the client had heard of the call: the function had not run yet. A `fileChooser` is said the same way.
+⛔ WHAT WENT WRONG. A `fileChooser` and a `bindingCall` were said by a thread of their own, and the reply of the command did not wait for
+it, so `page.evaluate("window.notify()")` could return before the client had heard of the call: the function had not run yet. A
+`fileChooser` is still said that way and the reply waits for it; a `bindingCall` is said in the turn of the engine's message, so it is
+on the wire before any reply (`test_a_binding_call_is_said_when_it_is_made`).
 
 Known-bad: `Server.handle` handing back the answer of `obj.call` as soon as it returns.
 """
 from __future__ import annotations
 
 import json
-import queue
 import threading
 from types import SimpleNamespace
 from typing import Any, Dict, List
@@ -34,16 +34,15 @@ class _Wire:
 
 
 class _Engine:
-    """The engine as the announcement sees it: the address of the document is answered when the test says so, call by call."""
+    """A page that cannot answer: what would be asked of it is counted and waits until the test ends."""
 
     def __init__(self) -> None:
-        self.answers: List[threading.Event] = [threading.Event(), threading.Event()]
-        self._asked = 0
+        self.asked = 0
+        self.answer = threading.Event()
 
     def call_raw(self, context_id: str, expression: str, args: List, **kwargs: Any) -> Dict:
-        gate = self.answers[self._asked]
-        self._asked += 1
-        gate.wait(20)
+        self.asked += 1
+        self.answer.wait(20)
         return {"value": "http://here/"}
 
     def frame_of_context(self, context_id: str) -> str:
@@ -68,13 +67,13 @@ def _page() -> "tuple[Server, _Wire, _Engine, PageDispatcher]":
     conn = SimpleNamespace(_closed=False, handler_errors=[])
     page.context = SimpleNamespace(_exposed={}, browser=SimpleNamespace(thread_starter=_Starter(), conn=conn))
     page.injected = engine
-    page.frame = SimpleNamespace(frame_id="frame-1")
-    page.frame_for = lambda frame_id: SimpleNamespace(channel={"guid": "page@1"}, committed_url="http://here/")
+    page.frame = SimpleNamespace(frame_id="frame-1", url="http://here/")
+    page.frame_for = lambda frame_id: SimpleNamespace(channel={"guid": "page@1"}, url="http://here/")
+    page.lifecycle = SimpleNamespace(_cv=threading.Condition(), frame=lambda frame_id: None)
+    page._announced_closed = False
     page._exposed = {"notify": "native_notify"}
     page._request_log = []
-    page._binding_jobs = queue.Queue()
-    page._binding_running = False
-    page._binding_lock = threading.Lock()
+    page._calls_waiting = {}
     page._binding_ends = {}
     page.send = lambda method, params=None: {}
     server.register(page)
@@ -83,7 +82,26 @@ def _page() -> "tuple[Server, _Wire, _Engine, PageDispatcher]":
 
 def _calls(page: PageDispatcher, seq: int = 1) -> None:
     """The engine's `Page.bindingCalled`, as the reader hands it over."""
-    page._on_binding_called({"executionContextId": "ctx-1", "payload": json.dumps({"name": "notify", "seq": seq, "args": []})})
+    payload = json.dumps({"name": "notify", "seq": seq, "args": []}) + "\nhttp://here/"
+    page._on_binding_called({"executionContextId": "ctx-1", "payload": payload})
+
+
+def _choosers(page: PageDispatcher, wire: _Wire) -> List[threading.Event]:
+    """The `fileChooser` is said by a thread of its own: the n-th one opened is said when the test sets the n-th gate."""
+    gates = [threading.Event(), threading.Event()]
+    waiting = iter(gates)
+
+    def announce(params):
+        next(waiting).wait(20)
+        wire.sent.append({"method": "fileChooser"})
+
+    page._announce_file_chooser = announce
+    return gates
+
+
+def _opens(page: PageDispatcher) -> None:
+    """The engine's `Page.fileChooserOpened`, as the reader hands it over."""
+    page._on_juggler_event("Page.fileChooserOpened", {})
 
 
 class _Command:
@@ -107,7 +125,7 @@ class _Command:
 
 
 def _order(wire: _Wire) -> List[str]:
-    return [m for m in wire.methods() if m in ("bindingCall", "REPLY", "ERROR")]
+    return [m for m in wire.methods() if m in ("bindingCall", "fileChooser", "REPLY", "ERROR")]
 
 
 @pytest.mark.parametrize("method", ["bringToFront", "requests"])
@@ -115,10 +133,22 @@ def test_the_binding_call_reaches_the_client_before_the_reply(method):
     server, wire, engine, page = _page()
     _calls(page)
     command = _Command(server, wire, method)
-    assert not command.replied(0.3)
-    engine.answers[0].set()
-    assert command.replied()
+    assert command.replied()          # nothing is asked of the page, which could not answer here
     assert _order(wire) == ["bindingCall", "REPLY"]
+    assert engine.asked == 0
+    engine.answer.set()
+
+
+@pytest.mark.parametrize("method", ["bringToFront", "requests"])
+def test_the_file_chooser_reaches_the_client_before_the_reply(method):
+    server, wire, engine, page = _page()
+    gates = _choosers(page, wire)
+    _opens(page)
+    command = _Command(server, wire, method)
+    assert not command.replied(0.3)
+    gates[0].set()
+    assert command.replied()
+    assert _order(wire) == ["fileChooser", "REPLY"]
 
 
 def test_an_error_reply_comes_after_the_events_too():
@@ -128,17 +158,19 @@ def test_an_error_reply_comes_after_the_events_too():
         raise RuntimeError("the engine said no")
 
     page.send = refused
-    _calls(page)
+    gates = _choosers(page, wire)
+    _opens(page)
     command = _Command(server, wire)
     assert not command.replied(0.3)
-    engine.answers[0].set()
+    gates[0].set()
     assert command.replied()
-    assert _order(wire) == ["bindingCall", "ERROR"]
+    assert _order(wire) == ["fileChooser", "ERROR"]
 
 
 def test_a_call_made_after_the_engine_answered_holds_nothing():
     server, wire, engine, page = _page()
-    _calls(page, 1)
+    gates = _choosers(page, wire)
+    _opens(page)
     taken = threading.Event()
     owed = page.events_owed
 
@@ -151,16 +183,15 @@ def test_a_call_made_after_the_engine_answered_holds_nothing():
     command = _Command(server, wire)
     assert taken.wait(5)
     assert not command.replied(0.3)
-    _calls(page, 2)                # the reply has its number already: this one is not waited for
-    engine.answers[0].set()
+    _opens(page)                   # the reply has its number already: this one is not waited for
+    gates[0].set()
     assert command.replied()
-    assert _order(wire) == ["bindingCall", "REPLY"]
-    engine.answers[1].set()
+    assert _order(wire) == ["fileChooser", "REPLY"]
+    gates[1].set()
 
 
 def test_a_command_sent_while_the_function_runs_does_not_wait_for_it():
     server, wire, engine, page = _page()
-    engine.answers[0].set()
     _calls(page)
     assert _Command(server, wire).replied()
     assert _Command(server, wire).replied()      # the client has not answered the call: nothing waits for that
@@ -170,7 +201,8 @@ def test_a_command_sent_while_the_function_runs_does_not_wait_for_it():
 @pytest.mark.parametrize("gone", ["the page closes", "the engine dies"])
 def test_the_wait_ends_when_nothing_more_can_be_said(gone):
     server, wire, engine, page = _page()
-    _calls(page)
+    gates = _choosers(page, wire)
+    _opens(page)
     command = _Command(server, wire)
     assert not command.replied(0.3)
     if gone == "the page closes":
@@ -178,7 +210,7 @@ def test_the_wait_ends_when_nothing_more_can_be_said(gone):
     else:
         page.conn._closed = True
     assert command.replied()
-    engine.answers[0].set()
+    gates[0].set()
 
 
 def test_a_page_that_never_got_such_an_event_owes_nothing():
@@ -190,11 +222,12 @@ def test_a_page_that_never_got_such_an_event_owes_nothing():
 
 def test_a_command_answered_at_once_does_not_hold_a_worker_to_wait():
     server, wire, engine, page = _page()
-    _calls(page)
+    gates = _choosers(page, wire)
+    _opens(page)
     with may_answer_later():
         answer = server.handle({"guid": "page@1", "method": "requests", "params": {}})
     assert isinstance(answer, Deferred)
-    engine.answers[0].set()
+    gates[0].set()
 
 
 def test_closing_the_browser_ends_the_wait_for_an_event_that_never_comes():
@@ -219,7 +252,8 @@ def test_closing_the_browser_ends_the_wait_for_an_event_that_never_comes():
     page.context, page.parent = context, context
     page._close_lock, page._announced_closed, page._ended = threading.RLock(), False, threading.Event()
     page._detach_listeners = lambda: None
-    _calls(page)
+    gates = _choosers(page, wire)
+    _opens(page)
     command = _Command(server, wire)
     assert not command.replied(0.3)
     closing = threading.Thread(target=browser.op_close, args=({},), daemon=True)
@@ -227,21 +261,4 @@ def test_closing_the_browser_ends_the_wait_for_an_event_that_never_comes():
     closing.join(5)
     assert not closing.is_alive()
     assert command.replied()
-    engine.answers[0].set()
-
-
-def test_the_file_chooser_reaches_the_client_before_the_reply():
-    server, wire, engine, page = _page()
-    heard = threading.Event()
-
-    def announce(params):
-        heard.wait(20)
-        wire.sent.append({"method": "bindingCall"})
-
-    page._announce_file_chooser = announce
-    page._on_juggler_event("Page.fileChooserOpened", {})
-    command = _Command(server, wire)
-    assert not command.replied(0.3)
-    heard.set()
-    assert command.replied()
-    assert _order(wire) == ["bindingCall", "REPLY"]
+    gates[0].set()

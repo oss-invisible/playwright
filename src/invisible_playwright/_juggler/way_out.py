@@ -12,7 +12,7 @@ from __future__ import annotations
 import contextlib
 import threading
 from collections import deque
-from typing import Any, Callable, Deque, Dict, FrozenSet, Iterable, Iterator, List, Optional, Tuple
+from typing import Callable, Deque, Dict, FrozenSet, Iterable, Iterator, List, Optional, Tuple
 
 #: The pages a message or a place speaks of; None: no page in particular, and so every one of them.
 Pages = Optional[FrozenSet[str]]

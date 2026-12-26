@@ -387,7 +387,7 @@ def current_call() -> CallLog:
 
 
 class Announcements:
-    """The events of a page that a thread of their own says, and not the engine's reader (`bindingCall`, `fileChooser`).
+    """The events of a page that a thread of their own says, and not the engine's reader (`fileChooser`).
 
     The engine writes what a command caused BEFORE the reply of that command, and a client of Playwright's server receives it in that
     order. An event the reader says keeps the order by itself; one that waits for the engine before it can be said is left behind by the

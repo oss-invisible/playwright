@@ -753,6 +753,7 @@
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
    "tests/test_a_bare_launch_is_the_machine_of_its_prefs.py",
+   "tests/test_a_binding_call_is_said_when_it_is_made.py",
    "tests/test_a_blocked_order_of_a_popup_says_blocked.py",
    "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py",
    "tests/test_a_cell_of_a_class_is_a_lab_error_when_its_rule_did_not_fire.py",
@@ -1351,6 +1352,7 @@
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
    "tests/test_a_bare_launch_is_the_machine_of_its_prefs.py",
+   "tests/test_a_binding_call_is_said_when_it_is_made.py",
    "tests/test_a_blocked_order_of_a_popup_says_blocked.py",
    "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py",
    "tests/test_a_cell_of_a_class_is_a_lab_error_when_its_rule_did_not_fire.py",
