@@ -15,7 +15,7 @@ env:
   GITHUB_TOKEN: ${{ github.token }}
   SEAL_TAG: firefox-79
   ABLATION: retail,retail2,ours-sys,abl-repack,abl-a,abl-b,abl-c,abl-ab,abl-abc
-  PREF_ARMS: retail,engine-bare,engine-prefs,engine-onlyprefs,engine-onlyenv,engine-only-zoom,engine-only-ui,engine-only-gfx,engine-only-net,engine-only-app,engine-only-media,engine-only-rest,engine-minus-zoom,engine-minus-ui,engine-minus-gfx,engine-minus-net,engine-minus-app,engine-minus-media,engine-minus-rest
+  PREF_ARMS: retail,retail2,engine-bare,engine-prefs,engine-onlyprefs,engine-onlyenv,engine-only-ui,engine-only-gfx,engine-only-net,engine-only-app,engine-only-media,engine-only-rest,engine-minus-zoom,engine-minus-net,engine-minus-app
 
 jobs:
   linux-deps:
@@ -37,10 +37,10 @@ jobs:
         shell: bash
     strategy:
       fail-fast: false
-      max-parallel: 12
+      max-parallel: 11
       matrix:
         load: [idle]
-        n: [1]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -70,7 +70,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           DEBUG: pw:browser
-        run: python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms $ABLATION --rounds 12 --out "$RUNNER_TEMP/popup-request-time"
+        run: python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms $ABLATION --rounds 60 --out "$RUNNER_TEMP/popup-request-time"
       - name: Keep the record
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -86,10 +86,10 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 12
+      max-parallel: 11
       matrix:
         load: [idle]
-        n: [1]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -134,7 +134,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           DEBUG: pw:browser
-        run: xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms $ABLATION --rounds 12 --out "$RUNNER_TEMP/popup-request-time"
+        run: xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms $ABLATION --rounds 60 --out "$RUNNER_TEMP/popup-request-time"
       - name: Keep the record
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -147,13 +147,13 @@ jobs:
     name: linux prefs ${{ matrix.load }} ${{ matrix.n }}
     needs: linux-deps
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 8
       matrix:
         load: [idle]
-        n: [1]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -193,12 +193,12 @@ jobs:
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       - name: The probe
-        timeout-minutes: 20
+        timeout-minutes: 28
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
           DEBUG: pw:browser
-        run: xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms $PREF_ARMS --forms popup --rounds 2 --out "$RUNNER_TEMP/popup-request-time"
+        run: xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/popup_request_time.py --load ${{ matrix.load }} --shard ${{ matrix.n }} --arms $PREF_ARMS --forms popup --rounds 40 --out "$RUNNER_TEMP/popup-request-time"
       - name: Keep the record
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
