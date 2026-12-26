@@ -45,6 +45,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   every cookie of the context.
 - `new_context(http_credentials={..., "send": ...})` opens the context. `send` belongs to Playwright's request client; it was passed
   to the browser, which refused it.
+- `scroll_into_view_if_needed(timeout=...)` waits until the element is still and has a box, up to the timeout. It failed at once on
+  an element that was not laid out yet, and did not read the timeout.
 
 ## [79.67.0] - 2026-12-25
 
