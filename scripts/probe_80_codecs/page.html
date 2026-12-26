@@ -1,0 +1,139 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>declared codecs</title>
+<button id="go">go</button>
+<div id="stage"></div>
+<script>
+"use strict";
+const stage = document.getElementById("stage");
+const post = (path, body) => fetch(path, { method: "POST", body: JSON.stringify(body) });
+const within = (promise, ms, late) => Promise.race([promise, new Promise(r => setTimeout(() => r(late), ms))]);
+
+async function decodingInfo(row, mode) {
+  const contentType = row.types[0];
+  const config = { type: mode };
+  if (row.kind === "video") config.video = { contentType, width: 320, height: 240, bitrate: 300000, framerate: 30 };
+  else config.audio = { contentType, channels: "1", bitrate: 64000, samplerate: 48000 };
+  try {
+    const i = await navigator.mediaCapabilities.decodingInfo(config);
+    return [i.supported, i.smooth, i.powerEfficient].map(Number).join("");
+  } catch (e) {
+    return e.name;
+  }
+}
+
+function lumaRange(video) {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 32; canvas.height = 24;
+    const g = canvas.getContext("2d");
+    g.drawImage(video, 0, 0, 32, 24);
+    const d = g.getImageData(0, 0, 32, 24).data;
+    let lo = 255, hi = 0;
+    for (let i = 1; i < d.length; i += 4) { lo = Math.min(lo, d[i]); hi = Math.max(hi, d[i]); }
+    return hi - lo;
+  } catch (e) {
+    return e.name;
+  }
+}
+
+// Plays the element that `attach` fills, until it ends, errors or ten seconds pass.
+function play(kind, attach) {
+  return new Promise(resolve => {
+    const el = document.createElement(kind);
+    stage.appendChild(el);
+    let done = false;
+    const finish = why => {
+      if (done) return;
+      done = true;
+      const out = { why, t: +el.currentTime.toFixed(2),
+        err: el.error ? (el.error.code + " " + el.error.message).slice(0, 160) : null };
+      if (kind === "video") {
+        out.w = el.videoWidth; out.h = el.videoHeight;
+        out.frames = el.getVideoPlaybackQuality().totalVideoFrames;
+        out.range = lumaRange(el);
+      }
+      el.pause(); el.removeAttribute("src"); el.load(); el.remove();
+      resolve(out);
+    };
+    el.onended = () => finish("ended");
+    el.onerror = () => finish("error");
+    setTimeout(() => finish("timeout"), 10000);
+    attach(el, finish);
+    el.play().catch(e => setTimeout(() => finish("play:" + e.name), 1500));
+  });
+}
+
+async function playMse(row) {
+  const bytes = await (await fetch("/clips/" + row.mse)).arrayBuffer();
+  return play(row.kind, (el, finish) => {
+    const source = new MediaSource();
+    source.addEventListener("sourceopen", () => {
+      try {
+        const buffer = source.addSourceBuffer(row.types[0]);
+        buffer.addEventListener("error", () => finish("sourcebuffer-error"));
+        buffer.addEventListener("updateend", () => {
+          try { if (source.readyState === "open") source.endOfStream(); } catch (e) { finish("end:" + e.name); }
+        }, { once: true });
+        buffer.appendBuffer(bytes);
+      } catch (e) {
+        finish("add:" + e.name);
+      }
+    }, { once: true });
+    el.src = URL.createObjectURL(source);
+  });
+}
+
+async function decodeAudio(row) {
+  const bytes = await (await fetch("/clips/" + row.file)).arrayBuffer();
+  const context = new OfflineAudioContext(1, 48000, 48000);
+  try {
+    const audio = await context.decodeAudioData(bytes);
+    let peak = 0;
+    for (const x of audio.getChannelData(0)) peak = Math.max(peak, Math.abs(x));
+    return { ok: true, s: +audio.duration.toFixed(2), peak: +peak.toFixed(3) };
+  } catch (e) {
+    return { ok: false, err: e.name };
+  }
+}
+
+function environment() {
+  const out = { ua: navigator.userAgent, renderer: null };
+  try {
+    const gl = document.createElement("canvas").getContext("webgl");
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    out.renderer = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  } catch (e) {
+    out.renderer = e.name;
+  }
+  return out;
+}
+
+async function all() {
+  const rows = await (await fetch("/clips/manifest.json")).json();
+  await post("/env", environment());
+  for (const row of rows) {
+    const probe = document.createElement(row.kind);
+    const out = { id: row.id, container: row.container, kind: row.kind, types: row.types };
+    out.canPlay = row.types.map(t => probe.canPlayType(t));
+    out.mseTypes = row.types.map(t => MediaSource.isTypeSupported(t));
+    out.infoFile = await within(decodingInfo(row, "file"), 5000, "late");
+    out.infoMse = await within(decodingInfo(row, "media-source"), 5000, "late");
+    out.file = await play(row.kind, el => { el.src = "/clips/" + row.file; });
+    out.mse = row.mse ? await within(playMse(row), 15000, { why: "late" }) : null;
+    if (row.kind === "audio") out.decoded = await within(decodeAudio(row), 8000, { ok: false, err: "late" });
+    await post("/row", out);
+  }
+  await post("/done", {});
+  window.__done = true;
+}
+
+let started = false;
+function start() {
+  if (started) return;
+  started = true;
+  all().catch(async e => { await post("/fail", { error: String(e) }); window.__done = true; });
+}
+document.getElementById("go").onclick = start;
+if (location.search.includes("auto")) start();
+</script>
