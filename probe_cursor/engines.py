@@ -2,7 +2,7 @@
 
 ``python probe_cursor/engines.py <firefox.exe> <dir>`` writes ``<dir>/engines.json``: {key: [executable, seal file]}.
 Every copy has browser/omni.ja rewritten the same way (stored, without Mozilla's layout); ``n`` and ``n2`` change nothing in it,
-``rule`` stops the loading animations of the tabs and ``hidden`` keeps them running and draws nothing of them.
+``hidden`` keeps the loading animations of the tabs running and draws nothing of them.
 """
 import json
 import os
@@ -17,7 +17,6 @@ SHEET = "tabbrowser/tabs.css"
 RULES = {
     "n": "",
     "n2": "",
-    "rule": "\n.tab-throbber::before { animation: none !important; }\n.tab-loading-burst::before { animation-duration: 0s !important; }\n",
     "hidden": "\n.tab-throbber::before, .tab-loading-burst::before { visibility: hidden !important; }\n",
 }
 

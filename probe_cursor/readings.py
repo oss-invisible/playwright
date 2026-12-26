@@ -1,5 +1,5 @@
-"""PROBE, never merged: what a page reads of the clock of the frames and of its load times, on retail Firefox 159 as a user runs it, on ours twice, with the loading
-animations of the tabs off (NR) and with them running but not drawn (NH). One browser of each in one job, their loads in turn; nothing is judged here.
+"""PROBE, never merged: what a page reads of the clock of the frames and of its load times, on two copies of retail Firefox 159 as a user runs it (S, S2), on ours twice (N, N2)
+and on ours with the loading animations of the tabs running but not drawn (NH). One browser of each in one job, their loads in turn; nothing is judged here.
 
 ``PYTHONPATH=tests PROBE_ENGINES=<dir> python probe_cursor/readings.py <job> <out.json>``
 """
@@ -17,8 +17,9 @@ from _window_origin import CASES
 from test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e import CASE, _Site, _load
 
 ROUNDS = 10
-ENGINES = {"N": "n", "N2": "n2", "NR": "rule", "NH": "hidden"}
-NAMES = ["S"] + list(ENGINES)
+ENGINES = {"N": "n", "N2": "n2", "NH": "hidden"}
+RETAILS = ["S", "S2"]
+NAMES = RETAILS + list(ENGINES)
 
 
 class Arm:
@@ -61,21 +62,28 @@ def main(job, out):
     record = {"job": job, "loads": {name: {"asks": [], "cadence": [], "long_new": [], "long_same": [], "still": []} for name in NAMES}, "prefs": {}}
     started = time.monotonic()
     with _Site() as site:
-        session = RetailSession(retail_executable(), CASES[CASE][0], prefs={"remote.prefs.recommended": False, "ui.prefersReducedMotion": 0})
-        with session:
-            retail = RetailDriver(session)
-            record["prefs"] = retail.chrome.script(
-                "return JSON.stringify({recommended: Services.prefs.getBoolPref('remote.prefs.recommended', true), reducedMotion: Services.prefs.getIntPref('ui.prefersReducedMotion', -1),"
-                " frameRate: Services.prefs.getIntPref('layout.frame_rate', -1)});")
+        def session():
+            return RetailSession(retail_executable(), CASES[CASE][0], prefs={"remote.prefs.recommended": False, "ui.prefersReducedMotion": 0})
+
+        with session() as first, session() as second:
+            retails = {"S": RetailDriver(first), "S2": RetailDriver(second)}
+            for name, retail in retails.items():
+                record["prefs"][name] = retail.chrome.script(
+                    "return JSON.stringify({recommended: Services.prefs.getBoolPref('remote.prefs.recommended', true), reducedMotion: Services.prefs.getIntPref('ui.prefersReducedMotion', -1),"
+                    " frameRate: Services.prefs.getIntPref('layout.frame_rate', -1)});")
             print("retail prefs %r" % record["prefs"], flush=True)
+            if os.name == "nt":  # both on the job's desktop: the second window is moved so that it never covers the whole of the first (a covered retail stops drawing)
+                where = "if (window.windowState == window.STATE_MAXIMIZED) window.restore(); window.moveTo(%d, 0); return JSON.stringify([window.screenX, window.screenY, window.outerWidth, window.outerHeight]);"
+                record["geometry"] = {name: retails[name].chrome.script(where % x) for name, x in (("S", 0), ("S2", 300))}
+                print("retail windows %r" % record["geometry"], flush=True)
             arms = {name: Arm(key) for name, key in ENGINES.items()}
             print("the arms are up after %.0f s" % (time.monotonic() - started), flush=True)
 
             def take(name, what, url, same_page=None):
-                if name == "S":
+                if name in RETAILS:
                     if what == "long":
-                        return _load(site, retail, same_page, False)["times"]
-                    return retail_page(retail, url)
+                        return _load(site, retails[name], same_page, False)["times"]
+                    return retail_page(retails[name], url)
                 if what == "long":
                     return arms[name].ask(what="long", url=url, same_page=same_page)
                 return arms[name].ask(what="page", url=url)

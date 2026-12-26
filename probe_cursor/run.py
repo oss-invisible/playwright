@@ -3,8 +3,8 @@
 Every job runs one round of each arm of its group, one after the other on the same machine, in an order that changes with the job.
   group g (all windows exist first, then goto "/" and "/again" in every window, then 10 s idle):
     S    retail Firefox 159.0 on Marionette as a user runs it (no test prefs, animations on), windows maximized one over the other
-    N, N2  ours, two identical copies      NR  ours with the loading animations of the tabs off      NH  ours with them running, not drawn
-  group f (the cycle of the load test, ours only): FN, FN2, FNR, FNH
+    N, N2  ours, two identical copies NH  ours with them running, not drawn
+  group f (the cycle of the load test, ours only): FN, FN2, FNH
   The copies of the engine are made by engines.py (every one of ours with its omni.ja rewritten the same way).
 """
 import argparse
@@ -25,10 +25,10 @@ import threads_win
 
 BROWSERS, CYCLES, IDLE = 6, 5, 10.0
 HERE = os.path.dirname(os.path.abspath(__file__))
-ARMS = {"S": ("retail", "goto", ""), "N": ("ours", "goto", ""), "N2": ("ours", "goto", ""), "NR": ("ours", "goto", ""), "NH": ("ours", "goto", ""),
-        "FN": ("ours", "full", ""), "FN2": ("ours", "full", ""), "FNR": ("ours", "full", ""), "FNH": ("ours", "full", "")}
-ENGINES = {"N": "n", "N2": "n2", "NR": "rule", "NH": "hidden", "FN": "n", "FN2": "n2", "FNR": "rule", "FNH": "hidden"}
-GROUPS = {"g": ("S", "N", "N2", "NR", "NH"), "f": ("FN", "FN2", "FNR", "FNH")}
+ARMS = {"S": ("retail", "goto", ""), "N": ("ours", "goto", ""), "N2": ("ours", "goto", ""), "NH": ("ours", "goto", ""),
+        "FN": ("ours", "full", ""), "FN2": ("ours", "full", ""), "FNH": ("ours", "full", "")}
+ENGINES = {"N": "n", "N2": "n2", "NH": "hidden", "FN": "n", "FN2": "n2", "FNH": "hidden"}
+GROUPS = {"g": ("S", "N", "N2", "NH"), "f": ("FN", "FN2", "FNH")}
 
 class Sampler(threading.Thread):
     """CPU seconds per kind of process and per thread between open() and close(), and the busy share of the machine."""
