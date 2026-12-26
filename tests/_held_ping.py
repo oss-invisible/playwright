@@ -16,8 +16,6 @@ import time
 
 import psutil
 
-from _servers import LocalServer
-
 STEP_S = 0.02
 # The last argument of a child of Firefox is its process type.
 SOCKET_PROCESS = "socket"
@@ -75,7 +73,8 @@ class HoldingEndpoint:
             def log_message(self, *args):
                 pass
 
-        self._server = LocalServer(("127.0.0.1", 0), Handler)
+        self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._server.daemon_threads = True
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
         self.url = "http://localhost:%d" % self._server.server_address[1]
 
