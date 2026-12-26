@@ -264,9 +264,9 @@ REFUSED_PARAMETERS = {
         "block what it blocks, and this package does not switch the policy off (a page can tell). Call set_content on a page "
         "without such a policy (about:blank has none), or add what the policy blocks with add_script_tag or add_style_tag.",
     ("clear_cookies", "filter"):
-        "clear_cookies() with a filter (name, domain or path, as a string or as a pattern) is not served: the engine command "
-        "clears the whole context and takes no filter, and clearing more than was asked would sign the session out. Call "
-        "clear_cookies() without arguments to clear everything.",
+        "clear_cookies() with a filter removed the cookies it could, and {left} of the chosen ones are still there: a cookie "
+        "partitioned by the top-level site (a third party's) cannot be removed one by one here. clear_cookies() without "
+        "arguments removes every cookie.",
     ("new_context", "isMobile"):
         "is_mobile=True is not served: this browser is a desktop Firefox on Windows, which is never a mobile device, and "
         "the engine ignores the request. Leave is_mobile out; a device of playwright.devices that sets it (a phone or a "

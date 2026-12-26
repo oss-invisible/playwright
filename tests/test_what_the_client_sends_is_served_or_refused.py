@@ -57,20 +57,63 @@ class _Context:
         self.commands.append(method)
 
 
-@pytest.mark.parametrize("filters", [
-    dict(name="a"),
-    dict(domain="example.com"),
-    dict(path="/x"),
-    dict(name=re.compile("^a")),
-    dict(domain=re.compile("example")),
-    dict(path=re.compile("/x")),
-], ids=["name", "domain", "path", "name-pattern", "domain-pattern", "path-pattern"])
-def test_a_filtered_clear_cookies_clears_nothing(filters):
-    context = _Context()
+def _cookie(name, domain, path="/"):
+    return {"name": name, "value": "v-" + name, "domain": domain, "path": path, "expires": -1, "httpOnly": True,
+            "secure": False, "sameSite": "None"}
+
+
+_SID, _TRACKER, _THEME = (_cookie("sid", "app.example.com"), _cookie("sid", ".tracker.test"),
+                          _cookie("theme", "app.example.com", "/x"))
+
+
+class _Jar:
+    """The cookie commands of the engine over a list. A cookie added already expired takes out the one of its name, domain and
+    path (Firefox, `CookieStorage::AddCookie`), and never a partitioned one: `Browser.setCookies` names no partition."""
+
+    _COOKIE_FIELDS = BrowserContextDispatcher._COOKIE_FIELDS
+    _context_cookies = BrowserContextDispatcher._context_cookies
+    _set_cookies = BrowserContextDispatcher._set_cookies
+
+    def __init__(self, cookies, partitioned=()) -> None:
+        self.cookies, self.partitioned = list(cookies), list(partitioned)
+        self.commands, self.expired = [], []
+
+    def _browser_send(self, method, params):
+        self.commands.append(method)
+        if method == "Browser.getCookies":
+            return {"cookies": [dict(cookie) for cookie in self.cookies + self.partitioned]}
+        if method == "Browser.setCookies":
+            for added in params["cookies"]:
+                assert added["expires"] == 0, "a cookie was put back instead of being taken out: %s" % added
+                self.expired.append(added)
+                key = (added["name"], added["domain"], added["path"])
+                self.cookies = [c for c in self.cookies if (c["name"], c["domain"], c["path"]) != key]
+
+
+@pytest.mark.parametrize("filters, stay", [
+    (dict(name="sid"), [_THEME]),
+    (dict(domain="app.example.com"), [_TRACKER]),
+    (dict(path="/x"), [_SID, _TRACKER]),
+    (dict(name=re.compile("^the")), [_SID, _TRACKER]),
+    (dict(domain=re.compile("TRACKER", re.IGNORECASE)), [_SID, _THEME]),
+    (dict(path=re.compile("^/$")), [_THEME]),
+    (dict(name="sid", domain="app.example.com"), [_TRACKER, _THEME]),
+    (dict(name="si"), [_SID, _TRACKER, _THEME]),
+], ids=["name", "domain", "path", "name-pattern", "domain-pattern", "path-pattern", "name-and-domain", "no-match"])
+def test_a_filtered_clear_cookies_takes_out_the_chosen_cookies_and_touches_no_other(filters, stay):
+    jar = _Jar([_SID, _TRACKER, _THEME])
+    BrowserContextDispatcher.op_clear_cookies(jar, _sent_by(BrowserContext.clear_cookies, **filters))
+    assert jar.cookies == stay
+    assert "Browser.clearCookies" not in jar.commands, "the whole context was cleared"
+    assert sorted(c["value"] for c in jar.expired) == sorted(c["value"] for c in [_SID, _TRACKER, _THEME] if c not in stay)
+
+
+def test_a_filtered_clear_cookies_that_leaves_a_partitioned_cookie_says_so():
+    jar = _Jar([_SID, _THEME], partitioned=[_TRACKER])
     with pytest.raises(ProtocolException) as failure:
-        BrowserContextDispatcher.op_clear_cookies(context, _sent_by(BrowserContext.clear_cookies, **filters))
-    assert context.commands == [], "cookies were cleared although only some were asked for: %s" % context.commands
-    assert "whole context" in str(failure.value)
+        BrowserContextDispatcher.op_clear_cookies(jar, _sent_by(BrowserContext.clear_cookies, name="sid"))
+    assert "1 of the chosen ones are still there" in str(failure.value)
+    assert jar.cookies == [_THEME] and jar.partitioned == [_TRACKER]
 
 
 def test_clear_cookies_without_a_filter_still_clears():

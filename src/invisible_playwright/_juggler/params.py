@@ -151,9 +151,8 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
     "BrowserContext": {
         "addCookies": _m(served="cookies"),
         "addInitScript": _m(served="source"),
-        "clearCookies": _m(
-            by_handler="domain domainRegexSource name nameRegexSource path pathRegexSource",
-            ignored={"domainRegexFlags nameRegexFlags pathRegexFlags": INTERNAL}),
+        "clearCookies": _m(served="domain domainRegexFlags domainRegexSource name nameRegexFlags nameRegexSource path "
+                                  "pathRegexFlags pathRegexSource"),
         "clearPermissions": _m(),
         "close": _m(served="reason"),
         "cookies": _m(served="urls"),
