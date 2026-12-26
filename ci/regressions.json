@@ -6312,6 +6312,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_dialog_answer_leaves_in_the_order_of_the_engine.py::test_the_answer_reaches_the_client_before_what_the_page_did_next[accept]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A handler of what the page did next ran before await dialog.accept() had returned and read state the first handler had not set yet: the answer of a dialog was said by a thread of the answer pool that waited for the engine, so the next event of the page could reach the client first (F428)",
+  "fix": "oss-invisible/playwright@5146cbd2d4ad9726b181cf7d99bac8020506ec8b",
+  "pr": "oss-invisible/playwright#831",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_the_e2e_memory_guard.py::test_a_parent_pid_given_again_to_a_descendant_does_not_walk_for_ever",
   "os": [
    "linux",
