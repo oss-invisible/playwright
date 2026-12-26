@@ -1,5 +1,9 @@
 """A `route.fulfill()` of a request made from another origin, on our browser and on Playwright's own Firefox, in the same run over the
 same local server: what the page reads of the mock, and the CORS headers the answer carries, in their order.
+
+A header written on two lines is told apart by the two engines, not by the clients: ours tells each line where it was written
+(`test_a_repeated_response_header_keeps_its_lines_e2e.py`), Playwright's own Firefox folds the lines into one header, which it lists
+after the others, and Playwright's server splits it again at its commas. The `vary` case is pinned on each side for that.
 """
 from __future__ import annotations
 
@@ -91,4 +95,9 @@ def test_a_mock_of_another_origin_is_read_as_on_stock(firefox_binary, site):
     assert stock["another_origin"] == ["mocked", [["access-control-allow-origin", site],
                                                   ["access-control-allow-credentials", "true"], ["vary", "Origin"]]], stock
     assert stock["allow_origin_that_is_not_the_page"][0] == "TypeError" and stock["same_origin"] == ["mocked", []], stock
+    origin, credentials = ["access-control-allow-origin", site], ["access-control-allow-credentials", "true"]
+    accepted, added = ["vary", "Accept-Encoding"], ["vary", "Origin"]
+    # ours: the caller's header, then the three Playwright's server adds after it; stock: the two `vary` lines folded and listed last
+    assert ours.pop("another_origin_with_a_vary") == ["mocked", [accepted, origin, credentials, added]], ours
+    assert stock.pop("another_origin_with_a_vary") == ["mocked", [origin, credentials, accepted, added]], stock
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
