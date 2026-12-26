@@ -11,6 +11,12 @@ from typing import Dict, Optional, Union
 from .dispatcher import Dispatcher
 
 
+#: What the engine says of the sockets of a page. Whole names, never their common prefix:
+#: `tests/test_protocol_names_are_declared.py` checks each one against the protocol of the engine.
+PAGE_EVENTS = ("Page.webSocketCreated", "Page.webSocketOpened", "Page.webSocketClosed",
+               "Page.webSocketFrameSent", "Page.webSocketFrameReceived")
+
+
 class WebSocketDispatcher(Dispatcher):
     """One socket as the client knows it (`dispatchers/webSocketDispatcher.ts`)."""
 

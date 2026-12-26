@@ -56,7 +56,7 @@ from ._reaped import SessionRemoval
 from .exit_follow import ExitFollow
 from ._threads import ThreadStarterLease
 from .pointer import Pointer
-from .web_sockets import PageWebSockets
+from .web_sockets import PAGE_EVENTS, PageWebSockets
 from .status_texts import status_text
 from .dispatcher import (Announcements, AnsweredByTheReader, Dispatcher, ExpectNotMet, ProtocolException,
                          _target_is_gone,
@@ -5013,7 +5013,7 @@ class PageDispatcher(Dispatcher):
                 target=self._file_chooser_in_turn, args=(self._announcements.arrived(), params))
         elif method == "Page.bindingCalled":
             self._on_binding_called(params)
-        elif method.startswith("Page.webSocket"):
+        elif method in PAGE_EVENTS:
             self.web_sockets.page_event(method, params)
         elif method == "Page.navigationCommitted":
             if params.get("frameId") == self.main_frame_id:

@@ -1,6 +1,6 @@
 ---
 title: "Record a video of a Playwright browser session"
-description: "Record Playwright sessions as .webm with record_video_dir. Works headless. Recording is observer-side; it does not change what the site receives."
+description: "invisible_playwright does not write video files with record_video_dir. Receive JPEG frames with page.screencast and encode them with ffmpeg."
 parent: "The Automation Layer"
 grand_parent: "Guides"
 nav_order: 34
@@ -8,180 +8,144 @@ nav_order: 34
 
 # Record a video of a Playwright browser session
 
-When an automated run fails on a page you cannot watch, the fastest way to find out
-what actually happened is to record it. Playwright can write a video of the whole
-session to disk, one file per page, and play it back frame by frame afterwards.
+With `invisible_playwright` you record a session by receiving its frames and encoding
+them yourself: `page.screencast.start(on_frame=...)` hands your callback one JPEG at a
+time, and ffmpeg turns the files into a video. The package does not write video files,
+so Playwright's `record_video_dir` option is refused with an error that says so.
 
-This page shows the two-line launch plus the recording call, what the file contains,
-how it behaves in headless mode, and the one caveat that matters most: the video is an
-observer-side artifact. It records what your automation saw, for your own review. It
-does not change one byte of what the site received, and it is not free, so you scope it
-to the runs you are actually debugging.
+This page shows the capture, the encoding step, what the frames contain and what the
+recording costs, so you can scope it to the runs you are debugging.
 
-## Turn on recording with record_video_dir
+## What differs from stock Playwright
 
-Recording is a property of the browser context, not of the page. You pass
+Stock Playwright records a context to a `.webm` when you pass
 [`record_video_dir`](https://playwright.dev/python/docs/api/class-browser#browser-new-context-option-record-video-dir)
-to `new_context`, and every page opened inside that context is
-recorded to its own `.webm` file. The files are finalized when the context closes, so
-the important line is `context.close()`: without it, the video may be truncated or
-missing.
+to `new_context`. That encoder is not part of this package: the engine streams JPEG
+frames and has no video encoder. The same is true of
+`page.screencast.start(path="run.webm")`, which raises an `Error` naming `on_frame=`
+as the alternative.
+
+If your pipeline needs Playwright's built-in file recording exactly as documented
+upstream, run that job on stock Playwright. If you need a recording of what an
+`invisible_playwright` run saw, collect the frames as below.
+
+## Collect the frames with page.screencast
+
+The callback receives a dictionary with the JPEG bytes in `data`, a `timestamp` in
+seconds, and the captured size in `viewportWidth` and `viewportHeight`. Store each
+frame as a file and keep its timestamp:
 
 ```python
+import pathlib
+
 from invisible_playwright import InvisiblePlaywright
+
+frames = pathlib.Path("frames")
+frames.mkdir(exist_ok=True)
+index = []  # (file name, timestamp in seconds)
+
+def keep(frame):
+    name = f"{len(index):06d}.jpg"
+    (frames / name).write_bytes(frame["data"])
+    index.append((name, frame["timestamp"]))
 
 with InvisiblePlaywright(seed=42) as browser:
-    context = browser.new_context(record_video_dir="videos/")
-    page = context.new_page()
+    page = browser.new_page()
+    page.screencast.start(on_frame=keep, quality=80, fps=10)
+    try:
+        page.goto("https://example.com")
+        page.wait_for_timeout(2000)
+    finally:
+        page.screencast.stop()
 
-    page.goto("https://example.com")
-    page.click("#submit")
-
-    context.close()   # the .webm for this session is finalized here
+with open(frames / "list.txt", "w", encoding="utf-8") as listing:
+    for (name, start), (_, end) in zip(index, index[1:]):
+        listing.write(f"file '{name}'\nduration {end - start:.3f}\n")
+    if index:
+        listing.write(f"file '{index[-1][0]}'\n")
 ```
 
-`InvisiblePlaywright(seed=42)` returns a real Playwright `Browser`, so
-`new_context(record_video_dir=...)` is the same documented call you would make on
-stock Playwright. Nothing about recording is special to this project; you are using
-the standard API on a browser that happens to be a patched Firefox. Passing a fixed
-`seed` means the run you record is reproducible: the same seed gives the same
-fingerprint, so a recorded failure can be replayed rather than guessed at.
+`fps` defaults to 10, `quality` to 80 and the frame bounds to 1280x800. The frame is
+scaled inside those bounds with its aspect ratio kept, so a different `size=` changes
+the resolution without distorting the picture. In the synchronous API the callback
+runs while your script is inside a Playwright call, so wait with
+`page.wait_for_timeout()` rather than `time.sleep()` while recording.
 
-## Find the file each page wrote
+## Turn the frames into a video
 
-One page produces one file. To get its path, read
-[`page.video.path()`](https://playwright.dev/python/docs/api/class-video#video-path)
-after the context is closed. The filename is generated by Playwright, so ask the object
-rather than assuming a name:
+ffmpeg reads the list and keeps the timing of the capture:
 
-```python
-from invisible_playwright import InvisiblePlaywright
-
-with InvisiblePlaywright(seed=42) as browser:
-    context = browser.new_context(record_video_dir="videos/")
-    page = context.new_page()
-    page.goto("https://example.com")
-
-    video = page.video
-    context.close()          # flush the .webm to disk
-    print("saved:", video.path())
+```bash
+ffmpeg -f concat -safe 0 -i frames/list.txt \
+  -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2" -pix_fmt yuv420p run.mp4
 ```
 
-If you open several pages in the same context, each gets its own `.webm`. If you want
-one video per logical session, open one context per session and close it when that
-session ends.
+The `pad` filter rounds odd dimensions up, which the common H.264 encoders require
+with `yuv420p`. Use `run.webm` as the output name if you want WebM. The `timestamp`
+values are what make the durations right: the rate is not constant, a still window
+delivers fewer frames than a moving one, so assuming a fixed rate would distort the
+playback.
 
-## It records the same way headless
+## What the frames show
 
-The recording path does not depend on a visible window. On the patched Firefox in
-`headless=True` mode, the video is written exactly as it is with a window on screen,
-which is the mode most automation actually runs in. That is the point of recording in
-the first place: on a server you cannot watch the browser, so the `.webm` is your only
-view of what the run did.
+The capture is of the browser window, not only the page: the tab strip and the address
+bar are in the picture. `page.screenshot()` gives you the page content alone. Use the
+screenshot when you want the pixels of the page, and the screencast when you want to
+watch the run as a person standing at the screen would.
 
-```python
-from invisible_playwright import InvisiblePlaywright
+It works with the default headless mode, where the window sits on a hidden desktop or
+virtual display rather than on your screen.
 
-# headless is the default; shown here to be explicit
-with InvisiblePlaywright(seed=42, headless=True) as browser:
-    context = browser.new_context(record_video_dir="videos/")
-    page = context.new_page()
-    page.goto("https://example.com")
-    context.close()
-```
+## The recording is for you, and it costs resources
 
-If a run behaves differently headless than it does with a window, the video is where
-you see it, and it pairs well with [why headless mode gets detected less than people
-think](headless-vs-headful.md) when you are trying to work out whether the difference
-is the mode or the machine.
+No script runs in the page and nothing is injected into the document to make the
+capture. The frames are taken from the window by the browser process. A recording is
+not a stealth feature: it changes nothing about how a site judges a run, and that is
+decided by the engine, the exit address and the behaviour of the script.
 
-## Optionally fix the frame size
+Every frame is a JPEG produced while the browser is working, then written to disk by
+your script, on the same machine. On a busy server or a large fleet that load is real
+and can push a tight [launch and navigation budget](slow-browser-launch-timeout-budget.md)
+over. Record the failing job, read the video, then turn it off for the rest.
 
-By default the video matches the context viewport. You can set an explicit size with
-[`record_video_size`](https://playwright.dev/python/docs/api/class-browser#browser-new-context-option-record-video-size),
-which is useful when you want every recording at the same
-resolution regardless of the viewport a run happens to use:
-
-```python
-context = browser.new_context(
-    record_video_dir="videos/",
-    record_video_size={"width": 1280, "height": 720},
-)
-```
-
-Keep the recording size sensible. A larger frame is more pixels to encode on every
-frame, and that cost lands on the same machine that is running the browser.
-
-## The caveat: it is for you, and it costs I/O
-
-Two things are easy to get wrong about session video, and both come from forgetting
-whose side of the glass the recording is on.
-
-**It changes nothing site-side.** The `.webm` is produced by your Playwright process
-from frames the browser renders locally. The site never sees it and never knows it
-exists. Recording a session is not a stealth feature and does not improve or harm how
-a run reads to a detector. What makes a run read as a real browser is the engine
-itself: the fingerprint, the TLS handshake and the driver layer present as a genuine
-Firefox, which is why most in-page and driver-layer checks pass. Recording sits
-entirely outside that. If you want to measure what the site actually sees, that is a
-different exercise: see [how to test bot detection without a false pass](how-to-test-bot-detection.md).
-
-**It costs disk and CPU.** Every frame is encoded and written while the browser runs,
-on the same host, competing for the same resources. On a busy server or a large fleet
-that overhead is real, and it can slow a run enough to matter for a
-[tight launch and navigation budget](slow-browser-launch-timeout-budget.md). So scope
-recording to the runs you are debugging. Turn it on for the failing job, read the
-video, and turn it back off for the bulk of the fleet rather than recording everything
-by default.
-
-And the honest boundary that applies to the whole product, not just this feature: a
-browser that looks real fixes the fingerprint, TLS and driver layers. It does not fix
-IP reputation, per-account quotas, rate limits, or behaviour and timing. Those you
-supply yourself, with a clean exit and human pacing. A recording will often show you
-exactly which of those is the real problem, because you can watch the point where the
-page turned against the run. Working the rest of the causes in order is
-[the detection checklist](playwright-detected-as-bot.md).
+A recording is also sensitive. It contains whatever was on screen, including logged-in
+text and anything typed into a visible field, so treat the files like a screenshot
+and delete them when the question is answered.
 
 ## Conclusion
 
-Recording a Playwright session is a two-line addition: pass `record_video_dir` to
-`new_context`, close the context to finalize the file, and read `page.video.path()` to
-find it. It behaves identically on the patched Firefox in headless mode, which is where
-you need it most. Treat it as what it is: a private replay of what your automation saw,
-paid for in disk and CPU, that changes nothing about what the site received. Use it to
-find the failing moment, then turn it off for the runs that are already working.
+Call `page.screencast.start(on_frame=...)`, save each JPEG with its timestamp, stop the
+screencast, and encode with ffmpeg. Video files written by Playwright itself are not
+available in this package. Keep the capture to the runs you are debugging and handle
+the output as private data.
 
 ## Short answers to the questions that lead here
 
-**How do I record a Playwright session as a video?** Pass `record_video_dir="videos/"`
-to `browser.new_context(...)`, run your steps, then call `context.close()`. Each page
-in that context is written to its own `.webm`.
+**Does record_video_dir work with invisible_playwright?** No video file is written and
+`page.video` is `None`. Use `page.screencast.start(on_frame=...)` and encode the frames.
 
-**Where is the file saved?** In the directory you passed, under a Playwright-generated
-name. Read `page.video.path()` after the context closes to get the exact path.
+**Can screencast write a .webm directly?** No. `path=` is refused with an `Error` that
+tells you to pass `on_frame=` instead.
 
-**Does recording work in headless mode?** Yes. The video is written the same way with
-or without a visible window, which is the whole reason to use it on a server.
+**Does the recording work in headless mode?** Yes, the default headless mode renders
+the window on a hidden desktop or virtual display and the frames are captured from it.
 
-**Does recording a session help me avoid detection?** No. The video is produced on your
-side from local frames; the site never sees it. What reads as a real browser is the
-engine's fingerprint, TLS and driver layers, not anything about recording.
+**Does recording help me avoid detection?** No. It is a record for your own review.
 
-**Why is my video empty or truncated?** Almost always because the context was not
-closed. The file is finalized on `context.close()`; end the context cleanly before you
-read the path.
-
-**Is it expensive to leave on?** Yes enough to care. Every frame is encoded and written
-on the same host as the browser, so scope recording to the runs you are debugging
-rather than the whole fleet.
+**Why does my callback receive nothing?** In the synchronous API, frames are delivered
+while your script is inside a Playwright call. Use `page.wait_for_timeout()` instead of
+`time.sleep()`, and stop the screencast after the work, not before it.
 
 ## Sources
 
-- Playwright's own [`record_video_dir` / `record_video_size`](https://playwright.dev/python/docs/api/class-browser#browser-new-context-option-record-video-dir)
-  context options and [`Video.path()`](https://playwright.dev/python/docs/api/class-video#video-path),
-  used unchanged on this project's patched Firefox.
-- This project's own headless runs, where the `.webm` is written identically with and
-  without a visible window, and the launch-budget notes on the encoding overhead.
+- [Playwright screencast API](https://playwright.dev/python/docs/api/class-screencast)
+  and the [`record_video_dir` option](https://playwright.dev/python/docs/api/class-browser#browser-new-context-option-record-video-dir),
+  checked 2026-12-26.
+- [Playwright's note on `time.sleep()`](https://playwright.dev/python/docs/library#timesleep-leads-to-outdated-state),
+  checked 2026-12-26.
+- The screencast behaviour of this package: `op_screencast_start` in
+  [`server.py`](https://github.com/oss-invisible/playwright/blob/main/src/invisible_playwright/_juggler/server.py),
+  read 2026-12-26.
 
 **See also:** [the detection checklist](playwright-detected-as-bot.md) for working out
 what a recorded failure is really about, [how to test bot detection without a false
@@ -192,6 +156,6 @@ for the still-image cousin of this problem.
 ---
 
 *Written while maintaining [invisible_playwright](https://github.com/oss-invisible/playwright),
-a Firefox patched at the C++ level driven by stock Playwright. The recording is an
+a Firefox patched at the C++ level with a Playwright-compatible API. The recording is an
 honest mirror of what the automation saw; it is not a disguise, and it does not pretend
 to be one.*
