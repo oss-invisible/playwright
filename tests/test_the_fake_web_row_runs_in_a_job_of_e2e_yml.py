@@ -36,6 +36,7 @@ pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_verdict  # noqa: E402  (the loader of the rows: min_tests is the list plus its fragments)
+from test_the_fake_web_asks_nothing_of_the_internet import files_of_the_fake_web_row  # noqa: E402
 
 WORKFLOW = ROOT / ".github" / "workflows" / "e2e.yml"
 ROW = "wrapper.e2e.fakeweb"
@@ -170,7 +171,7 @@ def test_the_jobs_of_the_network_cells_have_the_same_if_as_the_job_of_the_networ
 
 def test_the_effective_minimum_of_the_row_is_the_list_plus_its_fragments():
     row = _row()
-    assert row["min_tests"] > 0 and len(row["tests"]) == 10
+    assert row["min_tests"] > 0 and sorted(row["tests"]) == files_of_the_fake_web_row()
     base = next(r for r in ci_verdict.read_required(ROOT / "ci" / "required-suites.json").base if r["id"] == ROW)
     assert row["min_tests"] >= base["min_tests"], "the effective minimum is the list plus its fragments, never less"
 

@@ -6,6 +6,8 @@ more requests stood between a tag and its upload with one try each: a tag cannot
 
 * no step of a workflow or of an action of the repository sends git to the network by itself: it goes through scripts/ci_git_network.py;
 * a `curl` that reads has `--retry`, with `--retry-all-errors`: without it curl does not try again a name that did not resolve;
+* and its tries are at least a minute apart from first to last: curl's own pauses (1, 2, 4 s) end in 7 s, and a host that answers 503 for longer is a red
+  round (job 160718900559, 2026-12-26);
 * the script tries again whatever the error, waits longer each time, ends a command that hangs, and a command that never works is red with git's exit code;
 * the gate of a tag that asks whether the e2e is green (scripts/e2e_is_green.py) asks again when nothing was read, and never passes on a reading it does not have.
 """
@@ -80,11 +82,26 @@ def test_the_reader_of_the_steps_knows_a_command_that_goes_alone(command, alone)
     assert _alone(command) is alone
 
 
+def _curl_reads():
+    return [(where, command) for where, command in _commands() if re.search(r"(?:^|[\s(])curl\s", command) and "-X POST" not in command]
+
+
 def test_a_curl_that_reads_asks_again_even_when_the_name_did_not_resolve():
-    reads = [(where, command) for where, command in _commands() if re.search(r"(?:^|[\s(])curl\s", command) and "-X POST" not in command]
+    reads = _curl_reads()
     assert len([where for where, _ in reads if where.startswith(".github/workflows/publish.yml")]) == 2, "the index is asked twice before an upload: %s" % reads
     once = ["%s: %s" % (where, command[:160]) for where, command in reads if not ("--retry " in command and "--retry-all-errors" in command)]
     assert once == [], "these ask once:\n%s" % "\n".join(once)
+
+
+def test_a_curl_that_reads_waits_a_minute_between_its_first_try_and_its_last():
+    short = []
+    for where, command in _curl_reads():
+        # The download of the Linux libraries has a loop of its own, over other addresses of the archive: each curl there is one try of that loop.
+        own_loop = where.startswith(".github/workflows/linux-deps.yml") and "--retry-max-time " in command
+        retries, delay = re.search(r"--retry (\d+)", command), re.search(r"--retry-delay (\d+)", command)
+        if not own_loop and not (retries and delay and int(retries[1]) * int(delay[1]) >= 60):
+            short.append("%s: %s" % (where, command[:160]))
+    assert short == [], "these give up in less than a minute:\n%s" % "\n".join(short)
 
 
 class Git:

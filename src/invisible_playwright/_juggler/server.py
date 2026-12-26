@@ -56,6 +56,8 @@ from ._reaped import SessionRemoval
 from .exit_follow import ExitFollow
 from ._threads import ThreadStarterLease
 from .pointer import Pointer
+from .web_sockets import PAGE_EVENTS, PageWebSockets
+from .status_texts import status_text
 from .dispatcher import (Announcements, AnsweredByTheReader, Dispatcher, ExpectNotMet, ProtocolException,
                          _target_is_gone,
                          Server, current_call, note_written)
@@ -154,9 +156,8 @@ class RefusingDispatcher(Dispatcher):
             return super().call(method, params)
         raise ProtocolException(
             "%s.%s is outside what invisible_playwright implements: %s. This "
-            "is a deliberate refusal, not a gap - see "
-            "32-stacco-da-playwright.md section 5.4."
-            % (self.TYPE, method, self.REASON))
+            "is a deliberate refusal, not a gap - see %s"
+            % (self.TYPE, method, self.REASON, perimeter.DIFFERENCES_PAGE))
 
 
 class TracingDispatcher(RefusingDispatcher):
@@ -1696,19 +1697,22 @@ class FrameDispatcher(Dispatcher):
         engine then navigates to, so one parser does both. It costs one
         evaluation, and only when the context has a base."""
         base = self.page.context.options.get("baseURL")
-        if not base:
-            return url
-        return self.injected.call(
-            self.frame_id,
-            "(injected, given, base) => { try { return new URL(given, base).toString(); }"
-            " catch (e) { return given; } }",
-            url, base)
+        if base:
+            url = self.injected.call(
+                self.frame_id,
+                "(injected, given, base) => { try { return new URL(given, base).toString(); }"
+                " catch (e) { return given; } }",
+                url, base)
+        # `helper.completeUserURL`, after the base: these two typed without a scheme are http addresses (the engine would read "localhost" as one).
+        if url.startswith(("localhost", "127.0.0.1")):
+            url = "http://" + url
+        return url
 
     def op_goto(self, params: Dict) -> Any:
         result = self.lifecycle.goto(
             self._navigation_url(params["url"]), frame_id=self.frame_id,
             until=params.get("waitUntil") or "load",
-            timeout=self._timeout(params))
+            timeout=self._timeout(params), referer=params.get("referer"))
         # Navigation events come from the engine, not a snapshot taken when
         # goto's lifecycle wait finished: another navigation may follow it.
         # ⛔ `goto` answers with a Response CHANNEL or null, never with a URL.
@@ -3875,12 +3879,29 @@ class RouteDispatcher(Dispatcher):
         if body is not None and not params.get("isBase64"):
             import base64 as _b64
             body = _b64.b64encode(str(body).encode("utf-8")).decode("ascii")
+        headers = _headers_array(params.get("headers"))
         return self._send("Network.fulfillInterceptedRequest", only_set({
             "status": params.get("status") or 200,
-            "statusText": params.get("statusText") or "",
-            "headers": _headers_array(params.get("headers")),
+            "statusText": params.get("statusText") or status_text(params.get("status") or 200),
+            "headers": headers + self._cors_headers(headers),
             "base64body": body,
         }))
+
+    def _cors_headers(self, headers: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        """What Playwright's server adds after the caller's headers to a fulfilled answer (`_maybeAddCorsHeaders`), so that a mock
+        is read by a page of another origin: nothing unless the request says an `Origin`, its URL is http(s) of another origin, and
+        the caller did not write `access-control-allow-origin` itself."""
+        origin = next((h["value"] for h in self.request.raw_headers if h["name"].lower() == "origin"), None)
+        if not origin:
+            return []
+        url = urlsplit(self.request.url)
+        if not url.scheme.startswith("http") or url.scheme + "://" + url.netloc.rpartition("@")[2] == origin.strip():
+            return []
+        if any(h["name"] == "access-control-allow-origin" for h in headers):
+            return []
+        return [{"name": "access-control-allow-origin", "value": origin},
+                {"name": "access-control-allow-credentials", "value": "true"},
+                {"name": "vary", "value": "Origin"}]
 
     def op_redirect(self, params: Dict) -> Any:
         # A redirect may go from `http` to `https` (a recorded one does); to any other protocol it is the command of `op_continue`.
@@ -4354,6 +4375,7 @@ class PageDispatcher(Dispatcher):
         #: The child frames the client was told of (`frameAttached`), to tell it of the ones born before the hook was in.
         self._told_attached: set = set()
         self._requests: Dict[str, Any] = {}
+        self.web_sockets = PageWebSockets(self)
         #: navigationId -> the document RequestDispatcher of that navigation.
         #: ⛔ AN INDEX, NOT A SECOND COPY: the response itself keeps living on
         #: the request, and this only answers "which request loaded navigation
@@ -4991,6 +5013,11 @@ class PageDispatcher(Dispatcher):
                 target=self._file_chooser_in_turn, args=(self._announcements.arrived(), params))
         elif method == "Page.bindingCalled":
             self._on_binding_called(params)
+        elif method in PAGE_EVENTS:
+            self.web_sockets.page_event(method, params)
+        elif method == "Page.navigationCommitted":
+            if params.get("frameId") == self.main_frame_id:
+                self.web_sockets.new_document()
         # What can end the wait of a call (`_tell_calls`), with the commit the lifecycle announces.
         elif method == "Runtime.executionContextCreated":
             if self._calls_waiting:
@@ -5041,6 +5068,9 @@ class PageDispatcher(Dispatcher):
             # cannot disagree about a request, a redirect or a replay.
             if method == "Network.requestWillBeSent" and params.get("isIntercepted"):
                 self._let_through(params.get("requestId"))
+        elif method.startswith("Network.") and self.web_sockets.handshake_event(method, params):
+            # The handshake of a WebSocket is not a request of the page (`web_sockets.py`).
+            pass
         elif (method == "Network.requestWillBeSent" and params.get("method") == "OPTIONS"
               and not params.get("isIntercepted")):
             # ⛔ AS PLAYWRIGHT'S OWN SERVER (ffNetworkManager `_onRequestWillBeSent`: `if (event.method === "OPTIONS" &&
@@ -5116,8 +5146,8 @@ class PageDispatcher(Dispatcher):
                     "page": self.channel,
                 })
         # `Page.navigationCommitted` and `Page.sameDocumentNavigation` are not
-        # handled here: the lifecycle announces them (`_on_lifecycle`), so the
-        # `navigated` they cause goes up BEFORE a wait they end answers.
+        # told to the client here: the lifecycle announces them (`_on_lifecycle`),
+        # so the `navigated` they cause goes up BEFORE a wait they end answers.
 
     #: The statuses a next hop can follow. Not all of 3xx: a 304 ends there.
     REDIRECTS = (301, 302, 303, 307, 308)
@@ -8275,6 +8305,8 @@ class BrowserDispatcher(Dispatcher):
         # and one given another proxy has the exit of that proxy. The options below are the ones it hands back (a copy).
         if params.get("selectorEngines"):
             _refuse_parameter("new_context", "selectorEngines")
+        if params.get("recordVideo") or params.get("recordVideoSize"):
+            _refuse_parameter("new_context", "recordVideo")
         own_proxy = None
         options = params
         # ⛔ THE VIEWPORT IS HELD TO THE SCREEN BEFORE ANY COMMAND ABOUT THE CONTEXT, and before its exit is measured: a context that is
@@ -8786,6 +8818,8 @@ class BrowserTypeDispatcher(Dispatcher):
                 "would be a temporary directory")
         if params.get("selectorEngines"):
             _refuse_parameter("new_context", "selectorEngines")
+        if params.get("recordVideo") or params.get("recordVideoSize"):
+            _refuse_parameter("new_context", "recordVideo")
         browser_channel = self.op_launch(dict(params, userDataDir=directory))
         browser = self.server.object(browser_channel["browser"]["guid"])
         try:
