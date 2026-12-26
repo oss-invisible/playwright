@@ -11,20 +11,12 @@ jobs:
   load:
     name: ${{ matrix.group }} ${{ matrix.n }}
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
-      max-parallel: 30
       matrix:
-        group: [g, f]
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
-        exclude:
-          - { group: f, n: 13 }
-          - { group: f, n: 14 }
-          - { group: f, n: 15 }
-          - { group: f, n: 16 }
-          - { group: f, n: 17 }
-          - { group: f, n: 18 }
+        group: [p]
+        n: [1, 2, 3]
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
@@ -55,11 +47,11 @@ jobs:
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
-        if: matrix.group == 'g'
+        if: matrix.group != 'f'
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       - name: The arms, one after the other
-        timeout-minutes: 14
+        timeout-minutes: 22
         env:
           PYTHONUNBUFFERED: "1"
         run: |

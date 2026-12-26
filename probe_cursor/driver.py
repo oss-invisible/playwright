@@ -24,9 +24,13 @@ ap.add_argument("--cycles", type=int, default=5)
 ap.add_argument("--base", required=True)
 ap.add_argument("--label", required=True)
 ap.add_argument("--out", required=True)
+ap.add_argument("--gecko", default="")  # Gecko profile of the first browser, written when it quits
 args = ap.parse_args()
 
 TIMEOUT = 30.0
+GECKO = {"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_ENTRIES": "10000000", "MOZ_PROFILER_STARTUP_INTERVAL": "5",
+         "MOZ_PROFILER_STARTUP_FEATURES": "js,stackwalk,cpu", "MOZ_PROFILER_SHUTDOWN": args.gecko,
+         "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain,Renderer,Compositor,SwComposite,WRRenderBackend,WRWorker,SceneBuilder,IPC"}
 record = {"goto": [], "errors": [], "geometry": [], "launch": [], "prefs": {}}  # goto: [tag, step, issued, returned or None, beacon or None]
 GEOMETRY_JS = "() => [screenX, screenY, outerWidth, outerHeight, innerWidth, innerHeight, document.visibilityState, devicePixelRatio, screen.width, screen.height]"
 
@@ -127,19 +131,40 @@ async def ours():
         except Exception as failure:
             record["errors"].append((tag, "cycle", str(failure)[:200]))
 
+    first = asyncio.Event()
+    if args.gecko:
+        from invisible_core import environment  # the core takes the MOZ_ variables of the host out of the engine's environment
+
+        environment.FAMILIES_PASSED = tuple(environment.FAMILIES_PASSED) + tuple(GECKO)
+    else:
+        first.set()
+
     async def one(b):
+        if b:
+            await first.wait()
+        elif args.gecko:
+            os.environ.update(GECKO)
         start = time.time()
-        async with InvisiblePlaywright(seed=20260723, binary_path=binary, headless=True, **options) as browser:
-            record["launch"].append(time.time() - start)
-            each = full if args.mode == "full" else plain
-            await asyncio.gather(*(each(browser, tag_of(b, c)) for c in range(args.cycles)))
+        try:
+            async with InvisiblePlaywright(seed=20260723, binary_path=binary, headless=True, **options) as browser:
+                if not b:
+                    for key in GECKO:
+                        os.environ.pop(key, None)
+                    first.set()
+                record["launch"].append(time.time() - start)
+                each = full if args.mode == "full" else plain
+                await asyncio.gather(*(each(browser, tag_of(b, c)) for c in range(args.cycles)))
+        finally:
+            first.set()
 
     async def steps():
         await ready.wait()
         say("##SETUP")
         await loop.run_in_executor(None, hear)
+        record["go"] = time.time()
         go.set()
         await loaded.wait()
+        record["loaded"] = time.time()
         say("##LOADED")
         await loop.run_in_executor(None, hear)
         close.set()
@@ -193,11 +218,25 @@ def retail():
     if "drawcovered" in args.variant:
         wanted["widget.windows.window_occlusion_tracking.enabled"] = False
 
+    first = threading.Event()
+    if not args.gecko:
+        first.set()
+
     def one(b):
+        if b:
+            first.wait()
+        elif args.gecko:
+            os.environ.update(GECKO)
         start = time.time()
         try:
             session = RetailSession(retail_executable(), args.dpr, prefs=wanted)
-            session.__enter__()
+            try:
+                session.__enter__()
+            finally:
+                if not b:
+                    for key in GECKO:
+                        os.environ.pop(key, None)
+                    first.set()
         except Exception:
             record["errors"].append(("b%d" % b, "launch", traceback.format_exc()[-600:]))
             ready.wait()
@@ -251,6 +290,12 @@ def retail():
                 loaded.wait()
                 close.wait(120)
             finally:
+                if args.gecko and not b:  # the profile is written while Firefox quits by itself
+                    try:
+                        session.call("chrome", "Marionette:Quit", {"flags": ["eForceQuit"]})
+                        session._process.wait(200)
+                    except Exception:
+                        record["errors"].append(("b0", "quit", traceback.format_exc()[-600:]))
                 session.__exit__(None, None, None)
 
     threads = [threading.Thread(target=one, args=(b,)) for b in range(args.browsers)]
@@ -259,8 +304,10 @@ def retail():
     ready.wait()
     say("##SETUP")
     hear()
+    record["go"] = time.time()
     go.set()
     loaded.wait()
+    record["loaded"] = time.time()
     say("##LOADED")
     hear()
     close.set()

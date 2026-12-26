@@ -6,6 +6,7 @@ Every job runs one round of each arm of its group, one after the other on the sa
     SO   S with the occlusion tracking off (covered windows keep drawing)           N, N2  ours as it is (two identical copies)
     NC   ours with show_cursor=False                                                NCA    NC with the animations of the browser window off
   group f (the cycle of the load test): FN, FN2 ours as it is (two copies), FNC ours with show_cursor=False
+  group p (as g, the first browser of each round under the Gecko profiler): S, SO, N
 """
 import argparse
 import collections
@@ -26,7 +27,7 @@ BROWSERS, CYCLES, IDLE = 6, 5, 10.0
 HERE = os.path.dirname(os.path.abspath(__file__))
 ARMS = {"S": ("retail", "goto", ""), "SO": ("retail", "goto", "drawcovered"), "N": ("ours", "goto", ""), "N2": ("ours", "goto", ""), "NC": ("ours", "goto", "nocursor"),
         "NCA": ("ours", "goto", "nocursor+still"), "FN": ("ours", "full", ""), "FN2": ("ours", "full", ""), "FNC": ("ours", "full", "nocursor")}
-GROUPS = {"g": ("S", "SO", "N", "N2", "NC", "NCA"), "f": ("FN", "FN2", "FNC")}
+GROUPS = {"g": ("S", "SO", "N", "N2", "NC", "NCA"), "f": ("FN", "FN2", "FNC"), "p": ("S", "SO", "N")}
 
 
 class Sampler(threading.Thread):
@@ -196,11 +197,15 @@ def settle():
     return time.time() - start, len(stayed)
 
 
-def round_of(arm, label, site, sampler, out_dir, browsers=BROWSERS, cycles=CYCLES, dpr=1.0):
+def round_of(arm, label, site, sampler, out_dir, browsers=BROWSERS, cycles=CYCLES, dpr=1.0, gecko=False):
     client, mode, variant = ARMS[arm]
     path = os.path.join(out_dir, "%s-driver.json" % label)
     command = [sys.executable, "-u", os.path.join(HERE, "driver.py"), "--arm", client, "--mode", mode, "--variant", variant,
                "--browsers", str(browsers), "--cycles", str(cycles), "--base", site, "--label", label, "--out", path, "--dpr", str(dpr)]
+    profile = os.path.join(out_dir, "gecko-%s.json" % label)
+    if gecko:
+        command += ["--gecko", profile]
+    patience = 3 if gecko else 1
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
                                env=dict(os.environ, PYTHONIOENCODING="utf-8"))
     marks = queue.Queue()
@@ -216,25 +221,25 @@ def round_of(arm, label, site, sampler, out_dir, browsers=BROWSERS, cycles=CYCLE
     try:
         expect(marks, "##READY", 120)
         tell("start")
-        expect(marks, "##SETUP", 200)
+        expect(marks, "##SETUP", 200 * patience)
         sampler.open()
         start = time.time()
         tell("go")
         if mode == "goto":
-            expect(marks, "##LOADED", 150)
+            expect(marks, "##LOADED", 150 * patience)
             duration = time.time() - start
             windows["load"] = sampler.close()
             sampler.open()
             time.sleep(IDLE)
             windows["idle"] = sampler.close()
             tell("close")
-            expect(marks, "##DONE", 150)
+            expect(marks, "##DONE", 150 * patience)
         else:
             expect(marks, "##DONE", 200)
             duration = time.time() - start
             windows["load"] = sampler.close()
         tell("bye")
-        process.wait(timeout=90)
+        process.wait(timeout=90 * patience)
     except Exception as failure:
         print("round %s FAILED: %r" % (label, failure), flush=True)
         sampler.drop()
@@ -242,6 +247,8 @@ def round_of(arm, label, site, sampler, out_dir, browsers=BROWSERS, cycles=CYCLE
         return
     part = json.load(open(path, encoding="utf-8"))
     os.remove(path)
+    if gecko:
+        print("    gecko profile %s" % (os.path.getsize(profile) if os.path.exists(profile) else "MISSING"), flush=True)
     result = {"label": label, "arm": arm, "duration": round(duration, 3), "driver": part, "windows": windows}
     with open(os.path.join(out_dir, "round-%s.json" % label), "w", encoding="utf-8") as out:
         json.dump(result, out)
@@ -280,7 +287,7 @@ def main():
     sampler.start()
     arms = GROUPS[args.group]
     dpr = 1.0
-    if args.group == "g":  # one browser, one window: warms the disk caches, and reads the scale ours declares for retail
+    if args.group in ("g", "p"):  # one browser, one window: warms the disk caches, and reads the scale ours declares for retail
         ours_part = round_of("N", "warmN", site, sampler, args.out, browsers=1, cycles=1)
         dpr = ours_part["geometry"][0][8]
         print("retail runs at the scale of ours: %s" % dpr, flush=True)
@@ -289,7 +296,7 @@ def main():
         round_of(arms[0], "warm" + arms[0], site, sampler, args.out, browsers=1, cycles=1)
     shift = (args.job - 1) % len(arms)
     for arm in arms[shift:] + arms[:shift]:
-        round_of(arm, "%s%d%s" % (args.group, args.job, arm), site, sampler, args.out, dpr=dpr)
+        round_of(arm, "%s%d%s" % (args.group, args.job, arm), site, sampler, args.out, dpr=dpr, gecko=args.group == "p")
     site_process.stdin.close()
 
 
