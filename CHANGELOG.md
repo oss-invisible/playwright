@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- `select_option(element=)` is served: the options named by element handles are chosen.
+- `hover(modifiers=)` is served: the pointer moves onto the element with those modifiers held.
+- `steps=` above 1 is served on `click`, `dblclick` and `drag_and_drop`: the pointer goes in that many moves, on the straight
+  line the caller asks for, as with `mouse.move(steps=)`; the point on the element is still chosen as before.
+
 ## [79.70.0] - 2026-12-26
 
 ### Changed

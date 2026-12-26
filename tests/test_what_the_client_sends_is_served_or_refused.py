@@ -19,9 +19,10 @@ import pytest
 
 from _browser_census import closes_with_the_test
 from invisible_core.juggler.connection import EventListeners, ProtocolError
+from invisible_core.juggler.keyboard import MODIFIER_MASK
 from invisible_playwright._juggler import dispatcher, remote, transport
 from invisible_playwright._juggler.dispatcher import Deferred, ProtocolException, TargetClosedError, may_answer_later
-from invisible_playwright._juggler.server import (BrowserContextDispatcher, BrowserDispatcher, BrowserTypeDispatcher, FrameDispatcher,
+from invisible_playwright._juggler.server import (BrowserContextDispatcher, BrowserDispatcher, BrowserTypeDispatcher, ElementHandleDispatcher, FrameDispatcher,
                                                   JugglerServer, LocalUtilsDispatcher, Server)
 from invisible_playwright._juggler.way_out import ANSWERING
 from invisible_playwright._pw._impl._browser_context import BrowserContext
@@ -625,3 +626,100 @@ def test_subscribing_to_an_event_that_never_fires_warns_once_and_is_no_error(typ
         owner.on("console", lambda *a: None)
     assert [str(w.message) for w in said] == [cls._never_sent[event]]
     assert len(owner.listeners(event)) == 2
+
+
+# What the core takes from 80.x on: the nodes of `select_option(element=)`, the modifiers of a hover, the `steps` of a click.
+
+
+def _mouse(page):
+    return [e for e in page.log if e["m"] == "Page.dispatchMouseEvent"]
+
+
+def _ask(page, method, params, guid=None):
+    """The call as a client puts it on the wire, gate included. `noWaitAfter`: no engine here to say a navigation was planned."""
+    if method == "click":
+        params = {"noWaitAfter": True, **params}
+    return page.server.handle({"guid": guid or page.frame.guid, "method": method, "params": {"timeout": 30000, **params}})
+
+
+def _a_recording_select(page):
+    asked = []
+    page.actions = types.SimpleNamespace(
+        select_option=lambda selector, options, **kw: asked.append((options, kw["elements"])) or ["b"])
+    return asked
+
+
+@pytest.mark.parametrize("owner", ["the-frame", "the-select-handle"])
+def test_select_option_by_element_hands_the_core_the_nodes_themselves(clock, owner):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    asked = _a_recording_select(page)
+    nodes = [ElementHandleDispatcher(page.server, page.frame, "node-%d" % i) for i in range(2)]
+    select = ElementHandleDispatcher(page.server, page.frame, "the-select")
+    sent = {"elements": [{"guid": node.guid} for node in nodes]}
+    if owner == "the-frame":
+        said = _ask(page, "selectOption", {"selector": "#s", **sent})
+    else:
+        said = _ask(page, "selectOption", sent, select.guid)
+    assert said == {"values": ["b"]}
+    assert asked == [([], ["node-0", "node-1"])]
+
+
+@pytest.mark.parametrize("element,said", [
+    ("a-guid-nobody-has", "elements[0]: no object with guid a-guid-nobody-has"),
+    ("a-node-of-another-frame", "JSHandles can be evaluated only in the context they were created!"),
+])
+def test_an_element_that_cannot_be_chosen_in_this_frame_is_an_error_and_chooses_nothing(clock, element, said):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    asked = _a_recording_select(page)
+    if element == "a-node-of-another-frame":
+        element = ElementHandleDispatcher(page.server, FrameDispatcher(page.server, page, "child"), "node").guid
+    with pytest.raises(ProtocolException, match=re.escape(said)):
+        _ask(page, "selectOption", {"selector": "#s", "elements": [{"guid": element}]})
+    assert asked == []
+
+
+def test_a_hover_with_modifiers_moves_the_pointer_with_them_held(clock):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    _ask(page, "hover", {"selector": "#b", "modifiers": ["Shift", "Control"]})
+    last = _mouse(page)[-1]
+    assert (last["type"], last["modifiers"]) == ("mousemove", MODIFIER_MASK["Shift"] | MODIFIER_MASK["Control"])
+
+
+@pytest.mark.parametrize("method,presses", [("click", 1), ("dblclick", 2)])
+def test_a_click_with_steps_is_the_callers_own_line_and_not_the_hands_walk(clock, method, presses):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    _ask(page, method, {"selector": "#b", "steps": 4, "position": {"x": 10, "y": 5}})
+    events = _mouse(page)
+    first = next(i for i, e in enumerate(events) if e["type"] == "mousedown")
+    assert [e["type"] for e in events[:first]] == ["mousemove"] * 4
+    assert (events[first]["x"], events[first]["y"]) == (410.0, 305.0)
+    assert [e["type"] for e in events[first:]].count("mousedown") == presses
+
+
+def test_a_click_with_steps_and_no_position_lands_where_the_hand_would_choose(clock):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    _ask(page, "click", {"selector": "#b", "steps": 4})
+    press = next(e for e in _mouse(page) if e["type"] == "mousedown")
+    box = _boxes_of("x")["#b"]
+    assert box["x"] < press["x"] < box["x"] + box["width"] and box["y"] < press["y"] < box["y"] + box["height"]
+    assert (press["x"], press["y"]) != (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+
+@pytest.mark.parametrize("trial", [False, True], ids=["an-action", "a-trial"])
+def test_the_hand_rests_from_the_end_of_an_action_with_steps_and_not_from_a_trial(clock, trial):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    before = page.pointer.hand.last_event_at
+    clock.t = 77.0
+    _ask(page, "click", {"selector": "#b", "steps": 4, "trial": trial})
+    assert page.pointer.hand.last_event_at == (before if trial else clock.t)
+    assert [e["type"] for e in _mouse(page)].count("mousedown") == (0 if trial else 1)
+
+
+def test_the_steps_of_a_drag_are_the_moves_between_the_two_ends(clock):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    _ask(page, "dragAndDrop", {"source": "#b", "target": "#c", "steps": 5,
+                               "sourcePosition": {"x": 10, "y": 5}, "targetPosition": {"x": 20, "y": 9}})
+    kinds = [e["type"] for e in _mouse(page)]
+    held = kinds[kinds.index("mousedown") + 1:kinds.index("mouseup")]
+    assert held == ["mousemove"] * 5
+    assert kinds.index("mousedown") >= 1
