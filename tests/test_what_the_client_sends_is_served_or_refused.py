@@ -6,6 +6,7 @@ The client's own methods are run against a channel that records, so the words th
 from __future__ import annotations
 
 import asyncio
+import queue
 import re
 import threading
 import time
@@ -14,12 +15,14 @@ import types
 import pytest
 
 from _browser_census import closes_with_the_test
-from invisible_core.juggler.connection import EventListeners
-from invisible_playwright._juggler import dispatcher
-from invisible_playwright._juggler.dispatcher import Deferred, ProtocolException, may_answer_later
-from invisible_playwright._juggler.server import BrowserContextDispatcher, BrowserDispatcher, BrowserTypeDispatcher, FrameDispatcher, Server
+from invisible_core.juggler.connection import EventListeners, ProtocolError
+from invisible_playwright._juggler import dispatcher, remote, transport
+from invisible_playwright._juggler.dispatcher import Deferred, ProtocolException, TargetClosedError, may_answer_later
+from invisible_playwright._juggler.server import (BrowserContextDispatcher, BrowserDispatcher, BrowserTypeDispatcher, FrameDispatcher,
+                                                  JugglerServer, LocalUtilsDispatcher, Server)
 from invisible_playwright._juggler.way_out import ANSWERING
 from invisible_playwright._pw._impl._browser_context import BrowserContext
+from test_a_closed_context_leaves_nothing_in_the_registry import ScriptedJuggler
 
 
 class _Channel:
@@ -218,3 +221,94 @@ def test_a_launch_gives_its_browser_the_slow_mo_it_was_asked_for(monkeypatch, gi
             assert switch._slow_mo(below, "click") == seconds
     finally:
         switch.shutdown()
+
+
+_CLOSED = "Target page, context or browser has been closed"
+
+
+class _Hanging(ScriptedJuggler):
+    """An engine that holds one command until it is told to close something, and then fails it as the engine fails a command whose page is
+    gone. The failure follows the close written to the engine, as in Firefox: the reason has to be kept before that."""
+
+    def __init__(self, held):
+        super().__init__()
+        self.held, self.asked, self.answer = held, threading.Event(), threading.Event()
+
+    def send(self, method, params=None, session=None, timeout=30):
+        if method == self.held:
+            self.asked.set()
+            self.answer.wait(5)
+            raise ProtocolError('%s: ERROR: cannot find session with id "s1"' % method)
+        try:
+            return super().send(method, params, session, timeout)
+        finally:
+            if method in ("Page.close", "Browser.removeBrowserContext", "Browser.close"):
+                self.answer.set()
+
+
+class _Posted(transport.InProcessTransport):
+    """The in-process transport with its messages kept where the test reads them: no loop runs."""
+
+    def __init__(self, loop, server):
+        super().__init__(loop, server)
+        self.got = queue.Queue()
+
+    def emit_message(self, message):
+        self.got.put(message)
+
+    def replies_to(self, *ids):
+        found = {}
+        while set(found) != set(ids):
+            message = self.got.get(timeout=10)
+            if message.get("id") in ids:
+                found[message["id"]] = message
+        return found
+
+
+@pytest.mark.parametrize("closed,asked,reason", [
+    ("page", "page", "the run is over"), ("context", "page", "the account is done"), ("browser", "context", "the job was stopped"),
+    ("page", "page", None),
+], ids=["the-page-of-a-page-call", "the-context-of-a-page-call", "the-browser-of-a-context-call", "no-reason"])
+def test_a_call_in_flight_at_a_close_says_the_reason_of_the_close(closed, asked, reason):
+    """Playwright's server puts the `reason` of `close` in place of the text of every closed-target error of what was closed with it."""
+    method, held, params = {"page": ("emulateMedia", "Page.setEmulatedMedia", {"media": "print"}),
+                            "context": ("cookies", "Browser.getCookies", {"urls": []})}[asked]
+    engine, server, loop = _Hanging(held), JugglerServer(), asyncio.new_event_loop()
+    try:
+        client = _Posted(loop, server)
+        browser_type = BrowserTypeDispatcher(server)
+        LocalUtilsDispatcher(server)
+        browser = BrowserDispatcher(server, browser_type, engine, "firefox/1")
+        context = server.object(server.handle({"guid": browser.guid, "method": "newContext", "params": {}})["context"]["guid"])
+        server.handle({"guid": context.guid, "method": "newPage", "params": {"pageNumber": 1}})
+        (page,) = browser._page_targets.values()
+        objects = {"page": page, "context": context, "browser": browser}
+        def call(number, guid, name, said):     # as a worker of the transport takes it
+            thread = threading.Thread(target=client._answer_message, daemon=True,
+                                      args=({"id": number, "guid": guid, "method": name, "params": said},))
+            thread.start()
+            return thread
+
+        call(1, objects[asked].guid, method, params)
+        assert engine.asked.wait(10)
+        call(2, objects[closed].guid, "close", {} if reason is None else {"reason": reason}).join(10)
+        replies = client.replies_to(1, 2)
+        assert "error" not in replies[2], replies[2]
+        error = replies[1]["error"]["error"]
+        assert error["name"] == "TargetClosedError"
+        assert error["message"] == reason if reason else error["message"].startswith(_CLOSED), error["message"]
+    finally:
+        engine.answer.set()
+        server.shutdown()
+        loop.close()
+
+
+def test_a_served_browser_says_the_reason_of_the_close_too():
+    """The transport of `launch_server` builds its error reply in its own method."""
+    page = dispatcher.Dispatcher.__new__(dispatcher.Dispatcher)
+    page.parent, page.close_reason = None, "the run is over"
+    posted = []
+    server = types.SimpleNamespace(way_out=types.SimpleNamespace(send=lambda deliver, message, about: deliver(message)))
+    remote.RemoteEndpoint._reply_error(types.SimpleNamespace(server=server), types.SimpleNamespace(post_message=posted.append),
+                                       7, TargetClosedError(_CLOSED), page)
+    assert posted[0]["error"]["error"]["message"] == "the run is over"

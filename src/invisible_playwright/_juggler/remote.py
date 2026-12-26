@@ -81,7 +81,7 @@ from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import parse_qs, urlsplit
 
 from . import memprobe, wire
-from .dispatcher import PREPARE, Deferred, ProtocolException, TargetClosedError, may_answer_later
+from .dispatcher import PREPARE, Deferred, ProtocolException, TargetClosedError, may_answer_later, with_close_reason
 from .server import (BrowserDispatcher, BrowserTypeDispatcher, JugglerServer,
                      EXIT_DEFAULTS, LocalUtilsDispatcher, RefusingDispatcher, _target_is_gone, context_defaults_for)
 from .transport import Turns, _error_payload
@@ -705,6 +705,7 @@ class RemoteEndpoint:
                      failure: BaseException, about: Any = None) -> None:
         if msg_id is None:
             return
+        failure = with_close_reason(failure, about)
         out: Dict[str, Any] = {"id": msg_id,
                                "error": {"error": _error_payload(failure)}}
         details = getattr(failure, "details", None)
