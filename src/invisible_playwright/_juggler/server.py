@@ -8412,9 +8412,12 @@ class BrowserDispatcher(Dispatcher):
                             "geolocation": geolocation})
         credentials = params.get("httpCredentials")
         if credentials:
+            # `send` is Playwright's word for its request client, which this server
+            # does not have, and the engine refuses a property it does not know.
             self._context_send("Browser.setHTTPCredentials",
                            {"browserContextId": context_id,
-                            "credentials": credentials})
+                            "credentials": {key: credentials[key] for key in ("username", "password", "origin")
+                                            if key in credentials}})
         if params.get("ignoreHTTPSErrors"):
             self._context_send("Browser.setIgnoreHTTPSErrors",
                            {"browserContextId": context_id,

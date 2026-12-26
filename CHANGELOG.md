@@ -41,6 +41,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   that waited on a future still pending (CPython gh-152569, fixed in 3.14.7), and every call to the browser waits on one.
 - Of two actions with nothing between them, the second no longer starts with an idle movement of the pointer. The idle gap was
   counted from the end of the walk, so the pause before the press and the hold of the button counted as a hand at rest.
+- `context.clear_cookies()` with a regular expression for `name`, `domain` or `path` is refused, like a text filter. It cleared
+  every cookie of the context.
+- `new_context(http_credentials={..., "send": ...})` opens the context. `send` belongs to Playwright's request client; it was passed
+  to the browser, which refused it.
 
 ## [79.67.0] - 2026-12-25
 
