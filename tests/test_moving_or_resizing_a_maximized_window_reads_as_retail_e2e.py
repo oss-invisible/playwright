@@ -34,7 +34,7 @@ const read = () => [innerWidth, innerHeight, outerWidth, outerHeight, screenX, s
 const CALLS = {moveTo: () => moveTo(100, 100), moveBy: () => moveBy(10, 10), resizeTo: () => resizeTo(800, 600), resizeBy: () => resizeBy(-100, -100),
   resizeToSame: () => resizeTo(outerWidth, outerHeight), resizeByNothing: () => resizeBy(0, 0), moveToSame: () => moveTo(screenX, screenY), moveByNothing: () => moveBy(0, 0)};
 const frame = () => new Promise(done => requestAnimationFrame(done));
-const task = () => new Promise(done => setTimeout(done, 0));
+const task = () => new Promise(done => { const c = new MessageChannel(); c.port1.onmessage = () => done(); c.port2.postMessage(0); });
 async function still(seen) {
   let last = '', same = 0;
   while (same < 30) {
