@@ -331,3 +331,29 @@ def test_strict_selectors_of_a_context_is_what_a_call_without_strict_takes(of_co
         assert page.frame._act_opts(said)["strict"] is strict
     finally:
         server.shutdown()
+
+
+class _Recording(ScriptedJuggler):
+    def __init__(self):
+        super().__init__()
+        self.sent = []
+
+    def send(self, method, params=None, session=None, timeout=30):
+        self.sent.append((method, dict(params or {})))
+        return super().send(method, params, session, timeout)
+
+
+@pytest.mark.parametrize("asked,told", [
+    ({"contrast": "no-preference"}, ["no-preference"]), ({"contrast": "more"}, ["more"]), ({"contrast": "no-override"}, []), ({}, []),
+], ids=["the-neutral-value", "a-value-the-engine-judges", "no-override", "nothing"])
+def test_the_contrast_of_a_new_context_is_said_to_the_engine(asked, told):
+    """It is said as `colorScheme`, `reducedMotion` and `forcedColors` are: the engine refuses what it cannot give."""
+    engine, server = _Recording(), JugglerServer()
+    try:
+        browser_type = BrowserTypeDispatcher(server)
+        LocalUtilsDispatcher(server)
+        browser = BrowserDispatcher(server, browser_type, engine, "firefox/1")
+        server.handle({"guid": browser.guid, "method": "newContext", "params": asked})
+        assert [params["contrast"] for method, params in engine.sent if method == "Browser.setContrast"] == told
+    finally:
+        server.shutdown()

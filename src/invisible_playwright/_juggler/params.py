@@ -104,13 +104,12 @@ _CERTIFICATES = ("clientCertificates clientCertificates[].cert clientCertificate
                  "clientCertificates[].origin clientCertificates[].passphrase clientCertificates[].pfx")
 #: The options of a context, the same for `newContext` and `launchPersistentContext`.
 _CONTEXT = (_PROXY + _GEOLOCATION + _CREDENTIALS +
-            "acceptDownloads baseURL bypassCSP colorScheme deviceScaleFactor extraHTTPHeaders forcedColors "
+            "acceptDownloads baseURL bypassCSP colorScheme contrast deviceScaleFactor extraHTTPHeaders forcedColors "
             "hasTouch ignoreHTTPSErrors javaScriptEnabled locale noDefaultViewport offline permissions "
             "reducedMotion serviceWorkers strictSelectors testIdAttributeName timezoneId userAgent ")
 _CONTEXT_DECLARED = {
     _CERTIFICATES: Refuse(("new_context", "clientCertificates")),
     "isMobile": Refuse(("new_context", "isMobile")),
-    "contrast": Refuse(unless=("no-override",)),
 }
 _LAUNCH_REFUSED = "artifactsDir channel downloadsPath ignoreAllDefaultArgs ignoreDefaultArgs"
 _LAUNCH_IGNORED = {"cdpPort chromiumSandbox": NO_EFFECT, "handleSIGHUP handleSIGINT handleSIGTERM": INTERNAL,

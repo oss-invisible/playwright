@@ -48,12 +48,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `scroll_into_view_if_needed(timeout=...)` waits until the element is still and has a box, up to the timeout. It failed at once on
   an element that was not laid out yet, and did not read the timeout.
 - `launch(slow_mo=...)` slows the browser down. It was ignored: after each action and each navigation the call now returns that
-- `close(reason=...)` of a browser, a context and a page is served: the calls still in flight when it closes fail with that reason as their message, as in Playwright, instead of "Target page, context or browser has been closed". It was ignored.
-- `strict_selectors=True` on a context, a page of a browser or a persistent context is served: a selector that matches several elements is an error in every call that does not say `strict` itself. It was ignored.
   many milliseconds later, on an error too, as in Playwright.
+- `close(reason=...)` of a browser, a context and a page is served: the calls still in flight when it closes fail with that
+  reason as their message, as in Playwright, instead of "Target page, context or browser has been closed". It was ignored.
+- `strict_selectors=True` of a context is served: a selector that matches several elements is an error in every call that does not
+  say `strict` itself. It was ignored.
+- `contrast` of `new_context()`, `new_page()` and `launch_persistent_context()` is passed to the engine as `reduced_motion`
+  and `forced_colors` are: `"no-preference"` is accepted, and `"more"`, `"less"` and `"custom"` are refused. It was ignored.
 - A parameter of a Playwright call that this package does not serve is refused with an error that names it. The call used to run
   without it and say nothing: `channel`, `downloads_path`, `artifacts_dir` and
-  `ignore_default_args` at launch; `is_mobile=True`, `client_certificates`, `contrast` of a context;
+  `ignore_default_args` at launch; `is_mobile=True`, `client_certificates`,
   `select_option(element=)`, `hover(modifiers=)`, `mouse.click(delay=)`, `steps=` above 1 on `click`, `dblclick` and
   `drag_and_drop`, the `filter` of `console_messages()` and `page_errors()` (other than `"all"`), the `depth`
   and `boxes` of `aria_snapshot()`, and `to_have_css(pseudo=)`. A client of a newer Playwright that sends a parameter the

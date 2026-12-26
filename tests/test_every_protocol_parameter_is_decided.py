@@ -348,7 +348,7 @@ def test_what_is_declared_sent_is_emitted_and_nothing_else_is():
     ("Frame", "click", {"selector": "a", "someFieldOfTheFuture": 1}),
     ("Frame", "click", {"selector": "a", "scroll": "none"}),
     ("Frame", "title", {"someFieldOfTheFuture": "x"}),
-    ("Browser", "newContext", {"contrast": "more"}),
+    ("ElementHandle", "hover", {"scroll": "none"}),
     ("Browser", "newContext", {"isMobile": True}),
     ("Browser", "newContext", {"clientCertificates": [{"origin": "https://a"}]}),
     ("BrowserType", "launch", {"channel": "chrome"}),
@@ -364,7 +364,7 @@ def test_what_is_not_served_is_refused(type_, method, sent):
 @pytest.mark.parametrize("type_,method,sent", [
     ("Frame", "click", {"selector": "a", "scroll": "auto", "timeout": 5, "someFieldOfTheFuture": None}),
     ("Frame", "title", {"timeout": 5}),
-    ("Browser", "newContext", {"isMobile": False, "contrast": "no-override",
+    ("Browser", "newContext", {"isMobile": False, "contrast": "more",
                                "httpCredentials": {"username": "u", "password": "p", "send": "always"}}),
     ("Page", "mouseMove", {"x": 1, "y": 2, "humanise": False}),
     ("Frame", "registerSelectorEngine", {"anything": 1}),

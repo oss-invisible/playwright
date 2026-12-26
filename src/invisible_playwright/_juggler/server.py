@@ -7202,7 +7202,7 @@ class BrowserContextDispatcher(Dispatcher):
 # The value Playwright's client sends for "this option is not overridden".
 NO_OVERRIDE = "no-override"
 # The context options whose enum the engine does not extend with it.
-NO_OVERRIDE_OPTIONS = ("colorScheme", "reducedMotion", "forcedColors")
+NO_OVERRIDE_OPTIONS = ("colorScheme", "reducedMotion", "forcedColors", "contrast")
 
 
 def _told_to_the_answer(write: Callable) -> Callable:
@@ -8221,6 +8221,7 @@ class BrowserDispatcher(Dispatcher):
         ("colorScheme", "Browser.setColorScheme", "colorScheme"),
         ("reducedMotion", "Browser.setReducedMotion", "reducedMotion"),
         ("forcedColors", "Browser.setForcedColors", "forcedColors"),
+        ("contrast", "Browser.setContrast", "contrast"),       # only the neutral value: the engine refuses the others
         ("userAgent", "Browser.setUserAgentOverride", "userAgent"),
     )
 
