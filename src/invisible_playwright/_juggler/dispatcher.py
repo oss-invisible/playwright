@@ -226,7 +226,10 @@ class Stepped(Deferred):
         def finished(value: Any, failure: Optional[BaseException]) -> None:
             if failure is not None:
                 failure = _as_the_client_says_it(failure)
-            server.steps.say_in_order(getattr(self._lane, "page", self._lane), self._obj.events_owed(), lambda: answer(value, failure))
+            # A reply that is queued holds no place: what it waits for is said by other threads.
+            server.steps.say_in_order(getattr(self._lane, "page", self._lane), self._obj.events_owed(),
+                                      lambda: self._say(answer, value, failure),
+                                      on_queued=None if self._answer is None else self._answer.leave)
 
         if not server.steps.run(self._lane, self._context, self._context.run(self._chain), finished):
             server._deferred_ended(self)

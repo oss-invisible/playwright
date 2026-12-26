@@ -69,6 +69,14 @@ class Place:
 ANSWERING: "contextvars.ContextVar[Optional[Answer]]" = contextvars.ContextVar("answering", default=None)
 
 
+def leave_the_place() -> None:
+    """The running call is about to wait, or hands its work to a thread that may: the place of its answer is given up, as a place is
+    never held across a wait."""
+    answer = ANSWERING.get()
+    if answer is not None:
+        answer.leave()
+
+
 class Answer:
     """The place of the reply of one call, one command after the other.
 

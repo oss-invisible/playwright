@@ -74,7 +74,7 @@ from invisible_core.juggler.lifecycle import Lifecycle
 # `user.js` writer are the core's since 0.30.0, and their tests are there.)
 from ._arguments import Argument, refuse_handles, split, _is_plain
 from .steps import Blocking, Call, Evaluate, World, run_blocking
-from .way_out import ANSWERING
+from .way_out import ANSWERING, leave_the_place
 from ._marshal import (_js_number, _as_script, _button, _caller_timeout,
                        _console_text,
                        _deserialize, _guid_of,
@@ -889,7 +889,8 @@ class ElementHandleDispatcher(Dispatcher):
         "boundingBox", "checkHitTarget", "textContent", "innerText", "innerHTML", "inputValue", "getAttribute",
         "scrollIntoViewIfNeeded", "screenshot", "ownerFrame", "contentFrame", "getProperty", "getPropertyList",
         "jsonValue", "querySelectorAll", "evalOnSelector", "evalOnSelectorAll", "isVisible", "isHidden", "isEnabled",
-        "isDisabled", "isChecked", "isEditable"
+        "isDisabled", "isChecked", "isEditable", "evaluateExpression", "evaluateExpressionHandle", "querySelector",
+        "waitForElementState"
     })
     METHODS = {
         "dispose": "op_dispose",
@@ -1180,6 +1181,7 @@ class ElementHandleDispatcher(Dispatcher):
                 raise TimeoutError(
                     "Timeout %dms exceeded waiting for the element to be %s"
                     % (round(deadline.seconds * 1000), state))
+            leave_the_place()
             time.sleep(deadline.slice(_RETRY_WAITS[min(turn, len(_RETRY_WAITS) - 1)]))
             turn += 1
 
@@ -1515,7 +1517,9 @@ class FrameDispatcher(Dispatcher):
 
     IN_ENGINE_ORDER = frozenset({
         "title", "content", "isVisible", "isHidden", "readAll", "frameElement", "resolveSelector", "evalOnSelector",
-        "evalOnSelectorAll"
+        "evalOnSelectorAll", "evaluateExpression", "evaluateExpressionHandle", "querySelector", "querySelectorAll",
+        "queryCount", "waitForFunction", "getAttribute", "innerText", "innerHTML", "textContent", "inputValue",
+        "isChecked", "isDisabled", "isEditable", "isEnabled", "expect", "ariaSnapshot"
     })
     METHODS = {
         "goto": "op_goto",
@@ -1834,6 +1838,7 @@ class FrameDispatcher(Dispatcher):
                 return {"value": value}
             if deadline.passed():
                 raise expired()
+            leave_the_place()
             time.sleep(deadline.slice(0.05))
 
     def op_text_content(self, params: Dict) -> Any:
@@ -2636,6 +2641,7 @@ class FrameDispatcher(Dispatcher):
                     % ("not " if is_not else "", expression,
                        round(deadline.seconds * 1000)),
                     details, call.lines)
+            leave_the_place()
             time.sleep(deadline.slice(0.1))
 
     #: What Playwright's server hands the injected `expect` of the caller's
@@ -4107,7 +4113,7 @@ class PageDispatcher(Dispatcher):
     IN_ENGINE_ORDER = frozenset({
         "setViewportSize", "emulateMedia", "screenshot", "screencastStart", "bringToFront", "exposeBinding",
         "requestGC", "webStorageItems", "webStorageGetItem", "webStorageSetItem", "webStorageRemoveItem",
-        "webStorageClear", "runBeforeUnload", "addInitScript", "setNetworkInterceptionPatterns"
+        "webStorageClear", "runBeforeUnload", "addInitScript", "setNetworkInterceptionPatterns", "screencastStop"
     })
     METHODS = {
         "screencastFrameAck": "op_noop",
@@ -6416,6 +6422,7 @@ class ArtifactDispatcher(Dispatcher):
     """
 
     TYPE = "Artifact"
+    IN_ENGINE_ORDER = frozenset({"cancel"})
     METHODS = {
         "pathAfterFinished": "op_path_after_finished",
         "saveAs": "op_save_as",
@@ -7178,6 +7185,7 @@ def _note_the_writes_of(conn: Any) -> None:
 
 class BrowserDispatcher(Dispatcher):
     TYPE = "Browser"
+    IN_ENGINE_ORDER = frozenset({"setSessionRoad"})
     METHODS = {"newContext": "op_new_context", "close": "op_close",
                "newPage": "op_new_page", "setSessionRoad": "op_set_session_road", "setSessionGeo": "op_set_session_geo"}
 

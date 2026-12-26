@@ -12,8 +12,10 @@ Known-bad: a reply written by the thread that sent the command, whenever that th
 from __future__ import annotations
 
 import asyncio
+import functools
 import queue
 import threading
+import time
 from types import SimpleNamespace
 from typing import Any, List
 
@@ -22,10 +24,11 @@ import pytest
 from invisible_core.juggler import connection as juggler
 from invisible_core.juggler.injected import InjectedScript
 
-from invisible_playwright._juggler.dispatcher import Server
-from invisible_playwright._juggler.server import BrowserContextDispatcher, PageDispatcher, _note_the_writes_of
+from invisible_playwright._juggler.dispatcher import NO_REPLY_METHODS, Dispatcher, Server
+from invisible_playwright._juggler.server import (BrowserContextDispatcher, ElementHandleDispatcher, PageDispatcher,
+                                                   _note_the_writes_of)
 from invisible_playwright._juggler.transport import InProcessTransport
-from test_evaluate_replies_keep_the_order_of_the_browser import BOUND_S, Engine
+from test_evaluate_replies_keep_the_order_of_the_browser import BOUND_S, NO_ARGUMENT, Engine, Session, number
 
 pytestmark = pytest.mark.unit
 
@@ -161,3 +164,191 @@ def test_an_error_of_the_engine_keeps_the_same_place(session, held_back):
     assert session.heard.wait(BOUND_S), "the reader never heard the event"
     held_back.set()
     assert session.heard_by_the_client(2) == ["error", "console"]
+
+
+class _PageOfFrames(Dispatcher):
+    """The page of the frames of `Session`, with lanes of its own: what a frame reads of its page, and `of_page`, which the way out asks."""
+
+    TYPE = "Page"
+
+    def of_page(self) -> Dispatcher:
+        return self
+
+    def wait_while_open(self, seconds: float) -> None:
+        time.sleep(seconds)
+
+    def frame_for(self, frame_id: str) -> Any:
+        return self.frames[frame_id]
+
+
+@pytest.fixture
+def frames():
+    """`Session`, with the writes of its calls noted and its frames in a page the way out can tell the lanes of."""
+    made = Session()
+    _note_the_writes_of(made.engine.connection)
+    page = made.page = _PageOfFrames.__new__(_PageOfFrames)
+    page.server, page.guid, page.parent, page.disposed = made.server, "page@1", None, False
+    page.injected, page.frames, page.unwritten = made.injected, made.frames, set()
+    made.server.register(page)
+    for frame in made.frames.values():
+        frame.page = page
+    made.heard = threading.Semaphore(0)
+
+    def says(name: str, params: dict, session: Any) -> None:
+        if name == "Runtime.console":
+            page.emit("console", {})
+            made.heard.release()
+
+    made.engine.connection.add_listener(says)
+    yield made
+    made.end()
+
+
+def _heard(session: Session, count: int) -> List[str]:
+    out = []
+    for _ in range(count):
+        message = session.replies.get(timeout=BOUND_S)
+        out.append(message.get("method") or ("error" if "error" in message else "reply"))
+    return out
+
+
+class _Permits(_Gate):
+    """Each `set` lets one `wait` pass."""
+
+    def wait(self, timeout: float) -> bool:
+        return self._lock.acquire(timeout=timeout)
+
+
+def _hold_the_line(session: Session) -> _Gate:
+    """The line of the chains stands still behind what is queued on it now, until the gate is set."""
+    gate = _Gate()
+    session.server.steps.post(functools.partial(gate.wait, BOUND_S))
+    return gate
+
+
+def test_the_reply_of_a_chain_reaches_the_client_before_what_the_engine_said_after_it(frames):
+    frames.send(1, "a")
+    command = frames.engine.next()
+    line = _hold_the_line(frames)
+    frames.engine.answer(number(command, 1), EVENT)
+    assert frames.heard.acquire(timeout=BOUND_S), "the reader never heard the event"
+    line.set()
+    assert _heard(frames, 2) == ["reply", "console"]
+
+
+#: a command the server polls with: (what it is asked of, params, the reading that holds it back, the reading that ends it)
+POLLS = {
+    "innerText": ("frame", {"selector": "#x", "timeout": 30000}, {"found": False, "value": ""}, {"found": True, "value": "text"}),
+    "expect": ("frame", {"expression": "to.be.visible", "isNot": False, "timeout": 30000}, {"matches": False}, {"matches": True}),
+    "waitForElementState": ("element", {"state": "visible", "timeout": 30000}, {"ok": False}, {"ok": True}),
+}
+
+
+@pytest.mark.parametrize("method", sorted(POLLS))
+def test_a_poll_holds_no_place_between_two_probes_and_is_replied_to_where_the_last_one_answered(frames, monkeypatch, method):
+    asked_of, params, not_yet, done = POLLS[method]
+    guid = "frame@one"
+    if asked_of == "element":
+        guid = ElementHandleDispatcher(frames.server, frames.frames["one"], "object-1").guid
+        assert _heard(frames, 1) == ["__create__"]
+    permits = _Permits()
+    wait = juggler.PendingReply.wait
+
+    def late(self: Any, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return wait(self, *args, **kwargs)
+        finally:
+            assert permits.wait(BOUND_S)
+
+    monkeypatch.setattr(juggler.PendingReply, "wait", late)
+    message = {"id": 1, "guid": guid, "method": method, "params": params}
+    frames.loop.call_soon_threadsafe(frames.transport.send, message)
+    for value in (not_yet, done):
+        command = frames.engine.next()
+        frames.engine.answer({"id": command["id"], "result": {"result": {"type": "object", "value": value}}}, EVENT)
+        assert frames.heard.acquire(timeout=BOUND_S), "the reader never heard the event"
+        permits.set()
+    assert _heard(frames, 3) == ["console", "reply", "console"]
+
+
+@pytest.mark.parametrize("line", [True, False], ids=["on the line", "on a thread of the pool"])
+def test_a_wait_for_function_holds_no_place_between_two_turns(frames, monkeypatch, line):
+    """Falsy, then truthy: what the engine said after the first turn reaches the client while the call goes on, and what it said after
+    the last one reaches it after the reply. With no line to walk on, the same chain runs on a thread of the pool."""
+    if not line:
+        monkeypatch.setattr(frames.server.steps, "run", lambda *args: False)
+    frames.ask(1, "waitForFunction", {"expression": "window.ready", "arg": NO_ARGUMENT, "timeout": 30000})
+    for value in (0, 1):
+        command = frames.engine.next()
+        gate = _hold_the_line(frames) if line else _Gate()
+        frames.engine.answer(number(command, value), EVENT)
+        assert frames.heard.acquire(timeout=BOUND_S), "the reader never heard the event"
+        gate.set()
+    assert _heard(frames, 4) == ["console", "__create__", "reply", "console"]
+
+
+def test_a_reply_that_waits_for_what_the_page_owes_holds_no_place(frames):
+    """The reply of a command of a page waits for the events the page owes, which another thread says: they are not held behind it."""
+    owed = threading.Event()
+    frames.send(1, "a")
+    command = frames.engine.next()
+    frames.page.events_owed = lambda: functools.partial(owed.wait, BOUND_S)
+    frames.engine.answer(number(command, 1), EVENT)
+    assert _heard(frames, 1) == ["console"]
+    owed.set()
+    assert _heard(frames, 1) == ["reply"]
+
+
+#: Every method of the protocol whose reply is not placed by the engine's answer, under the reason why. A method is in the set of its
+#: type (`IN_ENGINE_ORDER`) or here: a new one is red until somebody says which of the two it is.
+ELSEWHERE = {
+    "sends nothing to the engine: answered from what the client's side holds, or refused": """
+        APIRequestContext.dispose Frame.drop Frame.registerSelectorEngine BrowserContext.registerSelectorEngine
+        BrowserContext.setExtraHTTPHeaders BrowserContext.setWebSocketInterceptionPatterns BrowserContext.createTempFiles
+        LocalUtils.traceDiscarded Page.clearConsoleMessages Page.clearPageErrors Page.consoleMessages Page.pageErrors Page.requests
+        Page.screencastFrameAck Request.failure Request.rawRequestHeaders Response.httpVersion Response.rawResponseHeaders
+        Response.securityDetails Response.serverAddr Stream.close Stream.read WritableStream.close WritableStream.write
+        Tracing.tracingStop Tracing.tracingStopChunk""",
+    "writes its command and waits for no answer of it": "ElementHandle.dispose",
+    "answered by the reader of the pipe (`AnsweredByTheReader`)": """
+        Route.abort Route.continue Route.fulfill Route.redirectNavigationRequest Dialog.accept Dialog.dismiss""",
+    "the reply waits for something the engine says after its answer, or for another message of the client": """
+        Page.close BrowserContext.close Browser.close Page.goBack Page.goForward Page.reload Frame.goto Frame.setContent
+        Frame.waitForTimeout Frame.addScriptTag Frame.addStyleTag Page.addScriptTag Page.addStyleTag Request.response
+        Response.sizes Artifact.delete Artifact.failure Artifact.pathAfterFinished Artifact.saveAs Artifact.saveAsStream
+        Artifact.stream""",
+    "the reply is after the several commands that bring up a browser, a context or a page, or change the values of the session": """
+        BrowserType.launch BrowserType.launchPersistentContext Browser.newContext Browser.newPage BrowserContext.newPage
+        Browser.setSessionGeo""",
+    "the core sleeps after writing, or between two attempts, with no point where the place can be let go": """
+        ElementHandle.check ElementHandle.click ElementHandle.dblclick ElementHandle.dispatchEvent ElementHandle.fill
+        ElementHandle.focus ElementHandle.hover ElementHandle.press ElementHandle.selectOption ElementHandle.selectText
+        ElementHandle.setInputFiles ElementHandle.tap ElementHandle.type ElementHandle.uncheck ElementHandle.waitForSelector
+        Frame.blur Frame.check Frame.click Frame.dblclick Frame.dispatchEvent Frame.dragAndDrop Frame.fill Frame.focus Frame.hover
+        Frame.press Frame.selectOption Frame.selectText Frame.setInputFiles Frame.tap Frame.type Frame.uncheck Frame.waitForSelector
+        Frame.waitForElementState Page.keyboardDown Page.keyboardInsertText Page.keyboardPress Page.keyboardType Page.keyboardUp
+        Page.mouseClick Page.mouseDown Page.mouseMove Page.mouseUp Page.mouseWheel Page.touchscreenTap""",
+}
+
+
+def _types(of: type = Dispatcher):
+    for kind in of.__subclasses__():
+        if kind.__module__.startswith("invisible_playwright._juggler"):
+            yield kind
+        yield from _types(kind)
+
+
+def test_every_method_is_either_placed_by_the_engine_or_listed_with_why_not():
+    listed = [method for methods in ELSEWHERE.values() for method in methods.split()]
+    assert len(listed) == len(set(listed)), "a method is listed under two reasons"
+    replied, placed, unplaced = set(), set(), set()
+    for kind in set(_types()):
+        methods = set(kind.METHODS) - NO_REPLY_METHODS
+        assert kind.IN_ENGINE_ORDER <= set(kind.METHODS), kind.__name__
+        for method in methods:
+            name = "%s.%s" % (kind.TYPE, method)
+            replied.add(name)
+            (placed if method in kind.IN_ENGINE_ORDER else unplaced).add(name)
+    assert not set(listed) - replied, "listed and not a method with a reply: %s" % sorted(set(listed) - replied)
+    assert not set(listed) & placed, "listed and placed by the engine too: %s" % sorted(set(listed) & placed)
+    assert not unplaced - set(listed), "neither placed nor listed: %s" % sorted(unplaced - set(listed))
