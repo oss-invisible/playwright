@@ -1,0 +1,8 @@
+{
+ "wrapper.unit.udp": -1,
+ "wrapper.unit.all.linux": -1,
+ "wrapper.unit.all.windows": -1,
+ "consumes": [
+  "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_launches_of_the_lab_and_the_beginnings_of_their_closes_are_noted_in_order"
+ ]
+}
