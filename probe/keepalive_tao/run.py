@@ -28,12 +28,12 @@ import run as bank  # noqa: E402  wpt_bank/run.py
 cells, retail = bank.cells, bank.retail
 
 # name: the engine the client drives (new_page, then goto)
-CLIENT = {"ours": "ours", "off": "off", "off-a": "off-a", "off-b": "off-b", "off-d": "off-d"}
+CLIENT = {"ours": "ours", "off": "off", "off-a": "off-a", "off-d": "off-d"}
 # name: engine, tab or window per page, in a container of its own, no Juggler agents born in that container
 MARIONETTE = {"m2": ("off", "tab", False, False), "m2-win": ("off", "win", False, False), "m2-win-a": ("off-a", "win", False, False), "m2-win-b": ("off-b", "win", False, False),
               "m2-win-c": ("off-c", "win", False, False), "m2-win-d": ("off-d", "win", False, False), "m2-win-e": ("off-e", "win", False, False),
               "m3-win": ("off-m3", "win", False, False), "m2-cont": ("off", "win", True, False), "n-cont": ("off-n", "win", True, True)}
-ARMS = ("retail", "retail-win", "ours", "off", "off-a", "off-b", "off-d", "off-newctx", "m-ours", "m-ours-win", *MARIONETTE)
+ARMS = ("retail", "retail-win", "ours", "off", "off-a", "off-d", "off-newctx", "m-ours", "m-ours-win", *MARIONETTE)
 KEEPALIVE_ARMS = {"retail", "retail-win", "ours", "off", "off-newctx", "m-ours-win", "m2-win"}
 
 IMG = "/content-security-policy/img-src/img-src-none-blocks-css-background-image.html"
@@ -249,9 +249,8 @@ def new_context_side(arm: dict, trust_model: Path, dpr: float):
 def marionette_side(arm: dict, shape: str, own_container: bool, no_agents: bool, smoke: bool, trust_model: Path, dpr: float):
     """The product with its Juggler pipe, the pages opened and driven through Marionette."""
     os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
-    with session_of(arm, trust_model, extra_args=list(bank.MARIONETTE_ARGS), extra_prefs={"marionette.port": 0}) as (_, context, profile):
-        if not context.pages:
-            context.new_page()      # NewSession is answered once a window exists
+    with session_of(arm, trust_model, extra_args=list(bank.MARIONETTE_ARGS), extra_prefs={"marionette.port": 0}) as (_, _, profile):
+        # No page of the client here: with the agents gone from the default container it never comes up. The launch has its own window, and NewSession waits for it.
         marionette = bank.webfont_probe._Marionette(bank.webfont_probe.marionette_active_port(profile, timeout=120))
         try:
             marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {"pageLoadStrategy": "none"}}})
