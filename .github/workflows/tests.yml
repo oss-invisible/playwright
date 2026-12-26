@@ -286,6 +286,7 @@ jobs:
     needs: version-raised
     if: needs.version-raised.outputs.raised == 'true'
     uses: ./.github/workflows/e2e.yml
+    secrets: inherit
     with:
       copy: "-copy2"
 
@@ -294,6 +295,7 @@ jobs:
     needs: version-raised
     if: needs.version-raised.outputs.raised == 'true'
     uses: ./.github/workflows/e2e.yml
+    secrets: inherit
     with:
       copy: "-copy3"
 

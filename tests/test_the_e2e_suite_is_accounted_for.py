@@ -137,6 +137,10 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.intersection: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.worker_canvas: the same readings on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_a_page_cannot_tell_tracking_is_on_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.tracking: the same page on Playwright's own Firefox and on ours with the tracking off and on, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.tracking (second file): the diary of a session, sent to a server of the test; it runs in the row of the tracking, next to what a page reads of it"),
     "tests/test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.tooltip (another file): the url of popups on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py":
@@ -306,7 +310,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.coherence.4: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 124
+EXCLUDED_COUNT = 126
 
 
 @functools.lru_cache(maxsize=None)

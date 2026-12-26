@@ -616,6 +616,24 @@
   "note": "One file, one leg. How often a page reads upside down the WebGL2 canvas a worker drew, 10 launches of 12 readings on retail Firefox 159 (command line, no driver) and on ours, alternated: red when ours is above retail by the one-sided rank-sum of the launches, p <= 0.001 (from firefox-78). The reference is installed only for this row's legs; the whole-suite e2e rows leave the file out, the unit rows hold its test with no browser."
  },
  {
+  "id": "wrapper.e2e.stock_twin.tracking",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 7,
+  "stock_firefox": true,
+  "exact": true,
+  "tests": [
+   "tests/test_a_page_cannot_tell_tracking_is_on_e2e.py",
+   "tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Two files, one leg, from firefox-80. What a page reads with the tracking on and off: the events, the requests and what the page lists on Playwright's own Firefox and on ours with a laboratory key of a paid kind and of a tracked one, and the time of a load and of a chain of requests within 5%. The diary of a session: sent after it closes, with the server slow or off, and after a killed session. The server is one of the test on a loopback address and the key is signed with the secret TRACKING_LAB_KEY. Stock Firefox is installed only for this row's legs; the whole-suite e2e rows leave the files out."
+ },
+ {
   "id": "wrapper.e2e.fontconfig",
   "giro": "G2",
   "os": [
