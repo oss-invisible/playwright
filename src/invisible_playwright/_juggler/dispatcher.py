@@ -593,8 +593,7 @@ class Dispatcher:
             raise ProtocolException(
                 outside or
                 ("%s has no method %r, and %r is INSIDE the perimeter this "
-                 "package covers - so this is a gap, not a decision. See "
-                 "32-stacco-da-playwright.md section 6.5."
+                 "package covers - so this is a gap, not a decision."
                  % (self.TYPE, method, method)))
         return getattr(self, name)(params)
 

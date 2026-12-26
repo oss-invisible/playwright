@@ -7,7 +7,8 @@ Until this, `baseURL` was read nowhere in the server, and
 `new URL(given, base).toString()`, keeping the given text when that throws;
 this server resolves it with the same expression, run by the engine in the
 utility world, so the parser that resolves the address is the parser that
-navigates to it.
+navigates to it. After it, `localhost...` and `127.0.0.1...` typed with no
+scheme are http addresses (`helper.completeUserURL`).
 
 The wiring is checked here with the dispatcher's own two methods and nothing
 else real. The expression is checked by running it next to Playwright's own
@@ -84,6 +85,29 @@ def test_with_a_base_goto_navigates_to_the_resolved_address():
     [(frame_id, _, arguments)] = frame.page.injected.calls
     assert frame_id == "frame"
     assert arguments == ("/empty.html", "http://localhost:8000/sub/")
+
+
+@pytest.mark.parametrize("given, navigated", [
+    ("localhost:3000", "http://localhost:3000"),
+    ("127.0.0.1:8000/p?q=1", "http://127.0.0.1:8000/p?q=1"),
+    ("localhost", "http://localhost"),
+    ("http://localhost:3000/", "http://localhost:3000/"),
+    ("example.test", "example.test"),
+    ("about:blank", "about:blank"),
+])
+def test_an_address_of_this_machine_with_no_scheme_is_an_http_one(given, navigated):
+    """`helper.completeUserURL` of Playwright's server: without it `goto("localhost:3000")` failed, the engine reading `localhost` as a scheme."""
+    frame = _Frame({})
+    frame.op_goto({"url": given})
+    assert frame.lifecycle.urls == [navigated]
+
+
+def test_the_address_is_completed_after_the_base_has_resolved_it():
+    """`new URL("localhost:3000", base)` is the address as given, `localhost` being a scheme to it: the order is the base first."""
+    frame = _Frame({"baseURL": "http://base.test/"})
+    frame.page.injected.call = lambda frame_id, declaration, given, base: given
+    frame.op_goto({"url": "localhost:3000"})
+    assert frame.lifecycle.urls == ["http://localhost:3000"]
 
 
 #: Playwright 1.61.0's own resolution (packages/isomorphic/urlMatch.ts,

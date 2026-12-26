@@ -111,7 +111,7 @@ class _Wire:
 
 
 def _route(server, page):
-    request = SimpleNamespace(page=page, request_id="r1", url="https://site.test/", channel={"guid": "request@1"},
+    request = SimpleNamespace(page=page, request_id="r1", url="https://site.test/", raw_headers=[], channel={"guid": "request@1"},
                               overridden=lambda params: None)
     return RouteDispatcher(server, request).guid
 
