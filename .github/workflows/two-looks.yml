@@ -1,0 +1,231 @@
+# The two looks: the times of a long page, read on the published package, the candidate and retail Firefox 159.0 on the same machine, and judged over several
+# machines by scripts/ci_two_looks.py with the numbers of ci/two-looks.json (both as they are on main: a branch does not judge itself, it may only tighten a number against retail). FIRST LOOK: every case (a
+# system and an arm of the page) on `copies` machines. SECOND LOOK: only for a case with a reading in doubt, on `more` machines, with the published package a second
+# time. The `verdict` job is the one answer and is red on a machine that did not read. Called by tests.yml.
+name: two-looks
+
+on:
+  workflow_call:
+    inputs:
+      core_artifact:
+        description: The `artifact` output of core-on-index.yml (empty when the core comes from the index).
+        type: string
+        default: ''
+      core_source:
+        description: The `source` output of core-on-index.yml, "branch" or "index".
+        type: string
+        required: true
+      core_sha:
+        description: The `core_sha` output of core-on-index.yml, empty when the core comes from the index.
+        type: string
+        default: ''
+      fault:
+        description: 'Only for a proof of the judge. JSON {"<system>/<arm of the page>": ms}, what the page of the candidate waits in its head on the machines of that case.'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  deps:
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: two-looks
+      packages: xvfb libnss3-tools libavcodec60 openbox
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  look:
+    name: look (${{ matrix.os }}, ${{ matrix.case }}, ${{ matrix.machine }})
+    needs: deps
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        case: [new-page, same-page]
+        machine: [1, 2, 3]          # `copies` of ci/two-looks.json
+    env:
+      SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: The Linux packages (the run's deps job)
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: Install them from the files alone
+        if: runner.os == 'Linux'
+        run: |
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The three browsers
+        timeout-minutes: 15
+        uses: ./.github/actions/two-looks-arms
+        with:
+          core-artifact: ${{ inputs.core_artifact }}
+          core-source: ${{ inputs.core_source }}
+          core-sha: ${{ inputs.core_sha }}
+      - name: The judge and its numbers, those of main
+        uses: ./.github/actions/two-looks-judge
+      - name: Read the page on the three browsers
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+          CASE: ${{ matrix.case }}
+          INVPW_TWO_LOOKS_LOOK: first
+          INVPW_TWO_LOOKS_MACHINE: ${{ matrix.machine }}
+          INVPW_TWO_LOOKS_FAULT: ${{ fromJSON(inputs.fault || '{}')[format('{0}/{1}', env.SYSTEM, matrix.case)] || '' }}
+        run: |
+          set -euo pipefail
+          TEMP_DIR="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+          export INVPW_TWO_LOOKS_OUT="$TEMP_DIR/two-looks" INVPW_TWO_LOOKS_CONFIG="$TEMP_DIR/judge/two-looks.json"
+          RUN=(env INVPW_BINARY_PATH="$FF" python -u -m pytest "tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers[$CASE]" -m e2e -p no:cacheprovider -p no:rerunfailures -rfEs -v -s)
+          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: two-looks-first-${{ env.SYSTEM }}-${{ matrix.case }}-${{ matrix.machine }}
+          path: ${{ runner.temp }}/two-looks
+          retention-days: 30
+
+  first:
+    name: first look
+    needs: look
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      more: ${{ steps.second.outputs.more }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: The judge and its numbers, those of main
+        uses: ./.github/actions/two-looks-judge
+      - name: What the machines read
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: two-looks-first-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/readings
+      - name: Judge the first look
+        id: judge
+        run: python3 "$RUNNER_TEMP/judge/ci_two_looks.py" first --config "$RUNNER_TEMP/judge/two-looks.json" --readings "$RUNNER_TEMP/readings" --branch ci/two-looks.json
+      - name: The machines of the second look
+        id: second
+        env:
+          MORE: ${{ steps.judge.outputs.more }}
+        run: |
+          set -euo pipefail
+          echo "more=$(jq -c 'map(. + {os: (if .system == "windows" then "windows-latest" else "ubuntu-24.04" end)})' <<< "$MORE")" >> "$GITHUB_OUTPUT"
+
+  more:
+    name: more (${{ matrix.os }}, ${{ matrix.case }}, ${{ matrix.machine }})
+    needs: [deps, first]
+    if: needs.first.outputs.more != '' && needs.first.outputs.more != '[]'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.first.outputs.more) }}
+    env:
+      SYSTEM: ${{ matrix.system }}
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: The Linux packages (the run's deps job)
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: Install them from the files alone
+        if: runner.os == 'Linux'
+        run: |
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The three browsers
+        timeout-minutes: 15
+        uses: ./.github/actions/two-looks-arms
+        with:
+          core-artifact: ${{ inputs.core_artifact }}
+          core-source: ${{ inputs.core_source }}
+          core-sha: ${{ inputs.core_sha }}
+      - name: The judge and its numbers, those of main
+        uses: ./.github/actions/two-looks-judge
+      - name: Read the page on the three browsers and the published one twice
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+          CASE: ${{ matrix.case }}
+          INVPW_TWO_LOOKS_LOOK: second
+          INVPW_TWO_LOOKS_MACHINE: ${{ matrix.machine }}
+          INVPW_TWO_LOOKS_FAULT: ${{ fromJSON(inputs.fault || '{}')[format('{0}/{1}', env.SYSTEM, matrix.case)] || '' }}
+        run: |
+          set -euo pipefail
+          TEMP_DIR="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+          export INVPW_TWO_LOOKS_OUT="$TEMP_DIR/two-looks" INVPW_TWO_LOOKS_CONFIG="$TEMP_DIR/judge/two-looks.json"
+          RUN=(env INVPW_BINARY_PATH="$FF" python -u -m pytest "tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers[$CASE]" -m e2e -p no:cacheprovider -p no:rerunfailures -rfEs -v -s)
+          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: two-looks-second-${{ env.SYSTEM }}-${{ matrix.case }}-${{ matrix.machine }}
+          path: ${{ runner.temp }}/two-looks
+          retention-days: 30
+
+  verdict:
+    name: verdict
+    needs: [deps, look, first, more]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: The judge and its numbers, those of main
+        uses: ./.github/actions/two-looks-judge
+      - name: What the machines read
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: two-looks-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/readings
+      - name: The verdict
+        run: python3 "$RUNNER_TEMP/judge/ci_two_looks.py" verdict --config "$RUNNER_TEMP/judge/two-looks.json" --readings "$RUNNER_TEMP/readings" --branch ci/two-looks.json
+      - name: refuse unless every job ran
+        if: always()
+        env:
+          DEPS: ${{ needs.deps.result }}
+          LOOK: ${{ needs.look.result }}
+          FIRST: ${{ needs.first.result }}
+          MORE: ${{ needs.more.result }}
+          ASKED: ${{ needs.first.outputs.more }}
+        run: |
+          echo "deps: $DEPS  look: $LOOK  first: $FIRST  more: $MORE"
+          if [ "$DEPS" != success ] || [ "$LOOK" != success ] || [ "$FIRST" != success ]; then
+            echo "a job of the two looks is not green"; exit 1
+          fi
+          # The second look is skipped only when the first one asked for no machine.
+          if [ "$MORE" != success ] && { [ "$MORE" != skipped ] || [ "$ASKED" != '[]' ]; }; then
+            echo "the second look did not run"; exit 1
+          fi

@@ -1,16 +1,15 @@
-"""The verdict of ``test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py`` is green on what F372 declares alone and red on each difference it is there for, without a browser."""
+"""The verdict of ``test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py`` is green on what F383 declares alone and red on each difference it is there for, and the judge of
+the times of that page (``scripts/ci_two_looks.py``) is green where the ceilings and floors of F372 were once red on the machine of a job, without a browser."""
 from __future__ import annotations
 
 import copy
+import statistics
 
+import _two_looks_records as records
 import pytest
-
 import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as twin
 
 pytestmark = pytest.mark.unit
-
-
-DECLARED = twin.DECLARED["win32", False]
 
 
 def _record():
@@ -19,38 +18,24 @@ def _record():
     return {"loads": loads, "gotos": twin.LOADS, "seconds": 343.0, "requests": ["/page"] * twin.LOADS, "background": 0, "neither": []}
 
 
-def _ours():
-    """Ours as declared: the retail record with each declared reading 5 ms longer."""
-    record = _record()
-    for load in record["loads"]:
-        for name in DECLARED:
-            load["times"][name] += 5
-    return record
-
-
-def _shift(record, name, ms):
-    for load in record["loads"]:
-        load["times"][name] += ms
-
-
 def test_the_declared_difference_alone_is_green():
     retail = _record()
     retail["background"] = 1
-    assert twin._verdict(retail, _ours(), DECLARED) == []
+    assert twin._verdict(retail, _record()) == []
 
 
 @pytest.mark.parametrize("background, seconds", [(1, 299.0), (2, 599.0)], ids=["before-the-first-tick", "two-in-one-tick"])
 def test_more_loads_in_the_background_on_retail_than_ticks_is_red(background, seconds):
     retail = _record()
     retail["background"], retail["seconds"] = background, seconds
-    assert "F383 declares at most" in "\n".join(twin._verdict(retail, _ours(), DECLARED))
+    assert "F383 declares at most" in "\n".join(twin._verdict(retail, _record()))
 
 
 def test_a_goto_that_neither_browser_asks_for_is_red():
-    retail, ours = _record(), _ours()
+    retail, ours = _record(), _record()
     retail["requests"].pop()
     ours["requests"].pop()
-    assert "one each of 40" in "\n".join(twin._verdict(retail, ours, DECLARED))
+    assert "one each of 40" in "\n".join(twin._verdict(retail, ours))
 
 
 #: The headers of the two requests of run 51609069431, the ones the grouping reads.
@@ -82,127 +67,56 @@ def test_a_request_is_of_one_group_by_its_headers(path, headers, group):
     (lambda r: r["loads"][3]["snapshots"].pop(), "load 4: the page read its document 2 times (3 expected)"),
     (lambda r: r["loads"][30]["snapshots"].pop(), "load 31: the page read its document 1 times (2 expected)"),
     (lambda r: r["loads"][0]["types"].append("longtask"), "entry types"),
-    (lambda r: _shift(r, "long_tasks", 50), "long_tasks (the total duration of the long tasks): ours is longer"),
-    (lambda r: _shift(r, "long_tasks", -50), "long_tasks (the total duration of the long tasks): ours is shorter"),
-    (lambda r: _shift(r, "load", -100), "load (responseEnd to loadEventEnd): what F372 declares is gone"),
-    (lambda r: _shift(r, "load", -5), "load (responseEnd to loadEventEnd): what F372 declares is gone"),
-    (lambda r: _shift(r, "load", 90), "load (responseEnd to loadEventEnd): what F372 declares has grown"),
-    (lambda r: _shift(r, "dom_content_loaded", -5), "dom_content_loaded (responseEnd to domContentLoadedEventEnd): what F372 declares is gone"),
-    (lambda r: _shift(r, "dom_content_loaded", 70), "dom_content_loaded (responseEnd to domContentLoadedEventEnd): what F372 declares has grown"),
-    (lambda r: _shift(r, "longest_gap", -40), "longest_gap (the longest gap between two turns of the zero-delay timer chain in the first 2 s): what F372 declares is gone"),
-    (lambda r: _shift(r, "longest_gap", 155), "longest_gap (the longest gap between two turns of the zero-delay timer chain in the first 2 s): what F372 declares has grown"),
-], ids=["requests", "ours-background", "neither-group", "document", "document-timed-load", "readings-missing", "readings-missing-timed", "entry-types", "other-longer", "other-shorter", "declared-shorter", "load-gone", "load-grown",
-        "dcl-gone", "dcl-grown", "gap-gone", "gap-grown"])
+], ids=["requests", "ours-background", "neither-group", "document", "document-timed-load", "readings-missing", "readings-missing-timed", "entry-types"])
 def test_a_difference_is_red(change, word):
-    ours = copy.deepcopy(_ours())
+    ours = copy.deepcopy(_record())
     change(ours)
-    problems = twin._verdict(_record(), ours, DECLARED)
+    problems = twin._verdict(_record(), ours)
     assert problems and word in "\n".join(problems), problems
 
 
 @pytest.mark.parametrize("retail_ms, longer, red", [(48.0, 32.0, False), (48.0, 44.0, True), (96.0, 64.0, False), (38.0, 35.0, True)],
                          ids=["slow-machine-inside", "slow-machine-over", "twice-as-slow-inside", "engine-77"])
-def test_the_ceiling_of_a_new_page_under_windows_follows_the_time_of_retail(retail_ms, longer, red):
-    retail = _record()
-    for load in retail["loads"]:
-        load["times"]["load"] = retail_ms
-    ours = copy.deepcopy(retail)
-    for load in ours["loads"]:
-        load["times"]["load"] += longer
-        for name in ("dom_content_loaded", "longest_gap"):
-            load["times"][name] += 5
-    assert ("load (responseEnd to loadEventEnd): what F372 declares has grown" in "\n".join(twin._verdict(retail, ours, DECLARED))) == red
+def test_the_ceiling_of_a_new_page_under_windows_follows_the_time_of_retail(tmp_path, monkeypatch, retail_ms, longer, red):
+    cfg = records.config({"windows/new-page": {"load": {"retail": records.entry(1.6, 0.03, 0.05)}}})
+    arms = {"retail": {"load": retail_ms}, "candidate": {"load": retail_ms + longer}}
+    assert records.red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
-def test_the_other_ceilings_are_in_ms():
-    ours = _record()
-    for load in ours["loads"]:
-        for name in ("dom_content_loaded", "load", "longest_gap"):
-            load["times"][name] += 5
-    _shift(ours, "load", 13)
-    assert "ceiling 17.0 ms" in "\n".join(twin._verdict(_record(), ours, twin.DECLARED["linux", False]))
+@pytest.mark.parametrize("name, retail_ms, longer, red", [("dom_content_loaded", 9.5, 7.95, False), ("load", 16.0, 8.6, False), ("dom_content_loaded", 8.0, 0.0, True),
+                                                          ("load", 13.0, 0.0, True)], ids=["dcl-slow-job-51823879333", "load-slow-job-51823879333", "dcl-gone", "load-gone"])
+def test_the_ceilings_of_the_same_page_under_windows_follow_the_time_of_retail(tmp_path, monkeypatch, name, retail_ms, longer, red):
+    """The job of run 51823879333 was red on ceilings in ms: its machine is slower, and as a ratio to retail it reads what is declared."""
+    cfg = records.declared("windows/same-page", name)
+    del cfg["cases"]["windows/same-page"][name]["published"]
+    arms = {"retail": {name: retail_ms}, "candidate": {name: retail_ms + longer}}
+    assert records.red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
-def test_the_same_page_arm_declares_no_gap():
-    ours = _ours()
-    _shift(ours, "longest_gap", 50)
-    assert "longest_gap (" in "\n".join(twin._verdict(_record(), ours, twin.DECLARED["linux", True]))
+def test_the_longer_gap_the_published_version_has_on_the_same_page_under_windows_is_green(tmp_path, monkeypatch):
+    cfg = records.declared("windows/same-page", "longest_gap")
+    arms = {"retail": {"longest_gap": 6.0}, "published": {"longest_gap": 7.0}, "candidate": {"longest_gap": 7.0}}
+    assert not records.red_of(tmp_path, monkeypatch, cfg, lambda machine: arms)
 
 
-def _machine(dom_content_loaded, load_event):
-    """A record of a machine whose retail reads ``dom_content_loaded`` and ``load_event`` ms: the ceilings of the same page under Windows depend on them."""
-    record = _record()
-    for load in record["loads"]:
-        load["times"]["dom_content_loaded"] = dom_content_loaded
-        load["times"]["load"] = load_event
-    return record
-
-
-@pytest.mark.parametrize("name, longer, red", [("longest_gap", 0.0, False), ("longest_gap", 1.7, False), ("longest_gap", 1.9, True), ("longest_gap", -1.0, True),
-                                               ("dom_content_loaded", 6.7, False), ("dom_content_loaded", 6.9, True), ("load", 7.9, False), ("load", 8.1, True)])
-def test_the_same_page_arm_under_windows_keeps_floor_and_ceiling_of_the_machines(name, longer, red):
-    retail = _machine(8.0, 13.0)
-    ours = copy.deepcopy(retail)
-    for load in ours["loads"]:
-        load["times"]["dom_content_loaded"] += 5
-        load["times"]["load"] += 5
-    for load, theirs in zip(ours["loads"], retail["loads"]):
-        load["times"][name] = theirs["times"][name] + longer
-    assert any(line.startswith(name + " (") for line in twin._verdict(retail, ours, twin.DECLARED["win32", True])) == red
-
-
-@pytest.mark.parametrize("name, retail_ms, longer, red", [
-    ("dom_content_loaded", 6.0, 5.45, False), ("dom_content_loaded", 6.0, 6.9, True),
-    ("dom_content_loaded", 16.0, 13.5, False), ("dom_content_loaded", 16.0, 13.7, True), ("load", 26.0, 15.5, False), ("load", 26.0, 15.7, True),
-    ("dom_content_loaded", 9.5, 7.95, False), ("load", 16.0, 8.6, False), ("dom_content_loaded", 8.0, 0.0, True), ("load", 13.0, 0.0, True)],
-    ids=["dcl-fast-job-51749191450", "dcl-fast-job-over", "dcl-twice-as-slow-inside", "dcl-twice-as-slow-over", "load-twice-as-slow-inside", "load-twice-as-slow-over",
-         "dcl-slow-job-51823879333", "load-slow-job-51823879333", "dcl-gone", "load-gone"])
-def test_the_ceilings_of_the_same_page_under_windows_follow_the_time_of_retail(name, retail_ms, longer, red):
-    times = {"dom_content_loaded": 8.0, "load": 13.0, name: retail_ms}
-    retail = _machine(times["dom_content_loaded"], times["load"])
-    ours = copy.deepcopy(retail)
-    for load in ours["loads"]:
-        load["times"]["dom_content_loaded"] += 5
-        load["times"]["load"] += 5
-    for load in ours["loads"]:
-        load["times"][name] = retail_ms + longer
-    assert any(line.startswith(name + " (") for line in twin._verdict(retail, ours, twin.DECLARED["win32", True])) == red
-
-
-def test_the_longer_gap_the_published_version_has_on_the_same_page_under_windows_is_green():
-    retail = _record()
-    for load in retail["loads"]:
-        load["times"]["longest_gap"] = 6.0
-    ours = copy.deepcopy(retail)
-    for load in ours["loads"]:
-        load["times"]["dom_content_loaded"] += 5
-        load["times"]["load"] += 5
-        load["times"]["longest_gap"] += 1
-    assert twin._verdict(retail, ours, twin.DECLARED["win32", True]) == []
-
-
-#: (median of retail, mean of the middle half of ours minus retail) of the longest gap in ms, of the 28 Windows jobs of a new page the floor comes from (the e2e's docstring names the runs).
+#: (median of retail, mean of the middle half of ours minus retail) of the longest gap in ms, of 28 Windows jobs of a new page, one machine each, of the engines 78 and 79: the 24 of run
+#: 51614764635 and that arm of the gates 51698951448, 51717192889, 51720888204 and 51726938765.
 GAP_NEW_PAGE_WIN = [(11, 3.65), (10, 4.2), (15, 7.55), (14, 12.75), (12, 3.95), (11.5, 4.25), (14, 9.75), (11, 1.4), (14.5, 9.5), (11, 3.35), (14, 6.45), (14, 11.25), (11, 3.55), (12, 4.1),
                     (15, 8.45), (15, 14.1), (14, 6.6), (15, 11.3), (10.5, 2.45), (13, 9.3), (10, 3.7), (11, 4.5), (15, 4.35), (14, 6.6), (9, 2.25), (10.5, 3.1), (15, 6.85), (11, -0.15)]
 
 
-def _gap_is_red(retail_gap, longer):
-    """Whether the verdict of a new page under Windows names the longest gap, with retail at ``retail_gap`` ms and ours ``longer`` ms above it in each round."""
-    retail = _record()
-    for load in retail["loads"]:
-        load["times"]["longest_gap"] = float(retail_gap)
-    ours = copy.deepcopy(retail)
-    for load in ours["loads"]:
-        load["times"]["dom_content_loaded"] += 5
-        load["times"]["load"] += 5
-        load["times"]["longest_gap"] += longer
-    return any(line.startswith("longest_gap (") for line in twin._verdict(retail, ours, DECLARED))
-
-
-def test_the_gap_of_each_machine_of_a_new_page_under_windows_is_green():
-    assert [(retail, longer) for retail, longer in GAP_NEW_PAGE_WIN if _gap_is_red(retail, longer)] == []
-
-
-@pytest.mark.parametrize("longer, red", [(-2.7, False), (-2.8, True), (14.2, False), (14.4, True)], ids=["at-the-floor-inside", "under-the-floor", "at-the-ceiling-inside", "over-the-ceiling"])
-def test_the_gap_of_a_new_page_under_windows_has_floor_and_ceiling_as_shares_of_retail(longer, red):
-    assert _gap_is_red(11, longer) == red
+def test_the_gap_of_each_machine_of_a_new_page_under_windows_is_green(tmp_path, monkeypatch):
+    """Each machine in turn as the three of the first look, the ten of the second the ones after it: the noise and the margin of the repo, around the mean of these 28."""
+    ratios = [(retail + longer) / retail for retail, longer in GAP_NEW_PAGE_WIN]
+    cfg = records.declared("windows/new-page", "longest_gap")
+    references = cfg["cases"]["windows/new-page"]["longest_gap"]
+    del references["published"]
+    references["retail"]["share"] = statistics.fmean(ratios)
+    red = []
+    for first, ratio in enumerate(ratios):
+        def arms(machine, first=first):
+            read = ratios[first] if machine <= cfg["copies"] else ratios[(first + machine - cfg["copies"]) % len(ratios)]
+            return {"retail": {"longest_gap": 100.0}, "candidate": {"longest_gap": 100.0 * read}}
+        if records.red_of(tmp_path / str(first), monkeypatch, cfg, arms):
+            red.append((first, ratio))
+    assert red == []

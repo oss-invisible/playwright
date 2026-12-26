@@ -1,0 +1,346 @@
+"""The judge of the two looks: what several machines read of a page on several browsers, as equal, in doubt or red.
+
+    python scripts/ci_two_looks.py first   --config ci/two-looks.json --readings DIR [--branch ci/two-looks.json]
+    python scripts/ci_two_looks.py verdict --config ci/two-looks.json --readings DIR [--branch ci/two-looks.json]
+
+``DIR`` holds the files the measuring test writes, one per machine (``tests/test_the_times_of_a_long_page_e2e.py``): the loads of each browser, each with its readings. A CASE is a system and an
+arm of the page (``linux/same-page``). The config names, for each case and each reading, what the CANDIDATE is compared with (the REFERENCES ``published`` and ``retail``), and for each how the
+candidate is expected to follow it (``fixed`` ms plus ``share`` of the reference), the NOISE between machines, the MARGIN of an identical copy, the run that ESTIMATED them and the runs, others than
+that one, the choice of ``fixed`` and ``share`` was VERIFIED against. All is judged on the machine that read it: a reading of a browser there is the mean of the middle half of its loads, and the deviation of a machine is the
+candidate over the expected one, ``fixed + share x reference``, minus 1 (with ``"kind": "ms"``, the candidate minus the expected one, in ms: for a reading that is 0 on both). The deviation judged is
+the mean of the machines'.
+
+``fixed`` is 0 where the candidate is a share of the reference on every machine; it is over 0 where part of a time does not grow with the speed of the machine, so that a slow one and a fast one
+read the same deviation.
+
+A deviation against ``published`` counts when the candidate is SLOWER; against ``retail``, whose expected value is what is declared to differ, in either direction: grown, or gone.
+
+FIRST LOOK, ``copies`` machines per case: a reading is in doubt when its deviation is beyond the larger of ``doubt`` x noise / sqrt(copies) and the margin. ``first`` writes the machines of the
+second look (``more`` of each case with a doubt) as ``more=`` on ``GITHUB_OUTPUT``. SECOND LOOK, on those machines, with the published package a second time (``published_bis``): ``verdict`` judges
+each reading in doubt on all the machines, red beyond the larger of ``red`` x noise / sqrt(copies + more) and the margin; and if the second copy stands from the first one by more than the margin on
+the mean of the machines of the second look, the bench is broken and nothing it read can be trusted: red.
+
+A ROUND MAY ONLY TIGHTEN. ``--config`` is the file of main, so that a branch does not judge itself; a change that closes a difference would then be red by the numbers it replaces. With ``--branch``,
+the file of the commit, an entry against ``retail`` takes its ``share`` and ``fixed`` from there when they declare less of a difference: same ``kind``, ``noise`` and ``margin``, and on every
+machine of the first look an expected value between what retail reads there and the one main expects (never a difference on the other side). Every other difference of that file is ignored.
+
+A round that COULD NOT SEE a declared difference disappear says so: for an entry against ``retail`` that declares one, when a candidate that read what retail reads on the machines of the first
+look would stand within the limit of the verdict (a slow machine under an entry with ``fixed``, or a difference smaller than the margin). That line is no red and changes no outcome.
+
+A machine that is missing, read twice or not asked for, a browser with fewer loads than ``rounds``, a reading that is not a number: red. Nothing is printed but the entries taken from the branch,
+equal, doubt, red, the differences the round could not see disappear and what is missing. Only a red reading says more on its line: how far it stands from the expected value, the limit it passed,
+the rule and what to do.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+CANDIDATE = "candidate"
+COPY = "published_bis"
+REFERENCES = ("published", "retail")
+#: What an entry of the config can say of a reading against a reference.
+FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified")
+#: (case, look, machine) -> the record of that machine.
+Records = Dict[Tuple[str, str, int], Dict[str, Any]]
+
+
+def _number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _run(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def check_config(config: Dict[str, Any]) -> List[str]:
+    """What is wrong in the config."""
+    out = []
+    for name in ("copies", "more", "rounds"):
+        if not (isinstance(config.get(name), int) and config[name] > 0):
+            out.append("config: %s is not a positive whole number" % name)
+    for name in ("doubt", "red"):
+        if not (_number(config.get(name)) and config[name] > 0):
+            out.append("config: %s is not a positive number" % name)
+    if not config.get("cases"):
+        out.append("config: no case")
+    for case, readings in (config.get("cases") or {}).items():
+        if not readings:
+            out.append("config: %s has no reading" % case)
+        for reading, references in readings.items():
+            if not references or set(references) - set(REFERENCES):
+                out.append("config: %s %s is compared with %s, not with some of %s" % (case, reading, sorted(references), ", ".join(REFERENCES)))
+                continue
+            for reference, entry in references.items():
+                where = "config: %s %s against %s" % (case, reading, reference)
+                if entry.get("kind", "ratio") not in ("ratio", "ms"):
+                    out.append("%s: kind is neither ratio nor ms" % where)
+                for name in sorted(set(entry) - set(FIELDS)):
+                    out.append("%s: %s is not a field of an entry" % (where, name))
+                if not (_number(entry.get("share")) and entry["share"] > 0):
+                    out.append("%s: share is not a number over 0" % where)
+                for name in ("noise", "margin"):
+                    if not (_number(entry.get(name)) and entry[name] >= 0):
+                        out.append("%s: %s is not a number from 0 up" % (where, name))
+                if not _number(entry.get("fixed")):
+                    out.append("%s: fixed is not a number" % where)
+                if not _run(entry.get("estimated")):
+                    out.append("%s: no run that estimated it" % where)
+                verified = entry.get("verified")
+                if not (isinstance(verified, list) and verified and all(map(_run, verified))):
+                    out.append("%s: no run that verified it" % where)
+                elif entry.get("estimated") in verified:
+                    out.append("%s: verified against the run that estimated it" % where)
+    return out
+
+
+def read_records(directory: Path) -> Tuple[Records, List[str]]:
+    records: Records = {}
+    problems: List[str] = []
+    for path in sorted(directory.rglob("*.json")):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            key = ("%s/%s" % (record["system"], record["case"]), str(record["look"]), int(record["machine"]))
+            record["arms"].items()
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            problems.append("%s is not a reading of a machine (%s)" % (path.name, type(exc).__name__))
+            continue
+        if key in records:
+            problems.append("%s, %s look, machine %d is read twice" % key)
+        records[key] = record
+    return records, problems
+
+
+def middle_mean(values: List[float]) -> float:
+    """The mean of the middle half of ``values``."""
+    ordered = sorted(values)
+    cut = len(ordered) // 4
+    middle = ordered[cut:len(ordered) - cut]
+    return sum(middle) / len(middle)
+
+
+def _read(record: Dict[str, Any], browser: str, reading: str, rounds: int) -> Optional[float]:
+    """The value of ``reading`` on ``browser`` of one machine, None when the loads are not all there."""
+    loads = record["arms"].get(browser)
+    if not isinstance(loads, list) or len(loads) < rounds:
+        return None
+    values = [load.get(reading) if isinstance(load, dict) else None for load in loads]
+    if not all(_number(value) for value in values):
+        return None
+    return middle_mean(values)
+
+
+def _expected(entry: Dict[str, Any], theirs: float) -> float:
+    return entry["fixed"] + entry["share"] * theirs
+
+
+def _tighter(machines: List[Dict[str, Any]], reading: str, entry: Dict[str, Any], other: Dict[str, Any], rounds: int) -> bool:
+    """Whether ``other`` declares less of a difference from retail than ``entry``, and nothing else (the module's A ROUND MAY ONLY TIGHTEN)."""
+    if (other.get("kind", "ratio"), other["noise"], other["margin"]) != (entry.get("kind", "ratio"), entry["noise"], entry["margin"]):
+        return False
+    if (other["share"], other["fixed"]) == (entry["share"], entry["fixed"]):
+        return False
+    reads = [_read(record, "retail", reading, rounds) for record in machines]
+    if not reads or None in reads:
+        return False
+    return all(min(theirs, _expected(entry, theirs)) <= _expected(other, theirs) <= max(theirs, _expected(entry, theirs)) for theirs in reads)
+
+
+def tightened(config: Dict[str, Any], path: Path, records: Records) -> Tuple[Dict[str, Any], List[str]]:
+    """``config``, the numbers of main, with the entries against retail that the file of the branch at ``path`` tightens, and a line for each. A file that cannot judge gives none."""
+    try:
+        branch = json.loads(path.read_text(encoding="utf-8"))
+        wrong = check_config(branch)
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        wrong = [type(exc).__name__]
+    if wrong:
+        return config, ["the numbers of the branch are not read: %s" % wrong[0]]
+    out = json.loads(json.dumps(config))
+    taken = []
+    for case, readings in out["cases"].items():
+        machines = [records[(case, "first", machine)] for machine in range(1, out["copies"] + 1) if (case, "first", machine) in records]
+        for reading, references in readings.items():
+            entry = references.get("retail")
+            other = branch["cases"].get(case, {}).get(reading, {}).get("retail")
+            if entry and other and _tighter(machines, reading, entry, other, out["rounds"]):
+                taken.append("%s %s against retail: taken from the branch (share %s, fixed %s; main has share %s, fixed %s)"
+                             % (case, reading, other["share"], other["fixed"], entry["share"], entry["fixed"]))
+                references["retail"] = dict(entry, share=other["share"], fixed=other["fixed"])
+    return out, taken
+
+
+def _deviations(records: List[Dict[str, Any]], browser: str, against: str, reading: str, entry: Dict[str, Any], rounds: int, where: str, problems: List[str]) -> List[float]:
+    """How far ``browser`` stands on each machine from what ``entry`` expects of it beside ``against``: a share of the expected time, or with ``kind`` ms a time."""
+    out = []
+    for record in records:
+        mine, theirs = _read(record, browser, reading, rounds), _read(record, against, reading, rounds)
+        at = "%s %s, %s look, machine %d" % (where, reading, record["look"], record["machine"])
+        if mine is None or theirs is None:
+            problems.append("%s: %s is missing on %s" % (at, reading, browser if mine is None else against))
+        else:
+            expected = _expected(entry, theirs)
+            if entry.get("kind") == "ms":
+                out.append(mine - expected)
+            elif theirs <= 0 or expected <= 0:
+                problems.append("%s: %s reads %s on %s, no ratio" % (at, reading, theirs, against))
+            else:
+                out.append(mine / expected - 1)
+    return out
+
+
+def _limit(entry: Dict[str, Any], factor: float, machines: int) -> float:
+    return max(factor * entry["noise"] / math.sqrt(machines), entry["margin"])
+
+
+def _beyond(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float) -> bool:
+    """Whether the machines stand from the expected value by more than ``factor`` x their noise / sqrt(machines), and than the margin."""
+    deviation = sum(deviations) / len(deviations)
+    limit = _limit(entry, factor, len(deviations))
+    return (abs(deviation) if reference == "retail" else deviation) > limit
+
+
+#: Against each reference, what a reading has to do to be green.
+RULES = {"published": "the candidate is not slower than the published package", "retail": "the candidate differs from retail only as declared"}
+
+
+def _why(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float) -> str:
+    """What the line of a red reading says besides red: how far, the limit passed, the rule and what to do."""
+    scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
+    return ("%+.1f%s from the expected value on %d machines, beyond the limit of %.1f%s. Rule: %s. To correct: compare the loads of the browsers in the artifacts two-looks-* of the run and find what "
+            "this change does on the path of a load; a difference that is meant is declared in ci/two-looks.json on main (from a branch the judge takes only an entry that declares less)."
+            % (sum(deviations) / len(deviations) * scale, unit, len(deviations), _limit(entry, factor, len(deviations)) * scale, unit, RULES[reference]))
+
+
+def _machines(records: Records, case: str, look: str, wanted: range, problems: List[str]) -> Optional[List[Dict[str, Any]]]:
+    missing = [machine for machine in wanted if (case, look, machine) not in records]
+    if missing:
+        problems.append("%s: the %s look has no reading of machine %s" % (case, look, ", ".join(map(str, missing))))
+        return None
+    return [records[(case, look, machine)] for machine in wanted]
+
+
+def first_look(config: Dict[str, Any], records: Records, problems: List[str]) -> Dict[Tuple[str, str, str], bool]:
+    """(case, reading, reference) -> in doubt, on the machines of the first look. A case that is not all there is left out, with its problem."""
+    out: Dict[Tuple[str, str, str], bool] = {}
+    for case, readings in config["cases"].items():
+        machines = _machines(records, case, "first", range(1, config["copies"] + 1), problems)
+        if machines is None:
+            continue
+        for reading, references in readings.items():
+            for reference, entry in references.items():
+                values = _deviations(machines, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems)
+                if len(values) == len(machines):
+                    out[(case, reading, reference)] = _beyond(values, entry, reference, config["doubt"])
+    return out
+
+
+def second_machines(config: Dict[str, Any]) -> range:
+    return range(config["copies"] + 1, config["copies"] + config["more"] + 1)
+
+
+def doubted(found: Dict[Tuple[str, str, str], bool]) -> List[str]:
+    """The cases with a reading in doubt: the ones that take a second look."""
+    return sorted({case for (case, _, _), doubt in found.items() if doubt})
+
+
+def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str, str, str], bool], problems: List[str],
+                why: Dict[Tuple[str, str, str], str]) -> Dict[Tuple[str, str, str], bool]:
+    """(case, reading, reference) -> red. A reading the first look found equal is not red; one in doubt is judged on the machines of both looks. ``why`` takes what each red one says."""
+    red = {key: False for key in found}
+    for case in doubted(found):
+        more = _machines(records, case, "second", second_machines(config), problems)
+        if more is None:
+            continue
+        both = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1)] + more
+        for reading, references in config["cases"][case].items():
+            if "published" in references:                              # the identical copy, on every reading of the case
+                entry = dict(references["published"], fixed=0, share=1)      # a copy is expected to read what the other one reads
+                copies = _deviations(more, COPY, "published", reading, entry, config["rounds"], "%s, the identical copy" % case, problems)
+                if len(copies) == len(more):
+                    if abs(sum(copies) / len(copies)) > entry["margin"]:
+                        problems.append("%s %s: the bench is broken, two copies of the published package stand apart by more than the margin" % (case, reading))
+            for reference, entry in references.items():
+                if found.get((case, reading, reference)):
+                    values = _deviations(both, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems)
+                    if len(values) == len(both):
+                        red[(case, reading, reference)] = _beyond(values, entry, reference, config["red"])
+                        if red[(case, reading, reference)]:
+                            why[(case, reading, reference)] = _why(values, entry, reference, config["red"])
+    return red
+
+
+def unseen(config: Dict[str, Any], records: Records) -> List[str]:
+    """A line for each declared difference from retail that this round could not see disappear (the module's paragraph on it)."""
+    out = []
+    for case, readings in config["cases"].items():
+        machines = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1) if (case, "first", machine) in records]
+        for reading, references in readings.items():
+            entry = references.get("retail")
+            if not machines or not entry or (entry["share"], entry["fixed"]) == (1, 0):
+                continue
+            gone = _deviations(machines, "retail", "retail", reading, entry, config["rounds"], case, [])     # a candidate that reads what retail reads
+            if len(gone) != len(machines):
+                continue
+            away = sum(gone) / len(gone)
+            limit = max(_limit(entry, config["doubt"], config["copies"]), _limit(entry, config["red"], config["copies"] + config["more"]))
+            if abs(away) <= limit:
+                theirs = sum(_read(record, "retail", reading, config["rounds"]) for record in machines) / len(machines)
+                scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
+                out.append("%s %s against retail: this round cannot see the declared difference disappear (retail reads %.1f ms, declared %.1f ms: a candidate at the time of retail would stand "
+                           "%+.1f%s from it, within the limit of %.1f%s)" % (case, reading, theirs, _expected(entry, theirs), away * scale, unit, limit * scale, unit))
+    return out
+
+
+def _unasked(config: Dict[str, Any], records: Records, cases_again: List[str]) -> List[str]:
+    """The readings nobody asked for: a case the config does not have, a machine out of its look, a second look of a case with no doubt."""
+    asked = {(case, "first", machine) for case in config["cases"] for machine in range(1, config["copies"] + 1)}
+    asked |= {(case, "second", machine) for case in cases_again for machine in second_machines(config)}
+    return ["%s, %s look, machine %d was not asked for" % key for key in sorted(set(records) - asked)]
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="The judge of the two looks.")
+    parser.add_argument("look", choices=("first", "verdict"))
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--readings", type=Path, required=True)
+    parser.add_argument("--branch", type=Path, help="the config of the commit: what it tightens against retail is taken")
+    args = parser.parse_args(argv)
+    config = json.loads(args.config.read_text(encoding="utf-8"))
+    problems = check_config(config)
+    if problems:
+        print("\n".join(problems))
+        return 1
+    records, problems = read_records(args.readings)
+    if args.branch:
+        config, taken = tightened(config, args.branch, records)
+        for line in taken:
+            print(line)
+    found = first_look(config, records, problems)
+    why: Dict[Tuple[str, str, str], str] = {}
+    again = doubted(found)
+    if args.look == "first":
+        judged, bad = found, "doubt"
+        problems += _unasked(config, records, [])
+        more = [{"system": case.split("/")[0], "case": case.split("/")[1], "machine": machine} for case in again for machine in second_machines(config)]
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+                handle.write("more=%s\n" % json.dumps(more, separators=(",", ":")))
+    else:
+        judged, bad = second_look(config, records, found, problems, why), "red"
+        problems += _unasked(config, records, again)
+    for key, is_bad in sorted(judged.items()):
+        print("%s %s against %s: %s%s" % (*key, bad if is_bad else "equal", ", " + why[key] if key in why else ""))
+    for line in unseen(config, records):
+        print(line)
+    for problem in problems:
+        print("red: %s" % problem)
+    return 1 if problems or (args.look == "verdict" and any(judged.values())) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -113,7 +113,8 @@ def test_the_repository_is_green():
 
 def test_the_configuration_names_the_kind_and_a_debt_of_well_formed_entries():
     cfg = json.loads((ROOT / CONFIG).read_text(encoding="utf-8"))
-    assert cfg["kind"] == "wrapper" and cfg["lists"] == [LIST]
+    # The second list is the round of the two looks, which no row of the suites holds; test_the_two_looks_judge.py ties it to its workflow.
+    assert cfg["kind"] == "wrapper" and cfg["lists"] == [LIST, "ci/two-looks-rounds.json"]
     for item in cfg["debt"]:
         assert set(item) == {"file", "marker", "nth", "closes", "why"}, item
         assert (ROOT / item["file"]).is_file(), item

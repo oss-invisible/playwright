@@ -211,6 +211,16 @@ jobs:
       core_source: ${{ needs.core-on-index.outputs.source }}
       core_sha: ${{ needs.core-on-index.outputs.core_sha }}
 
+  # The times of a long page in the published package, this one and retail Firefox, judged over several machines (two-looks.yml). The gate needs it.
+  two-looks:
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    uses: ./.github/workflows/two-looks.yml
+    with:
+      core_artifact: ${{ needs.core-on-index.outputs.artifact }}
+      core_source: ${{ needs.core-on-index.outputs.source }}
+      core_sha: ${{ needs.core-on-index.outputs.core_sha }}
+
   # Every commit and tag this change makes public must carry a GitHub noreply
   # email (author, committer, tagger). The judge lives in oss-invisible/core and
   # is read from its main, never from this branch.
@@ -900,7 +910,7 @@ jobs:
         run: python scripts/ci_real_geoip_check.py
 
   gate:
-    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests]
+    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests, two-looks]
     if: always()
     runs-on: ubuntu-latest
     # id-token and attestations are used only on a line round, but a job cannot ask for them by event: every caller of this workflow grants them.
@@ -1009,6 +1019,12 @@ jobs:
               echo "the web-platform-tests are not green"; exit 1
             fi
           fi
+          echo "two-looks:     ${{ needs.two-looks.result }}"
+          if [ "${{ needs.two-looks.result }}" != "success" ]; then
+            if [ "${{ needs.two-looks.result }}" != "skipped" ] || [ "${{ needs.core-on-index.outputs.available }}" = "true" ]; then
+              echo "the times of the long page are not green"; exit 1
+            fi
+          fi
           # A suite that did not run is red; it is skipped only when the core of the pin is not to be had.
           if [ "${{ needs.official.result }}" != "success" ]; then
             if [ "${{ needs.official.result }}" != "skipped" ] || [ "${{ needs.core-on-index.outputs.available }}" = "true" ]; then
@@ -1042,6 +1058,9 @@ jobs:
             # the second round of the web tests runs only when the first leaves pages to settle; a skip with pages to settle is refused
             # by "Every part ran to its end" of web-tests / verdict
             web-tests / settle
+            # the second look of the times runs only when the first leaves a reading in doubt; a skip with machines asked for is refused
+            # by "refuse unless every job ran" of two-looks / verdict
+            two-looks / more*
             *engine cost (*
             *e2e (windows-11-arm*fonts against retail)
             *e2e (page oracle*is it touched)
