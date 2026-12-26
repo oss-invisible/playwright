@@ -40,6 +40,11 @@ AT_ONCE = 6
 ROADS = {"http": ("http", False, False), "https": ("https", False, False), "https-h2": ("https", False, True), "socks5": ("socks5", False, False), "socks5-names": ("socks5", True, False)}
 #: Visits of one browser behind an HTTPS proxy, each with new names: how many connections Firefox opens for six requests made at once is a race of its own, and one visit could pass with a difference still there.
 HTTPS_VISITS = 5
+#: Visits behind an HTTPS proxy that speaks HTTP/2. Each visit is a new top-level site, so a new session with the proxy, and the browser reports that session under the site
+#: it was opened for: a browser that took it for a connection to the site does so only when the address of the name is known before the handshake with the proxy ends. Both
+#: happen inside the browser, and all it sends after it has the address goes over that session, so the lab cannot order them. A browser that took it so was seen on 2 of 5
+#: visits: 5 visits would miss it about 8 times in 100, 15 about 5 times in 10000.
+H2_PROXY_VISITS = 15
 
 
 class CoalescingSite(H2SiteServer):
@@ -260,7 +265,7 @@ def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road,
     _the_proxy_answers_for_the_site_too(lab, monkeypatch, kind)
     with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only, h2=h2) as (evaluate, pause, goto, proxy):
         begun = len(lab.proxy_log)
-        visits = [_visit(lab, site, evaluate, pause, goto) for _ in range(HTTPS_VISITS if kind == "https" else 1)]
+        visits = [_visit(lab, site, evaluate, pause, goto) for _ in range(H2_PROXY_VISITS if h2 else HTTPS_VISITS if kind == "https" else 1)]
     connects = [r for r in lab.proxy_log[begun:] if r.get("command") == "CONNECT" and r.get("port") == site.port]
     forms = sorted({(r.get("target_kind"), r.get("outcome")) for r in connects})
     print("%s: ours %s; retail %s; the proxy was asked %s" % (road, visits, retail_visit, forms))
