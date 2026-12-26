@@ -85,5 +85,23 @@
    "wrapper.e2e.suite.windows.2": 1
   }
  },
- {"file": "tests/test_the_launch_writes_the_stun_list_of_its_session_as_the_pref_of_the_engine.py", "reason": "the engine no longer has the preference of the STUN server list: the STUN question at every new exit is removed, and the test of the launch writing that list goes with it", "date": "2026-12-24", "tests": {"wrapper.unit.all.linux": 5, "wrapper.unit.all.windows": 5}}
+ {"file": "tests/test_the_launch_writes_the_stun_list_of_its_session_as_the_pref_of_the_engine.py", "reason": "the engine no longer has the preference of the STUN server list: the STUN question at every new exit is removed, and the test of the launch writing that list goes with it", "date": "2026-12-24", "tests": {"wrapper.unit.all.linux": 5, "wrapper.unit.all.windows": 5}},
+ {
+  "nodeid": "tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own",
+  "suite": "wrapper.e2e.doh",
+  "count": 1,
+  "reason": "F431: the test held open a difference behind an HTTPS proxy; from now on every visit behind an HTTPS proxy is judged against retail Firefox connected directly",
+  "decided_by": "pm",
+  "date": "2026-12-26"
+ },
+ {
+  "file": "tests/test_the_open_difference_behind_an_https_proxy_is_read_on_several_visits.py",
+  "reason": "F431: the unit test of the judge of the open difference; it gives way to the judge of every visit against retail Firefox",
+  "tests": {
+   "wrapper.unit.all.linux": 3,
+   "wrapper.unit.all.windows": 3
+  },
+  "decided_by": "pm",
+  "date": "2026-12-26"
+ }
 ]
