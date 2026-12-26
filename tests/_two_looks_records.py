@@ -73,10 +73,10 @@ def write(folder: Path, case: str, look: str, machine: int, arms: Arms, loads: i
     return path
 
 
-def look(name: str, folder: Path, cfg: Dict[str, Any], branch: Any = None, published: Any = None, ref: Optional[str] = None) -> int:
+def look(name: str, folder: Path, cfg: Dict[str, Any], branch: Any = None, published: Any = None, line: bool = False) -> int:
     """The judge, ``first`` or ``verdict``, on the readings of ``folder``/readings; ``branch`` is what the file of the commit holds (a text as it is, else as JSON), ``published`` what the
-    file held when the published package was published (``cfg`` when not said). A repository a test made at ``folder``/repo is taken as it is. ``ref`` is the ``GITHUB_REF`` the judge sees (None: no
-    ref, whatever the job that runs the test is on)."""
+    file held when the published package was published (``cfg`` when not said). A repository a test made at ``folder``/repo is taken as it is. ``line`` is whether the
+    workflow says that the round is the one of the line of a release, whatever the job that runs the test is on."""
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "config.json"
     path.write_text(json.dumps(cfg), encoding="utf-8")
@@ -89,15 +89,14 @@ def look(name: str, folder: Path, cfg: Dict[str, Any], branch: Any = None, publi
     if not (repo / ".git").exists():
         commit(repo, cfg if published is None else published, VERSION)
     here = os.getcwd()
-    saved = {name: os.environ.pop(name) for name in list(os.environ) if name.startswith("GIT_") or name == "GITHUB_REF"}
-    if ref:
-        os.environ["GITHUB_REF"] = ref
+    saved = {name: os.environ.pop(name) for name in list(os.environ) if name.startswith("GIT_") or name == judge.LINE}
+    os.environ[judge.LINE] = "true" if line else "false"
     os.chdir(repo)
     try:
         return judge.main(args)
     finally:
         os.chdir(here)
-        os.environ.pop("GITHUB_REF", None)
+        os.environ.pop(judge.LINE, None)
         os.environ.update(saved)
 
 
@@ -106,7 +105,7 @@ def asked(output: Path):
     return json.loads(output.read_text(encoding="utf-8").split("more=", 1)[1].splitlines()[0])
 
 
-def red_of(folder: Path, monkeypatch, cfg: Dict[str, Any], arms_of: Callable[[int], Arms], branch: Any = None, published: Any = None, ref: Optional[str] = None) -> bool:
+def red_of(folder: Path, monkeypatch, cfg: Dict[str, Any], arms_of: Callable[[int], Arms], branch: Any = None, published: Any = None, line: bool = False) -> bool:
     """The two looks as the workflow runs them, with ``arms_of(machine)`` read on each machine and the published package read twice alike (unless the arms say what the second copy read): whether the verdict is red."""
     folder.mkdir(parents=True, exist_ok=True)
     output = folder / "output"
@@ -114,10 +113,10 @@ def red_of(folder: Path, monkeypatch, cfg: Dict[str, Any], arms_of: Callable[[in
     for case in cfg["cases"]:
         for machine in range(1, cfg["copies"] + 1):
             write(folder / "readings", case, "first", machine, arms_of(machine), cfg["rounds"])
-    assert look("first", folder, cfg, branch, published, ref) == 0
+    assert look("first", folder, cfg, branch, published, line) == 0
     for ask in asked(output):
         arms = dict(arms_of(ask["machine"]))
         if "published" in arms:
             arms.setdefault("published_bis", arms["published"])
         write(folder / "readings", "%s/%s" % (ask["system"], ask["case"]), "second", ask["machine"], arms, cfg["rounds"])
-    return look("verdict", folder, cfg, branch, published, ref) == 1
+    return look("verdict", folder, cfg, branch, published, line) == 1

@@ -440,65 +440,26 @@ def test_a_reading_that_names_no_version_of_the_published_package_is_red(tmp_pat
     assert "red: %s, first look, machine 2 names no version of the published package" % CASE in capsys.readouterr().out
 
 
-#: windows/new-page of run 51966532299 (2026-12-26), red there on a branch that changes no line of the product: on each of its 13 machines the mean of the middle half of the 30 loads of retail,
-#: of the published package 79.67.0, of the candidate and (second look) of the published package again, each dom_content_loaded, load and longest_gap in ms. long_tasks read 0 everywhere.
-RUN_51966532299 = (
-    ((40.812, 50.875, 15.125), (46.25, 60.438, 20.938), (45.188, 60.312, 20.562)),
-    ((27.938, 35.0, 10.562), (29.75, 38.562, 11.375), (30.562, 38.562, 11.0)),
-    ((41.812, 52.625, 15.5), (46.188, 62.5, 20.875), (46.25, 61.938, 20.5)),
-    ((44.5, 54.688, 14.562), (47.312, 62.312, 20.812), (45.812, 60.188, 20.188), (47.25, 62.312, 21.125)),
-    ((26.562, 33.0, 10.75), (30.312, 38.812, 11.5), (29.812, 37.312, 10.875), (28.438, 36.188, 11.688)),
-    ((41.875, 53.062, 14.812), (45.688, 60.375, 20.125), (45.5, 60.125, 20.125), (46.875, 61.188, 20.938)),
-    ((32.875, 41.5, 12.062), (35.562, 45.375, 14.5), (35.75, 45.438, 13.625), (34.125, 44.625, 13.25)),
-    ((45.188, 56.5, 15.5), (45.375, 60.0, 20.75), (45.25, 60.0, 20.062), (45.0, 59.375, 19.625)),
-    ((40.688, 52.438, 16.188), (47.125, 62.688, 20.375), (44.938, 59.938, 19.812), (45.312, 60.688, 21.188)),
-    ((31.625, 40.0, 11.688), (34.812, 44.938, 13.688), (34.625, 44.812, 13.375), (34.0, 43.625, 14.0)),
-    ((44.375, 56.375, 15.5), (44.938, 59.188, 19.812), (47.062, 61.5, 20.312), (45.875, 60.188, 20.562)),
-    ((42.188, 54.062, 15.625), (45.25, 59.625, 18.688), (44.875, 58.812, 18.188), (46.25, 61.5, 20.625)),
-    ((32.375, 41.375, 12.188), (36.688, 47.0, 14.562), (36.75, 46.875, 14.938), (35.938, 45.938, 14.438)),
-)
-
-
-@pytest.mark.parametrize("first_look_times, all_times, second, red", [(1.0, 1.0, False, False), (1.09, 1.0, True, False), (1.0, 1.09, True, True), (1.0, 0.91, True, True)],
-                         ids=["as-read", "the-first-look-in-doubt", "a-candidate-slower-past-the-margin", "a-candidate-faster-past-the-margin"])
-def test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_published_package(tmp_path, monkeypatch, capsys, first_look_times, all_times, second, red):
-    cfg = declared("windows/new-page")
-    for name, share in (("dom_content_loaded", 1.167), ("load", 1.203), ("longest_gap", 1.249)):    # the shares of that day, so that a later number of main does not move this run
-        cfg["cases"]["windows/new-page"][name]["retail"].update(share=share, fixed=0)
-
-    def arms(machine):
-        out = {browser: dict(zip(("dom_content_loaded", "load", "longest_gap"), values), long_tasks=0)
-               for browser, values in zip(("retail", "published", "candidate", "published_bis"), RUN_51966532299[machine - 1])}
-        out["candidate"][READ] *= all_times * (first_look_times if machine <= 3 else 1.0)
-        return out
-
-    assert red_of(tmp_path, monkeypatch, cfg, arms) == red
-    assert bool(asked(tmp_path / "output")) == second
-    assert ("windows/new-page dom_content_loaded against retail: red" in capsys.readouterr().out) == red
-
-
 #: An entry against retail that says how far a run moves (ON THE LINE OF A RELEASE): the limit of the row of the line is 4.2% on the first look and 8.2% on all the machines, the margin 2%.
 MOVING = config({CASE: {READ: {"published": entry(1.0, 0.032, 0.09), "retail": entry(1.15, 0.034, 0.02, between_runs=0.02, between_runs_from=[1, 2])}}})
-LINE = "refs/heads/engine/firefox-80"
 
 
-@pytest.mark.parametrize("ref, moved, red", [(LINE, 1.2, True), (LINE, 0.8, True), (LINE, 1.05, False), ("refs/pull/1/merge", 1.2, False), ("refs/heads/main", 1.2, False)],
-                         ids=["line-grown", "line-gone", "line-within-the-shift-of-a-run", "a-pull-request", "main"])
-def test_on_the_line_of_a_release_retail_is_judged_as_it_reads_too(tmp_path, monkeypatch, capsys, ref, moved, red):
+@pytest.mark.parametrize("line, moved, red", [(True, 1.2, True), (True, 0.8, True), (True, 1.05, False), (False, 1.2, False)],
+                         ids=["line-grown", "line-gone", "line-within-the-shift-of-a-run", "any-other-round"])
+def test_on_the_line_of_a_release_retail_is_judged_as_it_reads_too(tmp_path, monkeypatch, capsys, line, moved, red):
     # the published package and the candidate stand alike from what is declared of them: netted, the reading is equal everywhere
     arms = {"retail": {READ: 10.0}, "published": {READ: 11.5 * moved}, "candidate": {READ: 11.5 * moved}}
-    assert red_of(tmp_path, monkeypatch, MOVING, lambda machine: arms, ref=ref) == red
+    assert red_of(tmp_path, monkeypatch, MOVING, lambda machine: arms, line=line) == red
     out = capsys.readouterr().out
-    on_line = ref == LINE
-    assert ("this is the line of a release" in out) == on_line
+    assert ("this is the line of a release" in out) == line
     assert ("%s %s against retail-raw: red" % (CASE, READ) in out) == red
-    assert ("%s %s against retail-raw" % (CASE, READ) in out) == on_line
+    assert ("%s %s against retail-raw" % (CASE, READ) in out) == line
     assert "%s %s against retail: red" % (CASE, READ) not in out
 
 
 def test_a_red_row_of_the_line_says_how_far_and_its_rule(tmp_path, monkeypatch, capsys):
     arms = {"retail": {READ: 10.0}, "published": {READ: 13.8}, "candidate": {READ: 13.8}}
-    assert red_of(tmp_path, monkeypatch, MOVING, lambda machine: arms, ref=LINE)
+    assert red_of(tmp_path, monkeypatch, MOVING, lambda machine: arms, line=True)
     assert "+20.0%% from the expected value on 13 machines as they read, beyond the limit of 8.2%%. Rule: %s." % judge.RULES[judge.RAW] in capsys.readouterr().out
 
 
@@ -519,8 +480,8 @@ def _job(workflow: str, name: str) -> str:
 
 def test_the_workflow_reads_with_the_reading_test_and_judges_with_the_judge_and_the_numbers_of_main():
     text = (ROOT / ".github" / "workflows" / "two-looks.yml").read_text(encoding="utf-8")
-    judge = (ROOT / ".github" / "actions" / "two-looks-judge" / "action.yml").read_text(encoding="utf-8")
-    assert "origin/main:scripts/ci_two_looks.py" in judge and "origin/main:ci/two-looks.json" in judge
+    action = (ROOT / ".github" / "actions" / "two-looks-judge" / "action.yml").read_text(encoding="utf-8")
+    assert "origin/main:scripts/ci_two_looks.py" in action and "origin/main:ci/two-looks.json" in action
     for name in ("look", "first", "more", "verdict"):
         assert "uses: ./.github/actions/two-looks-judge" in _job(text, name), name
     look, more = _job(text, "look"), _job(text, "more")
@@ -533,6 +494,9 @@ def test_the_workflow_reads_with_the_reading_test_and_judges_with_the_judge_and_
     # the judge of main reads the file of the commit beside it, on both looks: what it tightens is taken
     judged = [line for line in text.splitlines() if 'ci_two_looks.py" ' in line]
     assert len(judged) == 2 and all(line.endswith(" --branch ci/two-looks.json") for line in judged)
+    # both are told whether the round is the one of the line of a release: the judge reads no ref
+    told = "        env:\n          %s: ${{ startsWith(github.ref, 'refs/heads/engine/firefox-') }}\n" % judge.LINE
+    assert all(told + line + "\n" in text for line in judged)
 
 
 def test_the_gate_of_the_line_waits_for_the_two_looks_and_reads_their_result():

@@ -23,12 +23,12 @@ version the records name. So a difference a change closed on main and no package
 (``BEFORE_THE_FILE``). A record with no version, or a tag that is neither here nor given by origin: red. A reading that file declared nothing of is expected as the candidate is, and a line says so.
 When the published package itself stands from what was declared of it by more than the margin, a line says by how much; that is no red.
 
-ON THE LINE OF A RELEASE (``GITHUB_REF`` under ``refs/heads/engine/firefox-``) the netted row is not enough: the package of the release is about to be published, and a declared difference that is
-no longer true passes there, since the published package carries the same. So on that ref an entry against ``retail`` with ``between_runs`` is judged a second time as it reads (``retail-raw``: the
+ON THE LINE OF A RELEASE (the workflow says it, ``LINE_OF_A_RELEASE`` is ``true``) the netted row is not enough: the package of the release is about to be published, and a declared difference that is
+no longer true passes there, since the published package carries the same. So there an entry against ``retail`` with ``between_runs`` is judged a second time as it reads (``retail-raw``: the
 candidate over its expected value, minus 1, either direction, nothing taken away), in doubt beyond the larger of ``doubt`` x sqrt(between_runs^2 + noise^2 / machines) and the margin, red the same
 way with ``red``. ``between_runs`` is how far the mean of a run stands from one run to the next: over the runs of ``between_runs_from``, the sample deviation of the mean of the published package
 over what is declared of it (the same binary in every run, so what moves is the run; the run that estimated the numbers reads 0 by construction), rounded up to 0.001, with the noise of the
-machines not taken off it. On any other ref the row does not exist.
+machines not taken off it. In any other round the row does not exist.
 
 FIRST LOOK, ``copies`` machines per case: a reading is in doubt when its deviation is beyond the larger of ``doubt`` x noise / sqrt(copies) and the margin. ``first`` writes the machines of the
 second look (``more`` of each case with a doubt) as ``more=`` on ``GITHUB_OUTPUT``. SECOND LOOK, on those machines, with the published package a second time (``published_bis``): ``verdict`` judges
@@ -63,8 +63,8 @@ COPY = "published_bis"
 REFERENCES = ("published", "retail")
 #: What an entry of the config can say of a reading against a reference; the last two are of a share against retail (the module's ON THE LINE OF A RELEASE).
 FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified", "between_runs", "between_runs_from")
-#: The refs of the lines of a release, and the row that judges retail there as it reads.
-LINE_REF = "refs/heads/engine/firefox-"
+#: What the workflow sets to ``true`` on the line of a release, and the row that judges retail there as it reads.
+LINE = "LINE_OF_A_RELEASE"
 RAW = "retail-raw"
 #: The config in the tree of a commit, and the key of a record that holds what its published package was published with: (version, cases).
 CONFIG_PATH = "ci/two-looks.json"
@@ -313,7 +313,7 @@ def _deviations(records: List[Dict[str, Any]], browser: str, against: str, readi
 
 def on_the_line() -> bool:
     """Whether this round is the one of the line of a release."""
-    return os.environ.get("GITHUB_REF", "").startswith(LINE_REF)
+    return os.environ.get(LINE) == "true"
 
 
 def _rows(references: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any]]]:

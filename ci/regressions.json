@@ -7948,7 +7948,7 @@
     "windows"
    ],
    "pr": "oss-invisible/playwright#836",
-   "test": "tests/test_the_two_looks_judge.py::test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_published_package"
+   "test": "tests/test_a_run_that_moves_every_browser_is_judged_beside_the_published_package.py::test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_published_package"
   },
   {"test": "tests/test_wpt_bank_judge.py::test_ours_farther_from_retail_than_the_published_version_is_red_in_either_direction_even_with_a_line", "os": ["linux", "windows"], "defect": "The web tests asked ours to be as retail on every unstable page of every round, so each round turned a new page red for a difference the published version already had, and no list of declared pages could end it", "fix": "oss-invisible/playwright@c04462e8b31addd6c2996edc59dd0172a8a8cb26", "pr": "oss-invisible/playwright#824", "added": "2026-12-25"},
   {"test": "tests/test_wpt_bank_server.py::test_a_published_version_that_leaves_the_mdns_group_on_the_loopback_runs_after_every_other_pass", "os": ["linux", "windows"], "defect": "The published version ran between the passes of retail on the same Windows machine and, up to 77, left the mDNS group on the loopback for every later program, so retail timed out on the pages of WebRTC and was no reference", "fix": "oss-invisible/playwright@bd542dab14ad41324bb7e5ad6a51e6bc16b76ccc", "pr": "oss-invisible/playwright#824", "added": "2026-12-25"},
