@@ -691,6 +691,9 @@ class Server:
         self.gc_limits = gc_limits_from_env()
         self.gc_min_age = GC_MIN_AGE_S
         self._lock = threading.Lock()
+        #: The one condition of the artifacts (downloads) of this server: what each keeps is a flag and a count of its readers, so a download costs no
+        #: lock of the operating system of its own. Held for that bookkeeping only, never while a file is copied or opened.
+        self.artifacts_changed = threading.Condition()
         #: ⛔ THE LOCK OF THE GUID TREE. `announce` (the check of the parent, the registration, the `__create__`), `emit` (the check of the
         #: object and of every channel of its params, and the event), `answer` (the check and the reply) and `dispose` / `dispose_many`
         #: (the flag, the `__dispose__`, the marking of the subtree) hold it. Under it only leaf locks are taken (`self._lock`; a
