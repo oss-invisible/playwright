@@ -1354,8 +1354,8 @@ NETSH_REQUEST_QUEUES = ["netsh", "http", "show", "servicestate", "view=requestq"
 UNSTOPPABLE_PIDS = (0, 4)
 #: The runner's own agents (image names without .exe), which run the job and are never stopped as a holder.
 RUNNER_AGENTS = ("Runner.Listener", "Runner.Worker", "hosted-compute-agent", "provisioner")
-#: The IIS services that register ``HTTP://*:80/`` for a pool with no worker process (the request queue lists no process id: nothing but the service that made the registration holds it), in the order they are
-#: stopped: the site service first, the one it depends on after it.
+#: The IIS services behind ``HTTP://*:80/`` of a pool with no worker process (the request queue lists no process id: nothing but the service that made the registration holds it), in the order they are
+#: stopped: the site service first, the one it depends on after it and only when the port is still held (stopping ``WAS`` stops every service that depends on it).
 WEB_SERVICES = ("W3SVC", "WAS")
 #: How long a service is given to reach ``Stopped`` (the limit of the wait on its state, never a fixed pause).
 SERVICE_STOP_SECONDS = 60.0
@@ -1468,21 +1468,36 @@ def stop_service(name: str) -> None:
 
 
 def stop_service_and_wait(name: str, seconds: float = SERVICE_STOP_SECONDS) -> str:
-    """Stops service ``name`` (the services that depend on it first) and waits for its STATE: ``WaitForStatus('Stopped', <limit>)``, never a fixed pause. Returns ``"not installed"`` for a service the
-    machine does not have, ``"stopped"`` for one that is stopped (it was, or it is now); a service that is not ``Stopped`` when the limit ends (or that refused to stop) is a ``LabError`` with the state
-    read last."""
+    """Stops service ``name`` and the services that depend on it, and waits for its STATE, never a fixed pause, under ONE limit of ``seconds`` for all of it. Returns ``"not installed"`` for a service
+    the machine does not have, ``"stopped"`` for one that is stopped (it was, or it is now).
+
+    One loop led by the states. Each turn reads the service and its dependents again: a service in a ``*Pending`` state is waited for until that state ends (it accepts no request there), else the
+    first one that is not ``Stopped`` (the dependents before the service) is asked to stop and waited for. A request that is refused is asked again in the next turn. Each wait is ``WaitForStatus``
+    over at most one second, so that a state that ends somewhere else (a start that fails) is read again. A service that is not ``Stopped`` when the limit ends is a ``LabError`` with its state, the
+    state of every dependent and the last failure."""
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
         raise LabError("the name of a service to stop is a plain name, not %r" % name)
     script = (
-        "$limit = [TimeSpan]::FromSeconds(%d); $note = ''; "
+        "$limit = [TimeSpan]::FromSeconds(%d); $clock = [System.Diagnostics.Stopwatch]::StartNew(); $last = 'none'; "
+        "$ends = @{ StartPending = 'Running'; ContinuePending = 'Running'; PausePending = 'Paused'; StopPending = 'Stopped' }; "
+        "function Read-Failure($failed) { $e = $failed.Exception; $text = $e.Message; while ($null -ne $e.InnerException) { $e = $e.InnerException; $text = $text + ' <- ' + $e.Message }; $text -replace '\\s+', ' ' }; "
+        "while ($true) { "
         "$service = Get-Service -Name '%s' -ErrorAction SilentlyContinue; "
-        "if ($null -eq $service) { 'not installed' } else { "
-        "foreach ($target in (@($service.DependentServices | Where-Object { $_.Status -ne 'Stopped' }) + @($service))) { "
-        "if ($target.Status -ne 'Stopped') { "
-        "try { $target.Stop() } catch { $note = ' (stop of ' + $target.Name + ': ' + $_.Exception.Message + ')' }; "
-        "try { $target.WaitForStatus('Stopped', $limit) } catch [System.ServiceProcess.TimeoutException] { }; "
-        "$target.Refresh() } }; "
-        "$service.Refresh(); [string]$service.Status + $note }" % (int(seconds), name))
+        "if ($null -eq $service) { 'not installed'; break }; "
+        "$all = @($service.DependentServices) + @($service); "
+        "foreach ($one in $all) { $one.Refresh() }; "
+        "if ([string]$service.Status -eq 'Stopped') { 'Stopped'; break }; "
+        "$left = $limit - $clock.Elapsed; "
+        "if ($left -le [TimeSpan]::Zero) { "
+        "$states = @($service.DependentServices | ForEach-Object { $_.Name + '=' + [string]$_.Status }) -join ', '; "
+        "[string]$service.Status + ' (dependents: ' + $(if ($states) { $states } else { 'none' }) + '; last failure: ' + $last + ')'; break }; "
+        "$slice = [TimeSpan]::FromSeconds([Math]::Min(1.0, $left.TotalSeconds)); "
+        "$pending = @($all | Where-Object { $ends.ContainsKey([string]$_.Status) }); "
+        "if ($pending.Count -gt 0) { $target = $pending[0]; "
+        "try { $target.WaitForStatus($ends[[string]$target.Status], $slice) } catch [System.ServiceProcess.TimeoutException] { } catch { $last = 'wait of ' + $target.Name + ': ' + (Read-Failure $_) } } "
+        "else { $target = @($all | Where-Object { [string]$_.Status -ne 'Stopped' })[0]; "
+        "try { $target.Stop() } catch { $last = 'stop of ' + $target.Name + ': ' + (Read-Failure $_) }; "
+        "try { $target.WaitForStatus('Stopped', $slice) } catch [System.ServiceProcess.TimeoutException] { } catch { $last = 'wait of ' + $target.Name + ': ' + (Read-Failure $_) } } }" % (int(seconds), name))
     answer = powershell(script, timeout=seconds * 3 + 60).stdout.strip().splitlines()
     state = answer[-1].strip() if answer else ""
     if state == "not installed":
@@ -1622,7 +1637,9 @@ class WindowsLab:
         """The port of the portal server (80) must be bindable on the lab's addresses before the services bind it. On a runner the kernel's HTTP service (http.sys) can hold a URL registration on
         port 80 for some process (IIS, a service of the image): its sockets show as the System process listening on the wildcard, and a bind to one address is refused (WinError 10013). The
         request queues with a URL on that port are read from netsh. A queue with processes attached is stopped through the service that hosts each process (the process, when it is no service); a queue
-        with NO process attached (an IIS pool with no worker: ``DefaultAppPool`` on ``HTTP://*:80/``) is held by the web services themselves, and W3SVC then WAS are stopped, each waited for by its state.
+        with NO process attached (an IIS pool with no worker: ``DefaultAppPool`` on ``HTTP://*:80/``) is held by the web services themselves: W3SVC is stopped and netsh is read again, and WAS is stopped only when a queue
+        with no process still holds the port. Stopping WAS stops the services that depend on it too, which do not hold the port (job 160534992576: the stop of WAS was refused because ``NetPipeActivator``,
+        which depends on it, could not be stopped within the limit; why is not known). Each stop is waited for by the state of the service.
         Then netsh is read again and must show no URL on the port, else the lab stops (``LabError``) with the whole text of netsh; then a bind must work. A process that runs the job (this one, any
         ancestor of it, a runner agent) or the System process is never stopped; a shared svchost is stopped through its services, because the registration belongs to the process. The text of netsh,
         before and after, is saved in the folder of the report."""
@@ -1636,6 +1653,8 @@ class WindowsLab:
                 for name in WEB_SERVICES:
                     state = stop_service_and_wait(name)
                     self.freed.append("service %s %s (request queue %s, %s, no process attached)" % (name, state, queue_.name, urls))
+                    if all(left.pids for left in queues_holding(parse_request_queues(netsh_request_queues()), port)):
+                        break
                 continue
             for pid in queue_.pids:
                 if pid in UNSTOPPABLE_PIDS or pid in own or is_runner_agent(pid):

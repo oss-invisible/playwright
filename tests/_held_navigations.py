@@ -57,10 +57,13 @@ class HeldNavigation:
         #: The thread that wrote the answer of the route.
         self.written_by = []
 
-        def send_async(command, params, session=None):
+        def send_async(command, params, session=None, on_done=None):
             self.written_by.append(threading.current_thread().name)
             self.released.set()
-            return SimpleNamespace(wait=lambda timeout: ({}, None))
+            reply = SimpleNamespace(wait=lambda timeout: ({}, None))
+            if on_done is not None:
+                on_done(reply)        # answered at once
+            return reply
 
         route.request = SimpleNamespace(
             request_id="R%d" % number,
