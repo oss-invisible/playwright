@@ -91,3 +91,32 @@ The same as for the fixture of run 49951965644 above, and nothing else of the fi
 - The origin file holds no public address, so no address is replaced.
 
 The row of `ci/ab-host-expected.json` for the hosts file is the output of `scripts/ci_ab_retail.py host-only --os windows` on this fixture, so its `diff_sha256` is the fixture's. The A/B of the run is red on this one leaf only, in seeds 0, 2, 10, 56, 323, 666 and 2494.
+
+# Source of the fixture of run 52005971726
+
+- what: Windows, the A/B verdict (`diff.json`) of the host oracle in the candidate run (suite wrapper.e2e.ab_host, leg win-x86_64), published engine firefox-79 (Firefox 159.0) against a candidate of Firefox 162.0.2
+- repository: oss-invisible/firefox_antidetect_patch
+- run: 52005971726
+
+| fixture | origin file | sha256 of the origin file | sha256 of the fixture | bytes |
+|---|---|---|---|---|
+| diff-52005971726.json | ab-host/diff.json | e3f3a5f910f0f68bf9e4b6bc87c1c7fecb4143a91af0e8456da685af700360fc (21709 bytes) | f421f25a3fba9c0dcec7d9defe246731dc6196eca02d9e7e399daffa9a805337 | 21772 |
+
+## Reduction
+
+The same as for the other fixtures of this folder: the folder `users` is renamed `profiles` in every path and in the `user_root`. Nothing else of the file changes.
+
+The row of `ci/ab-host-expected.json` for the socket process is written by hand: `ci_ab_retail.py host-only` writes rows of files only, and `derive` needs a capture of retail windowed made by `ci_ab_host.py retail`. The retail side of the row is read from the binary of Mozilla:
+
+| retail build | what | value |
+|---|---|---|
+| Firefox 162.0.2, win64 en-US, BuildID 20261218144139 | sha256 of `Firefox Setup 162.0.2.exe` (the line of Mozilla's SHA256SUMS) | 5c5920bc40f1bc130adfefa1a97ccf39153f9fac7ebcacbb40788f605a7d7b93 |
+| the same | sha256 of `core/xul.dll` | 94c816c39078945e0f93bb82dfb9c861f929cd6f1a2709fb6bf0533c3a1f73b2 |
+
+| count of the bytes in `xul.dll` | retail 162.0.2 | a build of Firefox 159.0 |
+|---|---|---|
+| `PSocketProcess::Msg_` | 0 | 59 |
+| `SocketProcessParent` | 0 | 3 |
+| `network.process.enabled` | 0 | 1 |
+| `PContent::Msg_` (control) | 298 | 298 |
+| `PRDD::Msg_` (control) | 23 | 23 |

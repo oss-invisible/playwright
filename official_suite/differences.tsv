@@ -265,8 +265,6 @@ tests.async.test_element_handle::test_click_throw_for_hidden_nodes_with_force[fi
 tests.async.test_element_handle::test_click_throw_for_hidden_nodes_with_force[firefox]	windows	F178e
 tests.async.test_element_handle::test_click_throw_for_recursively_hidden_nodes_with_force[firefox]	linux	F178e
 tests.async.test_element_handle::test_click_throw_for_recursively_hidden_nodes_with_force[firefox]	windows	F178e
-tests.async.test_element_handle::test_inner_text_should_throw[firefox]	linux	F178f
-tests.async.test_element_handle::test_inner_text_should_throw[firefox]	windows	F178f
 tests.async.test_element_handle::test_owner_frame_for_adopted_elements[firefox]	linux	F178-2
 tests.async.test_element_handle::test_owner_frame_for_adopted_elements[firefox]	windows	F178-2
 tests.async.test_element_handle::test_scroll_should_throw_for_detached_element[firefox]	linux	F178e
@@ -1219,8 +1217,6 @@ tests.sync.test_element_handle::test_click_throw_for_hidden_nodes_with_force[fir
 tests.sync.test_element_handle::test_click_throw_for_hidden_nodes_with_force[firefox]	windows	F178e
 tests.sync.test_element_handle::test_click_throw_for_recursively_hidden_nodes_with_force[firefox]	linux	F178e
 tests.sync.test_element_handle::test_click_throw_for_recursively_hidden_nodes_with_force[firefox]	windows	F178e
-tests.sync.test_element_handle::test_inner_text_should_throw[firefox]	linux	F178f
-tests.sync.test_element_handle::test_inner_text_should_throw[firefox]	windows	F178f
 tests.sync.test_element_handle::test_scroll_should_throw_for_detached_element[firefox]	linux	F178e
 tests.sync.test_element_handle::test_scroll_should_throw_for_detached_element[firefox]	windows	F178e
 tests.sync.test_element_handle::test_select_text_timeout_waiting_for_invisible_element[firefox]	linux	F178e
