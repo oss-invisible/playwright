@@ -2114,7 +2114,7 @@
    "tests/test_the_font_list_is_the_bundle_e2e.py",
    "tests/test_the_host_fontconfig_rules_do_not_reach_the_text_pixels_linux_e2e.py",
    "tests/test_the_host_gl_probe_runs_only_on_an_undeclared_engine_linux_e2e.py",
-   "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_text_leaves_are_those_of_retail",
+   "tests/test_the_text_leaves_are_those_of_retail_e2e.py",
    "tests/test_the_windowless_viewport_and_screen_origin_read_retail_e2e.py",
    "tests/test_turn_over_tcp_is_tried_for_real_e2e.py",
    "tests/test_voices_as_retail_e2e.py",
