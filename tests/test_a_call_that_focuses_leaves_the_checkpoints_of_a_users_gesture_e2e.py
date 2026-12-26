@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from functools import partial
 from typing import Any, Callable, Dict, List
 
@@ -180,10 +181,21 @@ def _retail(url: str, upload: str) -> Record:
 
         def files() -> None:
             def name() -> None:
-                # Put in at once, not typed: the listeners hear the dialog closing with a file, however its name box was filled,
-                # and a path typed key by key with Enter after it left the dialog open on the runner.
-                system.set_focused_text(upload)
-                wait_for("the name box of the dialog on #f does not hold the path", lambda: system.focused_text() == upload)
+                # Put in at once, not typed, and held there before Enter: the listeners hear the dialog closing with a file, however
+                # its name box was filled, and on the runner the box was found empty after Enter, with the dialog still open.
+                held: List[str] = []          # what the box held each time the path was put in
+                since = [0.0]
+
+                def stays() -> bool:
+                    text = system.focused_text()
+                    if text != upload:
+                        held.append(text)
+                        system.set_focused_text(upload)
+                        since[0] = time.monotonic()
+                    return time.monotonic() - since[0] >= 2.0
+
+                wait_for("the name box of the dialog on #f does not keep the path", stays)
+                print("the name box of the dialog on #f held %r each time the path was put in" % held)     # shown with a failure
                 system.key("enter")
 
             dialog("f", 0.08, lambda control: control == "Edit", name)
