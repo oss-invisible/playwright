@@ -33,7 +33,7 @@ CLIENT = {"ours": "ours", "off": "off", "off-a": "off-a", "off-d": "off-d"}
 MARIONETTE = {"m2": ("off", "tab", False, False), "m2-win": ("off", "win", False, False), "m2-win-a": ("off-a", "win", False, False), "m2-win-b": ("off-b", "win", False, False),
               "m2-win-c": ("off-c", "win", False, False), "m2-win-d": ("off-d", "win", False, False), "m2-win-e": ("off-e", "win", False, False),
               "m3-win": ("off-m3", "win", False, False), "m2-cont": ("off", "win", True, False), "n-cont": ("off-n", "win", True, True)}
-ARMS = ("retail", "retail-win", "ours", "off", "off-a", "off-d", "off-newctx", "m-ours", "m-ours-win", *MARIONETTE)
+ARMS = ("retail", "retail-win", "m2-win", "off", "off-evalnav", "off-newctx", "off-novp", "off-plain")  # the client's path split in its two parts: the context's options and the goto
 
 IMG = "/content-security-policy/img-src/img-src-none-blocks-css-background-image.html"
 KEEPALIVE = "/fetch/api/redirect/redirect-keepalive.https.any.html"
@@ -275,6 +275,48 @@ def marionette_side(arm: dict, shape: str, own_container: bool, no_agents: bool,
             marionette.close()
 
 
+@contextlib.contextmanager
+def bare_side(arm: dict, keep_options: bool, smoke: bool, trust_model: Path, dpr: float):
+    """The client in a context of its own with no viewport: with the other context options of the product, or with none."""
+    with session_of(arm, trust_model) as (session, context, _):
+        kwargs = session._default_context_kwargs() if keep_options else {}
+        for name in ("viewport", "screen"):
+            kwargs.pop(name, None)
+        other = context.browser.new_context(no_viewport=True, **kwargs)
+        open_page = context.pages[0] if context.pages else other.new_page()
+        loads = 0
+
+        def go(url):
+            nonlocal open_page, loads
+            other.clear_cookies()
+            page = other.new_page()
+            open_page.close()
+            open_page = page
+            if smoke and loads == 0:
+                print("shape (options %s): %s %s" % (sorted(kwargs), page.viewport_size, page.evaluate("[innerWidth, innerHeight, outerWidth, outerHeight]")), flush=True)
+            loads += 1
+            page.goto(url, wait_until="commit", timeout=30000)
+
+        yield go
+
+
+@contextlib.contextmanager
+def evalnav_side(arm: dict, trust_model: Path, dpr: float):
+    """The client's new_page as the bank's, the navigation started by the page itself and not by the client's goto."""
+    with session_of(arm, trust_model) as (session, context, _):
+        open_page = context.pages[0] if context.pages else context.new_page()
+
+        def go(url):
+            nonlocal open_page
+            context.clear_cookies()
+            page = context.new_page()
+            open_page.close()
+            open_page = page
+            page.evaluate("url => { setTimeout(() => { location.href = url; }, 0); }", url)
+
+        yield go
+
+
 def sides(arms: dict, declared: dict, smoke: bool) -> dict:
     @contextlib.contextmanager
     def m_ours(shape, trust_model, dpr):
@@ -288,7 +330,10 @@ def sides(arms: dict, declared: dict, smoke: bool) -> dict:
 
     out = {"retail": bank.real, "retail-win": retail_window,
            "m-ours": lambda trust_model, dpr: m_ours("tab", trust_model, dpr), "m-ours-win": lambda trust_model, dpr: m_ours("win", trust_model, dpr),
-           "off-newctx": lambda trust_model, dpr: new_context_side(arms["off"], trust_model, dpr)}
+           "off-newctx": lambda trust_model, dpr: new_context_side(arms["off"], trust_model, dpr),
+           "off-novp": lambda trust_model, dpr: bare_side(arms["off"], True, smoke, trust_model, dpr),
+           "off-plain": lambda trust_model, dpr: bare_side(arms["off"], False, smoke, trust_model, dpr),
+           "off-evalnav": lambda trust_model, dpr: evalnav_side(arms["off"], trust_model, dpr)}
     for name, engine in CLIENT.items():
         out[name] = lambda trust_model, dpr, engine=engine: product(arms[engine], trust_model, dpr)
     for name, (engine, shape, own, none) in MARIONETTE.items():
