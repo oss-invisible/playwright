@@ -748,7 +748,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 5772,
+  "min_tests": 5769,
   "exact": true,
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
@@ -958,6 +958,7 @@
    "tests/test_every_retail_run_of_the_dualstack_lab_trusts_the_lab_ca_before_it_starts.py",
    "tests/test_every_route_command_is_answered_may_fail.py",
    "tests/test_every_suite_runs_on_linux_and_windows.py",
+   "tests/test_every_visit_behind_an_https_proxy_is_judged_against_retail.py",
    "tests/test_every_windows_job_keeps_a_dump_of_a_crashing_python.py",
    "tests/test_every_wire_method_is_served_or_refused.py",
    "tests/test_every_xvfb_run_keeps_its_server_when_the_last_client_leaves.py",
@@ -1195,7 +1196,6 @@
    "tests/test_the_occlusion_lab_announces_each_move.py",
    "tests/test_the_official_servers_listen_outside_the_ephemeral_range.py",
    "tests/test_the_one_way_out_of_a_server.py",
-   "tests/test_the_open_difference_behind_an_https_proxy_is_read_on_several_visits.py",
    "tests/test_the_oracle_counts_the_browser_s_own_road_apart.py",
    "tests/test_the_oracle_excuses_d45_only_with_the_log_lines_of_the_launch.py",
    "tests/test_the_oracle_lab_answers_the_connectivity_check_as_a_real_network.py",
@@ -1349,7 +1349,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 5784,
+  "min_tests": 5781,
   "exact": true,
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
@@ -1560,6 +1560,7 @@
    "tests/test_every_retail_run_of_the_dualstack_lab_trusts_the_lab_ca_before_it_starts.py",
    "tests/test_every_route_command_is_answered_may_fail.py",
    "tests/test_every_suite_runs_on_linux_and_windows.py",
+   "tests/test_every_visit_behind_an_https_proxy_is_judged_against_retail.py",
    "tests/test_every_windows_job_keeps_a_dump_of_a_crashing_python.py",
    "tests/test_every_wire_method_is_served_or_refused.py",
    "tests/test_every_xvfb_run_keeps_its_server_when_the_last_client_leaves.py",
@@ -1799,7 +1800,6 @@
    "tests/test_the_occlusion_lab_announces_each_move.py",
    "tests/test_the_official_servers_listen_outside_the_ephemeral_range.py",
    "tests/test_the_one_way_out_of_a_server.py",
-   "tests/test_the_open_difference_behind_an_https_proxy_is_read_on_several_visits.py",
    "tests/test_the_oracle_counts_the_browser_s_own_road_apart.py",
    "tests/test_the_oracle_excuses_d45_only_with_the_log_lines_of_the_launch.py",
    "tests/test_the_oracle_lab_answers_the_connectivity_check_as_a_real_network.py",
