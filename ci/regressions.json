@@ -7948,5 +7948,49 @@
   "fix": "oss-invisible/playwright@4dc526b5b6f571b7ebc5b48f12bae7b04e7916d2",
   "pr": "oss-invisible/playwright#828",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_actions_of_many_pages_at_once_are_judged_on_nine_in_ten.py::test_a_tail_of_one_action_in_ten_is_green",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The load of many pages at once gave each action the 30 s a person waits, so the tail of the load was red when one goto of one job met it (run 51876814581)",
+  "fix": "oss-invisible/playwright@de54a5e2aa0b4969085d32c48f5aa589aba24103",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_dns_wait_outcomes_of_ours_are_ones_retail_gives.py::test_an_answer_a_stall_delays_is_not_read_as_a_tunnel",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The page told the tunnel of a proxy from the rest of a request at half of a 0.3 s answer to CONNECT, less than the 200 ms by which a stamp was seen written late on a slow machine, so a stall alone could be read as a tunnel (run 51876814581)",
+  "fix": "oss-invisible/playwright@8186b1969358d66db2e75af231fb41e074d54ab6",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_dns_wait_outcomes_of_ours_are_ones_retail_gives.py::test_a_connection_phase_a_stall_stretches_still_reads_the_tunnel_after_request_start",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The page told the tunnel of a proxy from the rest of a request at half of a 0.3 s answer to CONNECT, less than the 200 ms by which a stamp was seen written late on a slow machine, so a stall alone could be read as the other side of a tunnel (run 51876814581)",
+  "fix": "oss-invisible/playwright@8186b1969358d66db2e75af231fb41e074d54ab6",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_open_difference_behind_an_https_proxy_is_read_on_several_visits.py::test_one_visit_with_a_single_connection_for_the_six_leaves_the_difference_there",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The difference left open behind an HTTPS proxy was read on one visit, so a visit where Firefox gave the six requests made at once one connection was red with the difference still there (runs 51761265150, 51879663702)",
+  "fix": "oss-invisible/playwright@b9d9490c5bf4247c8c256e3f691477e9920d66ed",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
  }
 ]
