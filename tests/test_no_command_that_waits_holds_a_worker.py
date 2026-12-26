@@ -87,10 +87,12 @@ WRITTEN_WITHOUT_WAITING: Dict[str, str] = {
 }
 
 #: What a transport's worker runs before a command has its `Deferred`: taking the message, the server's dispatch, the leaving of a client.
+#: And what writes the command of a route, with what the reader runs when the engine answers it (`AnsweredByTheReader`).
 WORKER_PATHS = [
     (remote.RemoteEndpoint, "_work"), (remote.RemoteEndpoint, "_answer"), (remote.RemoteEndpoint, "_dispatch"),
     (server_module.JugglerServer, "handle"),
     (transport_module.InProcessTransport, "_work"), (transport_module.InProcessTransport, "send"),
+    (dispatcher_module.AnsweredByTheReader, "begin"),
 ]
 
 #: The one wait a worker path may reach, by the source line that makes it: a message waits for the ones with no reply sent before it

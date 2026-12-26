@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [79.69.0] - 2026-12-26
+
+### Fixed
+- The answer to `route.continue_()`, `route.abort()` and `route.fulfill()` (and to a redirect) now reaches your program in the order
+  of the browser's messages. It could arrive after the next event of the page, so a handler that changes state after
+  `await route.continue_()` could be called for the next request before that line had run, and the error of a handler that raised
+  after it could be raised one call late.
+
 ## [79.68.0] - 2026-12-26
 
 ### Fixed

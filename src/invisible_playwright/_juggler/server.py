@@ -57,7 +57,7 @@ from ._reaped import SessionRemoval
 from .exit_follow import ExitFollow
 from ._threads import ThreadStarterLease
 from .pointer import Pointer
-from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolException,
+from .dispatcher import (Announcements, AnsweredByTheReader, Dispatcher, ExpectNotMet, ProtocolException,
                          _target_is_gone,
                          Server, current_call, note_written)
 from invisible_core.juggler.injected import (CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, EvaluationError,
@@ -3683,7 +3683,7 @@ class ResponseDispatcher(Dispatcher):
                           "responseHeadersSize": response_headers_size}}
 
 
-#: Where `RouteDispatcher.send_now` collects what waits for the reply of the command it writes; None for a call answered where it runs.
+#: Where `RouteDispatcher.send_now` collects the answer `_send` makes for its command; None for a call answered where it runs.
 _REPLY_LATER: contextvars.ContextVar = contextvars.ContextVar("juggler_reply_later", default=None)
 
 
@@ -3700,7 +3700,8 @@ class RouteDispatcher(Dispatcher):
     """
 
     TYPE = "Route"
-    #: Every answer is WRITTEN by the worker that takes it, in the client's order, and its reply is said later (`Dispatcher.SENT_AT_ONCE`).
+    #: Every answer is WRITTEN by the worker that takes it, in the client's order, and its reply is said by the reader when the engine
+    #: answers (`Dispatcher.SENT_AT_ONCE`, `AnsweredByTheReader`).
     SENT_AT_ONCE = {
         "abort": "releases the held request: what the waiting navigations wait for, never queued behind them, never overtaken by a close",
         "continue": "releases the held request: what the waiting navigations wait for, never queued behind them, never overtaken by a close",
@@ -3724,24 +3725,15 @@ class RouteDispatcher(Dispatcher):
     def ending_page(self) -> "PageDispatcher":
         return self.request.page
 
-    def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
-        """Run by the worker: the command is written by `_send`, and what waits for the engine's answer is handed back."""
-        rest: List[Callable[[], Any]] = []
+    def send_now(self, method: str, params: Dict) -> "AnsweredByTheReader":
+        """Run by the worker: what `_send` makes of the call is handed back, and it writes the command as it begins, on this worker."""
+        rest: List[AnsweredByTheReader] = []
         token = _REPLY_LATER.set(rest)
         try:
             self.call(method, params)
         finally:
             _REPLY_LATER.reset(token)
         return rest[0]
-
-    def _replied(self, reply: Any) -> None:
-        """The end of an answer written by the worker; `reply` is None when it could not be written."""
-        try:
-            if reply is not None:
-                reply.wait(None)
-        except (juggler.ProtocolError, juggler.TargetClosedError):
-            pass                     # may-fail, as in `_send`
-        self.dispose()
 
     def _send(self, command: str, params: Dict) -> Any:
         if self.answered:
@@ -3769,20 +3761,16 @@ class RouteDispatcher(Dispatcher):
         # `sendMayFail` swallows both, and a list of the wordings we have met would fail on the next one.
         rest = _REPLY_LATER.get()
         page = self.request.page
+        if rest is not None:
+            write = functools.partial(page.conn.send_async, command, params, session=page.session)
+            rest.append(AnsweredByTheReader(self.server, self, write))
+            return None
         try:
-            if rest is None:
-                result = page.send(command, params)
-            else:
-                reply = page.conn.send_async(command, params, session=page.session)
-                rest.append(functools.partial(self._replied, reply))
-                return None
+            result = page.send(command, params)
         except juggler.ProtocolError:
             result = None
         except juggler.TargetClosedError:
             result = None            # the page went away: nothing is held any more
-        if rest is not None:
-            rest.append(functools.partial(self._replied, None))
-            return None
         self.dispose()
         return result
 

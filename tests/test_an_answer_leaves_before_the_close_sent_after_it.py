@@ -90,6 +90,8 @@ class _Wire:
             self.written.append(method)
         reply = _Written()
         reply.answered.set()
+        if kwargs.get("on_done") is not None:
+            kwargs["on_done"](reply)        # answered at once
         return reply
 
     def send(self, method: str, params: Any = None, session: Any = None, **kwargs: Any) -> Any:
@@ -346,7 +348,7 @@ def test_the_close_of_a_page_whose_navigation_waits_for_its_route_leaves_from_th
 
     def noted(method, params=None, session=None, **kwargs):
         by.append(threading.current_thread().name)
-        reply = send_async(method, params, session)
+        reply = send_async(method, params, session, **kwargs)
         if method == "Network.resumeInterceptedRequest":
             continued.set()
         return reply
