@@ -93,7 +93,7 @@ def test_the_crash_of_the_real_core_of_the_file_broker_matches_no_row(matcher):
 def test_the_a_a_keeps_the_core_of_the_file_broker_red_with_the_list_of_the_wrapper(matcher, tmp_path, monkeypatch):
     engine = tmp_path / "engine"
     engine.mkdir()
-    (engine / "application.ini").write_text("[App]\nVersion=162.0.2\n", encoding="utf-8")
+    (engine / "application.ini").write_text("[App]\nVersion=159.0\n", encoding="utf-8")
     monkeypatch.setenv(crash.MATCHER_ENV, str(matcher.path))
     launch = {"n": 9, "label": {"seed": 63, "dpr": 1.5, "launch": "ab-visit"}, "returncode": 0, "cores": [CORE, CORE], "dmp": [],
               "crash_records": [{"core": CORE, "record": the_crash()}]}
