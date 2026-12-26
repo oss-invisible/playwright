@@ -532,3 +532,11 @@ def test_the_downloads_of_a_launch_land_in_the_folder_it_names_and_go_with_their
         assert sorted(path.name for path in folder.iterdir()) == ["the-callers-own"]
     finally:
         switch.shutdown()
+
+
+def test_the_public_modules_give_the_expect_that_takes_their_own_locators():
+    """`from invisible_playwright.sync_api import expect`, as from `playwright.sync_api`: the assertions of this package's own client."""
+    from invisible_playwright import async_api, sync_api
+    from invisible_playwright._pw import async_api as own_async, sync_api as own_sync
+    assert sync_api.expect is own_sync.expect and async_api.expect is own_async.expect
+    assert "expect" in sync_api.__all__ and "expect" in async_api.__all__
