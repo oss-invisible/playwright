@@ -155,9 +155,8 @@ class RefusingDispatcher(Dispatcher):
             return super().call(method, params)
         raise ProtocolException(
             "%s.%s is outside what invisible_playwright implements: %s. This "
-            "is a deliberate refusal, not a gap - see "
-            "32-stacco-da-playwright.md section 5.4."
-            % (self.TYPE, method, self.REASON))
+            "is a deliberate refusal, not a gap - see %s"
+            % (self.TYPE, method, self.REASON, perimeter.DIFFERENCES_PAGE))
 
 
 class TracingDispatcher(RefusingDispatcher):
@@ -8285,6 +8284,8 @@ class BrowserDispatcher(Dispatcher):
         # and one given another proxy has the exit of that proxy. The options below are the ones it hands back (a copy).
         if params.get("selectorEngines"):
             _refuse_parameter("new_context", "selectorEngines")
+        if params.get("recordVideo"):
+            _refuse_parameter("new_context", "recordVideo")
         own_proxy = None
         options = params
         # ⛔ THE VIEWPORT IS HELD TO THE SCREEN BEFORE ANY COMMAND ABOUT THE CONTEXT, and before its exit is measured: a context that is
@@ -8796,6 +8797,8 @@ class BrowserTypeDispatcher(Dispatcher):
                 "would be a temporary directory")
         if params.get("selectorEngines"):
             _refuse_parameter("new_context", "selectorEngines")
+        if params.get("recordVideo"):
+            _refuse_parameter("new_context", "recordVideo")
         browser_channel = self.op_launch(dict(params, userDataDir=directory))
         browser = self.server.object(browser_channel["browser"]["guid"])
         try:
