@@ -224,6 +224,107 @@ def serve(driver, bodies_site, anchor=None):
         answer({"value": value, "seconds": time.monotonic() - started})
 
 
+# Phase window (no Juggler): the first load in a new window, in a browser that has just started and in one that has opened windows before.
+MEASURE_JS = """(() => {
+  const n = performance.getEntriesByType('navigation')[0];
+  const paint = Object.fromEntries(performance.getEntriesByType('paint').map(e => [e.name, e.startTime]));
+  const res = performance.getEntriesByType('resource').filter(e => e.name.includes('/script-small/'));
+  return {connect: n.connectEnd, request: n.requestStart, response: n.responseStart, response_end: n.responseEnd, interactive: n.domInteractive,
+          first_res: Math.min(...res.map(e => e.startTime)), last_res: Math.max(...res.map(e => e.responseEnd)), fp: paint['first-paint'], fcp: paint['first-contentful-paint']};
+})()"""
+PROCS_JS = """
+const resolve = arguments[arguments.length - 1];
+ChromeUtils.requestProcInfo().then(info => resolve(JSON.stringify(info.children.map(c => c.type).sort())));
+"""
+DUMP_JS = """
+const out = {};
+for (const name of Services.prefs.getChildList("")) {
+  const type = Services.prefs.getPrefType(name);
+  let value = null;
+  try { value = type === 32 ? Services.prefs.getStringPref(name) : type === 64 ? Services.prefs.getIntPref(name) : type === 128 ? Services.prefs.getBoolPref(name) : null; } catch (e) {}
+  out[name] = [value, Services.prefs.prefHasUserValue(name) ? 1 : 0];
+}
+return JSON.stringify(out);
+"""
+# d without one group of the core's prefs (or, d-sock, with the retail value of a default the series changes).
+REMOVED = {"d-wr": ["gfx.webrender.software", "gfx.webrender.software.d3d11"], "d-font": ["gfx.font_loader.delay", "gfx.bundled-fonts.activate"],
+           "d-occl": ["widget.windows.window_occlusion_tracking.enabled", "zoom.stealth.widget.occlusion_tracking.enabled"], "d-man": ["zoom.stealth.fonts.manifest"]}
+ADDED = {"d-sock": {"network.process.enabled": True}}
+SETTLE_S, WINDOWS = 5.0, 3
+
+
+def boot(who, firefox, bodies_base):
+    """One launch per ``boot`` command: the browser starts with a new profile, settles, opens ``WINDOWS`` windows one after the other and loads the page twice in each."""
+    import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as bodies
+    import webfont_probe
+    from _retail_reference import ENV_VARIABLE, RetailDriver, RetailSession
+    from _window_origin import CASES, launch_case
+    from test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e import CASE
+
+    bodies_site = Address(bodies_base)
+    dpr = CASES[CASE][0]
+    exe, prefs = firefox, {}
+    if who in ("r159", "r162"):
+        exe = os.environ[ENV_VARIABLE + ("_162" if who == "r162" else "")]
+    elif who == "b":
+        prefs = {"zoom.stealth.fpp.hw_seed": 0}
+    else:
+        ours, env, kept = declared(firefox, CASE, launch_case)
+        engine = {name: value for name, value in ours.items() if name.startswith("zoom.stealth.")}
+        of_firefox = {name: value for name, value in ours.items() if name not in engine}
+        if who == "c":
+            prefs = engine
+        elif who == "e":
+            prefs = dict(of_firefox, **{"zoom.stealth.fpp.hw_seed": 0})
+        else:
+            gone = REMOVED.get(who, [])
+            print("%s: removed %s" % (who, {name: ours.get(name) for name in gone}), file=sys.stderr, flush=True)
+            prefs = dict({name: value for name, value in ours.items() if name not in gone}, **ADDED.get(who, {}))
+        if who != "e":
+            os.environ.update(env)
+            plain_log = webfont_probe.open_launch_log
+
+            def with_declared_files(profile, *rest):
+                shutil.copytree(kept, profile, ignore=shutil.ignore_patterns("user.js"), dirs_exist_ok=True)
+                return plain_log(profile, *rest)
+
+            webfont_probe.open_launch_log = with_declared_files
+        print("%s: %d prefs of the profile (%d of the engine declared, %d of Firefox declared), env %s" % (
+            who, len(prefs), len(engine), len(of_firefox), sorted(k for k in env if k not in os.environ or k.startswith(("MOZ_", "FONTCONFIG", "INVPW")))), file=sys.stderr, flush=True)
+    answer({"ready": True})
+    for line in sys.stdin:
+        ask = json.loads(line)
+        started = time.monotonic()
+        value = {"windows": []}
+        launch = time.monotonic()
+        with RetailSession(exe, dpr, prefs=prefs) as session:
+            driver = RetailDriver(session)
+            while not driver.chrome.script(STARTED_JS)["ready"]:
+                time.sleep(0.02)
+            value["launch_s"] = time.monotonic() - launch
+            time.sleep(SETTLE_S)
+
+            def procs():
+                return json.loads(session.call("chrome", "WebDriver:ExecuteAsyncScript", {"script": PROCS_JS, "args": []})["value"])
+
+            for _ in range(WINDOWS):
+                row = {"procs": procs(), "loads": []}
+                opening = time.monotonic()
+                with opened_page(bodies, driver, "win", 0) as page:
+                    row["window_s"] = time.monotonic() - opening
+                    for _ in range(2):
+                        load = bodies._load(bodies_site, page, "small")
+                        read = {"load": load["load"], "count": load["count"]}
+                        read.update(page.eval(MEASURE_JS))
+                        read.update(page.chrome.script(WHERE_JS, (bodies_site.url("/page-small"),)))
+                        row["loads"].append(read)
+                value["windows"].append(row)
+            if ask["dump"]:
+                value["prefs"] = json.loads(session.call("chrome", "WebDriver:ExecuteScript", {"script": DUMP_JS, "args": []})["value"])
+                value["procs_end"] = procs()
+        answer({"value": value, "seconds": time.monotonic() - started})
+
+
 def main(mode, who, firefox, bodies_base):
     os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
     import pytest
@@ -240,6 +341,11 @@ def main(mode, who, firefox, bodies_base):
     patch = pytest.MonkeyPatch()
     _lab_egress.install(patch, Path(tempfile.mkdtemp(prefix="invpw-lab-")))     # as the tests have it (conftest): no launch asks the internet where it leaves from
     binary = firefox
+
+    if mode == "boot":
+        boot(who, firefox, bodies_base)
+        patch.undo()
+        return
 
     if who in ("retail", "retail162"):
         from _retail_reference import ENV_VARIABLE

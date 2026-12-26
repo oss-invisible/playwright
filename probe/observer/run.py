@@ -8,6 +8,7 @@ Phase ``big`` (pages of 100 scripts of 1 MiB, the page F406 was seen on): ``reta
 Phase ``net`` (pages of 100 scripts of 1 KiB, every fourth round 200 hits of the cache): ``off``, ``ours``, ``ab``, ``abfix``, ``cpplist`` (``arms.py``).
 Every load of every arm also counts the entries of its scripts: when they are not 100 (F406) the line ``F406 <arm>`` says, for each name read twice, every field of its entries and how
 many requests the server saw for it in that load, and the names the server was not asked exactly once.
+Phase ``window`` (the only one when ``PROBE_PHASE=window``): no Juggler; each arm starts a new browser per unit and loads the page twice in three new windows (``WINDOW``; ``one.py``, ``boot``).
 Phase ``container`` (the only one when ``PROBE_PHASE=container``): every arm loads the page of 100 scripts twice in a page of its own, and the arms differ in who drives the browser, in
 whether the page is a tab or a window, and in its container (``CONTAINERS``; ``one.py``).
 All the browsers of a phase are open at once and take the units of work in turn, in the order of a Williams square, so drift and the state of the machine reach every arm alike.
@@ -45,6 +46,10 @@ CONTAINERS = {
     "cl-win": ("ours", "off", None, None, False), "cl-persist": ("persist", "off", None, None, False),
 }
 CONTAINER_ROUNDS = 30
+# Phase window, no Juggler: retail 159 and 162, our browser with the engine off and on, with the profile of the retail driver and with the Firefox prefs of the core, everything (d), and d without one group.
+# The engine is the published one; d-repack is d on the copy whose omni.ja arms.py rewrote, as every arm of the other phases.
+WINDOW = ["r159", "r162", "b", "c", "e", "d", "d-repack", "d-wr", "d-font", "d-occl", "d-sock", "d-man"]
+WINDOW_ROUNDS = 10
 # name of the arm: the engine copy it runs (arms.py) and who drives it (one.py)
 ENGINE = {"retail": "ours", "m-ours": "ours", "m2": "off", "m2-shown": "off", "m2-a": "off-a", "m2-b": "off-b", "m2-c": "off-c", "m2-d": "off-d", "m2-e": "off-e", "m3": "off-m3", "off-shown": "off"}
 WHO = {"retail": "retail", "m-ours": "m-ours", "m2": "m2", "m2-shown": "m2-shown", "m2-a": "m2", "m2-b": "m2", "m2-c": "m2", "m2-d": "m2", "m2-e": "m2", "m3": "m2", "off-shown": "off-shown"}
@@ -55,10 +60,11 @@ class Arm:
         self.name = name
         env = dict(os.environ, PYTHONPATH=str(ROOT / "tests"))
         env.pop("INVISIBLE_SEAL_FILE", None)
-        engine = arms[CONTAINERS[name][1] if name in CONTAINERS else ENGINE.get(name, name)]
+        engine = arms[("ours" if name == "d-repack" else "published") if name in WINDOW else CONTAINERS[name][1] if name in CONTAINERS else ENGINE.get(name, name)]
         env["INVISIBLE_SEAL_FILE"] = engine["seal"]
         who = CONTAINERS[name][0] if name in CONTAINERS else WHO.get(name, "ours")
-        self.process = subprocess.Popen([sys.executable, "-u", str(HERE / "one.py"), "chrome", who, engine["binary"], site], stdin=subprocess.PIPE,
+        mode, who = ("boot", name) if name in WINDOW else ("chrome", who)
+        self.process = subprocess.Popen([sys.executable, "-u", str(HERE / "one.py"), mode, who, engine["binary"], site], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=env, cwd=str(cwd))
         self.lines = queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
@@ -165,13 +171,28 @@ def container_table(record):
             print("  %s client sees the tab with its address: %d of %d" % (name, sum(any("page-small" in url for url in u[1]["client_sees"]) for u in units), len(units)), flush=True)
 
 
+def window_table(record):
+    """Per arm, medians of the load event: the first load of the first window of a browser just started, the first load of its later windows, the second load in every window."""
+    print("| window arm | first window, first load ms | later windows, first load ms | second load ms | loads in a new process | launches |", flush=True)
+    for name in WINDOW:
+        units = record["window"].get(name, [])
+        if not units:
+            continue
+        cold = [u["windows"][0]["loads"][0]["load"] for u in units]
+        warm = [w["loads"][0]["load"] for u in units for w in u["windows"][1:]]
+        second = [w["loads"][1]["load"] for u in units for w in u["windows"]]
+        new = sum(len({w["loads"][0]["pid"] for w in u["windows"]}) for u in units)
+        print("| %s | %.1f | %.1f | %.1f | %d of %d | %d |" % (name, statistics.median(cold), statistics.median(warm), statistics.median(second), new, 3 * len(units), len(units)), flush=True)
+        print("  %s processes before the first window: %s" % (name, units[0]["windows"][0]["procs"]), flush=True)
+
+
 def main(arms_file, out, machine):
     import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as bodies
 
     arms = json.loads(Path(arms_file).read_text(encoding="utf-8"))
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    record = {"system": "windows" if sys.platform == "win32" else "linux", "machine": int(machine), "hits": {}, "content": {}, "big": {}, "net": {}, "nethits": {}, "container": {}, "dead": {}}
+    record = {"system": "windows" if sys.platform == "win32" else "linux", "machine": int(machine), "hits": {}, "content": {}, "big": {}, "net": {}, "nethits": {}, "container": {}, "window": {}, "dead": {}}
     dead = record["dead"]
 
     loads = record["loads"] = {}       # arm -> [loads of a page of 100 scripts, loads that read another number]
@@ -215,10 +236,22 @@ def main(arms_file, out, machine):
                 print("F406 %s: %d entries %s" % (name, row["count"], json.dumps(row["doubled"])), flush=True)
         record["container"].setdefault(name, []).append(rows)
 
+    def window(arm, name, round_):
+        value = arm.ask(cmd="boot", dump=round_ == 0)
+        seen = loads.setdefault(name, [0, 0])
+        for row in value["windows"]:
+            for load in row["loads"]:
+                seen[0] += 1
+                seen[1] += load["count"] != bodies.BODIES
+        record["window"].setdefault(name, []).append(value)
+
+    only_window = os.environ.get("PROBE_PHASE") == "window"
     only_container = os.environ.get("PROBE_PHASE") == "container"
     with bodies._Site() as server, tempfile.TemporaryDirectory(prefix="invpw-probe-", ignore_cleanup_errors=True) as cwd:
         try:
-            if only_container:
+            if only_window:
+                phase("window", WINDOW, WINDOW_ROUNDS, window, arms, server.url(""), cwd, dead)
+            elif only_container:
                 phase("container", list(CONTAINERS), CONTAINER_ROUNDS, container, arms, server.url(""), cwd, dead)
             else:
                 phase("net", NET, NET_ROUNDS, net, arms, server.url(""), cwd, dead)
@@ -226,6 +259,14 @@ def main(arms_file, out, machine):
                 phase("big", BIG, BIG_ROUNDS, big, arms, server.url(""), cwd, dead)
         finally:
             (out / ("f463-%s-%s.json" % (record["system"], machine))).write_text(json.dumps(record), encoding="utf-8")
+
+    if only_window:
+        for name, (made, cases) in record["loads"].items():
+            print("F406 loads of %s: %d, cases %d" % (name, made, cases), flush=True)
+        window_table(record)
+        if dead:
+            raise SystemExit("FAIL arms that stopped: %s" % sorted(dead))
+        return
 
     if only_container:
         for name, (made, cases) in record["loads"].items():

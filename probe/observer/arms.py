@@ -263,6 +263,9 @@ def main():
         subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", str(copy / executable.name),
                         "--tag", os.environ["SEAL_TAG"], "-o", str(seal)], check=True)
         arms[arm] = {"binary": str(copy / executable.name), "seal": str(seal)}
+    seal = root / "seal-published.json"         # the engine as published: every other arm runs a copy whose omni.ja this file rewrote
+    subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", str(executable), "--tag", os.environ["SEAL_TAG"], "-o", str(seal)], check=True)
+    arms["published"] = {"binary": str(executable), "seal": str(seal)}
     (root / "arms.json").write_text(json.dumps(arms), encoding="utf-8")
 
 

@@ -1,6 +1,6 @@
 name: probe-observer
 
-# Probe branch only: whether what a page pays on the client's page is the container, the window or Juggler (probe/observer/, phase container). Measures, judges nothing.
+# Probe branch only: what of the first load in a new window is the binary, the engine or the core's prefs, without Juggler (probe/observer/, phase window). Measures, judges nothing.
 on:
   push:
     branches: [probe/80-network-observer]
@@ -66,7 +66,7 @@ jobs:
       - name: The arms
         shell: bash
         env:
-          PROBE_ARMS: ours,off,off-n
+          PROBE_ARMS: ours
         run: |
           TEMP_DIR="$RUNNER_TEMP"
           if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
@@ -78,7 +78,7 @@ jobs:
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
-          PROBE_PHASE: container
+          PROBE_PHASE: window
         run: |
           set -euo pipefail
           RUN=(python -u probe/observer/run.py "$WORK/arms.json" "$OUT" ${{ matrix.machine }})
