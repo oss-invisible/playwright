@@ -50,7 +50,7 @@ def test_a_wait_for_the_engine_while_a_place_is_filled_is_an_error(a_place_is_fi
 
 def test_a_command_sent_while_a_place_is_filled_is_an_error(a_place_is_filled_without_waiting):
     waits = a_place_is_filled_without_waiting
-    pipe = SimpleNamespace(send_async=lambda method, params=None, session=None: _reply(True))
+    pipe = SimpleNamespace(send_async=lambda method, params=None, session=None, **more: _reply(True))
     pipe.send_placed = functools.partial(Connection.send_placed, pipe)
     with pytest.raises(AssertionError, match="a place is held"):
         with _place().filling():
