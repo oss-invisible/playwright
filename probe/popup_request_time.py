@@ -1,0 +1,502 @@
+"""Temporary probe of the branch probe/80-popup-request-time, never merged.
+
+Question: does the request of a page opened by a gesture leave our browser later than it leaves Mozilla's Firefox 159.0, and by how much.
+
+One opener page, one server, one key (Enter). The page stamps the key and the call with ``Date.now()`` and puts them in the URL it opens; the
+server stamps the arrival of the request with the system's precise clock; the two clocks are one. The page reports everything by itself, so no
+automation talks to the retail browser at all: it is started on a fresh profile with the page on its command line.
+
+Forms, in turn: ``popup`` (window.open with a size), ``tab`` (window.open without features), ``link`` (target=_blank), ``assign``
+(location.assign in the same tab). Arms: ``retail`` and ``retail2`` (two identical copies: their difference is the noise of the method),
+``ours-sys`` (the product as a user launches it, the system's key), ``ours-nv`` (the same with ``no_viewport=True``, the system's key),
+``ours-cli`` (the product, ``page.keyboard``). The system's key is ``SendInput`` on Windows and ``XTestFakeKeyEvent`` on Linux.
+With ``--load busy`` two busy processes per CPU run while the pages are opened, not while the browsers start.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import ctypes
+import json
+import os
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+
+from _servers import LocalServer  # noqa: E402
+
+WINDOWS = sys.platform == "win32"
+ARMS = ("retail", "retail2", "ours-sys", "ours-nv", "ours-cli")
+PIN = {"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}
+ARRIVAL_S, READY_S, REFOCUS_S, HOLD_S = 20.0, 90.0, 8.0, 0.05
+
+OPENER = b"""<!doctype html><meta charset=utf-8><title>opener</title><body style="margin:0">
+<button id=b>open</button> <a id=a href="#" target="_blank">link</a>
+<script>
+const RUN = new URLSearchParams(location.search).get('run');
+const FORMS = ['popup', 'tab', 'popup', 'tab', 'link', 'assign'];
+const b = document.getElementById('b'), a = document.getElementById('a');
+let seq = +(sessionStorage.getItem('seq') || 0);
+let prev = JSON.parse(sessionStorage.getItem('prev') || 'null');
+sessionStorage.removeItem('prev');
+let armed = false, waiting = false, down = 0;
+const front = () => document.hasFocus() && document.visibilityState === 'visible';
+const report = (path, data) => navigator.sendBeacon(path, JSON.stringify(data));
+function arm() {
+  if (!front()) { setTimeout(arm, 20); return; }
+  (FORMS[seq % FORMS.length] === 'link' ? a : b).focus();
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+    if (!front()) return arm();
+    armed = true;
+    report('/ready', {run: RUN, seq, form: FORMS[seq % FORMS.length], prev,
+                      win: [outerWidth, outerHeight, innerWidth, innerHeight, devicePixelRatio, screen.width, screen.height]});
+    prev = null;
+  }, 200)));
+}
+const url = (form, at, call) => 'p?run=' + RUN + '&seq=' + seq + '&form=' + form + '&down=' + at + '&call=' + call;
+function key(e) {
+  if (e.key !== 'Enter' || e.repeat || !armed) return;
+  const now = Date.now(), form = FORMS[seq % FORMS.length];
+  down = now; armed = false; waiting = true;
+  prev = {seq, form, stamp: performance.timeOrigin + e.timeStamp,
+          win: [outerWidth, outerHeight, innerWidth, innerHeight, devicePixelRatio]};
+  if (form === 'link') return;
+  e.preventDefault();
+  const call = Date.now();
+  if (form === 'assign') {
+    prev.ret = null;
+    sessionStorage.setItem('prev', JSON.stringify(prev));
+    location.assign(url(form, now, call));
+    return;
+  }
+  const w = form === 'popup' ? window.open(url(form, now, call), '_blank', 'width=300,height=200') : window.open(url(form, now, call), '_blank');
+  prev.ret = Date.now() - call;
+  if (!w) { prev.blocked = true; waiting = false; seq++; sessionStorage.setItem('seq', seq); arm(); }
+}
+b.addEventListener('keydown', key);
+a.addEventListener('keydown', key);
+a.addEventListener('click', () => { a.href = url('link', down, Date.now()); });
+addEventListener('click', e => {
+  if (e.target !== a && e.target !== b) (FORMS[seq % FORMS.length] === 'link' ? a : b).focus();
+});
+new BroadcastChannel('probe').onmessage = e => {
+  if (e.data === seq && waiting) { waiting = false; seq++; sessionStorage.setItem('seq', seq); arm(); }
+};
+arm();
+</script>
+"""
+
+PAGE = b"""<!doctype html><meta charset=utf-8><title>page</title><body>page
+<script>
+const q = new URLSearchParams(location.search), seq = +q.get('seq');
+addEventListener('load', () => {
+  const n = performance.getEntriesByType('navigation')[0], o = performance.timeOrigin;
+  navigator.sendBeacon('/nav', JSON.stringify({run: q.get('run'), seq, origin: o, fetchStart: o + n.fetchStart,
+                                               requestStart: o + n.requestStart, responseStart: o + n.responseStart, load: Date.now()}));
+  setTimeout(() => {
+    if (q.get('form') === 'assign') {
+      sessionStorage.setItem('seq', seq + 1);
+      location.replace('o?run=' + q.get('run'));
+      return;
+    }
+    new BroadcastChannel('probe').postMessage(seq);
+    setTimeout(() => window.close(), 30);
+  }, 30);
+});
+</script>
+"""
+
+READY: dict = {}
+ARRIVED: dict = {}
+NAV: dict = {}
+
+
+if WINDOWS:
+    from ctypes import wintypes
+
+    _kernel32 = ctypes.WinDLL("kernel32")
+
+    def now() -> float:
+        stamp = wintypes.FILETIME()
+        _kernel32.GetSystemTimePreciseAsFileTime(ctypes.byref(stamp))
+        return (((stamp.dwHighDateTime << 32) | stamp.dwLowDateTime) - 116444736000000000) / 10000.0
+else:
+    def now() -> float:
+        return time.time_ns() / 1e6
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def _answer(self, status, body=b""):
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        at = now()
+        url = urlsplit(self.path)
+        if url.path == "/p":
+            query = {k: v[0] for k, v in parse_qs(url.query).items()}
+            ARRIVED.setdefault((query["run"], int(query["seq"])), (at, query))
+            self._answer(200, PAGE)
+        elif url.path == "/o":
+            self._answer(200, OPENER)
+        else:
+            self._answer(404)
+
+    def do_POST(self):
+        data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        table = READY if self.path == "/ready" else NAV
+        table[(data["run"], data["seq"])] = data
+        self._answer(204)
+
+
+class Windows:
+    """The system's key and the browser windows, through user32."""
+
+    def __init__(self):
+        class MOUSEINPUT(ctypes.Structure):
+            _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+                        ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+        class KEYBDINPUT(ctypes.Structure):
+            _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+                        ("dwExtraInfo", ctypes.c_size_t)]
+
+        class UNION(ctypes.Union):
+            _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT)]
+
+        class INPUT(ctypes.Structure):
+            _fields_ = [("type", wintypes.DWORD), ("u", UNION)]
+
+        self.MOUSEINPUT, self.KEYBDINPUT, self.UNION, self.INPUT = MOUSEINPUT, KEYBDINPUT, UNION, INPUT
+        self.user32 = ctypes.WinDLL("user32", use_last_error=True)
+        self.user32.SetProcessDPIAware()
+        self.user32.GetForegroundWindow.restype = wintypes.HWND
+
+    def _send(self, event):
+        if self.user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(event)) != 1:
+            raise RuntimeError("SendInput refused: error %d" % ctypes.get_last_error())
+
+    def key(self, up=False):
+        self._send(self.INPUT(1, self.UNION(ki=self.KEYBDINPUT(0, 0x1C, 0x0008 | (0x0002 if up else 0), 0, 0))))
+
+    def windows(self):
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def each(hwnd, _):
+            name = ctypes.create_unicode_buffer(64)
+            self.user32.GetClassNameW(hwnd, name, 64)
+            if name.value == "MozillaWindowClass" and self.user32.IsWindowVisible(hwnd):
+                rect = self.rect(hwnd)
+                if rect[2] > 0 and rect[3] > 0:
+                    found.append(hwnd)
+            return True
+
+        self.user32.EnumWindows(each, 0)
+        return found
+
+    def rect(self, hwnd):
+        rect = wintypes.RECT()
+        self.user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect))
+        return [rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top]
+
+    def main_window(self):
+        found = self.windows()
+        return found[0] if len(found) == 1 else None
+
+    def shape(self, hwnd):
+        return {"rect": self.rect(hwnd), "zoomed": bool(self.user32.IsZoomed(wintypes.HWND(hwnd)))}
+
+    def set_shape(self, hwnd, shape):
+        handle = wintypes.HWND(hwnd)
+        if shape["zoomed"]:
+            self.user32.ShowWindow(handle, 3)
+            return
+        self.user32.ShowWindow(handle, 9)
+        x, y, w, h = shape["rect"]
+        self.user32.SetWindowPos(handle, None, x, y, w, h, 0x0004)
+
+    def raise_window(self, hwnd):
+        x, y, w, h = self.rect(hwnd)
+        width, height = self.user32.GetSystemMetrics(0), self.user32.GetSystemMetrics(1)
+        px, py = x + w // 2, min(y + h // 2 + 60, height - 80)
+        for flags in (0x8001, 0x0002, 0x0004):
+            self._send(self.INPUT(0, self.UNION(mi=self.MOUSEINPUT(round(px * 65535 / (width - 1)), round(py * 65535 / (height - 1)), 0, flags, 0, 0))))
+            time.sleep(0.05)
+
+
+class Linux:
+    """The system's key through XTEST, the browser windows through xdotool."""
+
+    def __init__(self):
+        self.x11 = ctypes.CDLL("libX11.so.6")
+        self.xtst = ctypes.CDLL("libXtst.so.6")
+        self.x11.XOpenDisplay.restype = ctypes.c_void_p
+        self.x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        self.x11.XStringToKeysym.restype = ctypes.c_ulong
+        self.x11.XKeysymToKeycode.restype = ctypes.c_ubyte
+        self.x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        self.x11.XFlush.argtypes = [ctypes.c_void_p]
+        self.xtst.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+        self.display = self.x11.XOpenDisplay(None)
+        self.code = self.x11.XKeysymToKeycode(self.display, self.x11.XStringToKeysym(b"Return"))
+
+    def key(self, up=False):
+        self.xtst.XTestFakeKeyEvent(self.display, self.code, 0 if up else 1, 0)
+        self.x11.XFlush(self.display)
+
+    def _tool(self, *args):
+        return subprocess.run(["xdotool", *args], capture_output=True, text=True, timeout=30).stdout.strip()
+
+    def main_window(self):
+        return self._tool("getactivewindow") or None
+
+    def shape(self, window):
+        out = dict(line.split("=", 1) for line in self._tool("getwindowgeometry", "--shell", str(window)).splitlines() if "=" in line)
+        return {"rect": [int(out["X"]), int(out["Y"]), int(out["WIDTH"]), int(out["HEIGHT"])], "zoomed": False}
+
+    def set_shape(self, window, shape):
+        x, y, w, h = shape["rect"]
+        self._tool("windowsize", str(window), str(w), str(h))
+        self._tool("windowmove", str(window), str(x), str(y))
+
+    def raise_window(self, window):
+        self._tool("windowactivate", "--sync", str(window))
+
+
+class Retail:
+    """Mozilla's Firefox 159.0 on a fresh profile, with the page on its command line and nothing that drives it."""
+
+    def __init__(self, url):
+        self.url, self.process, self.profile, self.page = url, None, None, None
+
+    async def __aenter__(self):
+        from _retail_reference import PROFILE_PREFS, retail_executable
+
+        self.profile = tempfile.mkdtemp(prefix="popup-time-retail-")
+        prefs = dict(PROFILE_PREFS, **{"widget.windows.window_occlusion_tracking.enabled": False})
+        prefs.pop("marionette.port")
+        Path(self.profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in sorted(prefs.items())), encoding="utf-8")
+        self.process = subprocess.Popen([retail_executable(), "-no-remote", "-profile", self.profile, self.url],
+                                        env=dict(os.environ, MOZ_CRASHREPORTER_DISABLE="1"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        start_new_session=not WINDOWS)
+        return self
+
+    async def __aexit__(self, *exc):
+        import psutil
+
+        mine = [p for p in psutil.process_iter(["pid", "cmdline"]) if p.info["cmdline"] and any(self.profile in part for part in p.info["cmdline"])]
+        for process in [psutil.Process(self.process.pid)] if self.process.poll() is None else []:
+            mine.append(process)
+        for process in list(mine):
+            try:
+                mine.extend(process.children(recursive=True))
+            except psutil.Error:
+                pass
+        for process in mine:
+            try:
+                process.kill()
+            except psutil.Error:
+                pass
+        psutil.wait_procs(mine, timeout=20)
+        shutil.rmtree(self.profile, ignore_errors=True)
+
+
+class Ours:
+    """The product, launched as a user launches it."""
+
+    def __init__(self, url, no_viewport=False):
+        self.url, self.no_viewport, self.session, self.page = url, no_viewport, None, None
+
+    async def __aenter__(self):
+        from invisible_playwright.async_api import InvisiblePlaywright
+
+        self.session = InvisiblePlaywright(seed=42, pin=PIN, binary_path=os.environ["FF"], humanize=False, headless=False)
+        browser = await self.session.__aenter__()
+        context = await (browser.new_context(no_viewport=True) if self.no_viewport else browser.new_context())
+        self.page = await context.new_page()
+        await self.page.goto(self.url)
+        return self
+
+    async def __aexit__(self, *exc):
+        await self.session.__aexit__(*exc)
+
+
+def make(arm, url):
+    return Retail(url) if arm.startswith("retail") else Ours(url, no_viewport=arm == "ours-nv")
+
+
+async def until(condition, seconds):
+    deadline = time.monotonic() + seconds
+    while True:
+        value = condition()
+        if value:
+            return value
+        if time.monotonic() >= deadline:
+            return None
+        await asyncio.sleep(0.004)
+
+
+class Arm:
+    def __init__(self, arm, system, browser, run):
+        self.arm, self.system, self.browser, self.run = arm, system, browser, run
+        self.window, self.refocused = None, 0
+
+    async def raise_window(self):
+        self.refocused += 1
+        if self.browser.page is not None:
+            await self.browser.page.bring_to_front()
+        window = self.window or self.system.main_window()
+        if window is not None:
+            self.system.raise_window(window)
+
+    async def ready(self, seq):
+        deadline = time.monotonic() + READY_S
+        while time.monotonic() < deadline:
+            report = await until(lambda: READY.get((self.run, seq)), REFOCUS_S)
+            if report:
+                return report
+            await self.raise_window()
+        raise RuntimeError("%s: the opener never was ready for round %d" % (self.arm, seq))
+
+    async def press(self):
+        if self.arm == "ours-cli":
+            at = now()
+            await self.browser.page.keyboard.down("Enter")
+            await asyncio.sleep(HOLD_S)
+            await self.browser.page.keyboard.up("Enter")
+        else:
+            at = now()
+            self.system.key()
+            await asyncio.sleep(HOLD_S)
+            self.system.key(up=True)
+        return at
+
+
+async def measure(arm, system, url, rounds, load, shape, counts, out):
+    run = "%s-%d" % (arm, int(time.time() * 1000))
+    rows, busy = [], []
+    async with make(arm, url + run) as browser:
+        state = Arm(arm, system, browser, run)
+        try:
+            await state.ready(0)
+            state.window = await until(system.main_window, 30)
+            if state.window is None:
+                raise RuntimeError("%s: no single browser window" % arm)
+            if arm.startswith("retail"):
+                system.set_shape(state.window, shape)
+                await asyncio.sleep(1.0)
+            counts["shape"][arm] = system.shape(state.window)
+            if load == "busy":
+                busy.extend(subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(2 * os.cpu_count()))
+            await asyncio.sleep(1.0)
+            for seq in range(rounds):
+                await state.ready(seq)
+                retries, inject, arrived = 0, None, None
+                while arrived is None and retries <= 3:
+                    inject = await state.press()
+                    hit = await until(lambda: ARRIVED.get((run, seq)) or READY.get((run, seq + 1)), ARRIVAL_S)
+                    if hit is None:
+                        retries += 1
+                        await state.raise_window()
+                        continue
+                    arrived = ARRIVED.get((run, seq))
+                    break
+                if arrived is None:
+                    counts["lost"][arm] = counts["lost"].get(arm, 0) + 1
+                    continue
+                at, query = arrived
+                rows.append({"arm": arm, "load": load, "seq": seq, "form": query["form"], "inject": inject, "down": float(query["down"]),
+                             "call": float(query["call"]), "arrive": at, "retries": retries})
+            await state.ready(rounds)
+        finally:
+            for process in busy:
+                process.kill()
+            for process in busy:
+                process.wait()
+            counts["refocused"][arm] = state.refocused
+            for row in rows:
+                report = READY.get((run, row["seq"] + 1)) or {}
+                prev = report.get("prev") or {}
+                if prev.get("seq") == row["seq"]:
+                    row.update(stamp=prev.get("stamp"), ret=prev.get("ret"), win=prev.get("win"))
+                nav = NAV.get((run, row["seq"])) or {}
+                row.update({k: nav.get(k) for k in ("origin", "fetchStart", "requestStart", "responseStart")})
+                row["loaded_at"] = nav.get("load")
+            out.extend(rows)
+
+
+def middle(rows, form, arm, late, early):
+    values = [row[late] - row[early] for row in rows if row["arm"] == arm and row["form"] == form and row[late] is not None]
+    return round(statistics.median(values), 1) if values else None
+
+
+async def amain(args):
+    system = Windows() if WINDOWS else Linux()
+    server = LocalServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/o?run=" % server.server_address[1]
+    counts = {"shape": {}, "lost": {}, "refocused": {}, "errors": {}}
+    rows = []
+    order = list(ARMS)
+    order = order[args.shard % len(order):] + order[:args.shard % len(order)]
+    async with Ours(url + "shape") as browser:
+        first = Arm("shape", system, browser, "shape")
+        await first.ready(0)
+        shape = system.shape(await until(system.main_window, 30))
+    counts["shape"]["asked"] = shape
+    for arm in order:
+        try:
+            await measure(arm, system, url, args.rounds, args.load, shape, counts, rows)
+        except Exception:  # noqa: BLE001 - one arm that breaks leaves the others their rounds
+            counts["errors"][arm] = traceback.format_exc()[-1500:]
+            print("ERROR %s: %s" % (arm, counts["errors"][arm]), flush=True)
+    server.shutdown()
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "rows.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    meta = {"platform": sys.platform, "load": args.load, "shard": args.shard, "cpus": os.cpu_count(), "rounds": args.rounds, "order": order, **counts}
+    (args.out / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    print("META " + json.dumps(meta), flush=True)
+    for arm in ARMS:
+        line = {form: (middle(rows, form, arm, "arrive", "call"), middle(rows, form, arm, "arrive", "inject")) for form in ("popup", "tab", "link", "assign")}
+        print("MEDIAN %s n=%d (request-call, request-key) %s" % (arm, sum(1 for r in rows if r["arm"] == arm), json.dumps(line)), flush=True)
+    return 1 if counts["errors"] or len(rows) < 0.9 * args.rounds * len(ARMS) else 0
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--load", choices=("idle", "busy"), required=True)
+    parser.add_argument("--shard", type=int, required=True)
+    parser.add_argument("--rounds", type=int, default=30, help="openings per arm")
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    if WINDOWS:
+        return asyncio.run(amain(args))
+    from _x_window_frame import a_window_manager
+
+    with a_window_manager(os.environ["DISPLAY"]):
+        return asyncio.run(amain(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
