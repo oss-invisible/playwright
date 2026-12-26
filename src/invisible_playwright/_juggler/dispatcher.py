@@ -40,9 +40,11 @@ import threading
 import time
 from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
+from . import params as protocol_params
 from . import perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
+from .slow_mo_commands import SLOW_MO_COMMANDS
 from .way_out import ANSWERING, Answer, Lanes, WayOut, leave_the_place
 # One class for a target that is gone, raised here for a disposed object and
 # by the connection for a closed pipe. Defined there, the lower layer.
@@ -188,6 +190,43 @@ class Deferred:
             return
         if not server.answer_pool.submit(functools.partial(self._run, done), could_not_begin):
             could_not_begin("the session is ending")
+
+
+class HeldForSlowMo(Deferred):
+    """The reply of a command the protocol flags `slowMo`, held for the launch's `slow_mo` once the command has ended, on an error too,
+    as Playwright's dispatcher holds it (`dispatcher.ts`, `_doSlowMo`).
+
+    The command runs as it would without it; only its reply waits, on a thread of the server's pool, in a context of its own and after
+    the command has given up its place in the order of the engine: no place of the way out is held across the wait, and no worker of a
+    transport is."""
+
+    def __init__(self, server: "Server", seconds: float, command: Any, failure: Optional[BaseException] = None) -> None:
+        super().__init__(server, lambda: None)
+        self._seconds = seconds
+        self._command = command        # the `Deferred` of the command, or its result when it has ended
+        self._failure = failure
+
+    def begin(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
+        if isinstance(self._command, Deferred):
+            self._command.on_end = self.on_end
+            self._command.begin(functools.partial(self._hold, done))
+            return
+        if self.on_end is not None:
+            self.on_end()
+        self._hold(done, self._command, self._failure)
+
+    def _hold(self, done: Callable[[Any, Optional[BaseException]], None], result: Any, failure: Optional[BaseException]) -> None:
+        if self._server._is_shut_down:
+            done(result, failure)      # the session is ending: nothing is left to slow down
+            return
+
+        def wait() -> Any:
+            time.sleep(self._seconds)
+            if failure is not None:
+                raise failure
+            return result
+
+        contextvars.Context().run(Deferred, self._server, wait).begin(done)
 
 
 class SaidByTheWorker(Deferred):
@@ -389,6 +428,19 @@ def _as_the_client_says_it(failure: BaseException) -> BaseException:
     return TargetClosedError(closed + why)
 
 
+def with_close_reason(failure: BaseException, about: Any) -> BaseException:
+    """The error an error reply carries: a call ended by a `close(reason=...)` says that reason in place of the general text, as Playwright's
+    server rewrites every closed-target error of what was closed with one. `about` is the object the call was made on."""
+    reason = about.why_closed() if isinstance(about, Dispatcher) and _target_is_gone(failure) else None
+    if not reason:
+        return failure
+    said = TargetClosedError(reason).with_traceback(failure.__traceback__)
+    for kept in ("details", "log"):     # what `expect` and the call log hand the client stays
+        if hasattr(failure, kept):
+            setattr(said, kept, getattr(failure, kept))
+    return said
+
+
 #: A key of a message no client can write (it is not a string): what the server's own endpoint puts under it is a `prepare(message) -> message`
 #: that can wait (a served browser measures the exit through the proxy before a page or a context). `Server.handle` runs it as part of the work
 #: of the answer, so it is on the thread of a `Deferred` when there is one and never holds the worker.
@@ -397,6 +449,13 @@ PREPARE = object()
 
 def _raise(failure: BaseException) -> None:
     raise failure
+
+
+def _check_parameters(obj: "Dispatcher", method: Optional[str], params: Dict) -> None:
+    """Refuse a parameter the served command does not serve (`params.py`). A method the object does not answer is left to
+    `call`, which says so."""
+    if method in obj.METHODS:
+        protocol_params.check(obj.TYPE, method, params)
 
 
 #: Where `Server.admit` leaves in a message the call it will be: its log, the page it is of (None for a call of no page), and the
@@ -595,8 +654,7 @@ class Dispatcher:
             raise ProtocolException(
                 outside or
                 ("%s has no method %r, and %r is INSIDE the perimeter this "
-                 "package covers - so this is a gap, not a decision. See "
-                 "32-stacco-da-playwright.md section 6.5."
+                 "package covers - so this is a gap, not a decision."
                  % (self.TYPE, method, method)))
         return getattr(self, name)(params)
 
@@ -625,6 +683,9 @@ class Dispatcher:
         (`AnsweredByTheReader`)."""
         raise NotImplementedError("%s names %r in SENT_AT_ONCE and does not send it" % (self.TYPE, method))
 
+    #: The `reason` of the `close` that closed this object, when one was given (`why_closed`).
+    close_reason: Optional[str] = None
+
     def of_page(self) -> "Optional[Dispatcher]":
         """The page this object's calls are calls of (the page, its frames, its elements), or None."""
         return None
@@ -632,6 +693,16 @@ class Dispatcher:
     def ending_page(self) -> "Optional[Dispatcher]":
         """The page whose end is this object's end (its own page, a request of it, a dialog of it), or None."""
         return self.of_page()
+
+    def why_closed(self) -> Optional[str]:
+        """The `reason` a `close` gave for the end of this object: that of its page, else of what holds it (its context, then its browser), the
+        order of Playwright's `SdkObject.closeReason`."""
+        walker = self.ending_page() or self
+        while walker is not None:
+            if walker.close_reason:
+                return walker.close_reason
+            walker = walker.parent
+        return None
 
     def gone_error(self) -> Exception:
         """What a call says that was asked of this object while it was there and finds it gone: the crash of its page, which is told
@@ -1156,9 +1227,13 @@ class Server:
         if ADMITTED not in message:
             self.admit(message)        # a caller with no queue of its own
         log, page, admitted = message.pop(ADMITTED, None) or (None, None, None)
+        seconds = self._slow_mo(admitted, message.get("method"))
         answer = None
         try:
-            answer = self._handle(message, log, admitted)
+            if seconds:
+                answer = self._handle_slowed(message, log, admitted, seconds)
+            else:
+                answer = self._handle(message, log, admitted)
             return answer
         finally:
             if page is not None:
@@ -1166,6 +1241,25 @@ class Server:
                     answer.on_end = functools.partial(page.unwritten.discard, log)
                 else:
                     page.unwritten.discard(log)
+
+    def _slow_mo(self, obj: "Optional[Dispatcher]", method: Optional[str]) -> float:
+        """The seconds the launch's `slow_mo` holds the reply of this command: 0 for a command it does not delay, and for a caller that
+        posts no reply of its own (`may_answer_later`; both transports do), which is given the answer itself."""
+        if not _CAN_ANSWER_LATER.get() or obj is None or (obj.TYPE, method) not in SLOW_MO_COMMANDS:
+            return 0.0
+        while obj is not None:
+            milliseconds = getattr(obj, "slow_mo_ms", None)
+            if milliseconds is not None:
+                return max(0.0, milliseconds) / 1000.0
+            obj = obj.parent
+        return 0.0
+
+    def _handle_slowed(self, message: Dict, log: Optional[CallLog], admitted: "Dispatcher", seconds: float) -> "HeldForSlowMo":
+        """`_handle` for a command `slow_mo` holds: its result, or its error, is said `seconds` after the command has ended."""
+        try:
+            return HeldForSlowMo(self, seconds, self._handle(message, log, admitted))
+        except Exception as raised:  # noqa: BLE001 - said after the wait, as a result is
+            return HeldForSlowMo(self, seconds, None, raised)
 
     def _handle(self, message: Dict, log: Optional[CallLog], admitted: "Optional[Dispatcher]" = None) -> Any:
         guid = message.get("guid")
@@ -1202,16 +1296,21 @@ class Server:
         # operation reads a parameter: see `variants.py`. A refusal of a
         # command this server does not serve is raised from there. With a
         # `PREPARE` the parameters are folded after it, on what it returns.
+        # ⛔ AND THE PARAMETERS ARE CHECKED HERE, before the handler: see
+        # `params.py`. `call`, `chain_for` and `send_now` all start below.
         prepare = message.get(PREPARE)
         if prepare is None:
             params = variants.to_internal(method, params, metadata)
+            _check_parameters(obj, method, params)
 
             def work() -> Any:
                 return obj.call(method, params)
         else:
             def work() -> Any:
                 prepared = prepare(message).get("params") or {}
-                return obj.call(method, variants.to_internal(method, prepared, metadata))
+                folded = variants.to_internal(method, prepared, metadata)
+                _check_parameters(obj, method, folded)
+                return obj.call(method, folded)
         # Only a caller that can post a reply from another thread (a transport's worker) is given a `Deferred`; a direct caller
         # gets the answer itself. And the work of a `Deferred` is never itself one: the flag is down while it runs.
         defers = _CAN_ANSWER_LATER.get()

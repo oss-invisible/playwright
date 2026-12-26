@@ -27,6 +27,7 @@ import ast
 import inspect
 import urllib.parse
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -314,12 +315,15 @@ def test_the_reader_answers_every_option():
             reader = value._act_opts
             break
     assert reader is not None, "nothing in the server reads the action options"
-    got = reader(object(), {"trial": True, "strict": True, "force": True})
+    def frame(**options):
+        return SimpleNamespace(page=SimpleNamespace(context=SimpleNamespace(options=options)))
+
+    got = reader(frame(), {"trial": True, "strict": True, "force": True})
     assert set(got) == set(ACT_OPTIONS), (
         "the reader answers %r, so an option the public API accepts is dropped "
         "before it reaches an action" % sorted(got))
     assert all(got.values())
-    assert not any(reader(object(), {}).values()), (
+    assert not any(reader(frame(), {}).values()), (
         "an absent option is not False, so every action behaves as if the "
         "caller had asked for it")
 

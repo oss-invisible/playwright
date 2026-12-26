@@ -206,6 +206,7 @@ def frames():
     page = made.page = _PageOfFrames.__new__(_PageOfFrames)
     page.server, page.guid, page.parent, page.disposed = made.server, "page@1", None, False
     page.injected, page.frames, page.unwritten = made.injected, made.frames, set()
+    page.context = SimpleNamespace(options={})      # a call that says no `strict` reads its context's `strictSelectors`
     made.server.register(page)
     for frame in made.frames.values():
         frame.page = page

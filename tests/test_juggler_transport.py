@@ -623,17 +623,24 @@ def test_an_unanswered_dialog_is_dismissed_by_the_client(firefox_binary, monkeyp
 
 # ── context and page surfaces ───────────────────────────────────────────────
 
-def test_clearing_cookies_with_a_FILTER_is_refused_not_widened():
+def test_clearing_cookies_with_a_FILTER_is_not_widened():
     """⛔ The engine command clears the WHOLE context and takes no filter.
-    Honouring a filtered request by clearing everything is worse than
-    refusing: the caller asked to remove one cookie and would lose the
-    session."""
-    from invisible_playwright._juggler.dispatcher import ProtocolException
+    Honouring a filtered request by clearing everything would cost the caller
+    the session when it asked to remove one cookie: a filtered request reads
+    the cookies and never sends that command."""
     from invisible_playwright._juggler.server import BrowserContextDispatcher
-    method = BrowserContextDispatcher.op_clear_cookies
-    with pytest.raises(ProtocolException) as failure:
-        method(object(), {"name": "session"})
-    assert "whole context" in str(failure.value)
+
+    class _Context:
+        sent = []
+
+        def _context_cookies(self):
+            return []
+
+        def _browser_send(self, method, params):
+            self.sent.append(method)
+
+    BrowserContextDispatcher.op_clear_cookies(_Context(), {"name": "session"})
+    assert _Context.sent == []
 
 
 @pytest.mark.e2e
@@ -720,7 +727,8 @@ def test_an_out_of_perimeter_call_NAMES_THE_FEATURE():
     assert "artifact stream" in message, (
         "the refusal does not name the feature: %s" % message)
     assert "does not implement" in message
-    assert "section 5.4" in message, "no pointer to where the decision lives"
+    assert "https://github.com/oss-invisible/playwright/wiki/differences-from-playwright" in message, (
+        "no pointer to where the decision lives")
 
 
 def test_a_GAP_and_a_DECISION_do_not_read_the_same():

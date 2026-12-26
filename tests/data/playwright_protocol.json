@@ -1,0 +1,8958 @@
+{
+ "commands": {
+  "APIRequestContext.dispose": {
+   "flags": {
+    "potentiallyClosesScope": [
+     "1.61.0"
+    ]
+   },
+   "params": {
+    "reason": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "APIRequestContext.disposeAPIResponse": {
+   "flags": {},
+   "params": {
+    "fetchUid": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "APIRequestContext.fetch": {
+   "flags": {},
+   "params": {
+    "encodedParams": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "failOnStatusCode": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "formData": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "headers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ignoreHTTPSErrors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "jsonData": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "maxRedirects": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "maxRetries": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "method": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "multipartData": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "params": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "postData": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "url": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "APIRequestContext.fetchLog": {
+   "flags": {},
+   "params": {
+    "fetchUid": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "APIRequestContext.fetchResponseBody": {
+   "flags": {},
+   "params": {
+    "fetchUid": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "APIRequestContext.storageState": {
+   "flags": {},
+   "params": {
+    "indexedDB": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Android.devices": {
+   "flags": {},
+   "params": {
+    "host": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "omitDriverInstall": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "port": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.close": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.connectToWebView": {
+   "flags": {},
+   "params": {
+    "socketName": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.drag": {
+   "flags": {},
+   "params": {
+    "androidSelector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "dest": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "speed": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.fill": {
+   "flags": {},
+   "params": {
+    "androidSelector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "text": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.fling": {
+   "flags": {},
+   "params": {
+    "androidSelector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "direction": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "speed": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.info": {
+   "flags": {},
+   "params": {
+    "androidSelector": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.inputDrag": {
+   "flags": {},
+   "params": {
+    "from": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "steps": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "to": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.inputPress": {
+   "flags": {},
+   "params": {
+    "key": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.inputSwipe": {
+   "flags": {},
+   "params": {
+    "segments": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "steps": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.inputTap": {
+   "flags": {},
+   "params": {
+    "point": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.inputType": {
+   "flags": {},
+   "params": {
+    "text": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.installApk": {
+   "flags": {},
+   "params": {
+    "args": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "file": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.launchBrowser": {
+   "flags": {},
+   "params": {
+    "acceptDownloads": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "args": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "baseURL": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "bypassCSP": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].cert": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].key": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].passphrase": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].pfx": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "colorScheme": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "contrast": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "deviceScaleFactor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "extraHTTPHeaders": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "forcedColors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.accuracy": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.latitude": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.longitude": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "hasTouch": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.send": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.username": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ignoreHTTPSErrors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isMobile": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "javaScriptEnabled": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "locale": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "noDefaultViewport": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "offline": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "permissions": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pkg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.bypass": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.server": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.username": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.dir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.cursor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.duration": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.fontSize": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size.width": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "reducedMotion": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screen": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screen.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screen.width": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selectorEngines": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "serviceWorkers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strictSelectors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "testIdAttributeName": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timezoneId": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "userAgent": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewport": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewport.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewport.width": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.longTap": {
+   "flags": {},
+   "params": {
+    "androidSelector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.open": {
+   "flags": {},
+   "params": {
+    "command": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.pinchClose": {
+   "flags": {},
+   "params": {
+    "androidSelector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "percent": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "speed": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.pinchOpen": {
+   "flags": {},
+   "params": {
+    "androidSelector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "percent": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "speed": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.push": {
+   "flags": {},
+   "params": {
+    "file": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mode": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "path": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.screenshot": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.scroll": {
+   "flags": {},
+   "params": {
+    "androidSelector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "direction": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "percent": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "speed": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.shell": {
+   "flags": {},
+   "params": {
+    "command": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.swipe": {
+   "flags": {},
+   "params": {
+    "androidSelector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "direction": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "percent": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "speed": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.tap": {
+   "flags": {},
+   "params": {
+    "androidSelector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "duration": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidDevice.wait": {
+   "flags": {},
+   "params": {
+    "androidSelector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "state": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidSocket.close": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "AndroidSocket.write": {
+   "flags": {},
+   "params": {
+    "data": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Artifact.cancel": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Artifact.delete": {
+   "flags": {
+    "potentiallyClosesScope": [
+     "1.61.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Artifact.failure": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Artifact.pathAfterFinished": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Artifact.saveAs": {
+   "flags": {},
+   "params": {
+    "path": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Artifact.saveAsStream": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Artifact.stream": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BindingCall.reject": {
+   "flags": {},
+   "params": {
+    "error": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BindingCall.resolve": {
+   "flags": {},
+   "params": {
+    "result": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Browser.close": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "potentiallyClosesScope": [
+     "1.61.0"
+    ]
+   },
+   "params": {
+    "reason": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Browser.defaultUserAgentForTest": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Browser.disconnectFromReusedContext": {
+   "flags": {},
+   "params": {
+    "reason": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Browser.killForTests": {
+   "flags": {
+    "potentiallyClosesScope": [
+     "1.61.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Browser.newBrowserCDPSession": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Browser.newContext": {
+   "flags": {},
+   "params": {
+    "acceptDownloads": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "baseURL": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "bypassCSP": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].cert": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].key": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].passphrase": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].pfx": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "colorScheme": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "contrast": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "deviceScaleFactor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "extraHTTPHeaders": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "forcedColors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.accuracy": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.latitude": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.longitude": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "hasTouch": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.send": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.username": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ignoreHTTPSErrors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isMobile": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "javaScriptEnabled": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "locale": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "noDefaultViewport": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "offline": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "permissions": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.bypass": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.server": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.username": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.dir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.cursor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.duration": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.fontSize": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size.width": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "reducedMotion": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screen": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screen.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screen.width": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selectorEngines": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "serviceWorkers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "storageState": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "storageState.cookies": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "storageState.credentials": [
+     "1.62.0"
+    ],
+    "storageState.origins": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strictSelectors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "testIdAttributeName": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timezoneId": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "userAgent": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewport": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewport.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewport.width": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Browser.newContextForReuse": {
+   "flags": {},
+   "params": {
+    "acceptDownloads": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "baseURL": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "bypassCSP": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].cert": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].key": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].passphrase": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].pfx": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "colorScheme": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "contrast": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "deviceScaleFactor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "extraHTTPHeaders": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "forcedColors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.accuracy": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.latitude": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.longitude": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "hasTouch": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.send": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.username": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ignoreHTTPSErrors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isMobile": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "javaScriptEnabled": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "locale": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "noDefaultViewport": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "offline": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "permissions": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.bypass": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.server": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.username": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.dir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.cursor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.duration": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.fontSize": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size.width": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "reducedMotion": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screen": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screen.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screen.width": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selectorEngines": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "serviceWorkers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "storageState": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "storageState.cookies": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "storageState.credentials": [
+     "1.62.0"
+    ],
+    "storageState.origins": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strictSelectors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "testIdAttributeName": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timezoneId": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "userAgent": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewport": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewport.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewport.width": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Browser.startServer": {
+   "flags": {},
+   "params": {
+    "host": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "metadata": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "port": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "title": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "workspaceDir": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Browser.startTracing": {
+   "flags": {},
+   "params": {
+    "categories": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "page": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screenshots": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Browser.stopServer": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Browser.stopTracing": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.addCookies": {
+   "flags": {},
+   "params": {
+    "cookies": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.addInitScript": {
+   "flags": {},
+   "params": {
+    "source": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.clearCookies": {
+   "flags": {},
+   "params": {
+    "domain": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "domainRegexFlags": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "domainRegexSource": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "nameRegexFlags": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "nameRegexSource": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "path": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pathRegexFlags": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pathRegexSource": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.clearPermissions": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.clockFastForward": {
+   "flags": {},
+   "params": {
+    "ticksNumber": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ticksString": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.clockInstall": {
+   "flags": {},
+   "params": {
+    "timeNumber": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeString": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.clockPauseAt": {
+   "flags": {},
+   "params": {
+    "timeNumber": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeString": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.clockResume": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.clockRunFor": {
+   "flags": {},
+   "params": {
+    "ticksNumber": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ticksString": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.clockSetFixedTime": {
+   "flags": {},
+   "params": {
+    "timeNumber": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeString": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.clockSetSystemTime": {
+   "flags": {},
+   "params": {
+    "timeNumber": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeString": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.close": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "potentiallyClosesScope": [
+     "1.61.0"
+    ]
+   },
+   "params": {
+    "reason": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.cookies": {
+   "flags": {},
+   "params": {
+    "urls": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.createTempFiles": {
+   "flags": {},
+   "params": {
+    "items": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "items[].lastModifiedMs": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "items[].name": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "rootDirName": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.credentialsCreate": {
+   "flags": {},
+   "params": {
+    "id": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "privateKey": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "publicKey": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "rpId": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "userHandle": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.credentialsDelete": {
+   "flags": {},
+   "params": {
+    "id": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.credentialsGet": {
+   "flags": {},
+   "params": {
+    "id": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "rpId": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.credentialsInstall": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.disableRecorder": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.enableRecorder": {
+   "flags": {},
+   "params": {
+    "contextOptions": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "device": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "handleSIGINT": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "language": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "launchOptions": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mode": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "omitCallTracking": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "outputFile": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pauseOnNextStatement": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recorderMode": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "saveStorage": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "testIdAttributeName": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.exposeBinding": {
+   "flags": {},
+   "params": {
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "noGlobal": [
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.exposeConsoleApi": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.grantPermissions": {
+   "flags": {},
+   "params": {
+    "origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "permissions": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.newCDPSession": {
+   "flags": {},
+   "params": {
+    "frame": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "page": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.newPage": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.pause": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.registerSelectorEngine": {
+   "flags": {},
+   "params": {
+    "selectorEngine": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.setExtraHTTPHeaders": {
+   "flags": {},
+   "params": {
+    "headers": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.setGeolocation": {
+   "flags": {},
+   "params": {
+    "geolocation": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.accuracy": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.latitude": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.longitude": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.setHTTPCredentials": {
+   "flags": {},
+   "params": {
+    "httpCredentials": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.username": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.setNetworkInterceptionPatterns": {
+   "flags": {},
+   "params": {
+    "patterns": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].glob": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].regexFlags": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].regexSource": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].urlPattern": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.setOffline": {
+   "flags": {},
+   "params": {
+    "offline": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.setStorageState": {
+   "flags": {},
+   "params": {
+    "storageState": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "storageState.cookies": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "storageState.credentials": [
+     "1.62.0"
+    ],
+    "storageState.origins": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.setTestIdAttributeName": {
+   "flags": {},
+   "params": {
+    "testIdAttributeName": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.setWebSocketInterceptionPatterns": {
+   "flags": {},
+   "params": {
+    "patterns": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].glob": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].regexFlags": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].regexSource": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].urlPattern": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.storageState": {
+   "flags": {},
+   "params": {
+    "credentials": [
+     "1.62.0"
+    ],
+    "indexedDB": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserContext.updateSubscription": {
+   "flags": {},
+   "params": {
+    "enabled": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "event": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserType.connectOverCDP": {
+   "flags": {},
+   "params": {
+    "artifactsDir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "endpointURL": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "headers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isLocal": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "noDefaults": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "transport": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserType.connectToWorker": {
+   "flags": {},
+   "params": {
+    "endpoint": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserType.launch": {
+   "flags": {},
+   "params": {
+    "args": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "artifactsDir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "cdpPort": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "channel": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "chromiumSandbox": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "downloadsPath": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "env": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "executablePath": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "firefoxUserPrefs": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "handleSIGHUP": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "handleSIGINT": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "handleSIGTERM": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "headless": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ignoreAllDefaultArgs": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ignoreDefaultArgs": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.bypass": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.server": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.username": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "tracesDir": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "BrowserType.launchPersistentContext": {
+   "flags": {},
+   "params": {
+    "acceptDownloads": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "args": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "artifactsDir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "baseURL": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "bypassCSP": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "cdpPort": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "channel": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "chromiumSandbox": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].cert": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].key": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].passphrase": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].pfx": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "colorScheme": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "contrast": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "deviceScaleFactor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "downloadsPath": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "env": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "executablePath": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "extraHTTPHeaders": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "firefoxUserPrefs": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "forcedColors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.accuracy": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.latitude": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.longitude": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "handleSIGHUP": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "handleSIGINT": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "handleSIGTERM": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "hasTouch": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "headless": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.send": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.username": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ignoreAllDefaultArgs": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ignoreDefaultArgs": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ignoreHTTPSErrors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isMobile": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "javaScriptEnabled": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "locale": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "noDefaultViewport": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "offline": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "permissions": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.bypass": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.server": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.username": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.dir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.cursor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.duration": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.fontSize": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size.width": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "reducedMotion": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screen": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screen.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screen.width": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selectorEngines": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "serviceWorkers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strictSelectors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "testIdAttributeName": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "timezoneId": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "tracesDir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "userAgent": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "userDataDir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewport": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewport.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewport.width": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "CDPSession.detach": {
+   "flags": {
+    "potentiallyClosesScope": [
+     "1.61.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "CDPSession.send": {
+   "flags": {},
+   "params": {
+    "method": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "params": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "DebugController.hideHighlight": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "DebugController.highlight": {
+   "flags": {},
+   "params": {
+    "ariaTemplate": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "DebugController.initialize": {
+   "flags": {},
+   "params": {
+    "codegenId": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "sdkLanguage": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "DebugController.kill": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "DebugController.resume": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "DebugController.setRecorderMode": {
+   "flags": {},
+   "params": {
+    "generateAutoExpect": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mode": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "testIdAttributeName": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "DebugController.setReportStateChanged": {
+   "flags": {},
+   "params": {
+    "enabled": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Debugger.next": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Debugger.requestPause": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Debugger.resume": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Debugger.runTo": {
+   "flags": {},
+   "params": {
+    "location": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "location.column": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "location.file": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "location.line": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Dialog.accept": {
+   "flags": {},
+   "params": {
+    "promptText": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Dialog.dismiss": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Disposable.dispose": {
+   "flags": {
+    "potentiallyClosesScope": [
+     "1.61.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Electron.launch": {
+   "flags": {},
+   "params": {
+    "acceptDownloads": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "args": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "artifactsDir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "bypassCSP": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "chromiumSandbox": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "colorScheme": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "cwd": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "env": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "executablePath": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "extraHTTPHeaders": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.accuracy": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.latitude": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "geolocation.longitude": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.username": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ignoreHTTPSErrors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "locale": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "offline": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.dir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.cursor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.duration": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.fontSize": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.showActions.position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "recordVideo.size.width": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selectorEngines": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strictSelectors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "testIdAttributeName": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "timezoneId": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "tracesDir": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElectronApplication.browserWindow": {
+   "flags": {},
+   "params": {
+    "page": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElectronApplication.evaluateExpression": {
+   "flags": {},
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElectronApplication.evaluateExpressionHandle": {
+   "flags": {},
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElectronApplication.updateSubscription": {
+   "flags": {},
+   "params": {
+    "enabled": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "event": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.boundingBox": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.check": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.click": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "button": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clickCount": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "delay": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "modifiers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "noWaitAfter": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "steps": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.contentFrame": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.dblclick": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "button": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "delay": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "modifiers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "steps": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.dispatchEvent": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "eventInit": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "type": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.dispose": {
+   "flags": {
+    "potentiallyClosesScope": [
+     "1.61.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.evalOnSelector": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.evalOnSelectorAll": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.evaluateExpression": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.evaluateExpressionHandle": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.fill": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "value": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.focus": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.getAttribute": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.getProperty": {
+   "flags": {},
+   "params": {
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.getPropertyList": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.hover": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "modifiers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.innerHTML": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.innerText": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.inputValue": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.isChecked": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.isDisabled": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.isEditable": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.isEnabled": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.isHidden": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.isVisible": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.jsonValue": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.ownerFrame": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.press": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "delay": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "key": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "noWaitAfter": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.querySelector": {
+   "flags": {
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.querySelectorAll": {
+   "flags": {
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.screenshot": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "animations": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "caret": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mask": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "maskColor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mask[].frame": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mask[].selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "omitBackground": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "quality": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scale": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "style": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "type": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.scrollIntoViewIfNeeded": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.selectOption": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "elements": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "options": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "options[].index": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "options[].label": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "options[].value": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "options[].valueOrLabel": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.selectText": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.setInputFiles": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "directoryStream": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "localDirectory": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "localPaths": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "payloads": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "payloads[].buffer": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "payloads[].mimeType": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "payloads[].name": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "streams": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.tap": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "modifiers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.textContent": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.type": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "delay": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "text": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.uncheck": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.waitForElementState": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "state": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "ElementHandle.waitForSelector": {
+   "flags": {
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "state": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.addScriptTag": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "content": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "type": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "url": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.addStyleTag": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "content": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "url": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.ariaSnapshot": {
+   "flags": {},
+   "params": {
+    "boxes": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "depth": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mode": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "track": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.blur": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.check": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.click": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "potentiallyClosesScope": [
+     "1.61.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "button": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clickCount": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "delay": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "modifiers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "noWaitAfter": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "steps": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.content": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.dblclick": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "button": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "delay": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "modifiers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "steps": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.dispatchEvent": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "eventInit": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "type": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.dragAndDrop": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "source": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "sourcePosition": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "steps": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "target": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "targetPosition": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.drop": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "data": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "data[].mimeType": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "data[].value": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "localPaths": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "payloads": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "payloads[].buffer": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "payloads[].mimeType": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "payloads[].name": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "streams": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.evalOnSelector": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.evalOnSelectorAll": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.evaluateExpression": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.evaluateExpressionHandle": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.expect": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "expectedNumber": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expectedText": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expectedValue": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expressionArg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isNot": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pseudo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "useInnerText": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.fill": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "value": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.focus": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.frameElement": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.getAttribute": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.goto": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "referer": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "url": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "waitUntil": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.hideHighlight": {
+   "flags": {},
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.highlight": {
+   "flags": {},
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "style": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.hover": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "modifiers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.innerHTML": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.innerText": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.inputValue": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.isChecked": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.isDisabled": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.isEditable": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.isEnabled": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.isHidden": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.isVisible": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.press": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "delay": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "key": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "noWaitAfter": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.queryCount": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.querySelector": {
+   "flags": {
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.querySelectorAll": {
+   "flags": {
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.resolveSelector": {
+   "flags": {},
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.selectOption": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "elements": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "options": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "options[].index": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "options[].label": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "options[].value": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "options[].valueOrLabel": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.setContent": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "html": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "waitUntil": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.setInputFiles": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "directoryStream": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "localDirectory": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "localPaths": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "payloads": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "payloads[].buffer": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "payloads[].mimeType": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "payloads[].name": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "streams": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.tap": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "modifiers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.textContent": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.title": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.type": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "delay": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "text": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.uncheck": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isAutoWaiting": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "force": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scroll": [
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "trial": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.waitForFunction": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pollingInterval": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.62.0"
+    ],
+    "strict": [
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.waitForSelector": {
+   "flags": {
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "omitReturnValue": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "state": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "strict": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Frame.waitForTimeout": {
+   "flags": {
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "waitTimeout": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "JSHandle.dispose": {
+   "flags": {
+    "potentiallyClosesScope": [
+     "1.61.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "JSHandle.evaluateExpression": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "JSHandle.evaluateExpressionHandle": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "JSHandle.getProperty": {
+   "flags": {},
+   "params": {
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "JSHandle.getPropertyList": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "JSHandle.jsonValue": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "JsonPipe.close": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "JsonPipe.send": {
+   "flags": {},
+   "params": {
+    "message": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "LocalUtils.addStackToTracingNoReply": {
+   "flags": {},
+   "params": {
+    "callData": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "LocalUtils.connect": {
+   "flags": {},
+   "params": {
+    "endpoint": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "exposeNetwork": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "headers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "socksProxyRedirectPortForTest": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "LocalUtils.globToRegex": {
+   "flags": {},
+   "params": {
+    "baseURL": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "glob": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "webSocketUrl": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "LocalUtils.harClose": {
+   "flags": {},
+   "params": {
+    "harId": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "LocalUtils.harLookup": {
+   "flags": {},
+   "params": {
+    "harId": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "headers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isNavigationRequest": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "method": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "postData": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "url": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "LocalUtils.harOpen": {
+   "flags": {},
+   "params": {
+    "file": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "LocalUtils.harUnzip": {
+   "flags": {},
+   "params": {
+    "harFile": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "resourcesDir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "zipFile": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "LocalUtils.traceDiscarded": {
+   "flags": {},
+   "params": {
+    "stacksId": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "LocalUtils.tracingStarted": {
+   "flags": {},
+   "params": {
+    "live": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "traceName": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "tracesDir": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "LocalUtils.zip": {
+   "flags": {},
+   "params": {
+    "additionalSources": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "entries": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "includeSources": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mode": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "stacksId": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "zipFile": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.addInitScript": {
+   "flags": {},
+   "params": {
+    "source": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.bringToFront": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.cancelPickLocator": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.clearConsoleMessages": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.clearPageErrors": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.close": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "potentiallyClosesScope": [
+     "1.61.0"
+    ]
+   },
+   "params": {
+    "reason": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.consoleMessages": {
+   "flags": {},
+   "params": {
+    "filter": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.emulateMedia": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "colorScheme": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "contrast": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "forcedColors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "media": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "reducedMotion": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.expectScreenshot": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "animations": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "caret": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clip": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "comparator": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expected": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "fullPage": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isNot": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "locator": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "locator.frame": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "locator.selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mask": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "maskColor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mask[].frame": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mask[].selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "maxDiffPixelRatio": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "maxDiffPixels": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "omitBackground": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scale": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "style": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "threshold": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "type": [
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.exposeBinding": {
+   "flags": {},
+   "params": {
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "noGlobal": [
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.goBack": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "timeout": [
+     "1.61.0"
+    ],
+    "waitUntil": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.goForward": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "timeout": [
+     "1.61.0"
+    ],
+    "waitUntil": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.hideHighlight": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.keyboardDown": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "key": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.keyboardInsertText": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "text": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.keyboardPress": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "delay": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "key": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.keyboardType": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "delay": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "text": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.keyboardUp": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "key": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.mouseClick": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "button": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clickCount": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "delay": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "x": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "y": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.mouseDown": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "button": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clickCount": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.mouseMove": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "steps": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "x": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "y": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.mouseUp": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "button": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clickCount": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.mouseWheel": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "deltaX": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "deltaY": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.pageErrors": {
+   "flags": {},
+   "params": {
+    "filter": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.pdf": {
+   "flags": {},
+   "params": {
+    "displayHeaderFooter": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "footerTemplate": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "format": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "headerTemplate": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "landscape": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "margin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "margin.bottom": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "margin.left": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "margin.right": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "margin.top": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "outline": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pageRanges": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "preferCSSPageSize": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "printBackground": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scale": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "tagged": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "width": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.pickLocator": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.registerLocatorHandler": {
+   "flags": {},
+   "params": {
+    "noWaitAfter": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "selector": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.reload": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "timeout": [
+     "1.61.0"
+    ],
+    "waitUntil": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.requestGC": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.requests": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.resolveLocatorHandlerNoReply": {
+   "flags": {},
+   "params": {
+    "remove": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "uid": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.runBeforeUnload": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.screencastChapter": {
+   "flags": {},
+   "params": {
+    "description": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "duration": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "title": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.screencastFrameAck": {
+   "flags": {},
+   "params": {
+    "frameId": [
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.62.0"
+   ]
+  },
+  "Page.screencastHideActions": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.screencastRemoveOverlay": {
+   "flags": {},
+   "params": {
+    "id": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.screencastSetOverlayVisible": {
+   "flags": {},
+   "params": {
+    "visible": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.screencastShowActions": {
+   "flags": {},
+   "params": {
+    "cursor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "duration": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "fontSize": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "position": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.screencastShowOverlay": {
+   "flags": {},
+   "params": {
+    "duration": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "html": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.screencastStart": {
+   "flags": {},
+   "params": {
+    "quality": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "record": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "sendFrames": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "size": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "size.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "size.width": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.screencastStop": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.screenshot": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "animations": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "caret": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clip": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "fullPage": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mask": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "maskColor": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mask[].frame": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mask[].selector": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "omitBackground": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "quality": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "scale": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "style": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "timeout": [
+     "1.61.0"
+    ],
+    "type": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.setDockTile": {
+   "flags": {},
+   "params": {
+    "image": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.setExtraHTTPHeaders": {
+   "flags": {},
+   "params": {
+    "headers": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.setNetworkInterceptionPatterns": {
+   "flags": {},
+   "params": {
+    "patterns": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].glob": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].regexFlags": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].regexSource": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].urlPattern": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.setViewportSize": {
+   "flags": {
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "viewportSize": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewportSize.height": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "viewportSize.width": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.setWebSocketInterceptionPatterns": {
+   "flags": {},
+   "params": {
+    "patterns": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].glob": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].regexFlags": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].regexSource": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "patterns[].urlPattern": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.startCSSCoverage": {
+   "flags": {},
+   "params": {
+    "resetOnNavigation": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.startJSCoverage": {
+   "flags": {},
+   "params": {
+    "reportAnonymousScripts": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "resetOnNavigation": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.stopCSSCoverage": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.stopJSCoverage": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.touchscreenTap": {
+   "flags": {
+    "input": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "pause": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "slowMo": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshot": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "params": {
+    "x": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "y": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.unregisterLocatorHandler": {
+   "flags": {},
+   "params": {
+    "uid": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.updateSubscription": {
+   "flags": {},
+   "params": {
+    "enabled": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "event": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.webStorageClear": {
+   "flags": {},
+   "params": {
+    "kind": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.webStorageGetItem": {
+   "flags": {},
+   "params": {
+    "kind": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.webStorageItems": {
+   "flags": {},
+   "params": {
+    "kind": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.webStorageRemoveItem": {
+   "flags": {},
+   "params": {
+    "kind": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Page.webStorageSetItem": {
+   "flags": {},
+   "params": {
+    "kind": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "value": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Playwright.newRequest": {
+   "flags": {},
+   "params": {
+    "baseURL": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].cert": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].key": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].passphrase": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "clientCertificates[].pfx": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "extraHTTPHeaders": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "failOnStatusCode": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.origin": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.send": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "httpCredentials.username": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "ignoreHTTPSErrors": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "maxRedirects": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.bypass": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.password": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.server": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "proxy.username": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "storageState": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "storageState.cookies": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "storageState.origins": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "tracesDir": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "userAgent": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Request.rawRequestHeaders": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Request.response": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Response.body": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Response.httpVersion": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Response.rawResponseHeaders": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Response.securityDetails": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Response.serverAddr": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Response.sizes": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Root.initialize": {
+   "flags": {},
+   "params": {
+    "sdkLanguage": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Route.abort": {
+   "flags": {},
+   "params": {
+    "errorCode": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Route.continue": {
+   "flags": {},
+   "params": {
+    "headers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFallback": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "method": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "postData": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "url": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Route.fulfill": {
+   "flags": {},
+   "params": {
+    "body": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "fetchResponseUid": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "headers": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isBase64": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "status": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Route.redirectNavigationRequest": {
+   "flags": {},
+   "params": {
+    "url": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "SocksSupport.socksConnected": {
+   "flags": {},
+   "params": {
+    "host": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "port": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "uid": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "SocksSupport.socksData": {
+   "flags": {},
+   "params": {
+    "data": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "uid": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "SocksSupport.socksEnd": {
+   "flags": {},
+   "params": {
+    "uid": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "SocksSupport.socksError": {
+   "flags": {},
+   "params": {
+    "error": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "uid": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "SocksSupport.socksFailed": {
+   "flags": {},
+   "params": {
+    "errorCode": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "uid": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Stream.close": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Stream.read": {
+   "flags": {},
+   "params": {
+    "size": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Tracing.harExport": {
+   "flags": {},
+   "params": {
+    "harId": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "mode": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Tracing.harStart": {
+   "flags": {},
+   "params": {
+    "options": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "page": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Tracing.tracingGroup": {
+   "flags": {},
+   "params": {
+    "location": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "location.column": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "location.file": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "location.line": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Tracing.tracingGroupEnd": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Tracing.tracingStart": {
+   "flags": {},
+   "params": {
+    "live": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "screenshots": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "snapshots": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Tracing.tracingStartChunk": {
+   "flags": {},
+   "params": {
+    "name": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "title": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Tracing.tracingStop": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Tracing.tracingStopChunk": {
+   "flags": {},
+   "params": {
+    "mode": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "WebSocketRoute.closePage": {
+   "flags": {},
+   "params": {
+    "code": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "reason": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "wasClean": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "WebSocketRoute.closeServer": {
+   "flags": {},
+   "params": {
+    "code": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "reason": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "wasClean": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "WebSocketRoute.connect": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "WebSocketRoute.ensureOpened": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "WebSocketRoute.sendToPage": {
+   "flags": {},
+   "params": {
+    "isBase64": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "message": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "WebSocketRoute.sendToServer": {
+   "flags": {},
+   "params": {
+    "isBase64": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "message": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Worker.disconnect": {
+   "flags": {
+    "potentiallyClosesScope": [
+     "1.61.0"
+    ]
+   },
+   "params": {
+    "reason": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Worker.evaluateExpression": {
+   "flags": {},
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Worker.evaluateExpressionHandle": {
+   "flags": {},
+   "params": {
+    "arg": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "expression": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "isFunction": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "Worker.updateSubscription": {
+   "flags": {},
+   "params": {
+    "enabled": [
+     "1.61.0",
+     "1.62.0"
+    ],
+    "event": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "WritableStream.close": {
+   "flags": {},
+   "params": {},
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  },
+  "WritableStream.write": {
+   "flags": {},
+   "params": {
+    "binary": [
+     "1.61.0",
+     "1.62.0"
+    ]
+   },
+   "versions": [
+    "1.61.0",
+    "1.62.0"
+   ]
+  }
+ },
+ "content_sha256": "28ba3262c9cac94353c78085f47d8acc76bf2bba5b082259e29d8dc03323be83",
+ "events": {
+  "AndroidDevice.close": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "AndroidDevice.webViewAdded": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "AndroidDevice.webViewRemoved": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "AndroidSocket.close": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "AndroidSocket.data": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Browser.close": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Browser.context": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.bindingCall": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.close": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.console": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.dialog": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.page": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.pageError": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.recorderEvent": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.request": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.requestFailed": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.requestFinished": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.response": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.route": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.serviceWorker": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "BrowserContext.webSocketRoute": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "CDPSession.close": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "CDPSession.event": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "DebugController.inspectRequested": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "DebugController.paused": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "DebugController.setModeRequested": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "DebugController.sourceChanged": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "DebugController.stateChanged": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Debugger.pausedStateChanged": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "ElectronApplication.close": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "ElectronApplication.console": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "ElementHandle.previewUpdated": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Frame.loadstate": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Frame.navigated": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "JSHandle.previewUpdated": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "JsonPipe.closed": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "JsonPipe.message": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.bindingCall": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.close": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.crash": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.download": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.fileChooser": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.frameAttached": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.frameDetached": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.locatorHandlerTriggered": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.route": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.screencastFrame": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.viewportSizeChanged": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.webSocket": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.webSocketRoute": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Page.worker": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "SocksSupport.socksClosed": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "SocksSupport.socksData": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "SocksSupport.socksRequested": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "WebSocket.close": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "WebSocket.frameReceived": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "WebSocket.frameSent": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "WebSocket.open": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "WebSocket.socketError": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "WebSocketRoute.closePage": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "WebSocketRoute.closeServer": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "WebSocketRoute.messageFromPage": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "WebSocketRoute.messageFromServer": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Worker.close": [
+   "1.61.0",
+   "1.62.0"
+  ],
+  "Worker.console": [
+   "1.61.0",
+   "1.62.0"
+  ]
+ },
+ "source": "microsoft/playwright packages/protocol/spec/*.yml",
+ "versions": {
+  "1.61.0": {
+   "commit": "1cc5a90cfa3eaa430b1a991963100f95126caa47",
+   "files": {
+    "android.yml": "5163a445fb9c9dff753b46878c46398617297a3e8cbb7a624db41ecf9aacddfc",
+    "api.yml": "0df3e62c7fb68cf0d2e4a2926857c57a2b77aee75014ae3b9fe4e136eda9e9e9",
+    "artifact.yml": "d04ced8de951b8c96e7a68d457c2a860960f7632519108a889555494120ff73b",
+    "browser.yml": "924493270810f7e275b835b124f273dd192412ed1d901d81d3d5ec52d0128f24",
+    "browserContext.yml": "d19558423a68752b8af9ee62240c29a45a8f01e2f3b756ca16c227c0ccab20f7",
+    "browserType.yml": "c64dc9ca8ed1d3f4ed4dd5849ed712aa44a9b12e2d46f1314d6befaeee649f48",
+    "core.yml": "a4dceaeab0f51b4786122c0cd852308ba0b71d5ec529b7b45935f0335f4e3ad2",
+    "electron.yml": "657e7dc0f3ee8cd2898611987487174c366e753298b21c433ead9e4a651dd999",
+    "frame.yml": "4971f0d86e98e00b84a888a100e5ba35d1fc5a0bd157329e7eca87b63c43e4d2",
+    "handles.yml": "152d98bce1f47063348ef8c01fd6623a75ed462d66c3702710d14a940c7111a5",
+    "localUtils.yml": "72e049e3ba18a52d7f628556d555f4b70b3c7e14babad697c1b646aeb74a0ab6",
+    "mixins.yml": "a8e67530b0ae96696d8c36fd71c8c3a0fe3d9b85ae0bf6b390bdb1d3d7b4acc8",
+    "network.yml": "07711dc548bca4c99366febca2ec765f2f7fd862f00af4998cd0805ffe548b42",
+    "page.yml": "69dfb7aac29d6215196859f36baab99a2fa9a393a23242d0b5796928b0463762",
+    "playwright.yml": "c43a2e5043d033162ffb18e836e900fa5ce913fd0d9ed8ca7ba19cb126288eb2",
+    "serialized.yml": "bd0c0b3e1e70b73e7924200015202f08c6999140afcd0704bba2c4ccbf393f96",
+    "structs.yml": "e93e3ca508ba93fb82353df2f4631378d23b5db1ea3528c379a65df1288f07e4",
+    "tracing.yml": "635bbe92c1412dac9c33e06719cc5f28b9d68145d769b214997290b9f7b0a981",
+    "worker.yml": "91b6181a53e25f63c95b76e27fe80b74d0fde2f952faf2674d4e8ca2bd42201a"
+   }
+  },
+  "1.62.0": {
+   "commit": "e3950d9c140d007bd52853b45813c6274b24e36f",
+   "files": {
+    "android.yml": "3afa4065680df2fb4f2a3877bb15395e828fa6bbe9f3a38e84e55e87257fb30e",
+    "api.yml": "0be66fd73c5f42a847ce8dda4ccc94c9a6101ce30dac799fa16704d538d6d8b4",
+    "artifact.yml": "be1f13c1d2ac989c8f23e04647be3b4c0006706dea226d85a71ccb76bda5f87d",
+    "browser.yml": "8818e9560e83573399f280a2b7e66a0e54cabe376387fd92470917c79db0dcb3",
+    "browserContext.yml": "67ced98503fb9c1d14fbd80e615fccab54a098406a0cd37b391668622a61b618",
+    "browserType.yml": "38120b46d50be84886fa63afeb1d2b2dec6a9a9176e08ae378ee8669791214f4",
+    "core.yml": "d3638795401233de4625ff87fa583dc51f82b9209c68bcc3d1bb94898539f5fe",
+    "electron.yml": "dbbbfaf7ef39ae2f884ca5980fb43de77763ceabace43edc731f28c621b1fa04",
+    "frame.yml": "b57d079b7eeb1b0c048c312a8a49a2cbecd8880f66c66676ed5aaefc22f44cee",
+    "handles.yml": "469d84b1a2518961273282197fa756db6411872ab8263cebe9baa1f31293dad8",
+    "localUtils.yml": "1958de1ec33cbd36bf99b15622b6b018b63a364d0664f1b015eba4518dc607b1",
+    "mixins.yml": "8fb62daac27f0f49630a958c17f890bab90bc9a4dcb56b92fd1d69d65611b2b9",
+    "network.yml": "07711dc548bca4c99366febca2ec765f2f7fd862f00af4998cd0805ffe548b42",
+    "page.yml": "df396cf36bad9944adf00a0d8fce47570d1f5e62552284ba519c97d835053f11",
+    "playwright.yml": "4e7a801e7dab5fa9c2f27c09f8577fa04af671b0ba4694feee89ec08e59ee8e0",
+    "serialized.yml": "8cf96953767643552af2bde137af54f9d9351547c73b17f9549e2a664495740e",
+    "structs.yml": "e93e3ca508ba93fb82353df2f4631378d23b5db1ea3528c379a65df1288f07e4",
+    "tracing.yml": "635bbe92c1412dac9c33e06719cc5f28b9d68145d769b214997290b9f7b0a981",
+    "worker.yml": "7e94d5e3ced1e132b57c080980c9b088335fb45da0800312adadeb8bf986bea0"
+   }
+  }
+ }
+}

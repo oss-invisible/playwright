@@ -44,7 +44,7 @@ class HeldNavigation:
         #: The thread that ran the navigation.
         self.navigated_by = []
 
-        def goto(url, frame_id=None, until=None, timeout=None, decided=None):
+        def goto(url, frame_id=None, until=None, timeout=None, referer=None, decided=None):
             self.navigated_by.append(threading.current_thread().name)
             entered.append(number)
             # The bound of the wait, longer than any test's own: its expiry raises, it is never a condition of a test.
@@ -68,6 +68,7 @@ class HeldNavigation:
         route.request = SimpleNamespace(
             request_id="R%d" % number,
             overridden=lambda params: None,
+            url="https://site.test/", raw_headers=[],
             page=SimpleNamespace(conn=SimpleNamespace(send_async=send_async), session="session",
                                  send=lambda command, params: self.released.set()))
         Dispatcher.__init__(route, server, page, {})

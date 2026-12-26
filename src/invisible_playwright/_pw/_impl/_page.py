@@ -154,6 +154,11 @@ class Page(ChannelOwner):
         WebSocket="websocket",
         Worker="worker",
     )
+    # MODIFIED by invisible_playwright.
+    _never_sent = {
+        "worker": 'The "worker" event of a page never fires with invisible_playwright, and waiting for it times out: the '
+                  "workers of a page are not Worker objects here.",
+    }
     keyboard: Keyboard
     mouse: Mouse
     touchscreen: Touchscreen

@@ -56,12 +56,13 @@ def _detach(page, frame_id):
     page.lifecycle._on_event("Page.frameDetached", {"frameId": frame_id})
 
 
-@pytest.mark.parametrize("method", ["frameElement", "content", "title", "evaluateExpression", "querySelector"])
-def test_a_call_on_a_detached_frame_says_it_was_detached_not_that_the_target_closed(page, method):
+@pytest.mark.parametrize("method, params", [("frameElement", {}), ("content", {}), ("title", {}), ("evaluateExpression", {"expression": "1"}),
+                                           ("querySelector", {"selector": "#h"})])
+def test_a_call_on_a_detached_frame_says_it_was_detached_not_that_the_target_closed(page, method, params):
     payment = page.frame_for("payment")
     _detach(page, "payment")
     with pytest.raises(ProtocolException, match="detached") as raised:
-        _call(page, payment, method, {"selector": "#h", "expression": "1"})
+        _call(page, payment, method, params)
     assert not isinstance(raised.value, TargetClosedError)
 
 

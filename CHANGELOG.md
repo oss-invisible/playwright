@@ -6,9 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- `select_option(element=)` is served: the options named by element handles are chosen.
+- `hover(modifiers=)` is served: the pointer moves onto the element with those modifiers held.
+- `steps=` above 1 is served on `click`, `dblclick` and `drag_and_drop`: the pointer goes in that many moves, on the straight
+  line the caller asks for, as with `mouse.move(steps=)`; the point on the element is still chosen as before.
+
 ## [79.70.0] - 2026-12-26
 
+### Changed
+- `record_video_dir` is now refused with an error in `new_context`, `new_page` and `launch_persistent_context`. It was accepted
+  and no video was written.
+- `device_scale_factor=` of a context is now refused when it is not the display scale of the seed: it changed
+  `devicePixelRatio` while the window stayed at the seed's scale. The seed's own scale is accepted; to change the scale, pin
+  `screen.width`, `screen.height` and `screen.dpr` at launch.
+
 ### Fixed
+- `page.on("websocket")` now fires, for the page and its frames, with the frames each socket sends and receives, its errors
+  and its close. The event never arrived.
+- `page.goto(url, referer=...)` now sends that `Referer`. The argument was ignored.
+- `page.goto()` now adds `http://` to an address typed without a scheme that starts with `localhost` or `127.0.0.1`, as
+  Playwright does.
+- `route.fulfill()` of a request made to another origin now adds `access-control-allow-origin`,
+  `access-control-allow-credentials` and `vary: Origin` when your response has no `access-control-allow-origin`, as Playwright
+  does, so the page can read the answer you mocked.
 - The reply of a read or of a script (`evaluate`, `query_selector`, `text_content`, `is_visible`, `cookies`, `screenshot` and the
   others) now reaches your program where the browser answered, among the events of the same page and context. A console line, a dialog
   or a request that the page produced after the answer could run its handler before the call had returned.
@@ -29,6 +50,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   that waited on a future still pending (CPython gh-152569, fixed in 3.14.7), and every call to the browser waits on one.
 - Of two actions with nothing between them, the second no longer starts with an idle movement of the pointer. The idle gap was
   counted from the end of the walk, so the pause before the press and the hold of the button counted as a hand at rest.
+- `context.clear_cookies()` with a `name`, `domain` or `path` filter, a string or a regular expression, removes the cookies it
+  names and no other, as Playwright does. A regular expression cleared every cookie of the context, and a string was refused. A
+  cookie partitioned by the top-level site that the filter names cannot be removed one by one, and the call says so.
+- `new_context(http_credentials={..., "send": ...})` opens the context. `send` belongs to Playwright's request client; it was passed
+  to the browser, which refused it.
+- `scroll_into_view_if_needed(timeout=...)` waits until the element is still and has a box, up to the timeout. It failed at once on
+  an element that was not laid out yet, and did not read the timeout.
+- `launch(slow_mo=...)` slows the browser down. It was ignored: after each action and each navigation the call now returns that
+  many milliseconds later, on an error too, as in Playwright.
+- `close(reason=...)` of a browser, a context and a page is served: the calls still in flight when it closes fail with that
+  reason as their message, as in Playwright, instead of "Target page, context or browser has been closed". It was ignored.
+- `strict_selectors=True` of a context is served: a selector that matches several elements is an error in every call that does not
+  say `strict` itself. It was ignored.
+- `contrast` of `new_context()`, `new_page()` and `launch_persistent_context()` is passed to the engine as `reduced_motion`
+  and `forced_colors` are: `"no-preference"` is accepted, and `"more"`, `"less"` and `"custom"` are refused. It was ignored.
+- `page.mouse.click(delay=)` and `page.mouse.dblclick(delay=)` hold the button for that many milliseconds, as `click(delay=)`
+  on an element does. It was ignored.
+- `page.console_messages()` and `page.page_errors()` answer what came since the last navigation of the page, as in
+  Playwright, and `filter="all"` answers everything the page still keeps. They answered everything, whatever the filter.
+- `page.page_errors()` answers the uncaught errors of the page. It raised `KeyError: 'message'` as soon as there was one.
+- `locator.aria_snapshot()` of a selector that matches several elements is an error, as in Playwright; it answered for the
+  first. `depth` and `boxes` are served; they were ignored.
+- `aria_snapshot(mode="ai")` holds the tree of every iframe under its line, and `page.locator("aria-ref=f1e2")` finds the
+  element of a ref inside a frame. The frames were left empty.
+- `expect(locator).to_have_css(..., pseudo="before")` reads the style of that pseudo-element, as in Playwright; the style
+  of the element itself was read.
+- `downloads_path` at launch is served: downloads are saved there under their own ids, as in Playwright, and go when their
+  context closes; the folder and anything else in it stay. `artifacts_dir` is taken for them when there is no
+  `downloads_path`. Both were ignored.
+- `page.on("worker")` and `context.on("serviceworker")`, which never fire, now warn once that they do not.
+- `expect` is exported by `invisible_playwright.sync_api` and `invisible_playwright.async_api`. The `expect` of an installed
+  `playwright` does not take this package's pages and locators.
+- A parameter of a Playwright call that this package does not serve is refused with an error that names it. The call used to run
+  without it and say nothing: `channel` and
+  `ignore_default_args` at launch; `is_mobile=True`, `client_certificates`,
+  `select_option(element=)`, `hover(modifiers=)`, and `steps=` above 1 on `click`, `dblclick` and
+  `drag_and_drop`. A client of a newer Playwright that sends a parameter the
+  protocol of 1.61 and 1.62 does not have gets an error that says which versions are served.
 
 ## [79.67.0] - 2026-12-25
 

@@ -154,6 +154,8 @@ def test_each_call_gets_its_own_log_titled_from_its_metadata():
     seen = []
 
     class _Obj:
+        METHODS = {}                    # answers in `call`: no command of the protocol, so no parameter of one to check
+
         def call(self, method, params):
             seen.append((dispatcher.current_call().title, list(dispatcher.current_call().lines)))
             dispatcher.current_call().log("line")

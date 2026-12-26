@@ -154,6 +154,11 @@ class BrowserContext(ChannelOwner):
         RequestFailed="requestfailed",
         RequestFinished="requestfinished",
     )
+    # MODIFIED by invisible_playwright.
+    _never_sent = {
+        "serviceworker": 'The "serviceworker" event of a context never fires with invisible_playwright, and waiting for '
+                         "it times out: Playwright reports service workers on Chromium only, and this is Firefox.",
+    }
 
     def __init__(
         self, parent: ChannelOwner, type: str, guid: str, initializer: Dict

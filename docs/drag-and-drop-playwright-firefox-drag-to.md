@@ -95,7 +95,7 @@ instead of chased across random identities. Confirm the drop actually landed by
 asserting on the DOM afterwards, not by trusting the call returned:
 
 ```python
-    from playwright.sync_api import expect
+    from invisible_playwright.sync_api import expect
     expect(page.locator("#column-done")).to_contain_text("card 1")
 ```
 
