@@ -63,6 +63,21 @@ def test_a_doubt_that_the_ten_more_machines_confirm_is_red(tmp_path, capsys):
     assert "%s %s against published: red" % (CASE, READ) in capsys.readouterr().out
 
 
+# stock-test: tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers
+def test_only_the_line_of_a_red_reading_says_how_far_beyond_which_limit_and_what_to_do(tmp_path, capsys):
+    do = (" To correct: compare the loads of the browsers in the artifacts two-looks-* of the run and find what this change does on the path of a load; a difference that is meant is declared in "
+          "ci/two-looks.json on main (from a branch the judge takes only an entry that declares less).")
+    line = "%s %s against %%s: %%s" % (CASE, READ)
+    red = "red, +30.4%% from the expected value on 13 machines, beyond the limit of 9.0%%. Rule: %s."
+    _first_look(tmp_path, SLOW)
+    assert look("first", tmp_path, CONFIG) == 0
+    assert capsys.readouterr().out.splitlines() == [line % ("published", "doubt"), line % ("retail", "doubt")]
+    _second_look(tmp_path, SLOW)
+    assert look("verdict", tmp_path, CONFIG) == 1
+    assert capsys.readouterr().out.splitlines() == [line % ("published", red % "the candidate is not slower than the published package") + do,
+                                                    line % ("retail", red % "the candidate differs from retail only as declared") + do]
+
+
 def test_a_doubt_that_the_ten_more_machines_do_not_confirm_is_green(tmp_path):
     _first_look(tmp_path, dict(SAME, candidate={READ: 13.0}))
     _second_look(tmp_path)

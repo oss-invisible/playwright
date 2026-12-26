@@ -28,7 +28,8 @@ A round that COULD NOT SEE a declared difference disappear says so: for an entry
 look would stand within the limit of the verdict (a slow machine under an entry with ``fixed``, or a difference smaller than the margin). That line is no red and changes no outcome.
 
 A machine that is missing, read twice or not asked for, a browser with fewer loads than ``rounds``, a reading that is not a number: red. Nothing is printed but the entries taken from the branch,
-equal, doubt, red, the differences the round could not see disappear and what is missing.
+equal, doubt, red, the differences the round could not see disappear and what is missing. Only a red reading says more on its line: how far it stands from the expected value, the limit it passed,
+the rule and what to do.
 """
 from __future__ import annotations
 
@@ -203,6 +204,18 @@ def _beyond(deviations: List[float], entry: Dict[str, Any], reference: str, fact
     return (abs(deviation) if reference == "retail" else deviation) > limit
 
 
+#: Against each reference, what a reading has to do to be green.
+RULES = {"published": "the candidate is not slower than the published package", "retail": "the candidate differs from retail only as declared"}
+
+
+def _why(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float) -> str:
+    """What the line of a red reading says besides red: how far, the limit passed, the rule and what to do."""
+    scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
+    return ("%+.1f%s from the expected value on %d machines, beyond the limit of %.1f%s. Rule: %s. To correct: compare the loads of the browsers in the artifacts two-looks-* of the run and find what "
+            "this change does on the path of a load; a difference that is meant is declared in ci/two-looks.json on main (from a branch the judge takes only an entry that declares less)."
+            % (sum(deviations) / len(deviations) * scale, unit, len(deviations), _limit(entry, factor, len(deviations)) * scale, unit, RULES[reference]))
+
+
 def _machines(records: Records, case: str, look: str, wanted: range, problems: List[str]) -> Optional[List[Dict[str, Any]]]:
     missing = [machine for machine in wanted if (case, look, machine) not in records]
     if missing:
@@ -235,8 +248,9 @@ def doubted(found: Dict[Tuple[str, str, str], bool]) -> List[str]:
     return sorted({case for (case, _, _), doubt in found.items() if doubt})
 
 
-def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str, str, str], bool], problems: List[str]) -> Dict[Tuple[str, str, str], bool]:
-    """(case, reading, reference) -> red. A reading the first look found equal is not red; one in doubt is judged on the machines of both looks."""
+def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str, str, str], bool], problems: List[str],
+                why: Dict[Tuple[str, str, str], str]) -> Dict[Tuple[str, str, str], bool]:
+    """(case, reading, reference) -> red. A reading the first look found equal is not red; one in doubt is judged on the machines of both looks. ``why`` takes what each red one says."""
     red = {key: False for key in found}
     for case in doubted(found):
         more = _machines(records, case, "second", second_machines(config), problems)
@@ -255,6 +269,8 @@ def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str,
                     values = _deviations(both, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems)
                     if len(values) == len(both):
                         red[(case, reading, reference)] = _beyond(values, entry, reference, config["red"])
+                        if red[(case, reading, reference)]:
+                            why[(case, reading, reference)] = _why(values, entry, reference, config["red"])
     return red
 
 
@@ -305,6 +321,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         for line in taken:
             print(line)
     found = first_look(config, records, problems)
+    why: Dict[Tuple[str, str, str], str] = {}
     again = doubted(found)
     if args.look == "first":
         judged, bad = found, "doubt"
@@ -314,10 +331,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
                 handle.write("more=%s\n" % json.dumps(more, separators=(",", ":")))
     else:
-        judged, bad = second_look(config, records, found, problems), "red"
+        judged, bad = second_look(config, records, found, problems, why), "red"
         problems += _unasked(config, records, again)
-    for (case, reading, reference), is_bad in sorted(judged.items()):
-        print("%s %s against %s: %s" % (case, reading, reference, bad if is_bad else "equal"))
+    for key, is_bad in sorted(judged.items()):
+        print("%s %s against %s: %s%s" % (*key, bad if is_bad else "equal", ", " + why[key] if key in why else ""))
     for line in unseen(config, records):
         print(line)
     for problem in problems:
