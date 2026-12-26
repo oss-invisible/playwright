@@ -15,7 +15,7 @@ second copy of a fact. The workbench inventory now reads this module (rule 16).
 
 The perimeter itself was chosen by the owner on 2026-08-27: the automation
 core, with tracing, HAR, video, codegen and the recorder, `APIRequestContext`,
-`CDPSession` and the clock left out. See `32-stacco-da-playwright.md` section 1.
+`CDPSession` and the clock left out.
 """
 from __future__ import annotations
 
@@ -213,6 +213,10 @@ REFUSED = (set(OUTSIDE) | NO_ENGINE_COMMAND | FIXED_AT_BUILD | NOT_WIRED_YET
            | WITHDRAWN)
 
 
+#: Where a refusal sends a caller: the public page that says what is served differently from Playwright.
+DIFFERENCES_PAGE = "https://github.com/oss-invisible/playwright/wiki/differences-from-playwright"
+
+
 def refusal(operation):
     """The sentence a caller gets, or an empty string if it is in perimeter."""
     feature = OUTSIDE.get(operation)
@@ -221,7 +225,7 @@ def refusal(operation):
     return (operation + " is part of " + feature + ", which "
             "invisible_playwright does not implement: the package covers the "
             "automation core, and " + feature + " is outside it by decision, "
-            "not by omission. See 32-stacco-da-playwright.md section 5.4.")
+            "not by omission. See " + DIFFERENCES_PAGE)
 
 
 #: ⛔ WHY THE VIEWPORT IS REFUSED WHEN IT DOES NOT FIT THE SCREEN OF THE SEED. A window's content area is the work area of the
@@ -250,6 +254,10 @@ _VIEWPORT_OUTSIDE_THE_SCREEN = (
 #: neither do we.
 REFUSED_PARAMETERS = {
     ("new_context", "selectorEngines"): SELECTOR_ENGINES_REFUSED,
+    ("new_context", "recordVideo"):
+        "record_video_dir is not served, in new_context, new_page and launch_persistent_context alike: the engine has no video "
+        "encoder, so no video would be written and page.video would stay None. record_video_size goes with record_video_dir: it "
+        "is refused with it and on its own. Take the frames with page.screencast.start(on_frame=...) and encode them yourself.",
     ("set_content", "bypass_csp"):
         "page.set_content() is not served in a context with bypass_csp=True when the document has a Content-Security-Policy "
         "that limits scripts or styles: the content is written with the page's own permissions, so the policy would still "

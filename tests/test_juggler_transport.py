@@ -720,7 +720,8 @@ def test_an_out_of_perimeter_call_NAMES_THE_FEATURE():
     assert "artifact stream" in message, (
         "the refusal does not name the feature: %s" % message)
     assert "does not implement" in message
-    assert "section 5.4" in message, "no pointer to where the decision lives"
+    assert "https://github.com/oss-invisible/playwright/wiki/differences-from-playwright" in message, (
+        "no pointer to where the decision lives")
 
 
 def test_a_GAP_and_a_DECISION_do_not_read_the_same():

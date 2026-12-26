@@ -120,7 +120,8 @@ jobs:
         run: |
           # The series of this round's engine: the commit the pointer names on a line round (main of the series is still the release before), else main.
           REF=$(python wpt_bank/folders.py ref)
-          curl -fsS --retry 3 --retry-all-errors -o SERIES "https://raw.githubusercontent.com/oss-invisible/firefox_antidetect_patch/${REF%$'\r'}/SERIES"
+          # The tries are 15 s apart: curl's own pauses are 1, 2 and 4 s, and the host answered 503 for longer than that (job 160718900559).
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 15 --max-time 60 -o SERIES "https://raw.githubusercontent.com/oss-invisible/firefox_antidetect_patch/${REF%$'\r'}/SERIES"
           python wpt_bank/folders.py check SERIES
       - name: The verdict
         if: always()
