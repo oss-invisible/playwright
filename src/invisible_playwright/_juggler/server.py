@@ -7270,6 +7270,8 @@ class BrowserDispatcher(Dispatcher):
     #: The proxy the session was LAUNCHED with, as the launch was given it (`BrowserTypeDispatcher.op_launch` sets it): the road of the session follows its exit
     #: with this proxy (`op_set_session_road`), and the client never sends a proxy, credentials included, for it. None for a launch with no proxy.
     launch_proxy: Optional[Dict] = None
+    #: The `slow_mo` of the launch, in milliseconds (`Server._slow_mo`).
+    slow_mo_ms = 0.0
 
     #: The zone, the language and the position the LAUNCH declared (`launch_values_of`, set by `BrowserTypeDispatcher.op_launch`), in the names of a context's options. A session
     #: with a persona file has them in `LiveState` and they change with the file; a session whose file was not written (prefs a caller wrote by hand, a machine the file refuses)
@@ -9035,6 +9037,7 @@ class BrowserTypeDispatcher(Dispatcher):
             raise
         # The proxy of the launch stays with the browser: the road of the session follows its exit with it (`BrowserDispatcher.op_set_session_road`).
         browser.launch_proxy = params.get("proxy")
+        browser.slow_mo_ms = float(params.get("slowMo") or 0)
         browser.launch_values = launch_values_of(prefs, persona_declared)
         # The exit the launch's geo step measured for the session's proxy is the browser's first one, as the core's `launch` keeps it
         # (`launch(exit=)`): a context given the same endpoint does not measure it again and shows the same exit.

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from invisible_playwright._juggler import dispatcher, params, perimeter, remote, server, variants
+from invisible_playwright._juggler import dispatcher, params, perimeter, remote, server, slow_mo_commands, variants
 from invisible_playwright._juggler.dispatcher import ProtocolException, Server
 from invisible_playwright._pw._repo_version import version as CLIENT_VERSION
 
@@ -351,7 +351,7 @@ def test_what_is_declared_sent_is_emitted_and_nothing_else_is():
     ("Browser", "newContext", {"contrast": "more"}),
     ("Browser", "newContext", {"isMobile": True}),
     ("Browser", "newContext", {"clientCertificates": [{"origin": "https://a"}]}),
-    ("BrowserType", "launch", {"slowMo": 100}),
+    ("BrowserType", "launch", {"channel": "chrome"}),
     ("Route", "fulfill", {"fetchResponseUid": "x"}),
 ], ids=["unknown", "a-value", "on-a-command-with-none", "declared-value", "declared", "a-list", "launch", "route"])
 def test_what_is_not_served_is_refused(type_, method, sent):
@@ -369,7 +369,8 @@ def test_what_is_not_served_is_refused(type_, method, sent):
     ("Page", "mouseMove", {"x": 1, "y": 2, "humanise": False}),
     ("Frame", "registerSelectorEngine", {"anything": 1}),
     ("BrowserType", "launch", {"headless": True, "slowMo": 0.0}),
-], ids=["what-asks-nothing", "timeout", "the-values-served-anyway", "ours", "a-command-of-ours", "no-slow-motion"])
+    ("BrowserType", "launchPersistentContext", {"userDataDir": "p", "slowMo": 250.0}),
+], ids=["what-asks-nothing", "timeout", "the-values-served-anyway", "ours", "a-command-of-ours", "no-slow-motion", "slow-motion"])
 def test_what_is_served_passes(type_, method, sent):
     assert params.refusal(type_, method, sent) is None
 
@@ -382,6 +383,16 @@ def test_a_parameter_of_no_served_version_says_which_versions_are_served():
     assert params.refusal("Frame", "click", {"selector": "a", "someFieldOfTheFuture": 1}) == (
         "Frame.click: this package serves the protocol of Playwright 1.61 and 1.62 and does not know "
         "`someFieldOfTheFuture`. The call is refused rather than run without it.")
+
+
+def test_slow_mo_holds_the_commands_the_protocol_flags_and_no_other():
+    flagged = {tuple(name.split(".", 1)): entry for name, entry in PROTOCOL["commands"].items() if "slowMo" in entry["flags"]}
+    assert flagged, "the extract carries no flags"
+    assert slow_mo_commands.SLOW_MO_COMMANDS == set(flagged), (
+        "_juggler/slow_mo_commands.py is not the one of the extract: rebuild both with scripts/extract_playwright_protocol.py")
+    # one list serves both clients: a command one of them delays, the other delays too
+    assert [name for name, entry in flagged.items() if entry["flags"]["slowMo"] != entry["versions"]] == []
+    assert extract.slow_mo_module(PROTOCOL["commands"]) == (JUGGLER / "slow_mo_commands.py").read_text(encoding="utf-8")
 
 
 def test_a_folder_for_traces_asks_for_nothing_while_tracing_is_refused():

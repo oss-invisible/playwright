@@ -44,6 +44,7 @@ from . import params as protocol_params
 from . import perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
+from .slow_mo_commands import SLOW_MO_COMMANDS
 from .way_out import ANSWERING, Answer, Lanes, WayOut, leave_the_place
 # One class for a target that is gone, raised here for a disposed object and
 # by the connection for a closed pipe. Defined there, the lower layer.
@@ -188,6 +189,43 @@ class Deferred:
             return
         if not server.answer_pool.submit(functools.partial(self._run, done), could_not_begin):
             could_not_begin("the session is ending")
+
+
+class HeldForSlowMo(Deferred):
+    """The reply of a command the protocol flags `slowMo`, held for the launch's `slow_mo` once the command has ended, on an error too,
+    as Playwright's dispatcher holds it (`dispatcher.ts`, `_doSlowMo`).
+
+    The command runs as it would without it; only its reply waits, on a thread of the server's pool, in a context of its own and after
+    the command has given up its place in the order of the engine: no place of the way out is held across the wait, and no worker of a
+    transport is."""
+
+    def __init__(self, server: "Server", seconds: float, command: Any, failure: Optional[BaseException] = None) -> None:
+        super().__init__(server, lambda: None)
+        self._seconds = seconds
+        self._command = command        # the `Deferred` of the command, or its result when it has ended
+        self._failure = failure
+
+    def begin(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
+        if isinstance(self._command, Deferred):
+            self._command.on_end = self.on_end
+            self._command.begin(functools.partial(self._hold, done))
+            return
+        if self.on_end is not None:
+            self.on_end()
+        self._hold(done, self._command, self._failure)
+
+    def _hold(self, done: Callable[[Any, Optional[BaseException]], None], result: Any, failure: Optional[BaseException]) -> None:
+        if self._server._is_shut_down:
+            done(result, failure)      # the session is ending: nothing is left to slow down
+            return
+
+        def wait() -> Any:
+            time.sleep(self._seconds)
+            if failure is not None:
+                raise failure
+            return result
+
+        contextvars.Context().run(Deferred, self._server, wait).begin(done)
 
 
 class SaidByTheWorker(Deferred):
@@ -1158,9 +1196,13 @@ class Server:
         if ADMITTED not in message:
             self.admit(message)        # a caller with no queue of its own
         log, page, admitted = message.pop(ADMITTED, None) or (None, None, None)
+        seconds = self._slow_mo(admitted, message.get("method"))
         answer = None
         try:
-            answer = self._handle(message, log, admitted)
+            if seconds:
+                answer = self._handle_slowed(message, log, admitted, seconds)
+            else:
+                answer = self._handle(message, log, admitted)
             return answer
         finally:
             if page is not None:
@@ -1168,6 +1210,25 @@ class Server:
                     answer.on_end = functools.partial(page.unwritten.discard, log)
                 else:
                     page.unwritten.discard(log)
+
+    def _slow_mo(self, obj: "Optional[Dispatcher]", method: Optional[str]) -> float:
+        """The seconds the launch's `slow_mo` holds the reply of this command: 0 for a command it does not delay, and for a caller that
+        posts no reply of its own (`may_answer_later`; both transports do), which is given the answer itself."""
+        if not _CAN_ANSWER_LATER.get() or obj is None or (obj.TYPE, method) not in SLOW_MO_COMMANDS:
+            return 0.0
+        while obj is not None:
+            milliseconds = getattr(obj, "slow_mo_ms", None)
+            if milliseconds is not None:
+                return max(0.0, milliseconds) / 1000.0
+            obj = obj.parent
+        return 0.0
+
+    def _handle_slowed(self, message: Dict, log: Optional[CallLog], admitted: "Dispatcher", seconds: float) -> "HeldForSlowMo":
+        """`_handle` for a command `slow_mo` holds: its result, or its error, is said `seconds` after the command has ended."""
+        try:
+            return HeldForSlowMo(self, seconds, self._handle(message, log, admitted))
+        except Exception as raised:  # noqa: BLE001 - said after the wait, as a result is
+            return HeldForSlowMo(self, seconds, None, raised)
 
     def _handle(self, message: Dict, log: Optional[CallLog], admitted: "Optional[Dispatcher]" = None) -> Any:
         guid = message.get("guid")

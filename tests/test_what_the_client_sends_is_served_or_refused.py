@@ -7,13 +7,18 @@ from __future__ import annotations
 
 import asyncio
 import re
+import threading
+import time
+import types
 
 import pytest
 
 from _browser_census import closes_with_the_test
 from invisible_core.juggler.connection import EventListeners
-from invisible_playwright._juggler.dispatcher import ProtocolException
-from invisible_playwright._juggler.server import BrowserContextDispatcher, BrowserDispatcher, Server
+from invisible_playwright._juggler import dispatcher
+from invisible_playwright._juggler.dispatcher import Deferred, ProtocolException, may_answer_later
+from invisible_playwright._juggler.server import BrowserContextDispatcher, BrowserDispatcher, BrowserTypeDispatcher, FrameDispatcher, Server
+from invisible_playwright._juggler.way_out import ANSWERING
 from invisible_playwright._pw._impl._browser_context import BrowserContext
 
 
@@ -90,3 +95,126 @@ def test_a_context_with_credentials_hands_the_engine_only_the_words_it_has(more)
     expected = {key: value for key, value in credentials.items() if key != "send"}
     assert [params for method, params in engine.sent if method == "Browser.setHTTPCredentials"] == [
         {"browserContextId": "CTX", "credentials": expected}]
+
+
+# ------------------------------------------------------------------- slow_mo
+
+
+class _Held:
+    """`time` as the dispatcher sees it, with a `sleep` that notes what it was asked and, on a transport, lasts until it is released."""
+
+    def __init__(self, monkeypatch, blocks=False) -> None:
+        self.events = []
+        self.asleep = threading.Event()
+        self.release = threading.Event()
+        if not blocks:
+            self.release.set()
+
+        def sleep(seconds):
+            self.events.append(("slept", seconds))
+            self.asleep.set()
+            assert self.release.wait(10), "the test never released the wait"
+
+        monkeypatch.setattr(dispatcher, "time", types.SimpleNamespace(sleep=sleep, monotonic=time.monotonic))
+
+
+@pytest.fixture
+def switch():
+    server = Server()
+    yield server
+    server.shutdown()
+
+
+def _a_frame(switch, slow_mo_ms):
+    """A frame registered on `switch`, below a browser launched with that `slow_mo`."""
+    frame = FrameDispatcher.__new__(FrameDispatcher)
+    frame.server, frame.guid, frame.disposed, frame.page, frame.detached = switch, "frame@1", False, None, False
+    frame.parent = types.SimpleNamespace(parent=None, slow_mo_ms=slow_mo_ms)
+    switch.register(frame)
+    return frame
+
+
+def _command(monkeypatch, held, method, fails=False, before=lambda: None):
+    def handler(self, sent):
+        before()
+        held.events.append("ran")
+        if fails:
+            raise ProtocolException("the command failed")
+        return {"said": method}
+
+    monkeypatch.setattr(FrameDispatcher, "op_" + method, handler)
+    return {"guid": "frame@1", "method": method, "params": {}}
+
+
+def _through_a_transport(switch, message):
+    """What a transport does with the call: the reply is posted by the thread that has it."""
+    with may_answer_later():
+        result = switch.handle(message)
+    assert isinstance(result, Deferred)
+    replies, replied = [], threading.Event()
+
+    def done(value, failure):
+        replies.append((value, failure))
+        replied.set()
+
+    result.begin(done)
+    return replies, replied
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["a-result", "an-error"])
+def test_slow_mo_holds_the_reply_of_a_command_the_protocol_flags(monkeypatch, switch, fails):
+    held = _Held(monkeypatch, blocks=True)
+    _a_frame(switch, 100)
+    replies, replied = _through_a_transport(switch, _command(monkeypatch, held, "click", fails))
+    assert held.asleep.wait(5), "the reply was not held"
+    assert replies == [], "the reply left before the wait had ended"
+    held.release.set()
+    assert replied.wait(5)
+    assert held.events == ["ran", ("slept", 0.1)]
+    (value, failure), = replies
+    assert (str(failure), value) == ("the command failed", None) if fails else (value, failure) == ({"said": "click"}, None)
+
+
+@pytest.mark.parametrize("method,slow_mo_ms", [("title", 100), ("click", 0.0)], ids=["a-command-with-no-flag", "no-slow-mo"])
+def test_nothing_else_is_held(monkeypatch, switch, method, slow_mo_ms):
+    held = _Held(monkeypatch)
+    _a_frame(switch, slow_mo_ms)
+    replies, replied = _through_a_transport(switch, _command(monkeypatch, held, method))
+    assert replied.wait(5)
+    assert held.events == ["ran"] and replies == [({"said": method}, None)]
+
+
+def test_slow_mo_holds_no_place_of_the_way_out(monkeypatch, switch):
+    """The reply of a command whose place is taken in the order of the engine waits out of it: what comes after is not held back."""
+    held = _Held(monkeypatch, blocks=True)
+    _a_frame(switch, 100)
+    monkeypatch.setattr(FrameDispatcher, "IN_ENGINE_ORDER", frozenset({"click"}))
+    switch.lanes_of = lambda obj: None      # a place that holds back everything said after it
+
+    def the_engine_answers():
+        answer = ANSWERING.get()
+        answer.answered(answer.writing())
+
+    replies, replied = _through_a_transport(switch, _command(monkeypatch, held, "click", before=the_engine_answers))
+    assert held.asleep.wait(5)
+    said, out = [], threading.Event()
+    switch.way_out.send(lambda message: (said.append(message), out.set()), {"method": "what another call says"})
+    assert out.wait(5), "the place of the reply is held across the wait of slow_mo"
+    assert said == [{"method": "what another call says"}] and replies == []
+    held.release.set()
+    assert replied.wait(5) and replies == [({"said": "click"}, None)]
+
+
+@pytest.mark.parametrize("given,seconds", [({}, 0.0), ({"slowMo": 250.0}, 0.25)], ids=["not-given", "given"])
+def test_a_launch_gives_its_browser_the_slow_mo_it_was_asked_for(monkeypatch, given, seconds):
+    switch = Server()
+    switch.attach(type("Transport", (), {"emit_message": lambda self, message: None})())
+    monkeypatch.setattr("invisible_playwright._juggler.server.juggler.launch", lambda executable, profile_dir, **kwargs: _Engine())
+    try:
+        launched = BrowserTypeDispatcher(switch).op_launch(
+            dict({"executablePath": "the-engine-of-this-launch", "firefoxUserPrefs": {}}, **given))
+        below = types.SimpleNamespace(TYPE="Frame", parent=switch._objects[launched["browser"]["guid"]])
+        with may_answer_later():
+            assert switch._slow_mo(below, "click") == seconds
+    finally:
+        switch.shutdown()
