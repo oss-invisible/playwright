@@ -18,6 +18,10 @@ handler runs. A parameter nobody has decided about is refused too.
               between the client and the server that changes no result.
   difference  read by nobody, and written in the page it names.
 
+A parameter the protocol of no served version has (`PROTOCOL_VERSIONS`) is what a
+newer client sends: it is refused with a sentence that says so. The table is read
+into names and paths once, at import.
+
 "Asks for something" means: not None, False, "" or an empty list or object.
 `timeout` is never refused: `variants` adds it to any command from the call's
 metadata. `tests/test_every_protocol_parameter_is_decided.py` holds this table to
@@ -32,7 +36,11 @@ from . import perimeter
 NOT_SENT = "the Python client never sends it"
 NO_EFFECT = "Playwright does nothing with it on Firefox"
 INTERNAL = "bookkeeping between client and server, no result depends on it"
-IGNORED_REASONS = (NOT_SENT, NO_EFFECT, INTERNAL)
+NO_TRACE = "only a trace is written there, and tracing is refused"
+IGNORED_REASONS = (NOT_SENT, NO_EFFECT, INTERNAL, NO_TRACE)
+
+#: The versions of Playwright whose protocol the table decides (`tests/data/playwright_protocol.json`).
+PROTOCOL_VERSIONS = ("1.61", "1.62")
 
 
 class Refuse(NamedTuple):
@@ -50,14 +58,19 @@ class Command(NamedTuple):
     difference: Mapping[str, str]
     #: Added by this package's own client or remote server: not in the protocol, and not a parameter of a caller.
     own: tuple
+    #: The names a message may carry at its top level.
+    known: frozenset
+    #: `refusals`, with each path split into its steps.
+    checks: tuple
 
     def paths(self) -> list:
         """Every parameter path of the protocol this command is decided about."""
         return [*self.served, *self.by_handler, *self.refusals, *self.ignored, *self.difference]
 
-    def names(self) -> frozenset:
-        """The parameters a message may carry at its top level."""
-        return frozenset(path.split(".")[0].split("[")[0] for path in (*self.paths(), *self.own))
+
+def _steps(path: str) -> Tuple[str, ...]:
+    """"a.b" and "a[].b" as the steps into a message: ("a", "b") and ("a", "[]", "b")."""
+    return tuple(path.replace("[]", ".[]").split("."))
 
 
 def _m(served: str = "", by_handler: str = "", refused: str = "", declared: Optional[dict] = None,
@@ -66,14 +79,17 @@ def _m(served: str = "", by_handler: str = "", refused: str = "", declared: Opti
     refusals = {path: Refuse() for path in refused.split()}
     for paths, refuse in (declared or {}).items():
         refusals.update({path: refuse for path in paths.split()})
-    return Command(
+    command = Command(
         served=tuple(served.split()),
         by_handler=tuple(by_handler.split()),
         refusals=refusals,
         ignored={path: why for paths, why in (ignored or {}).items() for path in paths.split()},
         difference={path: page for paths, page in (difference or {}).items() for path in paths.split()},
         own=tuple(own.split()),
+        known=frozenset(),
+        checks=tuple((path, _steps(path), refuse) for path, refuse in refusals.items()),
     )
+    return command._replace(known=frozenset(_steps(path)[0] for path in (*command.paths(), *command.own)))
 
 
 _PROXY = "proxy proxy.bypass proxy.password proxy.server proxy.username "
@@ -96,10 +112,11 @@ _CONTEXT_DECLARED = {
     "isMobile": Refuse(("new_context", "isMobile")),
     "contrast": Refuse(unless=("no-override",)),
 }
-_LAUNCH_REFUSED = "artifactsDir channel downloadsPath ignoreAllDefaultArgs ignoreDefaultArgs tracesDir"
+_LAUNCH_REFUSED = "artifactsDir channel downloadsPath ignoreAllDefaultArgs ignoreDefaultArgs"
 #: `slow_mo=0` asks for no delay, which is what happens.
 _LAUNCH_DECLARED = {"slowMo": Refuse(unless=(0,))}
-_LAUNCH_IGNORED = {"cdpPort chromiumSandbox": NO_EFFECT, "handleSIGHUP handleSIGINT handleSIGTERM": INTERNAL}
+_LAUNCH_IGNORED = {"cdpPort chromiumSandbox": NO_EFFECT, "handleSIGHUP handleSIGINT handleSIGTERM": INTERNAL,
+                   "tracesDir": NO_TRACE}
 
 #: `scroll` is 1.62's: every pointer action here scrolls its target into view first, which is what "auto" asks.
 _SCROLL = {"scroll": Refuse(unless=("auto",))}
@@ -473,10 +490,10 @@ def _asks(value: Any) -> bool:
     return not (value is None or value is False or value == "" or value == [] or value == {})
 
 
-def _values(params: Dict, path: str) -> list:
-    """Every value `params` holds at `path` ("a.b", "a[].b")."""
+def _values(params: Dict, steps: Tuple[str, ...]) -> list:
+    """Every value `params` holds at the path of `steps` (`_steps`)."""
     found: list = [params]
-    for step in path.replace("[]", ".[]").split("."):
+    for step in steps:
         if step == "[]":
             found = [item for value in found if isinstance(value, list) for item in value]
         else:
@@ -492,17 +509,22 @@ def _sentence(type_: str, method: str, path: str, refuse: Refuse) -> str:
             "without it." % (type_, method, path, asked))
 
 
+def _unknown(type_: str, method: str, name: str) -> str:
+    return ("%s.%s: this package serves the protocol of Playwright %s and does not know `%s`. The call is refused "
+            "rather than run without it." % (type_, method, " and ".join(PROTOCOL_VERSIONS), name))
+
+
 def refusal(type_: str, method: str, params: Dict) -> Optional[str]:
     """Why this call is not served as asked, or None."""
     command = COMMANDS.get(type_, {}).get(method)
     if command is None:
         return None
-    names = command.names()
+    known = command.known
     for name, value in params.items():
-        if name != "timeout" and name not in names and _asks(value):
-            return _sentence(type_, method, name, Refuse())
-    for path, refuse in command.refusals.items():
-        if any(_asks(value) and value not in refuse.unless for value in _values(params, path)):
+        if name not in known and name != "timeout" and _asks(value):
+            return _unknown(type_, method, name)
+    for path, steps, refuse in command.checks:
+        if any(_asks(value) and value not in refuse.unless for value in _values(params, steps)):
             return _sentence(type_, method, path, refuse)
     return None
 

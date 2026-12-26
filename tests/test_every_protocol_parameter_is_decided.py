@@ -374,6 +374,20 @@ def test_what_is_served_passes(type_, method, sent):
     assert params.refusal(type_, method, sent) is None
 
 
+def test_the_versions_the_table_names_are_the_ones_of_the_extract():
+    assert [version.rsplit(".", 1)[0] for version in sorted(PROTOCOL["versions"])] == list(params.PROTOCOL_VERSIONS)
+
+
+def test_a_parameter_of_no_served_version_says_which_versions_are_served():
+    assert params.refusal("Frame", "click", {"selector": "a", "someFieldOfTheFuture": 1}) == (
+        "Frame.click: this package serves the protocol of Playwright 1.61 and 1.62 and does not know "
+        "`someFieldOfTheFuture`. The call is refused rather than run without it.")
+
+
+def test_a_folder_for_traces_asks_for_nothing_while_tracing_is_refused():
+    assert params.refusal("BrowserType", "launch", {"tracesDir": "traces"}) is None
+
+
 def test_the_server_refuses_before_the_handler_runs(monkeypatch):
     seen = []
     monkeypatch.setattr(server.FrameDispatcher, "op_title", lambda self, sent: seen.append(sent) or {})
