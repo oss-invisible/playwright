@@ -193,8 +193,13 @@ def test_a_reading_that_is_zero_on_both_is_judged_in_ms(tmp_path, monkeypatch, m
     (lambda c: c["cases"][CASE][READ]["retail"].__setitem__("share", 0), "share is not a number over 0"),
     (lambda c: c["cases"][CASE][READ]["retail"].pop("fixed"), "fixed is not a number"),
     (lambda c: c["cases"][CASE][READ]["retail"].__setitem__("expected", 1.15), "expected is not a field of an entry"),
+    (lambda c: c["cases"][CASE][READ]["retail"].__setitem__("between_runs", 0.02), "between_runs and between_runs_from go together"),
+    (lambda c: c["cases"][CASE][READ]["published"].update(between_runs=0.02, between_runs_from=[1, 2]), "between_runs is of a share against retail"),
+    (lambda c: c["cases"][CASE][READ]["retail"].update(between_runs=-0.02, between_runs_from=[1, 2]), "between_runs is not a number from 0 up"),
+    (lambda c: c["cases"][CASE][READ]["retail"].update(between_runs=0.02, between_runs_from=[1]), "between_runs_from names no two runs"),
 ], ids=["no-rounds", "no-red-factor", "no-case", "an-unknown-reference", "no-estimating-run", "no-verifying-run", "an-empty-list-of-verifying-runs", "verified-on-its-own-run",
-        "a-margin-under-zero", "a-share-of-zero", "no-fixed-part", "a-field-nobody-reads"])
+        "a-margin-under-zero", "a-share-of-zero", "no-fixed-part", "a-field-nobody-reads", "a-shift-with-no-runs", "a-shift-against-the-published-package", "a-shift-under-zero",
+        "a-shift-of-one-run"])
 def test_a_config_that_cannot_judge_is_red(tmp_path, capsys, change, word):
     cfg = json.loads(json.dumps(CONFIG))
     change(cfg)
@@ -470,6 +475,41 @@ def test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_publi
     assert red_of(tmp_path, monkeypatch, cfg, arms) == red
     assert bool(asked(tmp_path / "output")) == second
     assert ("windows/new-page dom_content_loaded against retail: red" in capsys.readouterr().out) == red
+
+
+#: An entry against retail that says how far a run moves (ON THE LINE OF A RELEASE): the limit of the row of the line is 4.2% on the first look and 8.2% on all the machines, the margin 2%.
+MOVING = config({CASE: {READ: {"published": entry(1.0, 0.032, 0.09), "retail": entry(1.15, 0.034, 0.02, between_runs=0.02, between_runs_from=[1, 2])}}})
+LINE = "refs/heads/engine/firefox-80"
+
+
+@pytest.mark.parametrize("ref, moved, red", [(LINE, 1.2, True), (LINE, 0.8, True), (LINE, 1.05, False), ("refs/pull/1/merge", 1.2, False), ("refs/heads/main", 1.2, False)],
+                         ids=["line-grown", "line-gone", "line-within-the-shift-of-a-run", "a-pull-request", "main"])
+def test_on_the_line_of_a_release_retail_is_judged_as_it_reads_too(tmp_path, monkeypatch, capsys, ref, moved, red):
+    # the published package and the candidate stand alike from what is declared of them: netted, the reading is equal everywhere
+    arms = {"retail": {READ: 10.0}, "published": {READ: 11.5 * moved}, "candidate": {READ: 11.5 * moved}}
+    assert red_of(tmp_path, monkeypatch, MOVING, lambda machine: arms, ref=ref) == red
+    out = capsys.readouterr().out
+    on_line = ref == LINE
+    assert ("this is the line of a release" in out) == on_line
+    assert ("%s %s against retail-raw: red" % (CASE, READ) in out) == red
+    assert ("%s %s against retail-raw" % (CASE, READ) in out) == on_line
+    assert "%s %s against retail: red" % (CASE, READ) not in out
+
+
+def test_a_red_row_of_the_line_says_how_far_and_its_rule(tmp_path, monkeypatch, capsys):
+    arms = {"retail": {READ: 10.0}, "published": {READ: 13.8}, "candidate": {READ: 13.8}}
+    assert red_of(tmp_path, monkeypatch, MOVING, lambda machine: arms, ref=LINE)
+    assert "+20.0%% from the expected value on 13 machines as they read, beyond the limit of 8.2%%. Rule: %s." % judge.RULES[judge.RAW] in capsys.readouterr().out
+
+
+def test_the_config_of_the_repo_says_how_far_a_run_moves_for_every_share_against_retail():
+    for case, name in RATIOS:
+        of_retail = WHOLE["cases"][case][name]["retail"]
+        assert of_retail["between_runs"] > 0, (case, name)
+        assert of_retail["estimated"] in of_retail["between_runs_from"], (case, name)
+        assert len(set(of_retail["between_runs_from"])) == len(of_retail["between_runs_from"]) > 2, (case, name)
+    for case, readings in WHOLE["cases"].items():
+        assert not [name for name, references in readings.items() if "between_runs" in references["published"]], case
 
 
 def _job(workflow: str, name: str) -> str:

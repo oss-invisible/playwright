@@ -23,6 +23,13 @@ version the records name. So a difference a change closed on main and no package
 (``BEFORE_THE_FILE``). A record with no version, or a tag that is neither here nor given by origin: red. A reading that file declared nothing of is expected as the candidate is, and a line says so.
 When the published package itself stands from what was declared of it by more than the margin, a line says by how much; that is no red.
 
+ON THE LINE OF A RELEASE (``GITHUB_REF`` under ``refs/heads/engine/firefox-``) the netted row is not enough: the package of the release is about to be published, and a declared difference that is
+no longer true passes there, since the published package carries the same. So on that ref an entry against ``retail`` with ``between_runs`` is judged a second time as it reads (``retail-raw``: the
+candidate over its expected value, minus 1, either direction, nothing taken away), in doubt beyond the larger of ``doubt`` x sqrt(between_runs^2 + noise^2 / machines) and the margin, red the same
+way with ``red``. ``between_runs`` is how far the mean of a run stands from one run to the next: over the runs of ``between_runs_from``, the sample deviation of the mean of the published package
+over what is declared of it (the same binary in every run, so what moves is the run; the run that estimated the numbers reads 0 by construction), rounded up to 0.001, with the noise of the
+machines not taken off it. On any other ref the row does not exist.
+
 FIRST LOOK, ``copies`` machines per case: a reading is in doubt when its deviation is beyond the larger of ``doubt`` x noise / sqrt(copies) and the margin. ``first`` writes the machines of the
 second look (``more`` of each case with a doubt) as ``more=`` on ``GITHUB_OUTPUT``. SECOND LOOK, on those machines, with the published package a second time (``published_bis``): ``verdict`` judges
 each reading in doubt on all the machines, red beyond the larger of ``red`` x noise / sqrt(copies + more) and the margin; and if the second copy stands from the first one by more than the margin on
@@ -36,7 +43,7 @@ A round that COULD NOT SEE a declared difference disappear says so: for an entry
 look would stand within the limit of the verdict (a slow machine under an entry with ``fixed``, or a difference smaller than the margin). That line is no red and changes no outcome.
 
 A machine that is missing, read twice or not asked for, a browser with fewer loads than ``rounds``, a reading that is not a number: red. Nothing is printed but the entries taken from the branch,
-equal, doubt, red, the differences the round could not see disappear, the two lines of AGAINST RETAIL and what is missing. Only a red reading says more on its line: how far it stands from the expected value, the limit it passed,
+equal, doubt, red, the differences the round could not see disappear, the two lines of AGAINST RETAIL, the line that says the round is the one of a release and what is missing. Only a red reading says more on its line: how far it stands from the expected value, the limit it passed,
 the rule and what to do.
 """
 from __future__ import annotations
@@ -54,8 +61,11 @@ from typing import Any, Dict, List, Optional, Tuple
 CANDIDATE = "candidate"
 COPY = "published_bis"
 REFERENCES = ("published", "retail")
-#: What an entry of the config can say of a reading against a reference.
-FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified")
+#: What an entry of the config can say of a reading against a reference; the last two are of a share against retail (the module's ON THE LINE OF A RELEASE).
+FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified", "between_runs", "between_runs_from")
+#: The refs of the lines of a release, and the row that judges retail there as it reads.
+LINE_REF = "refs/heads/engine/firefox-"
+RAW = "retail-raw"
 #: The config in the tree of a commit, and the key of a record that holds what its published package was published with: (version, cases).
 CONFIG_PATH = "ci/two-looks.json"
 THEN = "published_with"
@@ -111,6 +121,16 @@ def check_config(config: Dict[str, Any]) -> List[str]:
                     out.append("%s: no run that verified it" % where)
                 elif entry.get("estimated") in verified:
                     out.append("%s: verified against the run that estimated it" % where)
+                if ("between_runs" in entry) != ("between_runs_from" in entry):
+                    out.append("%s: between_runs and between_runs_from go together" % where)
+                elif "between_runs" in entry:
+                    runs = entry["between_runs_from"]
+                    if reference != "retail" or entry.get("kind", "ratio") != "ratio":
+                        out.append("%s: between_runs is of a share against retail" % where)
+                    if not (_number(entry["between_runs"]) and entry["between_runs"] >= 0):
+                        out.append("%s: between_runs is not a number from 0 up" % where)
+                    if not (isinstance(runs, list) and len(runs) > 1 and all(map(_run, runs))):
+                        out.append("%s: between_runs_from names no two runs" % where)
     return out
 
 
@@ -270,11 +290,12 @@ def _deviations(records: List[Dict[str, Any]], browser: str, against: str, readi
     """How far ``browser`` stands on each machine from what ``entry`` expects of it beside ``against``: a share of the expected time (against retail, with what the published package stands
     there taken away), or with ``kind`` ms a time."""
     out = []
+    read_on = "retail" if against == RAW else against                # the row of the line reads retail and takes nothing away
     for record in records:
-        mine, theirs = _read(record, browser, reading, rounds), _read(record, against, reading, rounds)
+        mine, theirs = _read(record, browser, reading, rounds), _read(record, read_on, reading, rounds)
         at = "%s %s, %s look, machine %d" % (where, reading, record["look"], record["machine"])
         if mine is None or theirs is None:
-            problems.append("%s: %s is missing on %s" % (at, reading, browser if mine is None else against))
+            problems.append("%s: %s is missing on %s" % (at, reading, browser if mine is None else read_on))
         else:
             expected = _expected(entry, theirs)
             if entry.get("kind") == "ms":
@@ -290,28 +311,49 @@ def _deviations(records: List[Dict[str, Any]], browser: str, against: str, readi
     return out
 
 
-def _limit(entry: Dict[str, Any], factor: float, machines: int) -> float:
-    return max(factor * entry["noise"] / math.sqrt(machines), entry["margin"])
+def on_the_line() -> bool:
+    """Whether this round is the one of the line of a release."""
+    return os.environ.get("GITHUB_REF", "").startswith(LINE_REF)
+
+
+def _rows(references: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any]]]:
+    """The rows a reading is judged by: the references of the config and, on the line of a release, retail as it reads."""
+    out = list(references.items())
+    entry = references.get("retail")
+    if on_the_line() and entry and "between_runs" in entry:
+        out.append((RAW, entry))
+    return out
+
+
+def _limit(entry: Dict[str, Any], factor: float, machines: int, reference: str = "") -> float:
+    """``factor`` x the noise between machines / sqrt(machines), with the shift between runs in it for the row of the line, or the margin when larger."""
+    noise = factor * entry["noise"] / math.sqrt(machines)
+    if reference == RAW:
+        noise = math.hypot(factor * entry["between_runs"], noise)
+    return max(noise, entry["margin"])
 
 
 def _beyond(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float) -> bool:
     """Whether the machines stand from the expected value by more than ``factor`` x their noise / sqrt(machines), and than the margin."""
     deviation = sum(deviations) / len(deviations)
-    limit = _limit(entry, factor, len(deviations))
-    return (abs(deviation) if reference == "retail" else deviation) > limit
+    limit = _limit(entry, factor, len(deviations), reference)
+    return (deviation if reference == "published" else abs(deviation)) > limit
 
 
 #: Against each reference, what a reading has to do to be green.
-RULES = {"published": "the candidate is not slower than the published package", "retail": "the candidate differs from retail only as declared"}
+RULES = {"published": "the candidate is not slower than the published package", "retail": "the candidate differs from retail only as declared",
+         RAW: "on the line of a release, the difference declared from retail still holds on what this round read"}
 
 
 def _why(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float) -> str:
     """What the line of a red reading says besides red: how far, the limit passed, the rule and what to do."""
     scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
     taken = ", with what the published package stands from its declaration there taken away" if reference == "retail" and entry.get("kind") != "ms" else ""
+    if reference == RAW:
+        taken = " as they read"
     return ("%+.1f%s from the expected value on %d machines%s, beyond the limit of %.1f%s. Rule: %s. To correct: compare the loads of the browsers in the artifacts two-looks-* of the run and find what "
             "this change does on the path of a load; a difference that is meant is declared in ci/two-looks.json on main (from a branch the judge takes only an entry that declares less)."
-            % (sum(deviations) / len(deviations) * scale, unit, len(deviations), taken, _limit(entry, factor, len(deviations)) * scale, unit, RULES[reference]))
+            % (sum(deviations) / len(deviations) * scale, unit, len(deviations), taken, _limit(entry, factor, len(deviations), reference) * scale, unit, RULES[reference]))
 
 
 def _machines(records: Records, case: str, look: str, wanted: range, problems: List[str]) -> Optional[List[Dict[str, Any]]]:
@@ -330,7 +372,7 @@ def first_look(config: Dict[str, Any], records: Records, problems: List[str]) ->
         if machines is None:
             continue
         for reading, references in readings.items():
-            for reference, entry in references.items():
+            for reference, entry in _rows(references):
                 values = _deviations(machines, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems)
                 if len(values) == len(machines):
                     out[(case, reading, reference)] = _beyond(values, entry, reference, config["doubt"])
@@ -362,7 +404,7 @@ def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str,
                 if len(copies) == len(more):
                     if abs(sum(copies) / len(copies)) > entry["margin"]:
                         problems.append("%s %s: the bench is broken, two copies of the published package stand apart by more than the margin" % (case, reading))
-            for reference, entry in references.items():
+            for reference, entry in _rows(references):
                 if found.get((case, reading, reference)):
                     values = _deviations(both, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems)
                     if len(values) == len(both):
@@ -458,6 +500,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     else:
         judged, bad = second_look(config, records, found, problems, why), "red"
         problems += _unasked(config, records, again)
+    if any(reference == RAW for _, _, reference in judged):
+        print("this is the line of a release: retail is judged as it reads too (%s)" % RAW)
     for key, is_bad in sorted(judged.items()):
         print("%s %s against %s: %s%s" % (*key, bad if is_bad else "equal", ", " + why[key] if key in why else ""))
     for line in unseen(config, records) + of_the_published(config, records):

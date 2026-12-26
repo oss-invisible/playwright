@@ -8179,5 +8179,16 @@
   "fix": "oss-invisible/playwright@b15ceb6fd06f73188792d6e57d524248bcf55fd9",
   "pr": "oss-invisible/playwright#832",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_two_looks_judge.py::test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_published_package",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "against retail the two looks judged the candidate alone, so a run where every browser moved together (published package -6.7%, candidate -7.1%) was red",
+  "fix": "oss-invisible/playwright@bace5925a4cd8c3ddffa56908ac3b375b4a250dc",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-26"
  }
 ]
