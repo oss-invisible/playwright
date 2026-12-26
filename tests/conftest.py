@@ -178,7 +178,7 @@ def _require_package():
 
 @pytest.fixture(autouse=True)
 def a_place_is_filled_without_waiting():
-    """See `tests/_place_watch.py`: a wait for the engine by a thread that fills a place of the way out is an error of its test."""
+    """See `tests/_place_watch.py`: a wait made where a place of the way out is held is an error of its test."""
     try:
         import invisible_playwright._juggler.way_out  # noqa: F401
         from _place_watch import watch
@@ -187,7 +187,7 @@ def a_place_is_filled_without_waiting():
         return
     with watch() as waits:
         yield waits
-    assert not waits, "a place was held while the engine was waited for: %s" % waits
+    assert not waits, "a place was held while something was waited for: %s" % waits
 
 
 @pytest.fixture(autouse=True)

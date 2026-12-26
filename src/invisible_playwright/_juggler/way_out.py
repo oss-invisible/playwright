@@ -5,11 +5,15 @@ reads the engine, a reply by the thread that worked it out, so a reply can leave
 a server leaves here. A `Place` taken in the queue holds back what is sent after it in the same lane (`Lanes`: a page, or a context with its
 pages), until it is closed; a message whose lanes cannot be told waits for every place, and what is sent after it waits for it.
 
-Nothing is held while no place is taken: a message then leaves as it is handed in, under one lock and with no look at what it says."""
+Nothing is held while no place is taken: a message then leaves as it is handed in, under one lock and with no look at what it says.
+
+An `Answer` is the place of the reply of one call: taken by the reader as it hears the answer of the command the reply is, so that what
+the engine says after that answer reaches the client after the reply."""
 
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import threading
 from collections import deque
 from typing import AbstractSet, Callable, Deque, Dict, FrozenSet, Iterable, Iterator, List, NamedTuple, Optional, Tuple
@@ -60,6 +64,70 @@ class Place:
         self._way._close(self)
 
 
+#: The answer of the call whose code is running: set where the call is taken (`Server._handle`) and carried with its context to the thread
+#: that goes on with it. None for a call whose reply is not the answer of a command.
+ANSWERING: "contextvars.ContextVar[Optional[Answer]]" = contextvars.ContextVar("answering", default=None)
+
+
+class Answer:
+    """The place of the reply of one call, one command after the other.
+
+    `writing` is said by whoever writes a command of the call and `answered` by the reader when the engine answers it: the last command
+    written is the one whose answer the reply is, so the place taken for an earlier one is given up there. `say` sends the reply in that
+    place. `leave` gives the place up: before the call waits for anything, because a place is never held across a wait (what it holds
+    back may be what the wait is for)."""
+
+    def __init__(self, way: "WayOut", lanes: Callable[[], Optional[Lanes]]) -> None:
+        self._way = way
+        self._lanes = lanes
+        self._lock = threading.Lock()
+        self._written = 0
+        #: The number of the command whose answer takes the place; 0 when there is none.
+        self._awaited = 0
+        #: The reply is sent: no command written after it takes a place, which nobody would fill.
+        self._said = False
+        self.place: Optional[Place] = None
+
+    def writing(self) -> int:
+        """A command of the call is about to be written: its number, to hand to `answered`."""
+        with self._lock:
+            self._give_up()
+            self._written += 1
+            self._awaited = 0 if self._said else self._written
+            return self._written
+
+    def answered(self, command: int) -> None:
+        """The engine answered the command of that number: asked by the reader, before it reads what the engine said next."""
+        with self._lock:
+            if command == self._awaited and self.place is None:
+                self.place = self._way.take(self._lanes())
+
+    def leave(self) -> None:
+        with self._lock:
+            self._awaited = 0
+            self._give_up()
+
+    def say(self, send: Callable[[], None]) -> None:
+        """Run `send`, which sends the reply, in the place of the answer; a call that wrote nothing, or left its place, is said in turn."""
+        with self._lock:
+            # The thread that waited for the answer can be here before the reader has run `answered`: it takes the place itself, which
+            # is still before the reader reads what came next.
+            if self._awaited and self.place is None:
+                self.place = self._way.take(self._lanes())
+            self._awaited, self._said = 0, True
+            place, self.place = self.place, None
+        if place is None:
+            send()
+        else:
+            with place.filling():
+                send()
+
+    def _give_up(self) -> None:
+        place, self.place = self.place, None
+        if place is not None:
+            place.close()
+
+
 class WayOut:
     def __init__(self, lanes_of: Callable[[Dict, object], Optional[Lanes]]) -> None:
         #: Asked only of a message sent while a place is taken: the message, and `about`, what the sender says of the call it answers.
@@ -81,6 +149,10 @@ class WayOut:
                 deliver(message)
                 return
             place = getattr(self._local, "place", None)
+            if place is None:
+                # What the call itself says while its place is open is before its reply: the `__create__` of what the reply names.
+                answer = ANSWERING.get()
+                place = answer.place if answer is not None else None
             if place is not None and not place.closed:
                 place.held.append((deliver, message))
                 return

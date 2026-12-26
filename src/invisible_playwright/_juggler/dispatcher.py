@@ -38,12 +38,12 @@ import itertools
 import os
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
 from . import perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
-from .way_out import Lanes, WayOut
+from .way_out import ANSWERING, Answer, Lanes, WayOut
 # One class for a target that is gone, raised here for a disposed object and
 # by the connection for a closed pipe. Defined there, the lower layer.
 from invisible_core.juggler.connection import ProtocolError, TargetClosedError  # noqa: F401 - re-exported on purpose
@@ -147,34 +147,54 @@ class Deferred:
         self.finished = threading.Event()
         #: Called once, when the work has ended.
         self.on_end: Optional[Callable[[], None]] = None
+        #: The place of the reply in the order of the engine (`way_out.Answer`), for a call whose reply is the answer of a command.
+        self._answer: Optional[Answer] = self._context.get(ANSWERING)
+
+    def _say(self, done: Callable[[Any, Optional[BaseException]], None], result: Any, failure: Optional[BaseException]) -> None:
+        """Hand `done` the end of the call, in the place of its answer."""
+        if self._answer is None:
+            done(result, failure)
+        else:
+            self._answer.say(functools.partial(done, result, failure))
+
+    def _run(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
+        """Do the work on this thread and hand `done` its end."""
+        try:
+            try:
+                result = self._context.run(self._work)
+            except Exception as failure:  # noqa: BLE001 - the client is told, as for a command answered at once
+                self._say(done, None, failure)
+            else:
+                self._say(done, result, None)
+        finally:
+            if self._answer is not None:
+                self._answer.leave()        # a call that ended some other way holds nothing back
+            self._server._deferred_ended(self)
 
     def begin(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
         """Run the work on a thread of the server's pool and hand `done(result, failure)` its end. Called by the worker that took the
         command: it returns at once (the thread is only queued to the starter, or handed to an idle one)."""
         server = self._server
 
-        def run() -> None:
-            try:
-                try:
-                    result = self._context.run(self._work)
-                except Exception as failure:  # noqa: BLE001 - the client is told, as for a command answered at once
-                    done(None, failure)
-                else:
-                    done(result, None)
-            finally:
-                server._deferred_ended(self)
-
         def could_not_begin(why: str) -> None:
             try:
-                done(None, ProtocolException("the answer could not be started: %s" % why))
+                self._say(done, None, ProtocolException("the answer could not be started: %s" % why))
             finally:
                 server._deferred_ended(self)
 
         if not server._deferred_begun(self):
             self.finished.set()        # the session is ending: there is nobody to answer
             return
-        if not server.answer_pool.submit(run, could_not_begin):
+        if not server.answer_pool.submit(functools.partial(self._run, done), could_not_begin):
             could_not_begin("the session is ending")
+
+
+class SaidByTheWorker(Deferred):
+    """An answer the worker that took the command already has, and hands over itself: a call answered at once whose reply is the answer of
+    a command leaves in the place of that answer, as a reply worked out later does."""
+
+    def begin(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
+        self._run(done)
 
 
 class Stepped(Deferred):
@@ -577,6 +597,11 @@ class Dispatcher:
     #: (method -> reason). Such a method is not in `AT_ONCE`: `send_now` writes without waiting and the wait is what it hands back. For a
     #: command that must leave on the worker that takes it, without waiting for a thread of the pool, which may get the processor late.
     SENT_AT_ONCE: Dict[str, str] = {}
+
+    #: The methods of `METHODS` whose reply is the answer of the last command they write: it reaches the client where the engine gave
+    #: that answer, before what the engine said after it (`way_out.Answer`). Named one by one: a method that waits for something else
+    #: after its command (an event, a time, another message) is not one of them.
+    IN_ENGINE_ORDER: FrozenSet[str] = frozenset()
 
     def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
         """Run by the worker that took a `SENT_AT_ONCE` call. It waits for nothing and returns the rest of the call: a function for a thread
@@ -1170,6 +1195,9 @@ class Server:
         defers = _CAN_ANSWER_LATER.get()
         flag = _CAN_ANSWER_LATER.set(False)
         token = _CURRENT_CALL.set(log or CallLog(metadata.get("title") or method or ""))
+        answering = ANSWERING.set(
+            Answer(self.way_out, functools.partial(self.lanes_of, obj))
+            if defers and method in obj.IN_ENGINE_ORDER and method not in NO_REPLY_METHODS else None)
         try:
             if defers and obj.answers_later(method, params):
                 chain = obj.chain_for(method, params) if prepare is None else None
@@ -1189,8 +1217,11 @@ class Server:
                 return work()
             say = self._after_the_events(obj, work)
             # A worker does not hold the wait (`Deferred`): a command answered at once whose page still owes an event is answered later.
-            return self.later(say) if defers and say.waits else say()
+            if defers and say.waits:
+                return self.later(say)
+            return say() if ANSWERING.get() is None else SaidByTheWorker(self, say)
         finally:
+            ANSWERING.reset(answering)
             _CURRENT_CALL.reset(token)
             _CAN_ANSWER_LATER.reset(flag)
 
@@ -1204,9 +1235,12 @@ class Server:
         except Exception as caught:  # noqa: BLE001 - raised again below: an error reply comes after the events too
             failure = _as_the_client_says_it(caught)
         wait = obj.events_owed()
+        answer = ANSWERING.get()
 
         def say() -> Any:
             if wait is not None:
+                if answer is not None:
+                    answer.leave()
                 wait()
             if failure is not None:
                 raise failure
