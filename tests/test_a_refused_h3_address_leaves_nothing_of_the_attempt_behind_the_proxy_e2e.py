@@ -172,6 +172,34 @@ def _all_windows(text: str) -> Set[str]:
     return _windows(text)[0]
 
 
+#: What the log says of one window: the outer window it was made in, and the documents it was given.
+SAID_OF_A_WINDOW = re.compile(r"^\[(?P<process>\w+ \d+): [^\]]*\]: D/DOMLeakInner DOMWINDOW (?P<at>\w+) (?P<said>created outer=\w+|SetNewDocument [^\r\n]*)", re.M)
+
+
+def _named(windows: List[str], text: str) -> str:
+    """One line for each of ``windows``: its process, with what the system says of it now (so while the browser still runs), and what ``text`` says of the window."""
+    said: Dict[str, List[str]] = {}
+    for line in SAID_OF_A_WINDOW.finditer(text):
+        where = "%s/%s" % (line.group("process"), line.group("at"))
+        if line.group("said").startswith("created"):
+            said[where] = []    # an address used again in its process is another window
+        said.setdefault(where, []).append(line.group("said"))
+    return "".join("\n  window %s (%s): %s" % (window, _state_of(_process_of(window)), "; ".join(said.get(window.rsplit("/", 1)[0], []))) for window in windows)
+
+
+def _state_of(pid: int) -> str:
+    """The status, the name and the last argument of the command line (where Firefox writes the type of a child) of the process ``pid``."""
+    said: List[str] = []
+    try:
+        process = psutil.Process(pid)
+        said.append(process.status())
+        said.append(process.name())
+        said.append((process.cmdline() or ["no command line"])[-1])
+    except psutil.Error as error:
+        said.append(type(error).__name__)
+    return ", ".join(said)
+
+
 def _in_the_page(evaluate: Any, pause: Any, expression: str) -> Any:
     """The value of the promise ``expression`` as a script of the page's own world resolves it, read the same way of both browsers: Marionette would give the text of the promise object for it, and a call from the sandbox
     would not be a load of the page. The script leaves the value in an attribute of the document, and the wait is for that attribute."""
@@ -239,11 +267,13 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
                 read = _alive(_parent_log(logs), _all_logs(logs), name, windows_before)
                 if not (read["establishers"] or read["attempts"] or read["channels"] or read["windows"]):
                     break
+            # Read while the browser runs: once it is closed no process of a window can be asked about.
+            held = _named(read["windows"], _all_logs(logs)) if read["windows"] else ""
         unseen = [what for what, count in read["made"].items() if not count]
         assert not unseen, "the log shows none of these made, so their count of 0 alive would say nothing: %s" % unseen
         left = {what: len(read[what]) for what in ("establishers", "attempts", "channels", "windows")}
         assert left == {"establishers": 0, "attempts": 0, "channels": 0, "windows": 0}, (
-            "after %d pages fetched the refused address and were closed, and %d collections, these are still alive: %s; %d HTTP/3 attempts were for the name; the fetches read %s\n  %s" % (PAGES, COLLECTIONS, left, len(read["udp_for_name"]), ours, timeline(lab.doh, [lab.proxy_log])))
+            "after %d pages fetched the refused address and were closed, and %d collections, these are still alive: %s; %d HTTP/3 attempts were for the name; the fetches read %s%s\n  %s" % (PAGES, COLLECTIONS, left, len(read["udp_for_name"]), ours, held, timeline(lab.doh, [lab.proxy_log])))
         assert ours == [retail] * PAGES, "a page of ours reads %s of the fetch of the refused address, retail on a road with no IPv6 reads %r" % (ours, retail)
     finally:
         stun.close()
