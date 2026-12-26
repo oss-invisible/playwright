@@ -7882,5 +7882,27 @@
   "fix": "oss-invisible/playwright@97ca14ee5150b13330169775acff1beda9af6419",
   "pr": "oss-invisible/playwright#828",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_web_round_reads_the_series_of_its_engine_and_keeps_its_folders.py::test_the_verdict_of_the_web_round_asks_for_the_series_of_its_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The verdict of the web round read SERIES from main of the series, which on a line round is still the release before: a row of folders.json for a folder the line no longer had was green on the line and red on the first pull request against main (run 51864072230)",
+  "fix": "oss-invisible/playwright@59f389dd4407897b883a99303f1e35703fb7af3a",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_web_round_reads_the_series_of_its_engine_and_keeps_its_folders.py::test_a_row_taken_out_of_the_table_takes_no_folder_out_of_the_round_unseen",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Nothing kept the list of folders of the web round: taking out the only row of folders.json that named a folder took its pages out of the round with every check green",
+  "fix": "oss-invisible/playwright@59f389dd4407897b883a99303f1e35703fb7af3a",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
  }
 ]
