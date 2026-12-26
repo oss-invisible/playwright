@@ -17,12 +17,18 @@ from _window_origin import DEADLINE_S
 
 pytestmark = pytest.mark.e2e
 
-CALLS = ("moveTo", "moveBy", "resizeTo", "resizeBy")
+#: ``moveToAgain`` is ``moveTo`` on a later popup: the size a popup returns to is the stored size of the main window, which a fresh profile has not written yet when the first popup is born.
+CALLS = ("moveTo", "moveBy", "resizeTo", "resizeBy", "moveToAgain")
+#: What retail has stored for the main window when a popup is about to open.
+STORED_JS = """
+const of = name => Services.xulStore.getValue('chrome://browser/content/browser.xhtml', 'main-window', name);
+return JSON.stringify({width: of('width'), height: of('height'), sizemode: of('sizemode'), screenX: of('screenX'), screenY: of('screenY')});
+"""
 
 #: What both pages run. A reading is [innerWidth, innerHeight, outerWidth, outerHeight, screenX, screenY]; ``frames`` holds the distinct readings of the animation frames after the call, in order.
 SCRIPT = """
 const read = () => [innerWidth, innerHeight, outerWidth, outerHeight, screenX, screenY];
-const CALLS = {moveTo: () => moveTo(100, 100), moveBy: () => moveBy(10, 10), resizeTo: () => resizeTo(800, 600), resizeBy: () => resizeBy(-100, -100)};
+const CALLS = {moveTo: () => moveTo(100, 100), moveBy: () => moveBy(10, 10), resizeTo: () => resizeTo(800, 600), resizeBy: () => resizeBy(-100, -100), moveToAgain: () => moveTo(100, 100)};
 const frame = () => new Promise(done => requestAnimationFrame(done));
 const task = () => new Promise(done => setTimeout(done, 0));
 async function still(seen) {
@@ -78,13 +84,15 @@ SCREEN = "[screen.width, screen.height, screen.availWidth, screen.availHeight]"
 MAXIMIZED = "outerWidth >= screen.availWidth && screenX <= 0"
 
 
-def _records(driver, url: str) -> Dict[str, Any]:
+def _records(driver, url: str, stored=None) -> Dict[str, Any]:
     """Every call, on a popup and then on the main window, on the page at ``url``."""
     driver.goto(url)
     out: Dict[str, Any] = {"screen": driver.eval(SCREEN)}
     for row, target in enumerate(("popup", "main")):
         for i, call in enumerate(CALLS):
             name = "%s %s" % (target, call)
+            if stored and target == "popup":
+                out["stored before %s" % name] = stored()
             driver.click(i * 110 + 50, row * 50 + 20)
             assert wait_until(lambda: name in json.loads(driver.eval(LOG) or "{}"), DEADLINE_S * 2, lambda: driver.wait_for_timeout(100)), "%s: no record of %r on %s" % (name, driver.eval(LOG), driver.kind)
             assert wait_until(lambda: driver.windows() == 1, DEADLINE_S, lambda: driver.wait_for_timeout(100)), "%s: the popup did not close on %s" % (name, driver.kind)
@@ -93,14 +101,14 @@ def _records(driver, url: str) -> Dict[str, Any]:
 
 
 def _retail(url: str) -> Dict[str, Any]:
-    from _retail_reference import RetailDriver, RetailSession, retail_executable
+    from _retail_reference import RetailChrome, RetailDriver, RetailSession, retail_executable
 
     with RetailSession(retail_executable(), 1.0) as session:
         driver = RetailDriver(session)
         driver.goto(url)
         session.call("content", "WebDriver:MaximizeWindow", {})
         assert wait_until(lambda: driver.eval(MAXIMIZED), DEADLINE_S, lambda: driver.wait_for_timeout(100)), "BROKEN CONTROL: the retail window is not maximized"
-        return _records(driver, url)
+        return _records(driver, url, lambda: RetailChrome(session).script(STORED_JS))
 
 
 def _ours(binary: str, url: str, screen) -> Dict[str, Any]:
