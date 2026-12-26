@@ -427,6 +427,7 @@
    "tests/test_a_strict_query_selector_is_refused_as_on_stock_e2e.py",
    "tests/test_an_h264_stream_that_declares_a_reorder_depth_over_sixteen_ends_as_on_stock_e2e.py",
    "tests/test_content_reads_as_on_stock_e2e.py",
+   "tests/test_a_locator_reaches_a_closed_root_and_counts_what_stock_counts_outside_it_e2e.py",
    "tests/test_a_broken_gzip_body_ends_as_on_stock_e2e.py",
    "tests/test_enter_on_the_page_before_a_new_page_clicks_and_opens_as_on_stock_e2e.py"
   ],
