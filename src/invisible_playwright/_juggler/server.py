@@ -2061,7 +2061,8 @@ class FrameDispatcher(Dispatcher):
     def _timeout(self, params: Dict) -> Optional[float]:
         return _caller_timeout(params)
 
-    def _pointer(self, params: Dict) -> Dict:
+    @staticmethod
+    def _pointer(params: Dict) -> Dict:
         """`button`, `modifiers`, `clickCount`, `delay` and `steps`, read in ONE place.
 
         ⛔ THEY WERE NEVER READ AT ALL, and the operations looked complete
@@ -5704,12 +5705,12 @@ class PageDispatcher(Dispatcher):
     def op_mouse_click(self, params: Dict) -> Any:
         # The stroke to the point, then the click: the walk is the hand's
         # (`Pointer.click_at`), as `Mouse._click` used to make it on the client.
+        pointer = self.frame._pointer(params)
+
         def click() -> Any:
             return self.actions.click_at(
-                params["x"], params["y"],
-                button=_button(params.get("button")),
-                clicks=params.get("clickCount") or 1,
-                delay_ms=params.get("delay"))
+                params["x"], params["y"], button=pointer["button"],
+                clicks=pointer["clicks"], delay_ms=pointer["delay_ms"])
 
         if self.pointer is None:
             click()

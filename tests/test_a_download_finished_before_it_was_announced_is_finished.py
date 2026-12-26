@@ -52,6 +52,7 @@ def browser(monkeypatch, tmp_path):
         _artifacts={},
         _finished_early={},
         _download_contexts={},
+        _downloads_path=None,
         server=object(),
         _downloads_dir=lambda context_id: str(tmp_path),
     )
