@@ -63,6 +63,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   on an element does. It was ignored.
 - `page.console_messages()` and `page.page_errors()` answer what came since the last navigation of the page, as in
   Playwright, and `filter="all"` answers everything the page still keeps. They answered everything, whatever the filter.
+- `page.page_errors()` answers the uncaught errors of the page. It raised `KeyError: 'message'` as soon as there was one.
 - `locator.aria_snapshot()` of a selector that matches several elements is an error, as in Playwright; it answered for the
   first. `depth` and `boxes` are served; they were ignored.
 - `aria_snapshot(mode="ai")` holds the tree of every iframe under its line, and `page.locator("aria-ref=f1e2")` finds the

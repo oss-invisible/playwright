@@ -5855,7 +5855,9 @@ class PageDispatcher(Dispatcher):
         return {"messages": self._since_navigation(self._console_log, self._console_mark, params.get("filter"))}
 
     def op_page_errors(self, params: Dict) -> Any:
-        return {"errors": self._since_navigation(self._error_log, self._error_mark, params.get("filter"))}
+        kept = self._since_navigation(self._error_log, self._error_mark, params.get("filter"))
+        # The log holds the live event; the reply holds only its SerializedError.
+        return {"errors": [entry["error"] for entry in kept]}
 
     def op_clear_console_messages(self, params: Dict) -> Any:
         self._console_log.clear()

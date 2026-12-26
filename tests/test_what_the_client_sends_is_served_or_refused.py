@@ -25,6 +25,7 @@ from invisible_playwright._juggler.server import (BrowserContextDispatcher, Brow
                                                   JugglerServer, LocalUtilsDispatcher, Server)
 from invisible_playwright._juggler.way_out import ANSWERING
 from invisible_playwright._pw._impl._browser_context import BrowserContext
+from invisible_playwright._pw._impl._helper import parse_error
 from test_a_closed_context_leaves_nothing_in_the_registry import ScriptedJuggler
 import test_pointer_server as _pointer_server
 from test_pointer_server import _boxes_of, build_page
@@ -442,7 +443,7 @@ def test_the_console_and_the_errors_are_read_since_the_last_document(asked, read
         says("last")
         assert [m["text"] for m in server.handle({"guid": page.guid, "method": "consoleMessages", "params": asked})["messages"]] == read
         errors = server.handle({"guid": page.guid, "method": "pageErrors", "params": asked})["errors"]
-        assert [e["error"]["error"]["message"] for e in errors] == read
+        assert [parse_error(e["error"]).message for e in errors] == read      # as the client's `page_errors()` reads them
     finally:
         server.shutdown()
 
