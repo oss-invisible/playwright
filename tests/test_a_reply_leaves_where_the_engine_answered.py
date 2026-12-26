@@ -38,6 +38,7 @@ from invisible_playwright._juggler.server import (ArtifactDispatcher, BrowserCon
                                                   JugglerServer, LocalUtilsDispatcher, PageDispatcher,
                                                   RequestDispatcher, ResponseDispatcher, _note_the_writes_of)
 from invisible_playwright._juggler.transport import InProcessTransport
+from invisible_playwright._juggler.web_sockets import PageWebSockets
 from test_a_closed_context_leaves_nothing_in_the_registry import ScriptedJuggler
 from test_evaluate_replies_keep_the_order_of_the_browser import BOUND_S, NO_ARGUMENT, Engine, Session, number
 
@@ -63,6 +64,7 @@ class _Session:
         page.crashed, page._announced_closed = False, False
         page.actions, page.pointer = Actions(connection, "session", None, page.injected, acts=PageActs(1)), None
         page._calls_waiting, page._binding_ends = {}, {}
+        page.web_sockets = PageWebSockets(page)    # the product's own: every Network event is shown to it first
         server.register(context)
         server.register(page)
         self.page = page
@@ -279,6 +281,7 @@ def test_a_click_is_replied_to_where_its_last_command_answered(session, monkeypa
             assert permits.wait(BOUND_S)
 
     monkeypatch.setattr(juggler.PendingReply, "wait", late)
+    session.page.frame = FrameDispatcher.__new__(FrameDispatcher)    # the product's own: a click of the page reads its parameters as its main frame does
     session.ask("page@1", "mouseClick", {"x": 1, "y": 2})
     for _ in ("move", "press", "release"):
         command = session.engine.next()
