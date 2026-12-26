@@ -8,7 +8,7 @@ env:
   GITHUB_TOKEN: ${{ github.token }}
   SEAL_TAG: firefox-80
   # The candidate run of the series whose engine is measured (release.yml on latitude/...); the job stops at once while it is empty.
-  CANDIDATE_RUN: ''
+  CANDIDATE_RUN: '51970256450'
 jobs:
   load:
     name: windows ${{ matrix.n }}
