@@ -46,7 +46,7 @@ def attempt_lines(started: float, answers: Dict[str, float], timer_ms: int = 24,
     for index in (0, 1, 2):
         out.append(head + "HappyEyeballsEvent::Tag::SendDnsQuery id=%d hostname=%s\n" % (index, HOST))
         out.append(head + "HappyEyeballsConnectionAttempt::SetupDnsFlags [this=%s aType=%d] \n" % (pointer, index))
-    out.append(head + "HappyEyeballsConnectionAttempt::SetupTimer to %dms [this=%s].\n" % (timer_ms, pointer))
+    out.append(head + "HappyEyeballsConnectionAttempt::SetupTimer to %dus [this=%s].\n" % (timer_ms * 1000, pointer))
     for kind, offset in sorted(answers.items(), key=lambda item: item[1]):
         tag = "[Parent 1: Socket Thread]: V/nsHttp HappyEyeballsConnectionAttempt::On%sRecord: this=%s status 0 id=%d\n" % (kind, pointer, 1 if kind == "AAAA" else 2)
         out.append("%s - %s" % (stamp(started + offset), tag))
