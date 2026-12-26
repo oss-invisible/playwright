@@ -68,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `downloads_path` at launch is served: downloads are saved there under their own ids, as in Playwright, and go when their
   context closes; the folder and anything else in it stay. `artifacts_dir` is taken for them when there is no
   `downloads_path`. Both were ignored.
+- `page.on("worker")` and `context.on("serviceworker")`, which never fire, now warn once that they do not.
 - `expect` is exported by `invisible_playwright.sync_api` and `invisible_playwright.async_api`. The `expect` of an installed
   `playwright` does not take this package's pages and locators.
 - A parameter of a Playwright call that this package does not serve is refused with an error that names it. The call used to run
