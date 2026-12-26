@@ -65,8 +65,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   element of a ref inside a frame. The frames were left empty.
 - `expect(locator).to_have_css(..., pseudo="before")` reads the style of that pseudo-element, as in Playwright; the style
   of the element itself was read.
+- `downloads_path` at launch is served: downloads are saved there under their own ids, as in Playwright, and go when their
+  context closes; the folder and anything else in it stay. `artifacts_dir` is taken for them when there is no
+  `downloads_path`. Both were ignored.
 - A parameter of a Playwright call that this package does not serve is refused with an error that names it. The call used to run
-  without it and say nothing: `channel`, `downloads_path`, `artifacts_dir` and
+  without it and say nothing: `channel` and
   `ignore_default_args` at launch; `is_mobile=True`, `client_certificates`,
   `select_option(element=)`, `hover(modifiers=)`, and `steps=` above 1 on `click`, `dblclick` and
   `drag_and_drop`. A client of a newer Playwright that sends a parameter the

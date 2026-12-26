@@ -111,7 +111,7 @@ _CONTEXT_DECLARED = {
     _CERTIFICATES: Refuse(("new_context", "clientCertificates")),
     "isMobile": Refuse(("new_context", "isMobile")),
 }
-_LAUNCH_REFUSED = "artifactsDir channel downloadsPath ignoreAllDefaultArgs ignoreDefaultArgs"
+_LAUNCH_REFUSED = "channel ignoreAllDefaultArgs ignoreDefaultArgs"
 _LAUNCH_IGNORED = {"cdpPort chromiumSandbox": NO_EFFECT, "handleSIGHUP handleSIGINT handleSIGTERM": INTERNAL,
                    "tracesDir": NO_TRACE}
 
@@ -172,12 +172,12 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
     },
     "BrowserType": {
         "launch": _m(
-            served=_PROXY + "args env executablePath firefoxUserPrefs headless slowMo timeout",
+            served=_PROXY + "args artifactsDir downloadsPath env executablePath firefoxUserPrefs headless slowMo timeout",
             refused=_LAUNCH_REFUSED,
             ignored=_LAUNCH_IGNORED),
         "launchPersistentContext": _m(
-            served=_CONTEXT + "args env executablePath firefoxUserPrefs headless screen screen.height screen.width "
-                   "slowMo timeout userDataDir viewport viewport.height viewport.width",
+            served=_CONTEXT + "args artifactsDir downloadsPath env executablePath firefoxUserPrefs headless screen screen.height "
+                   "screen.width slowMo timeout userDataDir viewport viewport.height viewport.width",
             by_handler=_RECORD_VIDEO + "selectorEngines",
             refused=_LAUNCH_REFUSED,
             declared=_CONTEXT_DECLARED,
