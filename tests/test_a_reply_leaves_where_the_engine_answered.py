@@ -25,7 +25,7 @@ from invisible_core.juggler import connection as juggler
 from invisible_core.juggler.injected import UTILITY_WORLD, InjectedScript
 
 from invisible_playwright._juggler.dispatcher import NO_REPLY_METHODS, Dispatcher, Server, may_answer_later
-from invisible_playwright._juggler.server import (BrowserContextDispatcher, ElementHandleDispatcher, PageDispatcher,
+from invisible_playwright._juggler.server import (BrowserContextDispatcher, BrowserDispatcher, ElementHandleDispatcher, PageDispatcher,
                                                    _leave_before_a_world_is_awaited, _note_the_writes_of)
 from invisible_playwright._juggler.transport import InProcessTransport
 from test_evaluate_replies_keep_the_order_of_the_browser import BOUND_S, NO_ARGUMENT, Engine, Session, number
@@ -489,3 +489,52 @@ def test_a_read_made_again_in_the_next_world_of_its_frame_holds_no_place_while_i
     assert again["params"]["executionContextId"] == "utility-one-next"
     frames.engine.answer({"id": again["id"], "result": {"result": {"type": "string", "value": "a title"}}})
     assert _heard(frames, 1) == ["reply"]
+
+
+def _a_browser_above(session: _Session) -> BrowserDispatcher:
+    """The browser of the session's context and page, enough of the three for `Browser.close` to run as the product runs it."""
+    browser = BrowserDispatcher.__new__(BrowserDispatcher)
+    browser.server, browser.guid, browser.parent, browser.disposed = session.server, "browser@1", None, False
+    browser.conn = session.engine.connection
+    browser._persona_watcher, browser._persona_token = None, object()
+    browser._end_lock, browser._end_claimed = threading.Lock(), False
+    browser._targets_lock, browser._adoptions, browser._artifacts = threading.RLock(), {}, {}
+    session.server.register(browser)
+    page = session.page
+    context = page.context
+    context.parent = context.browser = browser
+    context.closing, context.pages, context._announced_closed = False, [page], False
+    context._announce_lock = threading.RLock()
+    context.released = lambda: None
+    page._close_lock = threading.RLock()
+    page._ended = threading.Event()
+    page._detach_listeners = page.released = lambda: None
+    browser.contexts = [context]
+    browser.released = lambda: None
+    return browser
+
+
+def test_the_browser_says_it_closed_after_all_that_its_contexts_say(session, held_back, monkeypatch):
+    """The reply and the `close` of the browser speak of no page and no context: they waited for none, and the client was told that the
+    browser was closed while the `close` of a page and of its context were still behind a reply on its way. A client that stops its
+    connection on that answer never hears them."""
+    browser = _a_browser_above(session)
+    monkeypatch.setattr(browser.conn, "close", lambda *args, **kwargs: None)    # the engine of the test ends with the test
+    replied = threading.Event()
+    send = session.server.way_out.send
+
+    def watched(deliver: Any, message: dict, about: Any = None) -> None:
+        send(deliver, message, about)
+        if about is browser and "method" not in message:
+            replied.set()
+
+    monkeypatch.setattr(session.server.way_out, "send", watched)
+    session.ask("page@1", "bringToFront", {})
+    command = session.engine.next()
+    session.engine.answer({"id": command["id"], "result": {}}, EVENT)
+    assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    session.ask("browser@1", "close", {})
+    assert replied.wait(BOUND_S), "Browser.close was never replied to"
+    held_back.set()
+    assert session.heard_by_the_client(9) == ["reply", "console", "close", "__dispose__", "close", "__dispose__", "close",
+                                              "__dispose__", "reply"]

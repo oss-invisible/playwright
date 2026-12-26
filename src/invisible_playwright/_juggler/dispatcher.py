@@ -809,9 +809,10 @@ class Server:
     def _lanes_of(self, message: Dict, about: Any) -> Optional[Lanes]:
         """The lanes `message` speaks of, for `way_out`: those of the object of the call it answers (`about`), of the object that says it, and
         of every object named at the top of what it carries (its `params` or its `result`): the one it creates or adopts (`guid`), a
-        channel, a list of channels. Nothing deeper is read, so the cost does not grow with the value a call returns. A `__dispose__` is
-        also about the very object it ends, so it waits for all that lies within it. None, and then it waits for every place, only when
-        it names a guid this server never registered: it is counted (`strangers`)."""
+        channel, a list of channels. Nothing deeper is read, so the cost does not grow with the value a call returns. A `close` and a
+        `__dispose__` are also about the very object they end, so they wait for all that lies within it: a browser is said to be closed
+        after its pages. None, and then it waits for every place, only when it names a guid this server never registered: it is counted
+        (`strangers`)."""
         guids = [message.get("guid")]
         body = message.get("params") if "method" in message else message.get("result")
         if isinstance(body, dict):
@@ -832,7 +833,7 @@ class Server:
         if STRANGER in named:
             self.strangers += 1
             return None
-        return self._merge(named, message["guid"] if message.get("method") == "__dispose__" else None)
+        return self._merge(named, message["guid"] if message.get("method") in ("close", "__dispose__") else None)
 
     @staticmethod
     def _merge(named: list, ended: Optional[str] = None) -> Lanes:
