@@ -194,6 +194,13 @@ def _ask(monkeypatch, answers, minutes="30"):
     return gate.main(["--repo", "o/r", "--sha", "a" * 40, "--wait-minutes", minutes]), len(asked)
 
 
+@pytest.mark.parametrize("conclusion, code", [("success", 0), ("failure", gate.REFUSED_RED), (None, None)])
+def test_a_check_run_has_ended_when_it_has_a_conclusion_whatever_its_status_says(conclusion, code):
+    """GitHub can leave `status` at in_progress for ever on a check-run that has ended."""
+    run = {"name": "e2e (linux, part 1)", "status": "in_progress", "conclusion": conclusion}
+    assert gate.verdict([run], "e2e")[0] == code
+
+
 def test_the_gate_of_a_tag_asks_again_when_the_checks_were_not_read(monkeypatch):
     lost = [urllib.error.URLError("[Errno -3] Temporary failure in name resolution"), _http(502), TimeoutError("timed out"), ValueError("half an answer")]
     assert _ask(monkeypatch, [*lost, GREEN]) == (0, 5)

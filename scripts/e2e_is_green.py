@@ -71,7 +71,8 @@ def verdict(runs, pattern):
             "workflow no longer produces that name, fix the name here rather\n"
             "than letting a release go out unmeasured." % pattern)
 
-    running = [c["name"] for c in ours if c.get("status") != "completed"]
+    # A check-run has ended when it has a conclusion: GitHub can leave `status` at `in_progress` for ever on one that ended.
+    running = [c["name"] for c in ours if not c.get("conclusion")]
     if running:
         return None, "still running: %s" % ", ".join(sorted(running))
 

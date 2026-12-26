@@ -7,6 +7,11 @@ on:
     branches: [main, 'engine/**']
   pull_request:
     branches: [main]
+  # The merge queue of main: GitHub builds a queue entry on a branch of its own (gh-readonly-queue/main/...) and asks for `gate` there.
+  # A queue run is judged as a pull request is, with the same jobs and the same verdict
+  # (tests/test_the_round_of_the_merge_queue_runs_the_jobs_of_a_pull_request.py).
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
     inputs:
       hunt:
@@ -1049,7 +1054,7 @@ jobs:
       # The verdict of every job of every attempt (oss-invisible/core): a red run again until green stays red, and a skip is green only if it is declared here.
       - name: one verdict for every job of the run
         id: verdict
-        uses: oss-invisible/core/.github/actions/verdict@a5929eb5397b791668ae30641a0253862a10085b # core r79, the verdict action
+        uses: oss-invisible/core/.github/actions/verdict@c128b214d458d7b5ae14dda348c841813d7ff202 # core main, the verdict action
         with:
           needs: ${{ toJSON(needs) }}
           declared-skips: |
@@ -1069,7 +1074,7 @@ jobs:
             *engine starts
             *the core of the branch*built
             *linux-deps-prove
-            ${{ github.event_name != 'pull_request' && 'version' || '' }}
+            ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && 'version' || '' }}
             ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'changed-tests, regressions-prove, *prove (*' || '' }}
             ${{ !startsWith(github.ref, 'refs/heads/engine/') && 'build, real-sites, launch-matrix, user-install, real-geoip-database' || '' }}
             ${{ startsWith(github.ref, 'refs/heads/engine/') && '*admit (*, *admission report' || '' }}
@@ -1152,7 +1157,7 @@ jobs:
           fi
 
   version:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:

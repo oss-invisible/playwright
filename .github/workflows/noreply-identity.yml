@@ -1,9 +1,10 @@
 name: noreply-identity
 # Pushes the gate does not see: branches other than main and tags. Pull requests and
-# main go through the gate of tests.yml.
+# main go through the gate of tests.yml, and so does the merge queue (its branches are
+# gh-readonly-queue/**, judged by the merge_group run of tests.yml).
 on:
   push:
-    branches-ignore: [main]
+    branches-ignore: [main, "gh-readonly-queue/**"]
     tags: ["**"]
 permissions:
   contents: read
