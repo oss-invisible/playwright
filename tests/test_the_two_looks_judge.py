@@ -228,6 +228,20 @@ def test_a_time_with_a_part_that_does_not_grow_with_the_machine_is_judged_alike_
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
+# stock-test: tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers
+@pytest.mark.parametrize("retail_ms, told", [(26.5, []), (40.0, ["linux/new-page dom_content_loaded against retail: this round cannot see the declared difference disappear (retail reads "
+                                                        "40.0 ms, declared 39.3 ms: a candidate at the time of retail would stand +1.9% from it, within the limit of 5.0%)"])],
+                         ids=["as-measured", "a-slow-machine"])
+def test_a_round_that_cannot_see_a_declared_difference_disappear_says_so_and_stays_green(tmp_path, monkeypatch, capsys, retail_ms, told):
+    """The entry of the repo with a part that does not grow: at 26.5 ms of retail its difference is beyond the margin, on a slow machine it is not."""
+    cfg = declared("linux/new-page", "dom_content_loaded")
+    value = cfg["cases"]["linux/new-page"]["dom_content_loaded"]["retail"]
+    expected = value["fixed"] + value["share"] * retail_ms
+    arms = {"retail": {READ: retail_ms}, "published": {READ: expected}, "candidate": {READ: expected}}
+    assert not red_of(tmp_path, monkeypatch, cfg, lambda machine: arms)
+    assert [line for line in capsys.readouterr().out.splitlines() if "cannot see" in line] == told * 2      # once by each look
+
+
 @pytest.mark.parametrize("names", [["retail", "published", "candidate"], ["retail", "published", "candidate", "published_bis"]], ids=["first-look", "second-look"])
 def test_the_rounds_let_each_browser_go_first_and_last_and_follow_each_other_one_alike(names):
     orders = reading._orders(names)

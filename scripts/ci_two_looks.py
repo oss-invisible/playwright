@@ -24,8 +24,11 @@ A ROUND MAY ONLY TIGHTEN. ``--config`` is the file of main, so that a branch doe
 the file of the commit, an entry against ``retail`` takes its ``share`` and ``fixed`` from there when they declare less of a difference: same ``kind``, ``noise`` and ``margin``, and on every
 machine of the first look an expected value between what retail reads there and the one main expects (never a difference on the other side). Every other difference of that file is ignored.
 
+A round that COULD NOT SEE a declared difference disappear says so: for an entry against ``retail`` that declares one, when a candidate that read what retail reads on the machines of the first
+look would stand within the limit of the verdict (a slow machine under an entry with ``fixed``, or a difference smaller than the margin). That line is no red and changes no outcome.
+
 A machine that is missing, read twice or not asked for, a browser with fewer loads than ``rounds``, a reading that is not a number: red. Nothing is printed but the entries taken from the branch,
-equal, doubt, red and what is missing.
+equal, doubt, red, the differences the round could not see disappear and what is missing.
 """
 from __future__ import annotations
 
@@ -189,10 +192,14 @@ def _deviations(records: List[Dict[str, Any]], browser: str, against: str, readi
     return out
 
 
+def _limit(entry: Dict[str, Any], factor: float, machines: int) -> float:
+    return max(factor * entry["noise"] / math.sqrt(machines), entry["margin"])
+
+
 def _beyond(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float) -> bool:
     """Whether the machines stand from the expected value by more than ``factor`` x their noise / sqrt(machines), and than the margin."""
     deviation = sum(deviations) / len(deviations)
-    limit = max(factor * entry["noise"] / math.sqrt(len(deviations)), entry["margin"])
+    limit = _limit(entry, factor, len(deviations))
     return (abs(deviation) if reference == "retail" else deviation) > limit
 
 
@@ -251,6 +258,28 @@ def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str,
     return red
 
 
+def unseen(config: Dict[str, Any], records: Records) -> List[str]:
+    """A line for each declared difference from retail that this round could not see disappear (the module's paragraph on it)."""
+    out = []
+    for case, readings in config["cases"].items():
+        machines = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1) if (case, "first", machine) in records]
+        for reading, references in readings.items():
+            entry = references.get("retail")
+            if not machines or not entry or (entry["share"], entry["fixed"]) == (1, 0):
+                continue
+            gone = _deviations(machines, "retail", "retail", reading, entry, config["rounds"], case, [])     # a candidate that reads what retail reads
+            if len(gone) != len(machines):
+                continue
+            away = sum(gone) / len(gone)
+            limit = max(_limit(entry, config["doubt"], config["copies"]), _limit(entry, config["red"], config["copies"] + config["more"]))
+            if abs(away) <= limit:
+                theirs = sum(_read(record, "retail", reading, config["rounds"]) for record in machines) / len(machines)
+                scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
+                out.append("%s %s against retail: this round cannot see the declared difference disappear (retail reads %.1f ms, declared %.1f ms: a candidate at the time of retail would stand "
+                           "%+.1f%s from it, within the limit of %.1f%s)" % (case, reading, theirs, _expected(entry, theirs), away * scale, unit, limit * scale, unit))
+    return out
+
+
 def _unasked(config: Dict[str, Any], records: Records, cases_again: List[str]) -> List[str]:
     """The readings nobody asked for: a case the config does not have, a machine out of its look, a second look of a case with no doubt."""
     asked = {(case, "first", machine) for case in config["cases"] for machine in range(1, config["copies"] + 1)}
@@ -289,6 +318,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         problems += _unasked(config, records, again)
     for (case, reading, reference), is_bad in sorted(judged.items()):
         print("%s %s against %s: %s" % (case, reading, reference, bad if is_bad else "equal"))
+    for line in unseen(config, records):
+        print(line)
     for problem in problems:
         print("red: %s" % problem)
     return 1 if problems or (args.look == "verdict" and any(judged.values())) else 0
