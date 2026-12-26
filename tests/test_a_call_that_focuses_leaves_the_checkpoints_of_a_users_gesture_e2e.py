@@ -242,7 +242,7 @@ def _ours(firefox_binary: str, url: str, upload: str) -> Record:
             "range": lambda: page.fill("#r", "70"),
             "files": lambda: page.set_input_files("#f", upload),
             "color": lambda: page.fill("#c", "#ff0000"),
-        }, lambda: page.wait_for_timeout(50))
+        }, pump=lambda: page.wait_for_timeout(50))
 
 
 def test_the_listeners_of_a_call_that_focuses_get_the_checkpoints_of_a_users_gesture(firefox_binary, monkeypatch, tmp_path):
