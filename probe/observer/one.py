@@ -187,7 +187,7 @@ const observer = {
     add("probe.count." + kind + ".total");
     const callbacks = channel.notificationCallbacks;
     const has = iface => { try { callbacks.QueryInterface(iface); return true; } catch (e) { return false; } };
-    const others = [Ci.nsIChannelEventSink, Ci.nsIMultiPartChannelListener, Ci.nsIThreadRetargetableStreamListener];
+    const others = [Ci.nsIChannelEventSink, Ci.nsIMultiPartChannelListener, Ci.nsIThreadRetargetableStreamListener, Ci.nsIAuthPrompt2];  // Mozilla's listener, Juggler's NetworkRequest
     if (callbacks && has(Ci.nsIStreamListener) && has(Ci.nsINetworkInterceptController) && !others.some(has) && !("httpChannel" in callbacks))
       add("probe.count." + kind + ".tapped");
   },
