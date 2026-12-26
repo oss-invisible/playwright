@@ -31,7 +31,7 @@ that names the reason.
 | `set_input_files()` with an in-memory payload | Works, but `mimeType` is ignored | The payload is written to a file and handed over the way a user's pick is, so Firefox derives the type from the file name, as it does for a real pick. |
 | `drop()` with an explicit data payload | Error | The engine builds the `DataTransfer` from a real pointer drag. Use `drag_and_drop()`. |
 | `route_web_socket()` | Error | The engine reports WebSocket frames but cannot hold or rewrite one, so a route would look like it worked and pass everything through. |
-| Screencast to a video file | Error | The engine streams JPEG frames and has no encoder. Pass `on_frame=` to receive the frames. |
+| `record_video_dir`, `record_video_size`, screencast to a video file | Error | The engine streams JPEG frames and has no encoder. Pass `on_frame=` to receive the frames. |
 | `selectors.register()` | Error | The injected script takes no selector engine of yours. Use a built-in selector (css, xpath, text, role, test id). |
 | `expose_binding()`, `expose_function()` | Error, not implemented yet | The page-facing half is easy; the reply path into the page's promise is not wired, and a binding that never answers would hang the page. |
 | `set_storage_state()` with per-origin `localStorage` | Error, not implemented yet | Restoring only the cookies would look like success and leave half the session missing. |
@@ -45,6 +45,10 @@ that names the reason.
   page script whose source names Playwright. On a persistent profile, turning the
   block on removes the service workers the profile had saved for that context, and
   they do not come back when the block is turned off.
+- **A response header written on more than one line** stays on its lines in
+  `headers_array()`, one entry per line, where the site wrote them. Playwright's own
+  Firefox folds them into one header, listed after the others, and its server splits it
+  again at its commas.
 - **Language.** `locale="auto"` (the default) declares the language of a Firefox
   build people in the proxy's country actually run. An explicit `locale` is
   `navigator.language`, followed by the fallbacks Firefox itself adds

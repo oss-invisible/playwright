@@ -63,7 +63,7 @@ jobs:
       - name: The commit this change is compared with
         id: base
         env:
-          REF: ${{ inputs.wrapper_base || github.event.pull_request.base.sha || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) && github.event.before) || 'main' }}
+          REF: ${{ inputs.wrapper_base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) && github.event.before) || 'main' }}
         run: |
           if [ "$REF" = 0000000000000000000000000000000000000000 ]; then  # the first push of a line: the parent of its head
             python scripts/ci_git_network.py git fetch --quiet --depth=2 origin "$GITHUB_SHA"

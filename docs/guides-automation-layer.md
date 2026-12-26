@@ -79,7 +79,7 @@ override from the page, because the page is not where the tell originates.
 - [Playwright download files with Firefox and the tell](playwright-download-files-firefox.md) - Using expect_download: accept_downloads defaults on, no save dialog appears, and the file is not page-visible.
 - [Playwright set_input_files uploads and the tell](playwright-set-input-files-upload.md) - No native OS picker opens, plus the trusted change-event caveat most upload tutorials skip.
 - [Record a Playwright trace to debug a failed scrape](record-playwright-trace-debug-scraper.md) - Record a trace with screenshots and DOM snapshots, and keep the content-leaking artifact out of production.
-- [Record a video of a Playwright browser session](record-video-of-playwright-session.md) - Record a .webm with record_video_dir; it works headless and never changes what the site sees.
+- [Record a video of a Playwright browser session](record-video-of-playwright-session.md) - Capture screencast frames and encode them with ffmpeg.
 
 ## Recent Playwright engine changes
 

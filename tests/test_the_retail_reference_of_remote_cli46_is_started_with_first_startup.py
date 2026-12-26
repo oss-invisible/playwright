@@ -262,6 +262,7 @@ def test_the_run_of_a_first_startup_reference_has_no_model_and_a_part_with_no_ot
 
     monkeypatch.setattr(e2e, "make_model", make)
     monkeypatch.setattr(e2e, "execute", execute)
+    monkeypatch.setattr(matrix, "read_known", lambda: {"differences": []})      # no declared difference: nothing is read a second time
     log = tmp_path / "services.jsonl"
     log.write_text("", encoding="utf-8")
     ports = matrix.Ports(site=1, hint=2, stun=3, echo=4, proxies={r.name: ("127.0.0.1", 9) for r in matrix.all_roads()})

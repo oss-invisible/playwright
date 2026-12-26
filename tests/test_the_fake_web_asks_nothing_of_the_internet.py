@@ -68,11 +68,8 @@ def test_the_servers_of_the_fake_web_listen_on_the_loopback_by_default():
     assert not listens_on_all_interfaces_by_default(journey_site.start)
 
 
-def test_the_e2e_tests_of_the_fake_web_are_in_a_row_of_the_required_suites_on_both_systems():
-    rows = json.loads((ROOT / "ci" / "required-suites.json").read_text(encoding="utf-8"))
-    row = next((r for r in rows if r["id"] == "wrapper.e2e.fakeweb"), None)
-    assert row is not None, "the suite wrapper.e2e.fakeweb is not in ci/required-suites.json"
-    assert sorted(row["os"]) == ["linux", "windows"] and row["marker"] == "e2e" and row["exact"] is True
+def files_of_the_fake_web_row():
+    """The files `wrapper.e2e.fakeweb` runs, written here once: the test of its job reads them too."""
     wanted = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").glob("test_fakeweb_*_e2e.py"))
     cell = "tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py"      # the fake web behind a double of a proxy: the same row, it needs Playwright's Firefox as the others
     sizes = "tests/test_sizes_are_counted_as_on_stock_e2e.py"      # its own server, not a page of the fake web: here for Playwright's Firefox
@@ -82,7 +79,19 @@ def test_the_e2e_tests_of_the_fake_web_are_in_a_row_of_the_required_suites_on_bo
     late = "tests/test_a_response_asked_before_it_arrives_ends_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
     sheet = "tests/test_a_sheet_from_the_memory_cache_is_told_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
     downloads = "tests/test_downloads_after_the_close_answer_as_stock_e2e.py"      # the same: its own server, Playwright's Firefox as the reference
-    assert sorted(row["tests"]) == sorted(wanted + [cell, sizes, asked, frame, hops, late, sheet, downloads]) and len(wanted) == 2
+    socket = "tests/test_a_web_socket_is_told_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
+    referer = "tests/test_a_goto_referer_reaches_the_server_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
+    mocked = "tests/test_a_mocked_answer_of_another_origin_is_read_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
+    assert len(wanted) == 2
+    return sorted(wanted + [cell, sizes, asked, frame, hops, late, sheet, downloads, socket, referer, mocked])
+
+
+def test_the_e2e_tests_of_the_fake_web_are_in_a_row_of_the_required_suites_on_both_systems():
+    rows = json.loads((ROOT / "ci" / "required-suites.json").read_text(encoding="utf-8"))
+    row = next((r for r in rows if r["id"] == "wrapper.e2e.fakeweb"), None)
+    assert row is not None, "the suite wrapper.e2e.fakeweb is not in ci/required-suites.json"
+    assert sorted(row["os"]) == ["linux", "windows"] and row["marker"] == "e2e" and row["exact"] is True
+    assert sorted(row["tests"]) == files_of_the_fake_web_row()
 
 
 def test_no_e2e_file_of_the_row_names_a_host_of_the_internet_or_listens_on_all_interfaces():

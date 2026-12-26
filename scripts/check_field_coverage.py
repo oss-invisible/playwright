@@ -70,7 +70,6 @@ DELIBERATE = {
                          "the absence of `viewport` already says it.",
     "acceptDownloads": "downloads are outside the perimeter and the refusal "
                        "layer says so by name.",
-    "recordVideo": "artifacts are outside the perimeter (section 5.4).",
     "recordHar": "HAR is outside the perimeter (section 5.4).",
     "selectorEngine": "custom selector engines are not implemented; the "
                       "refusal layer names the feature.",
