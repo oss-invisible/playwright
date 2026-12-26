@@ -8157,5 +8157,60 @@
   "fix": "oss-invisible/playwright@850fc59a5ff41838954261128c636ca5e39acd47",
   "pr": "oss-invisible/playwright#832",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_tag_the_policy_refuses_raises_e2e.py::test_a_refused_tag_raises_and_the_page_hears_what_it_would_hear",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "add_script_tag(content=) and add_style_tag(content=) refused by the page's Content Security Policy returned the element as if it had run, where stock Playwright raises",
+  "fix": "oss-invisible/playwright@52b87eb593beee57fcc08444724467c8d8483acd",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_watch_of_a_refused_tag_ends_whatever_happens.py::test_a_refused_tag_raises_and_says_by_what",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "add_script_tag(content=) and add_style_tag(content=) refused by the page's Content Security Policy returned the element as if it had run, where stock Playwright raises",
+  "fix": "oss-invisible/playwright@52b87eb593beee57fcc08444724467c8d8483acd",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_page_error_carries_the_name_message_and_stack_stock_gives.py::test_the_type_is_the_name_and_the_frames_are_written_as_stock_writes_them",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pageerror always had the name Error, with the real type inside the message, and a stack without the message line in the engine's own frame form, where stock Playwright splits name, message and stack",
+  "fix": "oss-invisible/playwright@52b87eb593beee57fcc08444724467c8d8483acd",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_page_pause_is_refused_with_a_visible_window_and_does_nothing_headless.py::test_pause_is_refused_only_when_a_person_sees_the_window",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.pause() did nothing, in silence, also with a visible window, where stock Playwright stops the script in its Inspector",
+  "fix": "oss-invisible/playwright@52b87eb593beee57fcc08444724467c8d8483acd",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_page_pause_is_refused_with_a_visible_window_and_does_nothing_headless.py::test_the_refusal_reaches_the_caller_of_pause",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.pause() did nothing, in silence, also with a visible window, where stock Playwright stops the script in its Inspector",
+  "fix": "oss-invisible/playwright@52b87eb593beee57fcc08444724467c8d8483acd",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
  }
 ]
