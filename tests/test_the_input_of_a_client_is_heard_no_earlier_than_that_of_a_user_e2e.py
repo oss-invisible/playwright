@@ -2,11 +2,15 @@
 
 Firefox takes no input of the user in the first moments of a document: its refresh driver must have ticked a few times since the document began and
 ``dom.input_events.security.minTimeElapsedInMS`` must have passed (``PresShell::CanHandleUserInputEvents``), and what arrives before is dropped. A frame of another
-site is a document of another process, with first moments of its own. A page reads the rule as the age of the first key, move, press and wheel it hears, counted from
+site is a document of another process, with first moments of its own. A page reads the rule as the age of the first key, move, press and wheel it receives, counted from
 the response of its own document, so the input of a client follows it too.
 
+The age judged here is that of the ``timeStamp`` of the event: the input of a client is born after the document takes input, so its birth, and with it its receipt, are
+at least that long after the response. An input of the system can be born before and wait in the queue of a busy document; the time a page receives it is what the two
+have in common, and it is compared in the other file.
+
 THE SOURCE OF THE EXPECTATION is retail Firefox 159 in the same run. The preference is read from its chrome scope; it counts from the beginning of a document, which is
-never before the response, so a user is heard no earlier than that long after the response. What a page of retail hears from the input of the system is compared in
+never before the response, so a user is heard no earlier than that long after the response. What a page of retail receives from the input of the system is compared in
 ``test_the_first_input_of_a_client_is_heard_no_earlier_than_retail_hears_a_user_e2e.py``.
 
 Every load sends ONE command as early as a client can, so that the first event of each kind is the one measured; an event that never arrives is red. The loads of the
@@ -42,7 +46,7 @@ def test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be(firefox_bi
     with input_sites() as sites:
         with launch(firefox_binary) as browser:
             _context, page = new_page(browser)
-            ages = run_loads(page, sites, place, command, _LOADS, 0, [None])
+            ages = [(kind, born) for kind, born, _received in run_loads(page, sites, place, command, _LOADS, 0, [None])]
     record_property("first_ages_ms", json.dumps(sorted(round(age) for _kind, age in ages)))
     early = too_early(ages, floor_ms)
     assert not early, "a page heard the input of the client %r ms after its response; a user is heard no earlier than %d ms" % (early, floor_ms)
@@ -53,7 +57,7 @@ def test_a_humanized_gesture_is_heard_no_earlier_than_a_user_could_be(firefox_bi
     with input_sites() as sites:
         with launch(firefox_binary, humanize=True) as browser:
             _context, page = new_page(browser)
-            ages = run_loads(page, sites, place, command, _HUMANIZED_LOADS, 0, [None])
+            ages = [(kind, born) for kind, born, _received in run_loads(page, sites, place, command, _HUMANIZED_LOADS, 0, [None])]
     record_property("first_ages_ms", json.dumps(sorted(round(age) for _kind, age in ages)))
     early = too_early(ages, floor_ms)
     assert not early, "a page heard the gesture of the client %r ms after its response; a user is heard no earlier than %d ms" % (early, floor_ms)

@@ -22,7 +22,9 @@ CELLS = [("top", "key"), ("top", "move"), ("top", "click"), ("top", "wheel"),
 MAKES = {"key": {"keydown": 1, "keyup": 1}, "move": {"mousemove": None},
          "click": {"mousedown": 1, "mouseup": 1, "click": 1}, "wheel": {"wheel": 1}}
 
-#: ``heard[type]`` is ``[how many, the smallest age]``; the first of each type is also told to the server, which is how a reference driven by the system is read.
+#: ``heard[type]`` is ``[how many, the smallest age at birth, the smallest age at receipt]``: the ``timeStamp`` of the event and the clock of the page when its
+#: listener runs, each from the response. They differ for an input of the system that waited in the queue of a busy document. The first of each type is also told to
+#: the server, which is how a reference driven by the system is read.
 PAGE = """<!doctype html><meta charset=utf-8><title>input</title><script>
 window.heard = {};
 const query = new URLSearchParams(location.search);
@@ -32,11 +34,12 @@ const response = performance.getEntriesByType('navigation')[0].responseStart;
 for (const type of ['keydown', 'keyup', 'mousemove', 'mousedown', 'mouseup', 'click', 'wheel'])
   addEventListener(type, e => {
     if (type === 'mousemove' && Math.abs(e.clientX - rested) <= 3) return;
-    const age = e.timeStamp - response;
+    const born = e.timeStamp - response;
+    const received = performance.now() - response;
     const seen = window.heard[type];
-    if (seen) { seen[0]++; seen[1] = Math.min(seen[1], age); return; }
-    window.heard[type] = [1, age];
-    navigator.sendBeacon('/got?run=' + run + '&type=' + type + '&age=' + age);
+    if (seen) { seen[0]++; seen[1] = Math.min(seen[1], born); seen[2] = Math.min(seen[2], received); return; }
+    window.heard[type] = [1, born, received];
+    navigator.sendBeacon('/got?run=' + run + '&type=' + type + '&born=' + born + '&received=' + received);
   }, {capture: true, passive: true});
 </script><body style='margin:0;overflow:hidden'><input id=k style='position:absolute;left:10px;top:250px'>"""
 
@@ -109,7 +112,7 @@ def _command(page, frame, place: str, command: str, point) -> None:
 
 
 def run_loads(page, sites, place: str, command: str, loads: int, first: int, pointer: list) -> list:
-    """``loads`` documents with one command each: ``[(event, its smallest age)]``. An event that never arrives, or arrives twice, is red here.
+    """``loads`` documents with one command each: ``[(event, age at birth, age at receipt)]``. An event that never arrives, or arrives twice, is red here.
     ``pointer`` holds where the client left the pointer of this page (``None``: it never moved)."""
     if command == "wheel":
         page.mouse.move(100, 120)     # a wheel turns where the pointer is
@@ -133,9 +136,10 @@ def run_loads(page, sites, place: str, command: str, loads: int, first: int, poi
         assert arrived, "input lost (%s, %s, load %d): the page heard %r" % (place, command, run, got)
         for kind, count in makes.items():
             assert count is None or got[kind][0] == count, "%s heard %d times for one command (%s, %s, load %d)" % (kind, got[kind][0], place, command, run)
-            ages.append((kind, got[kind][1]))
+            ages.append((kind, got[kind][1], got[kind][2]))
     return ages
 
 
 def too_early(ages: list, floor: float) -> list:
+    """Of ``[(event, age)]``, the ten earliest below ``floor``."""
     return sorted((round(age, 1), kind) for kind, age in ages if age < floor * (1 - MARGIN))[:10]

@@ -1,8 +1,11 @@
-"""The first input of a client is heard no earlier than retail Firefox 159 hears a user, on the same runner.
+"""The first input of a client is received by a page no earlier than retail Firefox 159 gives it the input of a user, on the same runner.
+
+The time judged is that of receipt, the clock of the page when its listener runs. The ``timeStamp`` of an input of the system is that of its birth, and an input born
+before the document takes input can wait in the queue and be received after: retail gives such a page a ``timeStamp`` far below the rule, so the birth is no floor.
 
 The floor is the preference of the rule in retail (``_retail_input_floor.py``). On Windows the input of the system (``SendInput``) also floods retail while its documents
-load, and ours is held to the earliest it gave a page, where that is lower. On Linux there is no system input in this leg. Of retail no move counts for the floor: its
-pointer is the one of the system, which can rest anywhere before the first load, and Gecko itself makes a move under a resting pointer.
+load, and the control of the floor is that no page of retail received any of it earlier. On Linux there is no system input in this leg. Of retail no move counts: its
+pointer is the one of the system, which can rest anywhere before the first load, and Gecko itself makes a move under a resting pointer, which the rule lets through.
 
 The mouse and the keyboard of the system are one per desktop, and this reference reads them: the module runs alone (``wall_clock``). The grid of the loads is in
 ``test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py``.
@@ -90,7 +93,7 @@ class _SystemInput:
 
 
 def _flood(driver, sites) -> list:
-    """What the documents of retail hear while the input of the system floods them as they load: ``[(event, age of the first)]``."""
+    """What the documents of retail hear while the input of the system floods them as they load: ``[(event, age at birth, age at receipt)]`` of the first of each."""
     inputs = _SystemInput()
     ages = []
     for number in range(_RETAIL_LOADS):
@@ -100,7 +103,8 @@ def _flood(driver, sites) -> list:
         bursts = [0]
 
         def heard(site=site, run=run) -> dict:
-            return {r["query"]["type"][0]: float(r["query"]["age"][0]) for r in sites.seen(site, "/got") if r["query"]["run"] == [run]}
+            return {r["query"]["type"][0]: (float(r["query"]["born"][0]), float(r["query"]["received"][0]))
+                    for r in sites.seen(site, "/got") if r["query"]["run"] == [run]}
 
         def pump(origin=origin, bursts=bursts) -> None:
             bursts[0] += 1
@@ -109,7 +113,7 @@ def _flood(driver, sites) -> list:
 
         assert wait_until(lambda heard=heard: set(heard()) == set(KINDS), DEADLINE_S, pump), \
             "BROKEN CONTROL (retail, system input): load %d (%s) heard only %r" % (number, place, sorted(heard()))
-        ages.extend(heard().items())
+        ages.extend((kind, born, received) for kind, (born, received) in heard().items())
     return ages
 
 
@@ -129,8 +133,10 @@ def test_the_first_input_of_a_client_is_heard_no_earlier_than_retail_hears_a_use
     record_property("preference_ms", floor)
     for name, ages in (("retail", retail), ("ours", ours)):
         for kind in KINDS:
-            record_property("%s_%s_first_ages_ms" % (name, kind), json.dumps(sorted(round(age) for heard, age in ages if heard == kind)))
-    if retail:
-        floor = min(floor, min(age for kind, age in retail if kind != "mousemove"))
-    early = too_early(ours, floor)
-    assert not early, "a page heard the input of the client %r ms after its response; a user of retail is heard no earlier than %.0f ms" % (early, floor)
+            of_kind = [(born, received) for heard, born, received in ages if heard == kind]
+            record_property("%s_%s_born_ms" % (name, kind), json.dumps(sorted(round(born) for born, _received in of_kind)))
+            record_property("%s_%s_received_ms" % (name, kind), json.dumps(sorted(round(received) for _born, received in of_kind)))
+    sooner = too_early([(kind, received) for kind, _born, received in retail if kind != "mousemove"], floor)
+    assert not sooner, "BROKEN CONTROL: retail gave a page an input of the system %r ms after its response, before the %.0f ms of the rule" % (sooner, floor)
+    early = too_early([(kind, received) for kind, _born, received in ours], floor)
+    assert not early, "a page received the input of the client %r ms after its response; a user of retail is received no earlier than %.0f ms" % (early, floor)
