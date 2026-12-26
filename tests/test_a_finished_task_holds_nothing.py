@@ -120,9 +120,9 @@ def _direct_uses_of_asyncio_wait(path):
     if path.name == "_helper.py":
         for node in ast.walk(tree):
             if isinstance(node, ast.AsyncFunctionDef) and node.name == "wait_released":
-                allowed = {id(inner) for inner in ast.walk(node)}
+                allowed = set(ast.walk(node))
     for node in ast.walk(tree):
-        if id(node) in allowed:
+        if node in allowed:
             continue
         if (isinstance(node, ast.Attribute) and node.attr == "wait"
                 and isinstance(node.value, ast.Name) and node.value.id == "asyncio"):

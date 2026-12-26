@@ -900,7 +900,7 @@ jobs:
         run: python scripts/ci_real_geoip_check.py
 
   gate:
-    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, unit, wheel, finished-task, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests]
+    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests]
     if: always()
     runs-on: ubuntu-latest
     # id-token and attestations are used only on a line round, but a job cannot ask for them by event: every caller of this workflow grants them.
