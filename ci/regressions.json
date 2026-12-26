@@ -7926,5 +7926,27 @@
   "fix": "oss-invisible/playwright@2b37e8bef010a7dcdcd22b6ddb63cb685c450878",
   "pr": "oss-invisible/playwright#828",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_dns_wait_outcomes_of_ours_are_ones_retail_gives.py::test_a_queued_request_whose_lookup_is_written_late_still_reads_its_wait",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The wait of a queued request for its lookup was read with a hold of 0.3 s, so an end of the lookup written 200 ms late on a slow machine left less than half of it and the test was red on ours (run 51876814581)",
+  "fix": "oss-invisible/playwright@4f3f037c147dabbc04a71c62c22a4383dccfcb4c",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_retail_control_of_a_saved_login_needs_a_demand_before_the_tunnel.py::test_a_demand_a_background_request_took_leaves_retail_a_control",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The retail control of the proxy with a saved login asked the 407 at the port of the page, so a run in which a request of the background took the first 407 ended BROKEN CONTROL (run 51876814581)",
+  "fix": "oss-invisible/playwright@4dc526b5b6f571b7ebc5b48f12bae7b04e7916d2",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
  }
 ]
