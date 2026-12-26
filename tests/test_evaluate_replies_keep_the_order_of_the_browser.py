@@ -16,6 +16,7 @@ import os
 import queue
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -94,6 +95,9 @@ class APage:
 
     def __init__(self, injected, frames) -> None:
         self.injected, self.frames, self.unwritten = injected, frames, set()
+        self.context = SimpleNamespace(options={})
+        # A page no `close` gave a reason: an error reply asks it, and what holds it, for one (`Dispatcher.why_closed`).
+        self.close_reason, self.parent = None, None
 
     def frame_for(self, frame_id):
         return self.frames[frame_id]
@@ -438,7 +442,11 @@ def test_a_message_held_behind_a_turn_ends_with_an_error_when_the_line_stops(ses
 @pytest.mark.parametrize("method", ["querySelector", "evalOnSelector"])
 def test_a_strict_query_of_the_document_says_so_to_the_page(session, method):
     """`strict=True` reaches the injected script, which is the one that refuses a selector with several matches."""
-    session.ask(1, method, {"selector": "div", "strict": True, "expression": "e => e.id", "arg": NO_ARGUMENT})
+    # Each method is sent what the protocol gives it: `querySelector` takes no function.
+    sent = {"selector": "div", "strict": True}
+    if method == "evalOnSelector":
+        sent.update({"expression": "e => e.id", "arg": NO_ARGUMENT})
+    session.ask(1, method, sent)
     command = session.engine.next()
     session.engine.answer(nothing(command))
     session.reply()
