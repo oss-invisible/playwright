@@ -5446,8 +5446,11 @@ class PageDispatcher(Dispatcher):
         since = self.lifecycle.mark(frame_id)
         args = {"frameId": frame_id} if command != "Page.reload" else {}
         with keeping_the_place() as decided:
+            # A reload always loads a document: a `pushState` of the page being left does not answer it, where a history
+            # step may stay in the page (Playwright's `requiresNewDocument`).
             with self.lifecycle.new_navigation_wait(frame_id, since, params.get("waitUntil") or "load",
-                                                    timeout=_caller_timeout(params), decided=decided) as wait:
+                                                    timeout=_caller_timeout(params), decided=decided,
+                                                    new_document=command == "Page.reload") as wait:
 
                 def at_reply(reply) -> None:  # on the reader, at the reply of the command
                     try:

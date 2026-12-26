@@ -316,6 +316,22 @@ def test_reload_and_goBack_answer_with_the_channel_of_the_new_navigation():
     assert page.op_go_back({}) == expected
 
 
+@pytest.mark.parametrize("op, new_document", [
+    ("op_reload", True), ("op_go_back", False), ("op_go_forward", False)])
+def test_only_reload_asks_the_wait_for_a_new_document(op, new_document):
+    """A reload always loads a document, so a `pushState` of the page being left
+    must not answer it; a history step may stay in the page."""
+    asked = []
+    page = _bare_page()
+    page.lifecycle = SimpleNamespace(
+        mark=lambda fid: NavigationMark("NAV-OLD", 0),
+        new_navigation_wait=lambda *a, **kw: (asked.append(kw), _HistoryWait(lambda: None))[1])
+    page.send = lambda method, params=None: {"success": True}
+
+    getattr(page, op)({})
+    assert asked[0].get("new_document", False) is new_document
+
+
 def test_goBack_at_the_start_of_history_is_still_None():
     """A refused goBack is an ordinary answer in Playwright, not a failure,
     and it must not start waiting for a navigation that will never happen."""
