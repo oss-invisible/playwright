@@ -86,14 +86,21 @@ function inWorker(specs) {
   const code = [`const TM = ${JSON.stringify(TM)};`, metricsOf, b64, pack, paint, drawOn].map(String).join('\n') + `
     onmessage = async e => {
       const out = {};
+      let n = 0;
+      postMessage({beat: n});
       for (const s of e.data) {
         try { out[s.id] = await drawOn(new OffscreenCanvas(s.w, s.h), s); } catch (err) { out[s.id] = {err: String(err)}; }
+        if (++n % 10 === 0) postMessage({beat: n});
       }
-      postMessage(out);
+      postMessage({out});
     };`;
   return new Promise((done, fail) => {
     const w = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})));
-    w.onmessage = e => { done(e.data); w.terminate(); };
+    w.onmessage = e => {
+      if (e.data.beat) { say('worker drawn ' + e.data.beat + ' of ' + specs.length); return; }
+      done(e.data.out);
+      w.terminate();
+    };
     w.onerror = e => fail(new Error('worker: ' + e.message));
     w.postMessage(specs);
   });
@@ -111,22 +118,29 @@ async function startFontLoader(wait) {
   void document.body.offsetWidth;
   let changed = false;
   if (wait) {
+    let n = 0;
     for (const end = Date.now() + 30000; Date.now() < end && !changed;) {
       changed = (await read()) !== before;
       if (!changed) await new Promise(r => setTimeout(r, 500));
+      if (++n % 10 === 0) await say('font loader, ' + n + ' reads');
     }
   }
   document.body.style.fontFamily = '';
   return changed;
 }
 
-const say = text => fetch('/log', {method: 'POST', body: text});
+// The beats: what the server that started the browser knows of where the page is.
+const say = text => fetch('/log', {method: 'POST', body: text}).catch(() => {});
+addEventListener('error', e => say('error: ' + e.message));
+addEventListener('unhandledrejection', e => say('error: ' + String(e.reason)));
 
 (async () => {
   const specs = JSON.parse(document.getElementById('spec').textContent);
   const out = {meta: {userAgent: navigator.userAgent, devicePixelRatio: window.devicePixelRatio}, items: {}};
+  await say('loaded, ' + specs.length + ' drawings');
   out.meta.fontLoaderChanged = await startFontLoader(location.search.includes('retail=1'));
   let group = null;
+  let drawn = 0;
   for (const s of specs) {
     if (s.group !== group) { group = s.group; await say('group ' + group); }
     if (s.kind === 'worker') continue;
@@ -135,10 +149,12 @@ const say = text => fetch('/log', {method: 'POST', body: text});
       else if (s.kind === 'svg') out.items[s.id] = await drawSvg(s);
       else { const c = document.createElement('canvas'); c.width = s.w; c.height = s.h; out.items[s.id] = await drawOn(c, s); }
     } catch (e) { out.items[s.id] = {err: String(e)}; }
+    if (++drawn % 50 === 0) await say('drawn ' + drawn + ', in group ' + group);
   }
   await say('worker');
   const workers = specs.filter(s => s.kind === 'worker');
   try { Object.assign(out.items, await inWorker(workers)); }
-  catch (e) { for (const s of workers) out.items[s.id] = {err: String(e)}; }
+  catch (e) { say('error: ' + e); for (const s of workers) out.items[s.id] = {err: String(e)}; }
+  await say('posting');
   await fetch('/out', {method: 'POST', body: JSON.stringify(out)});
 })().catch(e => fetch('/out', {method: 'POST', body: JSON.stringify({error: String((e && e.stack) || e)})}));

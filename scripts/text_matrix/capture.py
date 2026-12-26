@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -35,6 +36,9 @@ import rendering  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 WAIT_SECONDS = 180
+#: for a page that sends beats: how long for the browser to ask for it, and how long from one beat to the next
+PAGE_SECONDS = 90
+BEAT_SECONDS = 30
 PREFS = {
     "browser.shell.checkDefaultBrowser": False,
     "browser.aboutwelcome.enabled": False,
@@ -91,6 +95,9 @@ class Served:
     def __init__(self, body: bytes):
         self.posted: list = []
         self.done = threading.Event()
+        self.requested = False
+        self.beats: list = []
+        self.born = self.last = time.monotonic()
         served = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -103,6 +110,7 @@ class Served:
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
+                served.requested, served.last = True, time.monotonic()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
@@ -110,11 +118,13 @@ class Served:
                 self.wfile.write(body)
 
             def do_POST(self):
+                served.last = time.monotonic()
                 data = self.rfile.read(int(self.headers["Content-Length"]))
                 self.send_response(204)
                 self.end_headers()
                 if self.path == "/log":
-                    print("  page: %s" % data.decode("utf-8", "replace"), flush=True)
+                    served.beats.append("%.0fs %s" % (served.last - served.born, data.decode("utf-8", "replace")))
+                    print("  page: %s" % served.beats[-1], flush=True)
                     return
                 served.posted.append(data)
                 served.done.set()
@@ -122,6 +132,27 @@ class Served:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = "http://127.0.0.1:%d/" % self.server.server_address[1]
+
+    def wait(self, first: float, between: float, alive=lambda: True, deadline: float = float("inf")) -> str:
+        """Waits for the reading for as long as the page makes progress: ``first`` seconds for the page to be asked for, then ``between`` seconds
+        from one beat to the next. "" when the page posted its reading, else why not and where it had got to."""
+        began = time.monotonic()
+        while not self.done.wait(0.5):
+            now = time.monotonic()
+            if not alive():
+                why = "the browser exited"
+            elif now > deadline:
+                why = "the time cap of the whole run was reached"
+            elif self.requested and now - self.last > between:
+                why = "no beat for %d s" % between
+            elif not self.requested and now - began > first:
+                why = "the browser did not ask for the page in %d s" % first
+            else:
+                continue
+            where = self.beats[-1] if self.beats else "the page was served, no beat" if self.requested else "the page was never served"
+            errors = [beat for beat in self.beats if beat.split(" ", 1)[1].startswith("error:")]
+            return "%s; got to: %s%s" % (why, where, "; page errors: %s" % errors[:3] if errors else "")
+        return ""
 
     def close(self):
         self.server.shutdown()
@@ -227,12 +258,12 @@ def retail(folder: Path, out: Path, scales: list, launches: int, branches: list)
         prefs = {**PREFS, **BRANCHES[branch], "layout.css.devPixelsPerPx": scale}
         browser, profile = start(firefox, prefs, [served.url + "?retail=1"])
         try:
-            posted = served.done.wait(WAIT_SECONDS)
+            why = served.wait(PAGE_SECONDS, BEAT_SECONDS, alive=lambda: browser.poll() is None)
         finally:
             stop(browser, profile)
             served.close()
-        if not posted:
-            print("  %s %s: the page posted nothing in %ds" % (branch, label, WAIT_SECONDS), flush=True)
+        if why:
+            print("  %s %s: %s" % (branch, label, why), flush=True)
             silent.append("%s %s" % (branch, label))
             continue
         meta = {**base, "scale": scale, "launch": launch, "branch": branch}

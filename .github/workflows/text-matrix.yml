@@ -64,6 +64,68 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
+  # scripts/text_matrix/gpus.py, the script that is run on a machine with two GPUs, tried in the same shape on a runner: its two launches per reading,
+  # its limit on the page's progress and what it says when a page stops.
+  gpus-script:
+    name: the two-GPU script (windows-2025)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: the core's retail scripts (firefox_build.py and the release key)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: what a stalled page is told as (no browser)
+        run: |
+          python - <<'EOF'
+          import sys, urllib.request
+          sys.path.insert(0, "scripts/text_matrix")
+          import capture
+          served = capture.Served(b"x")
+          why = served.wait(2, 1)
+          assert why == "the browser did not ask for the page in 2 s; got to: the page was never served", why
+          urllib.request.urlopen(served.url).read()
+          for beat in ("drawn 50", "error: boom"):
+              urllib.request.urlopen(urllib.request.Request(served.url + "log", data=beat.encode(), method="POST")).read()
+          why = served.wait(2, 1)
+          assert why.startswith("no beat for 1 s; got to: ") and why.endswith("error: boom']"), why
+          served.close()
+          print(why)
+          EOF
+      - name: the official build, fetched and verified
+        timeout-minutes: 12
+        run: python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail"
+      - name: the script, as it is run by hand
+        timeout-minutes: 25
+        run: python scripts/text_matrix/gpus.py --retail "$RUNNER_TEMP/retail/extracted/core" --out "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: probe-gpus-script
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 90
+
   ours-windows:
     strategy:
       fail-fast: false
