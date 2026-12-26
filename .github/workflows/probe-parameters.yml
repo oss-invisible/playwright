@@ -1,0 +1,215 @@
+name: probe-parameters
+
+# Probe, never merged: the e2e of the protocol parameters on a real browser (published engine, pinned core) and the whole unit
+# suite, selected and judged as the unit legs of tests.yml do it, on Linux and Windows. The e2e legs apply the page-error fix of the
+# branch that goes above this one (.github/probe/page-errors.patch), so they read what the two together give.
+
+on:
+  push:
+    branches: ["probe/80-parameters-2"]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: { python-version: '3.11' }
+      - name: Linux display and libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgtk-3-0 libdbus-glib-1-2 libasound2t64 > /dev/null
+      - name: The page error fix of the branch above (this probe only)
+        run: git apply .github/probe/page-errors.patch
+      - name: The wrapper of this branch with its pinned core
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q ".[dev]"
+      - name: The security state
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The GeoIP database
+        run: python scripts/ci_lab_geoip.py build
+      - name: The published engine
+        run: |
+          python -m invisible_playwright fetch
+          python -m invisible_playwright version
+      - name: The e2e files of the probe
+        timeout-minutes: 15
+        run: |
+          FILES="tests/test_the_parameters_a_client_sends_reach_the_browser_e2e.py tests/test_a_screenshot_honours_its_scale_e2e.py"
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u -m pytest -ra -p no:cacheprovider -m e2e $FILES
+          else
+            python -u -m pytest -ra -p no:cacheprovider -m e2e $FILES
+          fi
+
+  unit:
+    name: unit suite (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with: { python-version: '3.11', cache: pip }
+
+      # main, for the tests that compare a list of this change with the list of main (tests/test_the_e2e_tests_do_not_wait_on_clocks.py: the debt of
+      # the e2e tests only shrinks). The checkout is one commit deep; without this the comparison has nothing to read and the test says so.
+      - name: main, to compare the lists that may only shrink
+        shell: bash
+        run: |
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          # The judge and the registry check at the end of this job read THIS main, by sha: the suite runs for minutes inside this checkout and
+          # whatever fetches main there moves origin/main, so a judge that read it by name compared the run with a main merged after it started.
+          echo "MAIN_PIN=$(git rev-parse --verify origin/main)" >> "$GITHUB_ENV"
+
+      - name: Install package + dev extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: arm the pre-push gates
+        # A fresh clone has no core.hooksPath, and the suite says so - the
+        # reminder moved into `invisible_core.testing` on 2026-07-28 and all
+        # three repos that existed then made the assertion (two now, since
+        # invisible_firefox was deleted on 2026-08-18), but only the core's CI
+        # had this step, so both consumers went red on it. Do here what a
+        # developer does once. It also means `python -m invisible_core.hooks install` is exercised on
+        # every runner instead of only on the one machine that ever ran it by
+        # hand.
+        run: python -m invisible_core.hooks install
+
+      - name: undefined names and duplicate definitions
+        # F821 (undefined name) and F811 (redefinition) only. Not a style pass:
+        # these two are the rules that catch a name that cannot resolve, which
+        # `from __future__ import annotations` hides in an annotation and which
+        # a suite only finds if it happens to execute that line. Both bit on
+        # 2026-07-28 - a `throwaway_venv` used and imported nowhere took a
+        # user-install job red at RUNTIME, and six annotations named a type that
+        # was defined in no module at all.
+        #
+        # Zero violations in all three repos when this was added, so it is a
+        # gate rather than a cleanup backlog. Keep it that way.
+        run: |
+          python -m ruff check --select F821,F811,F601 --no-cache --output-format concise .
+
+      - name: closures made in a loop bind the loop variables they read
+        # B023 only, on tests/ and scripts/. The defect it forbids is a closure
+        # made in a loop that reads a loop variable when it is called later, so
+        # it reads the value of a later turn: the DNS server of the dual-stack
+        # lab held an answer and then sent it to the client of the last
+        # question it had read (tests/_dualstack_dns.py, a lambda over the
+        # loop's `peer` called by a timer).
+        #
+        # Zero violations when this was added, so it is a gate rather than a
+        # cleanup backlog. Keep it that way.
+        run: python -m ruff check --select B023 --no-cache --output-format concise tests scripts
+
+      # The security state is a ready directory of the repository (ci/security-state/, a result with no data, the sha256 in ci/security-state.pin.json): with
+      # STEALTHFOX_SECURITY_STATE set the core neither downloads nor generates one.
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+
+      # The GeoIP database is made by the repository (scripts/ci_lab_geoip.py: the same bytes on every run, the sha256 in ci/geoip.json), never a
+      # site and never a licensed file: without STEALTHFOX_GEOIP_MMDB the core asks GitHub which database is the latest on every call
+      # (run 43211837926). The variable reaches every later step of the job.
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
+
+      # The regression checker of the core's main (rule ci-14), on every leg: the tests of this repository run it on registries they write
+      # (tests/test_the_regression_registry_is_checked_in_the_pr_round.py reads its path from INVISIBLE_CORE_MAIN_CHECKER and fails when it is absent), and the
+      # step "Check the regression registry" below runs it on ci/regressions.json. Sparse: the checker and its sibling, nothing else. It is moved out of the
+      # workspace (the lint above and the tests walk the workspace; the core's files are not this repository's).
+      - name: The core's main (the regression checker)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: .core-main
+          sparse-checkout: |
+            scripts/ci_regressions.py
+            scripts/ci_skips.py
+          sparse-checkout-cone-mode: false
+
+      - name: The regression checker of the core's main (a core main without it is red)
+        shell: bash
+        run: |
+          if [ ! -f .core-main/scripts/ci_regressions.py ] || [ ! -f .core-main/scripts/ci_skips.py ]; then
+            echo "FAIL the core's main has no scripts/ci_regressions.py or scripts/ci_skips.py. Fix: merge the core's change that adds the regression checker first; this check is never skipped. Rule: ci-14 regression registry"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/core-main"
+          cp .core-main/scripts/ci_regressions.py .core-main/scripts/ci_skips.py "$RUNNER_TEMP/core-main/"
+          rm -rf .core-main
+          echo "INVISIBLE_CORE_MAIN_CHECKER=$RUNNER_TEMP/core-main/ci_regressions.py" >> "$GITHUB_ENV"
+
+      - name: Take the probe out of the tree the suite reads (this probe only)
+        shell: bash
+        run: git rm -q -r .github/workflows/probe-parameters.yml .github/probe
+      - name: Run pytest (the selection of the gate, then the files outside the row)
+        shell: bash
+        env:
+          SUITE_OS: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+        run: |
+          unset PYTEST_ADDOPTS
+          python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --with-marker | tr -d '\r' > "$RUNNER_TEMP/unit_args.txt"
+          # The lists go to pytest in files (`@file`, one argument to a line): on the command line they passed the 32767 characters of Windows
+          # (run 51338208559, job 158607560289: "Argument list too long"). tests/test_no_workflow_puts_a_growing_file_list_on_a_command_line.py holds it.
+          : > "$RUNNER_TEMP/unit_ignore.txt"
+          while IFS= read -r a; do
+            case "$a" in tests/*::*) ;; tests/*) printf -- '--ignore=%s\n' "$a" >> "$RUNNER_TEMP/unit_ignore.txt" ;; esac
+          done < "$RUNNER_TEMP/unit_args.txt"
+          rc=0
+          python -m pytest "@$RUNNER_TEMP/unit_args.txt" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
+          # A record of use of its own: with one file this run wrote over what the run above had asked GitHub.
+          GEOIP_USED_OUT="$GEOIP_USED_OUT.rest" \
+            python -m pytest tests/ "@$RUNNER_TEMP/unit_ignore.txt" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs || rc=$?
+          exit $rc
+
+      # The judge of the engine series' gate on the junit of the step above: the exact count of the row (not one test more, not one less), no skip, every
+      # file of the row passed, and the list only grows against main. The judge and the list it compares with are read from main, never from the branch under
+      # judgment (a branch that edits its own judge or its own list cannot pass itself): a PR that adds a test and does not add its fragment is red here.
+      # The suite launches no browser, so --binary names the interpreter that ran it (the judge wants a file to hash; nothing reads that hash: no --out).
+      - name: Judge the suite wrapper.unit.all (the exact count, with the judge and the list of main)
+        if: always()
+        shell: bash
+        env:
+          SUITE_OS: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+        run: |
+          : "${MAIN_PIN:?the step that fetches main did not run}"
+          mkdir -p "$RUNNER_TEMP/main"
+          git show "$MAIN_PIN:scripts/ci_verdict.py" > "$RUNNER_TEMP/main/ci_verdict.py"
+          git show "$MAIN_PIN:ci/required-suites.json" > "$RUNNER_TEMP/main/required-suites.json"
+          if git cat-file -e "$MAIN_PIN:ci/retired-tests.json"; then git show "$MAIN_PIN:ci/retired-tests.json" > "$RUNNER_TEMP/main/retired-tests.json"; fi
+          # The floor of a row is the list plus the fragments of the folder next to it, so main's folder goes next to main's list. While main has no
+          # folder nothing is copied: the judge of main does not know it yet (and once it does, a list with no folder is red there).
+          if git cat-file -e "$MAIN_PIN:ci/required-suites.d"; then
+            mkdir -p "$RUNNER_TEMP/main-fragments"
+            # tar is given no path: on Windows RUNNER_TEMP is D:\a\_temp, which tar cannot open as its -C directory, with or without --force-local
+            # (wrapper #645's and #646's rounds: "Cannot open"); bash's cd takes it, and tar extracts the archive from its stdin where it stands.
+            git archive "$MAIN_PIN" ci/required-suites.d | (cd "$RUNNER_TEMP/main-fragments" && tar -x)
+            mv "$RUNNER_TEMP/main-fragments/ci/required-suites.d" "$RUNNER_TEMP/main/required-suites.d"
+          fi
+          python "$RUNNER_TEMP/main/ci_verdict.py" judge --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --junit "$RUNNER_TEMP/unit-junit.xml" --binary "$(python -c 'import sys; print(sys.executable)')" --main-required "$RUNNER_TEMP/main/required-suites.json"
