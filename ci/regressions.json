@@ -6855,6 +6855,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_a_check_run_has_ended_when_it_has_a_conclusion_whatever_its_status_says",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the script that asks whether the end-to-end round of a commit is green read the status of each check-run, which GitHub can leave at in_progress for good on one that ended: it would wait for it without end",
+  "fix": "oss-invisible/playwright@6d9f17f1813b6be1f7947ee8dd11ae10b948ffe0",
+  "pr": "oss-invisible/playwright#836",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_a_core_branch_that_a_merge_removed_is_the_head_of_its_merged_pull_request",
   "os": [
    "linux",
