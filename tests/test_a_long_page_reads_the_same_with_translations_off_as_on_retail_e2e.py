@@ -38,7 +38,8 @@ from typing import Any, Callable, Dict, Iterator, List, Tuple
 import pytest
 from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
 from _servers import LocalServer
-from _stock_twin import MARIONETTE_ARGS, RETAIL_FOCUS_PREFS, BrokenControl, Chrome
+import _marionette
+from _stock_twin import RETAIL_FOCUS_PREFS, BrokenControl, Chrome
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
 from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import _fresh_page, _handles, _keep
@@ -226,7 +227,7 @@ def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_b
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     executable = retail_executable()
     with _Site() as retail_site, _Site() as ours_site:
-        # Marionette's recommended prefs turn translations off (remote/shared/RecommendedPreferences.sys.mjs:219): this reference reads them as a user's Firefox has them, and, its loads being
+        # Marionette's recommended prefs turn translations off (remote/shared/RecommendedPreferences.sys.mjs:219), and ``_marionette`` keeps them off: this reference reads them as a user's Firefox has them, and, its loads being
         # timed beside a window of ours that can cover it, with no occlusion tracking.
         session = RetailSession(executable, CASES[CASE][0], prefs=RETAIL_FOCUS_PREFS)
         started = time.monotonic()
@@ -236,7 +237,7 @@ def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_b
             retail_pref = _reference(lambda: retail_driver.chrome.script(PREF_JS)["value"])
             if retail_pref is not True:
                 raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail profile has %s = %r" % (PREF, retail_pref))
-            with launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+            with launch_case(firefox_binary, CASE, **_marionette.launch()) as browser:
                 context = browser.new_context()
                 page = context.new_page()
                 chrome = Chrome(page)

@@ -17,7 +17,8 @@ import time
 import pytest
 from _lab_pki import LabCa
 from _servers import LocalServer
-from _stock_twin import MARIONETTE_ARGS, Chrome
+import _marionette
+from _stock_twin import Chrome
 
 pytestmark = pytest.mark.e2e
 
@@ -138,10 +139,10 @@ def test_a_closed_page_leaves_no_window_alive(firefox_binary, monkeypatch, tmp_p
 
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")  # the chrome-scope reads
     ca = LabCa(tmp_path, "closed pages CA")
-    prefs = {"marionette.port": 0, "remote.prefs.recommended": False, "network.trr.mode": 5,
+    prefs = {"network.trr.mode": 5,
              "network.dns.localDomains": ",".join(name for names in NAMES for name in names)}
     with _site(ca) as site, InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False,
-                                                extra_args=MARIONETTE_ARGS, extra_prefs=prefs) as browser:
+                                                **_marionette.launch(prefs)) as browser:
         context = browser.new_context()
         keeper = context.new_page()
         chrome = Chrome(keeper)

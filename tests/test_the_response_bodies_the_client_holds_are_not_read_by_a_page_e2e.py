@@ -123,7 +123,8 @@ from urllib.parse import urlsplit
 import pytest
 from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
 from _servers import LocalServer
-from _stock_twin import MARIONETTE_ARGS, BrokenControl, Chrome, both
+import _marionette
+from _stock_twin import BrokenControl, Chrome, both
 from _waits import wait_until, watch
 from _watchdog_log import EVIDENCE_FOLDER
 from _window_origin import CASES, DEADLINE_S, launch_case
@@ -506,7 +507,7 @@ def _twin(firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> T
         raise
     except Exception as exc:        # noqa: BLE001  whatever stops the reference stops no finding about ours
         raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 could not be driven through the steps of %s: %s: %s" % (CASE, type(exc).__name__, exc)) from exc
-    with launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+    with launch_case(firefox_binary, CASE, **_marionette.launch()) as browser:
         context = browser.new_context()     # the pages of the steps come from a context of browser.new_context(): the context of browser.new_page() refuses more pages, as on stock
         page = context.new_page()       # first: the window the chrome session below waits for
         chrome = Chrome(page)

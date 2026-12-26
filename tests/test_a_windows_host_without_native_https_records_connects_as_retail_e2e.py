@@ -36,7 +36,7 @@ import _retail_reference as retail
 import webfont_probe
 from _doh_servers import QTYPE_A, QTYPE_HTTPS, RCODE_OK, answer_for, build_response, encode_query, parse_query
 from _proxy_lab import RETAIL_PREFS
-from _stock_twin import MARIONETTE_ARGS
+import _marionette
 from _udp_sockets import ignore_port_unreachable
 
 pytestmark = [pytest.mark.e2e, pytest.mark.skipif(sys.platform != "win32", reason="the resolver that is measured is the one of Windows: on Linux there is none")]
@@ -230,8 +230,8 @@ def test_no_native_https_record_and_the_first_connection_of_retail(firefox_binar
                 driver = retail.RetailDriver(session)
                 reading(retail_side, (driver.goto, driver.eval))
                 held[retail_side] = cells.read_pref(session, HE_PREF)["value"]
-            with InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True, extra_args=list(MARIONETTE_ARGS),
-                                     extra_prefs={HE_PREF: state, "marionette.port": 0}) as browser:
+            with InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True,
+                                     **_marionette.launch({HE_PREF: state})) as browser:
                 page = browser.new_context().new_page()
                 reading(ours_side, (page.goto, page.evaluate))
                 held[ours_side] = pref_of_ours()

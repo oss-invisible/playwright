@@ -2777,7 +2777,7 @@ class FakeMarionette:
     pytest.param({"ca_bundle": "ca.pem"}, "trusting", "trusting_profile", id="the-profile-that-trusts-the-ca-of-the-lab"),
     pytest.param({"profile_model": "model-dir"}, "model", "returning_profile", id="the-copy-of-the-model-of-a-browser-that-comes-back"),
 ])
-def test_the_launch_that_reads_the_prefs_of_ours_has_the_profile_of_the_measured_launch_and_only_the_three_differences_of_marionette(monkeypatch, tmp_path, changes, kind, taken):
+def test_the_launch_that_reads_the_prefs_of_ours_has_the_profile_of_the_measured_launch_and_only_the_four_differences_of_marionette(monkeypatch, tmp_path, changes, kind, taken):
     import webfont_probe
 
     FakeSession.made = []
@@ -2792,11 +2792,11 @@ def test_the_launch_that_reads_the_prefs_of_ours_has_the_profile_of_the_measured
     answer = cells.read_ours_prefs(parsed(read_prefs=[IDLE_PREF], **changes))
     assert called == [taken], "the profile is made as open_ours makes it for this case (%s), not None: %s" % (taken, called)
     assert FakeSession.made == [{"profile": profile, "probe": True, "allowed": "1"}] and ports == [profile], "the launch is the measured one with probe=True, on that profile, and the port is read from it"
-    assert answer["launch"] == {"profile": kind, "differs_from_the_measured_launch": list(getattr(cells, "PREFS_LAUNCH_DIFFERENCES", ()))} and len(answer["launch"]["differs_from_the_measured_launch"]) == 3, answer["launch"]
+    assert answer["launch"] == {"profile": kind, "differs_from_the_measured_launch": list(getattr(cells, "PREFS_LAUNCH_DIFFERENCES", ()))} and len(answer["launch"]["differs_from_the_measured_launch"]) == 4, answer["launch"]
     assert answer["build_prefs"] == {IDLE_PREF: {"branch": "effective", "value": 30}}
 
 
-def test_the_session_that_reads_the_prefs_differs_from_the_measured_one_by_the_marionette_argument_and_the_marionette_pref_alone(monkeypatch):
+def test_the_session_that_reads_the_prefs_differs_from_the_measured_one_by_the_marionette_argument_and_the_marionette_prefs_alone(monkeypatch):
     import invisible_playwright
 
     made: List[Dict[str, Any]] = []
@@ -2806,9 +2806,9 @@ def test_the_session_that_reads_the_prefs_differs_from_the_measured_one_by_the_m
     cells.ours_session(case, None, probe=True)
     measured, probe = made
     assert {k for k in set(measured) | set(probe) if measured.get(k) != probe.get(k)} == {"extra_args", "extra_prefs"}, "only the argument and the prefs differ: %s %s" % (measured, probe)
-    assert probe["extra_args"] == list(cells.MARIONETTE_ARGS) and measured.get("extra_args") is None
-    assert {k: v for k, v in probe["extra_prefs"].items() if k not in measured["extra_prefs"]} == {"marionette.port": 0} and {k: v for k, v in probe["extra_prefs"].items() if k in measured["extra_prefs"]} == measured["extra_prefs"]
-    assert [d for d in getattr(cells, "PREFS_LAUNCH_DIFFERENCES", ()) if "marionette" in d.lower()] and len(cells.PREFS_LAUNCH_DIFFERENCES) == 3, "the record lists the argument, the variable and the pref"
+    assert probe["extra_args"] == cells._marionette.launch()["extra_args"] and measured.get("extra_args") is None
+    assert {k: v for k, v in probe["extra_prefs"].items() if k not in measured["extra_prefs"]} == {"marionette.port": 0, "remote.prefs.recommended": False} and {k: v for k, v in probe["extra_prefs"].items() if k in measured["extra_prefs"]} == measured["extra_prefs"]
+    assert [d for d in getattr(cells, "PREFS_LAUNCH_DIFFERENCES", ()) if "marionette" in d.lower()] and len(cells.PREFS_LAUNCH_DIFFERENCES) == 4, "the record lists the argument, the variable and the two prefs"
 
 
 @pytest.mark.parametrize("profile_model, taken", [

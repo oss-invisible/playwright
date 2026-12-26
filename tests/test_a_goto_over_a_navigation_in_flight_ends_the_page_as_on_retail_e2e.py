@@ -157,8 +157,7 @@ def test_a_goto_over_a_navigation_in_flight_ends_the_page_as_on_retail(listener,
             holding.release(name)
             return {"scales": scales, "log": log}
 
-        retail, ours = run_retail_twin(CASE, firefox_binary, run, prefs={"remote.prefs.recommended": False},
-                                       reads_focus=True)
+        retail, ours = run_retail_twin(CASE, firefox_binary, run, reads_focus=True)
     finally:
         holding.close()
     print("what the page heard, in order:\n  retail %s\n  ours   %s" % (retail["log"], ours["log"]))

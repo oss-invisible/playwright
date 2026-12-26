@@ -234,8 +234,8 @@ def _retail_state(url: str) -> str:
     from _retail_reference import RetailDriver, RetailSession, retail_executable
 
     # Marionette writes its recommended prefs into the browser it drives, among them dom.permissions.testing.enabled and
-    # geo.prompt.open_system_prefs=false, and with either retail answers "granted" whatever the switch says.
-    prefs = {"permissions.default.geo": 1, "remote.prefs.recommended": False}
+    # geo.prompt.open_system_prefs=false, and with either retail answers "granted" whatever the switch says: ``_marionette`` keeps them off.
+    prefs = {"permissions.default.geo": 1}
     with RetailSession(retail_executable(), 1.0, prefs=prefs) as session:
         driver = RetailDriver(session)
         driver.goto(url + "state")

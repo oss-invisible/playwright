@@ -40,7 +40,7 @@ PORTAL CHECK NOT COMPLETED WITHIN THE GUARD, with the state and with the counts:
 (``nsINetworkConnectivityService``) is read and printed, not waited for: its checks ask the names of Mozilla, which the lab does not answer, so its states are no event of this cell. The only waits are the guards of the events; no
 duration is asserted and nothing sleeps for a time.
 
-Ours is launched with Marionette (``-marionette -remote-allow-system-access``, ``marionette.port`` 0, ``MOZ_REMOTE_ALLOW_SYSTEM_ACCESS``), as the other cells that read chrome scope launch it; retail is launched with Marionette as every retail of the lab is.
+Ours is launched with Marionette (``_marionette.launch``, ``MOZ_REMOTE_ALLOW_SYSTEM_ACCESS``), as the other cells that read chrome scope launch it; retail is launched with Marionette as every retail of the lab is.
 The exit of ours is DISCOVERED through the proxy, never declared (the echoes of the lab: ``_lab_echoes``), and that is asked as in ``test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py``.
 """
 from __future__ import annotations
@@ -60,7 +60,8 @@ from _dualstack_proxies import address_of, demands_never_answered, second_reques
 from _lab_echoes import _echoes
 from _proxy_lab import FETCH_DEADLINE_S, Lab, _retail_driver, _start_proxy, _trust_of, host_of, ours_profile
 from _session_end import EndingPlaywright
-from _stock_twin import MARIONETTE_ARGS, BrokenControl, Chrome
+import _marionette
+from _stock_twin import BrokenControl, Chrome
 from _waits import wait_until
 
 pytestmark = pytest.mark.e2e
@@ -249,7 +250,7 @@ def _ours_browser(lab: Lab, kind: str, model: Path, directory: Path, portal_url:
             bundle = _trust_of(directory, echoes, lab)
             profile = cells.copy_trust_model(model, ours_profile(directory, kind))
             session = EndingPlaywright(42, headless=True, proxy={"server": "%s://127.0.0.1:%d" % (kind, proxy.port), "username": credentials.USER, "password": credentials.PASSWORD}, humanize=False, show_cursor=False,
-                                       extra_args=MARIONETTE_ARGS, extra_prefs=lab.provider_prefs(dict(portal_prefs(portal_url), **{"marionette.port": 0})),
+                                       **_marionette.launch(lab.provider_prefs(dict(portal_prefs(portal_url)))),
                                        binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile)
             with mock.patch.dict(os.environ, {cells.CA_BUNDLE_VARIABLE: str(bundle)}), session as launched:
                 root = launched.browser

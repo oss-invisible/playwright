@@ -29,7 +29,7 @@ addresses of the plan of ``_dualstack_lab``), ``private`` (any other private add
 
 THE PREFS OF THE BUILD (``read_prefs``): the names of prefs whose value the browser UNDER TEST holds are written in the record, ``build_prefs`` = ``{name: {"branch": "effective", "value": V}}`` (``V`` is ``unmeasured`` where the
 pref could not be read; ``errors`` says why). The retail side reads them once, from chrome through its Marionette, after its launch. Ours has no Marionette in the run (``-marionette`` would change what a page reads), so the
-command ``prefs`` launches ours ONCE MORE, before the run and outside it, as the run launches it (the same kind of profile) plus the three things of ``PREFS_LAUNCH_DIFFERENCES``, with Marionette (``read_ours_prefs``), reads the same pref the same way and closes it; the record of the run is given ``build_prefs`` by whoever ran the command.
+command ``prefs`` launches ours ONCE MORE, before the run and outside it, as the run launches it (the same kind of profile) plus the four things of ``PREFS_LAUNCH_DIFFERENCES``, with Marionette (``read_ours_prefs``), reads the same pref the same way and closes it; the record of the run is given ``build_prefs`` by whoever ran the command.
 
 THE MODEL (``model``): a browser that has run before is enrolled by Nimbus in the rollouts of the record of the day (Happy Eyeballs among them) when it starts, while one on a new profile receives them seconds after it starts, racing its
 first page. The runs that ``he.control`` judges come back: ``model`` runs launch 1 on a new profile that trusts the CA of the lab, lets Nimbus enrol from the record the lab pins, ends the browser cleanly and leaves its profile in ``--out``
@@ -73,7 +73,8 @@ import _dualstack_phases as phases
 import _dualstack_services as services
 import _retail_reference as retail
 from _lab_pki import TRUST_DATABASE_FILES  # noqa: F401  (also read as ``cells.TRUST_DATABASE_FILES``; defined where the lab CA is)
-from _stock_twin import MARIONETTE_ARGS, OwnDisplay
+import _marionette
+from _stock_twin import OwnDisplay
 from _waits import wait_until
 from invisible_core import environment as core_environment
 from invisible_core.prefs.network import ROLLOUTS
@@ -1004,15 +1005,14 @@ class CellRetailSession(retail.RetailSession):
             if self.profile_model is not None:
                 nimbus.copy_profile_model(self.profile_model, Path(self._profile))
             prefs = self.profile_prefs()
-            Path(self._profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in sorted(prefs.items())), encoding="utf-8")
             if self.trust_model is not None:
                 copy_trust_model(self.trust_model, Path(self._profile))
             self._display = OwnDisplay().__enter__()
             env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1", **self.environment))
             log = webfont_probe.open_launch_log(self._profile, self.executable, env)
             try:
-                self._process = subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ([FIRST_STARTUP_FLAG] if self.first_startup else []) + ["about:blank"], env=env,
-                                                 stdout=log, stderr=log)
+                self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs, *([FIRST_STARTUP_FLAG] if self.first_startup else []), recommended=self.marionette_recommended),
+                                                 env=env, stdout=log, stderr=log)
             finally:
                 log.close()
             port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
@@ -2079,13 +2079,14 @@ def read_retail_prefs(session: Any, names: Sequence[str], errors: List[str]) -> 
 
 
 #: What the launch that reads the prefs of ours (``read_ours_prefs``) has that the measured launch has not, and nothing else: the record of the cell lists them (``build_prefs_launch``), and a test holds the launch to this list.
-PREFS_LAUNCH_DIFFERENCES = ("argument: -marionette -remote-allow-system-access (MARIONETTE_ARGS)", "environment: MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1", "pref: marionette.port=0 (a free port)")
+PREFS_LAUNCH_DIFFERENCES = ("argument: -marionette -remote-allow-system-access (_marionette.launch)", "environment: MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1", "pref: marionette.port=0 (a free port)",
+                           "pref: remote.prefs.recommended=false (Marionette applies none of its recommended prefs: the values read are those of the measured launch)")
 
 
 def read_ours_prefs(case: Dict[str, Any]) -> Dict[str, Any]:
     """``{"build_prefs": {...}, "errors": [...], "launch": {...}}`` of the build of ours: the launch of the run (``open_ours``: the same wrapper, road, prefs, core, binary and the same KIND of profile, a copy of the model of a case that comes
-    back or the profile that trusts the CA of the lab, ``returning_profile`` / ``trusting_profile``) made once more with the three things of ``PREFS_LAUNCH_DIFFERENCES`` and no other, each of ``case["read_prefs"]`` read once in chrome
-    scope as ``read_pref`` reads it for retail, and the browser closed. ``launch`` says which profile it was and lists the three differences (the record of the cell carries it). It runs OUTSIDE the run it is for (the command ``prefs``, started
+    back or the profile that trusts the CA of the lab, ``returning_profile`` / ``trusting_profile``) made once more with the four things of ``PREFS_LAUNCH_DIFFERENCES`` and no other, each of ``case["read_prefs"]`` read once in chrome
+    scope as ``read_pref`` reads it for retail, and the browser closed. ``launch`` says which profile it was and lists the four differences (the record of the cell carries it). It runs OUTSIDE the run it is for (the command ``prefs``, started
     by the caller before the run) so that nothing this launch asks of the lab is in the records of the run (``World.since``), and the browser of the run itself has no Marionette. The launch opens its page (``ours_browser(...).new_page``, as the
     run does) BEFORE the session is asked for: the wrapper starts with ``-silent``, no window exists until a page does, and ``WebDriver:NewSession`` is answered only once a window exists (the command timed out at 180 s without it)."""
     import webfont_probe
@@ -2314,14 +2315,13 @@ def launch_profile(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Optiona
 
 
 def ours_session(case: Dict[str, Any], profile: Optional[Path], probe: bool = False) -> Any:
-    """The wrapper in process for ``case``, as every cell of ours launches it (``profile`` None: no persistent profile). ``probe``: the launch of ``read_ours_prefs``, the same one with Marionette (``MARIONETTE_ARGS``, a free port)."""
+    """The wrapper in process for ``case``, as every cell of ours launches it (``profile`` None: no persistent profile). ``probe``: the launch of ``read_ours_prefs``, the same one with Marionette (``_marionette.launch``)."""
     from invisible_playwright import InvisiblePlaywright
 
     prefs = _extra_prefs_of(effective_prefs(case))
-    if probe:
-        prefs = {**(prefs or {}), "marionette.port": 0}
-    return InvisiblePlaywright(case["seed"], headless=True, proxy=ours_proxy(case["road"]), humanize=False, show_cursor=False, extra_prefs=prefs,
-                               udp_stun_servers=case["udp_stun"] or None, binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile, **({"extra_args": list(MARIONETTE_ARGS)} if probe else {}))
+    marionette = _marionette.launch(prefs) if probe else {"extra_prefs": prefs}
+    return InvisiblePlaywright(case["seed"], headless=True, proxy=ours_proxy(case["road"]), humanize=False, show_cursor=False,
+                               udp_stun_servers=case["udp_stun"] or None, binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile, **marionette)
 
 
 def ours_browser(session: Any, entered: Any, profile: Optional[Path]) -> Any:

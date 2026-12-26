@@ -33,11 +33,12 @@ sys.path.insert(0, str(HERE))
 from typing import Self
 
 import _dualstack_cells as cells
+import _marionette
 import _retail_reference as retail
 import collect
 import folders
 import webfont_probe
-from _stock_twin import MARIONETTE_ARGS, OwnDisplay
+from _stock_twin import OwnDisplay
 
 
 def _judge():
@@ -86,19 +87,18 @@ class Retail(retail.RetailSession):
         try:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
             prefs = dict(retail.PROFILE_PREFS)
-            prefs.update({"remote.prefs.recommended": False, "layout.css.devPixelsPerPx": str(self.dpr)})
+            prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
             # A runner has no camera and no microphone, and our browser declares both, as a real PC has them: retail gets fake ones.
             prefs["media.navigator.streams.fake"] = True
             # A runner has no sound device either, and retail then takes 44100 for the default rate of an AudioContext, where a PC has a
             # device at 48000, the rate ours declares. This pref is the rate Firefox reads before it asks the device (CubebUtils.cpp).
             prefs["media.cubeb.force_sample_rate"] = 48000
-            Path(self._profile, "user.js").write_text(retail._user_js(prefs), encoding="utf-8")
             cells.copy_trust_model(self.trust_model, Path(self._profile))
             self._display = OwnDisplay().__enter__()
             env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
             log = webfont_probe.open_launch_log(self._profile, self.executable, env)
             try:
-                self._process = subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ["about:blank"], env=env, stdout=log, stderr=log)
+                self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs), env=env, stdout=log, stderr=log)
             finally:
                 log.close()
             port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
