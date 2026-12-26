@@ -150,7 +150,7 @@ def test_a_web_font_with_metric_overrides_answers_them(page):
             ascent, descent, gap = (f * size for f in fractions)
             own_ascent, own_descent = _round(win[0] * size / UPEM), _round(win[1] * size / UPEM)
             em_ascent = size * own_ascent / (own_ascent + own_descent)
-            line = size + max(ascent + descent - size, 0) + gap
+            line = ascent + descent + gap      # 162 keeps a negative internal leading under an override
             want = {"ascent": ascent, "descent": descent, "emAscent": em_ascent, "emDescent": size - em_ascent, "ideographic": -descent,
                     "lineBox": line, "baseline": _round(ascent) + (line - _round(ascent) - _round(descent)) / 2}      # layout places the baseline with whole pixels
             off = {key: (got[key], want[key]) for key in want if abs(got[key] - want[key]) > (1 / 60 if key in ("lineBox", "baseline") else 1e-4)}
