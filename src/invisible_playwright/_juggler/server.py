@@ -850,8 +850,20 @@ def _well_formed(text: str) -> str:
     return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
 
 
-#: The words `clear_cookies` filters arrive in: a string, or a pattern's source (its flags travel beside it and filter nothing alone).
-_COOKIE_FILTERS = ("name", "nameRegexSource", "domain", "domainRegexSource", "path", "pathRegexSource")
+#: The flags a pattern of `clear_cookies` arrives with (`escape_regex_flags` of the client), as flags of `re`.
+_PATTERN_FLAGS = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL}
+
+
+def _cookie_filter(text: Optional[str], source: Optional[str], flags: Optional[str]):
+    """What one filter of `clear_cookies` asks of its field of a cookie, as Playwright does (server/browserContext.ts, 1.61):
+    equal to the string, or found by the pattern. None when the call has no filter on that field."""
+    if source is not None:
+        # re.ASCII: `\d`, `\w` and `\b` of the JavaScript expression Playwright builds from this source are ASCII ones.
+        options = re.ASCII
+        for letter in flags or "":
+            options |= _PATTERN_FLAGS[letter]
+        return re.compile(source, options).search
+    return text.__eq__ if text else None
 
 
 def _refuse_parameter(operation: str, parameter: str, **fields):
@@ -7147,15 +7159,26 @@ class BrowserContextDispatcher(Dispatcher):
         return {"cookies": cookies}
 
     def op_clear_cookies(self, params: Dict) -> Any:
-        # ⛔ Juggler clears the WHOLE context: it takes no filter. Playwright's
-        # client can ask for a subset, and pretending to honour that by
-        # clearing everything would be worse than refusing - so the filtered
-        # form is refused and the unfiltered one works. A filter arrives in one
-        # of two shapes: a string (`name`) or a pattern (`nameRegexSource`);
-        # a pattern that went unread cleared every cookie of the context.
-        if any(params.get(k) for k in _COOKIE_FILTERS):
-            _refuse_parameter("clear_cookies", "filter")
-        self._browser_send("Browser.clearCookies", {})
+        """⛔ JUGGLER CLEARS THE WHOLE CONTEXT OR NOTHING: its command takes no filter. With a filter, what Playwright does
+        (server/browserContext.ts, 1.61): the chosen cookies are added again already expired, which takes each of them out and
+        touches no other. Never clear all and put the rest back: a page would see its cookies go and come back."""
+        filters = {
+            "name": _cookie_filter(params.get("name"), params.get("nameRegexSource"), params.get("nameRegexFlags")),
+            "domain": _cookie_filter(params.get("domain"), params.get("domainRegexSource"), params.get("domainRegexFlags")),
+            "path": _cookie_filter(params.get("path"), params.get("pathRegexSource"), params.get("pathRegexFlags")),
+        }
+        if not any(filters.values()):
+            self._browser_send("Browser.clearCookies", {})
+            return None
+        chosen = [cookie for cookie in self._context_cookies()
+                  if all(test is None or test(cookie[field]) for field, test in filters.items())]
+        if chosen:
+            self._set_cookies([dict(cookie, expires=0) for cookie in chosen])
+            # `Browser.getCookies` does not say the partition of a partitioned cookie, so it cannot be expired: one that
+            # is still there is said, not left in silence.
+            left = sum(cookie in chosen for cookie in self._context_cookies())
+            if left:
+                _refuse_parameter("clear_cookies", "filter", left=left)
         return None
 
     def op_grant_permissions(self, params: Dict) -> Any:

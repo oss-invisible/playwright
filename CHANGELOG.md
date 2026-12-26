@@ -41,8 +41,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   that waited on a future still pending (CPython gh-152569, fixed in 3.14.7), and every call to the browser waits on one.
 - Of two actions with nothing between them, the second no longer starts with an idle movement of the pointer. The idle gap was
   counted from the end of the walk, so the pause before the press and the hold of the button counted as a hand at rest.
-- `context.clear_cookies()` with a regular expression for `name`, `domain` or `path` is refused, like a text filter. It cleared
-  every cookie of the context.
+- `context.clear_cookies()` with a `name`, `domain` or `path` filter, a string or a regular expression, removes the cookies it
+  names and no other, as Playwright does. A regular expression cleared every cookie of the context, and a string was refused. A
+  cookie partitioned by the top-level site that the filter names cannot be removed one by one, and the call says so.
 - `new_context(http_credentials={..., "send": ...})` opens the context. `send` belongs to Playwright's request client; it was passed
   to the browser, which refused it.
 - `scroll_into_view_if_needed(timeout=...)` waits until the element is still and has a box, up to the timeout. It failed at once on
