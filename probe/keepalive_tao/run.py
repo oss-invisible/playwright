@@ -249,8 +249,9 @@ def new_context_side(arm: dict, trust_model: Path, dpr: float):
 def marionette_side(arm: dict, shape: str, own_container: bool, no_agents: bool, smoke: bool, trust_model: Path, dpr: float):
     """The product with its Juggler pipe, the pages opened and driven through Marionette."""
     os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
-    with session_of(arm, trust_model, extra_args=list(bank.MARIONETTE_ARGS), extra_prefs={"marionette.port": 0}) as (_, _, profile):
-        # No page of the client here: with the agents gone from the default container it never comes up. The launch has its own window, and NewSession waits for it.
+    with session_of(arm, trust_model, extra_args=list(bank.MARIONETTE_ARGS), extra_prefs={"marionette.port": 0}) as (session, context, profile):
+        # The launch has no window. The client opens one with a page in a context of its own, which comes up also where the default container has no agents.
+        context.browser.new_context(**session._default_context_kwargs()).new_page()
         marionette = bank.webfont_probe._Marionette(bank.webfont_probe.marionette_active_port(profile, timeout=120))
         try:
             marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {"pageLoadStrategy": "none"}}})
