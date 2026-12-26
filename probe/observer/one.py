@@ -171,8 +171,9 @@ def opened_page(bodies, driver, shape, uc):
 
 # What a page reads of the machine it is on: the arms of a phase have to read one value.
 READ_JS = """({motion: matchMedia('(prefers-reduced-motion: reduce)').matches, inner: [innerWidth, innerHeight], dpr: devicePixelRatio})"""
-# Phase tap, not timed: of the channels of the small scripts and of the cached resource, how many there are and how many carry the C++ tap as their notification callbacks. The tap's
-# object is a stream listener and an intercept controller and no channel event sink; the JavaScript observer's (which has the first two as well) has a ``httpChannel``.
+# Phase tap, not timed: of the channels of the small scripts and of the cached resource, how many there are and how many carry the C++ tap as their notification callbacks. The
+# callbacks of a channel of a page are Mozilla's ParentChannelListener (a stream listener and an intercept controller, and a multipart and retargetable listener as well); the
+# tap's object is the first two only; the JavaScript observer's (the first two as well) has a ``httpChannel``.
 COUNT_JS = """
 for (const kind of ["script", "cached"])
   for (const what of ["total", "tapped"]) Services.prefs.setIntPref("probe.count." + kind + "." + what, 0);
@@ -186,7 +187,8 @@ const observer = {
     add("probe.count." + kind + ".total");
     const callbacks = channel.notificationCallbacks;
     const has = iface => { try { callbacks.QueryInterface(iface); return true; } catch (e) { return false; } };
-    if (callbacks && has(Ci.nsIStreamListener) && has(Ci.nsINetworkInterceptController) && !has(Ci.nsIChannelEventSink) && !("httpChannel" in callbacks))
+    const others = [Ci.nsIChannelEventSink, Ci.nsIMultiPartChannelListener, Ci.nsIThreadRetargetableStreamListener];
+    if (callbacks && has(Ci.nsIStreamListener) && has(Ci.nsINetworkInterceptController) && !others.some(has) && !("httpChannel" in callbacks))
       add("probe.count." + kind + ".tapped");
   },
 };
