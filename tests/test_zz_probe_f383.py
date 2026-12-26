@@ -159,14 +159,17 @@ def _visits(record: _Record, driver: Any, loads: int) -> None:
         record.poll()
 
 
-def _quiet(record: _Record, read: Optional[Callable[[], Any]]) -> None:
+def _quiet(record: _Record, read: Optional[Callable[[], Any]], each: Optional[Callable[[], None]] = None) -> None:
     """Nothing but the clock until WAIT_S after the first visit."""
     gotos = [entry["t"] for entry in record.site.log if entry["kind"] == "goto"]
     end = (gotos[0] if gotos else time.monotonic()) + WAIT_S
-    last = time.monotonic()
+    last = acted = time.monotonic()
     while time.monotonic() < end:
         time.sleep(0.5)
         record.poll()
+        if each is not None and time.monotonic() - acted >= 20:
+            acted = time.monotonic()
+            each()
         if time.monotonic() - last >= 60:
             last = time.monotonic()
             record.state("waiting", read)
@@ -228,7 +231,8 @@ def _retail(monkeypatch, kept: List[_Record]) -> None:
 def _ours(firefox_binary: str, monkeypatch, kept: List[_Record]) -> None:
     loads, wait, extra = LOADS, True, {}
     marionette = ARM in ("o-bank", "o-bankfixed")
-    proxies = ARM in ("o-browserproxy", "o-ctxproxy", "o-ctxonly")
+    proxies = ARM in ("o-browserproxy", "o-ctxproxy", "o-ctxonly", "o-ctxmouse", "o-ctxlocale")
+    mouse = ARM in ("o-mouse", "o-ctxmouse", "o-ctxlocale")
     if marionette:
         prefs: Dict[str, Any] = {"marionette.port": 0}
         if ARM == "o-bankfixed":
@@ -238,7 +242,7 @@ def _ours(firefox_binary: str, monkeypatch, kept: List[_Record]) -> None:
         _log_modules(monkeypatch)
         loads, wait = 12, False
     else:
-        assert proxies or ARM == "o-product", ARM
+        assert proxies or ARM in ("o-product", "o-mouse"), ARM
     host = _own_address() if proxies else "127.0.0.1"
     with coherent(exit_ip=EXIT) as of_the_session, coherent(exit_ip=EXIT) as of_the_context, _Server(host) as site:
         gateways = {"session": of_the_session, "context": of_the_context} if proxies else {}
@@ -247,7 +251,10 @@ def _ours(firefox_binary: str, monkeypatch, kept: List[_Record]) -> None:
         if ARM in ("o-browserproxy", "o-ctxproxy"):
             extra = {"proxy": of_the_session.proxy, "udp_stun_servers": measure_servers(of_the_session), "timezone": "auto"}
         with launch_case(firefox_binary, CASE, **extra) as browser:
-            context = browser.new_context(**({"proxy": of_the_context.proxy} if ARM in ("o-ctxproxy", "o-ctxonly") else {}))
+            options = {"proxy": of_the_context.proxy} if ARM in ("o-ctxproxy", "o-ctxonly", "o-ctxmouse", "o-ctxlocale") else {}
+            if ARM == "o-ctxlocale":
+                options["locale"] = "de-DE"
+            context = browser.new_context(**options)
             page = context.new_page()
             chrome = Chrome(page) if marionette else None
             read = (lambda: chrome.script(STATE_JS)) if chrome else None
@@ -256,7 +263,14 @@ def _ours(firefox_binary: str, monkeypatch, kept: List[_Record]) -> None:
                 _visits(record, PlaywrightDriver(page, chrome), loads)
                 record.state("visited", read)
                 if wait:
-                    _quiet(record, read)
+                    moved = []
+
+                    def move() -> None:
+                        moved.append(1)
+                        page.mouse.move(100 + 7 * len(moved), 100 + 3 * len(moved))
+
+                    _quiet(record, read, move if mouse else None)
+                    record.out["marks"]["moves"] = len(moved)
             finally:
                 if chrome:
                     chrome.close()

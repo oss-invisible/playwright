@@ -24,7 +24,8 @@ for path in sorted(Path(sys.argv[1]).rglob("*.json")):
     arm = record["arm"]
     log = record.get("requests", [])
     gotos = [e for e in log if e["kind"] == "goto"]
-    zero = gotos[0]["t"] if gotos else 0.0
+    pages = [e for e in log if e["path"] == "/page"]
+    zero = pages[0]["t"] if pages else 0.0
     favicons = [e for e in log if e["kind"] == "favicon"]
     others = [e for e in log if e["kind"] == "other"]
     background = []
@@ -36,7 +37,8 @@ for path in sorted(Path(sys.argv[1]).rglob("*.json")):
             text += " via %s" % ("+".join(via) or "DIRECT")
         if "newtab" in record.get("marks", {}):
             text += " (%.1fs after newtab)" % (entry["t"] - record["marks"]["newtab"])
-        text += " cookie=%s user=%s" % ("cookie" in low, "sec-fetch-user" in low)
+        first = {n.lower(): v for n, v in pages[0]["headers"]}
+        text += " cookie=%s user=%s lang=%s (page lang=%s) sameUA=%s" % ("cookie" in low, "sec-fetch-user" in low, low.get("accept-language"), first.get("accept-language"), low.get("user-agent") == first.get("user-agent"))
         background.append(text)
     last = record["states"][-1] if record["states"] else {}
     prefs = last.get("prefs", {})
