@@ -39,6 +39,11 @@ function paint(g, s) {
   }
   if (o.rotate) { g.translate(s.x, s.y); g.rotate(o.rotate * Math.PI / 180); g.translate(-s.x, -s.y); }
   if (o.scale) { g.translate(s.x, s.y); g.scale(o.scale, o.scale); g.translate(-s.x, -s.y); }
+  if (o.shape) {
+    g.beginPath(); g.arc(s.w / 2, s.h / 2, s.w * 0.4, 0.3, 5.9); g.fill();
+    g.lineWidth = 1.5; g.beginPath(); g.moveTo(3.3, 7.1); g.lineTo(s.w - 5.8, s.h - 12.1); g.stroke();
+    return;
+  }
   let x = s.x;
   if (o.prefix !== undefined) x += g.measureText(o.prefix).width;
   if (o.stroke) { g.strokeStyle = g.fillStyle; g.lineWidth = o.stroke; g.strokeText(s.text, x, s.y); }

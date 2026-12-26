@@ -148,6 +148,9 @@ def drawings() -> list:
     add(drawing("spacing.16", "paths", "Arial", 16, LATIN, letterSpacing="1px", w=460))
     add(drawing("kerning-none.32", "paths", "Arial", 32, "AVATo. fi", fontKerning="none"))
     add(drawing("kerning-normal.32", "paths", "Arial", 32, "AVATo. fi", fontKerning="normal"))
+    # Shapes, no text: they say whether two launches drew the canvas on the same rasteriser (Skia on the CPU or WebGL on the GPU).
+    for name, side in (("shapes.256", 256), ("shapes.130", 130), ("shapes.100", 100)):
+        add(drawing(name, "control", "Arial", 16, "x", w=side, h=side, shape=True))
     ids = [d["id"] for d in out]
     assert len(ids) == len(set(ids)), "two drawings have one id: %s" % sorted({i for i in ids if ids.count(i) > 1})
     return out

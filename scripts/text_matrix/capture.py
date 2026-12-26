@@ -1,11 +1,13 @@
 """Reads the matrix of matrix.py in a browser and keeps what the page posted, with the environment it was read in.
 
-    python scripts/text_matrix/capture.py retail <folder of firefox.exe> <out-dir> [--scales 1.0,1.25,1.5] [--launches 1]
+    python scripts/text_matrix/capture.py retail <folder of firefox.exe> <out-dir> [--scales 1.0,1.25,1.5] [--launches 1] [--branches product]
     python scripts/text_matrix/capture.py ours <out-dir> --binary <browser> [--scales 1.0,1.25,1.5] [--seeds 0,7]
 
 ``retail`` starts the official build on a new profile (the scale is ``layout.css.devPixelsPerPx``), on a page of this script on 127.0.0.1, with no automation
 protocol. ``ours`` starts the product through the wrapper, with ``screen.dpr`` pinned to the scale. One file per launch and scale:
-``<label>.json.gz``; ``meta-<label>.json`` says what ran (versions, sha256 of the libraries and of the font files).
+``<label>.json.gz``; ``meta-<label>.json`` says what ran (versions, sha256 of the libraries and of the font files). With ``--branches`` other than
+``product`` each branch of BRANCHES writes into its own sub-folder, and after the page has posted the launch reads, over Marionette, what about:support
+says of its graphics (``about_support`` in the meta).
 """
 from __future__ import annotations
 
@@ -18,6 +20,7 @@ import json
 import os
 import platform
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -26,7 +29,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import marionette  # noqa: E402
 import matrix  # noqa: E402
+import rendering  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 WAIT_SECONDS = 900
@@ -36,11 +41,38 @@ PREFS = {
     "browser.startup.homepage_override.mstone": "ignore",
     "datareporting.policy.dataSubmissionPolicyBypassNotification": True,
     "app.update.disabledForTesting": True,
-    # Software WebRender and canvas in the content process: what the product declares, and what a runner without a GPU does.
-    "gfx.webrender.software": True,
-    "gfx.canvas.accelerated": False,
-    "layers.gpu-process.enabled": False,
 }
+BRANCHES = {
+    # Software WebRender and canvas in the content process: what the product declares, and what a runner without a GPU does.
+    "product": {"gfx.webrender.software": True, "gfx.canvas.accelerated": False, "layers.gpu-process.enabled": False},
+    # The build's own defaults on this machine.
+    "asis": {},
+    "off": {"gfx.canvas.accelerated": False},
+    # Accelerated canvas 2D needs hardware WebRender and the GPU process: all forced past the blocklist.
+    "on": {"gfx.canvas.accelerated": True, "gfx.canvas.accelerated.force-enabled": True, "gfx.webrender.all": True, "gfx.webrender.software": False,
+           "layers.acceleration.force-enabled": True, "layers.gpu-process.enabled": True, "layers.gpu-process.force-enabled": True,
+           "webgl.force-enabled": True},
+}
+READ_PREFS = ["gfx.canvas.accelerated", "gfx.canvas.accelerated.force-enabled", "gfx.canvas.accelerated.min-size", "gfx.webrender.software",
+              "gfx.webrender.all", "layers.gpu-process.enabled", "layout.css.devPixelsPerPx", "gfx.font_rendering.cleartype_params.gamma",
+              "gfx.font_rendering.cleartype_params.enhanced_contrast", "gfx.font_rendering.cleartype_params.cleartype_level",
+              "gfx.font_rendering.cleartype_params.pixel_structure", "gfx.font_rendering.cleartype_params.rendering_mode"]
+ABOUT_SUPPORT = """
+const resolve = arguments[arguments.length - 1];
+const names = %s;
+const read = name => {
+  switch (Services.prefs.getPrefType(name)) {
+    case 32: return Services.prefs.getStringPref(name);
+    case 64: return Services.prefs.getIntPref(name);
+    case 128: return Services.prefs.getBoolPref(name);
+    default: return null;
+  }
+};
+const { Troubleshoot } = ChromeUtils.importESModule("resource://gre/modules/Troubleshoot.sys.mjs");
+Troubleshoot.snapshot().then(
+  snapshot => resolve({graphics: snapshot.graphics, prefs: Object.fromEntries(names.map(name => [name, read(name)]))}),
+  error => resolve({error: String(error)}));
+""" % json.dumps(READ_PREFS)
 
 
 def page() -> bytes:
@@ -132,6 +164,7 @@ def host() -> dict:
         dll = Path(os.environ["SystemRoot"]) / "System32" / "dwrite.dll"
         out["dwrite"] = {"sha256": sha256(dll), "version": subprocess.run(
             ["powershell", "-NoProfile", "-Command", "(Get-Item '%s').VersionInfo.FileVersion" % dll], capture_output=True, text=True).stdout.strip()}
+        out["rendering"] = rendering.read()
     return out
 
 
@@ -142,29 +175,54 @@ def keep(out: Path, label: str, read: dict, meta: dict) -> None:
     (out / ("meta-%s.json" % label)).write_text(json.dumps(meta, indent=1, sort_keys=True), encoding="utf-8")
 
 
-def retail(folder: Path, out: Path, scales: list, launches: int) -> None:
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def retail(folder: Path, out: Path, scales: list, launches: int, branches: list) -> None:
     firefox = folder / "firefox.exe"
     base = {"browser": "retail", "application": application(folder), "libraries": libraries(folder), "host": host(),
             "fonts": fonts_of(Path(os.environ["SystemRoot"]) / "Fonts")}
     body = page()
-    for launch in range(1, launches + 1):
-        for scale in scales:
-            label = "retail-s%s-l%d" % (scale, launch)
-            print(label, flush=True)
-            served = Served(body)
-            profile = tempfile.mkdtemp(prefix="text-matrix-")
-            prefs = {**PREFS, "layout.css.devPixelsPerPx": scale}
-            Path(profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in prefs.items()), encoding="utf-8")
-            browser = subprocess.Popen([str(firefox), "-no-remote", "-wait-for-browser", "-profile", profile, served.url + "?retail=1"])
-            try:
-                if not served.done.wait(WAIT_SECONDS):
-                    raise SystemExit("%s: the page posted nothing in %ds" % (label, WAIT_SECONDS))
-            finally:
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(browser.pid)], capture_output=True)
-                browser.wait(30)
-                served.close()
-                shutil.rmtree(profile, ignore_errors=True)
-            keep(out, label, served.result(), {**base, "scale": scale, "launch": launch})
+    asked = branches != ["product"]
+    for branch, launch, scale in ((b, n, s) for b in branches for n in range(1, launches + 1) for s in scales):
+        label = "retail-s%s-l%d" % (scale, launch)
+        print("%s %s" % (branch, label), flush=True)
+        served = Served(body)
+        profile = tempfile.mkdtemp(prefix="text-matrix-")
+        prefs = {**PREFS, **BRANCHES[branch], "layout.css.devPixelsPerPx": scale}
+        arguments = [str(firefox), "-no-remote", "-wait-for-browser", "-profile", profile]
+        if asked:
+            port = free_port()
+            prefs.update({"marionette.port": port, "remote.prefs.recommended": False})
+            arguments += ["-marionette", "-remote-allow-system-access"]
+        Path(profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in prefs.items()), encoding="utf-8")
+        browser = subprocess.Popen(arguments + [served.url + "?retail=1"])
+        state = None
+        try:
+            if not served.done.wait(WAIT_SECONDS):
+                raise SystemExit("%s: the page posted nothing in %ds" % (label, WAIT_SECONDS))
+            if asked:
+                client = marionette.Marionette(port)
+                try:
+                    state = client.chrome(ABOUT_SUPPORT)
+                finally:
+                    client.close()
+        finally:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(browser.pid)], capture_output=True)
+            browser.wait(30)
+            served.close()
+            shutil.rmtree(profile, ignore_errors=True)
+        meta = {**base, "scale": scale, "launch": launch, "branch": branch}
+        if state:
+            meta["about_support"] = state
+            graphics = state.get("graphics", {})
+            features = {f.get("name"): f.get("status") for f in graphics.get("featureLog", {}).get("features", [])}
+            print("  adapter %s; accelerated canvas %s; webrender %s" % (graphics.get("adapterDescription"), features.get("ACCELERATED_CANVAS2D"),
+                                                                       features.get("WEBRENDER")), flush=True)
+        keep(out / branch if asked else out, label, served.result(), meta)
 
 
 def ours(binary: Path, out: Path, scales: list, seeds: list) -> None:
@@ -204,12 +262,13 @@ def main() -> None:
     parser.add_argument("--binary")
     parser.add_argument("--scales", default="1.0,1.25,1.5")
     parser.add_argument("--launches", type=int, default=1)
+    parser.add_argument("--branches", default="product")
     parser.add_argument("--seeds", default="0")
     args = parser.parse_args()
     scales = args.scales.split(",")
     if args.who == "retail":
         folder, out = map(Path, args.paths)
-        retail(folder, out, scales, args.launches)
+        retail(folder, out, scales, args.launches, args.branches.split(","))
     else:
         (out,) = map(Path, args.paths)
         ours(Path(args.binary), out, scales, [int(s) for s in args.seeds.split(",")])
