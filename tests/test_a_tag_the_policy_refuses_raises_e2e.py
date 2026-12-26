@@ -105,8 +105,9 @@ def test_a_violation_of_something_else_during_the_call_does_not_raise(firefox_bi
     with _session(firefox_binary) as browser:
         page = browser.new_page()
         page.goto(site + "/loose")
+        # The <style> is filled before it is appended: Firefox checks the policy at every update of an inline style, the empty one too (LinkStyle::DoUpdateStyleSheet), so appending it first is two violations.
         page.add_script_tag(content="window.added = 7;"
-                                    " document.head.appendChild(document.createElement('style')).textContent = 'p {}'")
+                                    " const s = document.createElement('style'); s.textContent = 'p {}'; document.head.appendChild(s)")
         assert page.evaluate("window.added") == 7
         assert page.evaluate("violations") == [["style-src-elem", "enforce", "STYLE"]]
 
