@@ -62,7 +62,7 @@ from .dispatcher import (Announcements, AnsweredByTheReader, Dispatcher, ExpectN
                          _target_is_gone,
                          Server, current_call, note_written)
 from invisible_core.juggler.injected import (CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, EvaluationError,
-                                             InjectedScript, init_script_list, js_truthy)
+                                             FrameDetached, InjectedScript, init_script_list, js_truthy)
 from invisible_core.juggler.keyboard import MODIFIER_MASK
 from invisible_core.juggler.keyboard import layouts_for as keyboard_layouts_for
 from invisible_core.juggler.keyboard import profiles_pref
@@ -80,7 +80,7 @@ from .way_out import ANSWERING, leave_the_place
 from ._marshal import (_js_number, _as_script, _button, _caller_timeout,
                        _console_text,
                        _deserialize, _guid_of,
-                       _headers_array, _js_string, _location,
+                       _headers_array, _js_string, _location, _page_error,
                        _resource_type, _serialize)
 # ⛔ THE PARSER IS THE CORE'S, and briefly it was not: a copy of it lived
 # here for the length of one fix. Two readings of what a proxy is would be
@@ -2765,26 +2765,18 @@ class FrameDispatcher(Dispatcher):
             {"mode": params.get("mode") or "raw"})}
 
     def op_drop(self, params: Dict) -> Any:
-        """⛔ REFUSED, and the reason is the protocol rather than the effort.
+        """Refused: the protocol has no command that carries the payload.
 
-        `drop` carries an explicit DataTransfer payload - mime types and their
-        values - and Juggler declares no command that can inject one:
-        `dispatchDragEvent` exists INSIDE the content agent, reachable only
-        from `Page.dispatchMouseEvent`, which synthesises the drag from real
-        pointer movement and builds its own data.
+        `drop` takes an explicit DataTransfer payload (mime types and their
+        values). Juggler builds that object itself: `dispatchDragEvent` is inside
+        the content agent and runs only from `Page.dispatchMouseEvent`, out of
+        a real pointer drag. An untrusted `drop` dispatched by script instead
+        would read `isTrusted: false` on a page that saw trusted events for
+        everything else [B175].
 
-        `drop()` with a payload therefore cannot be expressed. Faking it by
-        dispatching an untrusted `drop` event from the injected script would
-        produce `isTrusted: false` on a form that saw trusted events for
-        everything else - which is the mixture [B175] exists about.
-
-        ⛔ AND THIS USED TO SAY "so `drag_and_drop()` works, because that is a
-        pointer gesture". It does not, and nothing checked: measured 2026-09-16,
-        a drag onto a target that accepts the drop delivers no `dragenter`, no
-        `dragover` and no `drop`, so the payload never arrives. The gesture
-        moves the pointer correctly and transfers nothing. [B212] holds the
-        measurement and where the cause is; the sentence is gone because a
-        claim no gate can fail is how it survived.
+        `drag_and_drop()` is that pointer gesture and the drop arrives, as
+        `tests/test_a_drag_inside_a_popup_ends_on_the_popup_e2e.py` reads from
+        the page: `dragstart`, `drop` and `dragend`.
         """
         raise ProtocolException(
             "drop() with an explicit data payload has no engine command: "
@@ -2854,6 +2846,22 @@ class FrameDispatcher(Dispatcher):
             "travels in each get_by_test_id selector")
 
     # ── tags the page runs ──────────────────────────────────────────────────
+    #: Built in the utility world, so the page has no listener and no event more than before. `end(element)` removes
+    #: the listener and gives what an enforced policy refused to that element, or null.
+    _WATCH_THE_POLICY = """(injected) => {
+        const refused = [];
+        const note = event => {
+            if (event.disposition === 'enforce')
+                refused.push({target: event.target, directive: event.effectiveDirective, policy: event.originalPolicy});
+        };
+        window.addEventListener('securitypolicyviolation', note, true);
+        return {end: element => {
+            window.removeEventListener('securitypolicyviolation', note, true);
+            const found = refused.find(entry => entry.target === element);
+            return found ? {directive: found.directive, policy: found.policy} : null;
+        }};
+    }"""
+
     def _add_tag(self, params: Dict, tag: str) -> Any:
         """`add_script_tag` / `add_style_tag`.
 
@@ -2871,6 +2879,21 @@ class FrameDispatcher(Dispatcher):
         run yet, so the very next `evaluate` does not see what it defines. The
         load is awaited here, and a failure to load RAISES rather than
         answering an element that does nothing.
+
+        ⛔ AND `content` THE PAGE'S POLICY REFUSES RAISES TOO, as stock does
+        [F448]. An inline tag fires no `error`: what says it was refused is
+        `securitypolicyviolation` on the element, which Firefox dispatches from
+        a task it queues while the tag is appended (`nsCSPContext::
+        AsyncReportViolation`), so it has run by the time the element is
+        adopted. The console's sentence is not read: it is in the language of
+        this Firefox. The element stays in the page, as with stock.
+
+        Two differences from stock, both measured on Playwright's own Firefox
+        (stock-test: tests/test_a_tag_stock_raises_where_ours_answers_e2e.py::test_report_only_and_a_hidden_event_raise_on_stock_only).
+        A report-only policy does not raise: the tag ran or applies (stock
+        raises the console line of what it would have blocked). A page whose
+        own capture listener on `window` stops that event at once, before ours,
+        hides the refusal, and the call answers the element.
 
         ⛔ IT LIVES ON THE FRAME BECAUSE THAT IS WHERE THE CLIENT SENDS IT.
         `page.add_script_tag` is `page.main_frame.add_script_tag`, so the call
@@ -2922,18 +2945,40 @@ class FrameDispatcher(Dispatcher):
                 "  (document.head || document.documentElement).appendChild(el);"
                 "  return el; })()" % (build, _js_string(content)))
 
-        object_id = self.injected.evaluate_in_caller(
-            self.frame_id, body, by_value=False)
-        # ⛔ THE TAG IS BORN IN THE CALLER'S WORLD AND THE HANDLE LIVES IN
-        # UTILITY. Every ElementHandle call goes through the utility world,
-        # where a caller-world objectId answers `Cannot find object with id`. Adopted,
-        # as `fileChooserOpened` adopts its input, it is the same node.
-        adopted = self.injected.adopt(self.frame_id, object_id)
+        watch = self.injected.call(self.frame_id, self._WATCH_THE_POLICY, by_value=False) if url is None else None
+        adopted = refused = None
+        try:
+            object_id = self.injected.evaluate_in_caller(
+                self.frame_id, body, by_value=False)
+            # ⛔ THE TAG IS BORN IN THE CALLER'S WORLD AND THE HANDLE LIVES IN
+            # UTILITY. Every ElementHandle call goes through the utility world,
+            # where a caller-world objectId answers `Cannot find object with id`. Adopted,
+            # as `fileChooserOpened` adopts its input, it is the same node.
+            adopted = self.injected.adopt(self.frame_id, object_id)
+        finally:
+            if watch is not None:
+                refused = self._end_the_watch(watch, adopted)
         if not adopted:
             raise ProtocolException(
                 "add_%s_tag appended the tag but could not hand it back" % tag)
+        if refused:
+            raise ProtocolException(
+                "add_%s_tag: the page's Content-Security-Policy refused the inline %s (directive %s of the policy \"%s\"). "
+                "The element is in the page and %s." % (tag, tag, refused["directive"], refused["policy"],
+                                                        "did not run" if tag == "script" else "does not apply"))
         handle = ElementHandleDispatcher(self.server, self, adopted)
         return {"element": handle.channel}
+
+    def _end_the_watch(self, watch: str, element: Optional[str]) -> Optional[Dict]:
+        """Removes the listener and reads the refusal of `element`. The document the tag was in can be gone (its code
+        navigated): then no refusal is known, and the call answers what it would have answered without the watch."""
+        try:
+            return self.injected.call(self.frame_id, "(injected, watch, element) => watch.end(element)",
+                                      {"objectId": watch}, {"objectId": element} if element else None)
+        except (ContextDestroyed, FrameDetached, EvaluationError):
+            return None
+        finally:
+            self.injected.dispose(self.frame_id, watch)
 
     def _add_tag_past_policy(self, tag: str, url: Optional[str], content: Optional[str], kind: str) -> Any:
         """The tag of a context with `bypass_csp`: the page's policy stays in force and does not apply to it.
@@ -4974,11 +5019,7 @@ class PageDispatcher(Dispatcher):
             # Same single-dict rule as the console branch above.
             failure = {
                 "page": self.channel,
-                "error": {"error": {
-                    "name": "Error",
-                    "message": params.get("message") or "",
-                    "stack": params.get("stack") or "",
-                }},
+                "error": {"error": _page_error(params.get("message") or "", params.get("stack") or "")},
                 "location": _location(params.get("location")),
             }
             self._remember(self._error_log, failure)
@@ -6599,6 +6640,7 @@ class BrowserContextDispatcher(Dispatcher):
         "setSessionRoad": "op_set_session_road",
         "setOffline": "op_set_offline",
         "setTestIdAttributeName": "op_set_test_id_attribute",
+        "pause": "op_pause",
         "setExtraHTTPHeaders": "op_set_extra_headers",
         "storageState": "op_storage_state",
         "setStorageState": "op_set_storage_state",
@@ -6898,6 +6940,14 @@ class BrowserContextDispatcher(Dispatcher):
         """The attribute the injected script names test ids by, in the selectors it prints (a strict mode violation lists them):
         `get_by_test_id` itself needs nothing, the client writes the name into the selector. Nothing reaches the engine or the page."""
         self.test_id_attribute = params["testIdAttributeName"]
+        return None
+
+    def op_pause(self, params: Dict) -> Any:
+        """`page.pause()`. Stock Playwright does nothing with a headless browser and stops the script in its Inspector with a headed one;
+        the Inspector is not part of this package, so a window a person sees is answered with the sentence that says so, never with
+        silence."""
+        if self.browser.shows_window:
+            raise ProtocolException(perimeter.PAUSE_REFUSED)
         return None
 
     def op_set_ws_interception(self, params: Dict) -> Any:
@@ -7393,6 +7443,8 @@ class BrowserDispatcher(Dispatcher):
         self.declared_screen = declared_screen
         #: The touch points the session declares (`TOUCH_POINTS_PREF`); None for a browser built without a declaration.
         self.touch_points = touch_points
+        #: Whether the browser's window is on a screen a person sees; `op_launch` says it.
+        self.shows_window = False
         #: The exits this served browser has measured, per proxy endpoint of any kind (the core's `ExitCache`, kept the way the
         #: core's own `Browser` keeps one): the first context given an endpoint waits for its measurement, the later ones reuse
         #: it, and every fact the context shows a page (IPv6, zone, language, position, UDP road) comes from that one exit.
@@ -8882,6 +8934,10 @@ class BrowserTypeDispatcher(Dispatcher):
         persona_declared = take_persona(launch_prefs)[1]
         declared_screen = session_declared_screen(launch_prefs)
         environment = _launch_environment(params.get("env"))
+        # Whether a person sees the window (`page.pause()` answers by it): none with `headless`, and none on the hidden display the
+        # wrapper made, which it says in the environment with a word the browser does not get.
+        headless = bool(params.get("headless", True))
+        hidden_window = environment.pop(perimeter.HIDDEN_WINDOW_ENV, None) is not None
         named = {e["name"] for e in params.get("env") or []}
         environment.update({k: v for k, v in session_env.items() if k not in named})
         files = SessionFiles(params.get("userDataDir"), environment)
@@ -8970,7 +9026,7 @@ class BrowserTypeDispatcher(Dispatcher):
         # host's. The client composed the same value into `env` (`_session.build_env`); a variable it carries never wins.
         windows_version = None if geo_seed is None else windows_version_to_declare(geo_seed)
         conn = juggler.launch(executable, profile,
-                              headless=bool(params.get("headless", True)),
+                              headless=headless,
                               env=env, argv_extra=params.get("args") or [],
                               ready_timeout=ready, proxy_command=proxy_command,
                               windows_version=windows_version)
@@ -8997,6 +9053,7 @@ class BrowserTypeDispatcher(Dispatcher):
             raise
         # The proxy of the launch stays with the browser: the road of the session follows its exit with it (`BrowserDispatcher.op_set_session_road`).
         browser.launch_proxy = params.get("proxy")
+        browser.shows_window = not headless and not hidden_window
         browser.launch_values = launch_values_of(prefs, persona_declared)
         # The exit the launch's geo step measured for the session's proxy is the browser's first one, as the core's `launch` keeps it
         # (`launch(exit=)`): a context given the same endpoint does not measure it again and shows the same exit.

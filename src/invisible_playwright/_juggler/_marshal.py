@@ -257,3 +257,18 @@ def _location(raw) -> Dict:
     return {"url": raw.get("url") or "",
             "lineNumber": raw.get("lineNumber") or raw.get("line") or 0,
             "columnNumber": raw.get("columnNumber") or raw.get("column") or 0}
+
+
+def _page_error(text: str, stack: str) -> Dict:
+    """The name, message and stack of an error a page did not catch, as stock Playwright gives them.
+
+    Juggler sends the error as Firefox words it (``TypeError: x is null``) with the frames of the stack as Firefox writes
+    them (``f@url:1:2``). Stock splits the first at its first ``:`` (``splitErrorMessage``, utils/isomorphic/stackTrace.ts
+    v1.61.0) and builds the stack from the text and the frames in the ``    at f (url:1:2)`` form (``_onUncaughtError``,
+    server/firefox/ffPage.ts v1.61.0).
+    """
+    colon = text.find(":")
+    name = text[:colon] if colon != -1 else ""
+    message = text[colon + 2:] if colon != -1 and colon + 2 <= len(text) else text
+    frames = [re.sub(r"([^@]*)@(.*)", r"    at \1 (\2)", line, count=1) for line in stack.split("\n") if line]
+    return {"name": name, "message": message, "stack": text + "\n" + "\n".join(frames)}

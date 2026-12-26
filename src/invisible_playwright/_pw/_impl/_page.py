@@ -1163,15 +1163,16 @@ class Page(ChannelOwner):
         self._browser_context.set_default_navigation_timeout(0)
         self._browser_context.set_default_timeout(0)
         try:
+            asked = asyncio.create_task(
+                self._browser_context._channel.send("pause", None)
+            )
             await wait_released(
-                [
-                    asyncio.create_task(
-                        self._browser_context._channel.send("pause", None)
-                    ),
-                    self._closed_or_crashed_future,
-                ],
+                [asked, self._closed_or_crashed_future],
                 return_when=asyncio.FIRST_COMPLETED,
             )
+            # invisible: a visible window is answered with an error (there is no Inspector here), which must reach the caller.
+            if asked.done() and not self._closed_or_crashed_future.done():
+                asked.result()
         finally:
             self._browser_context._set_default_navigation_timeout_impl(
                 default_navigation_timeout

@@ -439,7 +439,7 @@ def test_a_page_that_closes_while_a_reply_is_on_its_way_says_so_after_it(session
 ELSEWHERE = {
     "sends nothing to the engine: answered from what the client's side holds, or refused": """
         APIRequestContext.dispose Frame.drop Frame.registerSelectorEngine BrowserContext.registerSelectorEngine
-        BrowserContext.setExtraHTTPHeaders BrowserContext.setWebSocketInterceptionPatterns BrowserContext.createTempFiles
+        BrowserContext.setExtraHTTPHeaders BrowserContext.setWebSocketInterceptionPatterns BrowserContext.createTempFiles BrowserContext.pause
         LocalUtils.traceDiscarded Page.clearConsoleMessages Page.clearPageErrors Page.consoleMessages Page.pageErrors Page.requests
         Page.screencastFrameAck Request.failure Request.rawRequestHeaders Response.httpVersion Response.rawResponseHeaders
         Response.securityDetails Response.serverAddr Stream.close Stream.read WritableStream.close WritableStream.write
