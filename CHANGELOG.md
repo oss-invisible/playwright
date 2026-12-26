@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- A function you expose with `expose_function` or `expose_binding` is now a native function of the page, made by the browser:
+  its `toString()` is `function name() { [native code] }`, and nothing of this client shows in a stack, in a rejection or in a
+  builtin that the page redefined. Before, the page ran a script of the client to make it, and could read it.
+- The arguments of such a call are read as Playwright reads them: a `Date` arrives as a `datetime`, and `NaN`, `-0`, `Infinity`
+  and a `BigInt` keep their values. Before, they crossed as JSON: `NaN` and `Infinity` arrived as `None`, a date as a string, and
+  a `BigInt` rejected the call. A `BigInt` that is the whole result of your function now reaches the page.
+- A rejection carries the name and the message of your Python error and no `stack`. Playwright's carries the Python traceback,
+  with the names of its own files in it.
+
 ## [80.71.0] - 2026-12-26
 
 ### Added

@@ -549,11 +549,12 @@
    "tests/test_a_fetch_of_another_site_that_the_engine_sniffs_settles_as_on_stock_e2e.py",
    "tests/test_a_request_ends_once_and_gives_its_body_as_on_stock_e2e.py",
    "tests/test_storage_state_lists_the_localstorage_as_on_stock_e2e.py",
-   "tests/test_an_object_with_a_wrapped_js_object_key_is_read_no_more_than_on_stock_e2e.py"
+   "tests/test_an_object_with_a_wrapped_js_object_key_is_read_no_more_than_on_stock_e2e.py",
+   "tests/test_an_exposed_function_answers_as_on_stock_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "A no-cors fetch of a small text/plain of another site settles as on stock Firefox, with and without a route: the engine holds such a response until its check of the body answers. Second file: every request of a page (redirect, 204, abort, fulfill, held and cancelled, no-cors of another site) ends once, with its body. The same steps first on Playwright's own Firefox (stock_firefox), driven by the stock Playwright client, and second on ours. Third file: storage_state() lists the localStorage of every visited origin as stock does, asking no server and telling no page. Fourth file: an object with a key of its own named wrappedJSObject costs the page no reading stock does not make. The file is in no whole-suite row: the reference is installed only for this row's legs.",
+  "note": "A no-cors fetch of a small text/plain of another site settles as on stock Firefox, with and without a route: the engine holds such a response until its check of the body answers. Second file: every request of a page (redirect, 204, abort, fulfill, held and cancelled, no-cors of another site) ends once, with its body. The same steps first on Playwright's own Firefox (stock_firefox), driven by the stock Playwright client, and second on ours. Third file: storage_state() lists the localStorage of every visited origin as stock does, asking no server and telling no page. Fourth file: an object with a key of its own named wrappedJSObject costs the page no reading stock does not make. Fifth file: the arguments a call of page.expose_function reads of the page and the values it receives of Python are stock's, and the function differs from stock's only as declared (native, the page's original Promise, no stack of the client's; stock-test: tests/test_an_exposed_function_answers_as_on_stock_e2e.py::test_the_function_differs_from_stock_only_as_declared). The file is in no whole-suite row: the reference is installed only for this row's legs.",
   "stock_firefox": true
  },
  {
