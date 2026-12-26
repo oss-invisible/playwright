@@ -5902,14 +5902,15 @@ class PageDispatcher(Dispatcher):
         self._calls_waiting.pop(context_id, None)
 
     def _client_is_on(self, frame_id: str, address: str) -> bool:
-        """False while the frame the client has is not yet on the document at `address` and a navigation of it is in flight."""
+        """False while the frame the client has is not yet on the document at `address` and a navigation of it is in flight.
+        `address` is the document's `location.href`, which has no user and password; the engine's addresses keep them."""
         frame = self.frame_for(frame_id)
-        if not address or address == (frame.url or "about:blank"):
+        if not address or address == _as_the_page_reads_it(frame.url or "about:blank"):
             return True
         known = self.lifecycle.frame(frame_id)
         if known is None:
             return True
-        if known.url == address:
+        if _as_the_page_reads_it(known.url or "") == address:
             self._reconcile_frames()        # heard by the lifecycle and not yet said: a page being born
             return True
         navigation = known.navigation
@@ -6288,6 +6289,15 @@ class PageDispatcher(Dispatcher):
 
 
 # ── context, browser, browser type ──────────────────────────────────────────
+def _as_the_page_reads_it(url: str) -> str:
+    """`url` without the user and password of its authority, as `location.href` of its document says it; every other byte stays."""
+    scheme, separator, rest = url.partition("://")
+    if not separator:
+        return url
+    end = min((found for found in map(rest.find, "/?#") if found >= 0), default=len(rest))
+    return scheme + separator + rest[:end].rpartition("@")[2] + rest[end:]
+
+
 def _address(context_id: Optional[str], params: Dict) -> Dict:
     """The context a `Browser.*` command is about, in the form Juggler reads.
 

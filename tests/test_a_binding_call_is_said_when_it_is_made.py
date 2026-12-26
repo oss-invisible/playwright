@@ -29,6 +29,8 @@ from test_a_closed_context_leaves_nothing_in_the_registry import ScriptedJuggler
 pytestmark = pytest.mark.unit
 
 URL = "http://a.test/"
+#: the address of the same document as the engine says it when it was opened with a user and a password
+WITH_CREDENTIALS = "http://user:secret@a.test/"
 #: the session, the main frame and the main world of the first page of `ScriptedJuggler`
 SESSION, FRAME, WORLD = "s1", "ft1", "et1"
 
@@ -70,11 +72,11 @@ class _Scene:
         payload = json.dumps({"name": name, "seq": 1, "args": []}) + "\n" + address
         self.says("Page.bindingCalled", {"executionContextId": context, "payload": payload})
 
-    def started(self, frame: str = FRAME) -> None:
-        self.says("Page.navigationStarted", {"frameId": frame, "navigationId": "n-" + frame, "url": URL})
+    def started(self, frame: str = FRAME, url: str = URL, navigation: str = "n-") -> None:
+        self.says("Page.navigationStarted", {"frameId": frame, "navigationId": navigation + frame, "url": url})
 
-    def committed(self, frame: str = FRAME) -> None:
-        self.says("Page.navigationCommitted", {"frameId": frame, "navigationId": "n-" + frame, "url": URL, "name": ""})
+    def committed(self, frame: str = FRAME, url: str = URL) -> None:
+        self.says("Page.navigationCommitted", {"frameId": frame, "navigationId": "n-" + frame, "url": url, "name": ""})
 
     def heard(self) -> List[str]:
         """What the client was told since the page was made, of the events these tests order."""
@@ -140,6 +142,20 @@ def test_a_call_of_the_document_on_screen_does_not_wait_for_a_navigation_in_flig
     scene.started()
     scene.call("first")
     assert scene.heard() == ["call first"]
+
+
+@pytest.mark.parametrize("told", [True, False], ids=["the client was told the document", "only the lifecycle heard it"])
+def test_the_user_and_password_of_an_address_do_not_tell_two_documents_apart(scene, told):
+    """The engine says a document by its address with the user and password it was opened with, and the script of the binding reads
+    `location.href`, which has neither: a call of the document on screen waits for no navigation in flight."""
+    if told:
+        scene.started(url=WITH_CREDENTIALS)
+        scene.committed(url=WITH_CREDENTIALS)
+    else:
+        scene.page.lifecycle.frame(FRAME).url = WITH_CREDENTIALS
+    scene.started(url="http://b.test/", navigation="next-")
+    scene.call("first", address=URL)
+    assert scene.heard() == ["navigated", "call first"]
 
 
 def test_the_calls_of_a_context_are_said_in_the_order_they_were_made(scene):
