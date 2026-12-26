@@ -69,7 +69,7 @@ async def ours():
 
     def noted(self):  # which of the two switches of this measure the browser is launched with
         prefs = built_now(self)
-        record["prefs"].update({k: v for k, v in prefs.items() if "cursor" in k.lower() or "reducedmotion" in k.lower() or "occlusion" in k.lower() or "gpu-process" in k})
+        record["prefs"].update({k: v for k, v in prefs.items() if "cursor" in k.lower() or "reducedmotion" in k.lower() or "occlusion" in k.lower() or "gpu-process" in k or "core_owned" in k})
         return prefs
 
     _session.CommonLaunch._build_prefs = noted

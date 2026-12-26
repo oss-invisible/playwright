@@ -1,11 +1,10 @@
 """PROBE, never merged: what keeps the browser busy when 6 browsers hold 5 windows each, and what the drawn pointer of Juggler is in it.
 
 Every job runs one round of each arm of its group, one after the other on the same machine, in an order that changes with the job.
-  group g (all windows exist first, then goto "/" and "/again" in every window, then 10 s idle):
-    S    retail Firefox 159.0 on Marionette as a user runs it (no test prefs, animations on), windows maximized one over the other
-    N, N2  ours, two identical copies NH  ours with them running, not drawn
-  group f (the cycle of the load test, ours only): FN, FN2, FNH
-  The copies of the engine are made by engines.py (every one of ours with its omni.ja rewritten the same way).
+  group g (all windows exist first, then goto "/" and "/again" in every window, then 10 s idle), on Windows and on Linux:
+    N    the candidate's engine with the sheet quiet-throbber.css emptied: the loading animations of a tab are drawn
+    NH   the candidate's engine as it is
+  Both are copies made by engines.py, with omni.ja rewritten the same way.
 """
 import argparse
 import collections
@@ -21,14 +20,28 @@ import time
 import psutil
 
 import engines
-import threads_win
+
+if os.name == "nt":
+    import threads_win
+else:
+    import threads_linux as threads_win
 
 BROWSERS, CYCLES, IDLE = 6, 5, 10.0
 HERE = os.path.dirname(os.path.abspath(__file__))
-ARMS = {"S": ("retail", "goto", ""), "N": ("ours", "goto", ""), "N2": ("ours", "goto", ""), "NH": ("ours", "goto", ""),
-        "FN": ("ours", "full", ""), "FN2": ("ours", "full", ""), "FNH": ("ours", "full", "")}
-ENGINES = {"N": "n", "N2": "n2", "NH": "hidden", "FN": "n", "FN2": "n2", "FNH": "hidden"}
-GROUPS = {"g": ("S", "N", "N2", "NH"), "f": ("FN", "FN2", "FNH")}
+ARMS = {"N": ("ours", "goto", ""), "NH": ("ours", "goto", "")}
+ENGINES = {"N": "bare", "NH": "sheet"}
+GROUPS = {"g": ("N", "NH")}
+
+
+def is_firefox(process):
+    """A process of the browser: on Linux a content process is named after what it does, so the file it runs says it."""
+    try:
+        if os.name == "nt":
+            return process.name().lower().startswith("firefox")
+        return os.path.basename(process.exe()).startswith("firefox")
+    except psutil.Error:
+        return False
+
 
 class Sampler(threading.Thread):
     """CPU seconds per kind of process and per thread between open() and close(), and the busy share of the machine."""
@@ -47,10 +60,10 @@ class Sampler(threading.Thread):
         if key not in self.kinds:
             name = process.name().lower()
             try:
-                line = process.cmdline() if name.startswith(("firefox", "python", "py-spy")) else []
+                line = process.cmdline() if is_firefox(process) or name.startswith(("python", "py-spy")) else []
             except psutil.Error:
                 line = []
-            if name.startswith("firefox"):
+            if is_firefox(process):
                 self.kinds[key] = "firefox:" + (line[-1] if "-contentproc" in line else "parent")
                 if "-contentproc" not in line:
                     try:
@@ -182,7 +195,7 @@ def quantile(values, q):
 def settle():
     """No Firefox of the round before is left when the next one starts: waits for them to exit, ends what stays after 30 s."""
     def left():
-        return [p for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower() == "firefox.exe"]
+        return [p for p in psutil.process_iter() if is_firefox(p)]
 
     start = time.time()
     while left() and time.time() - start < 30:
@@ -207,7 +220,7 @@ def round_of(arm, label, site, sampler, out_dir, browsers=BROWSERS, cycles=CYCLE
         command += ["--gecko", profile]
     patience = 3 if gecko else 1
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
-                               env=engines.environment(os.environ["PROBE_ENGINES"], ENGINES.get(arm, "n")))
+                               env=engines.environment(os.environ["PROBE_ENGINES"], ENGINES[arm]))
     marks = queue.Queue()
     marker(process.stdout, marks)
 
@@ -286,17 +299,10 @@ def main():
     sampler = Sampler()
     sampler.start()
     arms = GROUPS[args.group]
-    dpr = 1.0
-    if args.group == "g":  # one browser, one window: warms the disk caches, and reads the scale ours declares for retail
-        ours_part = round_of("N", "warmN", site, sampler, args.out, browsers=1, cycles=1)
-        dpr = ours_part["geometry"][0][8]
-        print("retail runs at the scale of ours: %s" % dpr, flush=True)
-        round_of("S", "warmS", site, sampler, args.out, browsers=1, cycles=1, dpr=dpr)
-    else:
-        round_of(arms[0], "warm" + arms[0], site, sampler, args.out, browsers=1, cycles=1)
+    round_of(arms[0], "warm" + arms[0], site, sampler, args.out, browsers=1, cycles=1)  # one window: warms the disk caches
     shift = (args.job - 1) % len(arms)
     for arm in arms[shift:] + arms[:shift]:
-        round_of(arm, "%s%d%s" % (args.group, args.job, arm), site, sampler, args.out, dpr=dpr)
+        round_of(arm, "%s%d%s" % (args.group, args.job, arm), site, sampler, args.out)
     site_process.stdin.close()
 
 

@@ -1,8 +1,8 @@
-"""PROBE, never merged: copies of the published engine for the arms of one job, each with its own seal.
+"""PROBE, never merged: two copies of the candidate's engine for the arms of one job, each with its own seal.
 
-``python probe_cursor/engines.py <firefox.exe> <dir>`` writes ``<dir>/engines.json``: {key: [executable, seal file]}.
-Every copy has browser/omni.ja rewritten the same way (stored, without Mozilla's layout); ``n`` and ``n2`` change nothing in it,
-``hidden`` keeps the loading animations of the tabs running and draws nothing of them.
+``python probe_cursor/engines.py <firefox> <dir>`` writes ``<dir>/engines.json``: {key: [executable, seal file]}.
+Both copies have omni.ja rewritten the same way (stored, without Mozilla's layout); ``sheet`` changes nothing in it, ``bare``
+empties Juggler's sheet quiet-throbber.css, so the loading animations of the tabs are drawn as before the change.
 """
 import json
 import os
@@ -13,12 +13,8 @@ import sys
 import zipfile
 import zlib
 
-SHEET = "tabbrowser/tabs.css"
-RULES = {
-    "n": "",
-    "n2": "",
-    "hidden": "\n.tab-throbber::before, .tab-loading-burst::before { visibility: hidden !important; }\n",
-}
+SHEET = "modules/juggler/content/quiet-throbber.css"
+VARIANTS = ("bare", "sheet")
 
 
 def entries(path):
@@ -41,8 +37,8 @@ def entries(path):
     return out
 
 
-def patch(engine_dir, rule):
-    omni = os.path.join(engine_dir, "browser", "omni.ja")
+def patch(engine_dir, key):
+    omni = os.path.join(engine_dir, "omni.ja")
     found = entries(omni)
     hits = [name for name, _ in found if name.endswith(SHEET)]
     assert len(hits) == 1, hits
@@ -50,18 +46,19 @@ def patch(engine_dir, rule):
         for name, data in found:
             if name == hits[0]:
                 assert b".tab-throbber" in data and b".tab-loading-burst" in data
-                data += rule.encode("utf-8")
+                if key == "bare":
+                    data = b"/* emptied by the probe */\n"
             new.writestr(name, data)
     os.replace(omni + ".new", omni)
-    print("rewrote %s, %d bytes added to %s" % (omni, len(rule), hits[0]), flush=True)
+    print("rewrote %s as %s, sheet %s" % (omni, key, hits[0]), flush=True)
 
 
 def build(executable, root):
     out = {}
-    for key, rule in RULES.items():
+    for key in VARIANTS:
         copy = os.path.join(root, "engine-" + key)
         shutil.copytree(os.path.dirname(executable), copy)
-        patch(copy, rule)
+        patch(copy, key)
         path = os.path.join(copy, os.path.basename(executable))
         seal = os.path.join(root, "seal-%s.json" % key)
         subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", path, "--tag", os.environ["SEAL_TAG"], "-o", seal], check=True)
