@@ -63,11 +63,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   first. `depth` and `boxes` are served; they were ignored.
 - `aria_snapshot(mode="ai")` holds the tree of every iframe under its line, and `page.locator("aria-ref=f1e2")` finds the
   element of a ref inside a frame. The frames were left empty.
+- `expect(locator).to_have_css(..., pseudo="before")` reads the style of that pseudo-element, as in Playwright; the style
+  of the element itself was read.
 - A parameter of a Playwright call that this package does not serve is refused with an error that names it. The call used to run
   without it and say nothing: `channel`, `downloads_path`, `artifacts_dir` and
   `ignore_default_args` at launch; `is_mobile=True`, `client_certificates`,
-  `select_option(element=)`, `hover(modifiers=)`, `steps=` above 1 on `click`, `dblclick` and
-  `drag_and_drop`, and `to_have_css(pseudo=)`. A client of a newer Playwright that sends a parameter the
+  `select_option(element=)`, `hover(modifiers=)`, and `steps=` above 1 on `click`, `dblclick` and
+  `drag_and_drop`. A client of a newer Playwright that sends a parameter the
   protocol of 1.61 and 1.62 does not have gets an error that says which versions are served.
 
 ## [79.67.0] - 2026-12-25
