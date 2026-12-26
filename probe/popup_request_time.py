@@ -45,8 +45,9 @@ ARMS = ("retail", "retail2", "ours-sys", "ours-nv", "ours-cli")
 PRODUCT: dict = {}
 # Ablation arms (abl-*): the product on a copy of its engine with one piece of Juggler taken out (probe/ablate.py).
 ENGINES: dict = {}
-# Bisection arms (engine-slice-<i>): the engine with the product's environment and one of SLICES contiguous parts of its prefs, by name.
-SLICES = 6
+# Bisection arms (engine-only-<f>, engine-minus-<f>): the engine with the product's environment and the prefs of family f alone, or all but them.
+FAMILIES = {"zoom": "zoom", "ui": "ui", "gfx": "gfx layout font webgl widget", "net": "network privacy security services",
+            "app": "app browser startup termsofuse devtools toolkit extensions datareporting", "media": "media invisible juggler intl"}
 PIN = {"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}
 # Arms that end in "-prof" (engine-prefs-prof, engine-bare-prof, ours-sys-prof) start the Gecko profiler in the browser; the profile is written
 # when the browser quits, in OUT/profiles/<arm>.json.
@@ -72,8 +73,9 @@ sessionStorage.removeItem('prev');
 let armed = false, waiting = false, down = 0;
 const front = () => document.hasFocus() && document.visibilityState === 'visible';
 const report = (path, data) => navigator.sendBeacon(path, JSON.stringify(data));
+let misses = 0;
 function arm() {
-  if (!front()) { setTimeout(arm, 20); return; }
+  if (!front()) { if (++misses % 100 === 1) report('/state', {run: RUN, focus: document.hasFocus(), vis: document.visibilityState, at: [screenX, screenY, outerWidth, outerHeight, screen.width, screen.height, devicePixelRatio]}); setTimeout(arm, 20); return; }
   (FORMS[seq % FORMS.length] === 'link' ? a : b).focus();
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
     if (!front()) return arm();
@@ -155,6 +157,9 @@ else:
         return time.time_ns() / 1e6
 
 
+STATE = {}
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -177,14 +182,18 @@ class Handler(BaseHTTPRequestHandler):
             ARRIVED.setdefault((query["run"], int(query["seq"])), (at, query))
             self._answer(200, PAGE)
         elif url.path == "/o":
+            STATE.setdefault(parse_qs(url.query).get("run", [""])[0], "fetched")
             self._answer(200, OPENER)
         else:
             self._answer(404)
 
     def do_POST(self):
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        table = READY if self.path == "/ready" else NAV
-        table[(data["run"], data["seq"])] = data
+        if self.path == "/state":
+            STATE[data["run"]] = data
+        else:
+            table = READY if self.path == "/ready" else NAV
+            table[(data["run"], data["seq"])] = data
         self._answer(204)
 
 
@@ -395,16 +404,37 @@ class Ours:
             os.environ.pop("INVISIBLE_SEAL_FILE", None)
 
 
-def slice_of(prefs, index):
-    names = sorted(prefs)
-    return names[len(names) * index // SLICES: len(names) * (index + 1) // SLICES]
+def listen(said):
+    """Count the lines the patched engine prints: the client keeps the browser's output and shows it to nobody."""
+    from invisible_core.juggler import connection
+
+    class Tee:
+        def __init__(self, stream):
+            self.stream = stream
+
+        def readline(self):
+            line = self.stream.readline()
+            if line.startswith(b"ABLATE"):
+                text = line.decode("utf-8", "replace").strip()
+                said[text] = said.get(text, 0) + 1
+            return line
+
+        def close(self):
+            self.stream.close()
+
+    original = connection.ProcessOutput.__init__
+    connection.ProcessOutput.__init__ = lambda self, stream: original(self, Tee(stream))
+
+
+def family(name):
+    head = name.split(".")[0]
+    return next((key for key, heads in FAMILIES.items() if head in heads.split()), "rest")
 
 
 def kept_prefs(arm):
-    """engine-slice-<i>: the prefs of part i only; engine-minus-<i>: every pref but those of part i."""
-    part = set(slice_of(PRODUCT["prefs"], int(arm.rsplit("-", 1)[1])))
-    wanted = arm.startswith("engine-slice-")
-    return {name: value for name, value in PRODUCT["prefs"].items() if (name in part) == wanted}
+    """engine-only-<f>: the prefs of family f alone; engine-minus-<f>: every pref but those of family f."""
+    wanted, key = arm.startswith("engine-only-"), arm.rsplit("-", 1)[1]
+    return {name: value for name, value in PRODUCT["prefs"].items() if (family(name) == key) == wanted}
 
 
 def make(arm, url):
@@ -414,7 +444,7 @@ def make(arm, url):
         return Retail(url, executable=os.environ["FF"], extra=PRODUCT["prefs"])
     if arm == "engine-onlyenv":
         return Retail(url, executable=os.environ["FF"], env=PRODUCT["env"])
-    if arm.startswith(("engine-slice-", "engine-minus-")):
+    if arm.startswith(("engine-only-", "engine-minus-")):
         return Retail(url, executable=os.environ["FF"], extra=kept_prefs(arm), env=PRODUCT["env"])
     if arm.endswith("-prof"):
         base = arm[: -len("-prof")]
@@ -464,7 +494,7 @@ class Arm:
             if report:
                 return report
             await self.raise_window()
-        raise RuntimeError("%s: the opener never was ready for round %d" % (self.arm, seq))
+        raise RuntimeError("%s: the opener never was ready for round %d, opener: %s" % (self.arm, seq, STATE.get(self.run, "never fetched")))
 
     async def press(self):
         if self.arm == "ours-cli":
@@ -561,17 +591,22 @@ async def amain(args):
         PRODUCT["prefs"] = browser.session._build_prefs()
         PRODUCT["env"] = browser.session._build_env(PRODUCT["prefs"])
     counts["shape"]["asked"] = shape
-    for index in range(SLICES):
-        if "engine-slice-%d" % index in order or "engine-minus-%d" % index in order:
+    for key in list(FAMILIES) + ["rest"]:
+        if "engine-only-" + key in order or "engine-minus-" + key in order:
             # names only: the values of the product's prefs are never printed
-            print("SLICE %d %s" % (index, " ".join(slice_of(PRODUCT["prefs"], index))), flush=True)
+            print("FAMILY %s %s" % (key, " ".join(sorted(n for n in PRODUCT["prefs"] if family(n) == key))), flush=True)
+    said = {}
+    listen(said)
     for arm in order:
         print("ARM %s" % arm, file=sys.stderr, flush=True)
+        said.clear()
         try:
             await measure(arm, system, url, args.rounds, args.load, shape, counts, rows)
         except Exception:  # noqa: BLE001 - one arm that breaks leaves the others their rounds
             counts["errors"][arm] = traceback.format_exc()[-1500:]
             print("ERROR %s: %s" % (arm, counts["errors"][arm]), flush=True)
+        counts.setdefault("said", {})[arm] = dict(said)
+        print("SAID %s %s" % (arm, json.dumps(said)), flush=True)
     server.shutdown()
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "rows.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
