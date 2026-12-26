@@ -1,6 +1,6 @@
 name: probe-observer
 
-# Probe branch only: which part of Juggler costs a page what it costs with the network observer off, and what of the observer the 1 MiB scripts pay (probe/observer/). Measures, judges nothing.
+# Probe branch only: whether what a page pays on the client's page is the container, the window or Juggler (probe/observer/, phase container). Measures, judges nothing.
 on:
   push:
     branches: [probe/80-network-observer]
@@ -58,8 +58,15 @@ jobs:
           echo "FF=$FF" >> "$GITHUB_ENV"
       - name: The retail Firefox 159.0
         uses: ./.github/actions/retail-firefox
+      - name: The retail Firefox 162.0.2, fetched and verified as the 159
+        shell: bash
+        run: |
+          python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail162"
+          python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail162" | sed 's/^INVPW_RETAIL_FIREFOX=/INVPW_RETAIL_FIREFOX_162=/' >> "$GITHUB_ENV"
       - name: The arms
         shell: bash
+        env:
+          PROBE_ARMS: ours,off,off-n
         run: |
           TEMP_DIR="$RUNNER_TEMP"
           if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
@@ -71,6 +78,7 @@ jobs:
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
+          PROBE_PHASE: container
         run: |
           set -euo pipefail
           RUN=(python -u probe/observer/run.py "$WORK/arms.json" "$OUT" ${{ matrix.machine }})

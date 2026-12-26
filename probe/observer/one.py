@@ -1,11 +1,17 @@
 """Probe (branch only): one browser in a process of its own. It takes commands as JSON lines on stdin and answers on stdout with lines that start with ``ARM ``.
 
-    python probe/observer/one.py <chrome> <ours|m-ours|off-shown|m2|m2-shown|retail> <firefox> <bodies site>
+    python probe/observer/one.py <chrome> <ours|m-ours|off-shown|m2|m2-shown|retail|retail162|persist> <firefox> <bodies site>
 
 The browser is driven with Marionette in scope (the work of the cache and of the pages of 100 scripts, as the test of the response bodies asks it). ``ours`` and ``off-shown`` are driven by
 the client; ``m-ours`` is our executable driven as retail is, with no Juggler pipe, with the profile and the environment the product launches with; ``m2`` and ``m2-shown`` are the product
-with its Juggler pipe, the pages opened and driven as retail is. ``-shown`` is the product with a window on a display of the kind retail is on. ``retail`` is the stock Firefox of the job.
+with its Juggler pipe, the pages opened and driven as retail is. ``-shown`` is the product with a window on a display of the kind retail is on. ``retail`` is the stock Firefox of the job,
+``retail162`` the official 162.0.2, ``persist`` the product on a persistent profile (its context is the default container).
+
+The command ``two`` loads the page of 100 scripts twice in a page of its own (first load: a new tab or window; second: the same one again). On the arms driven by Marionette the page is
+opened from chrome, the same way whatever the container: a tab of the window there is (``tab``) or a window as the client's ``new_page`` opens it (``win``), in the default container or in
+one of its own (on the arms with the Juggler pipe that one is the container of the client's context, the only one Juggler knows).
 """
+import contextlib
 import json
 import os
 import re
@@ -93,10 +99,82 @@ DOUBLED_JS = """(() => {
 })()"""
 
 
-def serve(driver, bodies_site):
+# A tab of the window there is, or a window with the same arguments the client's new_page gives it (TargetRegistry._newPageInternal).
+OPEN_JS = """
+const [uc, shape] = arguments;
+const principal = Services.scriptSecurityManager.getSystemPrincipal();
+if (shape === "tab") {
+  const win = Services.wm.getMostRecentWindow("navigator:browser");
+  win.gBrowser.selectedTab = win.gBrowser.addTab("about:blank", {userContextId: uc, triggeringPrincipal: principal});
+} else {
+  const {AppConstants} = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
+  const args = Cc["@mozilla.org/array;1"].createInstance(Ci.nsIMutableArray);
+  const url = Cc["@mozilla.org/supports-string;1"].createInstance(Ci.nsISupportsString);
+  url.data = "about:blank";
+  args.appendElement(url);
+  for (let i = 0; i < 4; i++) args.appendElement(null);
+  const id = Cc["@mozilla.org/supports-PRUint32;1"].createInstance(Ci.nsISupportsPRUint32);
+  id.data = uc;
+  args.appendElement(id);
+  args.appendElement(null);
+  args.appendElement(null);
+  args.appendElement(principal);
+  Services.ww.openWindow(null, AppConstants.BROWSER_CHROME_URL, "_blank", "chrome,dialog=no,all", args);
+}
+return "{}";
+"""
+STARTED_JS = 'return JSON.stringify({ready: [...Services.wm.getEnumerator("navigator:browser")].every(w => w.gBrowserInit && w.gBrowserInit.delayedStartupFinished)});'
+NEW_CONTAINER_JS = """
+const {ContextualIdentityService} = ChromeUtils.importESModule("moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs");
+return JSON.stringify({uc: ContextualIdentityService.create("probe", "fingerprint", "blue").userContextId});
+"""
+NO_AGENTS_JS = 'const [uc] = arguments; Services.prefs.setIntPref("probe.agents.off", uc); return "{}";'
+# The tab that shows the page: its container, its process, and how many windows and tabs there are.
+WHERE_JS = """
+const [url] = arguments;
+for (const win of Services.wm.getEnumerator("navigator:browser")) {
+  for (const tab of win.gBrowser.tabs) {
+    const b = tab.linkedBrowser;
+    if (b.currentURI.spec === url)
+      return JSON.stringify({uc: b.browsingContext.originAttributes.userContextId, pid: b.browsingContext.currentWindowGlobal.osPid, type: b.remoteType,
+                             windows: [...Services.wm.getEnumerator("navigator:browser")].length, tabs: win.gBrowser.tabs.length});
+  }
+}
+return JSON.stringify({uc: null});
+"""
+
+
+@contextlib.contextmanager
+def opened_page(bodies, driver, shape, uc):
+    session = driver.session
+
+    def handles():
+        return bodies._handles(session.call("content", "WebDriver:GetWindowHandles", {}))
+
+    before = set(handles())
+    driver.chrome.script(OPEN_JS, (uc, shape))
+    deadline = time.monotonic() + 60
+    while True:
+        new = [handle for handle in handles() if handle not in before]
+        if new and driver.chrome.script(STARTED_JS)["ready"]:
+            break
+        if time.monotonic() > deadline:
+            raise AssertionError("no %s in container %d within 60 s" % (shape, uc))
+        time.sleep(0.02)
+    session.call("content", "WebDriver:SwitchToWindow", {"handle": new[0], "name": new[0], "focus": True})
+    try:
+        yield driver
+    finally:
+        left = bodies._handles(session.call("content", "WebDriver:CloseWindow", {}))
+        session.call("content", "WebDriver:SwitchToWindow", {"handle": left[0], "name": left[0], "focus": True})
+
+
+def serve(driver, bodies_site, anchor=None):
+    """``anchor`` is the client's first page on the arms with the Juggler pipe driven by Marionette: its container is the one the ``ctx`` asks open their pages in."""
     import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as bodies
 
     waited = False
+    container = driver.chrome.script(CONTAINER_JS)["uc"] if anchor is not None else None
     for line in sys.stdin:
         ask = json.loads(line)
         what = ask["cmd"]
@@ -120,6 +198,27 @@ def serve(driver, bodies_site):
                     value["y"] = statistics.median(load["durations"])
                 if load["count"] != bodies.BODIES:
                     value["doubled"] = page.eval(DOUBLED_JS % {"marker": json.dumps("/script-%s/" % kind)})
+        elif what == "two":
+            if driver.kind == "ours":
+                holder = bodies._fresh_page(driver)
+            else:
+                if ask["ctx"] and container is None:
+                    container = driver.chrome.script(NEW_CONTAINER_JS)["uc"]
+                if ask["noagents"]:
+                    driver.chrome.script(NO_AGENTS_JS, (container,))
+                holder = opened_page(bodies, driver, ask["shape"], container if ask["ctx"] else 0)
+            value = []
+            with holder as page:
+                for _ in range(2):
+                    load = bodies._load(bodies_site, page, "small")
+                    row = {"load": load["load"], "count": load["count"], "origin": page.eval("performance.timeOrigin")}
+                    row.update(page.chrome.script(WHERE_JS, (bodies_site.url("/page-small"),)))
+                    if load["count"] != bodies.BODIES:
+                        row["doubled"] = page.eval(DOUBLED_JS % {"marker": json.dumps("/script-small/")})
+                    value.append(row)
+                if anchor is not None:          # does the client hear of the tab? With no agent born in it, it does not learn its address.
+                    anchor.evaluate("() => 1")
+                    value[-1]["client_sees"] = [other.url for other in anchor.context.pages if other is not anchor]
         else:
             raise SystemExit("unknown command %r" % what)
         answer({"value": value, "seconds": time.monotonic() - started})
@@ -142,10 +241,10 @@ def main(mode, who, firefox, bodies_base):
     _lab_egress.install(patch, Path(tempfile.mkdtemp(prefix="invpw-lab-")))     # as the tests have it (conftest): no launch asks the internet where it leaves from
     binary = firefox
 
-    if who == "retail":
+    if who in ("retail", "retail162"):
         from _retail_reference import ENV_VARIABLE
 
-        with RetailSession(os.environ[ENV_VARIABLE], CASES[CASE][0]) as session:
+        with RetailSession(os.environ[ENV_VARIABLE + ("_162" if who == "retail162" else "")], CASES[CASE][0]) as session:
             answer({"ready": True})
             serve(RetailDriver(session), bodies_site)
         patch.undo()
@@ -169,6 +268,17 @@ def main(mode, who, firefox, bodies_base):
         return
 
     extra = {"extra_args": MARIONETTE_ARGS, "extra_prefs": {"marionette.port": 0}}
+    if who == "persist":
+        with launch_case(binary, CASE, profile_dir=tempfile.mkdtemp(prefix="invpw-persist-"), **extra) as context:
+            page = context.new_page()
+            chrome = Chrome(page)
+            answer({"ready": True})
+            try:
+                serve(PlaywrightDriver(page, chrome), bodies_site)
+            finally:
+                chrome.close()
+        patch.undo()
+        return
     display = None
     try:
         if who.endswith("-shown"):
@@ -185,7 +295,7 @@ def main(mode, who, firefox, bodies_base):
             driver = RetailDriver(Session(chrome)) if who.startswith("m2") else PlaywrightDriver(page, chrome)
             answer({"ready": True})
             try:
-                serve(driver, bodies_site)
+                serve(driver, bodies_site, page if who == "m2" else None)
             finally:
                 chrome.close()
     finally:

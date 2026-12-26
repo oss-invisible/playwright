@@ -4,7 +4,7 @@
 
 Every copy drops the precompiled Juggler scripts, so they compare among themselves. Every replacement has to find its text exactly once: an engine whose source moved stops here.
 Arms: ``ours`` (repacked, unchanged); ``off`` (no listener, no http observers, no redirect sink, no proxy filter); ``off-a`` .. ``off-e``, ``off-m3`` (``off`` with a part of the content
-side taken away); ``nobody`` (no copy of the response body), ``nofile`` (the copy is made and never written), ``nolistener`` (no setNewListener: the end of a request comes from
+side taken away); ``off-n`` (``off`` with no agent in the container the pref ``probe.agents.off`` names); ``nobody`` (no copy of the response body), ``nofile`` (the copy is made and never written), ``nolistener`` (no setNewListener: the end of a request comes from
 http-on-stop-request), ``cpplist`` (Mozilla's nsStreamListenerTee is the listener of the channel, not the JavaScript object); ``ab`` (the events made cheaper and written when the
 main thread is idle, ``variants.py``), ``abfix`` (``ab`` with the heavy reads of the channel replaced by fixed values).
 """
@@ -130,6 +130,12 @@ NO_AGENTS = [(           # m3) no agent is born in the content process
     "    if (!this.browsingContext.originAttributes.userContextId)\n      return;\n",
 )]
 
+NO_AGENTS_PREF = [(      # no agent is born in the container the pref names (the probe sets it once the client's own page is up)
+    "    if (this.document.documentURI.startsWith('moz-extension://'))\n      return;\n",
+    "    if (this.document.documentURI.startsWith('moz-extension://'))\n      return;\n"
+    "    if (this.browsingContext.originAttributes.userContextId === Services.prefs.getIntPref('probe.agents.off', -1))\n      return;\n",
+)]
+
 NO_FILE = [(             # the copy is made in memory and never written: the file is under a file, so it cannot be opened
     "    this.path = PathUtils.join(directory, name);\n",
     "    this.path = PathUtils.join(Services.dirsvc.get('GreD', Ci.nsIFile).path, 'omni.ja', name);\n",
@@ -172,6 +178,7 @@ ARMS = {
     "off-d": OFF + of(CHANNEL, NOT_HELD),
     "off-e": OFF + of(RUNTIME, LAZY_DEBUGGEE) + of(TREE, QUIET_TREE) + of(MAIN, NO_PAGE_AGENT) + of(CHANNEL, NOT_HELD),
     "off-m3": OFF + of(CHILD, NO_AGENTS),
+    "off-n": OFF + of(CHILD, NO_AGENTS_PREF),
     "nobody": of(OBSERVER, NO_BODY),
     "nofile": of(OBSERVER, NO_FILE),
     "nolistener": of(OBSERVER, NO_LISTENER + END_FROM_OBSERVER),
@@ -247,7 +254,8 @@ def main():
     executable, root = Path(sys.argv[1]), Path(sys.argv[2])
     root.mkdir(parents=True, exist_ok=True)
     arms = {}
-    for arm in ARMS:
+    wanted = os.environ.get("PROBE_ARMS")
+    for arm in (wanted.split(",") if wanted else ARMS):
         copy = root / ("engine-" + arm)
         shutil.copytree(executable.parent, copy, symlinks=True)
         repack(copy, arm, root / "check")

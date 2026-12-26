@@ -8,6 +8,8 @@ Phase ``big`` (pages of 100 scripts of 1 MiB, the page F406 was seen on): ``reta
 Phase ``net`` (pages of 100 scripts of 1 KiB, every fourth round 200 hits of the cache): ``off``, ``ours``, ``ab``, ``abfix``, ``cpplist`` (``arms.py``).
 Every load of every arm also counts the entries of its scripts: when they are not 100 (F406) the line ``F406 <arm>`` says, for each name read twice, every field of its entries and how
 many requests the server saw for it in that load, and the names the server was not asked exactly once.
+Phase ``container`` (the only one when ``PROBE_PHASE=container``): every arm loads the page of 100 scripts twice in a page of its own, and the arms differ in who drives the browser, in
+whether the page is a tab or a window, and in its container (``CONTAINERS``; ``one.py``).
 All the browsers of a phase are open at once and take the units of work in turn, in the order of a Williams square, so drift and the state of the machine reach every arm alike.
 """
 import json
@@ -31,6 +33,18 @@ BIG = ["retail", "ours", "off", "nobody", "nofile", "nolistener", "cpplist"]
 # Step 0 of the native tap: 100 scripts and hits of the cache.
 NET = ["off", "ours", "ab", "abfix", "cpplist"]
 NET_ROUNDS = 24
+# arm: (who drives, engine copy, tab or window, in a container of its own, no agents born in that container)
+CONTAINERS = {
+    "r-tab": ("retail162", "ours", "tab", False, False), "r-tab-c": ("retail162", "ours", "tab", True, False),
+    "r-win": ("retail162", "ours", "win", False, False), "r-win-c": ("retail162", "ours", "win", True, False),
+    "m-tab": ("m-ours", "ours", "tab", False, False), "m-tab-c": ("m-ours", "ours", "tab", True, False),
+    "m-win": ("m-ours", "ours", "win", False, False), "m-win-c": ("m-ours", "ours", "win", True, False),
+    "j-tab": ("m2", "off", "tab", False, False), "j-tab-c": ("m2", "off", "tab", True, False),
+    "j-win": ("m2", "off", "win", False, False), "j-win-c": ("m2", "off", "win", True, False),
+    "j-win-c-noagents": ("m2", "off-n", "win", True, True),
+    "cl-win": ("ours", "off", None, None, False), "cl-persist": ("persist", "off", None, None, False),
+}
+CONTAINER_ROUNDS = 30
 # name of the arm: the engine copy it runs (arms.py) and who drives it (one.py)
 ENGINE = {"retail": "ours", "m-ours": "ours", "m2": "off", "m2-shown": "off", "m2-a": "off-a", "m2-b": "off-b", "m2-c": "off-c", "m2-d": "off-d", "m2-e": "off-e", "m3": "off-m3", "off-shown": "off"}
 WHO = {"retail": "retail", "m-ours": "m-ours", "m2": "m2", "m2-shown": "m2-shown", "m2-a": "m2", "m2-b": "m2", "m2-c": "m2", "m2-d": "m2", "m2-e": "m2", "m3": "m2", "off-shown": "off-shown"}
@@ -41,9 +55,10 @@ class Arm:
         self.name = name
         env = dict(os.environ, PYTHONPATH=str(ROOT / "tests"))
         env.pop("INVISIBLE_SEAL_FILE", None)
-        engine = arms[ENGINE.get(name, name)]
+        engine = arms[CONTAINERS[name][1] if name in CONTAINERS else ENGINE.get(name, name)]
         env["INVISIBLE_SEAL_FILE"] = engine["seal"]
-        self.process = subprocess.Popen([sys.executable, "-u", str(HERE / "one.py"), "chrome", WHO.get(name, "ours"), engine["binary"], site], stdin=subprocess.PIPE,
+        who = CONTAINERS[name][0] if name in CONTAINERS else WHO.get(name, "ours")
+        self.process = subprocess.Popen([sys.executable, "-u", str(HERE / "one.py"), "chrome", who, engine["binary"], site], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=env, cwd=str(cwd))
         self.lines = queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
@@ -132,13 +147,31 @@ def table(label, names, record, hit_key="hits"):
                                          "%.1f" % statistics.median(r["y"] for r in rows) if rows and "y" in rows[0] else "-"), flush=True)
 
 
+def container_table(record):
+    """Per arm: the median of the first and of the second load, the containers of the pages, and in how many units the first load had a process not seen before by the arm."""
+    print("| container arm | first load ms | second load ms | containers | new process on the first load | units |", flush=True)
+    for name in CONTAINERS:
+        units = record["container"].get(name, [])
+        if not units:
+            continue
+        seen, new = set(), 0
+        for first, second in units:
+            new += first.get("pid") not in seen
+            seen.update((first.get("pid"), second.get("pid")))
+        print("| %s | %.1f | %.1f | %s | %d | %d |" % (name, statistics.median(u[0]["load"] for u in units), statistics.median(u[1]["load"] for u in units),
+                                                  sorted({row.get("uc") for u in units for row in u}, key=str), new, len(units)), flush=True)
+        print("  %s process type: %s; same document twice: %d" % (name, units[0][0].get("type"), sum(u[0]["origin"] == u[1]["origin"] for u in units)), flush=True)
+        if "client_sees" in units[0][1]:
+            print("  %s client sees the tab with its address: %d of %d" % (name, sum(any("page-small" in url for url in u[1]["client_sees"]) for u in units), len(units)), flush=True)
+
+
 def main(arms_file, out, machine):
     import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as bodies
 
     arms = json.loads(Path(arms_file).read_text(encoding="utf-8"))
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    record = {"system": "windows" if sys.platform == "win32" else "linux", "machine": int(machine), "hits": {}, "content": {}, "big": {}, "net": {}, "nethits": {}, "dead": {}}
+    record = {"system": "windows" if sys.platform == "win32" else "linux", "machine": int(machine), "hits": {}, "content": {}, "big": {}, "net": {}, "nethits": {}, "container": {}, "dead": {}}
     dead = record["dead"]
 
     loads = record["loads"] = {}       # arm -> [loads of a page of 100 scripts, loads that read another number]
@@ -171,13 +204,36 @@ def main(arms_file, out, machine):
             record["nethits"].setdefault(name, []).append(arm.ask(cmd="hits"))
         record["net"].setdefault(name, []).append(counted(arm, name, "scripts"))
 
+    def container(arm, name, round_):
+        _, _, shape, ctx, noagents = CONTAINERS[name]
+        rows = arm.ask(cmd="two", shape=shape, ctx=ctx, noagents=noagents)
+        seen = loads.setdefault(name, [0, 0])
+        for row in rows:
+            seen[0] += 1
+            if row["count"] != bodies.BODIES:
+                seen[1] += 1
+                print("F406 %s: %d entries %s" % (name, row["count"], json.dumps(row["doubled"])), flush=True)
+        record["container"].setdefault(name, []).append(rows)
+
+    only_container = os.environ.get("PROBE_PHASE") == "container"
     with bodies._Site() as server, tempfile.TemporaryDirectory(prefix="invpw-probe-", ignore_cleanup_errors=True) as cwd:
         try:
-            phase("net", NET, NET_ROUNDS, net, arms, server.url(""), cwd, dead)
-            phase("content", CONTENT, CONTENT_ROUNDS, content, arms, server.url(""), cwd, dead)
-            phase("big", BIG, BIG_ROUNDS, big, arms, server.url(""), cwd, dead)
+            if only_container:
+                phase("container", list(CONTAINERS), CONTAINER_ROUNDS, container, arms, server.url(""), cwd, dead)
+            else:
+                phase("net", NET, NET_ROUNDS, net, arms, server.url(""), cwd, dead)
+                phase("content", CONTENT, CONTENT_ROUNDS, content, arms, server.url(""), cwd, dead)
+                phase("big", BIG, BIG_ROUNDS, big, arms, server.url(""), cwd, dead)
         finally:
             (out / ("f463-%s-%s.json" % (record["system"], machine))).write_text(json.dumps(record), encoding="utf-8")
+
+    if only_container:
+        for name, (made, cases) in record["loads"].items():
+            print("F406 loads of %s: %d, cases %d" % (name, made, cases), flush=True)
+        container_table(record)
+        if dead:
+            raise SystemExit("FAIL arms that stopped: %s" % sorted(dead))
+        return
 
     for name in CONTENT:        # the content arms are the tabs of the default container: anywhere else they would measure the unpatched code
         seen = sorted({row["uc"] for row in record["content"].get(name, [])})
