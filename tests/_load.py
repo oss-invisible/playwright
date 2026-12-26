@@ -27,7 +27,7 @@ import threading
 import time
 import uuid
 from collections import Counter
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Tuple
 
 import psutil
 from invisible_core import _engine_env
@@ -41,6 +41,12 @@ from _waits import open_by_key
 GUARD_S = 900.0
 #: The longest a reaper is waited for before a count (its own grace and timeout are a few seconds).
 REAPER_S = 60.0
+#: Seconds a person gives one action of a page: the client's own default.
+USER_S = 30.0
+#: The guard of one action while many pages act at once: only a stuck one reaches it, and it decides no outcome of a healthy run.
+ACTION_GUARD_S = 120.0
+#: The actions of one page of the load on one loop, in their order.
+ACTIONS = ("first goto", "second goto", "selector", "download", "popup")
 SIDES = ("stock", "ours", "stock", "ours")
 #: What ours may not reach over stock, per action (``judge``).
 COUNT_LIMIT = 0.5
@@ -412,11 +418,40 @@ def judge(name: str, runs: List[Dict[str, Any]], declared: Dict[str, int] = {}, 
     for half, label in (("early", "first half "), ("late", "second half ")):
         for key in sorted(set().union(*(run.get(half, {}) for run in runs))):
             show(label + key, [run.get(half, {}).get(key, 0) for run in runs])
+    _keep(name, {"sides": sides, "growth": runs, "first_over": first_over, "over": over})
+    return over
+
+
+def _keep(name: str, content: Any) -> None:
+    """``content`` as ``load-<name>.json`` among the evidence of the job, on a runner."""
     if os.environ.get("RUNNER_TEMP"):
-        evidence = os.path.join(os.environ["RUNNER_TEMP"], "invpw-evidence", "load")
-        os.makedirs(evidence, exist_ok=True)
-        with open(os.path.join(evidence, "load-%s.json" % name), "w", encoding="utf-8") as out:
-            json.dump({"sides": sides, "growth": runs, "first_over": first_over, "over": over}, out, indent=1)
+        folder = os.path.join(os.environ["RUNNER_TEMP"], "invpw-evidence", "load")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "load-%s.json" % name), "w", encoding="utf-8") as out:
+            json.dump(content, out, indent=1)
+
+
+@contextlib.contextmanager
+def timed(durations: Dict[str, List[float]], kind: str) -> Iterator[None]:
+    """The seconds of one action of ``kind``, kept only when it finishes."""
+    started = time.monotonic()
+    yield
+    durations[kind].append(time.monotonic() - started)
+
+
+def judge_times(durations: Dict[str, List[float]], started: int) -> List[str]:
+    """``durations``: the seconds of every finished action of each kind of ``ACTIONS``; ``started``: how many of each kind the pages had to make. Of each kind at least
+    nine in ten finish within the ``USER_S`` a person waits; returns the kinds where they do not.
+
+    Not each action: with 30 pages at once on a Windows runner the first goto takes 6 s in the median and up to 23 s (runs 51550221064 and 51563333686), so the client's
+    30 s is the tail of the load, and one job of 63 met it on one goto (run 51876814581, job 160386760899). The slowness this load is there to catch is one of many
+    actions at once: with an empty security state the ninth decile of a goto was 37 to 59 s."""
+    over = []
+    for kind in ACTIONS:
+        within = sum(1 for seconds in durations.get(kind, []) if seconds <= USER_S)
+        if within * 10 < started * 9:
+            over.append("%s: %d of %d finished within %.0f s" % (kind, within, started, USER_S))
+    _keep("loop-actions", {"durations": durations, "started": started, "over": over})
     return over
 
 

@@ -1,7 +1,9 @@
 """Every action finishes with many browsers, many pages and many threads at once (tests/_load.py): a process with one browser per thread, one client with many browsers on one
 loop.
 
-What is stuck says so by itself: the test ends when every thread has ended, and the watchdog of the suite dumps the stacks of the ones that have not.
+What is stuck says so by itself: the test ends when every thread has ended, and the watchdog of the suite dumps the stacks of the ones that have not. On the one loop,
+where 30 pages act at once, each action has a guard of its own (``_load.ACTION_GUARD_S``) and nine in ten of each kind finish within the time a person waits
+(``_load.judge_times``).
 """
 from __future__ import annotations
 
@@ -61,31 +63,45 @@ def test_browsers_of_many_threads_finish_every_action(firefox_binary):
 def test_browsers_of_one_loop_finish_every_action(firefox_binary):
     from invisible_playwright.async_api import InvisiblePlaywright
 
+    durations = {kind: [] for kind in _load.ACTIONS}
+    errors = []
+
     async def cycle(browser, base):
         context = await browser.new_context()
+        context.set_default_timeout(_load.ACTION_GUARD_S * 1000)
         await context.route("**/again*", lambda route: route.continue_())
         page = await context.new_page()
-        await page.goto(base + "/")
-        await page.goto(base + "/again")
-        await page.wait_for_selector("body[data-data]")
-        async with page.expect_download() as download:
-            await page.click("#dl")
-        await (await download.value).path()
-        async with page.expect_popup() as popup:      # last, as in _load.visit
-            await page.focus("#open")
-            await page.keyboard.press("Enter")
-        await (await popup.value).close()
+        with _load.timed(durations, "first goto"):
+            await page.goto(base + "/")
+        with _load.timed(durations, "second goto"):
+            await page.goto(base + "/again")
+        with _load.timed(durations, "selector"):
+            await page.wait_for_selector("body[data-data]")
+        with _load.timed(durations, "download"):
+            async with page.expect_download() as download:
+                await page.click("#dl")
+            await (await download.value).path()
+        with _load.timed(durations, "popup"):
+            async with page.expect_popup() as popup:      # last, as in _load.visit
+                await page.focus("#open")
+                await page.keyboard.press("Enter")
+            opened = await popup.value
+        await opened.close()
         await context.close()
 
     async def one(base):
         async with InvisiblePlaywright(seed=20260723, binary_path=firefox_binary, headless=True) as browser:
-            await asyncio.gather(*(cycle(browser, base) for _ in range(CYCLES)))
+            ended = await asyncio.gather(*(cycle(browser, base) for _ in range(CYCLES)), return_exceptions=True)
+            errors.extend(error for error in ended if error is not None)
 
     async def many(base):
         await asyncio.gather(*(one(base) for _ in range(BROWSERS)))
 
     with _load.Site() as base:
         asyncio.run(many(base))
+    over = _load.judge_times(durations, BROWSERS * CYCLES)
+    assert errors == []      # every action finishes: a stuck one ends on its guard
+    assert over == []
 
 
 def test_a_served_browser_finishes_every_action_of_many_clients_and_forgets_what_they_closed(firefox_binary, tmp_path):
