@@ -147,6 +147,9 @@ def test_a_server_reads_the_pages_of_a_message_from_the_objects_it_names():
     assert pages({"id": 2}, "page@1") == ONE
     assert pages({"guid": "context@1", "method": "close", "params": {}}, None) is None
     assert pages({"id": 3, "result": {"value": {"guid": "page@1", "other": 1}}}, "context@1") is None
+    assert pages({"guid": "context@1", "method": "__adopt__", "params": {"guid": "request@1"}}, None) == ONE
+    # What a call returns is not read below its top: the cost of a message does not grow with the value in it.
+    assert pages({"id": 4, "result": {"value": {"a": [second], "id": 1}}}, "page@1") == ONE
 
 
 def test_events_and_replies_of_the_in_process_transport_leave_by_the_way_out():

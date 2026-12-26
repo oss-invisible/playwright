@@ -749,25 +749,21 @@ class Server:
             self._transport.emit_message(message)
 
     def _pages_of(self, message: Dict, about: Optional[str]) -> Optional[FrozenSet[str]]:
-        """The pages `message` speaks of, for `way_out`: of the object that says it or whose call it answers (`about`), of the one it
-        creates, and of every channel it names. None when it speaks of none, and then it waits for every place."""
-        params = message.get("params")
+        """The pages `message` speaks of, for `way_out`: of the object that says it or whose call it answers (`about`), and of every object
+        named at the top of what it carries (its `params` or its `result`): the one it creates or adopts (`guid`), a channel, a list of
+        channels. Nothing deeper is read, so the cost does not grow with the value a call returns. None when it speaks of no page, and
+        then it waits for every place."""
         guids = [about, message.get("guid")]
-        if message.get("method") == "__create__":
-            guids.append(params.get("guid"))
-        stack = [message.get("result"), params]
-        while stack:
-            node = stack.pop()
-            if isinstance(node, dict):
-                if len(node) == 1 and isinstance(node.get("guid"), str):
-                    guids.append(node["guid"])
-                else:
-                    stack.extend(node.values())
-            elif isinstance(node, (list, tuple)):
-                stack.extend(node)
+        body = message.get("params") if "method" in message else message.get("result")
+        if isinstance(body, dict):
+            guids.append(body.get("guid"))
+            for value in body.values():
+                for item in value if isinstance(value, (list, tuple)) else (value,):
+                    if isinstance(item, dict) and len(item) == 1:
+                        guids.append(item.get("guid"))
         pages = set()
         for guid in guids:
-            obj = self._objects.get(guid)
+            obj = self._objects.get(guid) if isinstance(guid, str) else None
             page = obj.ending_page() if obj is not None else None
             if page is not None:
                 pages.add(page.guid)
