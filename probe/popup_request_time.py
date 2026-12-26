@@ -42,6 +42,16 @@ ARMS = ("retail", "retail2", "ours-sys", "ours-nv", "ours-cli")
 # own prefs and environment (engine-prefs) or with neither (engine-bare).
 PRODUCT: dict = {}
 PIN = {"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}
+# Arms that end in "-prof" (engine-prefs-prof, engine-bare-prof, ours-sys-prof) start the Gecko profiler in the browser; the profile is written
+# when the browser quits, in OUT/profiles/<arm>.json.
+PROFILES: dict = {}
+QUIT_S = 150.0
+
+
+def profiler_env(arm):
+    return {"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_INTERVAL": "1", "MOZ_PROFILER_STARTUP_ENTRIES": str(1 << 24),
+            "MOZ_PROFILER_STARTUP_FEATURES": "js,ipcmessages,cpu", "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain,Socket Thread",
+            "MOZ_PROFILER_SHUTDOWN": str(PROFILES["dir"] / (arm + ".json"))}
 ARRIVAL_S, READY_S, REFOCUS_S, HOLD_S = 20.0, 90.0, 8.0, 0.05
 
 OPENER = b"""<!doctype html><meta charset=utf-8><title>opener</title><body style="margin:0">
@@ -239,6 +249,9 @@ class Windows:
         x, y, w, h = shape["rect"]
         self.user32.SetWindowPos(handle, None, x, y, w, h, 0x0004)
 
+    def close(self, hwnd):
+        self.user32.PostMessageW(wintypes.HWND(hwnd), 0x0010, 0, 0)
+
     def raise_window(self, hwnd):
         x, y, w, h = self.rect(hwnd)
         width, height = self.user32.GetSystemMetrics(0), self.user32.GetSystemMetrics(1)
@@ -286,13 +299,17 @@ class Linux:
     def raise_window(self, window):
         self._tool("windowactivate", "--sync", str(window))
 
+    def close(self, window):
+        self.raise_window(window)
+        self._tool("key", "--clearmodifiers", "ctrl+q")
+
 
 class Retail:
     """Mozilla's Firefox 159.0 on a fresh profile, with the page on its command line and nothing that drives it."""
 
     def __init__(self, url, executable=None, extra=None, env=None):
         self.url, self.process, self.profile, self.page = url, None, None, None
-        self.executable, self.extra, self.env = executable, extra or {}, env
+        self.executable, self.extra, self.env, self.closer = executable, extra or {}, env, None
 
     async def __aenter__(self):
         from _retail_reference import PROFILE_PREFS, retail_executable
@@ -309,6 +326,16 @@ class Retail:
 
     async def __aexit__(self, *exc):
         import psutil
+
+        if self.closer is not None:
+            try:
+                self.closer()
+            except Exception:  # noqa: BLE001 - the kill below still runs
+                traceback.print_exc()
+            await asyncio.sleep(2.0)
+            deadline = time.monotonic() + QUIT_S
+            while time.monotonic() < deadline and any(self.profile in " ".join(p.info["cmdline"] or []) for p in psutil.process_iter(["cmdline"])):
+                await asyncio.sleep(1.0)
 
         mine = [p for p in psutil.process_iter(["pid", "cmdline"]) if p.info["cmdline"] and any(self.profile in part for part in p.info["cmdline"])]
         for process in [psutil.Process(self.process.pid)] if self.process.poll() is None else []:
@@ -330,13 +357,17 @@ class Retail:
 class Ours:
     """The product, launched as a user launches it."""
 
-    def __init__(self, url, no_viewport=False):
+    def __init__(self, url, no_viewport=False, extra_env=None):
         self.url, self.no_viewport, self.session, self.page = url, no_viewport, None, None
+        self.extra_env = extra_env
 
     async def __aenter__(self):
         from invisible_playwright.async_api import InvisiblePlaywright
 
         self.session = InvisiblePlaywright(seed=42, pin=PIN, binary_path=os.environ["FF"], humanize=False, headless=False)
+        if self.extra_env:
+            built, extra = self.session._build_env, self.extra_env
+            self.session._build_env = lambda prefs: {**built(prefs), **extra}
         browser = await self.session.__aenter__()
         context = await (browser.new_context(no_viewport=True) if self.no_viewport else browser.new_context())
         self.page = await context.new_page()
@@ -348,6 +379,14 @@ class Ours:
 
 
 def make(arm, url):
+    if arm.endswith("-prof"):
+        base = arm[: -len("-prof")]
+        if base == "ours-sys":
+            return Ours(url, extra_env=profiler_env(arm))
+        prefs = dict(PRODUCT["prefs"] if base == "engine-prefs" else {}, **{"browser.warnOnQuit": False, "browser.tabs.warnOnClose": False,
+                                                                           "browser.warnOnQuitShortcut": False})
+        env = dict(PRODUCT["env"] if base == "engine-prefs" else os.environ, **profiler_env(arm))
+        return Retail(url, executable=os.environ["FF"], extra=prefs, env=env)
     if arm == "retail-prefs":
         return Retail(url, extra=PRODUCT["prefs"])
     if arm == "engine-bare":
@@ -417,6 +456,8 @@ async def measure(arm, system, url, rounds, load, shape, counts, out):
             if not arm.startswith("ours"):
                 system.set_shape(state.window, shape)
                 await asyncio.sleep(1.0)
+                if arm.endswith("-prof"):
+                    browser.closer = lambda: system.close(state.window)
             counts["shape"][arm] = system.shape(state.window)
             if load == "busy":
                 busy.extend(subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(2 * os.cpu_count()))
@@ -470,6 +511,8 @@ async def amain(args):
     counts = {"shape": {}, "lost": {}, "refocused": {}, "errors": {}}
     rows = []
     order = args.arms.split(",")
+    PROFILES["dir"] = args.out.resolve() / "profiles"
+    PROFILES["dir"].mkdir(parents=True, exist_ok=True)
     order = order[args.shard % len(order):] + order[:args.shard % len(order)]
     async with Ours(url + "shape") as browser:
         first = Arm("shape", system, browser, "shape")
