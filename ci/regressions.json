@@ -7904,5 +7904,27 @@
   "fix": "oss-invisible/playwright@59f389dd4407897b883a99303f1e35703fb7af3a",
   "pr": "oss-invisible/playwright#828",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_a_background_host_may_be_named_only_after_the_close_of_the_launch_began",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The lab had no rule for a background service of Firefox named on the road of a launch after its close began (F369: the road is written doh-none at the close), so a run was red on ads.mozilla.org when the new tab page preloaded at the close asked it (run 51870536723)",
+  "fix": "oss-invisible/playwright@9333638c916bdf7da516b8eaa776be4a070cb742",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_long_session_judge_is_red_on_a_leak.py::test_a_session_over_on_a_noisy_round_is_judged_again_on_both_rounds",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A long session was judged on one round of two runs a side, and a count that moves with the machine was red on the one machine where stock was at its lowest (handles of the pages session, run 51870536723)",
+  "fix": "oss-invisible/playwright@2b37e8bef010a7dcdcd22b6ddb63cb685c450878",
+  "pr": "oss-invisible/playwright#828",
+  "added": "2026-12-26"
  }
 ]
