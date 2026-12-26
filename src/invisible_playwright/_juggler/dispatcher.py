@@ -468,6 +468,9 @@ class Dispatcher:
     #: name -> bound-method-name. ⛔ EXPLICIT. See the class docstring.
     METHODS: Dict[str, str] = {}
 
+    #: None until `__init__` gives it: what is said of an object still being built (`Server._merge`) reads it.
+    guid: Optional[str] = None
+
     def __init__(self, server: "Server", parent: Optional["Dispatcher"],
                  initializer: Optional[Dict] = None,
                  guid: Optional[str] = None) -> None:
@@ -842,6 +845,10 @@ class Server:
         pages, contexts, within = set(), set(), set()
         for obj in named:
             page = obj.ending_page()
+            # A page still being built has no guid, and so no lane of its own: what is said before it is registered (the `__create__`
+            # of its main frame, announced first) is its context's.
+            if page is not None and page.guid is None:
+                page = None
             if page is not None:
                 pages.add(page.guid)
             node = page.parent if page is not None else obj

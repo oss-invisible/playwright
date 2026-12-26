@@ -7142,7 +7142,10 @@ def _told_to_the_answer(write: Callable) -> Callable:
         command = answer.writing()
 
         def heard(reply: Any) -> None:
-            answer.answered(command)
+            # A closed pipe is no answer of the engine, and whoever waits for this reply goes on to wait for the browser's last lines
+            # (`PendingReply.closed`): no place is taken for it, so none is held over that wait.
+            if not reply.closed():
+                answer.answered(command)
             if on_done is not None:
                 on_done(reply)
 
