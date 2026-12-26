@@ -35,6 +35,8 @@ import pytest
 
 from _e2e_verdicts import MDNS_RETRY_MS, opened_at_the_retry_problem
 from _evidence_with_files import FailureEvidenceWithFiles, probe_machine, tee_browser_output
+from _fission_frames import Sites, assert_other_process, wait_frame
+from _host_address import this_host_address
 from _mdns_listener import MdnsListener
 from _udp_port_probe import _free_port_between
 from test_webrtc_realness import _e2e_binary, _launch, _launch_behind, candidates, decode_priority, host_candidates, is_mdns  # noqa: F401
@@ -400,6 +402,114 @@ def test_the_ports_of_a_candidate_pool_are_those_of_a_windows_machine(local_http
     assert all(49152 <= port <= 65535 for port in by_rank.values()), by_rank
     v4, v6 = by_rank[126], by_rank[127]
     assert v6 == v4 + 1 or free_between is None, _not_consecutive(v4, v6, free_between)
+
+
+# The two ends of a connection in two processes: the top page on one site and a frame of another site, which talk over postMessage only.
+_PEER_PAGE = r"""<!doctype html><meta charset=utf-8><title>peer</title><script>
+const pc = new RTCPeerConnection();
+const early = [];
+let top_ = null, described = false;
+const post = message => top_.postMessage(message, '*');
+pc.onicecandidate = e => { if (e.candidate && e.candidate.candidate) post({candidate: e.candidate.toJSON()}); };
+pc.ondatachannel = ev => { ev.channel.onmessage = m => ev.channel.send('pong:' + m.data); };
+addEventListener('message', async e => {
+  top_ = e.source;
+  const m = e.data;
+  if (m.offer) {
+    await pc.setRemoteDescription(m.offer);
+    described = true;
+    for (const c of early.splice(0)) await pc.addIceCandidate(c);
+    await pc.setLocalDescription(await pc.createAnswer());
+    post({answer: pc.localDescription.toJSON()});
+  } else if (m.candidate) {
+    if (described) await pc.addIceCandidate(m.candidate); else early.push(m.candidate);
+  } else if (m.stats) {
+    const out = [];
+    (await pc.getStats()).forEach(r => { if (r.type === 'local-candidate' || r.type === 'remote-candidate') out.push(r.address || ''); });
+    post({stats: out});
+  }
+});
+</script>"""
+
+_TOP_PAGE = '<!doctype html><meta charset=utf-8><title>pair across processes</title><iframe src="%s"></iframe>'
+
+_ACROSS_JS = r"""async () => {
+  const peer = document.querySelector('iframe').contentWindow;
+  const t0 = performance.now();
+  const pc = new RTCPeerConnection();
+  const early = [];
+  let described = false, peerAddresses = null, opened = null, echoed = false;
+  const post = message => peer.postMessage(message, '*');
+  pc.onicecandidate = e => { if (e.candidate && e.candidate.candidate) post({candidate: e.candidate.toJSON()}); };
+  const dc = pc.createDataChannel('x');
+  dc.onopen = () => { opened = Math.round(performance.now() - t0); dc.send('ping'); };
+  dc.onmessage = m => { echoed = m.data === 'pong:ping'; };
+  addEventListener('message', async e => {
+    if (e.source !== peer) return;
+    const m = e.data;
+    if (m.answer) {
+      await pc.setRemoteDescription(m.answer);
+      described = true;
+      for (const c of early.splice(0)) await pc.addIceCandidate(c);
+    } else if (m.candidate) {
+      if (described) await pc.addIceCandidate(m.candidate); else early.push(m.candidate);
+    } else if (m.stats) peerAddresses = m.stats;
+  });
+  await pc.setLocalDescription(await pc.createOffer());
+  post({offer: pc.localDescription.toJSON()});
+  // Until the channel has opened and echoed, for 30 s; the loop keeps the longest time it did not run (`_e2e_verdicts.opened_at_the_retry_problem`).
+  let stalled = 0, last = performance.now();
+  const deadline = last + 30000;
+  while (performance.now() < deadline && !(opened !== null && echoed)) {
+    await new Promise(r => setTimeout(r, 5));
+    const t = performance.now();
+    stalled = Math.max(stalled, t - last);
+    last = t;
+  }
+  post({stats: true});
+  while (performance.now() < deadline + 5000 && peerAddresses === null) await new Promise(r => setTimeout(r, 5));
+  const stats = await pc.getStats();
+  const byId = {};
+  stats.forEach(r => { byId[r.id] = r; });
+  const addresses = [];
+  let pair = null;
+  stats.forEach(r => {
+    if (r.type === 'local-candidate' || r.type === 'remote-candidate') addresses.push(r.address || '');
+    if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || !pair)) {
+      const l = byId[r.localCandidateId] || {}, rm = byId[r.remoteCandidateId] || {};
+      pair = {local: l.protocol, remote: rm.protocol, localType: l.candidateType, remoteType: rm.candidateType};
+    }
+  });
+  pc.close();
+  return {opened, echoed, stalled: Math.round(stalled), pair, addresses, peerAddresses};
+}"""
+
+
+def test_two_connections_of_two_processes_connect_from_their_hosts(socks5_tcp_only, monkeypatch):
+    """A page and a frame of another site, so two content processes: the address the two declare exists nowhere on the machine, and every datagram
+    one sends to the other must be delivered on the machine. A datagram sent on the wire to the declared address never arrives, so the channel
+    opening with a direct pair is the proof that none left. No candidate either end reads in its statistics is an address of this machine."""
+    with Sites() as sites:
+        sites.route("A", "/", _TOP_PAGE % sites.url("B", "/peer"))
+        sites.route("B", "/peer", _PEER_PAGE)
+
+        def across(page):
+            frame = wait_frame(page, sites.origin["B"], "/peer")
+            frame.wait_for_load_state()
+            assert_other_process(page.main_frame, frame)
+            return page.evaluate(_ACROSS_JS)
+
+        res = _session(V4_ONLY, socks5_tcp_only, sites.url("A", "/"), monkeypatch, 42, across)
+    assert res["echoed"] and res["opened"] is not None, "the data channel between the two processes did not open: %r" % (res,)
+    pair = res["pair"]
+    assert pair, "the browser reports no nominated pair: %r" % (res,)
+    assert pair["local"] == "udp" and pair["remote"] == "udp", "the connection did not take UDP at both ends: %r" % (pair,)
+    assert pair["localType"] in ("host", "prflx") and pair["remoteType"] in ("host", "prflx"), "the pair is not direct and local: %r" % (pair,)
+    assert res["peerAddresses"] is not None, "the frame did not give the addresses of its statistics: %r" % (res,)
+    own = {this_host_address(), "127.0.0.1", "::1"}
+    assert not [a for a in res["addresses"] + res["peerAddresses"] if a in own], "a page reads an address of this machine: %r" % (res,)
+    problem = opened_at_the_retry_problem(res["opened"], res["stalled"], MDNS_RETRY_MS)
+    assert problem is None, problem
 
 
 def test_two_connections_on_one_page_connect_in_the_time_of_retail(local_https_page, socks5_tcp_only, monkeypatch, capsys):
