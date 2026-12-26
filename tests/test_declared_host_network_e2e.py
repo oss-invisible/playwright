@@ -366,6 +366,42 @@ def test_two_connections_on_one_page_get_their_own_port_pair(local_https_page, d
         assert v6 == v4 + 1 or free_between is None, _not_consecutive(v4, v6, free_between)
 
 
+# A gathering of a connection with a candidate pool: the sockets are bound at its construction, the candidates are read from the description.
+_POOLED_GATHER_JS = r"""async () => {
+  const pc = new RTCPeerConnection({iceServers: [], iceCandidatePoolSize: 1});
+  pc.createDataChannel('');
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise(resolve => {
+    const timer = setTimeout(resolve, 30000);
+    const done = () => { if (pc.iceGatheringState === 'complete') { clearTimeout(timer); resolve(); } };
+    pc.addEventListener('icegatheringstatechange', done);
+    done();
+  });
+  const cands = pc.localDescription.sdp.match(/candidate:[^\r\n]*/g) || [];
+  pc.close();
+  return cands;
+}"""
+
+
+def _pooled_gather_and_probe(page):
+    hosts = host_candidates(candidates(page.evaluate(_POOLED_GATHER_JS)))
+    by_rank = _udp_ports_by_rank(hosts)
+    if 126 in by_rank and 127 in by_rank:
+        return by_rank, _free_port_between(by_rank[126], by_rank[127])
+    return by_rank, None
+
+
+@pytest.mark.wall_clock
+def test_the_ports_of_a_candidate_pool_are_those_of_a_windows_machine(local_https_page, dual_stack_gateway, monkeypatch):
+    """A candidate pool binds its sockets through the same factory as any gathering, so its two UDP hosts have the ranks and the port pair of the others
+    (the rule and the probe are those of ``test_the_host_ports_are_those_of_a_windows_machine``)."""
+    by_rank, free_between = _session(DUAL, dual_stack_gateway, local_https_page, monkeypatch, 42, _pooled_gather_and_probe)
+    assert sorted(by_rank) == [126, 127], by_rank
+    assert all(49152 <= port <= 65535 for port in by_rank.values()), by_rank
+    v4, v6 = by_rank[126], by_rank[127]
+    assert v6 == v4 + 1 or free_between is None, _not_consecutive(v4, v6, free_between)
+
+
 def test_two_connections_on_one_page_connect_in_the_time_of_retail(local_https_page, socks5_tcp_only, monkeypatch, capsys):
     """The names the browser registered for itself must resolve although the declared address is not the host's, and
     the connection must take the road retail takes. Five cold launches; EVERY one is judged on the road, none on the clock:
