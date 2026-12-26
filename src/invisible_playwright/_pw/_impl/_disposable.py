@@ -13,11 +13,10 @@
 # limitations under the License.
 
 import asyncio
-import inspect
 import traceback
 from typing import Awaitable, Callable, Dict
 
-from invisible_playwright._pw._impl._connection import ChannelOwner
+from invisible_playwright._pw._impl._connection import ChannelOwner, _capture_stack_trace
 from invisible_playwright._pw._impl._errors import Error, is_target_closed_error
 # MODIFIED by invisible_playwright: the wait of a sync call takes its callback with it (upstream 1.65, #3230 and #3311).
 from invisible_playwright._pw._impl._sync_base import wait_for_future
@@ -77,7 +76,11 @@ class DisposableStub:
             coro.close()  # type: ignore
             raise Error("Event loop is closed! Is Playwright already stopped?")
         task = self._loop.create_task(coro)  # type: ignore
-        setattr(task, "__pw_stack__", inspect.stack(0))
+        setattr(
+            task,
+            "__pw_stack__",
+            _capture_stack_trace(),
+        )
         setattr(task, "__pw_stack_trace__", traceback.extract_stack(limit=10))
         wait_for_future(self._loop, self._dispatcher_fiber, task)
         return task.result()

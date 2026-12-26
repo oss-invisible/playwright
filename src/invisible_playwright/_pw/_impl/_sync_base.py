@@ -13,7 +13,6 @@
 # limitations under the License.
 
 import asyncio
-import inspect
 import traceback
 from contextlib import AbstractContextManager
 from types import TracebackType
@@ -32,6 +31,7 @@ from typing import (
 
 import greenlet
 
+from invisible_playwright._pw._impl._connection import _capture_stack_trace
 from invisible_playwright._pw._impl._helper import Error
 from invisible_playwright._pw._impl._impl_to_api_mapping import ImplToApiMapping, ImplWrapper
 
@@ -131,7 +131,7 @@ class SyncBase(ImplWrapper):
             raise Error("Event loop is closed! Is Playwright already stopped?")
 
         task: asyncio.tasks.Task[Any] = self._loop.create_task(coro)
-        setattr(task, "__pw_stack__", inspect.stack(0))
+        setattr(task, "__pw_stack__", _capture_stack_trace())
         setattr(task, "__pw_stack_trace__", traceback.extract_stack(limit=10))
 
         wait_for_future(self._loop, self._dispatcher_fiber, task)

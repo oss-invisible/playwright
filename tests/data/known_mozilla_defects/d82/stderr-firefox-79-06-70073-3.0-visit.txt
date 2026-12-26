@@ -1,0 +1,669 @@
+# launch 6: seed 70073, dpr 3.0, launch visit
+# stdout and stderr of the browser, merged on one pipe by the core, as the core's reader got them: 67852 bytes
+# the parent's exit code when this was written: 0
+
+Juggler listening to the pipe
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule PDMInitializer, Init PDMs in GPU process
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule sDXVAEnabled: true, CanUseHardwareVideoDecoding: false
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule SW decoder is not allowed in the GPU process and the HW H264 requires DXVA
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule Gfx VP8 blocklist
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule VP9 MFT requires DXVA
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule AV1 MFT requires DXVA
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule MP3 is enabled
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule AAC is enabled
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule WMFDecoderModule::Init finishing
+[Parent 9600: Main Thread]: D/PlatformDecoderModule Broadcast support from 'GPU', support=H264 SWDEC HWDEC
+VP9 SWDEC HWDEC
+VP8 SWDEC HWDEC
+AV1 SWDEC HWDEC
+HEVC SWDEC HWDEC
+AAC SWDEC
+MP3 NONE
+Opus NONE
+Vorbis NONE
+FLAC NONE
+Wave NONE
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule sDXVAEnabled: true, CanUseHardwareVideoDecoding: false
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule SW decoder is not allowed in the GPU process and the HW H264 requires DXVA
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule Gfx VP8 blocklist
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule VP9 MFT requires DXVA
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule AV1 MFT requires DXVA
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule MP3 is enabled
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule AAC is enabled
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule WMFDecoderModule::Init finishing
+[Parent 9600: Main Thread]: D/PlatformDecoderModule Broadcast support from 'GPU', support=H264 SWDEC HWDEC
+VP9 SWDEC HWDEC
+VP8 SWDEC HWDEC
+AV1 SWDEC HWDEC
+HEVC SWDEC HWDEC
+AAC SWDEC
+MP3 NONE
+Opus NONE
+Vorbis NONE
+FLAC NONE
+Wave NONE
+[RDD 6168: Main Thread]: D/PlatformDecoderModule PDMInitializer, Init PDMs in RDD process
+[RDD 6168: Main Thread]: D/PlatformDecoderModule sDXVAEnabled: false, CanUseHardwareVideoDecoding: false
+[RDD 6168: COM MTA]: D/PlatformDecoderModule H264 is enabled
+[RDD 6168: COM MTA]: D/PlatformDecoderModule Gfx VP8 blocklist
+[RDD 6168: COM MTA]: D/PlatformDecoderModule VP9 MFT requires DXVA
+[RDD 6168: COM MTA]: D/PlatformDecoderModule AV1 MFT requires DXVA
+[RDD 6168: COM MTA]: D/PlatformDecoderModule MP3 is enabled
+[RDD 6168: COM MTA]: D/PlatformDecoderModule AAC is enabled
+[RDD 6168: Main Thread]: D/PlatformDecoderModule WMFDecoderModule::Init finishing
+[RDD 6168: Main Thread]: D/PlatformDecoderModule FFMPEG: version: 0x400, macro: 63, micro: 101, isFFMpeg: yes
+[RDD 6168: Main Thread]: D/PlatformDecoderModule FFVPX: Link result: Success
+[RDD 6168: Main Thread]: D/PlatformDecoderModule PDMInitializer, RDD PDM order:
+[RDD 6168: Main Thread]: D/PlatformDecoderModule PDMInitializer, 0: WMF
+[RDD 6168: Main Thread]: D/PlatformDecoderModule PDMInitializer, 1: FFmpeg(FFVPX)
+[RDD 6168: Main Thread]: D/PlatformDecoderModule PDMInitializer, 2: Agnostic
+[RDD 6168: Main Thread]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/mpeg'
+[RDD 6168: Main Thread]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/mpeg'
+[RDD 6168: Main Thread]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/opus'
+[RDD 6168: Main Thread]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/opus'
+[RDD 6168: Main Thread]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/vorbis'
+[RDD 6168: Main Thread]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/vorbis'
+[RDD 6168: Main Thread]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/flac'
+[RDD 6168: Main Thread]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/flac'
+[RDD 6168: Main Thread]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/x-wav'
+[RDD 6168: Main Thread]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/x-wav'
+[Parent 9600: Main Thread]: D/PlatformDecoderModule Broadcast support from 'RDD', support=H264 SWDEC HWDEC
+VP9 SWDEC HWDEC
+VP8 SWDEC HWDEC
+AV1 SWDEC HWDEC
+HEVC SWDEC HWDEC
+AAC SWDEC
+MP3 SWDEC
+Opus SWDEC
+Vorbis SWDEC
+FLAC SWDEC
+Wave SWDEC
+[Child 9512: Main Thread]: D/PlatformDecoderModule PDMInitializer, Init PDMs in Content process
+[Child 9512: Main Thread]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 9512: Main Thread]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 9512: Main Thread]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 9512: Main Thread]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 9512: Main Thread]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 9512: Main Thread]: D/PlatformDecoderModule PDMInitializer, 4: GMP
+[Child 9512: MediaSupervisor #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 9512: MediaSupervisor #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 9512: MediaSupervisor #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 9512: MediaSupervisor #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 9512: MediaSupervisor #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 9512: MediaSupervisor #1]: D/PlatformDecoderModule PDMInitializer, 4: GMP
+[Child 9512: MediaSupervisor #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 9512: MediaSupervisor #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 9512: MediaSupervisor #1]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/avc
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule PDMInitializer, RDD PDM order:
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule PDMInitializer, 0: WMF
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule PDMInitializer, 1: FFmpeg(FFVPX)
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule PDMInitializer, 2: Agnostic
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule Enabling Low Latency Mode
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule DXVA failure: Hardware video decoding disabled or blacklisted
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule Created a video decoder, useDxva=No, streamType=H264, outputSubType=MFVideoFormat_YV12, isHDR=0
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule Found compatible type MFVideoFormat_YV12
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_BEGIN_STREAMING'
+[ERROR shell_windows::taskbar::shortcut] Error matching shortcut: Error { code: HRESULT(0x80004005), message: "Unspecified error" }
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_START_OF_STREAM'
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule Video Decoder initialized, Using DXVA: No
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule WMFVideoMFTManager frame geometry stride=132 picture=(0, 0, 132, 132) display=(132,132)
+[RDD 6168: MediaSupervisor #1]: D/PlatformDecoderModule WMFDecoderModule::CreateVideoDecoder success for manager with description wmf H264 codec software video decoder - no DXVA, yv12 - DXVA failure: Hardware video decoding disabled or blacklisted
+[Child 9512: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x17aba4e6fe0] ::RemoteMediaDataDecoder: 0x17aba4e6fe0 is created
+[Child 9512: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x17aba4e6fe0] ::operator(): 0x17aba4e6fe0 RemoteDecoderChild has been initialized - description: wmf H264 codec software video decoder - no DXVA, yv12 (RDD remote), process: rdd, codec: h264
+[RDD 6168: MediaPDecoder #1]: D/PlatformDecoderModule ProcessDecode, type=Video, sample=0, duration=40000
+[RDD 6168: MediaPDecoder #1]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_COMMAND_DRAIN'
+[RDD 6168: MediaPDecoder #1]: D/PlatformDecoderModule Found compatible type MFVideoFormat_YV12
+[RDD 6168: MediaPDecoder #1]: D/PlatformDecoderModule Output stream change, image size=[144x144], picture=[132,132]
+[RDD 6168: MediaPDecoder #1]: D/PlatformDecoderModule WMFVIdeoMFTManager(0x236f2761600)::Output: {0,1000000}
+[RDD 6168: MediaPDecoder #1]: W/PlatformDecoderModule static MediaResult __cdecl mozilla::VideoData::SetVideoDataToImage(PlanarYCbCrImage *, const VideoInfo &, const YCbCrBuffer &, const IntRect &, bool): Failed to copy image data
+[RDD 6168: MediaPDecoder #3]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_COMMAND_FLUSH'
+[RDD 6168: MediaPDecoder #3]: D/PlatformDecoderModule ProcessFlush, type=Video
+[Child 9512: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x17aba4e6fe0] ::~RemoteMediaDataDecoder: 0x17aba4e6fe0 is released
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule sDXVAEnabled: true, CanUseHardwareVideoDecoding: false
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule SW decoder is not allowed in the GPU process and the HW H264 requires DXVA
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule Gfx VP8 blocklist
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule VP9 MFT requires DXVA
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule AV1 MFT requires DXVA
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule MP3 is enabled
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule AAC is enabled
+[GPU 4876: BackgroundThreadPool #1]: D/PlatformDecoderModule WMFDecoderModule::Init finishing
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule PDMInitializer, RDD PDM order:
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule PDMInitializer, 0: WMF
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule PDMInitializer, 1: FFmpeg(FFVPX)
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule PDMInitializer, 2: Agnostic
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/mpeg'
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/mpeg'
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/opus'
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/opus'
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/vorbis'
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/vorbis'
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/flac'
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/flac'
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/x-wav'
+[RDD 6168: BackgroundThreadPool #1]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'audio/x-wav'
+[Child 9512: Main Thread]: D/PlatformDecoderModule FFMPEG: version: 0x400, macro: 63, micro: 101, isFFMpeg: yes
+[Child 9512: Main Thread]: D/PlatformDecoderModule FFVPX: Link result: Success
+[Parent 9600: Main Thread]: D/PlatformDecoderModule Broadcast support from 'GPU', support=H264 SWDEC HWDEC
+VP9 SWDEC HWDEC
+VP8 SWDEC HWDEC
+AV1 SWDEC HWDEC
+HEVC SWDEC HWDEC
+AAC SWDEC
+MP3 NONE
+Opus NONE
+Vorbis NONE
+FLAC NONE
+Wave NONE
+[Parent 9600: Main Thread]: D/PlatformDecoderModule Broadcast support from 'RDD', support=H264 SWDEC HWDEC
+VP9 SWDEC HWDEC
+VP8 SWDEC HWDEC
+AV1 SWDEC HWDEC
+HEVC SWDEC HWDEC
+AAC SWDEC
+MP3 SWDEC
+Opus SWDEC
+Vorbis SWDEC
+FLAC SWDEC
+Wave SWDEC
+[ERROR shell_windows::taskbar::shortcut] Error matching shortcut: Error { code: HRESULT(0x80004005), message: "Unspecified error" }
+[ERROR shell_windows::taskbar::shortcut] Error matching shortcut: Error { code: HRESULT(0x80004005), message: "Unspecified error" }
+[ERROR shell_windows::taskbar::shortcut] Error matching shortcut: Error { code: HRESULT(0x80004005), message: "Unspecified error" }
+[ERROR shell_windows::taskbar::shortcut] Error matching shortcut: Error { code: HRESULT(0x80004005), message: "Unspecified error" }
+[ERROR shell_windows::taskbar::shortcut] Error matching shortcut: Error { code: HRESULT(0x80004005), message: "Unspecified error" }
+[ERROR shell_windows::taskbar::shortcut] Error matching shortcut: Error { code: HRESULT(0x80004005), message: "Unspecified error" }
+Crash Annotation GraphicsCriticalError: |[G0][GFX1-]: CompositorDevice does not exist (t=5.47066) [GFX1-]: CompositorDevice does not exist
+[ERROR wgpu_bindings::server] Failed to find D3D12 adapter with the same LUID that the compositor is using!
+[ERROR wgpu_bindings::server] Failed to find D3D12 adapter with the same LUID that the compositor is using!
+[ERROR wgpu_bindings::server] Failed to find D3D12 adapter with the same LUID that the compositor is using!
+[Child 7776: Main Thread]: D/PlatformDecoderModule PDMInitializer, Init PDMs in Content process
+[Child 7776: Main Thread]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: Main Thread]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: Main Thread]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: Main Thread]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: Main Thread]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: Main Thread]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: Main Thread]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/mpeg
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/mpeg
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/mpeg
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/mpeg
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/vorbis
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/vorbis
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/vorbis
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/vorbis
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/flac
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/flac
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/flac
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/flac
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/mpeg
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/mpeg
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/mpeg
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/mpeg
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/vorbis
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/vorbis
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/vorbis
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/vorbis
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/flac
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/flac
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/flac
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/flac
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/avc
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule PDMInitializer, RDD PDM order:
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule PDMInitializer, 0: WMF
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule PDMInitializer, 1: FFmpeg(FFVPX)
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule PDMInitializer, 2: Agnostic
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Enabling Low Latency Mode
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule DXVA failure: Hardware video decoding disabled or blacklisted
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Created a video decoder, useDxva=No, streamType=H264, outputSubType=MFVideoFormat_YV12, isHDR=0
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Found compatible type MFVideoFormat_YV12
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_BEGIN_STREAMING'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_START_OF_STREAM'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Video Decoder initialized, Using DXVA: No
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule WMFVideoMFTManager frame geometry stride=1280 picture=(0, 0, 1280, 720) display=(1280,720)
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule WMFDecoderModule::CreateVideoDecoder success for manager with description wmf H264 codec software video decoder - no DXVA, yv12 - DXVA failure: Hardware video decoding disabled or blacklisted
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6c20] ::RemoteMediaDataDecoder: 0x1c0171e6c20 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6c20] ::operator(): 0x1c0171e6c20 RemoteDecoderChild has been initialized - description: wmf H264 codec software video decoder - no DXVA, yv12 (RDD remote), process: rdd, codec: h264
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6c20] ::~RemoteMediaDataDecoder: 0x1c0171e6c20 is released
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/avc
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Enabling Low Latency Mode
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule DXVA failure: Hardware video decoding disabled or blacklisted
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Created a video decoder, useDxva=No, streamType=H264, outputSubType=MFVideoFormat_YV12, isHDR=0
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Found compatible type MFVideoFormat_YV12
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_BEGIN_STREAMING'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_START_OF_STREAM'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Video Decoder initialized, Using DXVA: No
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule WMFVideoMFTManager frame geometry stride=1920 picture=(0, 0, 1920, 1080) display=(1920,1080)
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule WMFDecoderModule::CreateVideoDecoder success for manager with description wmf H264 codec software video decoder - no DXVA, yv12 - DXVA failure: Hardware video decoding disabled or blacklisted
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6cc0] ::RemoteMediaDataDecoder: 0x1c0171e6cc0 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6cc0] ::operator(): 0x1c0171e6cc0 RemoteDecoderChild has been initialized - description: wmf H264 codec software video decoder - no DXVA, yv12 (RDD remote), process: rdd, codec: h264
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6cc0] ::~RemoteMediaDataDecoder: 0x1c0171e6cc0 is released
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/avc
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Enabling Low Latency Mode
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule DXVA failure: Hardware video decoding disabled or blacklisted
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Created a video decoder, useDxva=No, streamType=H264, outputSubType=MFVideoFormat_YV12, isHDR=0
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Found compatible type MFVideoFormat_YV12
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_BEGIN_STREAMING'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_START_OF_STREAM'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Video Decoder initialized, Using DXVA: No
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule WMFVideoMFTManager frame geometry stride=3840 picture=(0, 0, 3840, 2160) display=(3840,2160)
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule WMFDecoderModule::CreateVideoDecoder success for manager with description wmf H264 codec software video decoder - no DXVA, yv12 - DXVA failure: Hardware video decoding disabled or blacklisted
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: wmf H264 codec software video decoder - no DXVA, yv12 (RDD remote), process: rdd, codec: h264
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/avc
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Enabling Low Latency Mode
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule DXVA failure: Hardware video decoding disabled or blacklisted
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Created a video decoder, useDxva=No, streamType=H264, outputSubType=MFVideoFormat_YV12, isHDR=0
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Found compatible type MFVideoFormat_YV12
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_BEGIN_STREAMING'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_START_OF_STREAM'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Video Decoder initialized, Using DXVA: No
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule WMFVideoMFTManager frame geometry stride=1280 picture=(0, 0, 1280, 720) display=(1280,720)
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule WMFDecoderModule::CreateVideoDecoder success for manager with description wmf H264 codec software video decoder - no DXVA, yv12 - DXVA failure: Hardware video decoding disabled or blacklisted
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: wmf H264 codec software video decoder - no DXVA, yv12 (RDD remote), process: rdd, codec: h264
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/avc
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Enabling Low Latency Mode
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule DXVA failure: Hardware video decoding disabled or blacklisted
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Created a video decoder, useDxva=No, streamType=H264, outputSubType=MFVideoFormat_YV12, isHDR=0
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Found compatible type MFVideoFormat_YV12
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_BEGIN_STREAMING'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_START_OF_STREAM'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Video Decoder initialized, Using DXVA: No
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule WMFVideoMFTManager frame geometry stride=1920 picture=(0, 0, 1920, 1080) display=(1920,1080)
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule WMFDecoderModule::CreateVideoDecoder success for manager with description wmf H264 codec software video decoder - no DXVA, yv12 - DXVA failure: Hardware video decoding disabled or blacklisted
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: wmf H264 codec software video decoder - no DXVA, yv12 (RDD remote), process: rdd, codec: h264
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/avc
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/avc
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Enabling Low Latency Mode
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule DXVA failure: Hardware video decoding disabled or blacklisted
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Created a video decoder, useDxva=No, streamType=H264, outputSubType=MFVideoFormat_YV12, isHDR=0
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Found compatible type MFVideoFormat_YV12
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_BEGIN_STREAMING'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Send message 'MFT_MESSAGE_NOTIFY_START_OF_STREAM'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule Video Decoder initialized, Using DXVA: No
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule WMFVideoMFTManager frame geometry stride=3840 picture=(0, 0, 3840, 2160) display=(3840,2160)
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule WMFDecoderModule::CreateVideoDecoder success for manager with description wmf H264 codec software video decoder - no DXVA, yv12 - DXVA failure: Hardware video decoding disabled or blacklisted
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: wmf H264 codec software video decoder - no DXVA, yv12 (RDD remote), process: rdd, codec: h264
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/hevc
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/hevc
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/hevc
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/hevc
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/hevc
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/hevc
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp8
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp8
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp8
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp8
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp8
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #2]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp8
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp9
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp9
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/vp9
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/vp9'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/vp9'
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: ffvpx video decoder (RDD remote), process: rdd, codec: vp9
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp9
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp9
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/vp9
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/vp9'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/vp9'
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: ffvpx video decoder (RDD remote), process: rdd, codec: vp9
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp9
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp9
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/vp9
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/vp9'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/vp9'
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: ffvpx video decoder (RDD remote), process: rdd, codec: vp9
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp9
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp9
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/vp9
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/vp9'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/vp9'
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: ffvpx video decoder (RDD remote), process: rdd, codec: vp9
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp9
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp9
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/vp9
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/vp9'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/vp9'
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: ffvpx video decoder (RDD remote), process: rdd, codec: vp9
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp9
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/vp9
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/vp9
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/vp9'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/vp9'
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: ffvpx video decoder (RDD remote), process: rdd, codec: vp9
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/av1
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/av1
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/av1
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/av1'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/av1'
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: ffvpx video decoder (RDD remote), process: rdd, codec: av1
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/av1
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/av1
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/av1
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/av1'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/av1'
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: ffvpx video decoder (RDD remote), process: rdd, codec: av1
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/av1
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/av1
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/av1
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/av1'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/av1'
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: ffvpx video decoder (RDD remote), process: rdd, codec: av1
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/av1
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/av1
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/av1
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/av1'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/av1'
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: ffvpx video decoder (RDD remote), process: rdd, codec: av1
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/av1
+[Child 7776: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/av1
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/av1
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/av1'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/av1'
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Utility AudioDecoder 8552: Main Thread]: D/PlatformDecoderModule PDMInitializer, Init PDMs in Utility process
+[Utility AudioDecoder 8552: Main Thread]: D/PlatformDecoderModule sDXVAEnabled: false, CanUseHardwareVideoDecoding: false
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: ffvpx video decoder (RDD remote), process: rdd, codec: av1
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, Content PDM order:
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 0: Remote: GpuProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 1: Remote: RddProcess
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 2: Remote: Utility_WMF
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 3: Remote: Utility_Generic
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 4: Remote: Utility_MFMediaEngineCDM
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule PDMInitializer, 5: GMP
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/av1
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder supports requested type video/av1
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder supports requested type video/av1
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/av1'
+[RDD 6168: MediaSupervisor #2]: D/PlatformDecoderModule FFmpeg decoder supports requested type 'video/av1'
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::RemoteMediaDataDecoder: 0x1c0171e6d60 is created
+[Utility AudioDecoder 8552: Main Thread]: D/PlatformDecoderModule MP3 is enabled
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::operator(): 0x1c0171e6d60 RemoteDecoderChild has been initialized - description: ffvpx video decoder (RDD remote), process: rdd, codec: av1
+[Child 7776: RemVidChild]: D/PlatformDecoderModule RemoteMediaDataDecoder[0x1c0171e6d60] ::~RemoteMediaDataDecoder: 0x1c0171e6d60 is released
+[Utility AudioDecoder 8552: Main Thread]: D/PlatformDecoderModule AAC is enabled
+[Utility AudioDecoder 8552: Main Thread]: D/PlatformDecoderModule WMFDecoderModule::Init finishing
+[Utility AudioDecoder 8552: Main Thread]: D/PlatformDecoderModule PDMInitializer, Utility PDM order:
+[Utility AudioDecoder 8552: Main Thread]: D/PlatformDecoderModule PDMInitializer, 0: WMF
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+[Child 7776: Main Thread]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/opus
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/opus
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/flac
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox RDD decoder rejects requested type audio/flac
+[Parent 9600: Main Thread]: D/PlatformDecoderModule Broadcast support from 'Utility WMF', support=H264 SWDEC HWDEC
+VP9 SWDEC HWDEC
+VP8 SWDEC HWDEC
+AV1 SWDEC HWDEC
+HEVC SWDEC HWDEC
+AAC SWDEC
+MP3 NONE
+Opus NONE
+Vorbis NONE
+FLAC NONE
+Wave NONE
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/flac
+[Child 7776: MediaPDecoder #1]: D/PlatformDecoderModule Sandbox Utility WMF decoder rejects requested type audio/flac
+[Child 7776: Main Thread]: D/PlatformDecoderModule FFMPEG: version: 0x400, macro: 63, micro: 101, isFFMpeg: yes
+[Child 7776: Main Thread]: D/PlatformDecoderModule FFVPX: Link result: Success

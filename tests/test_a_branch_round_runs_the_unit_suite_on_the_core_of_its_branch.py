@@ -35,7 +35,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 ACTION = ROOT / ".github" / "actions" / "core-from-branch" / "action.yml"
 SCRIPT = ROOT / "scripts" / "ci_core_branch.py"
 USE_ACTION = "./.github/actions/core-from-branch"
-JOBS_THAT_INSTALL = ("unit", "wheel", "english", "claims", "way-in", "install-job", "docs-api")
+JOBS_THAT_INSTALL = ("unit", "wheel", "finished-task", "english", "claims", "way-in", "install-job", "docs-api")
 
 
 def _text(name):
