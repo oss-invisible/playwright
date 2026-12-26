@@ -29,7 +29,10 @@ MIME["manifest.json"] = "application/json"
 #: The containers every Windows Firefox plays; ``mkv`` is outside, its audio types change with the Firefox version.
 SURE = ("mp4", "webm", "ogg", "mp3", "flac", "wav")
 
-PROBE_JS = """async () => {
+#: Starts the probe and returns at once: ``window.codecProbe`` says what it found, and what it still waits for.
+PROBE_JS = """() => {
+  const state = window.codecProbe = {done: false, error: null, rows: [], waiting: {}};
+  const run = async () => {
   const rows = await (await fetch("/manifest.json")).json();
   const info = async (row, type) => {
     const contentType = row.types[0];
@@ -49,7 +52,7 @@ PROBE_JS = """async () => {
     for (let i = 1; i < data.length; i += 4) { low = Math.min(low, data[i]); high = Math.max(high, data[i]); }
     return high - low > 20;
   };
-  // "played", or why not. The timer only reports a playback that hangs.
+  // "played", or why not.
   const play = (row, attach) => new Promise(resolve => {
     const element = document.createElement(row.kind);
     element.muted = true;
@@ -58,7 +61,6 @@ PROBE_JS = """async () => {
     const finish = why => {
       if (done) return;
       done = true;
-      clearTimeout(hung);
       if (why === "ended" && row.kind === "video" &&
           !(element.videoWidth === 320 && element.videoHeight === 240 && drawn(element))) why = "ended blank";
       if (why === "ended" && row.kind === "audio" && element.currentTime < 0.9) why = "ended early";
@@ -66,11 +68,11 @@ PROBE_JS = """async () => {
       element.pause(); element.removeAttribute("src"); element.load(); element.remove();
       resolve(why === "ended" ? "played" : why);
     };
-    const hung = setTimeout(() => finish("hung"), 60000);
     element.onended = () => finish("ended");
     element.onerror = () => finish("error");
     attach(element, finish);
-    element.play().catch(error => setTimeout(() => finish("play " + error.name), 5000));
+    // A load that fails fires "error" before it rejects play(), so the code of the error is read by then.
+    element.play().catch(error => finish("play " + error.name));
   });
   const viaMse = async row => {
     const bytes = await (await fetch("/" + row.mse)).arrayBuffer();
@@ -99,9 +101,17 @@ PROBE_JS = """async () => {
         {codec: /codecs="([^"]+)"/.exec(row.types[0])[1], codedWidth: 320, codedHeight: 240})).supported;
     return out;
   };
-  const out = [], queue = rows.slice();
-  await Promise.all([1, 2, 3, 4].map(async () => { while (queue.length) out.push(await probe(queue.shift())); }));
-  return out;
+  const queue = rows.slice();
+  await Promise.all([1, 2, 3, 4].map(async () => {
+    while (queue.length) {
+      const row = queue.shift(), name = row.id + "/" + row.container;
+      state.waiting[name] = true;
+      state.rows.push(await probe(row));
+      delete state.waiting[name];
+    }
+  }));
+  };
+  run().then(() => { state.done = true; }, error => { state.error = String(error); state.done = true; });
 }"""
 
 
@@ -138,11 +148,18 @@ def _serve(route):
 
 def test_every_declared_codec_plays_and_no_other_does(firefox_binary):
     from invisible_playwright import InvisiblePlaywright
+    from invisible_playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
     with InvisiblePlaywright(seed=4118, binary_path=firefox_binary, headless=True) as browser:
         page = browser.new_page()
         page.route(ORIGIN + "/**", _serve)
         page.goto(ORIGIN + "/")
-        rows = page.evaluate(PROBE_JS)
+        page.evaluate(PROBE_JS)
+        try:
+            page.wait_for_function("() => window.codecProbe.done", timeout=120_000)
+        except PlaywrightTimeoutError:
+            pytest.fail("no playback answered for: %s" % page.evaluate("() => Object.keys(window.codecProbe.waiting)"))
+        error, rows = page.evaluate("() => [window.codecProbe.error, window.codecProbe.rows]")
+    assert error is None
     assert len(rows) == 43
     assert disagreements(rows) == []
