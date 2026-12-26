@@ -51,7 +51,7 @@ def test_another_port_is_another_origin():
 
 @pytest.mark.parametrize("url, request_headers, answer_headers", [
     ("http://app.test/x", {"Origin": "http://app.test"}, [OWN]),                       # the same origin
-    ("http://user:pw@app.test/x", {"Origin": "http://app.test"}, [OWN]),               # credentials are no part of an origin
+    ("http://user:pw@127.0.0.1/x", {"Origin": "http://127.0.0.1"}, [OWN]),            # credentials are no part of an origin
     ("http://api.test/x", {"Accept": "*/*"}, [OWN]),                                   # no Origin: not a cross-origin read
     ("http://api.test/x", {"Origin": "http://app.test"},                               # the caller's own word stays alone
      [{"name": "access-control-allow-origin", "value": "*"}]),
