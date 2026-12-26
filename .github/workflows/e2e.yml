@@ -379,7 +379,7 @@ jobs:
           PY
       # THE SANDBOX E2E (wrapper.e2e.udp.sandbox), as the gate runs it: the browser WITH its sandbox, run by the runner user. On this runner AppArmor
       # refuses user namespaces to a normal user (kernel.apparmor_restrict_unprivileged_userns=1), so the browser of every other step starts WITHOUT the sandbox
-      # of its socket and content processes, and tests/test_the_socket_process_is_sandboxed_e2e.py (which fails unless both have a seccomp filter) can only
+      # of its content processes, and tests/test_the_socket_process_is_sandboxed_e2e.py (which fails unless a tab process has a seccomp filter) can only
       # be green after the restriction is turned off. No row of the parts holds the tests of the suite (SANDBOX_FILES / SANDBOX_NODES are its list: the file
       # and the three situations of the UDP line, which the rows leave to this suite), so the first cannot fail on a runner without the sysctl, and they run
       # here, in part 1 only, after the run and the root step (whatever the sysctl changes cannot reach a launch of the run), as the runner user. Nothing
