@@ -24,7 +24,7 @@ import pytest
 from invisible_core.juggler import connection as juggler
 from invisible_core.juggler.injected import InjectedScript
 
-from invisible_playwright._juggler.dispatcher import NO_REPLY_METHODS, Dispatcher, Server
+from invisible_playwright._juggler.dispatcher import NO_REPLY_METHODS, Dispatcher, Server, may_answer_later
 from invisible_playwright._juggler.server import (BrowserContextDispatcher, ElementHandleDispatcher, PageDispatcher,
                                                    _note_the_writes_of)
 from invisible_playwright._juggler.transport import InProcessTransport
@@ -52,6 +52,7 @@ class _Session:
         page._calls_waiting, page._binding_ends = {}, {}
         server.register(context)
         server.register(page)
+        self.page = page
         self.heard = threading.Event()
 
         def says(name: str, params: dict, session: Any) -> None:
@@ -299,6 +300,123 @@ def test_a_reply_that_waits_for_what_the_page_owes_holds_no_place(frames):
     assert _heard(frames, 1) == ["reply"]
 
 
+# A PLACE NOBODY IS LEFT TO FILL HOLDS NOTHING BACK: whatever ends the one who was to fill it, its page goes on.
+
+
+class _Killed(BaseException):
+    """What no `except Exception` of the server catches."""
+
+
+def _killed_as_the_reply_is_read(monkeypatch) -> None:
+    """The thread that waits for a reply of the engine dies once it has it: after the reader took the place of the answer."""
+    wait = juggler.PendingReply.wait
+
+    def killed(self: Any, *args: Any, **kwargs: Any) -> Any:
+        wait(self, *args, **kwargs)
+        raise _Killed
+
+    monkeypatch.setattr(juggler.PendingReply, "wait", killed)
+
+
+def _the_page_goes_on(session: _Session) -> None:
+    session.page.emit("console", {})
+    assert session.heard_by_the_client(1) == ["console"]
+
+
+def test_a_call_killed_on_the_worker_that_took_it_leaves_no_place_held(session, monkeypatch):
+    _killed_as_the_reply_is_read(monkeypatch)
+    ended: queue.Queue = queue.Queue()
+
+    def call() -> None:
+        try:
+            with may_answer_later():
+                session.server.handle({"id": 1, "guid": "page@1", "method": "emulateMedia", "params": {"colorScheme": "dark"}})
+        except _Killed as error:
+            ended.put(error)
+
+    threading.Thread(target=call, daemon=True).start()
+    command = session.engine.next()
+    session.engine.answer({"id": command["id"], "result": {}})
+    ended.get(timeout=BOUND_S)
+    _the_page_goes_on(session)
+
+
+def test_a_call_killed_on_the_thread_that_answers_it_leaves_no_place_held(session, monkeypatch):
+    _killed_as_the_reply_is_read(monkeypatch)
+    ended: queue.Queue = queue.Queue()
+    monkeypatch.setattr(threading, "excepthook", ended.put)
+    session.ask("page@1", "bringToFront", {})
+    command = session.engine.next()
+    session.engine.answer({"id": command["id"], "result": {}})
+    assert ended.get(timeout=BOUND_S).exc_type is _Killed
+    _the_page_goes_on(session)
+
+
+def test_a_reply_that_waits_holds_nothing_while_no_thread_is_free_for_it(session, monkeypatch):
+    jobs: queue.Queue = queue.Queue()
+    monkeypatch.setattr(session.server.answer_pool, "submit", lambda job, could_not_start: jobs.put(job) is None)
+    session.page.events_owed = lambda: lambda: None
+    session.ask("page@1", "emulateMedia", {"colorScheme": "dark"})
+    command = session.engine.next()
+    session.engine.answer({"id": command["id"], "result": {}})
+    job = jobs.get(timeout=BOUND_S)
+    _the_page_goes_on(session)
+    job()
+    assert session.heard_by_the_client(1) == ["reply"]
+
+
+def test_a_chain_whose_reply_cannot_be_worked_out_leaves_no_place_held(frames, monkeypatch):
+    def broken() -> None:
+        raise RuntimeError("no")
+
+    # A call that broke is never ended: the shutdown of the fixture does not wait for it.
+    monkeypatch.setattr(frames.server, "DEFERRED_WAIT_S", 0.0)
+    frames.send(1, "a")
+    command = frames.engine.next()
+    line = _hold_the_line(frames)
+    frames.page.events_owed = broken
+    frames.engine.answer(number(command, 1), EVENT)
+    assert frames.heard.acquire(timeout=BOUND_S), "the reader never heard the event"
+    line.set()
+    assert _heard(frames, 1) == ["console"]
+
+
+def test_a_session_that_ends_before_a_chain_takes_its_answer_leaves_no_place_held(frames):
+    frames.send(1, "a")
+    command = frames.engine.next()
+    line = _hold_the_line(frames)
+    frames.server.steps.stop()
+    frames.engine.answer(number(command, 1), EVENT)
+    assert frames.heard.acquire(timeout=BOUND_S), "the reader never heard the event"
+    line.set()
+    assert _heard(frames, 2) == ["error", "console"]
+
+
+@pytest.mark.parametrize("answered", [False, True], ids=["before the answer", "after the answer, before the reply is written"])
+def test_a_pipe_that_closes_leaves_no_place_held(session, held_back, answered):
+    session.ask("page@1", "bringToFront", {})
+    command = session.engine.next()
+    if answered:
+        session.engine.answer({"id": command["id"], "result": {}}, EVENT)
+        assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    session.engine.close()
+    held_back.set()
+    expected = ["reply", "console"] if answered else ["error"]
+    assert session.heard_by_the_client(len(expected)) == expected
+    _the_page_goes_on(session)
+
+
+def test_a_page_that_closes_while_a_reply_is_on_its_way_says_so_after_it(session, held_back):
+    session.ask("page@1", "bringToFront", {})
+    command = session.engine.next()
+    session.engine.answer({"id": command["id"], "result": {}}, EVENT)
+    assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    session.page.emit("close", {})
+    session.page.dispose()
+    held_back.set()
+    assert session.heard_by_the_client(4) == ["reply", "console", "close", "__dispose__"]
+
+
 #: Every method of the protocol whose reply is not placed by the engine's answer, under the reason why. A method is in the set of its
 #: type (`IN_ENGINE_ORDER`) or here: a new one is red until somebody says which of the two it is.
 ELSEWHERE = {
@@ -345,6 +463,8 @@ def test_every_method_is_either_placed_by_the_engine_or_listed_with_why_not():
     for kind in set(_types()):
         methods = set(kind.METHODS) - NO_REPLY_METHODS
         assert kind.IN_ENGINE_ORDER <= set(kind.METHODS), kind.__name__
+        # A command written without waiting for it has its reply said elsewhere: a place taken for one would be filled by nobody.
+        assert not kind.IN_ENGINE_ORDER & set(kind.SENT_AT_ONCE), kind.__name__
         for method in methods:
             name = "%s.%s" % (kind.TYPE, method)
             replied.add(name)

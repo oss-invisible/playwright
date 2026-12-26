@@ -43,7 +43,7 @@ from typing import Any, Callable, Dict, FrozenSet, List, Optional
 from . import perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
-from .way_out import ANSWERING, Answer, Lanes, WayOut
+from .way_out import ANSWERING, Answer, Lanes, WayOut, leave_the_place
 # One class for a target that is gone, raised here for a disposed object and
 # by the connection for a closed pipe. Defined there, the lower layer.
 from invisible_core.juggler.connection import ProtocolError, TargetClosedError  # noqa: F401 - re-exported on purpose
@@ -224,12 +224,18 @@ class Stepped(Deferred):
                 server._deferred_ended(self)
 
         def finished(value: Any, failure: Optional[BaseException]) -> None:
-            if failure is not None:
-                failure = _as_the_client_says_it(failure)
-            # A reply that is queued holds no place: what it waits for is said by other threads.
-            server.steps.say_in_order(getattr(self._lane, "page", self._lane), self._obj.events_owed(),
-                                      lambda: self._say(answer, value, failure),
-                                      on_queued=None if self._answer is None else self._answer.leave)
+            try:
+                if failure is not None:
+                    failure = _as_the_client_says_it(failure)
+                # A reply that is queued holds no place: what it waits for is said by other threads.
+                server.steps.say_in_order(getattr(self._lane, "page", self._lane), self._obj.events_owed(),
+                                          lambda: self._say(answer, value, failure),
+                                          on_queued=None if self._answer is None else self._answer.leave)
+            except BaseException:
+                # The line goes on without this call: the place of its answer goes with it.
+                if self._answer is not None:
+                    self._answer.leave()
+                raise
 
         if not server.steps.run(self._lane, self._context, self._context.run(self._chain), finished):
             server._deferred_ended(self)
@@ -1223,6 +1229,9 @@ class Server:
             if defers and say.waits:
                 return self.later(say)
             return say() if ANSWERING.get() is None else SaidByTheWorker(self, say)
+        except BaseException:
+            leave_the_place()        # the call ends here: nobody is left to fill the place of its answer
+            raise
         finally:
             ANSWERING.reset(answering)
             _CURRENT_CALL.reset(token)
@@ -1238,12 +1247,12 @@ class Server:
         except Exception as caught:  # noqa: BLE001 - raised again below: an error reply comes after the events too
             failure = _as_the_client_says_it(caught)
         wait = obj.events_owed()
-        answer = ANSWERING.get()
+        if wait is not None:
+            # The reply waits: nothing is held back meanwhile, not even while a thread is found to wait on.
+            leave_the_place()
 
         def say() -> Any:
             if wait is not None:
-                if answer is not None:
-                    answer.leave()
                 wait()
             if failure is not None:
                 raise failure
