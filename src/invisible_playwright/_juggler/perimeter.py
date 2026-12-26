@@ -303,6 +303,10 @@ REFUSED_PARAMETERS = {
         "new_context(screen={screen_width}x{screen_height}) is not served: the screen a page reads is the one the seed declares "
         "({declared_width}x{declared_height} CSS pixels), and no page can be given another. Leave screen out; to change the screen, "
         "pin it at launch (the pin keys screen.width, screen.height and screen.dpr) or use another seed.",
+    ("new_context", "deviceScaleFactor"):
+        "new_context(device_scale_factor={asked}) is not served: the scale a page reads is the one the seed declares ({declared}), and no page can be "
+        "given another. Leave device_scale_factor out; to change the scale, pin it at launch (the pin keys screen.width, screen.height and screen.dpr) "
+        "or use another seed.",
     ("set_viewport_size", "viewport"):
         "page.set_viewport_size({viewport_width}x{viewport_height}) is not served: " + _VIEWPORT_OUTSIDE_THE_SCREEN +
         "Ask for a size inside the area; or give the viewport at launch (InvisiblePlaywright(viewport=...)), which draws a "

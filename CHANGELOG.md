@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 - `record_video_dir` is now refused with an error in `new_context`, `new_page` and `launch_persistent_context`. It was accepted
   and no video was written.
+- `device_scale_factor=` of a context is now refused when it is not the display scale of the seed: it changed
+  `devicePixelRatio` while the window stayed at the seed's scale. The seed's own scale is accepted; to change the scale, pin
+  `screen.width`, `screen.height` and `screen.dpr` at launch.
 
 ### Fixed
 - `page.on("websocket")` now fires, for the page and its frames, with the frames each socket sends and receives, its errors
