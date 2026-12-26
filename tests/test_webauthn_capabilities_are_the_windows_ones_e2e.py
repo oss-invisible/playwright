@@ -27,3 +27,21 @@ def test_the_capabilities_are_the_ones_of_retail_windows(firefox_binary, fixture
         page.goto(fixture_server + PAGE, timeout=60_000)
         read = page.evaluate("async () => Object.fromEntries(Object.entries(await PublicKeyCredential.getClientCapabilities()))")
     assert read == json.loads(RECORD.read_text(encoding="utf-8")), read
+
+
+@pytest.mark.parametrize("declared", [True, False])
+def test_the_platform_authenticator_is_the_one_the_seed_declares(declared, firefox_binary, fixture_server):
+    """F447: retail asks webauthn.dll of the machine for ``isUserVerifyingPlatformAuthenticatorAvailable()``; here the declared
+    machine answers, whatever the host has. ``isConditionalMediationAvailable()`` stays the constant of its pref
+    (``PublicKeyCredential.cpp``) and the capabilities stay the ones of retail."""
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=42, pin={"hardware.platform_authenticator": declared}, binary_path=firefox_binary,
+                             headless=True, locale="en-US", timezone="America/New_York") as browser:
+        page = browser.new_page()
+        page.goto(fixture_server + PAGE, timeout=60_000)
+        read = page.evaluate(
+            "async () => [await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),"
+            " await PublicKeyCredential.isConditionalMediationAvailable(),"
+            " Object.fromEntries(Object.entries(await PublicKeyCredential.getClientCapabilities()))]")
+    assert read == [declared, True, json.loads(RECORD.read_text(encoding="utf-8"))], read
