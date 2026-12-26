@@ -3715,6 +3715,10 @@ class ResponseDispatcher(Dispatcher):
         answer = page.send(
             "Network.getResponseBody", {"requestId": rid}) or {}
         if answer.get("evicted"):
+            # An answer with no body and no Content-Length gave way to the engine's error page, and the engine dropped
+            # the body it held with the document.
+            if page.lifecycle.answered_empty(rid):
+                return {"binary": ""}
             # ⛔ The reason the old refusal existed, kept for the one case
             # where it is still true: this body really is gone. The engine
             # caps storage at 100 MB per tab and a tenth of that per response,
