@@ -8,6 +8,7 @@ launches with identical answers: ``data/webauthn_capabilities_retail_windows.jso
 """
 from __future__ import annotations
 
+import itertools
 import json
 from pathlib import Path
 
@@ -50,10 +51,10 @@ def test_the_platform_authenticator_is_the_one_the_seed_declares(declared, firef
 def test_the_platform_authenticator_takes_the_time_the_seed_declares(firefox_binary, fixture_server):
     """F447: retail waits for webauthn.dll, so the call takes a while, longer the first time of a session, and the calls
     after it do not all take the same time; here the engine waits as long as the persona declares: the first call
-    ``uvpaa_first_ms``, the ones after it the times of the list ``uvpaa_ms`` in turn, from its start again after its end.
-    The times are pinned far apart and far above what the call costs, so a missing wait, a first time given to every
-    call, one time for all the later calls and a list read out of its order are all told. Known-bad: the answer in a few
-    milliseconds, which no Windows Hello gives the first time."""
+    ``uvpaa_first_ms``, each one after it a time of the list ``uvpaa_ms`` drawn at random, as the order of the times of
+    a real machine is chance. The times are pinned far apart and far above what the call costs, so a missing wait, a
+    first time given to every call, one time for all the later calls and a list taken in turn are all told. Known-bad:
+    the answer in a few milliseconds, which no Windows Hello gives the first time."""
     from invisible_playwright import InvisiblePlaywright
 
     pin = {"hardware.platform_authenticator": True, "hardware.uvpaa_first_ms": 1500, "hardware.uvpaa_ms": [200, 1200]}
@@ -66,11 +67,14 @@ def test_the_platform_authenticator_takes_the_time_the_seed_declares(firefox_bin
                  " await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();"
                  " return performance.now() - t; }")
         first = page.evaluate(timed)
-        later = [page.evaluate(timed) for _ in range(3)]
+        later = [page.evaluate(timed) for _ in range(22)]
         other = context.new_page()
         other.goto(fixture_server + PAGE, timeout=60_000)
-        later.append(other.evaluate(timed))
+        later += [other.evaluate(timed) for _ in range(2)]
     # performance.now() is rounded to the millisecond: a few of them below the declared time are its rounding.
     assert first >= 1495, (first, later)
-    bounds = [(195, 1100), (1195, 2200), (195, 1100), (1195, 2200)]
-    assert all(low <= ms < high for (low, high), ms in zip(bounds, later, strict=True)), (first, later)
+    assert all(195 <= ms < 1100 or 1195 <= ms < 2200 for ms in later), (first, later)
+    # Both times of the list, and not one after the other in turn: 24 draws leave either out by chance once in millions.
+    slow = [ms >= 1100 for ms in later]
+    assert True in slow and False in slow, (first, later)
+    assert any(a == b for a, b in itertools.pairwise(slow)), (first, later)
