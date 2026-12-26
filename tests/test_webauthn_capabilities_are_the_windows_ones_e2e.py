@@ -45,3 +45,29 @@ def test_the_platform_authenticator_is_the_one_the_seed_declares(declared, firef
             " await PublicKeyCredential.isConditionalMediationAvailable(),"
             " Object.fromEntries(Object.entries(await PublicKeyCredential.getClientCapabilities()))]")
     assert read == [declared, True, json.loads(RECORD.read_text(encoding="utf-8"))], read
+
+
+def test_the_platform_authenticator_takes_the_time_the_seed_declares(firefox_binary, fixture_server):
+    """F447: retail waits for webauthn.dll, so the call takes a while, longer the first time of a session; here the engine
+    waits as long as the persona declares. The two times are pinned far apart and far above what the call costs, so a
+    missing wait and a first time given to every call are both told. Known-bad: the answer in a few milliseconds, which
+    no Windows Hello gives the first time."""
+    from invisible_playwright import InvisiblePlaywright
+
+    pin = {"hardware.platform_authenticator": True, "hardware.uvpaa_first_ms": 1500, "hardware.uvpaa_ms": 100}
+    with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox_binary, headless=True, locale="en-US",
+                             timezone="America/New_York") as browser:
+        context = browser.new_context()
+        page = context.new_page()
+        page.goto(fixture_server + PAGE, timeout=60_000)
+        timed = ("async () => { const t = performance.now();"
+                 " await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();"
+                 " return performance.now() - t; }")
+        first = page.evaluate(timed)
+        later = [page.evaluate(timed) for _ in range(3)]
+        other = context.new_page()
+        other.goto(fixture_server + PAGE, timeout=60_000)
+        later.append(other.evaluate(timed))
+    # performance.now() is rounded to the millisecond: a few of them below the declared time are its rounding.
+    assert first >= 1495, (first, later)
+    assert all(95 <= ms < 1400 for ms in later), (first, later)
