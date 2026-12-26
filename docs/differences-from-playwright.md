@@ -36,6 +36,15 @@ that names the reason.
 | `expose_binding()`, `expose_function()` | Error, not implemented yet | The page-facing half is easy; the reply path into the page's promise is not wired, and a binding that never answers would hang the page. |
 | `set_storage_state()` with per-origin `localStorage` | Error, not implemented yet | Restoring only the cookies would look like success and leave half the session missing. |
 | `response.body()` on a very large or old response | Error | The engine keeps at most 100 MB of response bodies per tab and 10 MB per response. Read the body sooner. |
+| `launch()` with `channel`, `ignore_default_args` or `ignore_all_default_args` | Error | The engine is the one this package ships, started with the arguments it needs. |
+| `is_mobile=True`, so also a phone or a tablet of `playwright.devices` | Error | The browser is a desktop Firefox on Windows, never a mobile device. |
+| `client_certificates` | Error | This package has no way to hand a certificate to the engine, and a context made without it would reach the site unauthenticated. |
+| `device_scale_factor` other than the seed's | Error | The scale a page reads is the one the seed declares. To change it, pin `screen.width`, `screen.height` and `screen.dpr` at launch. |
+| `contrast="more"`, `"less"` or `"custom"` | Error | The engine takes only `"no-preference"`. |
+| `hover(modifiers=)` | Error, not implemented yet | The hover would run with no key held. Hold the key with `page.keyboard.down()`. |
+| `select_option(element=)` | Error, not implemented yet | Select by value, label or index. |
+| `steps=` above 1 on `click()`, `dblclick()` or `drag_and_drop()` | Error | The path of the pointer to an element is drawn by this package. `page.mouse.move(x, y, steps=)` is served. |
+| `context.clear_cookies()` with a filter that chooses a cookie partitioned by the top-level site | Error, after removing the others | A third party's partitioned cookie cannot be removed one by one. `clear_cookies()` without arguments removes every cookie. |
 
 ## Behaviour that differs on purpose
 
