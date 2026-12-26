@@ -507,3 +507,28 @@ def test_a_css_expectation_of_a_pseudo_element_hands_the_injected_script_that_ps
         trees.call = call
         ask("expect", selector="#a", expression="to.have.css", expressionArg="content", pseudo="before", isNot=False)
         assert asked == [{"selector": "#a", "expression": "to.have.css", "expressionArg": "content", "pseudo": "before", "isNot": False}]
+
+
+@pytest.mark.parametrize("name", ["downloadsPath", "artifactsDir"])
+def test_the_downloads_of_a_launch_land_in_the_folder_it_names_and_go_with_their_context(monkeypatch, tmp_path, name):
+    """Playwright's `downloads_path`, and `artifacts_dir`, which stock takes when there is none: the files land there under their own id,
+    and a closed context takes its own away, never the folder or what else is in it."""
+    folder = tmp_path / "downloads"                 # not there yet: stock makes it
+    engine = _Engine()
+    switch = Server()
+    switch.attach(type("Transport", (), {"emit_message": lambda self, message: None})())
+    monkeypatch.setattr("invisible_playwright._juggler.server.juggler.launch", lambda executable, profile_dir, **kwargs: engine)
+    try:
+        launched = BrowserTypeDispatcher(switch).op_launch({"executablePath": "x", "firefoxUserPrefs": {}, name: str(folder)})
+        browser = switch._objects[launched["browser"]["guid"]]
+        context = switch._objects[switch.handle({"guid": browser.guid, "method": "newContext", "params": {}})["context"]["guid"]]
+        (options,) = [params["downloadOptions"] for method, params in engine.sent if method == "Browser.setDownloadOptions"]
+        assert options["downloadsDir"] == str(folder) and folder.is_dir()
+        (folder / "the-callers-own").write_bytes(b"theirs")
+        browser._on_download_created({"uuid": "one", "browserContextId": context.context_id, "pageTargetId": None,
+                                      "url": "http://x/f", "suggestedFileName": "f.bin"})
+        (folder / "one").write_bytes(b"downloaded")
+        switch.handle({"guid": context.guid, "method": "close", "params": {}})
+        assert sorted(path.name for path in folder.iterdir()) == ["the-callers-own"]
+    finally:
+        switch.shutdown()

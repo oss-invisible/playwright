@@ -7698,7 +7698,11 @@ class BrowserDispatcher(Dispatcher):
         # most the downloads in flight.
         self._download_contexts: Dict[str, Optional[str]] = {}
         self._downloads_root: Optional[str] = None
-        # The folders of closed contexts that did not go at their close: tried again at the next one (`_remove_downloads_of`).
+        # The folder the launch named for the downloads (`downloads_path`, else `artifacts_dir`, as stock), with the files written in it by
+        # each context: the folder is the caller's and stays, the files go with their context.
+        self._downloads_path: Optional[str] = None
+        self._download_files: Dict[Optional[str], List[str]] = {}
+        # What of a closed context did not go at its close: tried again at the next one (`_remove_downloads_of`).
         self._downloads_left: List[str] = []
         #: Who announces the end of the browser: the one that takes it first, `op_close` or the end of the engine's connection.
         self._end_lock = threading.Lock()
@@ -8644,8 +8648,11 @@ class BrowserDispatcher(Dispatcher):
             self.exit_follow.birth_done(context_id)
 
     def _downloads_dir(self, context_id: Optional[str]) -> str:
-        """The directory this context's downloads land in, under one root that
+        """The directory this context's downloads land in: the launch's folder when it named one, else under one root that
         is the session's own and goes with it (as the profile's temp does)."""
+        if self._downloads_path is not None:
+            os.makedirs(self._downloads_path, exist_ok=True)
+            return self._downloads_path
         root = self._downloads_root
         if root is None:
             import shutil
@@ -8679,8 +8686,10 @@ class BrowserDispatcher(Dispatcher):
         if context is None:
             return
         directory = self._downloads_dir(params.get("browserContextId"))
-        artifact = ArtifactDispatcher(self.server, context, params["uuid"],
-                                      os.path.join(directory, params["uuid"]))
+        path = os.path.join(directory, params["uuid"])
+        if self._downloads_path is not None:
+            self._download_files.setdefault(context.context_id, []).append(path)
+        artifact = ArtifactDispatcher(self.server, context, params["uuid"], path)
         self._artifacts[params["uuid"]] = artifact
         if page is not None or origin is not None:
             # ⛔ THE ENGINE ENDS A NAVIGATION THAT BECAME A DOWNLOAD WITH NO
@@ -8737,24 +8746,35 @@ class BrowserDispatcher(Dispatcher):
         # else: announced, and its artifact is gone (its context was already closed, or the client released it):
         # nobody can read this finish, so nothing is kept.
 
+    def use_downloads_folder(self, folder: str) -> None:
+        """Playwright's `downloads_path`: every context of this browser saves there, under the download's own id."""
+        self._downloads_path = os.path.abspath(folder)
+        os.makedirs(self._downloads_path, exist_ok=True)
+        # A session that ends without a close still takes away what it wrote, and nothing else.
+        self.server.after_reapers(
+            lambda: [_remove_path(path) for files in list(self._download_files.values()) for path in files])
+
     def _remove_downloads_of(self, context_id: Optional[str]) -> None:
-        """Remove the folder of one context's downloads, never the root (it goes with the session). A folder that does not go (on Windows,
-        a file the browser has not yet let go of) is tried again when the next context closes, and said only if it is still there then:
-        a warning at every close of a download in course would be noise. A `close()` does not fail for it."""
-        root = self._downloads_root
-        if root is None:
+        """Remove the downloads of one context: its own folder, never the root (it goes with the session); in a folder the launch named,
+        its files, never the folder or what else is in it. What does not go (on Windows, a file the browser has not yet let go of) is tried
+        again when the next context closes, and said only if it is still there then: a warning at every close of a download in course
+        would be noise. A `close()` does not fail for it."""
+        if self._downloads_path is not None:
+            mine = self._download_files.pop(context_id, [])
+        elif self._downloads_root is not None:
+            mine = [os.path.join(self._downloads_root, context_id or "default")]
+        else:
             return
-        import shutil
         left, self._downloads_left = self._downloads_left, []
-        for folder in left:
-            shutil.rmtree(folder, ignore_errors=True)
-            if os.path.exists(folder):
+        for path in left:
+            _remove_path(path)
+            if os.path.exists(path):
                 warnings.warn("invisible_playwright: the downloads of a closed context were not all removed, they go at the end of the "
-                              "session: %s" % folder, RuntimeWarning, stacklevel=2)
-        folder = os.path.join(root, context_id or "default")
-        shutil.rmtree(folder, ignore_errors=True)
-        if os.path.exists(folder):
-            self._downloads_left.append(folder)
+                              "session: %s" % path, RuntimeWarning, stacklevel=2)
+        for path in mine:
+            _remove_path(path)
+            if os.path.exists(path):
+                self._downloads_left.append(path)
 
     def _forget_downloads_of(self, context_id: Optional[str]) -> None:
         """The end of a context: the downloads it announced and that never finished are forgotten with it."""
@@ -8923,6 +8943,16 @@ class BrowserDispatcher(Dispatcher):
             self.emit("close")
             self.dispose()
         return None
+
+
+def _remove_path(path: str) -> None:
+    """A file or a folder of downloads, gone if it can go."""
+    import shutil
+    if os.path.isdir(path):
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        with contextlib.suppress(OSError):
+            os.remove(path)
 
 
 class BrowserTypeDispatcher(Dispatcher):
@@ -9148,6 +9178,9 @@ class BrowserTypeDispatcher(Dispatcher):
         # The proxy of the launch stays with the browser: the road of the session follows its exit with it (`BrowserDispatcher.op_set_session_road`).
         browser.launch_proxy = params.get("proxy")
         browser.slow_mo_ms = float(params.get("slowMo") or 0)
+        downloads = params.get("downloadsPath") or params.get("artifactsDir")          # stock's order (`browserType.ts`)
+        if downloads:
+            browser.use_downloads_folder(downloads)
         browser.launch_values = launch_values_of(prefs, persona_declared)
         # The exit the launch's geo step measured for the session's proxy is the browser's first one, as the core's `launch` keeps it
         # (`launch(exit=)`): a context given the same endpoint does not measure it again and shows the same exit.
