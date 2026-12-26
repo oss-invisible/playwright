@@ -8146,5 +8146,27 @@
   "fix": "oss-invisible/playwright@b5b7be6e8ee299a6dc1ec9142a7ac95b4a6235cf",
   "pr": "oss-invisible/playwright#832",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_screencast_shows_the_window_and_not_what_is_under_its_edge_e2e.py::test_the_edge_of_a_frame_is_the_page",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a screencast of the whole window held the resize border of the window with the picture: a frame of 1912x1035 with a strip of 5 pixels at the bottom that showed whatever lay under the window, where stock Playwright gives 1920x947 with no strip (red on the engine before the fix, run 51370237780)",
+  "fix": "oss-invisible/firefox_antidetect_patch@c19b78c937f0051f458c7f4df9845fe2666e8fa0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py::test_a_click_walks_and_lands_off_the_centre_whether_it_scrolls_waits_or_is_in_a_frame",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "under load two moves of a synthetic pointer walk reached the page with time stamps closer than their births, 22 px in 3 ms where the planned peak was 2.2 px/ms, because the birth of an input event travelled as a distance from now and not as an instant; a race, red only under load (red on the engine before the fix, run 51636538721 of the core)",
+  "fix": "oss-invisible/firefox_antidetect_patch@c909e311bde9813eaf2b6c15a7aca1d93702b815",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
+  "added": "2026-12-26"
  }
 ]
