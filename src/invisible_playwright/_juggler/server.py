@@ -3160,9 +3160,10 @@ class DialogDispatcher(Dispatcher):
     it is announced with `__create__` and then carried by the `dialog` event
     of the context, in that order, from `PageDispatcher._on_juggler_event`.
 
-    ⛔ THE PAUSE IS HERE, before the command is written: what the reader of the
-    seed still needs (`PageDispatcher.dialog_pause`), slept on a thread of the
-    pool, so it holds up neither a worker, the loop nor the reader thread.
+    ⛔ THE PAUSE IS HERE, before the command is written: the reader of the seed
+    is done at an instant (`PageDispatcher.dialog_pause`), and a thread of the
+    pool sleeps what is left of it when it starts (`_sleep_until`), so it holds
+    up neither a worker, the loop nor the reader thread.
 
     ⛔ THE REPLY IS SAID BY THE READER, when it hears the engine answer
     (`AnsweredByTheReader`), so the client is told before anything the engine
@@ -3213,10 +3214,10 @@ class DialogDispatcher(Dispatcher):
 
     def send_now(self, method: str, params: Dict) -> Any:
         """The worker's half of an answer: the page remembers it is owed, so a close sent after it waits (`PageDispatcher.send_now`), and
-        the pause is decided. The command is written by this worker, or by a thread of the pool once the pause is over."""
+        the end of the pause is decided. The command is written by this worker, or by a thread of the pool once the pause is over."""
         answer = self._handle_dialog(method == "accept", params)
         self.page.owed_answers.add(self._answered)
-        pause = self.page.dialog_pause(self.dialog_id)
+        deadline = self.page.dialog_pause(self.dialog_id)
 
         def answered() -> None:        # the engine has answered, or the command could not be written
             self._answered.set()
@@ -3235,7 +3236,14 @@ class DialogDispatcher(Dispatcher):
                 raise
 
         return AnsweredByTheReader(self.server, self, write, then=_what_the_engine_answered,
-                                   before=functools.partial(time.sleep, pause) if pause > 0 else None)
+                                   before=functools.partial(_sleep_until, deadline) if deadline is not None else None)
+
+
+def _sleep_until(deadline: float) -> None:
+    """Sleeps what is left before `deadline` (`time.monotonic`), asked on the thread that sleeps: nothing once it has passed."""
+    left = deadline - time.monotonic()
+    if left > 0:
+        time.sleep(left)
 
 
 def _what_the_engine_answered(reply: Any) -> None:
@@ -5293,27 +5301,31 @@ class PageDispatcher(Dispatcher):
         return self.conn.send(command, params, session=self.session,
                               timeout=timeout)
 
-    def dialog_pause(self, dialog_id: Optional[str]) -> float:
-        """The seconds the answer to `dialog_id` still has to wait, asked once, when the client answers. ⛔ THE ANSWER ALWAYS GOES OUT: a
-        dialog left open blocks the page's script for good (every evaluate on it times out), so whatever goes wrong in planning the pause is
-        a warning, never a reason not to send. 0.46.0's first CI run found exactly that: the seed was read from the transport instead of the
-        browser, the AttributeError swallowed the answer, three e2e tests hung for 30 s."""
+    def dialog_pause(self, dialog_id: Optional[str]) -> Optional[float]:
+        """The instant (`time.monotonic`) before which the answer to `dialog_id` does not leave, or None when there is nothing to wait;
+        asked once, when the client answers. ⛔ AN INSTANT, NOT A DURATION: the thread that sleeps may start later than this one, and a
+        duration decided here would be added to what its start took. A page reads how long its `confirm()` stayed open.
+        ⛔ THE ANSWER ALWAYS GOES OUT: a dialog left open blocks the page's script for good (every evaluate on it times out), so whatever
+        goes wrong in planning the pause is a warning, never a reason not to send. 0.46.0's first CI run found exactly that: the seed was
+        read from the transport instead of the browser, the AttributeError swallowed the answer, three e2e tests hung for 30 s."""
         opened = self._dialogs_open.pop(dialog_id, None)
         if opened is None:
-            return 0.0
+            return None
         try:
             opened_at, ordinal, message = opened
             planned = dialogs.plan_answer_ms(self.browser.session_seed, self.number, ordinal, message)
-            return max(0.0, dialogs.remaining_ms(planned, opened_at, time.monotonic()) / 1000.0)
+            now = time.monotonic()
+            left = dialogs.remaining_ms(planned, opened_at, now)
         except Exception as exc:  # noqa: BLE001 - the answer must go out
             warnings.warn("dialog pause not planned (%s): answering at once" % exc, RuntimeWarning, stacklevel=2)
-            return 0.0
+            return None
+        return now + left / 1000.0 if left > 0 else None
 
     def answer_dialog(self, command: str, params: Dict) -> Any:
         """The pause, then the answer, then the wait for the engine: all on the thread that calls."""
-        pause = self.dialog_pause(params.get("dialogId"))
-        if pause > 0:
-            time.sleep(pause)
+        deadline = self.dialog_pause(params.get("dialogId"))
+        if deadline is not None:
+            _sleep_until(deadline)
         return self.send(command, params)
 
     # ── history ─────────────────────────────────────────────────────────────

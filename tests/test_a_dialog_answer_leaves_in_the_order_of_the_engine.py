@@ -30,6 +30,7 @@ from invisible_playwright._juggler.server import PageDispatcher
 pytestmark = pytest.mark.unit
 
 ANSWERS = ("accept", "dismiss")
+SEED = 4242
 
 
 def opened(dialog_id: str) -> dict:
@@ -179,8 +180,9 @@ def test_the_answer_is_written_after_the_reader_s_pause(session, monkeypatch):
         asleep.set()
         assert awake.wait(BOUND_S)
 
-    monkeypatch.setattr(dialogs, "remaining_ms", lambda *a, **k: 700.0)
-    own_time(monkeypatch, server_mod, sleep=sleep)
+    session.dialog_page.context.browser.session_seed = SEED
+    own_time(monkeypatch, server_mod, monotonic=lambda: 100.0, sleep=sleep)
+    deadline = 100.0 + dialogs.plan_answer_ms(SEED, 1, 1, "Go on?") / 1000.0
     dialog = the_dialog(session)
     session.pool.open()
     session.send(1, dialog, "accept", {"promptText": "Ada"})
@@ -189,6 +191,28 @@ def test_the_answer_is_written_after_the_reader_s_pause(session, monkeypatch):
     awake.set()
     command = session.engine.next()
     assert command["params"] == {"dialogId": "d1", "accept": True, "promptText": "Ada"}, command
-    assert slept == [(0.7, AnswerPool.NAME)], slept
+    assert slept == [(deadline - 100.0, AnswerPool.NAME)], slept
+    session.engine.answer({"id": command["id"], "result": {}})
+    assert "error" not in session.until(reply_to(1))[-1]
+
+
+@pytest.mark.parametrize("gone", (0.5, 1.5), ids=("half", "past"))
+def test_what_the_pool_s_thread_takes_to_start_is_not_added_to_the_reader_s_pause(session, monkeypatch, gone):
+    """The thread that sleeps asks what is left: what the pool took to start it is part of the reader's pause, not added to it. A page
+    reads how long its `confirm()` stayed open."""
+    clock = {"now": 100.0}
+    slept: list = []
+    session.dialog_page.context.browser.session_seed = SEED
+    own_time(monkeypatch, server_mod, monotonic=lambda: clock["now"], sleep=slept.append)
+    pause = dialogs.plan_answer_ms(SEED, 1, 1, "Go on?") / 1000.0
+    dialog = the_dialog(session)
+    session.send(1, dialog, "accept", {})
+    assert session.pool.submitted.acquire(timeout=BOUND_S), "the pause never reached the pool"
+    assert session.engine.commands.empty(), "the answer left before the reader's pause"
+    clock["now"] += gone * pause               # the thread of the pool starts only now
+    session.pool.release()
+    command = session.engine.next()
+    assert command["method"] == "Page.handleDialog", command
+    assert slept == ([pytest.approx(pause / 2)] if gone < 1 else []), slept
     session.engine.answer({"id": command["id"], "result": {}})
     assert "error" not in session.until(reply_to(1))[-1]
