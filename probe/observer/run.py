@@ -4,7 +4,8 @@
 
 Phase ``content`` (pages of 100 scripts of 1 KiB; every sixth round 200 hits of the cache): ``m-ours`` (no Juggler), ``m2`` and ``m2-shown`` (the Juggler pipe, the observer off, the
 pages driven through Marionette), ``m2-a`` .. ``m2-e``, ``m3`` (``m2`` with a part of the content side taken away, ``arms.py``), ``off`` and ``off-shown`` (the same browser driven by the client).
-Phase ``big`` (pages of 100 scripts of 1 MiB): ``ours``, ``off``, ``nobody``, ``nofile``, ``nolistener`` (``arms.py``).
+Phase ``big`` (pages of 100 scripts of 1 MiB): ``ours``, ``off``, ``nobody``, ``nofile``, ``nolistener``, ``cpplist`` (``arms.py``).
+Phase ``net`` (pages of 100 scripts of 1 KiB, every fourth round 200 hits of the cache): ``off``, ``ours``, ``ab``, ``abfix``, ``cpplist`` (``arms.py``).
 All the browsers of a phase are open at once and take the units of work in turn, in the order of a Williams square, so drift and the state of the machine reach every arm alike.
 """
 import json
@@ -24,7 +25,10 @@ sys.path.insert(0, str(ROOT / "tests"))
 ANSWER_S = 400
 CONTENT_ROUNDS, BIG_ROUNDS = 24, 18
 CONTENT = ["m-ours", "m2", "m2-shown", "m2-a", "m2-b", "m2-c", "m2-d", "m2-e", "m3", "off", "off-shown"]
-BIG = ["ours", "off", "nobody", "nofile", "nolistener"]
+BIG = ["ours", "off", "nobody", "nofile", "nolistener", "cpplist"]
+# Step 0 of the native tap: 100 scripts and hits of the cache.
+NET = ["off", "ours", "ab", "abfix", "cpplist"]
+NET_ROUNDS = 24
 # name of the arm: the engine copy it runs (arms.py) and who drives it (one.py)
 ENGINE = {"m-ours": "ours", "m2": "off", "m2-shown": "off", "m2-a": "off-a", "m2-b": "off-b", "m2-c": "off-c", "m2-d": "off-d", "m2-e": "off-e", "m3": "off-m3", "off-shown": "off"}
 WHO = {"m-ours": "m-ours", "m2": "m2", "m2-shown": "m2-shown", "m2-a": "m2", "m2-b": "m2", "m2-c": "m2", "m2-d": "m2", "m2-e": "m2", "m3": "m2", "off-shown": "off-shown"}
@@ -117,10 +121,10 @@ def low_mean(values):
     return statistics.fmean(ordered[:max(1, len(ordered) * 90 // 100)])
 
 
-def table(label, names, record):
+def table(label, names, record, hit_key="hits"):
     print("| %s arm | cache hit ms (low mean) | 100 scripts load ms | 1 MiB script body ms |" % label)
     for name in names:
-        hits = [value for batch in record["hits"].get(name, []) for value in batch]
+        hits = [value for batch in record[hit_key].get(name, []) for value in batch]
         rows = record[label].get(name, [])
         print("| %s | %s | %s | %s |" % (name, "%.3f" % low_mean(hits) if hits else "-", "%.1f" % statistics.median(r["load"] for r in rows) if rows else "-",
                                          "%.1f" % statistics.median(r["y"] for r in rows) if rows and "y" in rows[0] else "-"), flush=True)
@@ -132,7 +136,7 @@ def main(arms_file, out, machine):
     arms = json.loads(Path(arms_file).read_text(encoding="utf-8"))
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    record = {"system": "windows" if sys.platform == "win32" else "linux", "machine": int(machine), "hits": {}, "content": {}, "big": {}, "dead": {}}
+    record = {"system": "windows" if sys.platform == "win32" else "linux", "machine": int(machine), "hits": {}, "content": {}, "big": {}, "net": {}, "nethits": {}, "dead": {}}
     dead = record["dead"]
 
     def content(arm, name, round_):
@@ -143,8 +147,14 @@ def main(arms_file, out, machine):
     def big(arm, name, round_):
         record["big"].setdefault(name, []).append(arm.ask(cmd="big"))
 
+    def net(arm, name, round_):
+        if round_ % 4 == 0:
+            record["nethits"].setdefault(name, []).append(arm.ask(cmd="hits"))
+        record["net"].setdefault(name, []).append(arm.ask(cmd="scripts"))
+
     with bodies._Site() as server, tempfile.TemporaryDirectory(prefix="invpw-probe-", ignore_cleanup_errors=True) as cwd:
         try:
+            phase("net", NET, NET_ROUNDS, net, arms, server.url(""), cwd, dead)
             phase("content", CONTENT, CONTENT_ROUNDS, content, arms, server.url(""), cwd, dead)
             phase("big", BIG, BIG_ROUNDS, big, arms, server.url(""), cwd, dead)
         finally:
@@ -157,6 +167,7 @@ def main(arms_file, out, machine):
             if seen != [0]:
                 dead.setdefault(name, "pages in containers %s, not 0" % seen)
     (out / ("f463-%s-%s.json" % (record["system"], machine))).write_text(json.dumps(record), encoding="utf-8")
+    table("net", NET, record, "nethits")
     table("content", CONTENT, record)
     table("big", BIG, record)
     if dead:

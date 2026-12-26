@@ -5,7 +5,8 @@
 Every copy drops the precompiled Juggler scripts, so they compare among themselves. Every replacement has to find its text exactly once: an engine whose source moved stops here.
 Arms: ``ours`` (repacked, unchanged); ``off`` (no listener, no http observers, no redirect sink, no proxy filter); ``off-a`` .. ``off-e``, ``off-m3`` (``off`` with a part of the content
 side taken away); ``nobody`` (no copy of the response body), ``nofile`` (the copy is made and never written), ``nolistener`` (no setNewListener: the end of a request comes from
-http-on-stop-request).
+http-on-stop-request), ``cpplist`` (Mozilla's nsStreamListenerTee is the listener of the channel, not the JavaScript object); ``ab`` (the events made cheaper and written when the
+main thread is idle, ``variants.py``), ``abfix`` (``ab`` with the heavy reads of the channel replaced by fixed values).
 """
 import json
 import os
@@ -17,6 +18,8 @@ import sys
 import zipfile
 import zlib
 from pathlib import Path
+
+import variants
 
 
 OBSERVER = "juggler/NetworkObserver.js"
@@ -132,6 +135,32 @@ NO_FILE = [(             # the copy is made in memory and never written: the fil
     "    this.path = PathUtils.join(Services.dirsvc.get('GreD', Ci.nsIFile).path, 'omni.ja', name);\n",
 )]
 
+CPP_LISTENER = [         # Mozilla's own nsStreamListenerTee takes the place of the JavaScript listener: the data stays in C++, JavaScript hears the start and the end
+    (
+        NO_LISTENER[0][0],
+        "    httpChannel.QueryInterface(Ci.nsITraceableChannel);\n"
+        "    if (redirectedFrom) {\n"
+        "      this._originalListener = httpChannel.setNewListener(this);\n"
+        "      this._originalListener = redirectedFrom._realListener || redirectedFrom._originalListener;\n"
+        "      this._realListener = this._originalListener;\n"
+        "    } else {\n"
+        "      const tee = Cc['@mozilla.org/network/stream-listener-tee;1'].createInstance(Ci.nsIStreamListenerTee);\n"
+        "      const pipe = Cc['@mozilla.org/pipe;1'].createInstance(Ci.nsIPipe);\n"
+        "      pipe.init(true, true, 65536, 0xffffffff);\n"
+        "      this._realListener = httpChannel.setNewListener(tee);\n"
+        "      tee.init(this._realListener, pipe.outputStream, {\n"
+        "        QueryInterface: ChromeUtils.generateQI([Ci.nsIRequestObserver]),\n"
+        "        onStartRequest: request => this.onStartRequest(request),\n"
+        "        onStopRequest: (request, status) => this.onStopRequest(request, status),\n"
+        "      });\n"
+        "      this._originalListener = {onStartRequest() {}, onDataAvailable() {}, onStopRequest() {}};\n"
+        "    }\n",
+    ),
+]
+
+DISPATCHER = "juggler/protocol/Dispatcher.js"
+AB = of(OBSERVER, variants.A_OBSERVER + variants.B_OBSERVER) + of(DISPATCHER, variants.A_DISPATCHER + variants.B_DISPATCHER)
+
 OFF = of(OBSERVER, NO_LISTENER[:1] + NO_FILTER + NO_OBSERVERS)
 
 ARMS = {
@@ -146,6 +175,9 @@ ARMS = {
     "nobody": of(OBSERVER, NO_BODY),
     "nofile": of(OBSERVER, NO_FILE),
     "nolistener": of(OBSERVER, NO_LISTENER + END_FROM_OBSERVER),
+    "cpplist": of(OBSERVER, CPP_LISTENER),
+    "ab": AB,
+    "abfix": AB + of(OBSERVER, variants.FIXED_READS),
 }
 
 
