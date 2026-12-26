@@ -28,9 +28,9 @@ from test_a_closed_context_leaves_nothing_in_the_registry import ScriptedJuggler
 
 pytestmark = pytest.mark.unit
 
-URL = "http://a.test/"
+URL = "http://127.0.0.1/"
 #: the address of the same document as the engine says it when it was opened with a user and a password
-WITH_CREDENTIALS = "http://user:secret@a.test/"
+WITH_CREDENTIALS = "http://user:pw@127.0.0.1/"
 #: the session, the main frame and the main world of the first page of `ScriptedJuggler`
 SESSION, FRAME, WORLD = "s1", "ft1", "et1"
 
