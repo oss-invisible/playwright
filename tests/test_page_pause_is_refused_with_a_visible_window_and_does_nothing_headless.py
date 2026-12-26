@@ -45,14 +45,16 @@ def _env(**variables):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("launched, window_on_screen", [
-    ({"headless": False}, True),
-    ({"headless": True}, False),
-    ({}, False),
-    ({"headless": False, "env": _env(PATH="p", **{perimeter.HIDDEN_WINDOW_ENV: "1"})}, False),
-    ({"headless": False, "env": _env(PATH="p")}, True),
+@pytest.mark.parametrize("launched, hidden, window_on_screen", [
+    ({"headless": False}, False, True),
+    ({"headless": True}, False, False),
+    ({}, False, False),
+    ({"headless": False, "env": _env(PATH="p")}, True, False),
+    ({"headless": False, "env": _env(PATH="p")}, False, True),
 ], ids=["headed", "headless", "headless by default", "on the hidden display", "headed with its own environment"])
-def test_pause_is_refused_only_when_a_person_sees_the_window(monkeypatch, launched, window_on_screen):
+def test_pause_is_refused_only_when_a_person_sees_the_window(monkeypatch, launched, hidden, window_on_screen):
+    if hidden:    # the session says so in the environment of the launch
+        launched = dict(launched, env=launched["env"] + _env(**{perimeter.HIDDEN_WINDOW_ENV: "1"}))
     server = JugglerServer()
     server.attach(SimpleNamespace(emit_message=lambda message: None))
     given = {}
@@ -69,7 +71,7 @@ def test_pause_is_refused_only_when_a_person_sees_the_window(monkeypatch, launch
         if window_on_screen:
             with pytest.raises(ProtocolException) as refused:
                 context.call("pause", {})
-            assert str(refused.value) == perimeter.PAUSE_REFUSED
+            assert str(refused.value) == perimeter.PAUSE_REFUSED and "not part of invisible_playwright" in perimeter.PAUSE_REFUSED
         else:
             assert context.call("pause", {}) is None
         assert perimeter.HIDDEN_WINDOW_ENV not in given["env"], "the word for the server reached the browser"
@@ -113,8 +115,8 @@ def test_the_refusal_reaches_the_caller_of_pause():
     async def paused(refusal, closed=False):
         await Page.pause(_a_page_whose_pause_is_answered(refusal, closed))
 
-    with pytest.raises(Error, match="not part of invisible_playwright"):
-        asyncio.run(paused(perimeter.PAUSE_REFUSED))
+    with pytest.raises(Error, match="the server cannot pause here"):
+        asyncio.run(paused("the server cannot pause here"))
     asyncio.run(paused(None))
     # A closed page returns, as in stock, whatever the channel said.
     asyncio.run(paused("Target page, context or browser has been closed", closed=True))
