@@ -1,0 +1,111 @@
+name: probe-nettap
+
+# Probe branch only: what the observation of the network costs when it is written in C++ (juggler/nettap/ of the candidate engine, the arms of probe/observer/arms_nettap.py), beside the
+# product, the Juggler that hears no request, and retail: pages of 100 scripts and hits of the cache (probe/observer/run.py, phase tap). Three standard runners per system. Red only when
+# the times would not hold (run.py, tap_problems): two values of prefers-reduced-motion, a page in the default container, an arm that did not observe every request.
+on:
+  push:
+    branches: [probe/80-nettap-times]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+  SEAL_TAG: firefox-80-candidate
+  INVISIBLE_CORE_AUTOFIX: "off"
+  INVISIBLE_CORE_PIN: allow
+
+jobs:
+  measure:
+    name: measure (${{ matrix.os }}, ${{ matrix.machine }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        machine: [1, 2, 3]
+        include:
+          # The engine of run 52016272437 of oss-invisible/firefox_antidetect_patch (series 844f2c0007dc, the candidate with juggler/nettap/).
+          - { os: ubuntu-24.04, system: linux-x86_64, artifact_id: 17939946566, sha256: "51c67e83598e7981dce0da8b1582dd5cc2be2ad72211c966efddc4950aa5ebb4" }
+          - { os: windows-latest, system: win-x86_64, artifact_id: 17939697369, sha256: "039263ef441fc36c796fca0e2b942c3f89906e4533611c3fb778e49ae3ffb496" }
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: The runner's screen is 1920x1080, as the gate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - name: The package of this tree
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]" psutil
+      - name: The system animations are on before any browser starts
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python tests/_runner_animations.py
+      - name: The desktop switches of the runner, as the browsers will read them
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./probe/observer/desktop.ps1
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libnss3-tools libavcodec60 openbox
+          sudo "$(which python)" -m playwright install-deps firefox
+      - name: The security state and the GeoIP database
+        shell: bash
+        run: |
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          python scripts/ci_lab_geoip.py build
+      - name: The candidate engine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TEMP_DIR="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+          printf '{"system":"%s","artifact_id":%s,"artifact":"asset-%s","sha256":"%s"}' "${{ matrix.system }}" "${{ matrix.artifact_id }}" "${{ matrix.system }}" "${{ matrix.sha256 }}" > "$TEMP_DIR/engine-plan.json"
+          FF="$(python scripts/ci_engine_candidate.py download --plan "$TEMP_DIR/engine-plan.json" --dest "$TEMP_DIR/engine" | tail -n 1 | tr -d '\r')"
+          [ -f "$FF" ] || { echo "FAIL the download printed no browser (got '$FF')"; exit 1; }
+          echo "FF=$FF" >> "$GITHUB_ENV"
+      - name: The retail Firefox 159.0
+        timeout-minutes: 10
+        uses: ./.github/actions/retail-firefox
+      - name: The arms
+        shell: bash
+        env:
+          PROBE_ARMS: ours,off,offp,tap0,tap1,tap2,tap3,tap3p,tap3c
+        run: |
+          set -euo pipefail
+          TEMP_DIR="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+          echo "WORK=$TEMP_DIR/arms" >> "$GITHUB_ENV"
+          echo "OUT=$TEMP_DIR/observer" >> "$GITHUB_ENV"
+          python probe/observer/arms.py "$FF" "$TEMP_DIR/arms"
+      - name: Measure
+        timeout-minutes: 55
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+          PROBE_PHASE: tap
+        run: |
+          set -euo pipefail
+          RUN=(python -u probe/observer/run.py "$WORK/arms.json" "$OUT" ${{ matrix.machine }})
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: nettap-${{ runner.os }}-${{ matrix.machine }}
+          path: ${{ runner.temp }}/observer
+          retention-days: 14

@@ -8,6 +8,9 @@ Phase ``big`` (pages of 100 scripts of 1 MiB, the page F406 was seen on): ``reta
 Phase ``net`` (pages of 100 scripts of 1 KiB, every fourth round 200 hits of the cache): ``off``, ``ours``, ``ab``, ``abfix``, ``cpplist`` (``arms.py``).
 Every load of every arm also counts the entries of its scripts: when they are not 100 (F406) the line ``F406 <arm>`` says, for each name read twice, every field of its entries and how
 many requests the server saw for it in that load, and the names the server was not asked exactly once.
+Phase ``tap`` (the only one when ``PROBE_PHASE=tap``; pages of 100 scripts of 1 KiB, every fourth round 200 hits of the cache): what the network observation costs when it is written in C++
+(``arms_nettap.py``), beside ``ours``, ``off`` and ``retail``; every arm in a window in a container of its own. Before the times, not timed, each arm says what a page reads of
+``prefers-reduced-motion`` and how many channels of the scripts and of the cached resource carry the C++ tap; the run is red when the times would not hold (``tap_problems``).
 Phase ``window`` (the only one when ``PROBE_PHASE=window``): no Juggler; each arm starts a new browser per unit and loads the page twice in three new windows (``WINDOW``; ``one.py``, ``boot``).
 Phase ``container`` (the only one when ``PROBE_PHASE=container``): every arm loads the page of 100 scripts twice in a page of its own, and the arms differ in who drives the browser, in
 whether the page is a tab or a window, and in its container (``CONTAINERS``; ``one.py``).
@@ -20,6 +23,7 @@ import sys
 import tempfile
 import threading
 import os
+import platform
 import statistics
 from pathlib import Path
 
@@ -34,6 +38,9 @@ BIG = ["retail", "ours", "off", "nobody", "nofile", "nolistener", "cpplist"]
 # Step 0 of the native tap: 100 scripts and hits of the cache.
 NET = ["off", "ours", "ab", "abfix", "cpplist"]
 NET_ROUNDS = 24
+# The C++ tap (arms_nettap.py): a Williams square of 10, each arm 40 loads and 10 batches of 200 hits.
+TAP = ["retail", "ours", "off", "offp", "tap0", "tap1", "tap2", "tap3", "tap3p", "tap3c"]
+TAP_ROUNDS = 40
 # arm: (who drives, engine copy, tab or window, in a container of its own, no agents born in that container)
 CONTAINERS = {
     "r-tab": ("retail162", "ours", "tab", False, False), "r-tab-c": ("retail162", "ours", "tab", True, False),
@@ -186,20 +193,60 @@ def window_table(record):
         print("  %s processes before the first window: %s" % (name, units[0]["windows"][0]["procs"]), flush=True)
 
 
+def tap_problems(record):
+    """Why the times of phase ``tap`` would not hold: two values of prefers-reduced-motion, a page in the default container, an arm that did not observe every request."""
+    out, checks = [], record["checks"]
+    motion = {name: value["look"]["motion"] for name, value in checks.items()}
+    if "retail" not in motion or set(motion) != set(TAP) or len(set(motion.values())) != 1:
+        out.append("prefers-reduced-motion: reduce is not one value on every arm: %s" % motion)
+    for name, value in checks.items():
+        uc = {value["look"]["uc"]} | {row["uc"] for row in record["tap"].get(name, [])}
+        if 0 in uc or None in uc:
+            out.append("%s: a page in the default container %s" % (name, uc))
+        for kind, least in (("script", 100), ("cached", 201)):
+            total, tapped = value["count"]["channels"][kind]["total"], value["count"]["channels"][kind]["tapped"]
+            wanted = total if name.startswith("tap") else 0
+            if total < least or tapped != wanted:
+                out.append("%s: %s channels %d (at least %d), with the tap %d (expected %d)" % (name, kind, total, least, tapped, wanted))
+    heard = checks.get("ours", {}).get("count", {}).get("client")
+    if heard is None or heard["script"] < 100:
+        out.append("ours: the client was told of %s" % heard)
+    return out
+
+
+def tap_table(record):
+    def read(name):
+        hits = [value for batch in record["taphits"].get(name, []) for value in batch]
+        loads = [row["load"] for row in record["tap"].get(name, [])]
+        return (statistics.median(loads) if loads else None, low_mean(hits) if hits else None, len(loads), len(hits))
+
+    def gap(value, base):
+        return "%+.1f" % (100.0 * (value - base) / base) if value is not None and base else "-"
+
+    values = {name: read(name) for name in TAP}
+    print("| tap arm | 100 scripts load ms (median) | vs retail % | vs off % | cache hit ms (low mean) | vs retail % | vs off % | loads | hits |", flush=True)
+    for name, (load, hit, loads, hits) in values.items():
+        print("| %s | %s | %s | %s | %s | %s | %s | %d | %d |" % (name, "-" if load is None else "%.1f" % load, gap(load, values["retail"][0]), gap(load, values["off"][0]),
+                                                                  "-" if hit is None else "%.3f" % hit, gap(hit, values["retail"][1]), gap(hit, values["off"][1]), loads, hits), flush=True)
+
+
 def main(arms_file, out, machine):
     import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as bodies
 
     arms = json.loads(Path(arms_file).read_text(encoding="utf-8"))
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    record = {"system": "windows" if sys.platform == "win32" else "linux", "machine": int(machine), "hits": {}, "content": {}, "big": {}, "net": {}, "nethits": {}, "container": {}, "window": {}, "dead": {}}
+    record = {"system": "windows" if sys.platform == "win32" else "linux", "machine": int(machine), "hits": {}, "content": {}, "big": {}, "net": {}, "nethits": {}, "tap": {}, "taphits": {}, "checks": {}, "container": {}, "window": {}, "dead": {},
+              "cpu": [platform.processor(), os.cpu_count()]}
+    if sys.platform == "linux":
+        record["cpu"][0] = next(line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines() if line.startswith("model name"))
     dead = record["dead"]
 
     loads = record["loads"] = {}       # arm -> [loads of a page of 100 scripts, loads that read another number]
 
-    def counted(arm, name, cmd):
+    def counted(arm, name, cmd, **extra):
         before = server.asked()
-        row = arm.ask(cmd=cmd)
+        row = arm.ask(cmd=cmd, **extra)
         seen = loads.setdefault(name, [0, 0])
         seen[0] += 1
         if row["count"] != bodies.BODIES:
@@ -225,6 +272,15 @@ def main(arms_file, out, machine):
             record["nethits"].setdefault(name, []).append(arm.ask(cmd="hits"))
         record["net"].setdefault(name, []).append(counted(arm, name, "scripts"))
 
+    def check(arm, name, round_):
+        record["checks"][name] = {"look": arm.ask(cmd="look", own_window=True), "count": arm.ask(cmd="count", own_window=True)}
+        print("CHECK %s %s" % (name, json.dumps(record["checks"][name])), flush=True)
+
+    def tap(arm, name, round_):
+        if round_ % 4 == 0:
+            record["taphits"].setdefault(name, []).append(arm.ask(cmd="hits", own_window=True))
+        record["tap"].setdefault(name, []).append(counted(arm, name, "scripts", own_window=True))
+
     def container(arm, name, round_):
         _, _, shape, ctx, noagents = CONTAINERS[name]
         rows = arm.ask(cmd="two", shape=shape, ctx=ctx, noagents=noagents)
@@ -247,9 +303,13 @@ def main(arms_file, out, machine):
 
     only_window = os.environ.get("PROBE_PHASE") == "window"
     only_container = os.environ.get("PROBE_PHASE") == "container"
+    only_tap = os.environ.get("PROBE_PHASE") == "tap"
     with bodies._Site() as server, tempfile.TemporaryDirectory(prefix="invpw-probe-", ignore_cleanup_errors=True) as cwd:
         try:
-            if only_window:
+            if only_tap:
+                phase("check", TAP, 1, check, arms, server.url(""), cwd, dead)
+                phase("tap", TAP, TAP_ROUNDS, tap, arms, server.url(""), cwd, dead)
+            elif only_window:
                 phase("window", WINDOW, WINDOW_ROUNDS, window, arms, server.url(""), cwd, dead)
             elif only_container:
                 phase("container", list(CONTAINERS), CONTAINER_ROUNDS, container, arms, server.url(""), cwd, dead)
@@ -259,6 +319,18 @@ def main(arms_file, out, machine):
                 phase("big", BIG, BIG_ROUNDS, big, arms, server.url(""), cwd, dead)
         finally:
             (out / ("f463-%s-%s.json" % (record["system"], machine))).write_text(json.dumps(record), encoding="utf-8")
+
+    if only_tap:
+        print("machine %s: %s, %d logical processors" % (machine, record["cpu"][0], record["cpu"][1]), flush=True)
+        for name, (made, cases) in record["loads"].items():
+            print("F406 loads of %s: %d, cases %d" % (name, made, cases), flush=True)
+        tap_table(record)
+        problems = tap_problems(record)
+        for problem in problems:
+            print("FAIL %s" % problem, flush=True)
+        if dead or problems:
+            raise SystemExit("FAIL phase tap: arms that stopped %s, %d problems" % (sorted(dead), len(problems)))
+        return
 
     if only_window:
         for name, (made, cases) in record["loads"].items():

@@ -169,18 +169,67 @@ def opened_page(bodies, driver, shape, uc):
         session.call("content", "WebDriver:SwitchToWindow", {"handle": left[0], "name": left[0], "focus": True})
 
 
+# What a page reads of the machine it is on: the arms of a phase have to read one value.
+READ_JS = """({motion: matchMedia('(prefers-reduced-motion: reduce)').matches, inner: [innerWidth, innerHeight], dpr: devicePixelRatio})"""
+# Phase tap, not timed: of the channels of the small scripts and of the cached resource, how many there are and how many carry the C++ tap as their notification callbacks. The tap's
+# object is a stream listener and an intercept controller and no channel event sink; the JavaScript observer's (which has the first two as well) has a ``httpChannel``.
+COUNT_JS = """
+for (const kind of ["script", "cached"])
+  for (const what of ["total", "tapped"]) Services.prefs.setIntPref("probe.count." + kind + "." + what, 0);
+const add = name => Services.prefs.setIntPref(name, Services.prefs.getIntPref(name) + 1);
+const observer = {
+  observe(subject) {
+    const channel = subject.QueryInterface(Ci.nsIHttpChannel);
+    const path = channel.URI.filePath;
+    const kind = path.startsWith("/script-small/") ? "script" : path === "/cached.bin" ? "cached" : null;
+    if (!kind) return;
+    add("probe.count." + kind + ".total");
+    const callbacks = channel.notificationCallbacks;
+    const has = iface => { try { callbacks.QueryInterface(iface); return true; } catch (e) { return false; } };
+    if (callbacks && has(Ci.nsIStreamListener) && has(Ci.nsINetworkInterceptController) && !has(Ci.nsIChannelEventSink) && !("httpChannel" in callbacks))
+      add("probe.count." + kind + ".tapped");
+  },
+};
+for (const topic of ["http-on-examine-response", "http-on-examine-cached-response", "http-on-examine-merged-response"]) Services.obs.addObserver(observer, topic);
+return "{}";
+"""
+COUNTS_JS = """
+const read = name => Services.prefs.getIntPref("probe.count." + name);
+return JSON.stringify({script: {total: read("script.total"), tapped: read("script.tapped")}, cached: {total: read("cached.total"), tapped: read("cached.tapped")}});
+"""
+
+
+def body_files():
+    """The names in the folder the tap copies bodies to (arm tap3c)."""
+    folder = Path(tempfile.gettempdir()) / "juggler-nettap"
+    return set(os.listdir(folder)) if folder.is_dir() else set()
+
+
+def heard_kind(url):
+    return "script" if "/script-small/" in url else "cached" if url.endswith("/cached.bin") else "other"
+
+
 def serve(driver, bodies_site, anchor=None):
     """``anchor`` is the client's first page on the arms with the Juggler pipe driven by Marionette: its container is the one the ``ctx`` asks open their pages in."""
     import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as bodies
 
     waited = False
     container = driver.chrome.script(CONTAINER_JS)["uc"] if anchor is not None else None
+    def fresh():
+        """The page of a unit. With ``own_window`` (phase tap) retail opens it as the client's ``new_page`` does: a window, in a container of its own."""
+        nonlocal container
+        if not ask.get("own_window") or driver.kind == "ours":
+            return bodies._fresh_page(driver)
+        if container is None:
+            container = driver.chrome.script(NEW_CONTAINER_JS)["uc"]
+        return opened_page(bodies, driver, "win", container)
+
     for line in sys.stdin:
         ask = json.loads(line)
         what = ask["cmd"]
         started = time.monotonic()
         if what == "hits":
-            with bodies._fresh_page(driver) as page:
+            with fresh() as page:
                 page.goto(bodies_site.url("/page-a"))
                 bodies._settle(page, "window.probe.fetchOne(%s)" % json.dumps(bodies.CACHED), "the first fetch")
                 if not waited:
@@ -189,7 +238,7 @@ def serve(driver, bodies_site, anchor=None):
                 value = [hit["duration"] for hit in bodies._hits(page, 1)]
         elif what in ("scripts", "big"):
             kind = "small" if what == "scripts" else "big"
-            with bodies._fresh_page(driver) as page:
+            with fresh() as page:
                 load = bodies._load(bodies_site, page, kind)
                 value = {"load": load["load"], "count": load["count"]}
                 if what == "scripts":
@@ -219,6 +268,27 @@ def serve(driver, bodies_site, anchor=None):
                 if anchor is not None:          # does the client hear of the tab? With no agent born in it, it does not learn its address.
                     anchor.evaluate("() => 1")
                     value[-1]["client_sees"] = [other.url for other in anchor.context.pages if other is not anchor]
+        elif what == "look":
+            with fresh() as page:
+                url = bodies_site.url("/page-a")
+                page.goto(url)
+                value = page.eval(READ_JS)
+                value.update(page.chrome.script(WHERE_JS, (url,)))
+        elif what == "count":
+            with fresh() as page:
+                before = body_files()
+                page.chrome.script(COUNT_JS)
+                heard = Counter()
+                if driver.kind == "ours":       # what the client is told of
+                    page.page.on("requestfinished", lambda request: heard.update([heard_kind(request.url)]))
+                page.goto(bodies_site.url("/page-a"))
+                bodies._settle(page, "window.probe.fetchOne(%s)" % json.dumps(bodies.CACHED), "the first fetch")
+                bodies._hits(page, 1)
+                bodies._load(bodies_site, page, "small")
+                if driver.kind == "ours":
+                    page.page.wait_for_timeout(3000)
+                value = {"channels": page.chrome.script(COUNTS_JS), "client": {kind: heard[kind] for kind in ("script", "cached")} if driver.kind == "ours" else None,
+                         "body_files": len(body_files() - before)}
         else:
             raise SystemExit("unknown command %r" % what)
         answer({"value": value, "seconds": time.monotonic() - started})

@@ -187,6 +187,10 @@ ARMS = {
     "abfix": AB + of(OBSERVER, variants.FIXED_READS),
 }
 
+import arms_nettap      # noqa: E402  the arms of the C++ tap (juggler/nettap/ of the engine under test), phase tap of run.py
+
+ARMS.update(arms_nettap.build(sys.modules[__name__]))
+
 
 def entries(path):
     """(name, bytes) of omni.ja: Mozilla puts the central directory at offset 4, which zipfile does not read."""
