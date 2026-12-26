@@ -16,8 +16,8 @@
    "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2": 9939
   },
   "codecs": {
-   "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad": 41764,
-   "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a": 58236
+   "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6": 58236,
+   "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df": 41764
   },
   "cores": {
    "hw_concurrency=10": 888,
@@ -117,8 +117,8 @@
    "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2"
   ],
   "codecs": [
-   "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
-   "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a"
+   "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
+   "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df"
   ],
   "cores": [
    "hw_concurrency=10",
@@ -252,7 +252,7 @@
  "features": {
   "0": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df",
    "cores": "hw_concurrency=4",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.0\"|screen.frame_border=8|screen.popup_ui=72|screen.popup_client_top=31",
@@ -263,7 +263,7 @@
   },
   "10": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df",
    "cores": "hw_concurrency=4",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.25\"|screen.frame_border=9|screen.popup_ui=89|screen.popup_client_top=38",
@@ -274,7 +274,7 @@
   },
   "12": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=12",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.0\"|screen.frame_border=8|screen.popup_ui=72|screen.popup_client_top=31",
@@ -285,7 +285,7 @@
   },
   "1259": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=12",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"2.5\"|screen.frame_border=16|screen.popup_ui=174|screen.popup_client_top=72",
@@ -296,7 +296,7 @@
   },
   "1325": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df",
    "cores": "hw_concurrency=24",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.25\"|screen.frame_border=9|screen.popup_ui=89|screen.popup_client_top=38",
@@ -307,7 +307,7 @@
   },
   "133": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df",
    "cores": "hw_concurrency=4",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.0\"|screen.frame_border=8|screen.popup_ui=72|screen.popup_client_top=31",
@@ -318,7 +318,7 @@
   },
   "1335": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df",
    "cores": "hw_concurrency=4",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"2.25\"|screen.frame_border=14|screen.popup_ui=156|screen.popup_client_top=65",
@@ -329,7 +329,7 @@
   },
   "139": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"2.0\"|screen.frame_border=13|screen.popup_ui=140|screen.popup_client_top=58",
@@ -340,7 +340,7 @@
   },
   "149": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=6",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.0\"|screen.frame_border=8|screen.popup_ui=72|screen.popup_client_top=31",
@@ -351,7 +351,7 @@
   },
   "1605": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df",
    "cores": "hw_concurrency=14",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"2.0\"|screen.frame_border=13|screen.popup_ui=140|screen.popup_client_top=58",
@@ -362,7 +362,7 @@
   },
   "2": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.5\"|screen.frame_border=11|screen.popup_ui=106|screen.popup_client_top=45",
@@ -373,7 +373,7 @@
   },
   "21": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=10",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.5\"|screen.frame_border=11|screen.popup_ui=106|screen.popup_client_top=45",
@@ -384,7 +384,7 @@
   },
   "23": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=16",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.0\"|screen.frame_border=8|screen.popup_ui=72|screen.popup_client_top=31",
@@ -395,7 +395,7 @@
   },
   "231": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.5\"|screen.frame_border=11|screen.popup_ui=106|screen.popup_client_top=45",
@@ -406,7 +406,7 @@
   },
   "24": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df",
    "cores": "hw_concurrency=4",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.0\"|screen.frame_border=8|screen.popup_ui=72|screen.popup_client_top=31",
@@ -417,7 +417,7 @@
   },
   "2494": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df",
    "cores": "hw_concurrency=12",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"2.25\"|screen.frame_border=14|screen.popup_ui=156|screen.popup_client_top=65",
@@ -428,7 +428,7 @@
   },
   "322": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=10",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.0\"|screen.frame_border=8|screen.popup_ui=72|screen.popup_client_top=31",
@@ -439,7 +439,7 @@
   },
   "323": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"2.5\"|screen.frame_border=16|screen.popup_ui=174|screen.popup_client_top=72",
@@ -450,7 +450,7 @@
   },
   "396": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df",
    "cores": "hw_concurrency=20",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.5\"|screen.frame_border=11|screen.popup_ui=106|screen.popup_client_top=45",
@@ -461,7 +461,7 @@
   },
   "498": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.0\"|screen.frame_border=8|screen.popup_ui=72|screen.popup_client_top=31",
@@ -472,7 +472,7 @@
   },
   "53": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df",
    "cores": "hw_concurrency=16",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.25\"|screen.frame_border=9|screen.popup_ui=89|screen.popup_client_top=38",
@@ -483,7 +483,7 @@
   },
   "55": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=2",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.0\"|screen.frame_border=8|screen.popup_ui=72|screen.popup_client_top=31",
@@ -494,7 +494,7 @@
   },
   "56": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"2.0\"|screen.frame_border=13|screen.popup_ui=140|screen.popup_client_top=58",
@@ -505,7 +505,7 @@
   },
   "61147": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=28",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.25\"|screen.frame_border=9|screen.popup_ui=89|screen.popup_client_top=38",
@@ -516,7 +516,7 @@
   },
   "660": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=18",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.0\"|screen.frame_border=8|screen.popup_ui=72|screen.popup_client_top=31",
@@ -527,7 +527,7 @@
   },
   "666": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"3.0\"|screen.frame_border=18|screen.popup_ui=208|screen.popup_client_top=85",
@@ -538,7 +538,7 @@
   },
   "6692": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=32",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.5\"|screen.frame_border=11|screen.popup_ui=106|screen.popup_client_top=45",
@@ -549,7 +549,7 @@
   },
   "70073": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=20",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"3.0\"|screen.frame_border=18|screen.popup_ui=208|screen.popup_client_top=85",
@@ -560,7 +560,7 @@
   },
   "706": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.0\"|screen.frame_border=8|screen.popup_ui=72|screen.popup_client_top=31",
@@ -571,7 +571,7 @@
   },
   "72": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:826298cbad",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:fc7460e5df",
    "cores": "hw_concurrency=4",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.25\"|screen.frame_border=9|screen.popup_ui=89|screen.popup_client_top=38",
@@ -582,7 +582,7 @@
   },
   "9": {
    "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
+   "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:3a4ce2a6f6",
    "cores": "hw_concurrency=4",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
    "dpr": "layout.css.devPixelsPerPx=\"1.0\"|screen.frame_border=8|screen.popup_ui=72|screen.popup_client_top=31",
@@ -622,5 +622,5 @@
  ],
  "format": "persona-seeds/1",
  "max_seed": 100000,
- "sha256": "f44e4277a2725d9d3b94fb6a2c2e46145a947729ed7bc6bd7ed279e9713ccbb5"
+ "sha256": "bd9cad88c75b778434f02201c1828fd0c599589f04db6183357dc02ff2873b3d"
 }
