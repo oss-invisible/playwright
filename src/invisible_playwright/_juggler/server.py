@@ -49,6 +49,7 @@ from typing import Tuple, Any, Callable, Dict, List, Optional
 
 from invisible_core.juggler import PageActs, popup_number
 from invisible_core.juggler import connection as juggler
+from invisible_core.juggler import waiting
 from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.deadline import Deadline
 from . import _bindings, dialogs, perimeter
@@ -74,7 +75,7 @@ from invisible_core.juggler.lifecycle import Lifecycle
 # `user.js` writer are the core's since 0.30.0, and their tests are there.)
 from ._arguments import Argument, refuse_handles, split, _is_plain
 from .steps import Blocking, Call, Evaluate, World, run_blocking
-from .way_out import ANSWERING, leave_the_place
+from .way_out import ANSWERING
 from ._marshal import (_js_number, _as_script, _button, _caller_timeout,
                        _console_text,
                        _deserialize, _guid_of,
@@ -890,7 +891,8 @@ class ElementHandleDispatcher(Dispatcher):
         "scrollIntoViewIfNeeded", "screenshot", "ownerFrame", "contentFrame", "getProperty", "getPropertyList",
         "jsonValue", "querySelectorAll", "evalOnSelector", "evalOnSelectorAll", "isVisible", "isHidden", "isEnabled",
         "isDisabled", "isChecked", "isEditable", "evaluateExpression", "evaluateExpressionHandle", "querySelector",
-        "waitForElementState"
+        "waitForElementState", "waitForSelector", "focus", "selectText", "dispatchEvent", "selectOption", "fill", "check",
+        "uncheck", "setInputFiles", "click", "dblclick", "hover", "press", "type"
     })
     METHODS = {
         "dispose": "op_dispose",
@@ -1181,7 +1183,7 @@ class ElementHandleDispatcher(Dispatcher):
                 raise TimeoutError(
                     "Timeout %dms exceeded waiting for the element to be %s"
                     % (round(deadline.seconds * 1000), state))
-            leave_the_place()
+            waiting.about_to_wait(False)
             time.sleep(deadline.slice(_RETRY_WAITS[min(turn, len(_RETRY_WAITS) - 1)]))
             turn += 1
 
@@ -1519,7 +1521,9 @@ class FrameDispatcher(Dispatcher):
         "title", "content", "isVisible", "isHidden", "readAll", "frameElement", "resolveSelector", "evalOnSelector",
         "evalOnSelectorAll", "evaluateExpression", "evaluateExpressionHandle", "querySelector", "querySelectorAll",
         "queryCount", "waitForFunction", "getAttribute", "innerText", "innerHTML", "textContent", "inputValue",
-        "isChecked", "isDisabled", "isEditable", "isEnabled", "expect", "ariaSnapshot"
+        "isChecked", "isDisabled", "isEditable", "isEnabled", "expect", "ariaSnapshot", "waitForSelector",
+        "waitForElementState", "focus", "blur", "selectText", "dispatchEvent", "selectOption", "fill", "check", "uncheck",
+        "setInputFiles", "dragAndDrop", "addScriptTag", "addStyleTag", "click", "dblclick", "hover", "press", "type"
     })
     METHODS = {
         "goto": "op_goto",
@@ -1838,7 +1842,7 @@ class FrameDispatcher(Dispatcher):
                 return {"value": value}
             if deadline.passed():
                 raise expired()
-            leave_the_place()
+            waiting.about_to_wait(False)
             time.sleep(deadline.slice(0.05))
 
     def op_text_content(self, params: Dict) -> Any:
@@ -2641,7 +2645,7 @@ class FrameDispatcher(Dispatcher):
                     % ("not " if is_not else "", expression,
                        round(deadline.seconds * 1000)),
                     details, call.lines)
-            leave_the_place()
+            waiting.about_to_wait(False)
             time.sleep(deadline.slice(0.1))
 
     #: What Playwright's server hands the injected `expect` of the caller's
@@ -3257,6 +3261,7 @@ def _sleep_until(deadline: float) -> None:
     """Sleeps what is left before `deadline` (`time.monotonic`), asked on the thread that sleeps: nothing once it has passed."""
     left = deadline - time.monotonic()
     if left > 0:
+        waiting.about_to_wait(False)
         time.sleep(left)
 
 
@@ -3478,6 +3483,7 @@ class RequestDispatcher(Dispatcher):
         conn = self.page.conn
         conn.add_close_listener(connection_ended)
         try:
+            waiting.about_to_wait(False)
             event.wait(timeout)
         finally:
             conn.remove_close_listener(connection_ended)
@@ -4113,7 +4119,9 @@ class PageDispatcher(Dispatcher):
     IN_ENGINE_ORDER = frozenset({
         "setViewportSize", "emulateMedia", "screenshot", "screencastStart", "bringToFront", "exposeBinding",
         "requestGC", "webStorageItems", "webStorageGetItem", "webStorageSetItem", "webStorageRemoveItem",
-        "webStorageClear", "runBeforeUnload", "addInitScript", "setNetworkInterceptionPatterns", "screencastStop"
+        "webStorageClear", "runBeforeUnload", "addInitScript", "setNetworkInterceptionPatterns", "screencastStop",
+        "addScriptTag", "addStyleTag", "mouseMove", "mouseDown", "mouseUp", "mouseClick", "mouseWheel", "keyboardDown",
+        "keyboardUp", "keyboardPress", "keyboardType", "keyboardInsertText"
     })
     METHODS = {
         "screencastFrameAck": "op_noop",
@@ -4276,7 +4284,6 @@ class PageDispatcher(Dispatcher):
             with context.browser.events_gate():
                 self.lifecycle = Lifecycle(conn, session)
                 self._injected = InjectedScript(conn, session)
-                _leave_before_a_world_is_awaited(self._injected)
                 conn.add_listener(self._route_juggler_event)
                 # ⛔ THE EVENTS THIS PAGE ALREADY MISSED, handed over now that the two things that need them exist. `Page.frameAttached` and
                 # the `Runtime.executionContextCreated` pair are sent by the browser BEFORE the `Browser.newPage` reply that told us which
@@ -6066,6 +6073,7 @@ class PageDispatcher(Dispatcher):
         return {}
 
     def op_screencast_stop(self, params: Dict) -> Any:
+        sleeping = waiting.Sleeps(self._screencast_changed)
         with self._screencast_changed:
             # ⛔ A START IN PROGRESS IS WAITED FOR, on its end and nothing else:
             # until it stores the id this stop would find none, return, and
@@ -6073,7 +6081,7 @@ class PageDispatcher(Dispatcher):
             # (its reply, an error reply, or the connection closing wakes the
             # pending command) and notifies from both of its exits.
             while self._screencast_starting:
-                self._screencast_changed.wait()
+                sleeping.sleep(None)
             running = self._screencast_id
             self._screencast_id = None
             self._screencast_early = None
@@ -6126,6 +6134,7 @@ class PageDispatcher(Dispatcher):
     def _close_after(self, owed: List[threading.Event]) -> None:
         """A close the client sent after its answer to a dialog: written once that answer is."""
         for answered in owed:
+            waiting.about_to_wait(False)
             answered.wait()
         return self._send_close()()
 
@@ -6168,6 +6177,7 @@ class PageDispatcher(Dispatcher):
         ended = self._ended.set
         self.conn.add_close_listener(ended)
         try:
+            waiting.about_to_wait(False)
             self._ended.wait()
         finally:
             self.conn.remove_close_listener(ended)
@@ -6225,6 +6235,7 @@ class PageDispatcher(Dispatcher):
         conn = self.conn
         conn.add_close_listener(connection_ended)
         try:
+            waiting.about_to_wait(False)
             if over.wait(seconds):
                 raise juggler.TargetClosedError("Target page, context or browser has been closed")
         finally:
@@ -6470,7 +6481,7 @@ class ArtifactDispatcher(Dispatcher):
     def wait_for_readers(self) -> None:
         """Return once no `save_as` is copying the file and no stream of it is being opened. Called with the artifact already disposed, so a
         reader that comes later is refused."""
-        with self._reading:
+        with waiting.held(self._reading):
             pass
 
     def _refuse_if_gone(self) -> None:
@@ -6479,6 +6490,7 @@ class ArtifactDispatcher(Dispatcher):
 
     def _until_finished(self) -> None:
         """Wait for the download to end, or for the target to go: a page, a context or a browser that closes ends the wait."""
+        waiting.about_to_wait(False)
         while not self.finished.wait(0.2):
             if self.disposed:
                 raise ProtocolException("Target page, context or browser has been closed")
@@ -6523,6 +6535,7 @@ class ArtifactDispatcher(Dispatcher):
 
     def op_delete(self, params: Dict) -> Any:
         self.op_cancel(params)
+        waiting.about_to_wait(False)
         self.finished.wait(10)
         try:
             os.remove(self.path)
@@ -6551,7 +6564,7 @@ class BrowserContextDispatcher(Dispatcher):
     IN_ENGINE_ORDER = frozenset({
         "addInitScript", "exposeBinding", "addCookies", "cookies", "clearCookies", "grantPermissions",
         "clearPermissions", "setGeolocation", "setSessionGeo", "setSessionRoad", "setOffline", "storageState",
-        "setStorageState", "setNetworkInterceptionPatterns"
+        "setStorageState", "setNetworkInterceptionPatterns", "close"
     })
     METHODS = {
         "newPage": "op_new_page",
@@ -7160,19 +7173,6 @@ def _told_to_the_answer(write: Callable) -> Callable:
     return send
 
 
-def _leave_before_a_world_is_awaited(injected: Any) -> None:
-    """A world of a frame that the engine has not made yet is waited for, and a place of `way_out` is never held across a wait."""
-    wait_for = injected._world
-
-    def world(frame_id: str, name: str, deadline: Any) -> Any:
-        answer = ANSWERING.get()
-        if answer is not None and (frame_id, name) not in injected.contexts:
-            answer.leave()
-        return wait_for(frame_id, name, deadline)
-
-    injected._world = world
-
-
 def _note_the_writes_of(conn: Any) -> None:
     """Every command to the engine leaves through `send_async` (`send` is it and a wait) or `post`: the call writing one is marked
     (`note_written`), whichever thread it runs on, its log travelling in the context, and the answer of the call hears of the commands
@@ -7198,7 +7198,7 @@ def _note_the_writes_of(conn: Any) -> None:
 
 class BrowserDispatcher(Dispatcher):
     TYPE = "Browser"
-    IN_ENGINE_ORDER = frozenset({"setSessionRoad"})
+    IN_ENGINE_ORDER = frozenset({"setSessionRoad", "setSessionGeo", "newContext"})
     METHODS = {"newContext": "op_new_context", "close": "op_close",
                "newPage": "op_new_page", "setSessionRoad": "op_set_session_road", "setSessionGeo": "op_set_session_geo"}
 
@@ -7330,8 +7330,8 @@ class BrowserDispatcher(Dispatcher):
             def gated_dispatch(method, params, session):
                 if not session:
                     return raw_dispatch(method, params, session)
-                waiting = time.monotonic() >= stuck["until"]
-                got = gate.acquire(timeout=owner.GATE_WAIT_S) if waiting else gate.acquire(blocking=False)
+                may_wait = time.monotonic() >= stuck["until"]
+                got = gate.acquire(timeout=owner.GATE_WAIT_S) if may_wait else gate.acquire(blocking=False)
                 if got:
                     try:
                         return raw_dispatch(method, params, session)
@@ -7340,7 +7340,7 @@ class BrowserDispatcher(Dispatcher):
                 # ⛔ WHOEVER HOLDS THE GATE DOES NOT LET GO: the event is delivered all the same (the old, unordered way), and the reader does
                 # not wait again for a while (the bound is on the hold, not on each event). Said once per hold, where the connection records
                 # what its handlers failed at.
-                if waiting:
+                if may_wait:
                     stuck["until"] = time.monotonic() + 30.0
                     owner._gate_timeouts += 1
                     errors = getattr(conn, "handler_errors", None)
@@ -7629,6 +7629,7 @@ class BrowserDispatcher(Dispatcher):
         once every request of the context is answered and none named it - a
         page the site opened, numbered as a stray."""
         deadline = time.monotonic() + timeout
+        sleeping = waiting.Sleeps(self._pages_ready)
         with self._pages_ready:
             while True:
                 number = self._answered_numbers.pop(target_id, None)
@@ -7642,7 +7643,7 @@ class BrowserDispatcher(Dispatcher):
                     raise ProtocolException(
                         "target %s attached while a newPage was in flight, "
                         "and no answer named it in %.0fs" % (target_id, timeout))
-                self._pages_ready.wait(left)
+                sleeping.sleep(left)
 
     def _route_browser_event(self, method: str, params: Dict, session) -> None:
         if session and method in _Adoption.TRACED:
@@ -7686,7 +7687,10 @@ class BrowserDispatcher(Dispatcher):
     def events_gate(self):
         """Hold the delivery of the events of every session: the engine's reader waits (at most `GATE_WAIT_S`) at its next event of a
         session. For a short step that waits for no event and no reply: a page subscribes its readers and is handed the events it missed."""
-        got = self._events_gate.acquire(timeout=self.PAGE_GATE_WAIT_S)
+        got = self._events_gate.acquire(blocking=False)
+        if not got:
+            waiting.about_to_wait(False)
+            got = self._events_gate.acquire(timeout=self.PAGE_GATE_WAIT_S)
         if not got:
             # the reader is stuck inside a handler: the page is built all the same (the old, unordered way), and it is said
             warnings.warn("invisible_playwright: the engine's events were held for more than %.0f s by a handler; a page is built without "
@@ -7726,6 +7730,7 @@ class BrowserDispatcher(Dispatcher):
         on a fast machine and fails on a loaded one."""
         import time
         deadline = time.monotonic() + timeout
+        sleeping = waiting.Sleeps(self._sessions_ready)
         with self._sessions_ready:
             while target_id not in self._sessions:
                 left = deadline - time.monotonic()
@@ -7733,7 +7738,7 @@ class BrowserDispatcher(Dispatcher):
                     raise ProtocolException(
                         "no session was attached for target %s in %.0fs"
                         % (target_id, timeout))
-                self._sessions_ready.wait(left)
+                sleeping.sleep(left)
             return self._sessions[target_id]
 
     # ── popup adoption: window.open / target=_blank become real Pages ─────────
@@ -7995,6 +8000,7 @@ class BrowserDispatcher(Dispatcher):
         """The `newPage` half of the single creation path: the adoption thread
         owns the build, this only waits for it (or re-raises its failure)."""
         deadline = time.monotonic() + timeout
+        sleeping = waiting.Sleeps(self._pages_ready)
         with self._pages_ready:
             while True:
                 page = self._page_targets.get(target_id)
@@ -8009,7 +8015,7 @@ class BrowserDispatcher(Dispatcher):
                         "no page was attached for target %s in %.0fs: the "
                         "engine answered Browser.newPage but never emitted "
                         "Browser.attachedToTarget for it" % (target_id, timeout))
-                self._pages_ready.wait(left)
+                sleeping.sleep(left)
 
     def begin_closing(self, context: "BrowserContextDispatcher") -> None:
         """A context starts to close. Under `_targets_lock`, as `gone` is set: every `gone` that comes from the close is read after this.
@@ -8586,7 +8592,7 @@ class BrowserDispatcher(Dispatcher):
         """The session's values stay as they are while a context is made, from the values it follows to its place in `contexts`: a change of the
         persona file is applied before the context or after it, never between (`LiveState.exclusive`, the one lock of both). No lock without a
         persona file."""
-        return contextlib.nullcontext() if self.live is None else self.live.exclusive
+        return contextlib.nullcontext() if self.live is None else waiting.held(self.live.exclusive)
 
     def _given_the_session_s_values(self, params: Dict, session: bool = False) -> Dict:
         """`params` with the zone, the language and the position of the session as it is NOW in each of the three the caller did not write

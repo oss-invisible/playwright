@@ -18,6 +18,8 @@ import threading
 from collections import deque
 from typing import AbstractSet, Callable, Deque, Dict, FrozenSet, Iterable, Iterator, List, NamedTuple, Optional, Tuple
 
+from invisible_core.juggler import waiting
+
 Deliver = Callable[[Dict], None]
 
 
@@ -75,6 +77,17 @@ def leave_the_place() -> None:
     answer = ANSWERING.get()
     if answer is not None:
         answer.leave()
+
+
+def _about_to_wait(for_reply: bool) -> None:
+    """The hook of the client (`juggler.waiting`): the running call is about to wait. Nothing to do when what it waits for is the reply of
+    a command already written: the only place a call can hold is the one of the last command it wrote (`Answer.writing` gives up the
+    earlier ones), which is that reply's own when the reader has the reply already."""
+    if not for_reply:
+        leave_the_place()
+
+
+waiting.about_to_wait = _about_to_wait
 
 
 class Answer:

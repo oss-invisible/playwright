@@ -46,6 +46,7 @@ from ._threads import AnswerPool, ThreadStarter
 from .way_out import ANSWERING, Answer, Lanes, WayOut, leave_the_place
 # One class for a target that is gone, raised here for a disposed object and
 # by the connection for a closed pipe. Defined there, the lower layer.
+from invisible_core.juggler import waiting
 from invisible_core.juggler.connection import ProtocolError, TargetClosedError  # noqa: F401 - re-exported on purpose
 
 
@@ -447,9 +448,10 @@ class Announcements:
 
     def wait_for(self, last: int, over: Callable[[], bool]) -> None:
         """Until every event up to `last` is said, or `over()`: nothing more will be said."""
+        sleeping = waiting.Sleeps(self._said)
         with self._said:
             while any(number <= last for number in self._pending) and not over():
-                self._said.wait(0.05)
+                sleeping.sleep(0.05)
 
 
 class Dispatcher:
@@ -781,6 +783,7 @@ class Server:
         with self._starter_lock:
             self._is_shut_down = True
             pending = list(self._deferred)
+        waiting.about_to_wait(False)
         for deferred in pending:
             deferred.finished.wait(max(0.0, deadline - time.monotonic()))
 

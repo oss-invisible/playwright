@@ -22,7 +22,9 @@ from typing import Any, List
 
 import pytest
 
+from invisible_core.juggler import PageActs
 from invisible_core.juggler import connection as juggler
+from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.injected import UTILITY_WORLD, InjectedScript
 
 from invisible_playwright._juggler.dispatcher import NO_REPLY_METHODS, Dispatcher, Server, may_answer_later
@@ -50,6 +52,7 @@ class _Session:
         page.context, page.session = context, "session"
         page.injected = InjectedScript(connection, "session")
         page.crashed, page._announced_closed = False, False
+        page.actions, page.pointer = Actions(connection, "session", None, page.injected, acts=PageActs(1)), None
         page._calls_waiting, page._binding_ends = {}, {}
         server.register(context)
         server.register(page)
@@ -145,6 +148,9 @@ COMMANDS = {
     "context.cookies": ("browsercontext@1", "cookies", {}, {"cookies": []}, ["reply", "console"]),
     "context.grantPermissions": ("browsercontext@1", "grantPermissions", {"permissions": ["geolocation"]}, {},
                                  ["reply", "console"]),
+    "page.keyboardDown": ("page@1", "keyboardDown", {"key": "a"}, {}, ["reply", "console"]),
+    "page.keyboardInsertText": ("page@1", "keyboardInsertText", {"text": "a"}, {}, ["reply", "console"]),
+    "page.mouseDown": ("page@1", "mouseDown", {}, {}, ["reply", "console"]),
 }
 
 
@@ -236,6 +242,29 @@ def test_the_reply_of_a_chain_reaches_the_client_before_what_the_engine_said_aft
     assert frames.heard.acquire(timeout=BOUND_S), "the reader never heard the event"
     line.set()
     assert _heard(frames, 2) == ["reply", "console"]
+
+
+def test_a_click_is_replied_to_where_its_last_command_answered(session, monkeypatch):
+    """A click is a move, a press and a release, each written once the one before is answered: the reply takes the place of the answer
+    of the last one, and what the engine said after the earlier ones reaches the client while the click goes on."""
+    permits = _Permits()
+    wait = juggler.PendingReply.wait
+
+    def late(self: Any, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return wait(self, *args, **kwargs)
+        finally:
+            assert permits.wait(BOUND_S)
+
+    monkeypatch.setattr(juggler.PendingReply, "wait", late)
+    session.ask("page@1", "mouseClick", {"x": 1, "y": 2})
+    for _ in ("move", "press", "release"):
+        command = session.engine.next()
+        session.heard.clear()
+        session.engine.answer({"id": command["id"], "result": {}}, EVENT)
+        assert session.heard.wait(BOUND_S), "the reader never heard the event"
+        permits.set()
+    assert session.heard_by_the_client(4) == ["console", "console", "reply", "console"]
 
 
 #: a command the server polls with: (what it is asked of, params, the reading that holds it back, the reading that ends it)
@@ -448,21 +477,12 @@ ELSEWHERE = {
     "answered by the reader of the pipe (`AnsweredByTheReader`)": """
         Route.abort Route.continue Route.fulfill Route.redirectNavigationRequest Dialog.accept Dialog.dismiss""",
     "the reply waits for something the engine says after its answer, or for another message of the client": """
-        Page.close BrowserContext.close Browser.close Page.goBack Page.goForward Page.reload Frame.goto Frame.setContent
-        Frame.waitForTimeout Frame.addScriptTag Frame.addStyleTag Page.addScriptTag Page.addStyleTag Request.response
-        Response.sizes Artifact.delete Artifact.failure Artifact.pathAfterFinished Artifact.saveAs Artifact.saveAsStream
+        Page.close Browser.close Page.goBack Page.goForward Page.reload Frame.goto Frame.setContent
+        Frame.waitForTimeout Request.response Response.sizes Artifact.delete Artifact.failure Artifact.pathAfterFinished Artifact.saveAs Artifact.saveAsStream
         Artifact.stream""",
-    "the reply is after the several commands that bring up a browser, a context or a page, or change the values of the session": """
-        BrowserType.launch BrowserType.launchPersistentContext Browser.newContext Browser.newPage BrowserContext.newPage
-        Browser.setSessionGeo""",
-    "the core sleeps after writing, or between two attempts, with no point where the place can be let go": """
-        ElementHandle.check ElementHandle.click ElementHandle.dblclick ElementHandle.dispatchEvent ElementHandle.fill
-        ElementHandle.focus ElementHandle.hover ElementHandle.press ElementHandle.selectOption ElementHandle.selectText
-        ElementHandle.setInputFiles ElementHandle.tap ElementHandle.type ElementHandle.uncheck ElementHandle.waitForSelector
-        Frame.blur Frame.check Frame.click Frame.dblclick Frame.dispatchEvent Frame.dragAndDrop Frame.fill Frame.focus Frame.hover
-        Frame.press Frame.selectOption Frame.selectText Frame.setInputFiles Frame.tap Frame.type Frame.uncheck Frame.waitForSelector
-        Frame.waitForElementState Page.keyboardDown Page.keyboardInsertText Page.keyboardPress Page.keyboardType Page.keyboardUp
-        Page.mouseClick Page.mouseDown Page.mouseMove Page.mouseUp Page.mouseWheel Page.touchscreenTap""",
+    "brings up a browser, or a page whose `__create__` is said by the thread that adopts it, which no command's answer places": """
+        BrowserType.launch BrowserType.launchPersistentContext Browser.newPage BrowserContext.newPage""",
+    "refused before it sends anything: the client has no touch": "ElementHandle.tap Frame.tap Page.touchscreenTap",
 }
 
 
@@ -493,12 +513,8 @@ def test_every_method_is_either_placed_by_the_engine_or_listed_with_why_not():
 
 def test_a_read_made_again_in_the_next_world_of_its_frame_holds_no_place_while_it_waits_for_it(frames):
     """`title` is a read the core makes itself. The engine refuses it because its world has gone, and the refusal takes the place of the
-    reply; the core then waits for the next world of the frame (the real `InjectedScript`, whose wait the server's wrapper is put on). What
-    the engine said meanwhile reaches the client."""
-    # imported here: the rest of this file also runs on the code before these names, where the regression registry proves it
-    from invisible_playwright._juggler.server import _leave_before_a_world_is_awaited
-
-    _leave_before_a_world_is_awaited(frames.injected)
+    reply; the core then waits for the next world of the frame (the real `InjectedScript`, which says that it is going to wait). What the
+    engine said meanwhile reaches the client."""
     frames.ask(1, "title", {})
     refused = frames.engine.next()
     frames.engine.answer({"id": refused["id"], "error": {"message": "Failed to find execution context with id = utility-one"}}, EVENT)
@@ -558,3 +574,44 @@ def test_the_browser_says_it_closed_after_all_that_its_contexts_say(session, hel
     held_back.set()
     assert session.heard_by_the_client(9) == ["reply", "console", "close", "__dispose__", "close", "__dispose__", "close",
                                               "__dispose__", "reply"]
+
+
+#: what a context says as it closes: the `close` of its page and its `__dispose__`, then its own
+THE_CONTEXT_CLOSED = ["close", "__dispose__", "close", "__dispose__"]
+
+
+def test_a_context_says_it_closed_before_its_reply_which_leaves_where_the_engine_answered(session, held_back):
+    """`Browser.removeBrowserContext` is answered once the pages of the context are gone: the call says their `close` and the context's
+    before its reply, and what the engine said after its answer comes after the reply."""
+    _a_browser_above(session)
+    session.ask("browsercontext@1", "close", {})
+    command = session.engine.next()
+    assert command["method"] == "Browser.removeBrowserContext"
+    session.engine.answer({"id": command["id"], "result": {}}, EVENT)
+    assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    held_back.set()
+    assert session.heard_by_the_client(6) == THE_CONTEXT_CLOSED + ["reply", "console"]
+
+
+@pytest.mark.parametrize("answered", [False, True], ids=["before the answer", "after the answer, before the reply is written"])
+def test_a_context_closed_as_the_pipe_closes_says_so_and_leaves_no_place_held(session, held_back, answered,
+                                                                              a_place_is_filled_without_waiting):
+    """The browser can end under the close of a context: what closed is said, the call is replied to, and no place stays taken, not
+    even while the browser's last lines are waited for."""
+    read, write = os.pipe()
+    session.engine.connection.output = juggler.ProcessOutput(os.fdopen(read, "rb"))
+    browser = _a_browser_above(session)
+    session.ask("browsercontext@1", "close", {})
+    command = session.engine.next()
+    if answered:
+        session.engine.answer({"id": command["id"], "result": {}}, EVENT)
+        assert session.heard.wait(BOUND_S), "the reader never heard the event"
+    session.engine.close()
+    held_back.set()
+    expected = THE_CONTEXT_CLOSED + ["reply"] + (["console"] if answered else [])
+    assert session.heard_by_the_client(len(expected)) == expected
+    os.close(write)
+    assert a_place_is_filled_without_waiting == []
+    # A message of the browser waits for any place still taken below it.
+    browser.emit("console", {})
+    assert session.heard_by_the_client(1) == ["console"]
