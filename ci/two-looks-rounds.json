@@ -1,0 +1,7 @@
+[
+  {
+    "id": "two-looks.times_of_a_long_page",
+    "os": ["linux", "windows"],
+    "tests": ["tests/test_the_times_of_a_long_page_e2e.py"]
+  }
+]

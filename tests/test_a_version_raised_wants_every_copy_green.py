@@ -222,6 +222,7 @@ def test_no_declared_skip_of_the_gate_admits_a_job_that_has_to_run():
         "pytest (windows-latest, py3.11)", "official / plan", "build", "real-geoip-database",
         "web-tests / verdict", "web-tests / linux part 0", "e2e / e2e (windows, part 1)", "e2e / e2e (dualstack, linux, pair 1)",
         "the suite list against main", "the README promises nothing it cannot support",
+        "two-looks", "two-looks / look (ubuntu-24.04, new-page, 1)", "two-looks / first look", "two-looks / verdict",
     ]
     assert [n for n in must_run if _admitted(n, patterns)] == []
     # and each skip of a line round that leaves the version alone is still declared, the names with a comma included
@@ -231,5 +232,6 @@ def test_no_declared_skip_of_the_gate_admits_a_job_that_has_to_run():
         "e2e / e2e (windows-11-arm, fonts against retail)", "e2e / e2e (page oracle, is it touched)",
         "e2e / e2e (page oracle, final seeds ${{ matrix.shard }}/5, linux)", "copy 2 / e2e (dualstack, windows, seconds of each run)",
         "copy 3 / engine cost (${{ matrix.os }})",
+        "two-looks / more", "two-looks / more (${{ matrix.os }}, ${{ matrix.case }}, ${{ matrix.machine }})",
     ]
     assert [n for n in skipped if not _admitted(n, patterns)] == []

@@ -1,0 +1,69 @@
+name: the browsers of the two looks
+description: >-
+  Prepares a machine of .github/workflows/two-looks.yml to read a page on three browsers: the package of this tree, with the core of the round and on the engine of the
+  round (FF); the published package in an environment of its own with its own engine (PUBLISHED_PYTHON); the retail Firefox 159.0 (INVPW_RETAIL_FIREFOX). On Windows
+  the screen is 1920x1080. On Linux the job installs the packages of its linux-deps job before this action. Use it after the checkout of the wrapper, and give the
+  step its own `timeout-minutes`. The token needs `actions: read`.
+inputs:
+  core-artifact:
+    description: The `artifact` output of core-on-index.yml (empty when the core comes from the index).
+    required: false
+    default: ''
+  core-source:
+    description: The `source` output of core-on-index.yml, "branch" or "index".
+    required: true
+  core-sha:
+    description: The `core_sha` output of core-on-index.yml, empty when the core comes from the index.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: The runner's screen is 1920x1080, as the gate
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      with:
+        python-version: '3.11'
+    - name: The core of the round, built from its branch when the index lacks it
+      uses: ./.github/actions/core-from-branch
+      with:
+        artifact: ${{ inputs.core-artifact }}
+    - name: The package of this tree
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install ".[dev]"
+    - name: The security state and the GeoIP database
+      shell: bash
+      run: |
+        python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+        python scripts/ci_lab_geoip.py build
+    - name: The engine of the round
+      uses: ./.github/actions/engine
+      with:
+        core-source: ${{ inputs.core-source }}
+        core-sha: ${{ inputs.core-sha }}
+    # The newest release on the index with the engine it is sealed to, in an environment of its own: nothing of this round reaches it.
+    - name: The published package with its engine
+      shell: bash
+      env:
+        PIP_NO_CACHE_DIR: '1'
+      run: |
+        set -euo pipefail
+        TEMP_DIR="$RUNNER_TEMP"
+        if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+        python -m venv "$TEMP_DIR/published"
+        if [ "$RUNNER_OS" = Windows ]; then PY="$TEMP_DIR/published/Scripts/python.exe"; else PY="$TEMP_DIR/published/bin/python"; fi
+        PLAIN=(env -u INVPW_BINARY_PATH -u INVISIBLE_SEAL_FILE -u PIP_FIND_LINKS -u UV_FIND_LINKS)
+        cd "$TEMP_DIR"
+        "${PLAIN[@]}" "$PY" -m pip install -q invisible-playwright "pytest>=7" "cryptography>=41" certifi
+        "${PLAIN[@]}" "$PY" -m invisible_playwright fetch
+        echo "PUBLISHED_PYTHON=$PY" >> "$GITHUB_ENV"
+    - name: The retail Firefox 159.0
+      uses: ./.github/actions/retail-firefox
+    - name: The runner's screen is still 1920x1080
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: Set-DisplayResolution -Width 1920 -Height 1080 -Force

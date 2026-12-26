@@ -137,6 +137,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.bodies: the same steps on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.translations: the same page on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_the_times_of_a_long_page_e2e.py":
+        (_BOTH, "two-looks.yml: the times of a long page on the published package, ours and retail Firefox 159, on machines that only that workflow starts; the whole-suite rows have no reference and no published package"),
     "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the same visits on retail Firefox 159 connected directly (the control) and on ours behind each lab proxy, and only the legs of that row install retail; the whole-suite rows have no reference"),
     "tests/test_one_connection_per_site_behind_a_proxy_e2e.py":
@@ -298,7 +300,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.coherence.4: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 120
+EXCLUDED_COUNT = 121
 
 
 @functools.lru_cache(maxsize=None)

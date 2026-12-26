@@ -1,0 +1,23 @@
+name: the judge of the two looks
+description: >-
+  Puts the judge of the two looks and its numbers, those of main, in $RUNNER_TEMP/judge (ci_two_looks.py and two-looks.json): a branch does not judge itself. Before
+  main holds them, those of the commit are used, and a notice says so. Use it after the checkout.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        export MSYS_NO_PATHCONV=1     # on Windows, git bash would rewrite "origin/main:path" as a list of paths
+        python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+        mkdir -p "$RUNNER_TEMP/judge"
+        judge() {  # judge PATH_OF_THE_REPOSITORY, as origin/main:PATH names it
+          if git cat-file -e "$1" 2>/dev/null; then
+            git show "$1" > "$RUNNER_TEMP/judge/${1##*/}"
+          else
+            echo "::notice::${1#*:} is not on main yet: the one of this commit"
+            cp "${1#*:}" "$RUNNER_TEMP/judge/"
+          fi
+        }
+        judge origin/main:scripts/ci_two_looks.py
+        judge origin/main:ci/two-looks.json

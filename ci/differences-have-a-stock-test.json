@@ -2,7 +2,8 @@
   "rule": "docs/decisions/wrapper-17-a-difference-from-retail-cites-its-stock-test.md",
   "kind": "wrapper",
   "lists": [
-    "ci/required-suites.json"
+    "ci/required-suites.json",
+    "ci/two-looks-rounds.json"
   ],
   "debt": [
     {
