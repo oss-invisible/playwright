@@ -182,7 +182,7 @@ def test_the_answer_is_written_after_the_reader_s_pause(session, monkeypatch):
 
     session.dialog_page.context.browser.session_seed = SEED
     own_time(monkeypatch, server_mod, monotonic=lambda: 100.0, sleep=sleep)
-    deadline = 100.0 + dialogs.plan_answer_ms(SEED, 1, 1, "Go on?") / 1000.0
+    pause = dialogs.plan_answer_ms(SEED, 1, 1, "Go on?") / 1000.0
     dialog = the_dialog(session)
     session.pool.open()
     session.send(1, dialog, "accept", {"promptText": "Ada"})
@@ -191,7 +191,7 @@ def test_the_answer_is_written_after_the_reader_s_pause(session, monkeypatch):
     awake.set()
     command = session.engine.next()
     assert command["params"] == {"dialogId": "d1", "accept": True, "promptText": "Ada"}, command
-    assert slept == [(deadline - 100.0, AnswerPool.NAME)], slept
+    assert slept == [(pytest.approx(pause, abs=1e-6), AnswerPool.NAME)], slept
     session.engine.answer({"id": command["id"], "result": {}})
     assert "error" not in session.until(reply_to(1))[-1]
 

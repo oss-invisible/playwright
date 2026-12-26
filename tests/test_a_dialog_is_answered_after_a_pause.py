@@ -127,8 +127,7 @@ def test_the_second_dialog_of_a_page_draws_its_own_pause(monkeypatch):
         page.answer_dialog("Page.handleDialog",
                            {"dialogId": dialog_id, "accept": True})
     assert len(slept) == 2 and slept[0] != slept[1]
-    deadlines = [100.0 + dialogs.plan_answer_ms(SEED, 1, n, "Saved") / 1000.0 for n in (1, 2)]
-    assert slept == [deadline - 100.0 for deadline in deadlines]
+    assert slept == pytest.approx([dialogs.plan_answer_ms(SEED, 1, n, "Saved") / 1000.0 for n in (1, 2)], abs=1e-6)
 
 
 def test_the_answer_goes_out_even_when_the_pause_cannot_be_planned(monkeypatch):
