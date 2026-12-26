@@ -43,6 +43,10 @@ RED ON THE ENGINE OF ROUND 6 (series 6716db9bfedb, before the client offset and 
 not read. In 2 the root answers as a window manager, ``NoWindowManager()`` is false, the popup's client area is Mozilla's and X width less ``innerWidth`` is 0, not
 ``2 * border``. In 1 round 6 is green: it is the measure's control.
 
+THE HOST'S DESKTOP. ``test_a_desktop_named_by_the_host_leaves_the_declared_frame_in_the_real_window`` is the launch of 1 with ``XDG_CURRENT_DESKTOP=GNOME`` in the
+environment of the host. On a desktop the engine draws client-side decorations and takes their margins from the host's GTK theme, at places of Firefox 162 that the
+declared frame does not pass through; the core keeps the host's desktop out of the engine's environment (core 06), so the launch reads as the one of 1.
+
 NOT HERE: the client offset of the gtest ``AGtkWindowsClientOffsetIsItsOwnNotTheDeclaredMargin`` (``GetScreenBounds().TopLeft() + GetClientOffset() == WidgetToScreenOffset()``
 and a client offset of (0, 0)). ``BrowserParent`` places a page-opened popup from ``GetClientOffset()``, so it is held on a real launch by the select dropdown and the tooltip
 twins (``test_a_select_dropdown_opens_at_its_element_e2e.py``, ``test_a_tooltip_opens_at_the_pointer_e2e.py``: popup against the element's real screen rectangle, equal to retail
@@ -144,6 +148,14 @@ def test_a_display_that_answers_as_a_window_manager_still_gives_the_declared_fra
     reading = _real_width_less_inner_width(firefox_binary, True, _the_core_displays(monkeypatch), True, declared)
     assert reading["x_width"] is not None and reading["x_width"] - reading["inner_width"] == declared, _verdict(
         reading, declared, "on the display the core started, with the root answering as a window manager, the declared frame is not in the real window")
+
+
+def test_a_desktop_named_by_the_host_leaves_the_declared_frame_in_the_real_window(firefox_binary, monkeypatch):
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "GNOME")
+    declared = 2 * frame_of_the_declaration().border
+    reading = _real_width_less_inner_width(firefox_binary, True, _the_core_displays(monkeypatch), False, declared)
+    assert reading["x_width"] is not None and reading["x_width"] - reading["inner_width"] == declared, _verdict(
+        reading, declared, "with XDG_CURRENT_DESKTOP=GNOME in the host's environment, the declared frame is not in the real window")
 
 
 def test_a_display_the_core_does_not_own_with_a_window_manager_gives_a_popup_no_declared_frame(firefox_binary, monkeypatch):
