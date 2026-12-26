@@ -38,11 +38,12 @@ import itertools
 import os
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
 from . import perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
+from .way_out import ANSWERING, Answer, Lanes, WayOut, leave_the_place
 # One class for a target that is gone, raised here for a disposed object and
 # by the connection for a closed pipe. Defined there, the lower layer.
 from invisible_core.juggler.connection import ProtocolError, TargetClosedError  # noqa: F401 - re-exported on purpose
@@ -146,34 +147,54 @@ class Deferred:
         self.finished = threading.Event()
         #: Called once, when the work has ended.
         self.on_end: Optional[Callable[[], None]] = None
+        #: The place of the reply in the order of the engine (`way_out.Answer`), for a call whose reply is the answer of a command.
+        self._answer: Optional[Answer] = self._context.get(ANSWERING)
+
+    def _say(self, done: Callable[[Any, Optional[BaseException]], None], result: Any, failure: Optional[BaseException]) -> None:
+        """Hand `done` the end of the call, in the place of its answer."""
+        if self._answer is None:
+            done(result, failure)
+        else:
+            self._answer.say(functools.partial(done, result, failure))
+
+    def _run(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
+        """Do the work on this thread and hand `done` its end."""
+        try:
+            try:
+                result = self._context.run(self._work)
+            except Exception as failure:  # noqa: BLE001 - the client is told, as for a command answered at once
+                self._say(done, None, failure)
+            else:
+                self._say(done, result, None)
+        finally:
+            if self._answer is not None:
+                self._answer.leave()        # a call that ended some other way holds nothing back
+            self._server._deferred_ended(self)
 
     def begin(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
         """Run the work on a thread of the server's pool and hand `done(result, failure)` its end. Called by the worker that took the
         command: it returns at once (the thread is only queued to the starter, or handed to an idle one)."""
         server = self._server
 
-        def run() -> None:
-            try:
-                try:
-                    result = self._context.run(self._work)
-                except Exception as failure:  # noqa: BLE001 - the client is told, as for a command answered at once
-                    done(None, failure)
-                else:
-                    done(result, None)
-            finally:
-                server._deferred_ended(self)
-
         def could_not_begin(why: str) -> None:
             try:
-                done(None, ProtocolException("the answer could not be started: %s" % why))
+                self._say(done, None, ProtocolException("the answer could not be started: %s" % why))
             finally:
                 server._deferred_ended(self)
 
         if not server._deferred_begun(self):
             self.finished.set()        # the session is ending: there is nobody to answer
             return
-        if not server.answer_pool.submit(run, could_not_begin):
+        if not server.answer_pool.submit(functools.partial(self._run, done), could_not_begin):
             could_not_begin("the session is ending")
+
+
+class SaidByTheWorker(Deferred):
+    """An answer the worker that took the command already has, and hands over itself: a call answered at once whose reply is the answer of
+    a command leaves in the place of that answer, as a reply worked out later does."""
+
+    def begin(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
+        self._run(done)
 
 
 class Stepped(Deferred):
@@ -203,9 +224,18 @@ class Stepped(Deferred):
                 server._deferred_ended(self)
 
         def finished(value: Any, failure: Optional[BaseException]) -> None:
-            if failure is not None:
-                failure = _as_the_client_says_it(failure)
-            server.steps.say_in_order(getattr(self._lane, "page", self._lane), self._obj.events_owed(), lambda: answer(value, failure))
+            try:
+                if failure is not None:
+                    failure = _as_the_client_says_it(failure)
+                # A reply that is queued holds no place: what it waits for is said by other threads.
+                server.steps.say_in_order(getattr(self._lane, "page", self._lane), self._obj.events_owed(),
+                                          lambda: self._say(answer, value, failure),
+                                          on_queued=None if self._answer is None else self._answer.leave)
+            except BaseException:
+                # The line goes on without this call: the place of its answer goes with it.
+                if self._answer is not None:
+                    self._answer.leave()
+                raise
 
         if not server.steps.run(self._lane, self._context, self._context.run(self._chain), finished):
             server._deferred_ended(self)
@@ -386,7 +416,7 @@ def current_call() -> CallLog:
 
 
 class Announcements:
-    """The events of a page that a thread of their own says, and not the engine's reader (`bindingCall`, `fileChooser`).
+    """The events of a page that a thread of their own says, and not the engine's reader (`fileChooser`).
 
     The engine writes what a command caused BEFORE the reply of that command, and a client of Playwright's server receives it in that
     order. An event the reader says keeps the order by itself; one that waits for the engine before it can be said is left behind by the
@@ -437,6 +467,9 @@ class Dispatcher:
 
     #: name -> bound-method-name. ⛔ EXPLICIT. See the class docstring.
     METHODS: Dict[str, str] = {}
+
+    #: None until `__init__` gives it: what is said of an object still being built (`Server._merge`) reads it.
+    guid: Optional[str] = None
 
     def __init__(self, server: "Server", parent: Optional["Dispatcher"],
                  initializer: Optional[Dict] = None,
@@ -577,6 +610,11 @@ class Dispatcher:
     #: command that must leave on the worker that takes it, without waiting for a thread of the pool, which may get the processor late.
     SENT_AT_ONCE: Dict[str, str] = {}
 
+    #: The methods of `METHODS` whose reply is the answer of the last command they write: it reaches the client where the engine gave
+    #: that answer, before what the engine said after it (`way_out.Answer`). Named one by one: a method that waits for something else
+    #: after its command (an event, a time, another message) is not one of them.
+    IN_ENGINE_ORDER: FrozenSet[str] = frozenset()
+
     def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
         """Run by the worker that took a `SENT_AT_ONCE` call. It waits for nothing and returns the rest of the call: a function for a thread
         of the pool, with the command written, or a `Deferred` of its own that writes it as it begins, still on the worker
@@ -623,6 +661,13 @@ class Dispatcher:
         return method in self.METHODS and method not in self.AT_ONCE and method not in NO_REPLY_METHODS
 
 
+#: Guids that stand above every lane of the way out: the Root, which the client makes on its own side, and the Playwright object each client
+#: of a served browser is told of on its own and this server never registers (`remote.RemoteEndpoint._initialize`).
+ABOVE_EVERY_LANE = ("", "Playwright")
+#: A call or a message that names a guid this server never registered (`Server.callee`).
+STRANGER = object()
+
+
 class Server:
     """The guid registry, and the entry point the transport calls."""
 
@@ -654,6 +699,11 @@ class Server:
         #: `post_message` only queue; nothing under it waits for another thread; `released()` runs after it.
         self._tree_lock = threading.RLock()
         self._transport: Any = None
+        #: Every message to the client leaves here: events (`send_up`) and replies (the transports). Taken under the tree lock or
+        #: without it, and nothing under it takes another lock of the server than a transport's or a served client's own.
+        self.way_out = WayOut(self._lanes_of)
+        #: How many messages named a guid this server never registered and so held back every lane (`_lanes_of`). None is expected.
+        self.strangers = 0
         #: Guid "" is the Root the client creates on its own side. Nothing is
         #: registered for it here: it is only ever a PARENT.
         self.root_guid = ""
@@ -738,8 +788,79 @@ class Server:
         self._transport = transport
 
     def send_up(self, message: Dict) -> None:
+        self.way_out.send(self._deliver, message)
+
+    def _deliver(self, message: Dict) -> None:
         if self._transport is not None:
             self._transport.emit_message(message)
+
+    def callee(self, guid: Optional[str]) -> Any:
+        """The object a call is made on, read when the call arrives: a call can end its own object (a route continued, a dialog accepted,
+        a handle disposed) before its reply is sent. None for one that stands above every lane or is gone, `STRANGER` for a guid this
+        server never registered."""
+        if guid is None or guid in ABOVE_EVERY_LANE:
+            return None
+        obj = self._objects.get(guid)
+        if obj is not None:
+            return obj
+        return None if guid in self._disposed else STRANGER
+
+    def lanes_of(self, obj: Dispatcher) -> Lanes:
+        """The lanes of what `obj` says, for a place of `way_out`."""
+        return self._merge([obj])
+
+    def _lanes_of(self, message: Dict, about: Any) -> Optional[Lanes]:
+        """The lanes `message` speaks of, for `way_out`: those of the object of the call it answers (`about`), of the object that says it, and
+        of every object named at the top of what it carries (its `params` or its `result`): the one it creates or adopts (`guid`), a
+        channel, a list of channels. Nothing deeper is read, so the cost does not grow with the value a call returns. A `close` and a
+        `__dispose__` are also about the very object they end, so they wait for all that lies within it: a browser is said to be closed
+        after its pages. None, and then it waits for every place, only when it names a guid this server never registered: it is counted
+        (`strangers`)."""
+        guids = [message.get("guid")]
+        body = message.get("params") if "method" in message else message.get("result")
+        if isinstance(body, dict):
+            guids.append(body.get("guid"))
+            for value in body.values():
+                for item in value if isinstance(value, (list, tuple)) else (value,):
+                    if isinstance(item, dict) and len(item) == 1:
+                        guids.append(item.get("guid"))
+        named = [about] if about is not None else []
+        for guid in guids:
+            if not isinstance(guid, str) or guid in ABOVE_EVERY_LANE:
+                continue
+            obj = self._objects.get(guid)
+            if obj is not None:
+                named.append(obj)
+            elif guid not in self._disposed:
+                named.append(STRANGER)
+        if STRANGER in named:
+            self.strangers += 1
+            return None
+        return self._merge(named, message["guid"] if message.get("method") in ("close", "__dispose__") else None)
+
+    @staticmethod
+    def _merge(named: list, ended: Optional[str] = None) -> Lanes:
+        """The lanes of the objects `named`: the pages they are of, or when none is of a page the contexts they lie within, and above each
+        everything it lies within. A page's lanes win over a context's: what a context says of one of its pages is that page's."""
+        pages, contexts, within = set(), set(), set()
+        for obj in named:
+            page = obj.ending_page()
+            # A page still being built has no guid, and so no lane of its own: what is said before it is registered (the `__create__`
+            # of its main frame, announced first) is its context's.
+            if page is not None and page.guid is None:
+                page = None
+            if page is not None:
+                pages.add(page.guid)
+            node = page.parent if page is not None else obj
+            while node is not None:
+                if page is None and node.TYPE == "BrowserContext":
+                    contexts.add(node.guid)
+                within.add(node.guid)
+                node = node.parent
+        own = pages or contexts
+        if ended is not None:
+            own.add(ended)
+        return Lanes(frozenset(own), frozenset(within))
 
     def new_guid(self, type_name: str) -> str:
         with self._lock:
@@ -1091,6 +1212,9 @@ class Server:
         defers = _CAN_ANSWER_LATER.get()
         flag = _CAN_ANSWER_LATER.set(False)
         token = _CURRENT_CALL.set(log or CallLog(metadata.get("title") or method or ""))
+        answering = ANSWERING.set(
+            Answer(self.way_out, functools.partial(self.lanes_of, obj))
+            if defers and method in obj.IN_ENGINE_ORDER and method not in NO_REPLY_METHODS else None)
         try:
             if defers and obj.answers_later(method, params):
                 chain = obj.chain_for(method, params) if prepare is None else None
@@ -1110,8 +1234,14 @@ class Server:
                 return work()
             say = self._after_the_events(obj, work)
             # A worker does not hold the wait (`Deferred`): a command answered at once whose page still owes an event is answered later.
-            return self.later(say) if defers and say.waits else say()
+            if defers and say.waits:
+                return self.later(say)
+            return say() if ANSWERING.get() is None else SaidByTheWorker(self, say)
+        except BaseException:
+            leave_the_place()        # the call ends here: nobody is left to fill the place of its answer
+            raise
         finally:
+            ANSWERING.reset(answering)
             _CURRENT_CALL.reset(token)
             _CAN_ANSWER_LATER.reset(flag)
 
@@ -1125,6 +1255,9 @@ class Server:
         except Exception as caught:  # noqa: BLE001 - raised again below: an error reply comes after the events too
             failure = _as_the_client_says_it(caught)
         wait = obj.events_owed()
+        if wait is not None:
+            # The reply waits: nothing is held back meanwhile, not even while a thread is found to wait on.
+            leave_the_place()
 
         def say() -> Any:
             if wait is not None:

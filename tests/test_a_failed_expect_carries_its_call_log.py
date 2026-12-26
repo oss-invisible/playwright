@@ -139,6 +139,7 @@ def test_a_page_assertion_has_no_wait_line_and_no_timeout_says_none():
 def test_the_reply_carries_the_log_where_the_client_reads_it():
     sent = []
     t = transport.InProcessTransport.__new__(transport.InProcessTransport)
+    t._server = dispatcher.Server()     # every message leaves by its server's way out
     t.emit_message = sent.append
     transport.InProcessTransport.reply_error(
         t, 7, ExpectNotMet("did not hold", {"timedOut": True}, ["one", "two"]))

@@ -176,6 +176,43 @@ def _require_package():
             f"venv; any other test needs `pip install -e .`")
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _the_watch_of_the_way_out():
+    """`tests/_place_watch.py`, put in once for the whole session: one layer, whatever each test replaces and puts back."""
+    try:
+        import invisible_playwright._juggler.way_out  # noqa: F401
+        import _place_watch
+    except Exception:  # the package is absent: the tests that need it say so
+        yield None
+        return
+    with pytest.MonkeyPatch.context() as patch:
+        _place_watch.install(patch)
+        yield _place_watch
+
+
+def _empty_at_both_ends(found: list, told: str):
+    """`found` is empty when a test starts and when it ends: what is in it fails that test, once."""
+    left, found[:] = list(found), []
+    assert not left, "before this test, " + told % left
+    yield found
+    left, found[:] = list(found), []
+    assert not left, told % left
+
+
+@pytest.fixture(autouse=True)
+def a_place_is_filled_without_waiting(_the_watch_of_the_way_out):
+    """See `tests/_place_watch.py`: a wait made where a place of the way out is held is an error of its test."""
+    watch = _the_watch_of_the_way_out
+    yield from _empty_at_both_ends([] if watch is None else watch.waits, "a place was held while something was waited for: %s")
+
+
+@pytest.fixture(autouse=True)
+def every_message_has_its_lanes(_the_watch_of_the_way_out):
+    """See `tests/_place_watch.py`: a message that holds back every lane of the way out, for a guid never registered, is an error of its test."""
+    watch = _the_watch_of_the_way_out
+    yield from _empty_at_both_ends([] if watch is None else watch.strangers, "a message named a guid its server never registered: %s")
+
+
 @pytest.fixture(autouse=True)
 def _offline_session_geo(request, monkeypatch):
     """Outside the e2e, the one network step of composing a session (the egress

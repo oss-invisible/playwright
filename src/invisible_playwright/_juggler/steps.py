@@ -18,6 +18,8 @@ import threading
 from invisible_core.juggler.connection import TargetClosedError
 from typing import Any, Callable, Dict, Generator, Optional
 
+from .way_out import ANSWERING, leave_the_place
+
 #: The methods of the protocol whose work is a chain, so whose messages a transport hands to the line in the client's order.
 STEPPED_METHODS = frozenset({"evaluateExpression", "evaluateExpressionHandle", "querySelector", "querySelectorAll",
                              "queryCount", "waitForFunction"})
@@ -82,7 +84,11 @@ def run_blocking(chain: Generator) -> Any:
             step = chain.send(value) if failure is None else chain.throw(failure)
         except StopIteration as done:
             return done.value
-        value, failure = None, None
+        value, failure = step.ready() if isinstance(step, World) else None, None
+        if value is not None:
+            continue
+        if isinstance(step, Blocking):
+            leave_the_place()        # it waits: nothing is held back meanwhile
         try:
             value = step.now()
         except BaseException as error:  # noqa: BLE001 - raised inside the chain, so its `finally` blocks run
@@ -145,6 +151,10 @@ class _Run:
             self.advance(value)
 
     def on_pool(self, work: Callable[[], Any]) -> None:
+        answer = self.context.get(ANSWERING)
+        if answer is not None:
+            answer.leave()        # the chain waits: nothing is held back meanwhile
+
         def run() -> None:
             try:
                 value = self.context.run(work)
@@ -303,9 +313,11 @@ class StepLine:
                 pass
 
     # ── the answers, in order ───────────────────────────────────────────────
-    def say_in_order(self, page: Any, wait: Optional[Callable[[], None]], say: Callable[[], None]) -> None:
+    def say_in_order(self, page: Any, wait: Optional[Callable[[], None]], say: Callable[[], None],
+                     on_queued: Optional[Callable[[], None]] = None) -> None:
         """On the line: `say()` after `wait()` (the events the page owes), and never before an answer of the same page that came first. A thread
-        of the pool waits each `wait`; two of them end in no order, so the answers leave from here, in the order they arrived."""
+        of the pool waits each `wait`; two of them end in no order, so the answers leave from here, in the order they arrived. An answer that
+        is not said at once is told so (`on_queued`) before anything waits for it."""
         if self._stopped:
             say()        # nothing more to keep in order: the session is ending
             return
@@ -315,6 +327,8 @@ class StepLine:
                 say()
                 return
             box = self._outboxes[page] = collections.deque()
+        if on_queued is not None:
+            on_queued()
         entry = [wait is None, say]
         box.append(entry)
         if wait is None:

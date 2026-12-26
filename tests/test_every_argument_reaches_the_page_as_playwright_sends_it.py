@@ -62,15 +62,16 @@ class _Engine:
 
     def __init__(self):
         self.context = "world-1"
-        self.contexts = None
+        self.contexts = {}               # the real script's cache of worlds: empty, so every call asks for its world
+        self.worlds_in_turn = None
         self.answers = []
         self.refuse_copy = set()
         self.refuse_adoption = set()
         self.log = []
 
     def caller_context(self, frame_id, **options):
-        if self.contexts:
-            return self.contexts.pop(0) if len(self.contexts) > 1 else self.contexts[0]
+        if self.worlds_in_turn:
+            return self.worlds_in_turn.pop(0) if len(self.worlds_in_turn) > 1 else self.worlds_in_turn[0]
         return self.context
 
     def evaluate_raw(self, context, expression, **options):
@@ -547,7 +548,7 @@ def test_wait_for_function_decodes_once_and_keeps_the_decoded_object_across_turn
 
 
 def test_wait_for_function_decodes_again_in_the_world_that_replaces_the_one_it_was_decoded_in(page, engine):
-    engine.contexts = ["world-1", "world-2", "world-2"]
+    engine.worlds_in_turn = ["world-1", "world-2", "world-2"]
     engine.answers = [{"value": False}, {"value": True}]
     page.frame.call("waitForFunction", {"expression": "f", "arg": arg(DATE), "timeout": 5000})
     assert [entry[1] for entry in engine.decoders()] == ["world-1", "world-2"]

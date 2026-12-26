@@ -243,7 +243,10 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
         monkeypatch.setenv("MOZ_LOG_FILE", str(logs / "moz-%PID"))
         opened: List[Any] = []
         ours: List[str] = []
-        with ours_tab(lab, "socks5", lab.trust_model(), tmp_path, extra_prefs=dict(HTTP3_PREFS, **HAPPY_EYEBALLS), udp_stun_servers=["%s:%d" % stun.address], pages=opened) as (_evaluate, _pause, goto, _proxy):
+        # No background thumbnails: Firefox makes them in a window of the parent that lives until the browser closes (BackgroundPageThumbs.sys.mjs:225),
+        # and the count of windows held would take it for one of the attempt's. Provoked: red 3 of 3; off: green 3 of 3 (runs 51927769150, 51930366633).
+        prefs_of_ours = dict(HTTP3_PREFS, **HAPPY_EYEBALLS, **{"browser.pagethumbnails.capturing_disabled": True})
+        with ours_tab(lab, "socks5", lab.trust_model(), tmp_path, extra_prefs=prefs_of_ours, udp_stun_servers=["%s:%d" % stun.address], pages=opened) as (_evaluate, _pause, goto, _proxy):
             stays = opened[0]
             goto(lab.page_url())
             windows_before = _all_windows(_all_logs(logs))

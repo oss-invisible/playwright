@@ -6,9 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [79.69.0] - 2026-12-26
+## [79.70.0] - 2026-12-26
 
 ### Fixed
+- The reply of a read or of a script (`evaluate`, `query_selector`, `text_content`, `is_visible`, `cookies`, `screenshot` and the
+  others) now reaches your program where the browser answered, among the events of the same page and context. A console line, a dialog
+  or a request that the page produced after the answer could run its handler before the call had returned.
+- A call of a function you exposed with `expose_function` or `expose_binding` now reaches your program before a dialog that the page
+  opens right after making it.
+- `browser.on("disconnected")` now runs after the `close` events of the pages and contexts, also while a reply is still on its way.
 - The answer to `route.continue_()`, `route.abort()` and `route.fulfill()` (and to a redirect) now reaches your program in the order
   of the browser's messages. It could arrive after the next event of the page, so a handler that changes state after
   `await route.continue_()` could be called for the next request before that line had run, and the error of a handler that raised

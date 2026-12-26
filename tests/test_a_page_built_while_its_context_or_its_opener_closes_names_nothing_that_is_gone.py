@@ -26,6 +26,7 @@ TWO MORE WINDOWS, one for each of the other ends of a build:
 from __future__ import annotations
 
 import copy
+import functools
 import threading
 import time
 import warnings
@@ -38,6 +39,7 @@ from invisible_playwright._juggler.dispatcher import Deferred
 from invisible_playwright._juggler import server as server_mod
 from invisible_playwright._juggler.dispatcher import ProtocolException
 from invisible_playwright._juggler.server import LocalUtilsDispatcher
+from invisible_playwright._juggler.way_out import Lanes
 from test_a_closed_context_leaves_nothing_in_the_registry import ScriptedJuggler
 
 pytestmark = pytest.mark.unit
@@ -476,3 +478,23 @@ def test_a_popup_of_a_context_that_never_existed_here_fails_loudly(world, buildi
         seen.append("browser._adopt_errors holds %r, not a ProtocolException" % (failure,))
     seen.extend(wire_problems(world.wire()))
     assert not seen, "a popup of a context that never existed: " + "; ".join(seen)
+
+
+def test_a_page_built_while_a_reply_holds_its_place_is_announced_in_the_turn_of_its_context(world):
+    """The main frame of a page is announced before its page is registered: the page has no guid yet, and what is said then is its
+    context's. With a place of the way out held, reading that guid was an `AttributeError` that failed the `newPage` (load and first
+    click e2e, 26/12)."""
+    world.server.send_up = functools.partial(world.server.way_out.send, world._record)
+    context = world.new_context()
+    first = world.new_page(context, 1)
+    # The reply of a call of the first page, on its way.
+    place = world.server.way_out.take(Lanes(frozenset({first.guid}), frozenset({context.guid, world.browser.guid})))
+    before = len(world.wire())
+
+    def created():
+        return [m["params"]["type"] for m in world.wire()[before:] if m.get("method") == "__create__"]
+
+    world.new_page(context, 2)
+    assert created() == [], "the second page went ahead of the reply that holds its place"
+    place.close()
+    assert created()[:2] == ["Frame", "Page"]
