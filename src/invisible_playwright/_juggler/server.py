@@ -3607,6 +3607,8 @@ class ResponseDispatcher(Dispatcher):
 
     #: The status the engine said; on the class for a response built without one.
     status = 0
+    #: Answered with an error status and no body: the engine keeps none for `Network.getResponseBody`.
+    empty_body = False
 
     def ending_page(self) -> "PageDispatcher":
         return self.request.page
@@ -3699,6 +3701,8 @@ class ResponseDispatcher(Dispatcher):
         # The serie's refusal, with its words: a redirect has no body to hand out.
         if 300 <= self.status <= 399:
             raise ProtocolException("Response body is unavailable for redirect responses")
+        if self.empty_body:
+            return {"binary": ""}
         rid = self.request.request_id
 
         # ⛔ `page.send`, NOT `page.conn.send`: the command lives on
@@ -5141,17 +5145,17 @@ class PageDispatcher(Dispatcher):
                     request.response.protocol_version = (
                         params.get("protocolVersion") or "")
                     request.response.encoded_body_size = params.get("encodedBodySize")
-                self.context.emit("requestFinished", {
-                    "request": request.channel,
-                    "response": request.response.channel
-                               if request.response else None,
-                    "responseEndTiming": params.get("responseEndTime") or 0,
-                    "page": self.channel,
-                })
-                request.end()
+                self._request_finished(request, params)
         elif method == "Network.requestFailed":
             request = self._requests.pop(params.get("requestId"), None)
-            if request is not None and not request.disposed:
+            if (request is not None and not request.disposed and request.response is not None
+                    and self.lifecycle.answered_empty(request.request_id)):
+                # A 4xx or 5xx with no body: the engine shows its error page and ends the request with a network
+                # error. The server answered it, so for the client it finished, with an empty body.
+                request.response.empty_body = True
+                request.response.encoded_body_size = 0
+                self._request_finished(request, params)
+            elif request is not None and not request.disposed:
                 request.failure = params.get("errorCode") or "failed"
                 self.context.emit("requestFailed", {
                     "request": request.channel,
@@ -5178,6 +5182,16 @@ class PageDispatcher(Dispatcher):
 
     #: The statuses a next hop can follow. Not all of 3xx: a 304 ends there.
     REDIRECTS = (301, 302, 303, 307, 308)
+
+    def _request_finished(self, request: "RequestDispatcher", params: Dict) -> None:
+        self.context.emit("requestFinished", {
+            "request": request.channel,
+            "response": request.response.channel
+                       if request.response else None,
+            "responseEndTiming": params.get("responseEndTime") or 0,
+            "page": self.channel,
+        })
+        request.end()
 
     def _forget_hops(self, frame_id: Optional[str] = None) -> None:
         """Drop the finished redirects whose next hop never came (no `Location`, a navigation
