@@ -1,10 +1,10 @@
 """Probe (branch only): one browser in a process of its own. It takes commands as JSON lines on stdin and answers on stdout with lines that start with ``ARM ``.
 
-    python probe/observer/one.py <chrome> <ours|m-ours|off-shown|m2|m2-shown> <firefox> <bodies site>
+    python probe/observer/one.py <chrome> <ours|m-ours|off-shown|m2|m2-shown|retail> <firefox> <bodies site>
 
 The browser is driven with Marionette in scope (the work of the cache and of the pages of 100 scripts, as the test of the response bodies asks it). ``ours`` and ``off-shown`` are driven by
 the client; ``m-ours`` is our executable driven as retail is, with no Juggler pipe, with the profile and the environment the product launches with; ``m2`` and ``m2-shown`` are the product
-with its Juggler pipe, the pages opened and driven as retail is. ``-shown`` is the product with a window on a display of the kind retail is on.
+with its Juggler pipe, the pages opened and driven as retail is. ``-shown`` is the product with a window on a display of the kind retail is on. ``retail`` is the stock Firefox of the job.
 """
 import json
 import os
@@ -86,6 +86,13 @@ CONTAINER_JS = ('return JSON.stringify({uc: Services.wm.getMostRecentWindow("nav
                 '.gBrowser.selectedBrowser.browsingContext.originAttributes.userContextId});')
 
 
+# F406: a page of 100 scripts that reads another number of entries. Every field of each entry whose name is read more than once.
+DOUBLED_JS = """(() => {
+  const res = performance.getEntriesByType('resource').filter(e => e.name.includes(%(marker)s));
+  return res.filter(e => res.filter(o => o.name === e.name).length > 1).map(e => Object.assign(e.toJSON(), {name: new URL(e.name).pathname}));
+})()"""
+
+
 def serve(driver, bodies_site):
     import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as bodies
 
@@ -102,14 +109,17 @@ def serve(driver, bodies_site):
                     bodies._startup_work(page)
                     waited = True
                 value = [hit["duration"] for hit in bodies._hits(page, 1)]
-        elif what == "scripts":
+        elif what in ("scripts", "big"):
+            kind = "small" if what == "scripts" else "big"
             with bodies._fresh_page(driver) as page:
-                load = bodies._load(bodies_site, page, "small")
-                value = {"load": load["load"], "count": load["count"], "uc": page.chrome.script(CONTAINER_JS)["uc"]}
-        elif what == "big":
-            with bodies._fresh_page(driver) as page:
-                load = bodies._load(bodies_site, page, "big")
-                value = {"load": load["load"], "count": load["count"], "y": statistics.median(load["durations"])}
+                load = bodies._load(bodies_site, page, kind)
+                value = {"load": load["load"], "count": load["count"]}
+                if what == "scripts":
+                    value["uc"] = page.chrome.script(CONTAINER_JS)["uc"]
+                else:
+                    value["y"] = statistics.median(load["durations"])
+                if load["count"] != bodies.BODIES:
+                    value["doubled"] = page.eval(DOUBLED_JS % {"marker": json.dumps("/script-%s/" % kind)})
         else:
             raise SystemExit("unknown command %r" % what)
         answer({"value": value, "seconds": time.monotonic() - started})
@@ -131,6 +141,15 @@ def main(mode, who, firefox, bodies_base):
     patch = pytest.MonkeyPatch()
     _lab_egress.install(patch, Path(tempfile.mkdtemp(prefix="invpw-lab-")))     # as the tests have it (conftest): no launch asks the internet where it leaves from
     binary = firefox
+
+    if who == "retail":
+        from _retail_reference import ENV_VARIABLE
+
+        with RetailSession(os.environ[ENV_VARIABLE], CASES[CASE][0]) as session:
+            answer({"ready": True})
+            serve(RetailDriver(session), bodies_site)
+        patch.undo()
+        return
 
     if who == "m-ours":
         ours, env, kept = declared(firefox, CASE, launch_case)

@@ -2,10 +2,12 @@
 
     python probe/observer/run.py <arms.json> <out dir> <machine number>
 
-Phase ``content`` (pages of 100 scripts of 1 KiB; every sixth round 200 hits of the cache): ``m-ours`` (no Juggler), ``m2`` and ``m2-shown`` (the Juggler pipe, the observer off, the
+Phase ``content`` (pages of 100 scripts of 1 KiB; every sixth round 200 hits of the cache): ``retail`` (the stock Firefox of the job), ``m-ours`` (no Juggler), ``m2`` and ``m2-shown`` (the Juggler pipe, the observer off, the
 pages driven through Marionette), ``m2-a`` .. ``m2-e``, ``m3`` (``m2`` with a part of the content side taken away, ``arms.py``), ``off`` and ``off-shown`` (the same browser driven by the client).
 Phase ``big`` (pages of 100 scripts of 1 MiB): ``ours``, ``off``, ``nobody``, ``nofile``, ``nolistener``, ``cpplist`` (``arms.py``).
 Phase ``net`` (pages of 100 scripts of 1 KiB, every fourth round 200 hits of the cache): ``off``, ``ours``, ``ab``, ``abfix``, ``cpplist`` (``arms.py``).
+Every load of every arm also counts the entries of its scripts: when they are not 100 (F406) the line ``F406 <arm>`` says, for each name read twice, every field of its entries and how
+many requests the server saw for it in that load, and the names the server was not asked exactly once.
 All the browsers of a phase are open at once and take the units of work in turn, in the order of a Williams square, so drift and the state of the machine reach every arm alike.
 """
 import json
@@ -24,14 +26,14 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 ANSWER_S = 400
 CONTENT_ROUNDS, BIG_ROUNDS = 24, 18
-CONTENT = ["m-ours", "m2", "m2-shown", "m2-a", "m2-b", "m2-c", "m2-d", "m2-e", "m3", "off", "off-shown"]
+CONTENT = ["retail", "m-ours", "m2", "m2-shown", "m2-a", "m2-b", "m2-c", "m2-d", "m2-e", "m3", "off", "off-shown"]
 BIG = ["ours", "off", "nobody", "nofile", "nolistener", "cpplist"]
 # Step 0 of the native tap: 100 scripts and hits of the cache.
 NET = ["off", "ours", "ab", "abfix", "cpplist"]
 NET_ROUNDS = 24
 # name of the arm: the engine copy it runs (arms.py) and who drives it (one.py)
-ENGINE = {"m-ours": "ours", "m2": "off", "m2-shown": "off", "m2-a": "off-a", "m2-b": "off-b", "m2-c": "off-c", "m2-d": "off-d", "m2-e": "off-e", "m3": "off-m3", "off-shown": "off"}
-WHO = {"m-ours": "m-ours", "m2": "m2", "m2-shown": "m2-shown", "m2-a": "m2", "m2-b": "m2", "m2-c": "m2", "m2-d": "m2", "m2-e": "m2", "m3": "m2", "off-shown": "off-shown"}
+ENGINE = {"retail": "ours", "m-ours": "ours", "m2": "off", "m2-shown": "off", "m2-a": "off-a", "m2-b": "off-b", "m2-c": "off-c", "m2-d": "off-d", "m2-e": "off-e", "m3": "off-m3", "off-shown": "off"}
+WHO = {"retail": "retail", "m-ours": "m-ours", "m2": "m2", "m2-shown": "m2-shown", "m2-a": "m2", "m2-b": "m2", "m2-c": "m2", "m2-d": "m2", "m2-e": "m2", "m3": "m2", "off-shown": "off-shown"}
 
 
 class Arm:
@@ -139,18 +141,35 @@ def main(arms_file, out, machine):
     record = {"system": "windows" if sys.platform == "win32" else "linux", "machine": int(machine), "hits": {}, "content": {}, "big": {}, "net": {}, "nethits": {}, "dead": {}}
     dead = record["dead"]
 
+    loads = record["loads"] = {}       # arm -> [loads of a page of 100 scripts, loads that read another number]
+
+    def counted(arm, name, cmd):
+        before = server.asked()
+        row = arm.ask(cmd=cmd)
+        seen = loads.setdefault(name, [0, 0])
+        seen[0] += 1
+        if row["count"] != bodies.BODIES:
+            seen[1] += 1
+            asked = server.asked() - before         # the arms load one at a time: these are the requests of this load
+            for entry in row["doubled"]:
+                entry["server_requests"] = asked[entry["name"]]
+            paths = ["/script-%s/%d.js" % ("small" if cmd == "scripts" else "big", index) for index in range(bodies.BODIES)]
+            row["server_not_once"] = {path: asked[path] for path in paths if asked[path] != 1}
+            print("F406 %s: %d entries %s" % (name, row["count"], json.dumps({"doubled": row["doubled"], "server_not_once": row["server_not_once"]})), flush=True)
+        return row
+
     def content(arm, name, round_):
         if round_ % 6 == 0:
             record["hits"].setdefault(name, []).append(arm.ask(cmd="hits"))
-        record["content"].setdefault(name, []).append(arm.ask(cmd="scripts"))
+        record["content"].setdefault(name, []).append(counted(arm, name, "scripts"))
 
     def big(arm, name, round_):
-        record["big"].setdefault(name, []).append(arm.ask(cmd="big"))
+        record["big"].setdefault(name, []).append(counted(arm, name, "big"))
 
     def net(arm, name, round_):
         if round_ % 4 == 0:
             record["nethits"].setdefault(name, []).append(arm.ask(cmd="hits"))
-        record["net"].setdefault(name, []).append(arm.ask(cmd="scripts"))
+        record["net"].setdefault(name, []).append(counted(arm, name, "scripts"))
 
     with bodies._Site() as server, tempfile.TemporaryDirectory(prefix="invpw-probe-", ignore_cleanup_errors=True) as cwd:
         try:
@@ -167,6 +186,8 @@ def main(arms_file, out, machine):
             if seen != [0]:
                 dead.setdefault(name, "pages in containers %s, not 0" % seen)
     (out / ("f463-%s-%s.json" % (record["system"], machine))).write_text(json.dumps(record), encoding="utf-8")
+    for name, (made, cases) in record["loads"].items():
+        print("F406 loads of %s: %d, cases %d" % (name, made, cases), flush=True)
     table("net", NET, record, "nethits")
     table("content", CONTENT, record)
     table("big", BIG, record)
