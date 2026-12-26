@@ -137,6 +137,34 @@ def test_the_enrollments_of_a_store_are_listed_active_or_not_with_what_they_set(
                          "prefs": [{"name": PREF, "branch": "default", "featureId": "networkingConnections", "variable": "happyEyeballsEnabled"}]}, "the prefs are as Nimbus wrote them, without the original value"
 
 
+def table(folder: Path, enrollments: Dict[str, Any]) -> Path:
+    """The ``NimbusEnrollments`` table Firefox 162 writes, with no ``ExperimentStoreData.json``: ``recipe`` holds the branches, ``setPrefs`` the prefs of an active enrollment (``Enrollments.sys.mjs``)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(str(folder / "0a1b2c3d.sqlite"))
+    connection.execute("CREATE TABLE NimbusEnrollments (slug TEXT, branchSlug TEXT, recipe JSONB, active INTEGER, setPrefs JSONB)")
+    for slug, entry in enrollments.items():
+        recipe = {"slug": slug, "isRollout": entry["isRollout"], "branches": [{"slug": "other", "features": []}, entry["branch"]]}
+        set_prefs = json.dumps(entry["prefs"]) if entry["active"] else None
+        connection.execute("INSERT INTO NimbusEnrollments VALUES (?, ?, ?, ?, ?)", (slug, entry["branch"]["slug"], json.dumps(recipe), int(entry["active"]), set_prefs))
+    connection.commit()
+    connection.close()
+    return folder
+
+
+def test_the_table_alone_gives_the_rollout_pref_and_the_report_of_the_file(tmp_path: Path) -> None:
+    enrollments = {"happy-eyeballs-release-rollout": HE_ENROLLMENT}
+    model = table(tmp_path / "model", enrollments)
+    assert not (model / nimbus.STORE_FILE).exists()
+    assert nimbus.enrolled_pref(model, PREF) == (PREF, "default", True)
+    assert nimbus.enrollment_report(model) == nimbus.enrollment_report(store(tmp_path / "as-a-file", enrollments))
+
+
+def test_an_ended_enrollment_of_the_table_does_not_set_the_pref(tmp_path: Path) -> None:
+    model = table(tmp_path / "model", {"happy-eyeballs-release-rollout": dict(HE_ENROLLMENT, active=False)})
+    with pytest.raises(RuntimeError, match="no active enrollment that sets %s" % PREF):
+        nimbus.enrolled_pref(model, PREF)
+
+
 def test_a_store_that_is_not_there_or_not_readable_is_a_report_and_never_an_exception(tmp_path: Path) -> None:
     assert nimbus.enrollment_report(tmp_path / "nothing") == []
     folder = tmp_path / "cut"
