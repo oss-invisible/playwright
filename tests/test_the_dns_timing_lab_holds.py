@@ -1259,27 +1259,24 @@ def test_a_round_in_which_the_site_did_not_record_a_stream_for_each_fetch_is_a_l
     assert dns_timing._judge_round("retail", round_) is None and dns_timing._judge_round("https", round_) is None
 
 
-def test_the_judgement_of_a_round_asks_one_connection_of_retail_and_two_of_ours():
-    """Two of ours behind HTTPS only: behind HTTP ours is as retail, one."""
+def test_the_judgement_of_a_round_asks_one_connection_of_retail_and_of_ours():
+    """Behind an HTTP proxy and behind an HTTPS proxy ours is as retail, one."""
     one, two = (dns_timing._read_round(a_raw_pair(conns)) for conns in ([3, 3], [3, 4]))
     assert (one["count"], two["count"]) == (1, 2)
     assert dns_timing._judge_round("retail", one) is None, "retail on one connection is the control"
-    assert dns_timing._judge_round("https", two) is None, "ours on two connections behind HTTPS is what is declared"
-    assert dns_timing._judge_round("http", one) is None, "ours behind HTTP is one connection, as retail"
-    split = dns_timing._judge_round("http", two)
-    assert split is not None and "HTTP" in split and "[3, 4]" in split, "two connections behind HTTP are red: %s" % split
+    for arm in ("http", "https"):
+        assert dns_timing._judge_round(arm, one) is None, "ours behind %s is one connection, as retail" % arm
+        split = dns_timing._judge_round(arm, two)
+        assert split is not None and arm.upper() in split and "[3, 4]" in split, "two connections behind %s are red: %s" % (arm, split)
     broken = dns_timing._judge_round("retail", two)
     assert broken is not None and "retail" in broken and "2 connections" in broken and "[3, 4]" in broken, "retail on two connections is a broken control: %s" % broken
-    closed = dns_timing._judge_round("https", one)
-    assert closed is not None and "ONE connection" in closed and "[3, 3]" in closed and "is closed" in closed and "taken out of this test" in closed and dns_timing.PARALLEL_DIFFERENCE in closed, \
-        "ours on one connection behind HTTPS says the point is closed and names what to take out: %s" % closed
 
 
 def test_the_judgement_of_a_round_says_which_connections_ours_used_when_it_is_neither_one_nor_two():
     many = {"problems": [], "count": 3, "conns": [3, 4, 5], "fetches": [{"path": "/x?1"}, {"path": "/x?2"}]}
     text = dns_timing._judge_round("https", many)
-    assert text is not None and "3 connections" in text and "[3, 4, 5]" in text and dns_timing.PARALLEL_DIFFERENCE in text, text
-    assert dns_timing.PARALLEL_CONNECTIONS == {"retail": 1, "http": 1, "https": 2}
+    assert text is not None and "3 connections" in text and "[3, 4, 5]" in text, text
+    assert dns_timing.PARALLEL_CONNECTIONS == {"retail": 1, "http": 1, "https": 1}
 
 
 def test_the_report_prints_the_sequential_pairs_and_the_round_of_started_together_of_an_arm():
