@@ -78,7 +78,9 @@ def install(patch) -> None:
             if not (timeout == 0 and reply.done()):
                 waits.append(reply.method)
                 raise AssertionError("a place is held while the reply of %s is waited for" % reply.method)
-        elif not reply.done() and answering_holds_a_place():
+        # The place is looked at first. The reader wakes the wait and then takes the place of that very reply (`Connection._settle`), so
+        # with the reply asked first it can be not in yet, and its own place be there a moment later.
+        elif answering_holds_a_place() and not reply.done():
             waits.append(reply.method)
             raise AssertionError("a place is held while the reply of %s is waited for" % reply.method)
         return wait(reply, timeout)

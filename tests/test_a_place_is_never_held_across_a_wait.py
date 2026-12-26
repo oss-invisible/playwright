@@ -99,6 +99,52 @@ def test_a_reply_that_is_in_is_read_and_an_answer_that_left_its_place_waits_free
     assert a_place_is_filled_without_waiting == []
 
 
+def test_a_reply_that_comes_between_the_two_looks_of_the_guard_is_no_error(a_place_is_filled_without_waiting):
+    """The reader wakes the wait and then takes the place of that reply (`Connection._settle`). The guard asked the reply first and the
+    place after, and called that place one held across the wait (windows, `test_element_handle_actions`, 26/12)."""
+    coming: list = []       # what the reader does as soon as the guard has looked at one of the two
+
+    def looked():
+        if coming:
+            coming.pop()()
+
+    class Reply(PendingReply):
+        def done(self):
+            said = super().done()
+            looked()
+            return said
+
+    class Call(Answer):
+        @property
+        def place(self):
+            held = self._held
+            looked()
+            return held
+
+        @place.setter
+        def place(self, held):
+            self._held = held
+
+    ready, box = threading.Event(), []
+    reply = Reply(SimpleNamespace(), METHOD, 1, ready, box)
+    answer = Call(WayOut(lambda message, about: None), lambda: Lanes(frozenset({"page@1"})))
+    command = answer.writing()
+
+    def the_reader():
+        box.append(({"result": {}}, 0))
+        ready.set()
+        answer.answered(command)
+
+    coming.append(the_reader)
+    token = ANSWERING.set(answer)
+    try:
+        assert reply.wait(5) == ({}, 0)
+    finally:
+        ANSWERING.reset(token)
+        answer.leave()
+    assert coming == [] and a_place_is_filled_without_waiting == []
+
+
 @pytest.mark.parametrize("made", [False, True], ids=["not made yet", "made"])
 def test_the_place_is_left_before_a_world_of_a_frame_is_waited_for(a_place_is_filled_without_waiting, answering, made):
     """A world the engine has not made is waited for inside the core: the server leaves the place before that wait, and only then."""
