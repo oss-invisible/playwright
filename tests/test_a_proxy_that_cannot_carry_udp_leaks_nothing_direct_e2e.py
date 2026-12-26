@@ -8,7 +8,9 @@ on ``lo``: root, Linux, the suite ``wrapper.e2e.udp.exit``), and the gateways le
 
   * in each fail-closed scenario - a proxy that refuses UDP, one whose UDP leaves from another address than its TCP, one whose relay never
     answers, an HTTP proxy - the witness hears NO datagram from anyone and NO connection from a source that is not the exit; a send direct
-    fails this test;
+    fails this test. And the page must have ITS OWN gather: a host candidate and an ``icecandidateerror`` 701 for the server it could not
+    reach, as on a network that drops the datagrams. A socket that was never made would be as silent for the witness, and a page would see
+    a PeerConnection with no candidate at all, which no Firefox on a real machine shows;
   * the controls, which are what makes the green mean something: the same page with NO proxy is heard by the witness (the laboratory does
     see a direct send), and behind a coherent gateway the witness hears the datagrams from the EXIT only (the relay is seen too).
 """
@@ -33,6 +35,8 @@ WITNESS_ADDRESS = "198.51.100.10"
 EXIT_ADDRESS = chain_mod.LAB_EXIT
 #: How long the page waits after the offer: the first retransmissions of STUN and TURN (0, 0.1, 0.3, 0.7, 1.5, 3.1 s) have all been sent.
 WAIT_MS = 5000
+#: After it, the longest the page then waits for the end of its gather, where the errors of the servers are all given.
+GATHER_CAP_MS = 30000
 
 _PROBE_JS = """async (target) => {
   const pc = new RTCPeerConnection({iceServers: [
@@ -41,11 +45,17 @@ _PROBE_JS = """async (target) => {
     {urls: ['turn:' + target + '?transport=tcp'], username: 'u', credential: 'p'}]});
   pc.createDataChannel('x');
   const found = [];
+  const errors = [];
   pc.onicecandidate = (e) => { if (e.candidate) found.push(e.candidate.candidate); };
+  pc.onicecandidateerror = (e) => { errors.push({code: e.errorCode, url: e.url}); };
+  const complete = new Promise((resolve) => {
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') resolve(); });
+  });
   await pc.setLocalDescription(await pc.createOffer());
   await new Promise((resolve) => setTimeout(resolve, %d));
-  return found;
-}""" % WAIT_MS
+  await Promise.race([complete, new Promise((resolve) => setTimeout(resolve, %d))]);
+  return {found, errors};
+}""" % (WAIT_MS, GATHER_CAP_MS)
 
 
 @pytest.fixture
@@ -63,6 +73,12 @@ def _gateway(**kw) -> Gateway:
     kw.setdefault("tcp_exit", EXIT)
     kw.setdefault("udp_exit", EXIT)
     return Gateway(relay_host=this_host_address(), exit_host=EXIT_ADDRESS, tcp_from_exit=True, **kw)
+
+
+def _assert_the_page_had_its_own_gather(got: dict) -> None:
+    """The socket of the PeerConnection was made and the servers it could not reach are errors, as a dropped datagram is."""
+    assert [c for c in got["found"] if " typ host " in c], "the page has no host candidate: its sockets were not made: %s" % (got,)
+    assert [e for e in got["errors"] if e["code"] == 701], "no icecandidateerror 701 for a server that cannot be reached: %s" % (got,)
 
 
 def _gather(page_launcher, w: Witness):
@@ -87,7 +103,7 @@ def test_behind_a_socks5_proxy_that_cannot_carry_the_udp_nothing_is_sent_direct(
         pytest.skip("no patched binary (set STEALTHFOX_E2E_BINARY)")
     gateway = make()      # the gateway declares its exit: the question of the exit of the launch crosses it to the echo of the lab
     try:
-        found = _gather(lambda: _launch_behind(gateway, binary_path=binary), witness)
+        got = _gather(lambda: _launch_behind(gateway, binary_path=binary), witness)
         assert declared_udp(gateway.proxy) == declared, "the scenario is not the one it says"
     finally:
         gateway.close()
@@ -95,7 +111,8 @@ def test_behind_a_socks5_proxy_that_cannot_carry_the_udp_nothing_is_sent_direct(
     assert not witness.heard()["udp"], (
         "the witness heard a datagram behind a proxy that carries no UDP: %s (the exit is %s)" % (witness.heard()["udp"], EXIT_ADDRESS))
     assert not leaked["tcp"], "a connection to the witness did not come from the proxy's exit: %s" % (leaked["tcp"],)
-    assert not [c for c in found if " typ srflx " in c or " typ relay " in c], "a candidate that nothing allocated: %s" % (found,)
+    assert not [c for c in got["found"] if " typ srflx " in c or " typ relay " in c], "a candidate that nothing allocated: %s" % (got,)
+    _assert_the_page_had_its_own_gather(got)
 
 
 def test_behind_an_http_proxy_nothing_is_sent_direct(witness):
@@ -106,7 +123,7 @@ def test_behind_an_http_proxy_nothing_is_sent_direct(witness):
     proxy = HttpProxy("http-proxy", doh)
     declare_exit(proxy.server, EXIT)      # the question of the exit of the launch crosses this proxy to the echo of the lab, which answers this exit
     try:
-        found = _gather(lambda: _launch(proxy=proxy.proxy, binary_path=binary), witness)
+        got = _gather(lambda: _launch(proxy=proxy.proxy, binary_path=binary), witness)
     finally:
         forget_exit(proxy.server)
         proxy.close()
@@ -114,7 +131,8 @@ def test_behind_an_http_proxy_nothing_is_sent_direct(witness):
     assert not witness.heard()["udp"], "the witness heard a datagram behind an HTTP proxy: %s" % (witness.heard()["udp"],)
     assert not witness.heard()["tcp"], (
         "the witness heard a connection behind an HTTP proxy that refuses it (the proxy never connected): %s" % (witness.heard()["tcp"],))
-    assert not [c for c in found if " typ srflx " in c or " typ relay " in c], "a candidate that nothing allocated: %s" % (found,)
+    assert not [c for c in got["found"] if " typ srflx " in c or " typ relay " in c], "a candidate that nothing allocated: %s" % (got,)
+    _assert_the_page_had_its_own_gather(got)
 
 
 def test_the_control_with_no_proxy_the_witness_hears_the_browser_direct(witness):
