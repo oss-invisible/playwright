@@ -57,12 +57,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   and `forced_colors` are: `"no-preference"` is accepted, and `"more"`, `"less"` and `"custom"` are refused. It was ignored.
 - `page.mouse.click(delay=)` and `page.mouse.dblclick(delay=)` hold the button for that many milliseconds, as `click(delay=)`
   on an element does. It was ignored.
+- `page.console_messages()` and `page.page_errors()` answer what came since the last navigation of the page, as in
+  Playwright, and `filter="all"` answers everything the page still keeps. They answered everything, whatever the filter.
 - A parameter of a Playwright call that this package does not serve is refused with an error that names it. The call used to run
   without it and say nothing: `channel`, `downloads_path`, `artifacts_dir` and
   `ignore_default_args` at launch; `is_mobile=True`, `client_certificates`,
   `select_option(element=)`, `hover(modifiers=)`, `steps=` above 1 on `click`, `dblclick` and
-  `drag_and_drop`, the `filter` of `console_messages()` and `page_errors()` (other than `"all"`), the `depth`
-  and `boxes` of `aria_snapshot()`, and `to_have_css(pseudo=)`. A client of a newer Playwright that sends a parameter the
+  `drag_and_drop`, the `depth` and `boxes` of `aria_snapshot()`, and `to_have_css(pseudo=)`. A client of a newer Playwright that sends a parameter the
   protocol of 1.61 and 1.62 does not have gets an error that says which versions are served.
 
 ## [79.67.0] - 2026-12-25
