@@ -5,6 +5,7 @@ names are registry entries that say which page is theirs and what they lie withi
 from __future__ import annotations
 
 import ast
+import contextvars
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from invisible_playwright._juggler import dispatcher, remote, transport
-from invisible_playwright._juggler.way_out import Lanes, WayOut
+from invisible_playwright._juggler.way_out import ANSWERING, Answer, Lanes, WayOut
 
 ONE = Lanes(frozenset({"page@1"}))
 TWO = Lanes(frozenset({"page@2"}))
@@ -155,6 +156,52 @@ def _named(sent):
 
 def _event(server, guid: str, method: str, params=None) -> None:
     server.send_up({"guid": guid, "method": method, "params": params or {}})
+
+
+def _close_answered_by_the_engine(server, of, said_behind, *ends):
+    """What a `close` of `of` says after the engine answered its command: the reply's place is taken there, `said_behind` is what the
+    reading thread says next (queued behind the place), `ends` what the call then says of what it closed, and its reply."""
+    answer = Answer(server.way_out, lambda: server.lanes_of(of))
+    token = ANSWERING.set(answer)
+    try:
+        answer.answered(answer.writing())
+        for guid, method, *params in said_behind:
+            contextvars.Context().run(_event, server, guid, method, *params)     # said by no call: not into the place
+        for guid, method in ends:
+            _event(server, guid, method)
+        answer.say(lambda: server.send_up({"id": 1}))
+    finally:
+        ANSWERING.reset(token)
+
+
+@pytest.mark.parametrize("ended, behind", [
+    ("browser-context@1", ("page@1", "frameNavigated")),
+    ("browser-context@1", ("browser-context@1", "request", {"page": {"guid": "page@1"}})),
+    ("page@1", ("page@1", "frameNavigated")),
+], ids=["a context, a page of it", "a context, its own event", "a page"])
+@pytest.mark.parametrize("method", ["close", "__dispose__"])
+def test_the_end_of_an_object_overtakes_nothing_said_of_it_while_it_lived(method, ended, behind):
+    """A call holds its place from where the engine answered it, and what it says goes into that place. The reading thread has said
+    something of what is closing since, so it is queued behind: the `close` and the `__dispose__` do not go into the place, ahead of
+    it, or the client is told of an object it has just dropped."""
+    server = dispatcher.Server()
+    tree, sent = _tree(server), _served_to(server)
+    of = tree.first if ended.startswith("browser-context") else tree.one
+    _close_answered_by_the_engine(server, of, [behind], (ended, method))
+    assert [message.get("method") or "reply" for message in sent] == [behind[1], method, "reply"]
+
+
+@pytest.mark.parametrize("ended, behind", [
+    ("handle@1", ("page@1", "frameNavigated")),
+    ("page@1", ("page@3", "frameNavigated")),
+], ids=["a handle of the page", "another page of its context"])
+def test_the_end_of_an_object_nothing_behind_is_about_keeps_the_place_of_its_reply(ended, behind):
+    """What is queued behind is not about what ends: the end and the reply leave where the engine answered, ahead of it."""
+    server = dispatcher.Server()
+    tree, sent = _tree(server), _served_to(server)
+    _object(server, "handle@1", "ElementHandle", tree.one, page=tree.one)
+    _close_answered_by_the_engine(server, tree.first, [behind], (ended, "__dispose__"))
+    assert [message.get("method") or "reply" for message in sent] == ["__dispose__", "reply", behind[1]]
 
 
 def test_a_server_reads_the_lanes_of_a_message_from_the_objects_it_names():

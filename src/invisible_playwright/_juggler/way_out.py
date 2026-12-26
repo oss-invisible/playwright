@@ -22,6 +22,9 @@ from invisible_core.juggler import waiting
 
 Deliver = Callable[[Dict], None]
 
+#: The messages that say an object is over: the client is told nothing of it, or of what lies within it, after them.
+ENDS = frozenset({"close", "__dispose__"})
+
 
 class Lanes(NamedTuple):
     """What a message or a place speaks of. `own`: the pages, or with no page the contexts, it is about: it waits for what is about one of
@@ -235,13 +238,25 @@ class WayOut:
                 answer = ANSWERING.get()
                 place = answer.place if answer is not None else None
             if place is not None and not place.closed:
-                place.held.append((deliver, message))
-                return
+                if message.get("method") not in ENDS or not self._said_behind(place, message["guid"]):
+                    place.held.append((deliver, message))
+                    return
+                # Said while it lived, and in the place the end would overtake it: the place is given up and the end goes in turn.
+                place.close()
             lanes = self._lanes_of(message, about)
             if lanes is not None and not self._walls and not _waits(lanes, self._own, self._within):
                 deliver(message)
                 return
             self._append(Place(self, lanes, ((deliver, message),), closed=True))
+
+    def _said_behind(self, place: Place, guid: str) -> bool:
+        """Whether something said behind `place` is about `guid` or about what lies within it."""
+        entries = iter(self._queue)
+        for entry in entries:
+            if entry is place:
+                break
+        return any(entry.held and (entry.lanes is None or guid in entry.lanes.own or guid in entry.lanes.within)
+                   for entry in entries)
 
     def take(self, lanes: Optional[Lanes]) -> Place:
         """A place at the end of the queue for `lanes`. Taken by the thread whose order it is (the engine's reader)."""
