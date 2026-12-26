@@ -4,7 +4,11 @@ With no body to show Firefox puts its own error page in the frame and ends the n
 raised, so the status was never readable; a frame below and a click that navigates waited out their whole timeout; the
 page never said `load`; the request said `requestfailed` and `response.body()` raised.
 
-Known-bad input: the core and the package before the fix -> every case but the last one fails.
+Without a Content-Length (chunked, ended by the close, or fulfilled by a route) the request ended well, the empty
+document took the frame and the error page came over it: `goto` never returned.
+
+Known-bad input: the core and the package before the fix -> every case fails but the fulfilled body and the
+navigation nothing answered.
 
 The error page stays on screen: it is what retail Firefox shows. A navigation nothing answered still raises.
 Every wait here ends on an event; its timeout is only the detector of a hang.
@@ -25,6 +29,8 @@ ANSWERED = ["request", "response", "requestfinished", "framenavigated", "domcont
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, *a):
         pass
 
@@ -34,6 +40,18 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.send_response(int(path.split("/")[1]))
             self.send_header("content-length", "0")
             self.end_headers()
+            return
+        if path.startswith("unsized/"):
+            # An error status with no body and no Content-Length: `chunked`, or ended by the `close`.
+            _, kind, status = path.split("/")
+            self.send_response(int(status))
+            self.send_header("content-type", "text/html")
+            self.send_header("connection", "close")
+            if kind == "chunked":
+                self.send_header("transfer-encoding", "chunked")
+            self.end_headers()
+            if kind == "chunked":
+                self.wfile.write(b"0\r\n\r\n")
             return
         body = b'<!doctype html><title>start</title><a id=go href="/empty/500">go</a><iframe src="/inner"></iframe>'
         if path == "inner":
@@ -122,10 +140,48 @@ def test_goto_of_a_frame_below_returns_the_response(page, base):
     assert frame.url == url
 
 
-def test_an_empty_error_a_route_fulfills_is_an_answer_too(page, base):
+@pytest.mark.parametrize("fill", [{"status": 404, "body": ""},
+                                  {"status": 500, "body": ""},
+                                  {"status": 404, "body": "", "headers": {"content-length": "0"}}])
+def test_an_empty_error_a_route_fulfills_is_an_answer_too(page, base, fill):
     url = base + "routed"
-    page.route(url, lambda route: route.fulfill(status=404, body=""))
-    _answered(page.goto(url, timeout=WAIT), 404, url)
+    page.route(url, lambda route: route.fulfill(**fill))
+    seen = _events(page)
+    _answered(page.goto(url, wait_until="load", timeout=WAIT), fill["status"], url)
+    page.wait_for_load_state("load", timeout=WAIT)
+    assert seen == ANSWERED
+
+
+def test_an_error_a_route_fulfills_with_a_body_shows_its_body(page, base):
+    url = base + "routed"
+    page.route(url, lambda route: route.fulfill(status=404, body="here"))
+    seen = _events(page)
+    response = page.goto(url, wait_until="load", timeout=WAIT)
+    assert (response.status, response.body()) == (404, b"here")
+    page.context.cookies()
+    assert seen == ANSWERED
+    assert page.inner_text("body") == "here"
+
+
+@pytest.mark.parametrize("kind", ["chunked", "close"])
+@pytest.mark.parametrize("status", [404, 500])
+def test_goto_returns_the_response_of_an_answer_with_no_length(page, base, kind, status):
+    seen = _events(page)
+    url = base + "unsized/%s/%d" % (kind, status)
+    _answered(page.goto(url, wait_until="load", timeout=WAIT), status, url)
+    page.wait_for_load_state("load", timeout=WAIT)
+    # One more round trip: every event of the engine's error page has reached the client.
+    page.context.cookies()
+    assert seen == ANSWERED
+    assert page.url == url
+
+
+@pytest.mark.parametrize("kind", ["chunked", "close"])
+def test_goto_of_a_frame_below_returns_the_response_of_an_answer_with_no_length(page, base, kind):
+    frame = page.frames[1]
+    url = base + "unsized/%s/500" % kind
+    _answered(frame.goto(url, timeout=WAIT), 500, url)
+    assert frame.url == url
 
 
 def test_a_navigation_nothing_answered_still_raises_and_says_no_load(page):
