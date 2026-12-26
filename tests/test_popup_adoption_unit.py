@@ -55,8 +55,9 @@ def _bare_page():
     page.disposed = False
     page._detach_listeners = lambda: None
     page.ended = []
+    page.lifecycle = types.SimpleNamespace(judge=lambda: None)
     page.context = types.SimpleNamespace(browser=types.SimpleNamespace(
-        _page_over=page.ended.append))
+        _page_over=page.ended.append, conn=types.SimpleNamespace(_closed=False)))
     return page
 
 
