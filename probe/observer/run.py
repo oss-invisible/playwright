@@ -48,7 +48,7 @@ CONTAINERS = {
 CONTAINER_ROUNDS = 30
 # Phase window, no Juggler: retail 159 and 162, our browser with the engine off and on, with the profile of the retail driver and with the Firefox prefs of the core, everything (d), and d without one group.
 # The engine is the published one; d-repack is d on the copy whose omni.ja arms.py rewrote, as every arm of the other phases.
-WINDOW = ["r159", "r162", "b", "c", "e", "d", "d-repack", "d-wr", "d-font", "d-occl", "d-sock", "d-man"]
+WINDOW = ["r159", "b", "e", "d", "p-fake", "p+gfx", "p+ui", "p+net", "p+rest", "e-gfx", "e-ui", "e-net", "e-rest"]
 WINDOW_ROUNDS = 10
 # name of the arm: the engine copy it runs (arms.py) and who drives it (one.py)
 ENGINE = {"retail": "ours", "m-ours": "ours", "m2": "off", "m2-shown": "off", "m2-a": "off-a", "m2-b": "off-b", "m2-c": "off-c", "m2-d": "off-d", "m2-e": "off-e", "m3": "off-m3", "off-shown": "off"}

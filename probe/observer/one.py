@@ -251,6 +251,12 @@ REMOVED = {"d-wr": ["gfx.webrender.software", "gfx.webrender.software.d3d11"], "
            "d-occl": ["widget.windows.window_occlusion_tracking.enabled", "zoom.stealth.widget.occlusion_tracking.enabled"], "d-man": ["zoom.stealth.fonts.manifest"]}
 ADDED = {"d-sock": {"network.process.enabled": True}}
 SETTLE_S, WINDOWS = 5.0, 3
+# The Firefox prefs the core declares, by group (p+<group>: only those, engine off; e-<group>: all but those).
+GROUPS = {"gfx": ("gfx.", "layout.", "webgl.", "widget.", "media."), "ui": ("ui.",), "net": ("network.", "privacy.", "security.", "browser.", "services.")}
+
+
+def group_of(name):
+    return next((group for group, prefixes in GROUPS.items() if name.startswith(prefixes)), "rest")
 
 
 def boot(who, firefox, bodies_base):
@@ -276,11 +282,18 @@ def boot(who, firefox, bodies_base):
             prefs = engine
         elif who == "e":
             prefs = dict(of_firefox, **{"zoom.stealth.fpp.hw_seed": 0})
+        elif who == "p-fake":      # as many user prefs as e, of the same types and lengths, under names nothing reads
+            prefs = {"invpw.probe.n%03d" % index: value for index, (_, value) in enumerate(sorted(of_firefox.items()))}
+            prefs["zoom.stealth.fpp.hw_seed"] = 0
+        elif who[:2] in ("p+", "e-"):
+            prefs = {name: value for name, value in of_firefox.items() if (group_of(name) == who[2:]) == (who[0] == "p")}
+            prefs["zoom.stealth.fpp.hw_seed"] = 0
+            print("%s: %s" % (who, sorted(prefs)), file=sys.stderr, flush=True)
         else:
             gone = REMOVED.get(who, [])
             print("%s: removed %s" % (who, {name: ours.get(name) for name in gone}), file=sys.stderr, flush=True)
             prefs = dict({name: value for name, value in ours.items() if name not in gone}, **ADDED.get(who, {}))
-        if who != "e":
+        if who != "e" and who[:2] not in ("p+", "e-", "p-"):
             os.environ.update(env)
             plain_log = webfont_probe.open_launch_log
 
