@@ -85,5 +85,6 @@
    "wrapper.e2e.suite.windows.2": 1
   }
  },
- {"file": "tests/test_the_launch_writes_the_stun_list_of_its_session_as_the_pref_of_the_engine.py", "reason": "the engine no longer has the preference of the STUN server list: the STUN question at every new exit is removed, and the test of the launch writing that list goes with it", "date": "2026-12-24", "tests": {"wrapper.unit.all.linux": 5, "wrapper.unit.all.windows": 5}}
+ {"file": "tests/test_the_launch_writes_the_stun_list_of_its_session_as_the_pref_of_the_engine.py", "reason": "the engine no longer has the preference of the STUN server list: the STUN question at every new exit is removed, and the test of the launch writing that list goes with it", "date": "2026-12-24", "tests": {"wrapper.unit.all.linux": 5, "wrapper.unit.all.windows": 5}},
+ {"file": "tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py", "reason": "Firefox 162 has no socket process any more (bug 2077172), so the defect the test holds (a socket process started by the task of the shutdown ping) cannot happen", "decided_by": "pm", "date": "2026-12-26", "tests": {"wrapper.e2e.suite.linux.5": 1, "wrapper.e2e.suite.windows.2": 1}}
 ]
