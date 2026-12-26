@@ -62,11 +62,14 @@ async def ours():
     if "still" in args.variant:  # the animations of the browser window off: a measure, never a fix
         built = _session.CommonLaunch._build_prefs
         _session.CommonLaunch._build_prefs = lambda self: {**built(self), "ui.prefersReducedMotion": 1}
+    if "inproc" in args.variant:  # no GPU process: its threads run in the parent, whose shutdown profile keeps them
+        with_gpu = _session.CommonLaunch._build_prefs
+        _session.CommonLaunch._build_prefs = lambda self: {**with_gpu(self), "layers.gpu-process.enabled": False}
     built_now = _session.CommonLaunch._build_prefs
 
     def noted(self):  # which of the two switches of this measure the browser is launched with
         prefs = built_now(self)
-        record["prefs"].update({k: v for k, v in prefs.items() if "cursor" in k.lower() or "reducedmotion" in k.lower() or "occlusion" in k.lower()})
+        record["prefs"].update({k: v for k, v in prefs.items() if "cursor" in k.lower() or "reducedmotion" in k.lower() or "occlusion" in k.lower() or "gpu-process" in k})
         return prefs
 
     _session.CommonLaunch._build_prefs = noted
@@ -199,7 +202,8 @@ PREFS_JS = """
 return {recommended: Services.prefs.getBoolPref('remote.prefs.recommended', true),
         occlusion: Services.prefs.getBoolPref('widget.windows.window_occlusion_tracking.enabled', true),
         reducedMotion: Services.prefs.getIntPref('ui.prefersReducedMotion', -1),
-        testmode: Services.prefs.getBoolPref('focusmanager.testmode', false)};
+        testmode: Services.prefs.getBoolPref('focusmanager.testmode', false),
+        gpuProcess: Services.prefs.getBoolPref('layers.gpu-process.enabled', true)};
 """
 
 
@@ -217,6 +221,8 @@ def retail():
     wanted = {"remote.prefs.recommended": False, "ui.prefersReducedMotion": 0}
     if "drawcovered" in args.variant:
         wanted["widget.windows.window_occlusion_tracking.enabled"] = False
+    if "inproc" in args.variant:
+        wanted["layers.gpu-process.enabled"] = False
 
     first = threading.Event()
     if not args.gecko:

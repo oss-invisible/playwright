@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [p]
+        group: [q]
         n: [1, 2, 3]
     env:
       TEMP: 'D:\a\_temp'

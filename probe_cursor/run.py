@@ -7,6 +7,7 @@ Every job runs one round of each arm of its group, one after the other on the sa
     NC   ours with show_cursor=False                                                NCA    NC with the animations of the browser window off
   group f (the cycle of the load test): FN, FN2 ours as it is (two copies), FNC ours with show_cursor=False
   group p (as g, the first browser of each round under the Gecko profiler): S, SO, N
+  group q (as p, without the GPU process, so that its threads are in the profile): SOG (SO), NG (N), NAG (NCA)
 """
 import argparse
 import collections
@@ -26,8 +27,9 @@ import threads_win
 BROWSERS, CYCLES, IDLE = 6, 5, 10.0
 HERE = os.path.dirname(os.path.abspath(__file__))
 ARMS = {"S": ("retail", "goto", ""), "SO": ("retail", "goto", "drawcovered"), "N": ("ours", "goto", ""), "N2": ("ours", "goto", ""), "NC": ("ours", "goto", "nocursor"),
-        "NCA": ("ours", "goto", "nocursor+still"), "FN": ("ours", "full", ""), "FN2": ("ours", "full", ""), "FNC": ("ours", "full", "nocursor")}
-GROUPS = {"g": ("S", "SO", "N", "N2", "NC", "NCA"), "f": ("FN", "FN2", "FNC"), "p": ("S", "SO", "N")}
+        "NCA": ("ours", "goto", "nocursor+still"), "FN": ("ours", "full", ""), "FN2": ("ours", "full", ""), "FNC": ("ours", "full", "nocursor"),
+        "SOG": ("retail", "goto", "drawcovered+inproc"), "NG": ("ours", "goto", "inproc"), "NAG": ("ours", "goto", "nocursor+still+inproc")}
+GROUPS = {"g": ("S", "SO", "N", "N2", "NC", "NCA"), "f": ("FN", "FN2", "FNC"), "p": ("S", "SO", "N"), "q": ("SOG", "NG", "NAG")}
 
 
 class Sampler(threading.Thread):
@@ -287,7 +289,7 @@ def main():
     sampler.start()
     arms = GROUPS[args.group]
     dpr = 1.0
-    if args.group in ("g", "p"):  # one browser, one window: warms the disk caches, and reads the scale ours declares for retail
+    if args.group in ("g", "p", "q"):  # one browser, one window: warms the disk caches, and reads the scale ours declares for retail
         ours_part = round_of("N", "warmN", site, sampler, args.out, browsers=1, cycles=1)
         dpr = ours_part["geometry"][0][8]
         print("retail runs at the scale of ours: %s" % dpr, flush=True)
@@ -296,7 +298,7 @@ def main():
         round_of(arms[0], "warm" + arms[0], site, sampler, args.out, browsers=1, cycles=1)
     shift = (args.job - 1) % len(arms)
     for arm in arms[shift:] + arms[:shift]:
-        round_of(arm, "%s%d%s" % (args.group, args.job, arm), site, sampler, args.out, dpr=dpr, gecko=args.group == "p")
+        round_of(arm, "%s%d%s" % (args.group, args.job, arm), site, sampler, args.out, dpr=dpr, gecko=args.group in ("p", "q"))
     site_process.stdin.close()
 
 
