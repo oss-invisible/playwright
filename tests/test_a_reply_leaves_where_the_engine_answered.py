@@ -292,6 +292,21 @@ def test_a_click_is_replied_to_where_its_last_command_answered(session, monkeypa
     assert session.heard_by_the_client(4) == ["console", "console", "reply", "console"]
 
 
+def test_a_stroke_answered_out_of_order_takes_its_place_when_every_reply_is_in(session):
+    """The press and the release of a click are written as one stroke, and the engine need not answer them in the order it was asked: a
+    movement that is not yet a drag waits for the page outside the engine's queue, the ones after it do not. While the press is out
+    the call still waits for it, so the answer of the release holds nothing back; the place of the reply is where the last one came in."""
+    session.page.frame = FrameDispatcher.__new__(FrameDispatcher)
+    session.ask("page@1", "mouseClick", {"x": 1, "y": 2})
+    move = session.engine.next()
+    session.engine.answer({"id": move["id"], "result": {}})
+    press, release = session.engine.next(), session.engine.next()
+    session.engine.answer({"id": release["id"], "result": {}}, EVENT)
+    assert session.heard_by_the_client(1) == ["console"]
+    session.engine.answer({"id": press["id"], "result": {}}, EVENT)
+    assert session.heard_by_the_client(2) == ["reply", "console"]
+
+
 #: a command the server polls with: (what it is asked of, params, the reading that holds it back, the reading that ends it)
 POLLS = {
     "innerText": ("frame", {"selector": "#x", "timeout": 30000}, {"found": False, "value": ""}, {"found": True, "value": "text"}),
