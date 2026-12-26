@@ -17,7 +17,8 @@ import urllib.request
 ap = argparse.ArgumentParser()
 ap.add_argument("--arm", choices=("retail", "ours"), required=True)
 ap.add_argument("--mode", choices=("goto", "full"), required=True)
-ap.add_argument("--variant", default="")  # nocursor, still (ours)
+ap.add_argument("--variant", default="")  # nocursor, still (ours); drawcovered (retail)
+ap.add_argument("--dpr", type=float, default=1.0)  # retail: the scale ours declares
 ap.add_argument("--browsers", type=int, default=6)
 ap.add_argument("--cycles", type=int, default=5)
 ap.add_argument("--base", required=True)
@@ -26,8 +27,8 @@ ap.add_argument("--out", required=True)
 args = ap.parse_args()
 
 TIMEOUT = 30.0
-record = {"goto": [], "errors": [], "geometry": [], "launch": []}  # goto: [tag, step, issued, returned or None, beacon or None]
-GEOMETRY_JS = "() => [screenX, screenY, outerWidth, outerHeight, innerWidth, innerHeight, document.visibilityState]"
+record = {"goto": [], "errors": [], "geometry": [], "launch": [], "prefs": {}}  # goto: [tag, step, issued, returned or None, beacon or None]
+GEOMETRY_JS = "() => [screenX, screenY, outerWidth, outerHeight, innerWidth, innerHeight, document.visibilityState, devicePixelRatio, screen.width, screen.height]"
 
 
 def say(line):
@@ -57,6 +58,14 @@ async def ours():
     if "still" in args.variant:  # the animations of the browser window off: a measure, never a fix
         built = _session.CommonLaunch._build_prefs
         _session.CommonLaunch._build_prefs = lambda self: {**built(self), "ui.prefersReducedMotion": 1}
+    built_now = _session.CommonLaunch._build_prefs
+
+    def noted(self):  # which of the two switches of this measure the browser is launched with
+        prefs = built_now(self)
+        record["prefs"].update({k: v for k, v in prefs.items() if "cursor" in k.lower() or "reducedmotion" in k.lower() or "occlusion" in k.lower()})
+        return prefs
+
+    _session.CommonLaunch._build_prefs = noted
     binary = os.environ["STEALTHFOX_E2E_BINARY"]
     options = {"show_cursor": False} if "nocursor" in args.variant else {}
     loop = asyncio.get_running_loop()
@@ -157,8 +166,15 @@ PLACE_JS = """
 return Array.from(Services.wm.getEnumerator('navigator:browser')).map(win => {
   win.moveTo(0, 0);
   win.resizeTo(win.screen.availWidth, win.screen.availHeight);
-  return [win.screenX, win.screenY, win.outerWidth, win.outerHeight];
+  const box = win.gBrowser.selectedBrowser.getBoundingClientRect();
+  return [win.screenX, win.screenY, win.outerWidth, win.outerHeight, box.width, box.height, win.devicePixelRatio];
 });
+"""
+PREFS_JS = """
+return {recommended: Services.prefs.getBoolPref('remote.prefs.recommended', true),
+        occlusion: Services.prefs.getBoolPref('widget.windows.window_occlusion_tracking.enabled', true),
+        reducedMotion: Services.prefs.getIntPref('ui.prefersReducedMotion', -1),
+        testmode: Services.prefs.getBoolPref('focusmanager.testmode', false)};
 """
 
 
@@ -172,10 +188,15 @@ def retail():
     def chrome(session, script, argv=()):
         return session.call("chrome", "WebDriver:ExecuteScript", {"script": script, "args": list(argv)}).get("value")
 
+    # as a user's desktop: none of Marionette's test prefs, window animations on (the runner has them off)
+    wanted = {"remote.prefs.recommended": False, "ui.prefersReducedMotion": 0}
+    if "drawcovered" in args.variant:
+        wanted["widget.windows.window_occlusion_tracking.enabled"] = False
+
     def one(b):
         start = time.time()
         try:
-            session = RetailSession(retail_executable(), 1.0)
+            session = RetailSession(retail_executable(), args.dpr, prefs=wanted)
             session.__enter__()
         except Exception:
             record["errors"].append(("b%d" % b, "launch", traceback.format_exc()[-600:]))
@@ -188,6 +209,7 @@ def retail():
                 for _ in range(args.cycles - 1):
                     session.call("content", "WebDriver:NewWindow", {"type": "window"})
                 record["geometry"].append(["b%d" % b, chrome(session, PLACE_JS)])
+                record["prefs"].update(chrome(session, PREFS_JS))
                 assert chrome(session, OPEN_JS) == args.cycles
                 record["launch"].append(time.time() - start)
             finally:

@@ -17,7 +17,14 @@ jobs:
       max-parallel: 30
       matrix:
         group: [g, f]
-        n: [1]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+        exclude:
+          - { group: f, n: 13 }
+          - { group: f, n: 14 }
+          - { group: f, n: 15 }
+          - { group: f, n: 16 }
+          - { group: f, n: 17 }
+          - { group: f, n: 18 }
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'

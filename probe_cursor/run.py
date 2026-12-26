@@ -2,7 +2,8 @@
 
 Every job runs one round of each arm of its group, one after the other on the same machine, in an order that changes with the job.
   group g (all windows exist first, then goto "/" and "/again" in every window, then 10 s idle):
-    S    retail Firefox 159.0 on Marionette, windows maximized one over the other   N, N2  ours as it is (two identical copies)
+    S    retail Firefox 159.0 on Marionette as a user runs it (no test prefs, animations on), windows maximized one over the other
+    SO   S with the occlusion tracking off (covered windows keep drawing)           N, N2  ours as it is (two identical copies)
     NC   ours with show_cursor=False                                                NCA    NC with the animations of the browser window off
   group f (the cycle of the load test): FN, FN2 ours as it is (two copies), FNC ours with show_cursor=False
 """
@@ -23,9 +24,9 @@ import threads_win
 
 BROWSERS, CYCLES, IDLE = 6, 5, 10.0
 HERE = os.path.dirname(os.path.abspath(__file__))
-ARMS = {"S": ("retail", "goto", ""), "N": ("ours", "goto", ""), "N2": ("ours", "goto", ""), "NC": ("ours", "goto", "nocursor"),
+ARMS = {"S": ("retail", "goto", ""), "SO": ("retail", "goto", "drawcovered"), "N": ("ours", "goto", ""), "N2": ("ours", "goto", ""), "NC": ("ours", "goto", "nocursor"),
         "NCA": ("ours", "goto", "nocursor+still"), "FN": ("ours", "full", ""), "FN2": ("ours", "full", ""), "FNC": ("ours", "full", "nocursor")}
-GROUPS = {"g": ("S", "N", "N2", "NC", "NCA"), "f": ("FN", "FN2", "FNC")}
+GROUPS = {"g": ("S", "SO", "N", "N2", "NC", "NCA"), "f": ("FN", "FN2", "FNC")}
 
 
 class Sampler(threading.Thread):
@@ -177,11 +178,29 @@ def quantile(values, q):
     return values[min(len(values) - 1, int(len(values) * q))] if values else -1.0
 
 
-def round_of(arm, label, site, sampler, out_dir, browsers=BROWSERS, cycles=CYCLES):
+def settle():
+    """No Firefox of the round before is left when the next one starts: waits for them to exit, ends what stays after 30 s."""
+    def left():
+        return [p for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower() == "firefox.exe"]
+
+    start = time.time()
+    while left() and time.time() - start < 30:
+        time.sleep(0.5)
+    stayed = left()
+    for process in stayed:  # every Firefox of this runner was started by this script
+        try:
+            process.kill()
+        except psutil.Error:
+            pass
+    time.sleep(5)
+    return time.time() - start, len(stayed)
+
+
+def round_of(arm, label, site, sampler, out_dir, browsers=BROWSERS, cycles=CYCLES, dpr=1.0):
     client, mode, variant = ARMS[arm]
     path = os.path.join(out_dir, "%s-driver.json" % label)
     command = [sys.executable, "-u", os.path.join(HERE, "driver.py"), "--arm", client, "--mode", mode, "--variant", variant,
-               "--browsers", str(browsers), "--cycles", str(cycles), "--base", site, "--label", label, "--out", path]
+               "--browsers", str(browsers), "--cycles", str(cycles), "--base", site, "--label", label, "--out", path, "--dpr", str(dpr)]
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
                                env=dict(os.environ, PYTHONIOENCODING="utf-8"))
     marks = queue.Queue()
@@ -191,6 +210,8 @@ def round_of(arm, label, site, sampler, out_dir, browsers=BROWSERS, cycles=CYCLE
         process.stdin.write(word + "\n")
         process.stdin.flush()
 
+    waited, ended = settle()
+    print("    before %s: %.1f s for the Firefox of before, %d ended" % (label, waited, ended), flush=True)
     windows = {}
     try:
         expect(marks, "##READY", 120)
@@ -240,6 +261,8 @@ def round_of(arm, label, site, sampler, out_dir, browsers=BROWSERS, cycles=CYCLE
         print("    geometry %s" % json.dumps(one), flush=True)
     for error in part["errors"][:4]:
         print("    error %s" % json.dumps(error)[:600], flush=True)
+    print("    prefs %s" % json.dumps(part["prefs"]), flush=True)
+    return part
 
 
 def main():
@@ -256,11 +279,17 @@ def main():
     sampler = Sampler()
     sampler.start()
     arms = GROUPS[args.group]
-    for arm in ([arms[0], arms[1]] if args.group == "g" else [arms[0]]):  # one browser, one window: warms the disk caches
-        round_of(arm, "warm" + arm, site, sampler, args.out, browsers=1, cycles=1)
+    dpr = 1.0
+    if args.group == "g":  # one browser, one window: warms the disk caches, and reads the scale ours declares for retail
+        ours_part = round_of("N", "warmN", site, sampler, args.out, browsers=1, cycles=1)
+        dpr = ours_part["geometry"][0][8]
+        print("retail runs at the scale of ours: %s" % dpr, flush=True)
+        round_of("S", "warmS", site, sampler, args.out, browsers=1, cycles=1, dpr=dpr)
+    else:
+        round_of(arms[0], "warm" + arms[0], site, sampler, args.out, browsers=1, cycles=1)
     shift = (args.job - 1) % len(arms)
     for arm in arms[shift:] + arms[:shift]:
-        round_of(arm, "%s%d%s" % (args.group, args.job, arm), site, sampler, args.out)
+        round_of(arm, "%s%d%s" % (args.group, args.job, arm), site, sampler, args.out, dpr=dpr)
     site_process.stdin.close()
 
 
