@@ -54,7 +54,7 @@ jobs:
       - name: read the matrix
         timeout-minutes: 25
         run: |
-          python scripts/text_matrix/capture.py retail "$RUNNER_TEMP/retail/extracted/core" "$RUNNER_TEMP/out" --scales 1.0,1.25 --branches product,asis,off,on
+          python scripts/text_matrix/capture.py retail "$RUNNER_TEMP/retail/extracted/core" "$RUNNER_TEMP/out" --scales 1.0,1.25 --branches product,swr,nogpu,asis,off,on
           cp "$RUNNER_TEMP/retail/build.json" "$RUNNER_TEMP/out/build.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

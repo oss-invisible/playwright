@@ -47,6 +47,9 @@ BRANCHES = {
     "product": {"gfx.webrender.software": True, "gfx.canvas.accelerated": False, "layers.gpu-process.enabled": False},
     # The build's own defaults on this machine.
     "asis": {},
+    # The product's two prefs one at a time: which of them changes the bytes on a runner without a GPU.
+    "swr": {"gfx.webrender.software": True},
+    "nogpu": {"layers.gpu-process.enabled": False},
     "off": {"gfx.canvas.accelerated": False},
     # Accelerated canvas 2D needs hardware WebRender and the GPU process: all forced past the blocklist.
     "on": {"gfx.canvas.accelerated": True, "gfx.canvas.accelerated.force-enabled": True, "gfx.webrender.all": True, "gfx.webrender.software": False,
@@ -181,11 +184,11 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def start(firefox: Path, prefs: dict, arguments: list) -> tuple:
+def start(firefox: Path, prefs: dict, arguments: list, env: dict = None) -> tuple:
     """The official build on a new profile with these prefs; returns the process and the profile folder."""
     profile = tempfile.mkdtemp(prefix="text-matrix-")
     Path(profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in prefs.items()), encoding="utf-8")
-    return subprocess.Popen([str(firefox), "-no-remote", "-wait-for-browser", "-profile", profile] + arguments), profile
+    return subprocess.Popen([str(firefox), "-no-remote", "-wait-for-browser", "-profile", profile] + arguments, env={**os.environ, **(env or {})}), profile
 
 
 def stop(browser, profile: str) -> None:
@@ -197,7 +200,7 @@ def stop(browser, profile: str) -> None:
 def about_support(firefox: Path, prefs: dict) -> dict:
     """A second launch on the same prefs, with Marionette: what about:support says of its graphics. The launch that reads has no Marionette."""
     port = free_port()
-    browser, profile = start(firefox, {**prefs, "marionette.port": port, "remote.prefs.recommended": False}, ["-marionette", "-remote-allow-system-access"])
+    browser, profile = start(firefox, {**prefs, "marionette.port": port, "remote.prefs.recommended": False}, ["-marionette", "-remote-allow-system-access"], {"MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1"})
     try:
         client = marionette.Marionette(port)
         try:
