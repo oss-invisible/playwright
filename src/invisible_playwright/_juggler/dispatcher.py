@@ -221,6 +221,7 @@ class HeldForSlowMo(Deferred):
             return
 
         def wait() -> Any:
+            waiting.about_to_wait(False)
             time.sleep(self._seconds)
             if failure is not None:
                 raise failure

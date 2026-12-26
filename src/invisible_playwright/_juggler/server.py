@@ -2894,7 +2894,7 @@ class FrameDispatcher(Dispatcher):
                 raise ProtocolException('Selector "%s" does not match any element' % selector)
             if deadline.passed():
                 raise TimeoutError("Timeout %dms exceeded waiting for the document's body" % round(deadline.seconds * 1000))
-            leave_the_place()
+            waiting.about_to_wait(False)
             time.sleep(deadline.slice(0.05))
         children: Dict[str, List[str]] = {}
         depths = tree.get("iframeDepths") or {}
