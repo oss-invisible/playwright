@@ -332,7 +332,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "keyboardPress": _m(served="delay key"),
         "keyboardType": _m(served="delay text"),
         "keyboardUp": _m(served="key"),
-        "mouseClick": _m(served="button clickCount x y", refused="delay"),
+        "mouseClick": _m(served="button clickCount delay x y"),
         "mouseDown": _m(served="button clickCount"),
         "mouseMove": _m(served="steps x y", own="humanise"),      # `_cursor.py`
         "mouseUp": _m(served="button clickCount"),
