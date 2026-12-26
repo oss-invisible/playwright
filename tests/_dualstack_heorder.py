@@ -128,7 +128,7 @@ class Attempt:
     pointer: str
     started: float
     host: Optional[str] = None
-    timer_ms: Optional[int] = None
+    timer_ms: Optional[float] = None
     timer_at: Optional[float] = None
     ip_pref: Optional[int] = None
     answers: Dict[str, Tuple[float, bool]] = field(default_factory=dict)
@@ -142,7 +142,9 @@ _DTOR = re.compile(r"HappyEyeballsConnectionAttempt dtor (\S+)")
 _SEND = re.compile(r"HappyEyeballsEvent::Tag::SendDnsQuery id=(\d+) hostname=(\S+)")
 _FLAGS = re.compile(r"HappyEyeballsConnectionAttempt::SetupDnsFlags \[this=(\S+) aType=(\d+)\]")
 _ANSWER = re.compile(r"HappyEyeballsConnectionAttempt::On(A|AAAA|HTTPS)Record:? (?:this=)?(\S+) status[ =](\S+) id=(\d+)")
-_TIMER = re.compile(r"HappyEyeballsConnectionAttempt::SetupTimer to (\d+)ms \[this=(\S+)\]")
+# Firefox 162 writes the timer in microseconds (netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp:2553 of FIREFOX_162_0_2_RELEASE, crate happy-eyeballs 2.0.0); the logs recorded from Firefox 159
+# (tests/data/dualstack_he, line 2319 of the same file at FIREFOX_159_0_RELEASE) write it in milliseconds. The unit is the one the line itself says.
+_TIMER = re.compile(r"HappyEyeballsConnectionAttempt::SetupTimer to (\d+)(us|ms) \[this=(\S+)\]")
 #: ``CreateHappyEyeballs ipPref=N`` has no pointer: Firefox writes it in the ``Init`` of the attempt, on the line after its ctor and before the ctor of any other.
 _IPPREF = re.compile(r"CreateHappyEyeballs ipPref=(\d+)")
 _RESULT = re.compile(r"HappyEyeballsConnectionAttempt::HandleConnectionResult (\S+) addr=\S+ family=\[(\d+)\]")
@@ -197,10 +199,10 @@ def read_attempts(lines: Iterable[str]) -> List[Attempt]:
             live[found.group(2)].answers.setdefault(kind, (at, ok))
             continue
         found = _TIMER.search(line)
-        if found and found.group(2) in live:
-            attempt = live[found.group(2)]
+        if found and found.group(3) in live:
+            attempt = live[found.group(3)]
             if attempt.timer_ms is None:
-                attempt.timer_ms, attempt.timer_at = int(found.group(1)), at
+                attempt.timer_ms, attempt.timer_at = int(found.group(1)) / (1000.0 if found.group(2) == "us" else 1.0), at
             continue
         found = _RESULT.search(line)
         if found and found.group(1) in live:
@@ -401,7 +403,7 @@ def answers_by_path(lab: Dict[str, Optional[Dict[str, Any]]], attempt: Attempt, 
 
 def timer_deadline(attempt: Attempt) -> float:
     """The instant the wait Happy Eyeballs set for its preferred answer runs out, as the log says it. ``third_party/rust/happy-eyeballs/src/lib.rs`` ``delay`` gives the timer the time that is LEFT of ``resolution_delay`` since the first
-    query of the attempt completed (HTTPS included), so the line ``SetupTimer to N ms`` (the first of the attempt) written at an instant ends at that instant plus N ms, whenever the first answer came. An attempt with no such line
+    query of the attempt completed (HTTPS included), so the line ``SetupTimer to N us`` (``N ms`` in Firefox 159; the first of the attempt) written at an instant ends at that instant plus N, whenever the first answer came. An attempt with no such line
     (nothing was left to wait for) has the first answer it got plus the length of its timer, or ``resolution_delay_ms()`` when it set none: the same fact from the other side."""
     if attempt.timer_at is not None and attempt.timer_ms is not None:
         return attempt.timer_at + attempt.timer_ms / 1000.0

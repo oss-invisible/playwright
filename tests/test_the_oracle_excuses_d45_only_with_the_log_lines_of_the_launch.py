@@ -310,11 +310,11 @@ def test_a_list_with_a_problem_makes_the_verdict_red_even_when_the_difference_ma
 
 
 def test_the_engine_version_is_the_one_of_the_side_that_read_the_value(tmp_path, matcher):
-    """D45 holds for 159.0 only: a candidate of another Firefox that reads false is not excused, and the published engine of 159.0 that reads false is."""
+    """D45 holds up to 162.0: a candidate of another Firefox that reads false is not excused, and the published engine of 159.0 that reads false is."""
     logs = {TAG: {(11, 1.5, "visit"): []}, TAG + "-again": {(11, 1.5, "visit"): the_real_lines()}}
-    new = judged(tmp_path / "x", TRUE, FALSE, logs, binaries=(engines(tmp_path, "159.0", "a"), engines(tmp_path, "160.0", "b")))
+    new = judged(tmp_path / "x", TRUE, FALSE, logs, binaries=(engines(tmp_path, "159.0", "a"), engines(tmp_path, "163.0", "b")))
     assert new["verdict"] == "red" and new["mozilla_defects"] == [] and len(new["differences"]) == 1
-    old = judged(tmp_path / "y", TRUE, FALSE, logs, binaries=(engines(tmp_path, "160.0", "c"), engines(tmp_path, "159.0", "d")))
+    old = judged(tmp_path / "y", TRUE, FALSE, logs, binaries=(engines(tmp_path, "163.0", "c"), engines(tmp_path, "159.0", "d")))
     assert old["verdict"] == "green" and [x["id"] for x in old["mozilla_defects"]] == ["D45"]
 
 
@@ -439,7 +439,7 @@ def test_the_a_b_names_d45_too_with_the_log_of_the_candidate_and_the_version_of_
     assert rc == 0 and "AB ORACLE OK: 0 differences, 0 problems" in out and "COUNT D45: 1 case(s)" in out
     assert [(x["id"], x["side"]) for x in json.loads((tmp_path / "out" / "diff.json").read_text(encoding="utf-8"))["mozilla_defects"]] == [("D45", "B")]
     fake_dumps(monkeypatch, {TAG: TRUE, TAG + "-again": TRUE, "candidate": FALSE}, {"candidate": the_real_lines()})
-    rc = ab.run_ab("win-x86_64", tmp_path / "out2", TAG, (engines(tmp_path), None), engines(tmp_path, "160.0", "next-engine"), tmp_path / "s.json", [VISIT])
+    rc = ab.run_ab("win-x86_64", tmp_path / "out2", TAG, (engines(tmp_path), None), engines(tmp_path, "163.0", "next-engine"), tmp_path / "s.json", [VISIT])
     assert rc == 1 and "MOZILLA DEFECT" not in capsys.readouterr().out
 
 

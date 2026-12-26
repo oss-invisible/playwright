@@ -180,9 +180,9 @@ def test_the_retail_pref_of_the_https_proxy_ends_with_the_firefox_that_has_the_f
 
 
 @pytest.mark.parametrize("name, old, new", [
-    ("actions/retail-firefox/action.yml", "--version 159.0", "--version 163.0"),
-    ("workflows/e2e.yml", "--version 159.0", "--version 163.0"),
-    ("actions/retail-firefox/action.yml", "--version 159.0", '--version "$RETAIL_VERSION"'),
+    ("actions/retail-firefox/action.yml", "--version 162.0.2", "--version 163.0"),
+    ("workflows/e2e.yml", "--version 162.0.2", "--version 163.0"),
+    ("actions/retail-firefox/action.yml", "--version 162.0.2", '--version "$RETAIL_VERSION"'),
 ], ids=["action-163", "workflow-163", "action-variable"])
 def test_the_end_of_the_retail_pref_is_seen_in_each_place_that_downloads_the_retail_firefox(tmp_path, name, old, new):
     copy = tmp_path / ".github"

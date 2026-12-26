@@ -1,7 +1,7 @@
 name: the browsers of the two looks
 description: >-
   Prepares a machine of .github/workflows/two-looks.yml to read a page on three browsers: the package of this tree, with the core of the round and on the engine of the
-  round (FF); the published package in an environment of its own with its own engine (PUBLISHED_PYTHON); the retail Firefox 159.0 (INVPW_RETAIL_FIREFOX). On Windows
+  round (FF); the published package in an environment of its own with its own engine (PUBLISHED_PYTHON); the retail Firefox 162.0.2 (INVPW_RETAIL_FIREFOX). On Windows
   the screen is 1920x1080. On Linux the job installs the packages of its linux-deps job before this action. Use it after the checkout of the wrapper, and give the
   step its own `timeout-minutes`. The token needs `actions: read`.
 inputs:
@@ -61,7 +61,7 @@ runs:
         "${PLAIN[@]}" "$PY" -m pip install -q invisible-playwright "pytest>=7" "cryptography>=41" certifi
         "${PLAIN[@]}" "$PY" -m invisible_playwright fetch
         echo "PUBLISHED_PYTHON=$PY" >> "$GITHUB_ENV"
-    - name: The retail Firefox 159.0
+    - name: The retail Firefox 162.0.2
       uses: ./.github/actions/retail-firefox
     - name: The runner's screen is still 1920x1080
       if: runner.os == 'Windows'

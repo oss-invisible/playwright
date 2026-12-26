@@ -61,7 +61,7 @@ def test_one_case_with_the_signature_excuses_no_other(binary):
 
 
 def test_the_row_is_of_the_engine_it_was_seen_on(binary):
-    (Path(binary).parent / "application.ini").write_text("[App]\nVersion=160.0\n", encoding="utf-8")
+    (Path(binary).parent / "application.ini").write_text("[App]\nVersion=163.0\n", encoding="utf-8")
     red, said = walk._judge([("a case", False, SEEN)], binary)
     assert len(red) == 1 and said == []
 

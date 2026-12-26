@@ -58,7 +58,7 @@ def attempt_with_timer(tmp_path: Path, name: str, https_at: float, answers: Dict
     lines = [(0.0, "HappyEyeballsConnectionAttempt ctor 20abc retryWithoutTRR=0"), (0.0, "CreateHappyEyeballs ipPref=0")]
     for index in (0, 1, 2):
         lines += [(0.0, "HappyEyeballsEvent::Tag::SendDnsQuery id=%d hostname=%s" % (index, HOST)), (0.0, "HappyEyeballsConnectionAttempt::SetupDnsFlags [this=20abc aType=%d] " % index)]
-    lines += [(https_at, "HappyEyeballsConnectionAttempt::OnHTTPSRecord 20abc status=804b001e id=0"), (https_at, "HappyEyeballsConnectionAttempt::SetupTimer to %dms [this=20abc]." % timer_ms)]
+    lines += [(https_at, "HappyEyeballsConnectionAttempt::OnHTTPSRecord 20abc status=804b001e id=0"), (https_at, "HappyEyeballsConnectionAttempt::SetupTimer to %dus [this=20abc]." % (timer_ms * 1000))]
     lines += [(offset, "HappyEyeballsConnectionAttempt::On%sRecord: this=20abc status 0 id=%d" % (kind, 1 if kind == "AAAA" else 2)) for kind, offset in answers.items()]
     lines.append((max(answers.values()) + 0.001, "HappyEyeballsConnectionAttempt dtor 20abc"))
     path = tmp_path / (name + ".moz.log")

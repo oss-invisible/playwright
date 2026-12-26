@@ -1,29 +1,10 @@
 [
   {
-    "id": "D31",
-    "bug": "",
-    "firefox": {
-      "from": "159.0",
-      "to": "159.*"
-    },
-    "signature": {
-      "process": "backgroundtask",
-      "phase": [
-        "run",
-        "exit"
-      ],
-      "thread": "FSBroker",
-      "reason": "MOZ_CRASH(mozilla::detail::MutexImpl::mutexLock: pthread_mutex_lock failed)"
-    },
-    "seen": "oss-invisible/firefox_antidetect_patch/actions/runs/46539190316/job/142310624770",
-    "why": "at the exit of a -backgroundtask process the FSBroker thread unregisters from the profiler after the static destructors ran and locks a destroyed mutex; the background task ends by itself, so the oracle, which dates a core against the browser's close, sees it in run as well as in exit (run 47700941455)"
-  },
-  {
     "id": "D45",
     "bug": "https://bugzilla.mozilla.org/show_bug.cgi?id=2108519",
     "firefox": {
       "from": "159.0",
-      "to": "159.0"
+      "to": "162.0"
     },
     "reading": {
       "leaf": "surface.media.capabilities.audio.opus",
@@ -42,15 +23,15 @@
         "D/PlatformDecoderModule Sandbox Utility WMF decoder rejects requested type audio/opus"
       ]
     },
-    "seen": "oss-invisible/firefox_antidetect_patch/actions/runs/49951965644/job/153991615660",
-    "why": "PDMFactory::Supports (dom/media/platforms/PDMFactory.cpp) picks the Utility WMF module before its support report arrived and asks it again after the report (no Opus) arrived, so decodingInfo of audio/opus reads unsupported; reproduced on stock 159.0"
+    "seen": "oss-invisible/playwright/actions/runs/51981675463/job/160719357003",
+    "why": "PDMFactory::Supports (dom/media/platforms/PDMFactory.cpp) picks the Utility WMF module before its support report arrived and asks it again after the report (no Opus) arrived, so decodingInfo of audio/opus reads unsupported; reproduced on stock 159.0 (1 of 322 launches) and on stock 162.0.2 (2 of 1154)"
   },
   {
     "id": "D77",
     "bug": "",
     "firefox": {
       "from": "159.0",
-      "to": "159.0"
+      "to": "162.0"
     },
     "signature": {
       "process": "parent",
@@ -88,15 +69,15 @@
         "g_dbus_address_get_stream_sync"
       ]
     },
-    "seen": "oss-invisible/playwright/actions/runs/51590786889/job/159455942283",
-    "why": "at startup a D-Bus thread of GLib (g_dbus_address_get_stream_sync) reads the environment (getenv, inside iconv_open) while the main thread adds a new name, and glibc before 2.41 moves environ under it; a launch oracle dates a crash of the startup as run"
+    "seen": "oss-invisible/playwright/actions/runs/51981675463/job/160719622331",
+    "why": "at startup a D-Bus thread of GLib (g_dbus_address_get_stream_sync) reads the environment (getenv, inside iconv_open) while the main thread adds a new name, and glibc before 2.41 moves environ under it; a launch oracle dates a crash of the startup as run; the crash was seen on 159 (run 51590786889), stock 162.0.2 adds the same 18 names, 11 with a GLib thread alive"
   },
   {
     "id": "D82",
     "bug": "https://bugzilla.mozilla.org/show_bug.cgi?id=2108519",
     "firefox": {
       "from": "159.0",
-      "to": "159.0"
+      "to": "162.0"
     },
     "reading": {
       "leaf": "surface.media.capabilities.audio.flac",
@@ -115,15 +96,15 @@
         "D/PlatformDecoderModule Sandbox Utility WMF decoder rejects requested type audio/flac"
       ]
     },
-    "seen": "oss-invisible/playwright/actions/runs/51883094420/job/160409278142",
-    "why": "D45 on FLAC: PDMFactory::Supports (dom/media/platforms/PDMFactory.cpp) picks the Utility WMF module before its support report arrived and asks it again after the report (FLAC NONE) arrived, so decodingInfo of audio/flac reads unsupported"
+    "seen": "oss-invisible/playwright/actions/runs/51981675463/job/160719356997",
+    "why": "D45 on FLAC: PDMFactory::Supports (dom/media/platforms/PDMFactory.cpp) picks the Utility WMF module before its support report arrived and asks it again after the report (FLAC NONE) arrived, so decodingInfo of audio/flac reads unsupported; reproduced on stock 162.0.2 (2 of 1154 launches)"
   },
   {
     "id": "D83",
     "bug": "https://bugzilla.mozilla.org/show_bug.cgi?id=2110359",
     "firefox": {
       "from": "159.0",
-      "to": "159.0"
+      "to": "162.0"
     },
     "reading": {
       "leaf": "popup.had_focus",
@@ -134,7 +115,7 @@
         "window active"
       ]
     },
-    "seen": "oss-invisible/playwright/actions/runs/51898156983",
-    "why": "a new popup window on about:blank with nothing else to repaint gets no MozAfterPaint after its MozLayerTreeReady, so browser-init.js (_setupFirstContentWindowPaintPromise) never resolves the first content paint and _setInitialFocus never focuses its browser: the popup never hears focus, and a key let go then may reach nobody"
+    "seen": "oss-invisible/playwright/actions/runs/51981675463/job/160719622494",
+    "why": "a new popup window on about:blank with nothing else to repaint gets no MozAfterPaint after its MozLayerTreeReady, so browser-init.js (_setupFirstContentWindowPaintPromise) never resolves the first content paint and _setInitialFocus never focuses its browser: the popup never hears focus, and a key let go then may reach nobody; on stock 162.0.2 under load 159 of 1005 popups (159.0: 11 of 1320)"
   }
 ]

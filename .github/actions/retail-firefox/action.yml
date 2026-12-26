@@ -1,6 +1,6 @@
-name: the retail Firefox 159.0
+name: the retail Firefox 162.0.2
 description: >-
-  Fetches the official Firefox 159.0 that a test compares the product with, and sets INVPW_RETAIL_FIREFOX (the path of its
+  Fetches the official Firefox 162.0.2 that a test compares the product with, and sets INVPW_RETAIL_FIREFOX (the path of its
   executable) for the later steps of the job. The build is fetched and verified (signature and sha256) by the core's
   scripts/retail/firefox_build.py and never installed; scripts/dualstack_probe.py retail-env writes where it is. Use it
   after setup-python and the checkout of the wrapper, in any job that runs a test that asks for the retail Firefox
@@ -32,5 +32,6 @@ runs:
         RETAIL_WORK: ${{ inputs.work }}
       run: |
         work="${RETAIL_WORK:-$RUNNER_TEMP/retail}"
-        python core/scripts/retail/firefox_build.py fetch --version 159.0 --work "$work"
+        # 162.0.2 is the base of the engine of this line (FIREFOX_162_0_2_RELEASE): the retail build compared with ours is the same release.
+        python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$work"
         python scripts/dualstack_probe.py retail-env --work "$work" >> "$GITHUB_ENV"

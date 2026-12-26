@@ -106,7 +106,7 @@ def test_no_place_of_the_workflow_names_a_core_commit() -> None:
 STEP = "      - name: Mozilla unreachable from the runner"
 UNBLOCK = "      - name: Mozilla reachable again"
 MATRIX = {"e2e-dualstack-linux": "      # Two parts, parts 2*pair-1 and 2*pair of DUALSTACK_PARTS", "e2e-dualstack-windows": "      - name: The matrix, part ${{ matrix.part }}"}
-LAST_DOWNLOAD = {"e2e-dualstack-linux": "      - name: The retail Firefox 159.0 (fetched", "e2e-dualstack-windows": "      - name: The retail Firefox 159.0 (fetched"}
+LAST_DOWNLOAD = {"e2e-dualstack-linux": "      - name: The retail Firefox 162.0.2 (fetched", "e2e-dualstack-windows": "      - name: The retail Firefox 162.0.2 (fetched"}
 RUN = {"e2e-dualstack-linux": "sudo -H -E env -u XDG_RUNTIME_DIR \"PATH=$PATH\" python scripts/dualstack_mozilla_unreachable.py", "e2e-dualstack-windows": "python scripts/dualstack_mozilla_unreachable.py"}
 
 

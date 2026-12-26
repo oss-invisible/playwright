@@ -237,15 +237,15 @@ jobs:
 
       # A test of parts 3, 5 and 6 compares with retail Firefox (their rows declare needs_retail). One step per part: the guard of the step limits counts a step held to one part
       # in that part only.
-      - name: The retail Firefox 159.0 for part 3 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 for part 3 (fetched, signature and sha256 verified, never installed)
         if: matrix.part == 3
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
-      - name: The retail Firefox 159.0 for part 5 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 for part 5 (fetched, signature and sha256 verified, never installed)
         if: matrix.part == 5
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
-      - name: The retail Firefox 159.0 for part 6 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 for part 6 (fetched, signature and sha256 verified, never installed)
         if: matrix.part == 6
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
@@ -379,7 +379,7 @@ jobs:
           PY
       # THE SANDBOX E2E (wrapper.e2e.udp.sandbox), as the gate runs it: the browser WITH its sandbox, run by the runner user. On this runner AppArmor
       # refuses user namespaces to a normal user (kernel.apparmor_restrict_unprivileged_userns=1), so the browser of every other step starts WITHOUT the sandbox
-      # of its socket and content processes, and tests/test_the_socket_process_is_sandboxed_e2e.py (which fails unless both have a seccomp filter) can only
+      # of its content processes, and tests/test_the_socket_process_is_sandboxed_e2e.py (which fails unless a tab process has a seccomp filter) can only
       # be green after the restriction is turned off. No row of the parts holds the tests of the suite (SANDBOX_FILES / SANDBOX_NODES are its list: the file
       # and the three situations of the UDP line, which the rows leave to this suite), so the first cannot fail on a runner without the sysctl, and they run
       # here, in part 1 only, after the run and the root step (whatever the sysctl changes cannot reach a launch of the run), as the runner user. Nothing
@@ -848,7 +848,7 @@ jobs:
         with:
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The files of the row wrapper.e2e.stock_twin.fonts
@@ -979,12 +979,12 @@ jobs:
       - name: The add-on of the redirect e2e (pinned by sha256)
         shell: bash
         run: python scripts/ci_lab_addon.py fetch
-      # The tests of the rows of the parts that ask for the retail Firefox 159.0 on Windows (tests/test_software_compositing_is_declared_e2e.py, in
+      # The tests of the rows of the parts that ask for the retail Firefox 162.0.2 on Windows (tests/test_software_compositing_is_declared_e2e.py, in
       # a row of the Windows suite) read it from INVPW_RETAIL_FIREFOX (tests/_retail_reference.py): a missing reference is red. Every part fetches it, which is simpler than
       # telling which part holds such a file; tests/test_a_job_that_runs_a_test_of_the_retail_sets_it.py holds that a job that runs one sets the variable.
       # The limit of this step is 8 minutes: in run 50516506192 (the four Windows parts) the fetch took 10 to 13 seconds, with no cache. With the 30 of the run of the part
       # and 2 for the steps that have none, the limits add up to the 40 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       # The files of the part are the rows `wrapper.e2e.suite.windows.N` of ci/required-suites.json (files, and node ids where a file has tests that skip on
@@ -1140,7 +1140,7 @@ jobs:
       # The source of the entry of ci/ab-network-expected.json about the HTTPS question of a channel: retail Firefox 159 and ours ask the same HTTPS record when a page of an origin opens, on the oracle's lab.
       # The test is a file of the row wrapper.e2e.doh, which no job of this file runs: it runs here, with the retail build the dual-stack jobs fetch (the core's script, signature and sha256 verified,
       # never installed). It needs gpg (the Linux archive is read with tarfile, no 7z), which this runner image has, as the runner of the dual-stack jobs does. About 5 minutes expected (three launches of each browser, two trust models), 15 at the most (the test's own guard).
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         if: success() || failure()
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
@@ -1248,7 +1248,7 @@ jobs:
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       # The source of the entry of the CONNECTs to a proxy that asks for credentials (the row wrapper.e2e.doh, one file, two cases: an HTTP proxy and an HTTPS proxy): behind a lab proxy that answers a CONNECT with no Proxy-Authorization
@@ -1572,7 +1572,7 @@ jobs:
       # The source of the entry of ci/ab-network-expected.json about the HTTPS question of a channel: retail Firefox 159 and ours ask the same HTTPS record when a page of an origin opens, on the oracle's lab.
       # The test is a file of the row wrapper.e2e.doh, which no job of this file runs: it runs here, with the retail build the dual-stack jobs fetch (the core's script, signature and sha256 verified,
       # never installed). It needs Git's gpg and 7-Zip, which this runner image has, as the runner of the dual-stack jobs does. About 5 minutes expected (three launches of each browser, two trust models), 15 at the most (the test's own guard).
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         if: success() || failure()
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
@@ -1701,7 +1701,7 @@ jobs:
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       # The source of the entry of the CONNECTs to a proxy that asks for credentials (the row wrapper.e2e.doh, one file, two cases: an HTTP proxy and an HTTPS proxy): behind a lab proxy that answers a CONNECT with no Proxy-Authorization
@@ -1996,7 +1996,7 @@ jobs:
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       - name: The add-on of the redirect e2e (pinned by sha256, as the gate)
@@ -2142,7 +2142,7 @@ jobs:
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       - name: The runner's screen is 1920x1080, as the gate
@@ -3531,7 +3531,7 @@ jobs:
   # `extras-b` (the second, 8 minutes) and `extras-c` (the fourth, 3 minutes) of the matrix of the job: three jobs of their own that run none of the parts. With them in the job of pair 1 that job took the matrix of its two parts and 450 s of those steps, more than the
   # 12 minutes the pairs are held to, and each entry is held to the same limit with the limits of its steps (tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py). The pairs are the rows of the registry and the entries
   # `extras-*` are no row: the four files are counted by the row `wrapper.e2e.doh`, each step counts its own tests, and the job is one check of the run whatever its entries are.
-  # The retail build is the official Firefox 159.0, fetched and verified by the core's scripts/retail/firefox_build.py (signature and sha256), never installed;
+  # The retail build is the official Firefox 162.0.2, fetched and verified by the core's scripts/retail/firefox_build.py (signature and sha256), never installed;
   # scripts/dualstack_probe.py retail-env writes where it is. The file of known differences may only shorten against main: origin/main is fetched, and a copy of main's file named by
   # DUALSTACK_MAIN_KNOWN, and the slots main does not judge on each cell (computed from main's own code, a new entry on such a column is allowed) in a copy named by DUALSTACK_MAIN_UNJUDGED (a root run has no business reading the runner's checkout through git). The report of each part (JSON and Markdown, DUALSTACK_REPORT_DIR) is uploaded.
   # The number of parts is written in no job: a step counts the rows of its system in ci/required-suites.json (DUALSTACK_PARTS: the rows, times the parts a job runs), and
@@ -3699,11 +3699,11 @@ jobs:
             scripts/retail/
             captures/runner/
           sparse-checkout-cone-mode: false
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed; in /opt/retail, where root reads it)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed; in /opt/retail, where root reads it)
         run: |
           sudo mkdir -p /opt/retail
           sudo chown "$(id -u):$(id -g)" /opt/retail
-          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work /opt/retail
+          python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work /opt/retail
           chmod -R go+rX /opt/retail
           python scripts/dualstack_probe.py retail-env --work /opt/retail >> "$GITHUB_ENV"
       - name: Mozilla unreachable from the runner (the dispatch asked for it, its addresses blocked before the lab is built and the block proved by a connection that fails)
@@ -4116,11 +4116,11 @@ jobs:
             scripts/retail/
             captures/runner/
           sparse-checkout-cone-mode: false
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed; in /opt/retail, where root reads it)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed; in /opt/retail, where root reads it)
         run: |
           sudo mkdir -p /opt/retail
           sudo chown "$(id -u):$(id -g)" /opt/retail
-          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work /opt/retail
+          python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work /opt/retail
           chmod -R go+rX /opt/retail
           python scripts/dualstack_probe.py retail-env --work /opt/retail >> "$GITHUB_ENV"
       - name: netem, the module of the delayed legs
@@ -4323,7 +4323,7 @@ jobs:
           fi
           (cd tests && python -c "import json, sys, _dualstack_matrix as m; status, table = m.main_unjudged_slots(); assert status != 'unknown', 'origin/main cannot be read'; json.dump(table, open(sys.argv[1], 'w'))" "$RUNNER_TEMP/unjudged-main.json")
           echo "DUALSTACK_MAIN_UNJUDGED=$RUNNER_TEMP/unjudged-main.json" >> "$GITHUB_ENV"
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         uses: ./.github/actions/retail-firefox
       - name: Mozilla unreachable from the runner (the dispatch asked for it, its addresses blocked before the lab is built and the block proved by a connection that fails)
         if: inputs.mozilla_unreachable

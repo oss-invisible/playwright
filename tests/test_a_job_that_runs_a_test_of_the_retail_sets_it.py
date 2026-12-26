@@ -1,4 +1,4 @@
-"""A job of e2e.yml that runs a test that asks for the retail Firefox 159.0 sets INVPW_RETAIL_FIREFOX before the test starts.
+"""A job of e2e.yml that runs a test that asks for the retail Firefox 162.0.2 sets INVPW_RETAIL_FIREFOX before the test starts.
 
 THE KNOWN-BAD INPUT. ``tests/test_software_compositing_is_declared_e2e.py`` (a file of the row ``wrapper.e2e.suite.windows.4``) calls
 ``_retail_reference.retail_executable()`` on Windows, which reads INVPW_RETAIL_FIREFOX and is red (``MissingReference``) when it names no file. The job
@@ -103,7 +103,7 @@ def problems(workflow_text: str, rows: List[dict], read: Callable[[str], Optiona
         asking = asks_for_the_retail(files_run_by(body, rows), read, runs_on_windows(body))
         if asking and not any(mark in body for mark in SETS):
             for name, _ in asking:
-                bad.append("job %s runs %s, which asks for the retail Firefox 159.0, and never sets %s: add `uses: ./.github/actions/retail-firefox` (with its own timeout-minutes) "
+                bad.append("job %s runs %s, which asks for the retail Firefox 162.0.2, and never sets %s: add `uses: ./.github/actions/retail-firefox` (with its own timeout-minutes) "
                            "to the job, before the step that runs the tests" % (job, name, VARIABLE))
         served = set(PART_STEP.findall(body))
         if served:
@@ -111,7 +111,7 @@ def problems(workflow_text: str, rows: List[dict], read: Callable[[str], Optiona
             for prefix in SUITE.findall(body):
                 for row in rows:
                     if row["id"].startswith(prefix) and system in (row.get("needs_retail") or []) and row["id"][len(prefix):] not in served:
-                        bad.append("job %s fetches the retail Firefox 159.0 on the parts %s only, and the row %s declares needs_retail" % (job, sorted(served), row["id"]))
+                        bad.append("job %s fetches the retail Firefox 162.0.2 on the parts %s only, and the row %s declares needs_retail" % (job, sorted(served), row["id"]))
     return bad
 
 
@@ -170,7 +170,7 @@ FILES = {
     "tests/test_other.py": "from _retail_reference import helper\n",
     "tests/test_nothing.py": "",
 }
-STEP = "      - name: The retail Firefox 159.0\n        uses: ./.github/actions/retail-firefox\n"
+STEP = "      - name: The retail Firefox 162.0.2\n        uses: ./.github/actions/retail-firefox\n"
 
 
 def test_a_windows_job_that_runs_a_row_with_a_test_that_asks_for_the_retail_and_sets_nothing_is_red_and_the_message_names_the_job_the_file_and_the_variable():
@@ -194,7 +194,7 @@ def test_a_job_that_names_a_test_that_asks_for_the_retail_in_its_command_is_red_
 
 def test_a_step_that_serves_one_part_is_red_when_another_row_of_the_job_needs_the_retail():
     rows = [dict(ROWS[0], needs_retail=["windows"]), dict(ROWS[1], needs_retail=["windows"])]
-    step = "      - name: The retail Firefox 159.0\n        if: matrix.part == 4\n        uses: ./.github/actions/retail-firefox\n"
+    step = "      - name: The retail Firefox 162.0.2\n        if: matrix.part == 4\n        uses: ./.github/actions/retail-firefox\n"
     bad = problems(WINDOWS_JOB % step, rows, FILES.get)
     assert len(bad) == 1 and "wrapper.e2e.suite.windows.5" in bad[0], bad
     assert problems(WINDOWS_JOB % step, [rows[0], ROWS[1]], FILES.get) == []
