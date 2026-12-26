@@ -248,11 +248,26 @@ return JSON.stringify(out);
 """
 # d without one group of the core's prefs (or, d-sock, with the retail value of a default the series changes).
 REMOVED = {"d-wr": ["gfx.webrender.software", "gfx.webrender.software.d3d11"], "d-font": ["gfx.font_loader.delay", "gfx.bundled-fonts.activate"],
-           "d-occl": ["widget.windows.window_occlusion_tracking.enabled", "zoom.stealth.widget.occlusion_tracking.enabled"], "d-man": ["zoom.stealth.fonts.manifest"]}
+           "d-occl": ["widget.windows.window_occlusion_tracking.enabled", "zoom.stealth.widget.occlusion_tracking.enabled"], "d-man": ["zoom.stealth.fonts.manifest"],
+           "d-motion": ["ui.prefersReducedMotion"]}
 ADDED = {"d-sock": {"network.process.enabled": True}}
 SETTLE_S, WINDOWS = 5.0, 3
 # The Firefox prefs the core declares, by group (p+<group>: only those, engine off; e-<group>: all but those).
 GROUPS = {"gfx": ("gfx.", "layout.", "webgl.", "widget.", "media."), "ui": ("ui.",), "net": ("network.", "privacy.", "security.", "browser.", "services.")}
+
+
+# What Windows Server ships with off and a desktop Windows ships with on: the animations of the client area.
+MOTION = "ui.prefersReducedMotion"
+LOOK_JS = """return JSON.stringify(["(prefers-reduced-motion: reduce)", "(prefers-reduced-transparency: reduce)",
+    "(-moz-overlay-scrollbars)", "(prefers-color-scheme: dark)", "(pointer: fine)"].map(q => [q, window.matchMedia(q).matches]));"""
+
+
+def member(name, group):
+    if group == "motion":
+        return name == MOTION
+    if group == "uirest":
+        return name.startswith("ui.") and name != MOTION
+    return group_of(name) == group
 
 
 def group_of(name):
@@ -270,8 +285,10 @@ def boot(who, firefox, bodies_base):
     bodies_site = Address(bodies_base)
     dpr = CASES[CASE][0]
     exe, prefs = firefox, {}
-    if who in ("r159", "r162"):
+    if who in ("r159", "r162", "r159m"):
         exe = os.environ[ENV_VARIABLE + ("_162" if who == "r162" else "")]
+        if who == "r159m":         # retail with the animations on, as on a desktop Windows
+            prefs = {MOTION: 0}
     elif who == "b":
         prefs = {"zoom.stealth.fpp.hw_seed": 0}
     else:
@@ -280,20 +297,23 @@ def boot(who, firefox, bodies_base):
         of_firefox = {name: value for name, value in ours.items() if name not in engine}
         if who == "c":
             prefs = engine
+        elif who == "r159ui":      # retail with the whole look the core declares
+            exe = os.environ[ENV_VARIABLE]
+            prefs = {name: value for name, value in of_firefox.items() if name.startswith("ui.")}
         elif who == "e":
             prefs = dict(of_firefox, **{"zoom.stealth.fpp.hw_seed": 0})
         elif who == "p-fake":      # as many user prefs as e, of the same types and lengths, under names nothing reads
             prefs = {"invpw.probe.n%03d" % index: value for index, (_, value) in enumerate(sorted(of_firefox.items()))}
             prefs["zoom.stealth.fpp.hw_seed"] = 0
         elif who[:2] in ("p+", "e-"):
-            prefs = {name: value for name, value in of_firefox.items() if (group_of(name) == who[2:]) == (who[0] == "p")}
+            prefs = {name: value for name, value in of_firefox.items() if member(name, who[2:]) == (who[0] == "p")}
             prefs["zoom.stealth.fpp.hw_seed"] = 0
             print("%s: %s" % (who, sorted(prefs)), file=sys.stderr, flush=True)
         else:
             gone = REMOVED.get(who, [])
             print("%s: removed %s" % (who, {name: ours.get(name) for name in gone}), file=sys.stderr, flush=True)
             prefs = dict({name: value for name, value in ours.items() if name not in gone}, **ADDED.get(who, {}))
-        if who != "e" and who[:2] not in ("p+", "e-", "p-"):
+        if who not in ("e", "r159ui") and who[:2] not in ("p+", "e-", "p-"):
             os.environ.update(env)
             plain_log = webfont_probe.open_launch_log
 
@@ -315,6 +335,8 @@ def boot(who, firefox, bodies_base):
             while not driver.chrome.script(STARTED_JS)["ready"]:
                 time.sleep(0.02)
             value["launch_s"] = time.monotonic() - launch
+            value["look"] = json.loads(driver.chrome.script(LOOK_JS))
+            print("%s look: %s" % (who, value["look"]), file=sys.stderr, flush=True)
             time.sleep(SETTLE_S)
 
             def procs():
