@@ -2706,7 +2706,7 @@ class FrameDispatcher(Dispatcher):
     #: What Playwright's server hands the injected `expect` of the caller's
     #: options. `expectedValue` is added parsed, as its dispatcher does.
     _EXPECT_OPTIONS = ("expression", "expressionArg", "expectedText",
-                       "expectedNumber", "useInnerText", "isNot", "selector")
+                       "expectedNumber", "useInnerText", "isNot", "selector", "pseudo")
 
     #: One reading, as `_expectInternal` makes it: every element the selector
     #: matches, refused when a single-element condition matches more than one,

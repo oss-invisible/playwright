@@ -491,3 +491,19 @@ def test_a_locators_snapshot_is_strict_and_takes_depth_and_boxes():
         assert trees.reads == [(main, "li", "ariaSnapshot", ({"mode": "default", "depth": 2, "boxes": True},), True)]
         ask("ariaSnapshot", depth=1)
         assert trees.asked == [(main, None, {"mode": "default", "depth": 1})]
+
+
+def test_a_css_expectation_of_a_pseudo_element_hands_the_injected_script_that_pseudo_element():
+    """Playwright's `to_have_css(pseudo=)`: the injected script reads the computed style of `::before` only if it is handed the word."""
+    with _page_of_frames() as (ask, trees, main):
+        asked = []
+
+        def call(frame_id, declaration, *args):
+            if "injected.expect(" not in declaration:
+                return "locator('#a')"          # what the call log says it waits for
+            asked.append(args[1])
+            return {"matches": True}
+
+        trees.call = call
+        ask("expect", selector="#a", expression="to.have.css", expressionArg="content", pseudo="before", isNot=False)
+        assert asked == [{"selector": "#a", "expression": "to.have.css", "expressionArg": "content", "pseudo": "before", "isNot": False}]

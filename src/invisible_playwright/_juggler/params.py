@@ -262,9 +262,8 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
                                  own="repeatable"),      # `_pw/_impl/_frame.py`, `evaluate_read`
         "evaluateExpressionHandle": _m(served="arg expression", ignored=_EVALUATE_IGNORED),
         "expect": _m(
-            served="expectedNumber expectedText expectedValue expression expressionArg isNot selector timeout "
-                   "useInnerText",
-            refused="pseudo"),
+            served="expectedNumber expectedText expectedValue expression expressionArg isNot pseudo selector timeout "
+                   "useInnerText"),
         "fill": _m(served="force selector strict timeout value"),
         "focus": _m(served="selector strict timeout"),
         "frameElement": _m(),
