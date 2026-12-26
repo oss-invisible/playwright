@@ -10,8 +10,10 @@ import re
 
 import pytest
 
+from _browser_census import closes_with_the_test
+from invisible_core.juggler.connection import EventListeners
 from invisible_playwright._juggler.dispatcher import ProtocolException
-from invisible_playwright._juggler.server import BrowserContextDispatcher
+from invisible_playwright._juggler.server import BrowserContextDispatcher, BrowserDispatcher, Server
 from invisible_playwright._pw._impl._browser_context import BrowserContext
 
 
@@ -59,3 +61,32 @@ def test_clear_cookies_without_a_filter_still_clears():
     context = _Context()
     BrowserContextDispatcher.op_clear_cookies(context, _sent_by(BrowserContext.clear_cookies))
     assert context.commands == ["Browser.clearCookies"]
+
+
+class _Engine(EventListeners):
+    def __init__(self) -> None:
+        super().__init__()
+        closes_with_the_test(self)
+        self.sent = []
+
+    def startup_send(self, method, params=None):
+        return self.send(method, params)
+
+    def send(self, method, params=None, session=None, timeout=30):
+        self.sent.append((method, params))
+        return {"browserContextId": "CTX"}
+
+
+@pytest.mark.parametrize("more", [{}, {"origin": "http://a.test"}, {"send": "always"}, {"origin": "http://a.test", "send": "unauthorized"}],
+                         ids=["plain", "origin", "send", "origin-and-send"])
+def test_a_context_with_credentials_hands_the_engine_only_the_words_it_has(more):
+    """`send` is Playwright's word for its request client, which this server does not have, and the engine refuses a property it does
+    not know: a context asked with it was not opened. Stock hands the browser `username`, `password` and `origin`."""
+    engine = _Engine()
+    browser = BrowserDispatcher(Server(), None, engine, "151.0")
+    engine.sent.clear()
+    credentials = dict({"username": "u", "password": "p"}, **more)
+    browser._apply_context_options("CTX", {"timezoneId": "America/New_York", "locale": "en-US", "httpCredentials": credentials})
+    expected = {key: value for key, value in credentials.items() if key != "send"}
+    assert [params for method, params in engine.sent if method == "Browser.setHTTPCredentials"] == [
+        {"browserContextId": "CTX", "credentials": expected}]
