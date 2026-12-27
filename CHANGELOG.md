@@ -8,41 +8,159 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [80.71.0] - 2026-12-28
 
+The browser is now Firefox 162.0.2 (it was 159.0), and every package of the project is numbered 80.x.
+Read "Changed" before you upgrade: the browser needs a key, and some calls that passed before now raise an error.
+
 ### Added
-- `select_option(element=)` is served: the options named by element handles are chosen.
-- `hover(modifiers=)` is served: the pointer moves onto the element with those modifiers held.
-- `steps=` above 1 is served on `click`, `dblclick` and `drag_and_drop`: the pointer goes in that many moves, on the straight
-  line the caller asks for, as with `mouse.move(steps=)`; the point on the element is still chosen as before.
+- `select_option(element=)` now selects the options you point at with element handles; before, the call cleared the selection.
+- `hover(modifiers=)` now moves onto the element with those keys held; before, the argument was ignored.
+- `steps=` above 1 on `click`, `dblclick` and `drag_and_drop` now moves the pointer in that many moves; before, it was ignored.
+- `expect` is now exported by `invisible_playwright.sync_api` and `invisible_playwright.async_api`; before, this package had no
+  `expect` that takes its pages and locators.
+- `page.on("worker")` and `context.on("serviceworker")`, which never fire, now warn once; before, they said nothing.
 
 ### Changed
-- Pins invisible-core 80.94.0 on the engine firefox-80 (Firefox 162.0.2).
 - **The browser takes commands only with a personal key, and a key turns tracking on.** Get it once with `invisible-playwright key`
   (you need a GitHub account); servers and CI pass it in `INVISIBLE_KEY`. Tracking is a diary of the commands your script
   sends to the browser, sent to the project's server when the browser closes. It is tied to your email address and can be used
   to report misuse, including to the police. Playwright started on the patched Firefox by another tool needs the key too. What
   is recorded and for how long: [docs/tracking.md](docs/tracking.md).
-  Known limit: with no network, or behind a DNS filter that blocks the project's server, the key is not renewed and launches
-  stop 7 days after it expires, also where sites still load. A proxy that reaches the server gets round the filter.
-- A function you expose with `expose_function` or `expose_binding` is now a native function of the page, made by the browser:
-  its `toString()` is `function name() { [native code] }`, and nothing of this client shows in a stack, in a rejection or in a
-  builtin that the page redefined. Before, the page ran a script of the client to make it, and could read it.
-- The arguments of such a call are read as Playwright reads them: a `Date` arrives as a `datetime`, and `NaN`, `-0`, `Infinity`
-  and a `BigInt` keep their values. Before, they crossed as JSON: `NaN` and `Infinity` arrived as `None`, a date as a string, and
-  a `BigInt` rejected the call. A `BigInt` that is the whole result of your function now reaches the page.
-- A rejection carries the name and the message of your Python error and no `stack`. Playwright's carries the Python traceback,
-  with the names of its own files in it.
+- **Marionette, WebDriver BiDi and the developer tools port are closed.** Cypress, WebdriverIO, Nightwatch, Robot Framework's
+  `SeleniumLibrary` and other tools that go through geckodriver cannot drive the browser any more. See
+  [test runners](docs/integrations/test-runners.md).
+- Pins invisible-core 80.94.0 on the engine firefox-80 (Firefox 162.0.2).
+- With the same seed, about six seeds in ten now declare a disk of another size than in 79, because sizes now follow the C:
+  drives of Windows computers.
+- The answer of `isUserVerifyingPlatformAuthenticatorAvailable()` (Windows Hello) now comes from the seed instead of your
+  computer, and so do the times this call and `SpeechRecognition.available()` take.
 - The mouse moves as a hand does: how a reach is paced and corrected, how long it pauses before a press and how often the
   mouse reports its position come from recordings of people. An input event is as old, when the page reads it, as on a retail
   Firefox.
 - A click, a hover or another action on an element that is out of view turns the mouse wheel to it, notch by notch, as a person
   does: the press of a drag too, a click with `steps` or held keys, and an element the page moves away while the mouse is on its
   way. A covered point that is in view, the drop target of a drag and a scaled or nested frame scroll as before.
+- Keys and mouse events sent right after a page loads now reach it no sooner than in a normal Firefox, about 100 ms after the
+  response starts; before, they could arrive after a few milliseconds.
+- A function you add with `expose_function` or `expose_binding` is now a native function of the page, so its `toString()` reads
+  `[native code]` and no script of this package is left in the page; before, the page could read that script.
+- The arguments of such a function now arrive as in Playwright (`Date` as `datetime`, `NaN`, `-0`, `Infinity` and `BigInt` kept);
+  before, they went through JSON, which turned `NaN` into `None` and rejected a `BigInt`. A `BigInt` that is the whole
+  result of your function now reaches the page too.
+- When your exposed function raises, the page now gets the name and message of your Python error and no `stack`; Playwright
+  sends the Python traceback.
+- `record_video_dir` and `record_video_size` are now refused with an error; before, they were accepted and no video was written.
+- `device_scale_factor=` on a context is now refused unless it is the scale of the seed; before, it changed `devicePixelRatio`
+  while the window stayed at the seed's scale.
+- A parameter this package does not serve (`channel` and `ignore_default_args` at launch, `is_mobile=True`,
+  `client_certificates`, or one from a newer Playwright) now raises an error that names it; before, the call ran without it.
+- `contrast="more"`, `"less"` and `"custom"` are now refused and `"no-preference"` is accepted; before, `contrast` was ignored.
+- `add_script_tag(content=)` and `add_style_tag(content=)` now raise when the page's Content Security Policy refuses them;
+  before, they returned the element as if it had run.
+- A `pageerror` now carries the error's own name, message and stack, as in Playwright; before, the name was always `Error`.
+- `page.console_messages()` and `page.page_errors()` now return what came since the last navigation, and `filter="all"` returns
+  everything; before, they returned everything whatever the filter.
+- `page.pause()` with a visible window now raises, because Playwright's Inspector is not part of this package; before, it did
+  nothing.
+- `inner_text()` of an element that is not HTML now raises; before, it returned an empty answer.
+- A launch on a profile that a running browser holds now fails with an error that says so; before, it rewrote the profile's
+  files, and the open pages could change their time zone and languages.
+- A proxy address whose password holds a raw `/`, `?` or `#` is now refused with a message that asks to percent-encode it;
+  before, it was read wrongly.
+- A value you pin that the browser on your system never reads (for example `font.alpha_ladder` on Windows) is now refused;
+  before, it changed nothing and said nothing.
 
 ### Fixed
-- `modifiers=` of `click`, `dblclick` and `hover` now presses the keys, as Playwright does: the page hears `keydown` before the
-  mouse events and `keyup` after them. It heard mouse events with `ctrlKey` set and no key.
-- `dblclick(delay=)` and `click(click_count=, delay=)` now also wait `delay` between the clicks, not only between press and release.
-- `context.on("pageload")` now runs once for a popup. It could run twice: once before the `page` event and once after it.
+
+What a site can see:
+- With a proxy set on a context, `SpeechRecognition.available()` now goes through that proxy; before, it went out directly.
+- `File.type` of a chosen file no longer comes from the Windows registry of your computer.
+- HEVC video is now declared not playable, as on a Windows computer without the HEVC extension; before, some computers said
+  yes and then failed to play it.
+- A proxy exit with no country or time zone on record now takes a place that fits its network; before, the session could
+  declare `Etc/UTC` or a zone from another part of the world.
+- Some font names, the optical names of variable fonts and, on Linux, localized and old family names, now resolve as in
+  Firefox on Windows.
+- Chinese and Japanese text now picks its fallback font from the language of the context; before, from the language of the
+  browser.
+- Underline and strikethrough in web fonts are now placed as in a normal Firefox.
+- Behind an HTTPS proxy, requests to one site now share a connection as they do without a proxy.
+- With no window, a WebAuthn `create()` or `get()` now waits for the person, as a normal Firefox does; before, it failed in a few
+  milliseconds.
+- A notification bar of Firefox now takes its height from the page, so a second click low in the page is no longer lost.
+- After `moveTo` or `resizeTo` on a maximized popup, the page no longer reads a maximized position around a restored window.
+- On Linux, a second start on the same profile no longer shows Firefox's bar to restore the last session, which made the
+  page shorter.
+
+Navigation:
+- `goto()` and `reload()` of a 4xx or 5xx page with an empty body now return the response; before, you got an error or a timeout.
+- `reload()` now answers with the new document even when the page calls `pushState` or changes its hash in the meantime.
+- `reload()` of an error page, for example while offline, no longer raises "interrupted by another navigation".
+- A `goto()` right after a `goto()` that timed out no longer fails with `NS_BINDING_ABORTED`.
+- `page.goto(url, referer=...)` now sends that `Referer`; before, it was ignored.
+- `page.goto()` now adds `http://` to an address that starts with `localhost` or `127.0.0.1`, as Playwright does; before, it failed.
+- A `multipart/x-mixed-replace` page or frame now loads (`response.body()` of it raises a clear error); before, `goto()` timed out.
+- A context now loads `http_credentials` with `send`; before, the browser refused to open it.
+
+Input:
+- `modifiers=` on `click`, `dblclick` and `hover` now presses the keys, so the page hears `keydown` and `keyup`; before, it saw
+  `ctrlKey` set with no key pressed.
+- `delay=` on `dblclick` and on `click(click_count=)` now waits between the clicks too.
+- `page.mouse.click(delay=)` and `page.mouse.dblclick(delay=)` now hold the button that long; before, `delay` was ignored.
+- A second action right after another no longer starts with an idle movement of the pointer.
+- A press on a button that the page redraws while it is held now gives the page the events a person's click gives.
+- A selection dragged past the first or last line of a block now ends where it does in Firefox on Windows; before, on Linux it
+  jumped to the start or end of the block.
+- `scroll_into_view_if_needed(timeout=)` now waits for the element up to the timeout; before, it failed at once.
+- Focusing, blurring, selecting text or committing a value from your script now lets the page's promise callbacks run between
+  its listeners, as a user's action does.
+- A page that takes the pointer lock no longer traps your real mouse in a part of your screen, not even with no window;
+  before, on Windows, it could stay trapped after the browser process was killed.
+- The mouse now reaches its target when the movement ends; before, it usually stopped one pixel short and took one late
+  step, which a page could read from the event times.
+
+Events and order:
+- `page.on("websocket")` now fires, with frames, errors and close; before, it never did.
+- The `load` of a popup is now reported once (`page.on("load")`, `context.on("pageload")`); before, it could be reported twice.
+- Replies now reach your program in the order the browser sent them; before, a handler could run before the call that led to it
+  had returned (`evaluate`, `route.continue_()`, `dialog.accept()`, exposed functions).
+- `browser.on("disconnected")` now runs after the `close` events of the pages and contexts.
+
+Other calls:
+- `context.clear_cookies()` with `name`, `domain` or `path` now removes only those cookies; before, a regular expression removed
+  all of them and a string was refused.
+- `launch(slow_mo=)` now slows the browser down; before, it was ignored.
+- `close(reason=)` of a browser, context or page now fails the calls still in flight with that reason; before, it was ignored.
+- `strict_selectors=True` on a context now makes a selector that matches several elements an error; before, the first one was used.
+- `locator.aria_snapshot()` now honours `depth` and `boxes` and raises on several matches; before, it answered for the first.
+- `aria_snapshot(mode="ai")` now includes the frames of the page, and `aria-ref` leads back into them; before, they were empty.
+- `expect(...).to_have_css(pseudo=)` now reads that pseudo-element; before, it was refused or read the element itself.
+- `downloads_path` and `artifacts_dir` at launch are now used for downloads; before, they were ignored.
+- `route.fulfill()` of a request to another origin now adds the CORS headers and a status text, as Playwright does.
+- `page.evaluate()` now keeps keys such as `constructor` in the objects it returns.
+- `page.page_errors()` no longer raises `KeyError` when the page has an uncaught error.
+- `wait_until="networkidle"` no longer counts the opening of a web socket as a request still running.
+- `browser.close()` no longer takes 30 seconds from time to time (a bug of Firefox).
+- On Windows, a run from an administrator terminal no longer leaves the folders of the downloaded browser and of the GeoIP
+  database closed to your normal account; where an earlier version left one closed, a new folder next to it is used.
+
+Memory and resources:
+- Downloads no longer keep two operating system handles each until the context closes.
+- A long session with a route no longer keeps the call stack of every request.
+- On Python 3.14.0 to 3.14.6, finished tasks are now released while the browser is open.
+- A node that the page removes from under the pointer is no longer kept alive by this package.
+
+### Known limits
+- With a proxy, the browser does not update its security lists by itself (intermediate certificates, revoked certificates) and
+  uses what is in its profile.
+- On Linux, the bold of a font family that has no bold face has slightly different text metrics than on Windows.
+- On Linux, text drawn on a canvas has other bytes than on Windows.
+- The tracking needs a way to `api.tracking-web.workers.dev`. Where there is none (no internet, or a DNS filter or proxy
+  that blocks that name) the browser starts until 7 days after the key expires, then no longer. A first key also needs
+  github.com.
+- The client that renews the key uses the proxy of the launch, or the one of the environment or of the Windows settings.
+  It does not read a proxy script (PAC) and cannot sign in to a proxy with your Windows account: set `HTTPS_PROXY` there.
+- On a computer whose clock is 37 days or more ahead, the browser does not start, even with a new key: the error says how
+  many days ahead the clock is. Set it right.
 
 ## [79.70.0] - 2026-12-26
 
