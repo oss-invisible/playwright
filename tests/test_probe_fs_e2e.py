@@ -2,10 +2,13 @@
 
 Prints what the page heard and what the window says, per engine state, and fails on purpose so that the lines are in the log.
 """
+import http.server
 import json
+import threading
 
 import pytest
 
+from _servers import LocalServer
 from _window_sessions import launch
 from test_probe_chrome_ui_e2e import probed_engine  # noqa: F401
 
@@ -40,6 +43,7 @@ def _chrome(page):
 
 
 @pytest.mark.e2e
+@pytest.mark.skip(reason="read once")
 @pytest.mark.parametrize("probe", [False, True], ids=["engine-as-built", "engine-with-probe"])
 @pytest.mark.parametrize("engine_on", [True, False], ids=["on", "off"])
 def test_probe_fullscreen(firefox_binary, probed_engine, engine_on, probe):
@@ -62,3 +66,41 @@ def test_probe_fullscreen(firefox_binary, probed_engine, engine_on, probe):
             if probe:
                 lines.append("+%dms chrome=%s" % (wait, _chrome(page)))
     pytest.fail("\n".join("PROBEFS on=%s probe=%s %s" % (engine_on, probe, line) for line in lines))
+
+
+class _Page(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = PAGE.split("data:text/html,", 1)[1].encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("wait", [0, 150, 1000], ids=["at-once", "after-150ms", "after-1s"])
+def test_probe_fullscreen_served(firefox_binary, wait):
+    pin = {"screen.width": 1600, "screen.height": 900, "screen.dpr": 1.0}
+    lines = []
+    with LocalServer(("127.0.0.1", 0), _Page) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with launch(firefox_binary, extra_prefs=None, pin=pin, headless=True) as browser:
+                page = browser.new_page()
+                page.goto("http://127.0.0.1:%d/" % server.server_address[1])
+                if wait:
+                    page.wait_for_timeout(wait)
+                page.mouse.move(90, 40)
+                page.mouse.click(100, 40)
+                page.wait_for_timeout(3000)
+                lines.append("first %s" % json.dumps(page.evaluate(STATE)))
+                page.mouse.click(100, 40)
+                page.wait_for_timeout(3000)
+                lines.append("second %s" % json.dumps(page.evaluate(STATE)))
+        finally:
+            server.shutdown()
+    pytest.fail("\n".join("PROBEFS served wait=%s %s" % (wait, line) for line in lines))
