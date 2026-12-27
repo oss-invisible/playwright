@@ -17,6 +17,7 @@ import threading
 import pytest
 from _servers import LISTEN_QUEUE
 from _socks_servers import EXIT, Gateway
+from _waits import GESTURE_NEVER_EXPIRES
 
 pytestmark = pytest.mark.e2e
 
@@ -174,7 +175,7 @@ def test_every_scope_of_a_context_says_the_online_state_of_the_context(firefox_b
     server = _serve()
     try:
         with _road(CONTEXTS["first"][1]) as of_first, _road(CONTEXTS["second"][1]) as of_second, InvisiblePlaywright(
-                seed=5150, binary_path=firefox_binary, headless=True, timezone="UTC", extra_prefs=PREFS) as browser:
+                seed=5150, binary_path=firefox_binary, headless=True, timezone="UTC", extra_prefs={**PREFS, **GESTURE_NEVER_EXPIRES}) as browser:
             proxies = {"first": of_first.proxy, "second": of_second.proxy}
             pages = {name: browser.new_context(user_agent=agent, proxy=proxies[name]).new_page() for name, (agent, _) in CONTEXTS.items()}
             for page in pages.values():

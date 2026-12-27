@@ -4,6 +4,11 @@ The page and the gesture are those of ``tests/test_a_long_page_reads_the_same_wi
 writes ``times-<system>-<arm of the page>-<look>-<machine>.json`` into ``INVPW_TWO_LOOKS_OUT``, and ``scripts/ci_two_looks.py`` judges what several machines wrote
 (``.github/workflows/two-looks.yml``). One duration of one machine says nothing: a difference under the noise of the machines is no difference.
 
+A SECOND PAGE, on the new-page arm alone (F460): a page of a hundred small scripts, the first load of a new window whose page has the same size on every browser (``tests/_hundred_scripts.py``).
+It is read after the rounds of the long page, in two blocks of the same rounds and orders: first with a client of ours that listens to nothing (``scripts_load``), then with one that listens to the
+network (``scripts_load_listening``). Retail is loaded in both blocks, so each reading has its retail loads of the same minutes. Nothing is declared of these two readings: ours reads what retail
+reads, within the margin, or the judge is red.
+
 THE BROWSERS, their loads in turn in one job, one load each in a round: retail Firefox 162; the published package, from an environment of its own with its own engine (``PUBLISHED_PYTHON``); the
 candidate, the package of this tree on the engine of this round; and on the second look the published package once more, the identical copy, which says how far two equal browsers stand on this
 machine. The order of the rounds is a Williams square of the browsers, so in it each one takes each place of a round, and follows each other one, as often as any other; the rounds are the
@@ -31,6 +36,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+import _hundred_scripts
 import pytest
 from _retail_reference import RetailDriver, RetailSession, retail_executable
 from _stock_twin import RETAIL_FOCUS_PREFS, BrokenControl
@@ -89,9 +95,10 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
     rounds = math.ceil(config["rounds"] / len(orders)) * len(orders)
     loads: Dict[str, List[Dict[str, float]]] = {name: [] for name in ["retail"] + ours}
     sites = {name: _Site(FAULT % fault if name == "candidate" and fault else "") for name in loads}
+    scripts_sites = {name: _hundred_scripts.Site() for name in loads}
     arms: Dict[str, Arm] = {}
     started = time.monotonic()
-    for site in sites.values():
+    for site in (*sites.values(), *scripts_sites.values()):
         site.__enter__()
     session = RetailSession(retail_executable(), CASES[CASE][0], prefs=RETAIL_FOCUS_PREFS)
     try:
@@ -116,6 +123,25 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
                             times = arms[name].load(sites[name].url("/page"), same_page)["times"]
                         loads[name].append(times)
                     print("round %d of %d after %.0f s" % (round_ + 1, rounds, time.monotonic() - started), flush=True)
+                if not same_page:
+                    size = arms["candidate"].ready["inner"]
+                    if any(arm.ready["inner"] != size for arm in arms.values()):
+                        raise BrokenControl("BROKEN CONTROL, no finding about ours: the pages of our browsers differ in size: %r" % {name: arm.ready["inner"] for name, arm in arms.items()})
+                    # every load of a client that listens to nothing before the first of one that listens: a client that listened once is not one that never did
+                    for reading in _hundred_scripts.READINGS:
+                        listening = reading == "scripts_load_listening"
+                        for round_ in range(rounds):
+                            for name in orders[round_ % len(orders)]:
+                                url = scripts_sites[name].url("/page")
+                                if name == "retail":
+                                    got = _reference(lambda: _hundred_scripts.load(retail, url, False, size))
+                                else:
+                                    got = arms[name].scripts(url, listening)
+                                    assert got["inner"] == size, "%s: the page of the new window has the size %r, not %r" % (name, got["inner"], size)
+                                    if listening:
+                                        assert min(got["heard"].values()) >= _hundred_scripts.BODIES, "%s: the client listens and was told of %r scripts" % (name, got["heard"])
+                                loads[name][round_][reading] = got["load"]
+                            print("%s round %d of %d after %.0f s" % (reading, round_ + 1, rounds, time.monotonic() - started), flush=True)
                 for arm in arms.values():
                     arm.close()
         finally:
@@ -123,7 +149,7 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
     finally:
         for arm in arms.values():
             arm.close()
-        for site in sites.values():
+        for site in (*sites.values(), *scripts_sites.values()):
             site.__exit__(None, None, None)
     system, page = "windows" if sys.platform == "win32" else "linux", "same-page" if same_page else "new-page"
     record: Dict[str, Any] = {"system": system, "case": page, "look": look, "machine": machine, "rounds": rounds, "fault": fault,

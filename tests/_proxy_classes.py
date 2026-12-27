@@ -337,7 +337,7 @@ def declared_list_problems(classes: Optional[Dict[str, ClassEntry]] = None, cell
         elif not mine:
             problems.append("the class %s is declared for the entry %s and has no cell in the matrix: the cell that proves the entry is the reason of the class" % (klass, entry.declared_list))
         else:
-            missing = [cell_id for cell_id in mine if cell_id not in listed_entry["cells"]]
+            missing = [cell_id for cell_id in mine if cell_id not in listed_entry.get("cells", [])]
             if missing:
                 problems.append("the entry %s of the declared list does not name the cells %s of the class %s: the entry names the cells that prove it" % (entry.declared_list, missing, klass))
     return problems

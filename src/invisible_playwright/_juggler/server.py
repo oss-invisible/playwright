@@ -29,12 +29,14 @@ hard failure. Everything here creates first and returns the channel second.
 from __future__ import annotations
 
 import base64
+import bisect
 import contextlib
 import contextvars
 import dataclasses
 import functools
 import json
 import math
+import operator
 import os
 import pathlib
 import re
@@ -52,9 +54,12 @@ from invisible_core.juggler import PageActs, popup_number
 from invisible_core.juggler import connection as juggler
 from invisible_core.juggler import waiting
 from invisible_core.juggler.actions import Actions
+from invisible_core.environment import TRACKING_CLIENT as TRACKING_CLIENT_VARIABLE
 from invisible_core.juggler.deadline import Deadline
+from .._version import __version__ as _package_version
 from . import _bindings, dialogs, perimeter
 from ._reaped import SessionRemoval
+from .client_order import SET_CONTENT_MARKER
 from .exit_follow import ExitFollow
 from ._threads import ThreadStarterLease
 from .pointer import Pointer
@@ -219,6 +224,10 @@ _NOT_FINISHED_EARLY = object()
 _TARGET_CLOSED = "Target page, context or browser has been closed"
 #: How many finishes of downloads not announced yet a browser keeps (see `BrowserDispatcher._on_download_finished`).
 _EARLY_FINISHES_KEPT = 64
+#: The name this package gives its launches in the tracking diary (`<package>/<version>`): the client the core writes into
+#: the browser's environment. ONE definition: `op_launch` hands it to the engine launch and `_session.build_env` to the
+#: composition of the environment.
+TRACKING_CLIENT = "invisible-playwright/%s" % _package_version
 
 
 def _key_delay(params: Dict) -> Optional[float]:
@@ -2429,7 +2438,7 @@ class FrameDispatcher(Dispatcher):
         deadline = Deadline(self._timeout(params))
         if self.page.context.options.get("bypassCSP") and self._policy_limits_scripts_or_styles():
             _refuse_parameter("set_content", "bypass_csp")
-        marker = "--set-content--" + secrets.token_hex(16)
+        marker = SET_CONTENT_MARKER + secrets.token_hex(16)
         opened = threading.Event()
         script = ("(() => { document.open(); console.debug(%s); document.write(%s); document.close(); })()"
                   % (_js_string(marker), _js_string(params["html"])))
@@ -2449,12 +2458,10 @@ class FrameDispatcher(Dispatcher):
                         if not opened.is_set():
                             raise
                     except juggler.ReplyTimeout:
-                        raise TimeoutError("the content set did not reach '%s' in %.0fs"
-                                           % (state, deadline.seconds))
+                        raise _content_not_set(state, deadline.seconds)
                     while not opened.is_set():
                         if deadline.passed():
-                            raise TimeoutError("the content set did not reach '%s' in %.0fs"
-                                               % (state, deadline.seconds))
+                            raise _content_not_set(state, deadline.seconds)
                         self.page.wait_while_open(deadline.slice(0.05))
                     wait.look()
                     wait.result()
@@ -3135,8 +3142,9 @@ class FrameDispatcher(Dispatcher):
         if refused:
             raise ProtocolException(
                 "add_%s_tag: the page's Content-Security-Policy refused the inline %s (directive %s of the policy \"%s\"). "
-                "The element is in the page and %s." % (tag, tag, refused["directive"], refused["policy"],
-                                                        "did not run" if tag == "script" else "does not apply"))
+                "The element is in the page and %s. Pass url= with an address that the policy allows, or create the context with "
+                "bypass_csp=True." % (tag, tag, refused["directive"], refused["policy"],
+                                      "did not run" if tag == "script" else "does not apply"))
         handle = ElementHandleDispatcher(self.server, self, adopted)
         return {"element": handle.channel}
 
@@ -3486,6 +3494,13 @@ def _what_the_engine_answered(reply: Any) -> None:
     reply.wait(0)
 
 
+def _content_not_set(state: str, seconds: float) -> TimeoutError:
+    """`set_content` reached its deadline before the document it wrote was at `state`."""
+    return TimeoutError(
+        "Timeout %dms exceeded: the content set did not reach '%s'. Pass set_content a longer timeout=, or an earlier "
+        "wait_until= (commit, domcontentloaded)." % (round(seconds * 1000), state))
+
+
 def _pack_headers(entries: List[Dict[str, str]]) -> tuple:
     """Headers kept as a tuple of (name, value) pairs, names and short values interned.
 
@@ -3590,6 +3605,34 @@ def _listening(listened: frozenset, params: Dict) -> frozenset:
     return listened | event if params.get("enabled") else listened - event
 
 
+def _keep_engine_error(conn: Any, pending: Any, command: str) -> None:
+    """The answer of an engine command the client never hears about (written with `send_async`), waited for on the thread made for it.
+    An engine error is kept in `handler_errors`; a target or a connection that is gone is not an error of the command."""
+    try:
+        pending.wait(None)
+    except (juggler.TargetClosedError, juggler.Interrupted):
+        return
+    except juggler.ProtocolError as refused:
+        why = str(refused)         # already begins with the command's name
+    except Exception as failure:
+        why = "%s: %s: %s" % (command, type(failure).__name__, failure)
+    else:
+        return
+    if len(conn.handler_errors) < 32:
+        conn.handler_errors.append(why)
+
+
+def _said_at(params: Dict) -> float:
+    """When the engine's event happened, on this process's clock. One nobody listened for is handed over later (`late`), with its
+    `age` in milliseconds."""
+    return time.monotonic() - (params.get("age") or 0) / 1000 if params.get("late") else time.monotonic()
+
+
+class _Logged(dict):
+    """A console message or a page error in its page's log, with when it was said (`_said_at`): not a field of the event."""
+    at = 0.0
+
+
 class _OnDemand(Dispatcher):
     """A protocol object the client hears of only when something has to name it. As in Playwright's server, which makes the dispatcher of a
     Request or of a Response when somebody listens for it: a request nobody asks about costs no message.
@@ -3682,6 +3725,8 @@ class RequestDispatcher(_OnDemand):
         #: empty string would say "failed for no reason", which is a different
         #: answer from "did not fail".
         self.failure: Optional[str] = None
+        #: When it went out (`_said_at`), for the order of `page.requests()`.
+        self.started = _said_at(params)
         frame_id = params.get("frameId") or page.frame.frame_id
         self.frame_id = frame_id
         #: Its frame, taken now: `frame_for` never answers with a frame that is gone.
@@ -3971,7 +4016,8 @@ class ResponseDispatcher(_OnDemand):
                 for h in self.raw_headers):
             raise ProtocolException(
                 "response.body() is not available for a multipart/x-mixed-replace document: the engine does not keep "
-                "its parts")
+                "its parts. When the parts are HTML, the page on show is the last one: read it with page.content(), or "
+                "frame.content() in a frame.")
 
         # ⛔ THE ENGINE ONLY HAS THE BODY ONCE THE REQUEST HAS FINISHED, and
         # `response.body()` upstream does not wait, so calling it from a
@@ -4438,16 +4484,16 @@ class PageDispatcher(Dispatcher):
     pointer: Optional[Pointer] = None
     #: Its content process crashed (`Page.crashed`).
     crashed = False
+    #: When `clear_console_messages()` and `clear_page_errors()` last ran: a `late` entry said before that was cleared with the rest.
+    _console_cleared_at = 0.0
+    _error_cleared_at = 0.0
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
         "screencastFrameAck": "answers nothing: bookkeeping",
         "__waitInfo__": "answers nothing: bookkeeping",
-        "requests": "reads the page's request log: bookkeeping",
-        "consoleMessages": "reads the page's console log: bookkeeping",
-        "pageErrors": "reads the page's error log: bookkeeping",
         "clearConsoleMessages": "clears a log held here: bookkeeping",
         "clearPageErrors": "clears a log held here: bookkeeping",
-        "updateSubscription": "writes one engine command (the file chooser interception) and does not wait for its answer, or does nothing",
+        "updateSubscription": "writes what the page listens for and the file chooser interception, and does not wait for the answers",
         "emulateMedia": "one engine command of the parent process",
         "setNetworkInterceptionPatterns": "one engine command of the parent process (the interception switch)",
     }
@@ -4624,6 +4670,7 @@ class PageDispatcher(Dispatcher):
         try:
             with context.browser.events_gate():
                 self.lifecycle = Lifecycle(conn, session)
+                self.lifecycle.context_listens(context.listened)
                 self._injected = InjectedScript(conn, session)
                 conn.add_listener(self._route_juggler_event)
                 # ⛔ THE EVENTS THIS PAGE ALREADY MISSED, handed over now that the two things that need them exist. `Page.frameAttached` and
@@ -4733,6 +4780,8 @@ class PageDispatcher(Dispatcher):
         #: to answer after a reader's pause, see `dialogs.plan_answer_ms`.
         self._dialogs_open: Dict[str, Any] = {}
         self._dialogs_seen = 0
+        #: The rank of the last dialog of a document the page has left: it closed with its document, and the engine says nothing of it.
+        self._dialogs_left_behind = 0
         #: The names `page.expose_binding` exposed.
         self._exposed: Set[str] = set()
         #: Calls of exposed functions the client cannot be told of yet, by execution context, in the order they were made: (frame id if
@@ -5291,24 +5340,33 @@ class PageDispatcher(Dispatcher):
                 self.lifecycle.document_opened(marked[0])
                 marked[1].set()
                 return
-            entry = {
+            entry = _Logged({
                 "page": self.channel,
                 "type": params.get("type") or "log",
                 "text": text,
                 "args": [],
                 "location": _location(params.get("location")),
-            }
-            self._remember(self._console_log, entry)
-            self.context.emit("console", entry)
+            })
+            entry.at = _said_at(params)
+            # A `late` one was said before anybody listened: the log holds it, and no listener is told of what is past.
+            if not params.get("late"):
+                self._remember(self._console_log, entry)
+                self.context.emit("console", entry)
+            elif entry.at > self._console_cleared_at:
+                self._remember(self._console_log, entry)
         elif method == "Page.uncaughtError":
             # Same single-dict rule as the console branch above.
-            failure = {
+            failure = _Logged({
                 "page": self.channel,
                 "error": {"error": _page_error(params.get("message") or "", params.get("stack") or "")},
                 "location": _location(params.get("location")),
-            }
-            self._remember(self._error_log, failure)
-            self.context.emit("pageError", failure)
+            })
+            failure.at = _said_at(params)
+            if not params.get("late"):
+                self._remember(self._error_log, failure)
+                self.context.emit("pageError", failure)
+            elif failure.at > self._error_cleared_at:
+                self._remember(self._error_log, failure)
         elif method == "Page.dialogOpened":
             # Clocked at the event, on the reader thread, so the answer's pause
             # counts from when the dialog opened, not from when a handler
@@ -5344,6 +5402,7 @@ class PageDispatcher(Dispatcher):
         elif method == "Page.navigationCommitted":
             if params.get("frameId") == self.main_frame_id:
                 self.web_sockets.new_document()
+                self._dialogs_left_behind = self._dialogs_seen
                 if self._console_log:
                     self._console_mark = self._console_log[-1]
                 if self._error_log:
@@ -5422,12 +5481,15 @@ class PageDispatcher(Dispatcher):
             if request.navigation_id and params.get("redirectedFrom") is None:
                 self._forget_hops(request.frame_id)
             self._requests[params.get("requestId")] = request
-            self._remember(self._request_log, request)
+            self._log_request(request)
             if request.navigation_id:
                 self._remember_navigation(request)
             # As Playwright's server: a request nobody listens for is not told, unless it is a navigation (`goto` and `navigated`
             # name it anyway) or it follows a redirect the client was told of (its `redirected_to`).
-            if self._heard("request") or request.navigation_id or (before is not None and before.named):
+            # A `late` event tells what happened while nobody listened (here and in the three events that follow): it is kept, for
+            # `page.requests()`, and told to nobody, as the driver never tells a listener what came before it.
+            if not params.get("late") and (
+                    self._heard("request") or request.navigation_id or (before is not None and before.named)):
                 self.context.emit("request", {"request": request.channel,
                                               "page": self.channel})
             if params.get("isIntercepted"):
@@ -5437,7 +5499,7 @@ class PageDispatcher(Dispatcher):
             # A request the registry already collected (`GC_LIMITS`) is not named again.
             if request is not None and not request.disposed:
                 response = ResponseDispatcher(self.server, request, params)
-                if request.named or self._heard("response"):
+                if not params.get("late") and (request.named or self._heard("response")):
                     self.context.emit("response", {"response": response.channel,
                                                    "page": self.channel})
                 # After the event, as from the driver: what waits for the response is answered behind it.
@@ -5481,7 +5543,8 @@ class PageDispatcher(Dispatcher):
                 timing = params.get("responseEndTime") or 0
                 with self.server._tree_lock:
                     # Named BEFORE the end is written: the client then hears the end from this event (`_request_finished`).
-                    told = request.channel if request.named or self._heard("requestFailed") else None
+                    told = (request.channel if not params.get("late") and (request.named or self._heard("requestFailed"))
+                            else None)
                     request.outcome = {"responseEndTiming": timing, "failureText": request.failure}
                     if told is not None:
                         self.context.emit("requestFailed", {
@@ -5506,7 +5569,7 @@ class PageDispatcher(Dispatcher):
             # has the request by now and from the initializer if the request is announced later. A response announced for this event
             # does not also say it finished, which the client would set twice.
             told = None
-            if request.named or self._heard("requestFinished"):
+            if not params.get("late") and (request.named or self._heard("requestFinished")):
                 told = {"request": request.channel,
                         "response": response.channel if response else None,
                         "responseEndTiming": timing,
@@ -5532,8 +5595,17 @@ class PageDispatcher(Dispatcher):
     LOG_LIMIT = 500
 
     @staticmethod
-    def _remember(log: list, entry: Dict) -> None:
-        log.append(entry)
+    def _remember(log: list, entry: "_Logged") -> None:
+        """In the order they were said (a `late` one is handed over after younger ones), dropping the oldest at the cap."""
+        bisect.insort(log, entry, key=operator.attrgetter("at"))
+        if len(log) > PageDispatcher.LOG_LIMIT:
+            del log[0]
+
+    def _log_request(self, request: "RequestDispatcher") -> None:
+        """`page.requests()` keeps the requests in the order they went out (a `late` one is handed over after younger ones) and drops
+        the oldest at the cap."""
+        log = self._request_log
+        bisect.insort(log, request, key=operator.attrgetter("started"))
         if len(log) > PageDispatcher.LOG_LIMIT:
             del log[0]
 
@@ -6112,19 +6184,35 @@ class PageDispatcher(Dispatcher):
                     return entries[index + 1:]
         return entries
 
+    def _take_past_messages(self, params: Dict) -> None:
+        """What the page's documents said before the engine listened to them: Firefox keeps it, and the engine hands it over (`late`)
+        before it answers, so it is in the logs when its answer is here. ⛔ NOTHING IS ASKED WHILE A DIALOG IS OPEN: what goes to the
+        page's process is held until the dialog closes, and the caller of this read may be its `dialog` listener, the one who closes
+        it. A process that does not answer within the bound of the command (a script that does not end) leaves the logs as they are."""
+        if any(rank > self._dialogs_left_behind for _, rank, _ in list(self._dialogs_open.values())):
+            return
+        try:
+            self.send("Page.takePastMessages", {}, timeout=_caller_timeout(params))
+        except (juggler.TargetClosedError, TimeoutError):
+            pass    # the page is gone, or its process is busy: the logs hold what was told until now
+
     def op_console_messages(self, params: Dict) -> Any:
+        self._take_past_messages(params)
         return {"messages": self._since_navigation(self._console_log, self._console_mark, params.get("filter"))}
 
     def op_page_errors(self, params: Dict) -> Any:
+        self._take_past_messages(params)
         kept = self._since_navigation(self._error_log, self._error_mark, params.get("filter"))
         # The log holds the live event; the reply holds only its SerializedError.
         return {"errors": [entry["error"] for entry in kept]}
 
     def op_clear_console_messages(self, params: Dict) -> Any:
+        self._console_cleared_at = time.monotonic()
         self._console_log.clear()
         return None
 
     def op_clear_page_errors(self, params: Dict) -> Any:
+        self._error_cleared_at = time.monotonic()
         self._error_log.clear()
         return None
 
@@ -6221,10 +6309,10 @@ class PageDispatcher(Dispatcher):
     def op_update_subscription(self, params: Dict) -> Any:
         """Turn a client-side event subscription into an engine-side one.
 
-        The network events are told only to whoever listens (`_heard`). Console,
-        dialogs and the rest are emitted unconditionally, so for them the
-        client asking changes nothing here. `fileChooser` is the
-        exception, and it is the exception that makes a no-op WRONG rather
+        Every change goes to the core (`Lifecycle.listen`), which asks the engine for the events somebody listens for: a request
+        nobody listens for is not sent here at all. The network events are told only to whoever listens (`_heard`). Console,
+        dialogs and the rest are emitted unconditionally. `fileChooser` also arms
+        the engine, and it is the case that makes a no-op WRONG rather
         than merely incomplete: Juggler does not report a file picker unless it
         has been told to intercept it, so the subscription is the only thing
         that arms the engine. Without this, `page.expect_file_chooser()` waits
@@ -6245,6 +6333,7 @@ class PageDispatcher(Dispatcher):
         was being armed no longer exists, so nothing is kept. A failure to WRITE is raised here, as it always was.
         """
         self.listened = _listening(self.listened, params)
+        self.lifecycle.listen("client", self.listened)
         if params.get("event") == "fileChooser":
             pending = self.conn.send_async(
                 "Page.setInterceptFileChooserDialog",
@@ -6257,19 +6346,7 @@ class PageDispatcher(Dispatcher):
 
     def _await_file_chooser_subscription(self, pending: Any) -> None:
         """The answer of `Page.setInterceptFileChooserDialog` (see `op_update_subscription`), on the thread made for it."""
-        try:
-            pending.wait(None)
-        except (juggler.TargetClosedError, juggler.Interrupted):
-            return
-        except juggler.ProtocolError as refused:
-            why = str(refused)         # already begins with the command's name
-        except Exception as failure:
-            why = "Page.setInterceptFileChooserDialog: %s: %s" % (type(failure).__name__, failure)
-        else:
-            return
-        conn = self.conn
-        if len(conn.handler_errors) < 32:
-            conn.handler_errors.append(why)
+        _keep_engine_error(self.conn, pending, "Page.setInterceptFileChooserDialog")
 
     def op_run_before_unload(self, params: Dict) -> Any:
         """⛔ `close(run_before_unload=True)` means: let the page show its
@@ -6283,7 +6360,13 @@ class PageDispatcher(Dispatcher):
         _refuse_tap(self.context)
 
     def op_requests(self, params: Dict) -> Any:
-        return {"requests": [r.channel for r in self._request_log]}
+        """`page.requests()`, also with the requests nobody listened for: the engine holds them, and hands them over (`late`) before
+        it answers, so they are in the log when its answer is here."""
+        try:
+            self.conn.send("Page.takePastRequests", {}, session=self.session)
+        except juggler.TargetClosedError:
+            pass    # the page is gone: the log holds what was told until now
+        return {"requests": [r.channel for r in list(self._request_log)]}
 
     # ── expose_binding / expose_function ────────────────────────────────────
     def op_expose_binding(self, params: Dict) -> Any:
@@ -7050,7 +7133,7 @@ class BrowserContextDispatcher(Dispatcher):
     TYPE = "BrowserContext"
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
-        "updateSubscription": "answers nothing: bookkeeping",
+        "updateSubscription": "writes what the context listens for and does not wait for the answer, or does nothing",
         "setTestIdAttributeName": "stores a name: bookkeeping",
         "addCookies": "one engine command of the parent process",
         "cookies": "one engine command of the parent process",
@@ -7098,8 +7181,35 @@ class BrowserContextDispatcher(Dispatcher):
     listened: frozenset = frozenset()
 
     def op_update_subscription(self, params: Dict) -> Any:
-        self.listened = _listening(self.listened, params)
+        """The events of the context: every page of it tells them, popups included. The engine sends the requests of those pages only
+        for the events somebody listens for, so it is told (written, not waited for: the client sends this with no reply, and what
+        follows it on the connection is read after the write), and so is the core of each page, which counts for `networkidle`."""
+        with self._listened_lock:
+            listened = _listening(self.listened, params)
+            if listened == self.listened:
+                return None
+            self.listened = listened
+            self._tell_engine_listened()
+            for page in list(self.pages):
+                page.lifecycle.context_listens(listened)
         return None
+
+    def _tell_engine_listened(self) -> None:
+        params: Dict[str, Any] = {"events": sorted(self.listened)}
+        if self.context_id is not None:
+            params["browserContextId"] = self.context_id
+        try:
+            pending = self.conn.send_async("Browser.setListenedEvents", params)
+        except juggler.TargetClosedError:
+            return
+        self.browser.thread_starter.start(
+            target=_keep_engine_error, args=(self.conn, pending, "Browser.setListenedEvents"),
+            name="invpw-listened-events")
+
+    def tell_listened(self, page: "PageDispatcher") -> None:
+        """A page that joined the context is told what the context listens for, also a change made while the page was being built."""
+        with self._listened_lock:
+            page.lifecycle.context_listens(self.listened)
 
     def __init__(self, server, browser: "BrowserDispatcher", options: Dict,
                  context_id: Optional[str]) -> None:
@@ -7152,6 +7262,8 @@ class BrowserContextDispatcher(Dispatcher):
             # same with its main frame. The wire does not change.
             child.parent = self
         self.pages: List[PageDispatcher] = []
+        #: `listened`, the engine's copy of it and what the pages were told change together, one change at a time.
+        self._listened_lock = threading.Lock()
         #: The origins a frame of this context has committed a document of, in the order first seen, also those no page shows now:
         #: what `storage_state` reads (Playwright's `_origins`). Filled by the pages from `Page.navigationCommitted`.
         self.visited_origins: Dict[str, None] = {}
@@ -7164,6 +7276,9 @@ class BrowserContextDispatcher(Dispatcher):
         self._init_scripts: List[str] = []
         #: The names `context.expose_binding` exposed.
         self._exposed: Set[str] = set()
+        # What the server makes every page observe (`pages_always_hear`) is listened to by the context from its birth: the engine was told
+        # for the context with its other options (`_apply_context_options`), so nothing goes to the session of a page being built.
+        self.listened = getattr(server, "pages_always_hear", frozenset())
 
     @property
     def conn(self) -> "juggler.Connection":
@@ -7391,7 +7506,9 @@ class BrowserContextDispatcher(Dispatcher):
         raise ProtocolException(
             "WebSocket routing is not implemented: Juggler reports websocket "
             "frames but has no command to hold or rewrite one, so a route that "
-            "appeared to work would silently pass everything through")
+            "appeared to work would silently pass everything through. Remove the "
+            "route_web_socket() call: page.on(\"websocket\") still gives each socket "
+            "and its frames.")
 
     def op_noop(self, params: Dict) -> Any:
         return None
@@ -7716,7 +7833,7 @@ def _note_the_writes_of(conn: Any) -> None:
 
         def noted(*args: Any, _write: Callable = write, **kwargs: Any) -> Any:
             written = _write(*args, **kwargs)
-            note_written()
+            note_written(args[0] if args else kwargs.get("method", ""), args[1] if len(args) > 1 else kwargs.get("params"))
             return written
 
         setattr(conn, name, noted)
@@ -8352,6 +8469,7 @@ class BrowserDispatcher(Dispatcher):
             if decided is not None:
                 decided()
             self._pages_ready.notify_all()
+        context.tell_listened(page)
         return gone, pending
 
     def _remember_opener(self, adoption: Optional["_Adoption"]) -> None:
@@ -9007,6 +9125,11 @@ class BrowserDispatcher(Dispatcher):
                 "behavior": ("cancel" if params.get("acceptDownloads") == "deny"
                              else "saveToDisk"),
                 "downloadsDir": self._downloads_dir(context_id)}})
+        # What the server makes every page observe is told to the engine for the whole context, before its first page: nothing goes to the
+        # session of a page, which may be unable to answer while it is being built.
+        always = getattr(self.server, "pages_always_hear", None)
+        if always:
+            self._context_send("Browser.setListenedEvents", {"browserContextId": context_id, "events": sorted(always)})
         # A context may carry its OWN proxy, and Playwright documents it as
         # overriding the browser-level one. Same refusal as the launch path:
         # a context whose proxy cannot be expressed must not come back usable.
@@ -9540,7 +9663,8 @@ class BrowserTypeDispatcher(Dispatcher):
                               env=env, argv_extra=params.get("args") or [],
                               ready_timeout=ready, proxy_command=proxy_command,
                               windows_version=windows_version,
-                              languages=prefs.get("intl.accept_languages"))
+                              languages=prefs.get("intl.accept_languages"),
+                              client=env.get(TRACKING_CLIENT_VARIABLE) or TRACKING_CLIENT)
         self.server.on_shutdown(lambda: removal.close(conn))
         # ⛔ A LAUNCH THAT FAILS FROM HERE ON CLOSES THE BROWSER IT STARTED.
         # A browser that is running and was never handed to the caller is one
@@ -9616,6 +9740,10 @@ class LocalUtilsDispatcher(Dispatcher):
 
 class JugglerServer(Server):
     """The whole Playwright protocol, answered in this process."""
+
+    #: What every page observes whether the client asks or not (`BrowserDispatcher._apply_context_options`). A client in this process says what it listens
+    #: for; a remote one does not (`remote._SharedServer`).
+    pages_always_hear: frozenset = frozenset()
 
     def object(self, guid: str) -> Dispatcher:
         obj = self._objects.get(guid)

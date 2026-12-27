@@ -206,16 +206,17 @@ def test_e9b_windows_build_prefs_follows_the_desktop_that_was_created(monkeypatc
     hidden._resolve_headless()
     assert hidden._virtual_display is not None, "the desktop was not wired up"
     prefs = hidden._build_prefs()
-    # The core writes no security.sandbox.* pref: the sandbox is Firefox's own, at its retail default (content level 9 in browser/app/profile/firefox.js:1701,
+    # The core writes no sandbox level: the sandbox is Firefox's own, at its retail default (content level 9 in browser/app/profile/firefox.js:1701,
     # GPU level 2 in modules/libpref/init/StaticPrefList.yaml:18839-18847, Firefox 159 tag), and the hidden desktop is made to fit it (invisible_core._headless).
-    assert [k for k in prefs if k.startswith("security.sandbox.")] == []
+    # The one security.sandbox.* key of a session turns off a notice bar that only Linux has (F508, security/sandbox/common/SandboxUtils.sys.mjs, its only reader).
+    assert {k: v for k, v in prefs.items() if k.startswith("security.sandbox.")} == {"security.sandbox.warn_unprivileged_namespaces": False}
     assert "zoom.stealth.cloak_windows" not in prefs
 
     headed = InvisiblePlaywright(timezone="America/New_York", seed=42, headless=False)
     headed._resolve_headless()
     assert headed._virtual_display is None
     prefs = headed._build_prefs()
-    assert [k for k in prefs if k.startswith("security.sandbox.")] == []
+    assert {k: v for k, v in prefs.items() if k.startswith("security.sandbox.")} == {"security.sandbox.warn_unprivileged_namespaces": False}
 
 
 @pytest.mark.e2e

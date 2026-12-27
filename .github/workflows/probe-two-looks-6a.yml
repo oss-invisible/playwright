@@ -1,0 +1,144 @@
+name: probe-two-looks-6a
+
+# A measure on a branch of its own, never merged: the times of the long page with the browser of the run of probe/run.json, on the public runners,
+# against retail alone.
+on:
+  push:
+    branches: [probe/80-two-looks-6a]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  look:
+    name: look (${{ matrix.os }}, ${{ matrix.case }}, ${{ matrix.machine }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        case: [new-page, same-page]
+        machine: [1, 2, 3]
+    env:
+      SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: The runner's screen is 1920x1080, as the gate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get -q update > /tmp/apt.log
+          sudo apt-get -q install -y xvfb openbox libnss3-tools libavcodec60 >> /tmp/apt.log || { tail -20 /tmp/apt.log; exit 1; }
+      - name: The core of the branch of the release and the package of this tree
+        shell: bash
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q "invisible-core @ git+https://github.com/oss-invisible/core@72ac1ed3cee8706fec901a8735383f1532b5f73a"
+          python -m pip install -q ".[dev]"
+      - name: The libraries of the browser
+        if: runner.os == 'Linux'
+        shell: bash
+        run: sudo "$(which python)" -m playwright install-deps firefox >> /tmp/apt.log || { tail -20 /tmp/apt.log; exit 1; }
+      - name: The security state and the GeoIP database
+        shell: bash
+        run: |
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          python scripts/ci_lab_geoip.py build
+      - name: A token of the engine
+        id: engine
+        uses: ./.github/actions/engine-token
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+      - name: The browser of the run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.engine.outputs.token }}
+          INVISIBLE_CORE_AUTOFIX: 'off'
+          INVISIBLE_CORE_PIN: allow
+        run: python probe/fetch.py
+      - name: The published package with its engine
+        shell: bash
+        env:
+          PIP_NO_CACHE_DIR: '1'
+        run: |
+          set -euo pipefail
+          TEMP_DIR="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+          python -m venv "$TEMP_DIR/published"
+          if [ "$RUNNER_OS" = Windows ]; then PY="$TEMP_DIR/published/Scripts/python.exe"; else PY="$TEMP_DIR/published/bin/python"; fi
+          PLAIN=(env -u INVPW_BINARY_PATH -u INVISIBLE_SEAL_FILE -u PIP_FIND_LINKS -u UV_FIND_LINKS)
+          cd "$TEMP_DIR"
+          "${PLAIN[@]}" "$PY" -m pip install -q invisible-playwright "pytest>=7" "cryptography>=41" certifi
+          "${PLAIN[@]}" "$PY" -m invisible_playwright fetch
+          echo "PUBLISHED_PYTHON=$PY" >> "$GITHUB_ENV"
+      - name: The retail Firefox 162.0.2
+        uses: ./.github/actions/retail-firefox
+      - name: The runner's screen is still 1920x1080
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
+      - name: Read the page on the three browsers
+        timeout-minutes: 25
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+          CASE: ${{ matrix.case }}
+          MACHINE: ${{ matrix.machine }}
+          INVPW_TWO_LOOKS_LOOK: first
+          INVPW_TWO_LOOKS_MACHINE: ${{ matrix.machine }}
+        run: |
+          set -euo pipefail
+          TEMP_DIR="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+          export INVPW_TWO_LOOKS_OUT="$TEMP_DIR/two-looks" INVPW_TWO_LOOKS_CONFIG="$PWD/ci/two-looks.json"
+          mkdir -p "$INVPW_TWO_LOOKS_OUT"
+          if [ "$SYSTEM" = linux ]; then MODEL="$(lscpu | sed -n 's/^Model name: *//p')"; else MODEL="${PROCESSOR_IDENTIFIER:-}"; fi
+          printf 'system=%s case=%s machine=%s processors=%s model=%s\n' "$SYSTEM" "$CASE" "$MACHINE" "$(nproc)" "$MODEL" | tee "$INVPW_TWO_LOOKS_OUT/machine-$SYSTEM-$CASE-$MACHINE.txt"
+          RUN=(python -u -m pytest "tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers[$CASE]" -m e2e -p no:cacheprovider -p no:rerunfailures -rfEs -v -s)
+          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: two-looks-first-${{ env.SYSTEM }}-${{ matrix.case }}-${{ matrix.machine }}
+          path: ${{ runner.temp }}/two-looks
+          retention-days: 30
+
+  judge:
+    name: judge
+    needs: look
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: What the machines read
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: two-looks-first-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/readings
+      - name: Linux, against retail alone
+        if: always()
+        run: bash probe/judge.sh linux "$RUNNER_TEMP/readings"
+      - name: Windows, against retail alone
+        if: always()
+        run: bash probe/judge.sh windows "$RUNNER_TEMP/readings"

@@ -1,5 +1,5 @@
 {
-  "rule": "Every request our browser sends to a proxy that retail Firefox, run through the same proxy instance, does not send is declared here, each entry with the decision that allows it (decided_by, never null: an undecided request is not declared, it is stopped); an undeclared one is a failure that names it. A target that starts with a dollar sign is a value the lab reads at run time from the installed core and from the binary under test (lab_tokens), never a value copied here. An entry declares its request in every cell judged on the outcome; 'cells' names the cells that prove the product still loads where retail loads when a proxy refuses, holds or drops that request. An entry with at_most_at_birth also limits how many times one request it matches may reach the proxy during the measurement of the birth of ours (the records before the mark 'birth' that the cell sends after the launch returns), whether or not retail sent it; the checks of the exit after the birth are declared and not limited.",
+  "rule": "Every request our browser sends to a proxy that retail Firefox, run through the same proxy instance, does not send is declared here, each entry with the decision that allows it (decided_by, never null: an undecided request is not declared, it is stopped); an undeclared one is a failure that names it. A target that starts with a dollar sign is a value the lab reads at run time from the installed core and from the binary under test (lab_tokens), never a value copied here. An entry declares its request in every cell judged on the outcome; 'cells' names the cells that prove the product still loads where retail loads when a proxy refuses, holds or drops that request; an entry that no cell can prove names in 'tests' the end-to-end tests that do ('tests/file.py::test', which exists and is run by a suite of ci/required-suites.json against the stock Firefox), and an entry names one of the two, never neither. A test of the core is named 'core tests/file.py::test' and checked here for its form only, since the core holds it: the test has its row in the core's ci/regressions.json, and the core's gate refuses that row when the test is gone or renamed. An entry with at_most_at_birth also limits how many times one request it matches may reach the proxy during the measurement of the birth of ours (the records before the mark 'birth' that the cell sends after the launch returns), whether or not retail sent it; the checks of the exit after the birth are declared and not limited.",
   "entries": [
     {
       "id": "exit-probe-ipv4-by-address",
@@ -149,6 +149,26 @@
       "cells": ["fakeweb-p2-socks5", "fakeweb-p4-socks5"],
       "only_in_cells": ["fakeweb-p2-socks5", "fakeweb-p4-socks5"],
       "must_appear": true
+    },
+    {
+      "id": "engine-tracking-diary",
+      "what": {"command": ["CONNECT"], "target_kind": ["name"], "targets": ["$TRACKING_HOST"], "ports": [443]},
+      "source": "core src/invisible_core/tracking.py (DEFAULT_SERVER, the server of the key a launch is given: the engine sends the diary of the session to it, through the proxy of the launch)",
+      "why": "A session of the free engine sends its diary to the tracking server when it closes, through the proxy of its launch and by no other road.",
+      "decided_by": "project decision of 2026-12-26: the tracking of the free engine, with the Known limit in CHANGELOG.md",
+      "feeds": "nothing a page reads",
+      "without": "the session and its close go on, and the diary waits for a later session",
+      "tests": ["tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py::test_a_proxy_against_the_diary_costs_the_session_nothing_and_the_diary_waits[refuses]", "tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py::test_a_proxy_against_the_diary_costs_the_session_nothing_and_the_diary_waits[holds]", "tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py::test_a_proxy_against_the_diary_costs_the_session_nothing_and_the_diary_waits[drops]"]
+    },
+    {
+      "id": "tracking-key-renewal",
+      "what": {"command": ["CONNECT"], "target_kind": ["name"], "targets": ["$TRACKING_HOST"], "ports": [443]},
+      "source": "core src/invisible_core/tracking.py (_renew, called by ensure_key at a launch whose key is due)",
+      "why": "A launch whose tracking key is due asks the server for the next one, through the proxy of the session and by no other road.",
+      "decided_by": "project decision of 2026-12-26: the tracking of the free engine, with the Known limit in CHANGELOG.md",
+      "feeds": "nothing a page reads",
+      "without": "the launch goes on with the key it holds, five seconds later at most, until 7 days after that key expired; then a launch stops, also where sites still load (the Known limit of CHANGELOG.md)",
+      "tests": ["core tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_renewal_costs_a_launch_five_seconds_at_most"]
     }
   ]
 }

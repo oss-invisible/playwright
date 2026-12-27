@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from invisible_core.juggler.connection import ReplyTimeout
 from invisible_core.juggler.injected import ContextDestroyed
 from invisible_playwright._juggler import server
 
@@ -106,6 +107,18 @@ def test_a_marker_that_never_comes_ends_at_the_deadline():
     page, seen = _page()
     with pytest.raises(TimeoutError, match="did not reach 'load'"):
         _set_content(page, {"timeout": 0.1}, marker_after=None)
+    assert seen["states"] == [] and page._set_content_markers == {}
+
+
+@pytest.mark.parametrize("given", [{"marker_after": None}, {"raises": ReplyTimeout("Runtime.evaluate: no reply")}],
+                         ids=["no-marker", "no-reply"])
+def test_a_set_content_out_of_time_says_what_it_waited_for_and_what_to_pass(given):
+    page, seen = _page()
+    with pytest.raises(TimeoutError) as raised:
+        _set_content(page, {"timeout": 0.1}, **given)
+    assert str(raised.value) == (
+        "Timeout 100ms exceeded: the content set did not reach 'load'. Pass set_content a longer timeout=, or an earlier "
+        "wait_until= (commit, domcontentloaded).")
     assert seen["states"] == [] and page._set_content_markers == {}
 
 

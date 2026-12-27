@@ -16,6 +16,14 @@ inputs:
     description: The `core_sha` output of core-on-index.yml, empty when the core comes from the index.
     required: false
     default: ''
+  client-id:
+    description: The organization variable ENGINE_READ_CLIENT_ID.
+    required: false
+    default: ''
+  private-key:
+    description: The organization secret ENGINE_READ_APP_KEY.
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -43,6 +51,8 @@ runs:
     - name: The engine of the round
       uses: ./.github/actions/engine
       with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
         core-source: ${{ inputs.core-source }}
         core-sha: ${{ inputs.core-sha }}
     # The newest release on the index with the engine it is sealed to, in an environment of its own: nothing of this round reaches it.

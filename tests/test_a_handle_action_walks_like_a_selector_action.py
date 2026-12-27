@@ -23,6 +23,7 @@ import pytest
 
 from invisible_core.juggler import PageActs
 from invisible_core.juggler import actions as core_actions
+from invisible_core.juggler._reach_by_wheel import BOXES_JS
 from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle
@@ -110,6 +111,11 @@ class FakeInjected:
 
     def border_widths(self, f, el):
         return (0.0, 0.0)
+
+    def call(self, f, expression, node):
+        """The boxes that clip the element, the viewport last (`_reach_by_wheel.BOXES_JS`): this page scrolls nothing, so the viewport is the only one."""
+        assert expression == BOXES_JS and node["objectId"] in (HANDLE_ID, "resolved-from-the-selector"), (expression, node)
+        return [{"left": 0.0, "top": 0.0, "width": VIEWPORT["width"], "height": VIEWPORT["height"], "up": 0.0, "down": 0.0, "wheel": True}]
 
     def dispose(self, f, el):
         self.disposed.append(el)

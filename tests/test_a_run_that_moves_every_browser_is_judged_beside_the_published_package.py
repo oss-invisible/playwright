@@ -31,7 +31,7 @@ RUN_51966532299 = (
 @pytest.mark.parametrize("first_look_times, all_times, second, red", [(1.0, 1.0, False, False), (1.09, 1.0, True, False), (1.0, 1.09, True, True), (1.0, 0.91, True, True)],
                          ids=["as-read", "the-first-look-in-doubt", "a-candidate-slower-past-the-margin", "a-candidate-faster-past-the-margin"])
 def test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_published_package(tmp_path, monkeypatch, capsys, first_look_times, all_times, second, red):
-    cfg = declared("windows/new-page")
+    cfg = declared("windows/new-page", "dom_content_loaded", "load", "longest_gap", "long_tasks")      # what that run read
     for name, share in (("dom_content_loaded", 1.167), ("load", 1.203), ("longest_gap", 1.249)):    # the shares of that day, so that a later number of main does not move this run
         cfg["cases"]["windows/new-page"][name]["retail"].update(share=share, fixed=0)
 

@@ -15,6 +15,7 @@ class SystemInput:
     MOVE, ABSOLUTE = 0x0001, 0x8000
     BUTTONS = {("down", "left"): 0x0002, ("up", "left"): 0x0004, ("down", "right"): 0x0008, ("up", "right"): 0x0010}
     KEYUP = 0x0002
+    WHEEL = 0x0800
     WM_SETTEXT, WM_GETTEXT = 0x000C, 0x000D
     WM_COMMAND, IDOK = 0x0111, 1
 
@@ -66,8 +67,16 @@ class SystemInput:
         width, height = self._user32.GetSystemMetrics(0), self._user32.GetSystemMetrics(1)
         self._send_mouse(self.MOVE | self.ABSOLUTE, round(x * 65535 / (width - 1)), round(y * 65535 / (height - 1)))
 
+    def shift(self, dx: int, dy: int) -> None:
+        """One movement in the counts of the mouse, as a device gives it: the raw input of a window reads them as they are."""
+        self._send_mouse(self.MOVE, dx, dy)
+
     def button(self, step: Tuple[str, str], count: int = 1) -> None:
         self._send_mouse(self.BUTTONS[step])  # the system counts the clicks itself
+
+    def wheel(self, delta: int) -> None:
+        """One turn of the wheel as Windows counts it: -120 is a notch towards the user, which scrolls the page down."""
+        self._send(self._input(type=0, mi=self._mouse(0, 0, delta & 0xFFFFFFFF, self.WHEEL, 0, 0)))
 
     def key(self, name: str, *held: str) -> None:
         """One press of ``name`` (a key of :data:`KEYS`, or a letter or a digit) with the keys of ``held`` down."""

@@ -42,8 +42,17 @@ FIREFOX = "159.0"
 SCHEME = "light"
 
 
+HOW_TO_CORRECT = (
+    "To correct: give the arguments of the script's docstring and a complete, untouched capture of retail Firefox on Windows (capture it again if a file or a reading is missing or changed); if the error names a reference file, give that file the item it names.\n"
+    "Rule: a retail value is read from the capture or computed by its formula, never typed or invented."
+)
+
+
 class ExtractError(Exception):
     """What the captures do not give, or give two ways: nothing is invented in its place."""
+
+    def __str__(self) -> str:
+        return "%s\n%s" % (super().__str__(), HOW_TO_CORRECT)
 
 
 def sha256_of(path: Path) -> str:

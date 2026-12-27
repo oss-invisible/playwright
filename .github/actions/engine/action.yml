@@ -7,13 +7,22 @@ description: >-
   engine (`python -m invisible_playwright fetch`), and so does a round of a line of the published engine (ci/core-line names `release/<N>.x` with N the engine of the
   seal of the installed core). The pointer is there if and only if the core comes from a line with a new engine, and every other case is red with where, what and how
   (scripts/ci_engine_candidate.py): there is no silent return to the published engine. Use it after setup-python, after the step that installs the package and after the
-  step that sets the security state (`fetch` makes that state present), in every job that launches the engine. The token needs `actions: read`, which e2e.yml grants.
+  step that sets the security state (`fetch` makes that state present), in every job that launches the engine, and hand it `client-id` and `private-key`: the
+  candidate of a line is read from the private repository of the engine with a token of that key (.github/actions/engine-token).
 inputs:
   core-source:
     description: The `source` output of core-on-index.yml, "branch" or "index".
     required: true
   core-sha:
     description: The `core_sha` output of core-on-index.yml (the commit of the core this round builds), empty when the core comes from the index.
+    required: false
+    default: ''
+  client-id:
+    description: The organization variable ENGINE_READ_CLIENT_ID, read only when the pointer is there.
+    required: false
+    default: ''
+  private-key:
+    description: The organization secret ENGINE_READ_APP_KEY, read only when the pointer is there.
     required: false
     default: ''
 outputs:
@@ -26,10 +35,22 @@ outputs:
 runs:
   using: composite
   steps:
+    # The engine of a candidate is in the private repository of the engine: its token is made only when the pointer names one.
+    - id: pointer
+      shell: bash
+      run: |
+        if [ -f ci/engine-candidate.json ]; then echo "present=yes" >> "$GITHUB_OUTPUT"; else echo "present=no" >> "$GITHUB_OUTPUT"; fi
+    - id: series
+      if: steps.pointer.outputs.present == 'yes'
+      uses: ./.github/actions/engine-token
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
     - id: resolve
       shell: bash
       env:
-        GH_TOKEN: ${{ github.token }}
+        GH_TOKEN: ${{ steps.series.outputs.token }}
+        PACKAGES_TOKEN: ${{ github.token }}
         CORE_SOURCE: ${{ inputs.core-source }}
         CORE_SHA: ${{ inputs.core-sha }}
       run: |
@@ -54,7 +75,7 @@ runs:
       if: steps.resolve.outputs.mode == 'candidate'
       shell: bash
       env:
-        GH_TOKEN: ${{ github.token }}
+        GH_TOKEN: ${{ steps.series.outputs.token }}
         SEAL_TAG: ${{ steps.resolve.outputs.seal_tag }}
       run: |
         TEMP_DIR="$RUNNER_TEMP"

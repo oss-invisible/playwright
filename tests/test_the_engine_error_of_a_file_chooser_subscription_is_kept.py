@@ -81,7 +81,8 @@ class _Conn:
 
 def _stand_in_for_a_page(conn):
     starter = _Starter()
-    page = types.SimpleNamespace(conn=conn, session="session-1", context=types.SimpleNamespace(browser=types.SimpleNamespace(thread_starter=starter)))
+    page = types.SimpleNamespace(conn=conn, session="session-1", context=types.SimpleNamespace(browser=types.SimpleNamespace(thread_starter=starter)),
+                                 listened=frozenset(), lifecycle=types.SimpleNamespace(listen=lambda holder, events: None))
     # The thread's body is a method of the new code; the old code has none and never looks for it.
     waiting = getattr(server.PageDispatcher, "_await_file_chooser_subscription", None)
     if waiting is not None:

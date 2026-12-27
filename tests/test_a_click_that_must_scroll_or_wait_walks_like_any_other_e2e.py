@@ -118,12 +118,19 @@ def _at_the_speed_of_the_plan(moves, plans, what):
             "%s: %.0f px in %.1f ms, the plan's peak is %.1f px/ms: %r" % (what, step, ms, peak, moves))
 
 
+def _pacer_reach(origin, evs):
+    """How far from the last point sent the pacer lets the next one lie after a skip, as the pacer works it out for this plan:
+    the plan's largest step, as many times as the plan has samples in `_pacing.REACH_SPAN_MS`, never less than twice."""
+    from invisible_core.juggler._pacing import Ev, Pacer
+
+    return Pacer([Ev(t, x, y) for t, x, y in evs], origin=origin)._reach
+
+
 def _reach(plans):
-    """The longest step the pacer can send: twice a plan's largest step, or its first point from where the pointer stands."""
+    """The longest step the pacer can send: a plan's reach, or its first point from where the pointer stands."""
     reaches = []
     for origin, evs in plans:
-        step = max((math.hypot(b[1] - a[1], b[2] - a[2]) for a, b in zip(evs, evs[1:])), default=0.0)
-        reaches.append(max(2.0 * step, math.hypot(evs[0][1] - origin[0], evs[0][2] - origin[1]) if evs else 0.0))
+        reaches.append(max(_pacer_reach(origin, evs), math.hypot(evs[0][1] - origin[0], evs[0][2] - origin[1]) if evs else 0.0))
     return max(reaches)
 
 
@@ -136,10 +143,10 @@ def _no_step_beyond_the_reach(moves, plans, what):
 
 
 def _every_planned_point_is_near_one_read(read, plans, what):
-    """The page read the points of the plan but those the pacer merged: it drops one only while the next lies within its reach,
-    twice the plan's largest step, of the last one sent (`invisible_core.juggler._pacing.Pacer`)."""
+    """The page read the points of the plan but those the pacer merged: it drops one only while the next lies within its reach
+    of the last one sent (`_pacer_reach`)."""
     for origin, evs in plans:
-        reach = 2.0 * max((math.hypot(b[1] - a[1], b[2] - a[2]) for a, b in zip(evs, evs[1:])), default=0.0)
+        reach = _pacer_reach(origin, evs)
         heard = [(m[0], m[1]) for m in read] + [tuple(origin)]
         for _, x, y in evs:
             near = min(math.hypot(x - q[0], y - q[1]) for q in heard)
@@ -161,8 +168,15 @@ def _walked(seen, what):
         _at_the_speed_of_the_plan(moves + [[last[0] + 296, last[1], last[2], last[3] + 8.0]], plans, what)
     with pytest.raises(AssertionError):
         _no_step_beyond_the_reach(moves + [[last[0] + _reach(plans) + 50, last[1], last[2], last[3] + 1000.0]], plans, what)
+    _no_move_at_another_scroll_after_the_wheel(seen, what)
+
+
+def _no_move_at_another_scroll_after_the_wheel(seen, what):
+    """The hand goes over the page and turns the wheel, waits for the page to stand, then goes to the element and presses: after
+    the last `wheel`, every `pointermove` before the press is read at the scroll the press is read at."""
     turned = seen["wheels"][-1] if seen["wheels"] else -math.inf
-    assert {m[2] for m in moves if m[3] > turned} == {down[2]}, "%s: a pointermove was read before the page had scrolled to the element: %r" % (what, seen)
+    assert {m[2] for m in seen["moves"] if m[3] > turned} == {seen["down"][2]}, (
+        "%s: a pointermove was read before the page had scrolled to the element: %r" % (what, seen))
 
 
 @pytest.mark.e2e
@@ -193,9 +207,10 @@ def test_a_drag_below_the_fold_walks_to_its_source(firefox_binary):
         page = browser.new_context().new_page()
         _load(page, document)
         page.drag_and_drop("#a", "#b")
-        seen = page.evaluate("({moves: window.moves, down: window.down, ups: window.ups})")
+        seen = page.evaluate("({moves: window.moves, wheels: window.wheels, down: window.down, ups: window.ups})")
     assert seen["ups"] == 1 and len(seen["moves"]) > 3, seen
-    assert {m[2] for m in seen["moves"]} == {seen["down"][2]}, seen
+    assert seen["wheels"], "the source is below the fold and no wheel turned: %r" % (seen,)
+    _no_move_at_another_scroll_after_the_wheel(seen, "a drag below the fold")
 
 
 @pytest.mark.e2e

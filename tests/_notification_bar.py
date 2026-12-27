@@ -69,13 +69,16 @@ def after_change(pump, evaluate: Callable[[str], Any], act: Callable[[], Any]) -
     return steps[before - 1:]
 
 
-def broken_facts(steps: List[List[float]]) -> List[str]:
+def broken_facts(steps: List[List[float]], device_pixel: float = 0.0) -> List[str]:
     """What the readings of a change of the bar break: the facts below that are not true, none when the change reads as in a Firefox of a user.
 
     A page reads two messages. ``innerHeight`` comes with the new size from layout (``UpdateDimensions``); ``mozInnerScreenY`` comes from the matrix the
     parent sends once a frame has been composited (``BrowserParent::SetChildToParentConversionMatrix``). So in every Firefox the distance follows the
     height by one or more frames, more under load, never the other way round: the retail 162 on Linux (run 52086118731) reads [910, 113] after [919, 113].
-    The height of the window is the real window's, and no frame of the slide changes it."""
+    The height of the window is the real window's, and no frame of the slide changes it.
+
+    ``device_pixel`` is the CSS size of a device pixel at a scale where it is not a whole CSS pixel, 0 elsewhere: the height is a rounded CSS number and the
+    content sits on a device pixel, so the two part by that much more (retail 162 on Windows at 125%, run 52146997504)."""
     first, last = steps[0], steps[-1]
     heights = [step[0] for step in steps]
     tops = [step[1] for step in steps]
@@ -83,7 +86,7 @@ def broken_facts(steps: List[List[float]]) -> List[str]:
         "the window keeps its height": all(step[2] == first[2] for step in steps),
         "the height goes one way": heights in (sorted(heights), sorted(heights, reverse=True)),
         "the content goes one way": tops in (sorted(tops), sorted(tops, reverse=True)),
-        "the content is never ahead of the height": all(abs(step[1] - first[1]) <= abs(step[0] - first[0]) + 1 for step in steps),
+        "the content is never ahead of the height": all(abs(step[1] - first[1]) <= abs(step[0] - first[0]) + 1 + device_pixel for step in steps),
         "the page adds up when it stops": abs((first[0] - last[0]) - (last[1] - first[1])) <= 1,
     }
     return [fact for fact, true in facts.items() if not true]

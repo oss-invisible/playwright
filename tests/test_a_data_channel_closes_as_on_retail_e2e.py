@@ -9,14 +9,24 @@ One page, two ``RTCPeerConnection`` of the same document, both kinds of channel 
 
 1. one side closes one channel: the events of the two ends and ``readyState``; then the connection is closed, and a channel that is still open (the canary) tells when that has
    reached the other side, so nothing more can come to the two that were already closed;
-2. the connection is closed with ten channels open, right after the last one is announced (the moment of the failure above), repeated: each channel of the other side, and the
-   channels of the closing side.
+2. the connection is closed with ten channels, right after the last one is announced (the moment of the failure above), repeated: each channel of the other side, and the
+   channels of the closing side;
+3. the same ten channels, announced, with the connection closed only once every one is open on both sides.
+
+What is compared. Which events, in which order, with which ``readyState`` and error: the same set of channel records in every case, and the same count of each wherever the
+count is certain (one channel; ten ``negotiated`` or ten announced channels closed once they are all open). Right after the last announcement it is not certain, on retail
+Firefox too: whether the answer to a channel's opening has reached the closing side when ``close()`` is called is a race of the two sides, so the number of channels that
+still read ``connecting`` changes from run to run. That count is judged by how often it comes, with the rule of the web-platform-tests bank (``wpt_bank/judge.py``:
+Fisher's exact test, two-sided, p < ``FREQUENCY_P``), a channel being one trial.
 
 Every step waits for an event of the browser. The page keeps what it is doing in an attribute, so a page that never ends says where it stopped.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
+import sys
+from pathlib import Path
 from typing import Any, Dict
 
 import pytest
@@ -27,13 +37,22 @@ from _window_origin import CASES, launch_case, wait_for
 
 pytestmark = pytest.mark.e2e
 
+# The frequency rule of the bank, loaded by path as its own test loads it.
+_SPEC = importlib.util.spec_from_file_location("wpt_bank_judge", Path(__file__).resolve().parents[1] / "wpt_bank" / "judge.py")
+judge = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = judge
+_SPEC.loader.exec_module(judge)
+
 CASE = sorted(CASES)[0]
 
 #: Only for a page that never ends; every step of the page is an event and the whole page takes seconds.
 DEADLINE_S = 90.0
 
-#: Connections closed with ten channels open, per kind: the failure was a channel out of ten, a few times in a hundred connections.
-ROUNDS = {"datachannel": 10, "negotiated": 3}
+#: Connections closed with ten channels, per case: the failure was a channel out of ten, a few times in a hundred connections.
+ROUNDS = {"datachannel": 10, "datachannelAllOpen": 3, "negotiated": 3}
+
+#: The one case whose count is a race: the connection closes right after the last channel is announced.
+RACE = "datachannel"
 
 PAGE = """<!doctype html><meta charset=utf-8><title>channel close</title><script>
 const ROUNDS = __ROUNDS__;
@@ -109,7 +128,7 @@ async function oneChannel(negotiated) {
   return said;
 }
 
-async function tenChannels(negotiated) {
+async function tenChannels(negotiated, allOpen) {
   const {a, b} = await connected(negotiated);
   const channels = [];
   for (let i = 1; i <= 10; i++) {
@@ -117,7 +136,7 @@ async function tenChannels(negotiated) {
     const said = {mine: [], theirs: []};
     watch(mine, said.mine);
     watch(theirs, said.theirs);
-    if (negotiated) await Promise.all([opened(mine), opened(theirs)]);
+    if (negotiated || allOpen) await Promise.all([opened(mine), opened(theirs)]);
     channels.push({mine, theirs, said, closed: once(theirs, "close")});
   }
   a.close();
@@ -131,13 +150,15 @@ async function tenChannels(negotiated) {
 (async () => {
   const result = {one: {}, ten: {}};
   for (const kind of ["datachannel", "negotiated"]) {
-    const negotiated = kind === "negotiated";
     doing(kind + ": one channel closed");
-    result.one[kind] = await oneChannel(negotiated);
+    result.one[kind] = await oneChannel(kind === "negotiated");
+  }
+  for (const kind of Object.keys(ROUNDS)) {
+    const negotiated = kind === "negotiated", allOpen = kind === "datachannelAllOpen";
     const seen = {};
     for (let round = 0; round < ROUNDS[kind]; round++) {
       doing(kind + ": connection with ten channels closed, round " + round);
-      for (const said of await tenChannels(negotiated)) {
+      for (const said of await tenChannels(negotiated, allOpen)) {
         const shape = JSON.stringify(said);
         seen[shape] = (seen[shape] || 0) + 1;
       }
@@ -177,13 +198,30 @@ def _types(lines: list) -> list:
 def _control(record: Dict[str, Any]) -> None:
     """The retail reference reads the sequence of Mozilla's web test; if not, this run says nothing about ours."""
     assert "failed" not in record, "BROKEN CONTROL, no finding about ours: retail Firefox did not finish the page: %r" % (record,)
-    for kind, rounds in ROUNDS.items():
-        one = record["one"][kind]
+    for kind, one in record["one"].items():
         assert _types(one["theirs"]) == ["onclosing", "closing", "onclose", "close"] and "error" not in _types(one["mine"]) and "close" in _types(one["mine"]), (
             "BROKEN CONTROL, no finding about ours: retail Firefox does not close one channel as the web test of Mozilla says (%s): %r" % (kind, one))
+    for kind, rounds in ROUNDS.items():
         assert sum(entry["channels"] for entry in record["ten"][kind]) == 10 * rounds and all(
             _types(entry["said"]["theirs"]) == ["onerror", "error", "onclose", "close"] for entry in record["ten"][kind]), (
             "BROKEN CONTROL, no finding about ours: not every channel of the other side gets error and then close on retail Firefox (%s): %r" % (kind, record["ten"][kind]))
+    assert "connecting" in _states(record["ten"][RACE]) and _states(record["ten"]["datachannelAllOpen"]) == {"open"}, (
+        "BROKEN CONTROL, no finding about ours: on retail Firefox no channel was still opening when the connection closed right after the last announcement, or one "
+        "was although all had opened: %r" % (record["ten"],))
+
+
+def _states(entries: list) -> set:
+    """What the channels of the closing side read right after ``close()``."""
+    return {entry["said"]["stateOfMineAfterClose"] for entry in entries}
+
+
+def _counts(entries: list) -> Dict[str, int]:
+    return {json.dumps(entry["said"], sort_keys=True): entry["channels"] for entry in entries}
+
+
+def _certain(record: Dict[str, Any]) -> Dict[str, Any]:
+    """Everything whose count is certain."""
+    return {"one": record["one"], "ten": {kind: entries for kind, entries in record["ten"].items() if kind != RACE}}
 
 
 def test_a_data_channel_closes_as_on_retail(firefox_binary):
@@ -196,4 +234,13 @@ def test_a_data_channel_closes_as_on_retail(firefox_binary):
         ours = _ours(firefox_binary, url)
     print("data channel close, retail: %s" % json.dumps(retail, sort_keys=True))
     print("data channel close, ours:   %s" % json.dumps(ours, sort_keys=True))
-    assert ours == retail, "a data channel does not close as on retail Firefox.\n  retail: %r\n  ours:   %r" % (retail, ours)
+    failed = "a data channel does not close as on retail Firefox.\n  retail: %r\n  ours:   %r" % (retail, ours)
+    assert "failed" not in ours, failed
+    assert _certain(ours) == _certain(retail), failed
+    ours_race, retail_race = _counts(ours["ten"][RACE]), _counts(retail["ten"][RACE])
+    channels = 10 * ROUNDS[RACE]
+    assert set(ours_race) == set(retail_race) and sum(ours_race.values()) == channels, failed
+    apart = {shape: (ours_race[shape], retail_race[shape]) for shape in ours_race
+             if judge.two_sided(ours_race[shape], channels, retail_race[shape], channels) < judge.FREQUENCY_P}
+    assert not apart, "a channel record comes (ours, retail) times in %d channels, further apart than the frequency rule of the bank allows: %r\n%s" % (
+        channels, apart, failed)

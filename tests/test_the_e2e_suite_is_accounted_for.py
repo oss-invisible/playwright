@@ -145,6 +145,10 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.intersection: the same steps on a reference (Playwright's own Firefox, or retail Firefox 162 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.worker_canvas: the same readings on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_a_page_cannot_tell_tracking_is_on_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.tracking: the same page on Playwright's own Firefox and on ours with the tracking off and on, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.tracking (second file): the diary of a session, sent to a server of the test; it runs in the row of the tracking, next to what a page reads of it"),
     "tests/test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.tooltip (another file): the url of popups on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py":
@@ -167,9 +171,9 @@ EXCLUDED = {
         (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the retail record; on Linux it is in the whole suite, against that record"),
     "tests/test_css_generics_are_the_windows_font_prefs_e2e.py":
         (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the reference set the record was read on; on Linux it is in the whole suite"),
-    "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_blended_text_is_that_of_retail":
-        (("linux",), "the blend record is what retail reads on Windows 11; the glyphs of Linux are FreeType's (F100)"),
     "tests/test_the_text_metrics_are_those_of_retail_e2e.py":
+        (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the retail record; on Linux it is in the whole suite, against that record"),
+    "tests/test_the_widths_of_spaces_and_text_inputs_are_those_of_retail_e2e.py":
         (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the retail record; on Linux it is in the whole suite, against that record"),
     "tests/test_the_links_of_a_page_are_resolved_as_on_retail_behind_a_proxy_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the same rounds on retail Firefox 162 connected directly (the control) and on ours behind each lab proxy, and only the legs of that row install retail; the whole-suite rows have no reference"),
@@ -268,6 +272,8 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the launcher process exists only on Windows"),
     "tests/test_a_page_hears_nothing_of_the_x_pointer_on_the_core_display_linux_e2e.py":
         (("windows",), "skips on Windows: the guard is the GTK widget's, and Windows has no X pointer to move"),
+    "tests/test_a_pointer_lock_moves_the_x_pointer_only_in_front_linux_e2e.py":
+        (("windows",), "skips on Windows: the pointer and the focus are those of an X display, moved with XTEST; the Windows leg is test_a_pointer_lock_confines_the_cursor_only_in_front_e2e.py"),
     "tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py":
         (("windows",), "skips on Windows: the decision is the GTK widget's (the core-owned display, the window manager properties of an X root); Windows has its own frame, held by test_popup_geometry_is_the_declared_frame_e2e.py"),
     "tests/test_the_host_gl_probe_runs_only_on_an_undeclared_engine_linux_e2e.py":
@@ -306,6 +312,10 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 22000 (windows-2022), so it has its own row; Linux has no Windows resolver"),
     "tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py::test_a_move_of_the_system_mouse_does_not_turn_a_press_of_the_driver_into_a_drag":
         (("linux",), "skips on Linux: the mouse of the system is moved with SendInput, which is Windows'"),
+    "tests/test_a_pointer_lock_confines_the_cursor_only_in_front_e2e.py":
+        (("linux",), "skips on Linux: the cursor clip and the foreground window of a desktop are Windows'"),
+    "tests/test_a_pointer_lock_hears_the_real_mouse_only_in_front_e2e.py":
+        (("linux",), "skips on Linux: raw input and the foreground window of a desktop are Windows'"),
     "tests/test_a_popup_is_in_front_whatever_else_is_on_the_screen_e2e.py":
         (("linux",), "skips on Linux: the foreground window of a desktop is Windows'"),
     "tests/test_the_parental_controls_of_the_host_do_not_reach_a_page_e2e.py":
@@ -318,9 +328,11 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.coherence.3: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
     "tests/test_every_road_reads_one_value_seeds_4_e2e.py":
         (_BOTH, "wrapper.e2e.coherence.4: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
+    "tests/test_the_first_layout_of_a_new_content_process_finds_its_font_faces_e2e.py":
+        (("linux",), "skips on Linux: the faces a spare process creates ahead are the DirectWrite faces of the Windows path; the engine creates none ahead on Linux"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 131
+EXCLUDED_COUNT = 137
 
 
 @functools.lru_cache(maxsize=None)

@@ -5,8 +5,12 @@ file each message it sends to the client (``S``, a tab, the JSON) and each recor
 are the messages JavaScript sends, text for text and in the same place: ``compare`` puts the records where the tap wrote them in place
 of JavaScript's messages of the same requests, and the two lists have to be one.
 
-The requests the tap leaves to JavaScript have no record: the documents and the requests of a page with a route. A request with no
-record that is none of them is a request the tap said nothing of.
+The requests the tap leaves to JavaScript have no record: the requests of a page with a route. A request with no record that is not
+one of them is a request the tap said nothing of.
+
+A document is compared like any request, but for its place. JavaScript holds the request of a navigation the page starts until the
+commit of the document it comes from (PageHandler._handleNetworkEvent), and the shadow mode writes a record as it happens. Without the
+shadow mode the record of a document goes through PageHandler, which gives it that same place.
 
 One difference is declared (F474): the parts of a ``multipart/x-mixed-replace`` response. Those requests are taken out of both lists
 and counted.
@@ -40,7 +44,7 @@ class Report:
     tapped: int = 0
     #: Requests JavaScript told the client of and the tap leaves to it.
     left: int = 0
-    #: Requests of the declared difference, taken out of both lists.
+    #: Requests of multipart responses (F474), taken out of both lists.
     multipart: int = 0
     records: int = 0
     #: The URL of each request the tap wrote records of.
@@ -77,17 +81,22 @@ def _multipart(line: Line) -> bool:
 
 
 def _left_to_javascript(lines: list, routed) -> set:
-    """The requests of JavaScript's road: a document, a request a route holds, the hops of a redirect of either, and the
-    ones whose address the caller says were asked under a route (``routed``)."""
+    """The requests of JavaScript's road: a request a route holds, the ones whose address the caller says were asked under
+    a route (``routed``), and the hops of a redirect of either."""
     left = set()
     for line in lines:
         if line.source != "S" or line.method != "Network.requestWillBeSent":
             continue
         session, params = line.request[0], line.params
-        if (params.get("navigationId") or params.get("isIntercepted") or (session, params.get("redirectedFrom")) in left
-                or routed(params.get("url", ""))):
+        if params.get("isIntercepted") or (session, params.get("redirectedFrom")) in left or routed(params.get("url", "")):
             left.add(line.request)
     return left
+
+
+def _documents(lines: list) -> set:
+    """The requests of the load of a document, each hop of it: JavaScript tells them with the id of the navigation."""
+    return {line.request for line in lines
+            if line.source == "S" and line.method == "Network.requestWillBeSent" and line.params.get("navigationId")}
 
 
 def _url(lines: list, request: tuple) -> str:
@@ -155,8 +164,10 @@ def compare(data: str, routed=lambda url: False) -> Report:
                        for line in tap if line.method in by_method and by_method[line.method].text != line.text]
         report.problems.append("another message for %s%s" % (names, ". " + " ".join(differences) if differences else ""))
 
-    old = [line for line in lines if line.source == "S"]
-    new = [line for line in lines if line.source == "T" or line.request not in tapped]
+    unplaced = _documents(lines) & tapped
+    placed = [line for line in lines if line.request not in unplaced]
+    old = [line for line in placed if line.source == "S"]
+    new = [line for line in placed if line.source == "T" or line.request not in tapped]
     if not contents_differ and [line.text for line in old] != [line.text for line in new]:
         at = next((i for i, (a, b) in enumerate(zip(old, new)) if a.text != b.text), min(len(old), len(new)))
         window = lambda side: "\n".join("    %s %s" % (line.source, _short(line.text)) for line in side[max(0, at - _CONTEXT): at + _CONTEXT + 1])

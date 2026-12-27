@@ -30,8 +30,17 @@ FIELDS = ("iw", "ih", "ow", "oh", "sx", "sy", "mx", "my")
 DEVICE_FIELDS = ("dpr", "vw", "vh")
 
 
+HOW_TO_CORRECT = (
+    "To correct: give the arguments of the script's docstring and a complete, untouched capture of retail Firefox on Windows (capture it again if a file or a reading is missing or changed).\n"
+    "Rule: a retail value is read from the capture or computed by its formula, never typed or invented."
+)
+
+
 class ExtractError(Exception):
     """What the capture does not give: nothing is invented in its place."""
+
+    def __str__(self) -> str:
+        return "%s\n%s" % (super().__str__(), HOW_TO_CORRECT)
 
 
 def rows_of(capture: Dict[str, Any], where: str) -> Dict[str, Dict[str, Any]]:

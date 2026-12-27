@@ -15,13 +15,19 @@ retail Firefox of a home user. Retail behind a proxy makes no key and is not the
 Behind an HTTPS proxy that speaks HTTP/2 the first HTTP/2 session of the browser is the one with the proxy, which is not a connection to the site; the certificate of the lab proxy covers the names of the
 site too here, so that a browser that took it for one would ask it for a name, and be refused.
 
+On that road a visit in which the site received one request twice is not judged, and another takes its place. This is a defect in Mozilla's HTTP/2 code (D86): a tunnel closed in the middle of a DATA
+frame leaves ``Http2Session`` in ``PROCESSING_DATA_FRAME`` with no stream (``Http2Session.cpp``: ``CloseStream`` moves it away, ``WriteSegments`` puts it back after a soft stream error), it returns
+``NS_ERROR_UNEXPECTED``, the whole session with the proxy is closed with every tunnel, and the request in flight is sent again on a new connection. The second connection of such a visit is not one the
+browser chose to open for the site. The server reads the fact (the same request, answered twice), so no threshold decides it. Retail Firefox behind a proxy has not been measured for this.
+
 Isolation, on ours: two contexts with the same proxy never share a connection, and a host the context sends past the proxy and one that takes the proxy never share one; in each the positive control is
 that within one context the two names do share.
 """
 from __future__ import annotations
 
 import json
-from typing import Any, Callable, Dict, List, Tuple
+from collections import Counter
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pytest
 
@@ -203,6 +209,12 @@ def _conns(site: CoalescingSite, name: str) -> List[int]:
     return [s["conn"] for s in site.streams_of(name) if s["status"] == 200]
 
 
+def _sent_twice(site: CoalescingSite, names: Tuple[str, ...]) -> List[Tuple[str, str]]:
+    """``(name, path)`` of the requests for ``names`` that the site answered 200 more than once: every URL of a visit is fetched once, so the browser sent it again."""
+    times = Counter((s["host"], s["path"]) for name in names for s in site.streams_of(name) if s["status"] == 200)
+    return sorted(request for request, count in times.items() if count > 1)
+
+
 def _unlike_retail(visits: List[Dict[str, Any]], retail: Dict[str, Any]) -> List[Dict[str, Any]]:
     """The visits that did not read what retail connected directly reads: none is let through because another one was right."""
     return [visit for visit in visits if _verdict(visit) != _verdict(retail)]
@@ -215,8 +227,9 @@ def _the_proxy_answers_for_the_site_too(lab: Lab, monkeypatch: Any, kind: str) -
         monkeypatch.setattr(lab, "proxy_certificate", lab.ca.leaf("proxy-covering", ["*." + ZONE], ["127.0.0.1"], None))
 
 
-def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any) -> Dict[str, Any]:
-    """One visit of one browser: six requests at once to a new name, then a second name of the same certificate, then a third one the server answers 421 on a connection that did not name it."""
+def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any, drop_sent_twice: bool = False) -> Optional[Dict[str, Any]]:
+    """One visit of one browser: six requests at once to a new name, then a second name of the same certificate, then a third one the server answers 421 on a connection that did not name it.
+    ``drop_sent_twice``: None for a visit in which the site received a request twice (the module docstring says why)."""
     first, second, third = _names(lab, site, 3)
     site.misdirected.append(third)
     goto(_top(lab, site))
@@ -226,6 +239,10 @@ def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any)
     errors = [r["error"] for r in burst + [then, elsewhere] if "error" in r]
     if errors:
         pytest.fail("LAB FAILURE or a fetch that failed: %s" % errors, pytrace=False)
+    twice = _sent_twice(site, (first, second, third)) if drop_sent_twice else []
+    if twice:
+        print("visit not judged, the site received these requests twice: %s" % [(name[:6], path) for name, path in twice])
+        return None
     conns = _conns(site, first)
     if len(conns) != AT_ONCE or len(_conns(site, second)) != 1:
         each = [(s["conn"], s["path"], s["order"]) for name in (first, second) for s in site.streams_of(name)]
@@ -268,7 +285,14 @@ def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road,
     _the_proxy_answers_for_the_site_too(lab, monkeypatch, kind)
     with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only, h2=h2) as (evaluate, pause, goto, proxy):
         begun = len(lab.proxy_log)
-        visits = [_visit(lab, site, evaluate, pause, goto) for _ in range(H2_PROXY_VISITS if h2 else HTTPS_VISITS if kind == "https" else 1)]
+        wanted = H2_PROXY_VISITS if h2 else HTTPS_VISITS if kind == "https" else 1
+        visits: List[Dict[str, Any]] = []
+        tried = 0
+        while len(visits) < wanted and tried < 2 * wanted:
+            tried += 1
+            read = _visit(lab, site, evaluate, pause, goto, drop_sent_twice=h2)
+            if read is not None:
+                visits.append(read)
     connects = [r for r in lab.proxy_log[begun:] if r.get("command") == "CONNECT" and r.get("port") == site.port]
     forms = sorted({(r.get("target_kind"), r.get("outcome")) for r in connects})
     print("%s: ours %s; retail %s; the proxy was asked %s" % (road, visits, retail_visit, forms))
@@ -276,6 +300,7 @@ def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road,
     if kind == "https":
         spoken = sorted({r.get("form") for r in connects})
         assert spoken == ["h2" if h2 else "connect"], "the control: the CONNECTs of the %s road are of the form %s" % (road, spoken)
+    assert len(visits) == wanted, "LAB FAILURE: %d of %d visits could be judged, the site received a request twice in the other %d" % (len(visits), wanted, tried - len(visits))
     differing = _unlike_retail(visits, retail_visit)
     assert not differing, "behind the %s proxy the site does not have the connections retail direct gives it, on %d of %d visits: ours %s, retail %s" % (road, len(differing), len(visits), differing, retail_visit)
 

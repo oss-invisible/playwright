@@ -110,6 +110,32 @@ def test_a_list_that_differs_by_one_element_is_red():
     assert run(visits(), b)["verdict"] == "red"
 
 
+OFFSETS = "state.after_fullscreen.events.mousemove"
+
+
+def with_offsets(offsets):
+    out = visits()
+    out[(1.0, 13)]["state.after_fullscreen"] = {"events": {"mousemove": offsets}}
+    return out
+
+
+@pytest.mark.parametrize("seen", [[[0, 84], [0, 85]], [[0, 85], [0, 84]]])
+def test_the_offsets_of_events_are_compared_as_a_set_whatever_path_the_hand_drew(seen):
+    assert run(with_offsets([[0, 85], [0, 84]]), with_offsets(seen))["verdict"] == "green"
+
+
+@pytest.mark.parametrize("seen", [[[0, 85]], [[0, 85], [0, 84], [0, 86]], [[0, 85], [0, 86]], [[0, 84], [0, 85], [0, 85]]])
+def test_one_offset_of_events_more_or_less_or_another_is_red_and_the_report_keeps_the_order_it_read(seen):
+    report = run(with_offsets([[0, 85], [0, 84]]), with_offsets(seen))
+    assert [(d["leaf"], d["a"], d["b"]) for d in report["differences"]] == [(OFFSETS, [[0, 85], [0, 84]], seen)]
+
+
+def test_a_list_that_is_not_the_offsets_of_events_keeps_its_order():
+    b = visits()
+    b[(1.0, 13)]["text"]["fonts"].reverse()
+    assert run(visits(), b)["verdict"] == "red"
+
+
 def test_an_image_that_differs_by_one_byte_is_red_and_is_said_by_its_bytes():
     b = visits()
     b[(1.0, 11)]["blend"]["data"] = "AAED"

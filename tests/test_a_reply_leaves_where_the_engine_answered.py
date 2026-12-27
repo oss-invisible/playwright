@@ -509,10 +509,12 @@ ELSEWHERE = {
     "sends nothing to the engine: answered from what the client's side holds, or refused": """
         APIRequestContext.dispose Frame.drop Frame.registerSelectorEngine BrowserContext.registerSelectorEngine
         BrowserContext.setExtraHTTPHeaders BrowserContext.setWebSocketInterceptionPatterns BrowserContext.createTempFiles BrowserContext.pause
-        LocalUtils.traceDiscarded Page.clearConsoleMessages Page.clearPageErrors Page.consoleMessages Page.pageErrors Page.requests
+        LocalUtils.traceDiscarded Page.clearConsoleMessages Page.clearPageErrors
         Page.screencastFrameAck Request.failure Request.rawRequestHeaders Response.httpVersion Response.rawResponseHeaders
         Response.securityDetails Response.serverAddr Stream.close Stream.read WritableStream.close WritableStream.write
         Tracing.tracingStop Tracing.tracingStopChunk""",
+    "asks the engine for what nobody listened for, then answered from what the client's side holds":
+        "Page.consoleMessages Page.pageErrors Page.requests",
     "writes its command and waits for no answer of it": "ElementHandle.dispose",
     "answered by the reader of the pipe (`AnsweredByTheReader`)": """
         Route.abort Route.continue Route.fulfill Route.redirectNavigationRequest Dialog.accept Dialog.dismiss""",

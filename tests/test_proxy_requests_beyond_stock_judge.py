@@ -19,15 +19,17 @@ What is held:
   of ``preemptive``, ``challenged`` and null; with the real file the DoH tunnel preemptive is declared, and it is the only entry that names ``preemptive``, a page CONNECT that ours sent preemptive where retail sent it challenged is beyond stock and undeclared, and one that both sent
   preemptive (retail's cache of credentials) passes;
 * THE ROW (``verify_requests_declared``): it appends one difference for a request that is undeclared and none for one that is declared, reads the tokens with the binary of ``INVPW_BINARY_PATH`` (given here by monkeypatch, with ``lab_tokens`` replaced: no binary is read) and raises naming the variable when it is absent;
-* THE FILE (``tests/gates/proxy_requests_beyond_stock.json``): it loads; every entry has a ``decided_by`` that is a sentence (never null: the file has no undecided entry), a reason, a source and cells; an entry with no key ``decided_by``, with it null, empty or blank, with
+* THE FILE (``tests/gates/proxy_requests_beyond_stock.json``): it loads; every entry has a ``decided_by`` that is a sentence (never null: the file has no undecided entry), a reason, a source and cells or tests (a named test that does not exist, or that no suite runs against the stock Firefox, is refused); an entry with no key ``decided_by``, with it null, empty or blank, with
   no cells, with a field the check does not read, with a token that ``lab_tokens`` does not define or with a source that is neither the core nor the series is refused naming the entry; every cell it names is a cell of the catalogue of the matrix; a field of ``what`` that is present and empty (an empty list, an empty text, a bare null; ``[null]`` is the way to say no form or no auth) is refused naming the entry and the field, and an absent one matches anything; every entry covers a
   request built from its own description (an entry that matches nothing is a mistake); with the real file a UDP datagram to a literal no token covers is undeclared, and one to a literal the lab does not hold (no target) is undeclared and says it is outside the lab; the exit probes of the core are limited to one at birth; the DoH tunnel of the engine and the launch counter are declared; no host of the internet is typed in the file.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import re
+import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
@@ -49,7 +51,7 @@ TOKENS = {
     "$CORE_STUN4": ["192.0.2.11", "192.0.2.12"], "$CORE_STUN6": ["2001:db8::11"], "$CORE_STUN_PORTS": [3478], "$COUNTER_HOST": "counter.test",
     "$FIREFOX_CODEC_AND_SETTINGS_HOSTS": ["codec-a.test", "settings-b.test"],
     "$FIREFOX_MEASURED_BACKGROUND_HOSTS": ["measured-a.test", "measured-b.test"], "$FIREFOX_PORTAL_DETECTION_HOST": "portal.test",
-    "$VISITED_SITE_ADDRESSES": ["198.51.100.20"], "$VISITED_SITE_PORTS": [41001, 41002],
+    "$VISITED_SITE_ADDRESSES": ["198.51.100.20"], "$VISITED_SITE_PORTS": [41001, 41002], "$TRACKING_HOST": "tracking.test",
 }
 #: A port the lab picks for its STUN in a run: any number matches ``$STUN_PORT``.
 LAB_PORT = 41234
@@ -498,7 +500,7 @@ def test_the_declared_file_loads_and_every_entry_has_its_reason_its_source_its_c
     entries = judge.load_declared()
     assert entries, "the file declares nothing"
     for declared in entries:
-        assert "decided_by" in declared and declared["cells"] and declared["why"].strip() and declared["source"].strip(), declared["id"]
+        assert "decided_by" in declared and (declared.get("cells") or declared.get("tests")) and declared["why"].strip() and declared["source"].strip(), declared["id"]
 
 
 def test_an_entry_without_the_key_decided_by_is_refused_naming_the_entry(tmp_path):
@@ -512,6 +514,65 @@ def test_an_entry_without_the_key_decided_by_is_refused_naming_the_entry(tmp_pat
 def test_an_entry_with_no_cells_is_refused_naming_the_entry(tmp_path):
     with pytest.raises(ValueError, match="no-cells"):
         judge.load_declared(write(tmp_path, [entry("no-cells", cells=[])]))
+
+
+def proven_by_tests(identifier: str, tests: List[str]) -> Dict[str, Any]:
+    """An entry that ``tests`` prove instead of cells."""
+    declared = entry(identifier)
+    del declared["cells"]
+    declared["tests"] = tests
+    return declared
+
+
+DIARY_E2E = "tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py"
+
+
+def test_an_entry_proven_by_tests_loads(tmp_path):
+    named = [DIARY_E2E + "::test_a_proxy_against_the_diary_costs_the_session_nothing_and_the_diary_waits[holds]",
+             DIARY_E2E + "::test_the_diary_leaves_by_the_proxy_of_the_launch", "core tests/test_of_the_core.py::test_its_form_alone[a case]"]
+    assert judge.load_declared(write(tmp_path, [proven_by_tests("by-tests", named)]))[0]["tests"] == named
+
+
+@pytest.mark.parametrize("test", [DIARY_E2E + "::test_nobody_wrote", "tests/test_nobody_wrote_e2e.py::test_nobody_wrote",
+                                  DIARY_E2E + "::test_a_proxy_against_the_diary_costs_the_session_nothing_and_the_diary_waits[never]",
+                                  DIARY_E2E + "::test_the_diary_leaves_by_the_proxy_of_the_launch[holds]"])
+def test_an_entry_that_names_a_test_that_does_not_exist_is_refused(tmp_path, test):
+    with pytest.raises(ValueError, match="does not exist") as refused:
+        judge.load_declared(write(tmp_path, [proven_by_tests("no-such-test", [test])]))
+    assert "no-such-test" in str(refused.value)
+
+
+def test_an_entry_that_names_a_test_no_suite_runs_against_stock_is_refused(tmp_path):
+    here = "tests/test_proxy_requests_beyond_stock_judge.py::test_the_same_request_sent_twice_is_one_request"
+    with pytest.raises(ValueError, match="stock_firefox") as refused:
+        judge.load_declared(write(tmp_path, [proven_by_tests("no-stock", [here])]))
+    assert "no-stock" in str(refused.value)
+
+
+def test_an_entry_with_both_proofs_with_neither_or_with_a_name_of_no_form_is_refused(tmp_path):
+    both = proven_by_tests("both-proofs", [DIARY_E2E + "::test_the_diary_leaves_by_the_proxy_of_the_launch"])
+    both["cells"] = [CELL]
+    neither = entry("neither-proof")
+    del neither["cells"]
+    for broken in (both, neither, proven_by_tests("no-form", ["core src/invisible_core/tracking.py"]), proven_by_tests("no-list", [])):
+        with pytest.raises(ValueError, match=broken["id"]):
+            judge.load_declared(write(tmp_path, [broken]))
+
+
+def test_the_proof_of_the_diary_entry_is_red_when_the_server_is_reached_directly():
+    """The entry of the diary is proven by an e2e whose red case no engine at hand produces (a diary sent without the proxy): the server of that test is reached directly by a real request, and the assertion of the e2e fails."""
+    import urllib.request
+
+    import test_the_diary_of_a_session_is_sent_after_it_closes_e2e as diary
+    from _tracking_server import TrackingServer
+
+    with TrackingServer() as server:
+        diary.the_diary_did_not_come_direct(server)
+        direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with contextlib.suppress(urllib.error.HTTPError):
+            direct.open(urllib.request.Request(server.url + "/v1/diary", data=b"a diary", method="POST"), timeout=30).close()
+        with pytest.raises(AssertionError, match="without the proxy"):
+            diary.the_diary_did_not_come_direct(server)
 
 
 def test_an_entry_with_a_field_the_check_does_not_read_is_refused_naming_the_entry(tmp_path):
@@ -584,14 +645,14 @@ def test_every_cell_the_declared_file_names_is_a_cell_of_the_catalogue_of_the_ma
     resolver settings of ours), NOT against the retail: ``test_the_cells_of_the_fake_web_the_declared_file_names_are_judged_against_the_control_behind_the_same_double`` holds that."""
     catalogue = {c.id for c in matrix.cells_catalogue()} | _fake_web_cells()
     for declared in judge.load_declared():
-        unknown = [c for c in declared["cells"] if c not in catalogue]
+        unknown = [c for c in declared.get("cells", []) if c not in catalogue]
         assert not unknown, "the entry %s names the cells %s, which are not cells of the catalogue" % (declared["id"], unknown)
 
 
 def test_the_cells_the_declared_file_names_are_judged_against_retail_through_the_same_proxy():
     judged = {c.id for c in matrix.cells_catalogue() if c.ref_outcome is not None}
     for declared in judge.load_declared():
-        in_the_matrix = set(declared["cells"]) - _fake_web_cells()
+        in_the_matrix = set(declared.get("cells", [])) - _fake_web_cells()
         assert in_the_matrix <= judged, "the entry %s names cells that have no retail run through the same proxy: %s" % (declared["id"], sorted(in_the_matrix - judged))
 
 
@@ -602,7 +663,7 @@ def test_the_cells_of_the_fake_web_the_declared_file_names_are_judged_against_th
 
     produced = _fake_web_cells()
     assert produced and all(cell_id.startswith("fakeweb-") for cell_id in produced)
-    named = {c for declared in judge.load_declared() for c in declared["cells"] if c.startswith("fakeweb-")}
+    named = {c for declared in judge.load_declared() for c in declared.get("cells", []) if c.startswith("fakeweb-")}
     assert named, "the file names a cell of the fake web: the entries of the control's requests are proven there"
     assert named <= produced, "the cells of the fake web the file names are not produced by the e2e: %s" % sorted(named - produced)
     source = Path(fake_web.__file__).read_text(encoding="utf-8")
@@ -678,6 +739,7 @@ class FakeCore:
     _NAME_ECHOES = {"v4": ("https://echo4-a.test", "https://echo4-b.test"), "v6": ("https://echo6-a.test",)}
     _LITERAL_ECHOES = {"v4": ("https://192.0.2.1/cdn-cgi/trace",), "v6": ("https://[2001:db8::1]/cdn-cgi/trace",)}
     DEFAULT_STUN_SERVERS = ("192.0.2.11:3478", "[2001:db8::11]:3479")
+    DEFAULT_SERVER = "https://tracking.test"
 
 
 @pytest.fixture
@@ -693,6 +755,7 @@ def test_lab_tokens_reads_the_echoes_and_the_stun_servers_of_the_core_by_their_q
     assert tokens["$ECHO_NAMES_V4"] == ["echo4-a.test", "echo4-b.test"] and tokens["$ECHO_NAMES_V6"] == ["echo6-a.test"]
     assert tokens["$ECHO_LITERALS_V4"] == ["192.0.2.1"] and tokens["$ECHO_LITERALS_V6"] == ["2001:db8::1"]
     assert tokens["$CORE_STUN4"] == ["192.0.2.11"] and tokens["$CORE_STUN6"] == ["2001:db8::11"] and tokens["$CORE_STUN_PORTS"] == [3478, 3479]
+    assert tokens["$TRACKING_HOST"] == "tracking.test"
     assert set(tokens) == set(judge.TOKEN_NAMES) - BINARY_TOKENS - CELL_TOKENS, "without the binary the counter's host and the hosts of the background services of Mozilla are not tokens, and the tokens of the visit are the cell's"
 
 

@@ -4,6 +4,7 @@ Before, `sourcePosition` and `targetPosition` were read by nobody and both ends 
 """
 from __future__ import annotations
 
+import contextlib
 from types import SimpleNamespace
 
 import pytest
@@ -35,7 +36,7 @@ def _run(params, *, active=True):
 
     frame = SimpleNamespace(
         frame_id="F",
-        page=SimpleNamespace(pointer=SimpleNamespace(active=active, landing_offset=landing_offset)),
+        page=SimpleNamespace(pointer=SimpleNamespace(active=active, landing_offset=landing_offset, _by_wheel=contextlib.nullcontext)),
         actions=SimpleNamespace(drag_and_drop=lambda source, target, **kw: sent.update(kw)),
         _act_opts=lambda p: {"trial": False},
         _timeout=lambda p: 30.0,

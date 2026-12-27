@@ -19,8 +19,7 @@ browser asks the family first and then reads them in the page, in a worker of th
 another process.
 
 THE AXES. Each face of those families, and of Bahnschrift, is one weight and one width: a weight between two faces is answered by one of them
-and drawn at its weight. Width and canvas pixels at four weights and two widths. Text pixels on Linux are FreeType's (F100, declared and tested
-in tests/test_the_synthetic_bold_is_that_of_retail_e2e.py), so only the widths are compared there.
+and drawn at its weight. Width and canvas pixels at four weights and two widths, on Windows and Linux alike.
 
 The test also reads retail before the trigger, and fails when retail stops changing: the declaration above would be stale.
 """
@@ -226,12 +225,18 @@ def _measure_family_first(driver: Driver, url: str) -> Dict[str, Any]:
     driver.goto(url)
     load_fonts(driver)
 
+    read: Dict[str, Any] = {}
+
     def warm() -> bool:
-        read = _read(driver, "readAll", WARM + [NONE])
+        read.update(_read(driver, "readAll", WARM + [NONE]))
         return all(read[n][1] != read[NONE][1] for n in WARM)
 
     if not wait_until(warm, 60, lambda: driver.wait_for_timeout(500)):
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: %s does not draw %r after %r" % (driver.kind, WARM, TRIGGER))
+        cold = [n for n in WARM if read[n][1] == read[NONE][1]]
+        if driver.kind == "retail":
+            raise BrokenControl("BROKEN CONTROL, no finding about ours: retail does not draw %r after %r" % (cold, TRIGGER))
+        # Retail draws them after its loader (on Windows the run reads retail, on Linux the kept record): ours not drawing them is a difference, not a control that failed.
+        raise AssertionError("ours does not draw %r after %r, as retail does" % (cold, TRIGGER))
     asked = FAMILY_FIRST + KEPT_AFTER_THE_FAMILY + [NONE]
     return {"scales": driver.scales(), "names": _read(driver, "readAll", asked), "worker": _read(driver, "readWorker", asked),
             "frame": _read(driver, "readFrame", asked)}
@@ -248,7 +253,8 @@ def _same(record: Dict[str, Any], live: Dict[str, Any]) -> bool:
 def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_url):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     if sys.platform == "win32":
-        fonts = check_the_fonts_of_this_windows(firefox_binary)
+        # The names this test asks: every other one it reads (the warm ones, the axes, local()) is a face of one of these families.
+        fonts = check_the_fonts_of_this_windows(firefox_binary, FAMILIES + ALIASES + LOCALIZED)
         retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
         retail_first, ours_first = run_retail_twin(CASE, firefox_binary, lambda driver: _measure_family_first(driver, page_url))
         retail["family_first"] = retail_first["names"]
@@ -287,9 +293,8 @@ def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_ur
     for family in AXIS_FAMILIES:
         assert axes["%s 400 normal" % family] != axes["%s 600 normal" % family], "retail draws %r at 400 as at 600" % family
     assert axes["Bahnschrift 400 normal"] != axes["Bahnschrift 400 condensed"], "retail draws Bahnschrift condensed as normal"
-    # The pixels are [width, hash]; on Linux only the width is compared (F100).
-    compared = 2 if sys.platform == "win32" else 1
-    differing = {k: (v[:compared], ours["axes"][k][:compared]) for k, v in axes.items() if v[:compared] != ours["axes"][k][:compared]}
+    # The pixels are [width, hash].
+    differing = {k: (v, ours["axes"][k]) for k, v in axes.items() if v != ours["axes"][k]}
     assert not differing, "%d weights or widths differ from retail (retail, ours): %r" % (len(differing), differing)
     faces = {n: (v, ours["faces"][n]) for n, v in retail["faces"].items() if v != ours["faces"][n]}
     assert not faces, "%d faces differ from retail (width retail, ours): %r" % (len(faces), faces)

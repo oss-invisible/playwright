@@ -185,6 +185,7 @@ def _as_the_session(own, session):
     return all(abs(a - b) <= max(MARGIN * b, own_noise) for a, b, own_noise in zip(_of_a_road(own), _of_a_road(session), noise))
 
 
+@pytest.mark.wall_clock
 def test_the_time_of_an_answer_without_the_catalogue_is_the_time_of_the_session_s_road(firefox_binary, engine_reaches, gateway, catalogue):
     reaches = engine_reaches(NEW)
     blank = PageServer(BLANK)

@@ -1,15 +1,27 @@
 # For the jobs of a LINE round (a push to engine/**) that install the built package and then fetch the engine the way a user does: the engine of the train is not
-# published yet. It takes the engine and the core wheel the pointer names (the core's engine-candidate action, pinned), puts the tree where `invisible_playwright
+# published yet. It takes the engine and the core wheel the pointer names (.github/actions/engine-candidate), puts the tree where `invisible_playwright
 # fetch` looks for it, and names the folder of the core wheel for pip and uv. `fetch` verifies the tree against the seal and adopts it without a download. The job has
 # `permissions: contents: read, actions: read`. Without ci/engine-candidate.json it does nothing. Use it after setup-python, only on the line: publish.yml
 # downloads from the public release, which is what it has to prove.
 name: the engine of the line, where fetch looks
 description: Puts the engine of the train in the engine store and names the core wheel of the line for pip and uv.
+inputs:
+  client-id:
+    description: "The organization variable ENGINE_READ_CLIENT_ID"
+    required: false
+    default: ""
+  private-key:
+    description: "The organization secret ENGINE_READ_APP_KEY"
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
     - id: candidate
-      uses: oss-invisible/core/.github/actions/engine-candidate@66cb65080154ebf399509193b32ed6e692c6dc4c # core r79, the engine-candidate action
+      uses: ./.github/actions/engine-candidate
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
     - if: steps.candidate.outputs.mode == 'candidate'
       shell: bash
       env:

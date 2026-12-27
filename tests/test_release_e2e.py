@@ -76,7 +76,8 @@ _LEAKS = ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV",
           "INVISIBLE_CORE_AUTOFIX_TIMEOUT", "UV", "STEALTHFOX_GEOIP_MMDB", "STEALTHFOX_SECURITY_STATE",
           "STEALTHFOX_FONT_MANIFEST", "STEALTHFOX_WEBRTC_NETWORK", "STEALTHFOX_WINDOWS_VERSION",
           "INVPW_CURSOR_TIMER", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "INVISIBLE_CORE_AUTOFIX_ATTEMPTED", "STEALTHFOX_EXIT_HAS_NO_IPV4",
-          "INVPW_SESSION_TOKEN", "INVPW_DESKTOP", "STEALTHFOX_PINGSENDER_ROUTE")
+          "INVPW_SESSION_TOKEN", "INVPW_DESKTOP", "STEALTHFOX_PINGSENDER_ROUTE",
+          "INVISIBLE_TRACKING_DIR", "INVISIBLE_KEY", "INVISIBLE_TRACKING_SERVER", "INVISIBLE_TRACKING_CLIENT")
 
 
 def _clean_env(base=None):
@@ -309,6 +310,23 @@ def isolated_cache_env(workspace: Path) -> dict:
     # `fetch` adopts it. Set here and not inherited, so `_clean_env` leaves it.
     if os.environ.get("INVPW_E2E_ENGINE_STORE"):
         env["INVISIBLE_PLAYWRIGHT_ENGINE_DIR"] = os.environ["INVPW_E2E_ENGINE_STORE"]
+    return env
+
+
+@pytest.fixture(scope="module")
+def tracking_env(clean_venv: Path, workspace: Path, isolated_cache_env: dict) -> dict:
+    """The environment of a launch from `clean_venv`: the private cache, plus a tracking directory with a laboratory key that the venv's own python makes
+    (the run's `TRACKING_LAB_KEY` signs it), because a browser starts only with a key and `_clean_env` keeps this machine's one out. A release of the
+    index from before the key has no module to make one and asks for none; with a release that does ask, a missing key fails the launch."""
+    env = dict(isolated_cache_env)
+    asked = _run([str(clean_venv), "-c",
+                  "import importlib.util as u; print('KEYED', u.find_spec('invisible_core.testing.tracking') is not None)"], timeout=60)
+    if "KEYED True" in asked.stdout:
+        uv = _home_bin(workspace / "home") / ("uv.exe" if os.name == "nt" else "uv")
+        _run([str(uv), "pip", "install", "--python", str(clean_venv), "cryptography>=42"], timeout=300)
+        folder = workspace / "tracking-key"
+        _run([str(clean_venv), "-m", "invisible_core.testing.tracking", str(folder)], timeout=60)
+        env["INVISIBLE_TRACKING_DIR"] = str(folder)
     return env
 
 
@@ -547,7 +565,7 @@ def test_binary_executes_after_fetch(clean_venv: Path, isolated_cache_env: dict)
 @_install_deadline
 @pytest.mark.e2e
 def test_playwright_launch_against_real_site(clean_venv: Path,
-                                             isolated_cache_env: dict):
+                                             tracking_env: dict):
     """Full stack: launch the patched Firefox via the wrapper, navigate to a
     real URL, evaluate JS. Catches Juggler protocol drift, profile-generation
     bugs, locale handling regressions, prefs typos.
@@ -577,7 +595,7 @@ def test_playwright_launch_against_real_site(clean_venv: Path,
         "    print('UA=' + ua)\n"
     )
     out = _run([str(clean_venv), "-c", script],
-               env=isolated_cache_env, timeout=180)
+               env=tracking_env, timeout=180)
     assert "TITLE=Example Domain" in out.stdout, (
         f"page.title() didn't return expected text:\n{out.stdout[-1000:]}"
     )

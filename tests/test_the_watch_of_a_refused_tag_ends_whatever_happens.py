@@ -67,7 +67,8 @@ def test_a_refused_tag_raises_and_says_by_what(tag, outcome):
     injected = _Injected(refusal=REFUSAL)
     with pytest.raises(ProtocolException) as raised:
         _add(injected, tag, content="x")
-    for said in ("add_%s_tag" % tag, "Content-Security-Policy", "script-src-elem", "script-src 'none'", outcome):
+    for said in ("add_%s_tag" % tag, "Content-Security-Policy", "script-src-elem", "script-src 'none'", outcome, "url=",
+                 "bypass_csp=True"):
         assert said in str(raised.value)
     assert injected.asked == WATCHED
 

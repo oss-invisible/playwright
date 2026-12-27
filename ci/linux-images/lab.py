@@ -309,10 +309,19 @@ def cell(cell_id, out, engine=None, seal=None, core=None):
     if conditions["cpu"] == "half":
         flags += ["-e", "PROBE_DEADLINE=900"]
     flags += ["--ulimit", "core=-1"]
+    # A browser of the package starts only with a tracking key, and nothing of this machine's tracking directory is in the container: the key stored
+    # there goes in by its variable, so the command line the log prints holds the variable's name and never its value. The container gets a volume for
+    # its own tracking directory, which probe.py names to the product.
+    environment = dict(os.environ)
+    folder = environment.get("INVISIBLE_TRACKING_DIR")
+    if folder:
+        with open(os.path.join(folder, "key"), encoding="ascii") as handle:
+            environment["INVISIBLE_KEY"] = handle.read().strip()
+        flags += ["-e", "INVISIBLE_KEY", "--tmpfs", "/tracking:mode=1777", "-e", "PROBE_TRACKING=/tracking/state"]
     run = ["docker", "run", "--rm", "--name", "census"] + flags + ["census"] + command
     print(" ".join(run), flush=True)
     facts, tail = [], []
-    process = subprocess.Popen(run, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    process = subprocess.Popen(run, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=environment)
     for line in process.stdout:
         print(line, end="", flush=True)
         tail = (tail + [line.rstrip()])[-40:]
