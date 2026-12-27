@@ -10058,5 +10058,27 @@
   "fix": "oss-invisible/playwright@a37c68d5fea02186a0aa1b489951744bf2e314b2",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_the_parts_of_the_first_round_grow_with_the_addresses",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the parts of the bank of web pages were a fixed number in the workflow: the pages of muted.tsv of another retail ran again until their guard, 42 parts were killed at the 25 minutes of their step and the round had no verdict",
+  "fix": "oss-invisible/playwright@148aed88c42d5db0814d971b52d5599e0afb9f28",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_a_page_of_muted_tsv_the_round_runs_takes_the_guard_of_every_side_that_runs_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the deal of the bank gave a silent page of muted.tsv the cost of an unknown page, so one part could collect many of them and run far longer than the others",
+  "fix": "oss-invisible/playwright@148aed88c42d5db0814d971b52d5599e0afb9f28",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]
