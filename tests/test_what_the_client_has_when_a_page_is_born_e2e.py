@@ -418,6 +418,8 @@ def test_a_popup_of_a_dropped_connection(context, page, site):
     page.click("#drop")
     assert site.arrived("drop").wait(30), "the popup never asked for its document"
     wait_until(lambda: reported, 30, round_trip(context))
+    # The address of the error page reaches the client when that page commits, which neither the request nor the page event waits for.
+    wait_until(lambda: [site.rel(popup.url) for popup, _ in reported] == ["/drop"], 30, round_trip(context))
     seen = {
         "url at the context page event": [site.rel(url) for _, url in reported],
         "url and closed": [(site.rel(popup.url), popup.is_closed()) for popup, _ in reported],
