@@ -326,7 +326,7 @@ def crossed_side(arm: dict, opener: str, trust_model: Path, dpr: float):
                             break
                         if time.monotonic() > deadline:
                             raise AssertionError("the client does not see the window Marionette opened")
-                        time.sleep(0.02)
+                        open_page.wait_for_timeout(20)  # the client's events come only while a call of the client runs
                     open_page.close()
                     open_page = fresh[0]
                     open_page.goto(url, wait_until="commit", timeout=30000)

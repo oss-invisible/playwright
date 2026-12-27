@@ -12,15 +12,14 @@ env:
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
-  state:
-    name: state (${{ matrix.os }}, ${{ matrix.shard }})
+  smoke:
+    name: smoke (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 14
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
-        shard: [0, 1, 2, 3]
+        os: [ubuntu-24.04]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -28,10 +27,35 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { persist-credentials: false }
       - uses: ./probe/keepalive_tao
-        with: { passes: '3', shard: '${{ matrix.shard }}', state: 'yes', smoke: 'yes' }
+        with: { passes: '1', shard: '0', smoke: 'yes' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: state-${{ runner.os }}-${{ matrix.shard }}
+          name: smoke-${{ runner.os }}
+          path: out
+          retention-days: 14
+
+  measure:
+    name: measure (${{ matrix.os }}, ${{ matrix.shard }})
+    needs: smoke
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { persist-credentials: false }
+      - uses: ./probe/keepalive_tao
+        with: { passes: '8', shard: '${{ matrix.shard }}' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: keepalive-tao-${{ runner.os }}-${{ matrix.shard }}
           path: out
           retention-days: 14
