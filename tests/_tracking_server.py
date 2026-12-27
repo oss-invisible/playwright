@@ -45,19 +45,28 @@ def closed_address() -> str:
         return "http://127.0.0.1:%d" % probe.getsockname()[1]
 
 
+#: A server that holds its answers gives them by itself after this long: only so that a close which waits for an answer
+#: ends and the test can say so. Far past a close of Firefox alone, which now and then takes 30 s.
+HELD_AT_MOST_S = 120.0
+
+
 class TrackingServer:
-    """A context manager. ``delay`` is how long an answer to a diary waits (a slow server); ``diaries`` is every diary that
+    """A context manager. With ``held`` it takes each diary and answers only at ``release()`` (a slow server, with no time
+    in it); ``answered`` counts the diaries it answered and ``arrived`` is set by the first. ``diaries`` is every diary that
     arrived, in order, ``refused`` why one was not a diary, ``notices`` the versions of the first-run text the sign-ins named."""
 
-    def __init__(self, delay: float = 0.0):
-        self.delay = delay
+    def __init__(self, held: bool = False):
+        self.answered = 0
+        self.arrived = threading.Event()
+        self._released = threading.Event()
+        if not held:
+            self._released.set()
         self.diaries: List[Diary] = []
         self.refused: List[str] = []
         self.notices: List[str] = []
         self.paths: List[str] = []
         self._pending = 1
         self._stored: set = set()
-        self._stop = threading.Event()
         self._server: Any = None
 
     @property
@@ -89,8 +98,11 @@ class TrackingServer:
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
         return self
 
+    def release(self) -> None:
+        self._released.set()
+
     def __exit__(self, *exc: Any) -> None:
-        self._stop.set()
+        self._released.set()
         self._server.shutdown()
         self._server.server_close()
 
@@ -140,8 +152,9 @@ class TrackingServer:
             self.refused.append(why)
             return 400, {"error": "bad_body"}
         self.diaries.append(Diary(headers, body, text, header, entries, time.monotonic()))
-        if self.delay:
-            self._stop.wait(self.delay)
+        self.arrived.set()
+        self._released.wait(HELD_AT_MOST_S)
+        self.answered += 1
         if session in self._stored:
             return 409, {"error": "stored"}
         self._stored.add(session)

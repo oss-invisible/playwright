@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import statistics
 import threading
+import time
 from http.server import BaseHTTPRequestHandler
 
 import pytest
@@ -22,13 +23,15 @@ from _servers import LocalServer
 from _stock_twin import OwnDisplay, differences, stock_client
 from _tracking_server import TrackingServer
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 ENGINE = "firefox-80"
 #: Two load times of the same build within this ratio are the same.
 LOAD_MARGIN = 0.05
 #: Pairs of loads, one with the tracking and one without, and how many of the first are the warm-up.
 PAIRS, WARM_UP = 30, 4
+#: The wait for the page's chain of requests gives up after this long: only so that a page that never ends it cannot hang.
+LOAD_GUARD_S = 60.0
 
 _SEEN = b"""<!doctype html><meta charset=utf-8><title>seen</title><link rel=icon href="data:,">
 <script>
@@ -202,8 +205,10 @@ async def _timed(browser, url):
     page = await browser.new_page()
     try:
         await page.goto(url + "/timed")
+        give_up = time.monotonic() + LOAD_GUARD_S
         while not await page.evaluate("window.__done"):
-            pass
+            if time.monotonic() > give_up:
+                raise AssertionError("the page never ended its chain of requests")
         navigation = await page.evaluate("performance.getEntriesByType('navigation')[0].duration")
         return navigation, await page.evaluate("window.__chain")
     finally:
