@@ -3,7 +3,7 @@ name: probe-keepalive-tao
 # Probe branch only: which part of the product makes the TAO page fail more often than on retail (probe/keepalive_tao/). Measures, judges nothing.
 on:
   push:
-    branches: [probe/80-keepalive-tao]
+    branches: [probe/80-keepalive-order]
 
 permissions:
   contents: read
@@ -44,7 +44,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04]
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        shard: [0, 1, 2, 3, 4]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}

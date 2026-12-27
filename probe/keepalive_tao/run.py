@@ -34,10 +34,34 @@ CLIENT = {"ours": "ours", "off": "off", "off-a": "off-a", "off-d": "off-d"}
 MARIONETTE = {"m2": ("off", "tab", False, False), "m2-win": ("off", "win", False, False), "m2-win-a": ("off-a", "win", False, False), "m2-win-b": ("off-b", "win", False, False),
               "m2-win-c": ("off-c", "win", False, False), "m2-win-d": ("off-d", "win", False, False), "m2-win-e": ("off-e", "win", False, False),
               "m3-win": ("off-m3", "win", False, False), "m2-cont": ("off", "win", True, False), "n-cont": ("off-n", "win", True, True)}
-ARMS = ("retail", "ours-paced", "ours", "retail2")  # ours with retail's time between the birth of the window and the navigation, ours as the bank runs it, retail twice for its own noise
+ARMS = ("retail", "ours-paced", "ours")  # ours with retail's time between the birth of the window and the navigation, and as the bank runs it
 
 IMG = "/content-security-policy/img-src/img-src-none-blocks-css-background-image.html"
 KEEPALIVE = "/fetch/api/redirect/redirect-keepalive.https.any.html"
+ORDER = "/fetch/api/redirect/probe-order.https.any.html"
+# The set-up of the failing sub-test (keepalive-helper.js, keepaliveRedirectTest), with both listeners set BEFORE the frame is added: which comes first, the frame's message or its load.
+ORDER_JS = """// META: global=window
+// META: timeout=long
+// META: script=/common/utils.js
+// META: script=/common/get-host-info.sub.js
+// META: script=../resources/keepalive-helper.js
+'use strict';
+const {HTTP_NOTSAMESITE_ORIGIN, HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+promise_test(async (test) => {
+  const tokenToStash = token();
+  const seen = {message: null, load: null, stash: null};
+  const iframe = document.createElement('iframe');
+  iframe.src = getKeepAliveAndRedirectIframeUrl(tokenToStash, HTTPS_NOTSAMESITE_ORIGIN, HTTP_NOTSAMESITE_ORIGIN, false);
+  let born = 0;
+  window.addEventListener('message', (event) => { if (event.data === tokenToStash) seen.message = performance.now() - born; });
+  iframe.addEventListener('load', () => { seen.load = performance.now() - born; });
+  born = performance.now();
+  document.body.appendChild(iframe);
+  await new Promise(resolve => test.step_timeout(resolve, 5000));
+  seen.stash = await queryToken(tokenToStash);
+  assert_unreached('ORDER ' + JSON.stringify(seen));
+}, 'probe order');
+"""
 TAO = "/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html"
 
 # A window with the same arguments the client's new_page gives it (TargetRegistry._newPageInternal), from one.py of the observer probe.
@@ -513,6 +537,7 @@ def main() -> int:
     parser.add_argument("--smoke", action="store_true", help="red if a page of any arm gave no report")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    (args.wpt / "fetch" / "api" / "redirect" / "probe-order.https.any.js").write_text(ORDER_JS, encoding="utf-8", newline="\n")
     system = platform.system().lower()
     arms = json.loads(args.arms.read_text(encoding="utf-8"))
     work = Path(tempfile.mkdtemp(prefix="probe-keepalive-"))
@@ -538,7 +563,7 @@ def main() -> int:
             number = args.shard * args.passes + turn
             start = turn % len(ARMS)  # the first pass of every job begins with retail, whose gap the paced arm needs
             for side in ARMS[start:] + ARMS[:start]:
-                pages = [IMG, KEEPALIVE, TAO]        # the TAO page in a browser that has run the two others, as in the run that showed the gap (52003155877)
+                pages = [ORDER]
                 loaded = []
                 begun = time.monotonic()
 
