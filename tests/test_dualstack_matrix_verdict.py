@@ -1,4 +1,4 @@
-"""The matrix of "our browser against retail 159 in the dual-stack lab" (``_dualstack_matrix``) judges what its docstring says, with no browser and no lab.
+"""The matrix of "our browser against retail 162 in the dual-stack lab" (``_dualstack_matrix``) judges what its docstring says, with no browser and no lab.
 
 What is held:
 
@@ -2815,7 +2815,7 @@ def test_no_other_reference_of_the_matrix_is_given_happy_eyeballs_off_and_none_o
 def test_the_record_of_the_plain_preconnect_reference_lists_happy_eyeballs_among_the_prefs_that_differ(monkeypatch):
     """The record of the retail run says what it was given beyond the defaults of the retail build (``prefs_that_differ``), as for every other pref of a case; the browser is not launched here."""
     def missing() -> str:
-        raise cells.retail.MissingReference("MISSING REFERENCE: no retail Firefox 159")
+        raise cells.retail.MissingReference("MISSING REFERENCE: no retail Firefox 162")
 
     monkeypatch.setattr(cells.retail, "retail_executable", missing)
     reference = m.cell_by_id("preconnect-socks5-proxy-plain").ref_family

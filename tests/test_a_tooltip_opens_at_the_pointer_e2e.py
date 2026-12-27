@@ -1,4 +1,4 @@
-"""The tooltip of an element with a ``title`` opens at the pointer as it does on retail Firefox 159, in the top document and in a frame of another site.
+"""The tooltip of an element with a ``title`` opens at the pointer as it does on retail Firefox 162, in the top document and in a frame of another site.
 
 THIS IS A PRODUCT MEASUREMENT, NOT A PAGE-VISIBLE ONE: a page cannot read where a tooltip opens. But the point the browser opens it at is the event's screen point
 (``ChromeTooltipListener::MouseMove`` keeps ``ScreenPointLayoutDevicePix`` of the mouse event, ``nsDocShellTreeOwner.cpp``, and ``XULBrowserWindow.showTooltip`` in the parent
@@ -6,7 +6,7 @@ calls ``#remoteBrowserTooltip.openPopupAtScreen(x / devicePixelRatio, y / device
 process, so that event point is a DECLARED screen point; opened as it is, the tooltip would sit away from the pointer by (declared - real) origin, and, in a frame of another
 process, by the declared chrome offset of its matrix as well. The engine maps the point back to the real one in the parent, before the popup opens (the tooltip map).
 
-THE VERDICT IS "THE SAME OFFSET AS RETAIL". Retail Firefox 159 (the official build, driven by Marionette alone, no Playwright, headed on a display of its own: ``_retail_reference``) does the
+THE VERDICT IS "THE SAME OFFSET AS RETAIL". Retail Firefox 162 (the official build, driven by Marionette alone, no Playwright, headed on a display of its own: ``_retail_reference``) does the
 same steps, one browser at a time, on the same local pages, at the same display scale and in a window of the same outer size as ours (the retail window is set to it, and both inner sizes are compared first: a difference is BROKEN CONTROL); the tooltip's offset from the pointer on ours equals retail's within two device pixels. The rule Firefox computes
 (``tooltip_offset()``: ``LookAndFeel::kDefaultTooltipOffset`` = 21 CSS pixels, widget/LookAndFeel.h:349, ``nsMenuPopupFrame::GetMargin`` layout/xul/nsMenuPopupFrame.cpp:2249; on Windows
 ``GetTooltipOffsetVertical``, widget/windows/nsLookAndFeel.cpp:43-51, makes it ceil(21 * cursor size / 32) when the system cursor size is not 32) is in each record as a cross-check

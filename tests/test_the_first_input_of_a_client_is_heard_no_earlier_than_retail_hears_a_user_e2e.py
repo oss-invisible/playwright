@@ -1,4 +1,4 @@
-"""The first input of a client is received by a page no earlier than retail Firefox 159 gives it the input of a user, on the same runner.
+"""The first input of a client is received by a page no earlier than retail Firefox 162 gives it the input of a user, on the same runner.
 
 The time judged is that of receipt, the clock of the page when its listener runs. The ``timeStamp`` of an input of the system is that of its birth, and an input born
 before the document takes input can wait in the queue and be received after: retail gives such a page a ``timeStamp`` far below the rule, so the birth is no floor.

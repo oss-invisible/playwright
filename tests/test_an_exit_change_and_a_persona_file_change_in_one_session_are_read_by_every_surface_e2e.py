@@ -28,7 +28,7 @@ In every step, once the waits have ended, each surface says the same value for e
 opened now, on the service worker that was alive, on a page of the same context and on a new context opened after the step.
 
 The declared difference from retail is the one of decisions wrapper-08 and wrapper-18: retail has no exit and no persona file, so its zone, its position and its languages do not move while a session is open, and ours moves exactly the
-fields named above. That difference is measured against retail Firefox 159 behind the same gateway by
+fields named above. That difference is measured against retail Firefox 162 behind the same gateway by
 stock-test: tests/test_the_zone_follows_the_exit_against_retail_e2e.py::test_the_zone_of_ours_follows_the_exit_and_the_one_of_retail_does_not
 This file adds no retail reference: it proves, on ours, that the two sources of change leave no field with two values.
 

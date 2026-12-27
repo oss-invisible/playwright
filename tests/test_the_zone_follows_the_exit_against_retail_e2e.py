@@ -20,7 +20,7 @@ The arms (one launch each, read by the tests below):
   an event it waits on, and its identity is read: a restarted worker would have been born in London and proves nothing), and a popup opened now, and a page opened after the change.
 * ours with ``timezone_id="Asia/Tokyo"`` in a New York session: first with no change of exit, the popup read at once and the service worker say Asia/Tokyo; then the exit changes to London (the same way, the check made due and a new context starts it),
   a second context with no zone of its own says Europe/London (the control: the session did follow), and every surface of the first, the same page, the same workers, the same service worker and a popup opened now, still says Asia/Tokyo.
-* retail Firefox 159 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip), directly the browser of a user but with the SOCKS5 proxy of the gateway given by its prefs (loopback goes through it, so the gateway carries
+* retail Firefox 162 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip), directly the browser of a user but with the SOCKS5 proxy of the gateway given by its prefs (loopback goes through it, so the gateway carries
   the pages), reads the surfaces it has without a user (document, worker, frame of another site), the gateway declares the second exit, it reads them again on the same page, and loads a new page after the change.
 
 The declared difference from retail: the zone and the position of ours follow the exit of the proxy, those of retail do not (retail has no exit: the zone is that of the system of the machine, whatever the proxy does).
@@ -444,7 +444,7 @@ def tokyo(firefox_binary, _the_lab_declares_the_exit):
 
 @pytest.fixture(scope="module")
 def retail_reading():
-    """Retail Firefox 159 behind the gateway, read before the exit changes, on the same page after it, and on a page loaded after it."""
+    """Retail Firefox 162 behind the gateway, read before the exit changes, on the same page after it, and on a page loaded after it."""
     with Sites() as sites, coherent(exit_ip=EXIT) as gateway:
         serve(sites)
         prefs = dict(RETAIL_PREFS)

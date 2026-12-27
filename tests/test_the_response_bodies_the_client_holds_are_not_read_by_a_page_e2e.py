@@ -1,8 +1,8 @@
-"""What a page reads while the client holds the bodies of its responses is what it reads on retail Firefox 159: its storage, the hit of its cache, and the time its load takes.
+"""What a page reads while the client holds the bodies of its responses is what it reads on retail Firefox 162: its storage, the hit of its cache, and the time its load takes.
 
 WHY. The engine's Juggler keeps the body of every response for the client (``response.body()``) in files of the local profile (``<local profile>/juggler-bodies/<page>/``) and not as strings in
 the memory of the main process. Nothing of that is for a page to see: a page reads what the browser exposes to it, and a Firefox that is used by a person keeps no body for anyone. So the
-readings that a body kept on disk could move are measured, with the bodies held and without them, on ours and on retail Firefox 159 (the reference of ``tests/_retail_reference.py``: the official
+readings that a body kept on disk could move are measured, with the bodies held and without them, on ours and on retail Firefox 162 (the reference of ``tests/_retail_reference.py``: the official
 build, driven by Marionette alone, no Playwright), one browser at a time, the reference first and ours second, on the pages of one local server (never a host of the world).
 
 WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the client):
@@ -514,7 +514,7 @@ def _measure(site: _Site, driver: Driver) -> Dict[str, Any]:
 
 
 def _twin(firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """``(retail's record, ours)``: retail Firefox 159 first, closed with its whole tree, then ours. A retail that cannot be driven is BROKEN CONTROL, not a finding about ours."""
+    """``(retail's record, ours)``: retail Firefox 162 first, closed with its whole tree, then ours. A retail that cannot be driven is BROKEN CONTROL, not a finding about ours."""
     executable = retail_executable()
     try:
         with RetailSession(executable, CASES[CASE][0]) as session:
@@ -522,7 +522,7 @@ def _twin(firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> T
     except BrokenControl:
         raise
     except Exception as exc:        # noqa: BLE001  whatever stops the reference stops no finding about ours
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 could not be driven through the steps of %s: %s: %s" % (CASE, type(exc).__name__, exc)) from exc
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 could not be driven through the steps of %s: %s: %s" % (CASE, type(exc).__name__, exc)) from exc
     with launch_case(firefox_binary, CASE, **_marionette.launch()) as browser:
         context = browser.new_context()     # the pages of the steps come from a context of browser.new_context(): the context of browser.new_page() refuses more pages, as on stock
         page = context.new_page()       # first: the window the chrome session below waits for
@@ -670,7 +670,7 @@ def _verdict(case: str, retail: Dict[str, Any], ours: Dict[str, Any]) -> str:
     """The message of a twin that is red, or empty. BrokenControl when the reference itself does not give the readings the comparison needs."""
     control = _own_problems(retail)
     if control:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 does not give what a reference of this twin must give:\n  %s%s"
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 does not give what a reference of this twin must give:\n  %s%s"
                             % ("\n  ".join(control), both(case, retail, ours, "retail")))
     problems = ["ours: " + problem for problem in _own_problems(ours)] + _compare(retail, ours)
     if not problems:
@@ -680,7 +680,7 @@ def _verdict(case: str, retail: Dict[str, Any], ours: Dict[str, Any]) -> str:
     else:
         problems.append("the load, ours against retail (not a finding): " + _load_readings(retail, ours))
     problems.append(_zero_hits(retail, ours))
-    return ("%s: what a page reads while the client holds the bodies of its responses is not what retail Firefox 159 reads:\n  %s%s"
+    return ("%s: what a page reads while the client holds the bodies of its responses is not what retail Firefox 162 reads:\n  %s%s"
             % (case, "\n  ".join(problems), both(case, retail, ours, "retail")))
 
 

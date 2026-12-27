@@ -4,7 +4,7 @@ A page reads it with two listeners on one event: the first queues a microtask, t
 between the two listeners; an event born inside JavaScript that is already running does not. The calls of the client ran inside the message of Juggler's actor, so ``page.focus()``,
 ``fill()``, ``select_text()``, ``press()``, ``blur()``, a range, a color and ``set_input_files()`` gave the page ``False`` where a user gives it ``True``.
 
-THE SOURCE OF THE EXPECTATION is retail Firefox 159 driven by the mouse and the keyboard of the system (``SendInput``), measured in the same run on Windows: for each call the gesture a user
+THE SOURCE OF THE EXPECTATION is retail Firefox 162 driven by the mouse and the keyboard of the system (``SendInput``), measured in the same run on Windows: for each call the gesture a user
 would make for it, a click, keys, a choice in the open dropdown, the dialog of the system for a file and for a color. Retail is held to :data:`EXPECTED` first, so a change of Mozilla
 is told by this test and not absorbed. ``input`` of typed text, and ``input``/``change`` of a select and of a date, read ``False`` there: retail makes them from script (the editor's key
 listener, ``SelectChild``, ``datetimebox.js``), and ours keep that. On Linux there is no retail build and no system input in this leg, so ours is held to the table, which the Windows leg

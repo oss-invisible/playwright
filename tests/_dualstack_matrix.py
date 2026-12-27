@@ -1,9 +1,9 @@
-"""The matrix "our browser against retail Firefox 159 in the same dual-stack lab": the cases, the reference of each, and the pure verdict "same outcome as retail". No browser, no network here.
+"""The matrix "our browser against retail Firefox 162 in the same dual-stack lab": the cases, the reference of each, and the pure verdict "same outcome as retail". No browser, no network here.
 
 ``test_dualstack_matrix_e2e.py`` builds the lab (``_dualstack_lab``), starts its services, proxies and trap, runs each case with the executor of the cells (``_dualstack_cells``: retail first, then ours, never
 at once on one machine) and hands the records to this module. ``test_dualstack_matrix_verdict.py`` holds this module's logic against synthetic records.
 
-THE CASES (``cells_catalogue``). Each cell is run by OURS in a network of the lab and compared with RETAIL 159, DIRECT, in the network that has the same exit (``road_references``):
+THE CASES (``cells_catalogue``). Each cell is run by OURS in a network of the lab and compared with RETAIL 162, DIRECT, in the network that has the same exit (``road_references``):
 
 * a direct road in ``cli4``, ``cli6``, ``cli46``, ``cli46u``: the reference is the retail in the same network;
 * a road through a proxy (``clipx``, the browser with no direct road; proxies in ``ds-px``), the kinds ``http``, ``https``, ``socks5`` with UDP ``both``, ``v4`` and ``none``, ``socks4``, each under the exit
@@ -209,7 +209,7 @@ def ours_starts_on_a_new_profile(executor: str, road: Optional["Road"], workload
 
 @dataclass(frozen=True)
 class Reference:
-    """One run of retail 159: the network it runs in (a label of the plan; ``clipx`` with a ``road`` is the retail through that proxy), what it visits and the prefs it is given."""
+    """One run of retail 162: the network it runs in (a label of the plan; ``clipx`` with a ``road`` is the retail through that proxy), what it visits and the prefs it is given."""
     net: str
     workload: str
     road: Optional[Road] = None
@@ -4924,7 +4924,7 @@ def summary_rows(report: Dict[str, Any]) -> List[Dict[str, str]]:
 
 def render_markdown(report: Dict[str, Any]) -> str:
     """The report of a part as Markdown: the verdict, then one line per cell with its references and what differs."""
-    lines = ["## Dual-stack matrix: our browser against retail 159 (part %s, %s)" % (report["part"], report["platform"]), "",
+    lines = ["## Dual-stack matrix: our browser against retail 162 (part %s, %s)" % (report["part"], report["platform"]), "",
              "Verdict: **%s**" % ("same as retail, but for the declared differences" if not report["red"] else "RED (%d)" % len(report["red"])), ""]
     if report.get("mozilla_unreachable"):
         lines += ["Mozilla was made unreachable from the runner for this run (the input mozilla_unreachable of the dispatch; the names and addresses blocked: mozilla-unreachable.json).", ""]

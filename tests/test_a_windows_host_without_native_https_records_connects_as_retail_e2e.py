@@ -1,4 +1,4 @@
-"""On a Windows host below build 22000 the system resolver gives no HTTPS record (DNS type 65), and our browser connects as the retail Firefox 159.0 of the same host does.
+"""On a Windows host below build 22000 the system resolver gives no HTTPS record (DNS type 65), and our browser connects as the retail Firefox 162.0.2 of the same host does.
 
 THE DECLARED LIMIT. Windows Server 2022 (build 20348, the windows-2022 image) is below Windows 11: its ``DnsQuery_A`` returns no HTTPS record, so Firefox asks for none there
 (``netwerk/dns/nsHostResolver.cpp``: the native HTTPS query is on from build 22000 of the HOST), and neither does ours, which makes no DNS query of its own to fill the gap.

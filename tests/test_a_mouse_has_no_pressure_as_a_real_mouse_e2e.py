@@ -4,7 +4,7 @@ A mouse has no pressure sensor: on retail Firefox on Windows ``MouseEvent.mozPre
 0.5 while a button is down belongs to the Pointer Events only, which the engine computes from the buttons (their ``mozPressure`` is the same as their ``pressure``). Our
 mouse passed 0.5 to the engine whenever a button was down, so a page read ``mozPressure`` 0.5 on a ``mousedown``.
 
-THE SOURCE OF THE EXPECTATION is retail Firefox 159 driven by the real mouse of the system (``SendInput``), measured in the same run on Windows: the rule below is held on its
+THE SOURCE OF THE EXPECTATION is retail Firefox 162 driven by the real mouse of the system (``SendInput``), measured in the same run on Windows: the rule below is held on its
 records, and ours are compared with them event type by event type. On Linux there is no retail build and no system mouse in this leg, so ours is held to the rule alone, which the
 Windows leg proves on retail.
 

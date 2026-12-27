@@ -1,6 +1,6 @@
 """The verdicts of the twin of what a page reads while the client holds the bodies of its responses see each defect, and only a defect.
 
-``tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py`` decides in pure functions over two records (retail Firefox 159 first, ours second): ``_own_problems`` (what is wrong
+``tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py`` decides in pure functions over two records (retail Firefox 162 first, ours second): ``_own_problems`` (what is wrong
 with the record of one browser), ``_compare`` (ours against retail, the limits measured from retail's own spread in the run), ``_verdict`` (the message, or BROKEN CONTROL when the reference itself
 gives no reading) and ``_statistics`` (``load_SMALL``, ``y``, ``x`` and the mean of the lowest 90% of the two times of the cache hits: the duration, and the time from the request to the response). Without a browser, with records made here and with the
 records of real runs (``tests/data/bodies_twin/``), this file proves what that verdict says:

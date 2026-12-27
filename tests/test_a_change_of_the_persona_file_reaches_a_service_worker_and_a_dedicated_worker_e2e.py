@@ -15,7 +15,7 @@ values a person may change while it runs. These two tests read the change from t
    a read that began on one GPU and ended on the other is cut by the change, and every one of its values still belongs to one of the two, the old ones
    first. No whole read of the old GPU comes after a whole read of the new one. A worker born after the change reads the new GPU whole, and it is the one
    the first worker settled on.
-3. The same GPU on retail Firefox in the same window of time. Retail Firefox 159 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip) runs the same page and the same worker while the file of ours
+3. The same GPU on retail Firefox in the same window of time. Retail Firefox 162 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip) runs the same page and the same worker while the file of ours
    changes: at the start of the window it reads the GPU of its machine (a worker born then, and a worker that loops), at the end of the window it reads it again, and a retail Firefox has no file to
    change, so every one of its reads is the same: ONE value. Ours reads TWO, the old GPU and then the new one. The declared difference from retail (the decision wrapper-18) is exactly that, and
    the test is red when ours reads one (the difference is gone) and when retail reads two (the reference is broken: no finding about ours).

@@ -1,6 +1,6 @@
 """The cell of a proxy that takes the name (``test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py``) reads the order of the CONNECTs each proxy was sent, with no browser and no lab.
 
-What is held: the declared difference is a CONNECT of a LOOKUP (the host of a DNS-over-HTTPS provider) ahead of the CONNECT of the page, and retail Firefox 159 sends none (stock-test: tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py::test_behind_a_socks5_proxy_that_takes_the_name_the_page_loads_when_the_lookup_of_the_name_gets_no_answer). What retail does send ahead of the page behind a proxy
+What is held: the declared difference is a CONNECT of a LOOKUP (the host of a DNS-over-HTTPS provider) ahead of the CONNECT of the page, and retail Firefox 162 sends none (stock-test: tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py::test_behind_a_socks5_proxy_that_takes_the_name_the_page_loads_when_the_lookup_of_the_name_gets_no_answer). What retail does send ahead of the page behind a proxy
 that takes every name is its own background (the settings of Firefox, the signatures of its content: run 50727996117 of the candidate 16, retail's ``firefox.settings.services.mozilla.com``, ``firefox-settings-attachments.cdn.mozilla.net``
 and ``content-signature-2.cdn.mozilla.net`` ahead of the page, in the four cells), which is no lookup and is no reason for the cell to be red.
 """

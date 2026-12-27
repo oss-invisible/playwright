@@ -1,7 +1,7 @@
 """E2E: the time a browser spends resolving a name it has never seen is DNS time for the page, behind an HTTP, an HTTPS and a SOCKS5 proxy as on retail.
 
 What a page reads. Resource Timing of a fetch to a new name gives three numbers: ``gap`` (``domainLookupStart - startTime``, what passed before the DNS phase began),
-``dns`` (``domainLookupEnd - domainLookupStart``) and ``connect`` (``connectEnd - connectStart``). On retail Firefox 159 connected directly the time of the resolution is
+``dns`` (``domainLookupEnd - domainLookupStart``) and ``connect`` (``connectEnd - connectStart``). On retail Firefox 162 connected directly the time of the resolution is
 the DNS phase: ``dns`` is the time the answer took and ``gap`` is small. A browser that spends that time before ``domainLookupStart`` instead (the transaction is
 held while the name is resolved, and the phase is marked afterwards) shows ``dns`` about 0 and a ``gap`` as long as the resolution: a page reads that as a browser that
 never resolved the name.
@@ -13,7 +13,7 @@ what it waits for is the end of a fetch, with a deadline.
 The arms here, one lab, loopback only (the lab proxies refuse every address outside it, the names resolve at the FakeDoh and nowhere else, the machine's network and hosts file
 are not touched):
 
-* retail Firefox 159 connected directly, DNS over HTTPS (TRR mode 3) to the same FakeDoh: the reference, the model of a user at the exit (``dualstack_known_differences.json``);
+* retail Firefox 162 connected directly, DNS over HTTPS (TRR mode 3) to the same FakeDoh: the reference, the model of a user at the exit (``dualstack_known_differences.json``);
 * ours behind the lab HTTP proxy, ours behind the lab HTTPS proxy, ours behind the lab SOCKS5 proxy, each launched as the product launches it: the proxy goes to the core, the DoH
   provider and its bootstrap address are the FakeDoh's. The engine has two SOCKS5 roads, chosen from the exit the core measured for the proxy (``invisible_core._exit.Exit.forms``, carried to the engine by
   the first command of the launch): the ADDRESS road (forms ``accepted``: the proxy answered the exit echoes and tunnels addresses; the engine resolves the name with its DoH through the proxy and the
@@ -54,11 +54,11 @@ the engine of 76 (the lookup of the origin behind such a proxy starts when the c
 The SOCKS5 hold. A visit behind a SOCKS5 proxy must make exactly one tunnel to the site: the connection the channel opens speculatively waits for the lookup, and the transaction goes out on it. The lab proxy holds that CONNECT by
 ``HOLD_MS`` before its SOCKS5 reply (``LabProxy.hold_first_accepted`` with ``of=1``, armed for one visit and disarmed after it). The record of the held CONNECT is written before its hold and carries ``hold_ms`` from then on, and the
 records of the visit are counted only after the event that it is written (``wait_for_both_connects_recorded``, bound by a guard). The hold is the stimulus of the lab (a connection that is slow on purpose). The source of the count is
-retail Firefox 159 behind the same SOCKS5 proxy, which runs in the same run, under the same hold, before ours (``retail_behind_socks5``): every visit of retail shows one tunnel and one held CONNECT, else it is a
+retail Firefox 162 behind the same SOCKS5 proxy, which runs in the same run, under the same hold, before ours (``retail_behind_socks5``): every visit of retail shows one tunnel and one held CONNECT, else it is a
 ``BrokenControl`` (measured: study probe run 51498755525, one connection and one CONNECT in 8 visits of 8, direct and behind SOCKS5). A second tunnel of ours is red, with the tunnel counts of both; a visit of ours with none,
 or with no held CONNECT, ran another case and is a lab failure, never a pass.
 
-The name road. NAME_ROAD_DIFFERENCE: declared difference, closes with the correction of the DNS phase on the name road in the next engine: behind a SOCKS5 proxy whose road is not measured the name goes to the proxy and the transaction is held for the engine's own lookup, so in some visits the page reads a DNS phase of almost zero attached to connectStart (dns <= 1 and gap + dns < DELAY_MS - 1), where retail Firefox 159 connected directly reads the resolution as DNS time. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase.
+The name road. NAME_ROAD_DIFFERENCE: declared difference, closes with the correction of the DNS phase on the name road in the next engine: behind a SOCKS5 proxy whose road is not measured the name goes to the proxy and the transaction is held for the engine's own lookup, so in some visits the page reads a DNS phase of almost zero attached to connectStart (dns <= 1 and gap + dns < DELAY_MS - 1), where retail Firefox 162 connected directly reads the resolution as DNS time. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase.
 That difference is intermittent (measured on Windows, candidate run 50425391584: 2 visits of 8 read gap 0.0, dns 0.0, connect about 257 ms, the other six the prefetch's times), so the test of that arm has the same lab and the same control of retail as the others and judges EVERY visit alone: each gives one of the admitted outcomes, the prefetch's times, the connection's times, the serialized times (``SERIAL_TIMES``, as every arm behind a proxy of the session) or the numbers above (``NAME_ROAD_TIMES``, admitted only in this arm), and any other result is red. It is red also when no visit gives the prefetch's times, when a visit shows no tunnel of its own, or when a CONNECT to the site carries an address (the lab did not run the name road: a failure of the lab). It is never red because no visit shows the numbers above: a count of visits that must show an intermittent result would be a random red. The count k of N is only printed. When the correction of the DNS phase on the name road is in the engine, this case is narrowed to the two outcomes of retail (the prefetch's times and the connection's times) and ``NAME_ROAD_TIMES`` is taken out. On the address road (the ``socks5`` case) those numbers are not admitted.
 
 The fifth arm, ours launched with NO proxy, is in ``test_a_new_name_costs_dns_time_with_no_proxy_linux_e2e.py``: with no proxy a browser resolves every lookup with the resolver of the machine, whatever the global TRR
@@ -124,7 +124,7 @@ NAME_ROAD_ARM = "socks5-name"
 #: What the arm ``NAME_ROAD_ARM`` admits besides the outcomes of every arm, the sentence of the module docstring ("The name road"): the open defect that the next engine corrects. It is intermittent (2 visits of 8 on Windows, candidate run 50425391584), so the test admits it in every visit and never requires it; the count of visits that show it is only printed.
 #: stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase
 NAME_ROAD_DIFFERENCE = ("declared difference, closes with the correction of the DNS phase on the name road in the next engine: behind a SOCKS5 proxy whose road is not measured the name goes to the proxy and the transaction is held for the engine's own lookup, "
-                        "so in some visits the page reads a DNS phase of almost zero attached to connectStart (dns <= 1 and gap + dns < DELAY_MS - 1), where retail Firefox 159 connected directly reads the resolution as DNS time")
+                        "so in some visits the page reads a DNS phase of almost zero attached to connectStart (dns <= 1 and gap + dns < DELAY_MS - 1), where retail Firefox 162 connected directly reads the resolution as DNS time")
 #: What the CONNECT to the site carries on each SOCKS5 road (``_dualstack_proxies``: ATYP 1 and 4 an address, 3 the name).
 ADDRESS_ATYPS = (dsp.ATYP_V4, dsp.ATYP_V6)
 NAME_ATYPS = (dsp.ATYP_NAME,)
@@ -333,16 +333,16 @@ def _wrong_road(connects: List[Dict[str, Any]], road: str, atyps: Any) -> Option
 
 
 def _require_the_retail_control(lab: Lab, retail_arm: Dict[str, Any]) -> None:
-    """The control of every test of this file that is judged against retail: retail Firefox 159 connected directly gives, in every visit, one of the outcomes of its arm and at least one visit gives the prefetch's times, and the lab saw what it needs; else ``BrokenControl``, a lab failure, with every retail visit in the message."""
+    """The control of every test of this file that is judged against retail: retail Firefox 162 connected directly gives, in every visit, one of the outcomes of its arm and at least one visit gives the prefetch's times, and the lab saw what it needs; else ``BrokenControl``, a lab failure, with every retail visit in the message."""
     if not retail_arm["ok"] or not retail_arm["lab_ok"]:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours, lab failure: retail Firefox 159, connected directly with DNS over HTTPS to the FakeDoh that holds each answer %d ms, does not give in every visit "
+        raise BrokenControl("BROKEN CONTROL, no finding about ours, lab failure: retail Firefox 162, connected directly with DNS over HTTPS to the FakeDoh that holds each answer %d ms, does not give in every visit "
                             "the prefetch's times or the connection's times of nsHttpChannel.cpp:10426-10434 or the times of a lookup that started late, with at least one visit that gives the prefetch's times, or the lab did not see what it needs in one: %s%s"
                             % (DELAY_MS, " | ".join(_problems(retail_arm)), _report(lab)))
 
 
 @pytest.fixture(scope="module")
 def retail_arm(lab):
-    """Retail Firefox 159, directly connected, resolving by DoH to the FakeDoh: the arm the others are judged by. Its numbers are read once per module."""
+    """Retail Firefox 162, directly connected, resolving by DoH to the FakeDoh: the arm the others are judged by. Its numbers are read once per module."""
     with retail_page(lab) as (evaluate, pause):
         lab.arms["retail"] = _arm(_visits(lab, evaluate, pause), "retail")
     return lab.arms["retail"]
@@ -350,7 +350,7 @@ def retail_arm(lab):
 
 @pytest.fixture(scope="module")
 def retail_behind_socks5(lab):
-    """The tunnels to the site of retail Firefox 159 behind the SOCKS5 lab proxy with the prefs a user's proxy settings write, under the same hold as ours, one number per visit: the source of the count of ours.
+    """The tunnels to the site of retail Firefox 162 behind the SOCKS5 lab proxy with the prefs a user's proxy settings write, under the same hold as ours, one number per visit: the source of the count of ours.
     A visit that does not show one tunnel, held, is a ``BrokenControl``."""
     proxy = lab_of._start_proxy(lab, "socks5", "retail-socks5")
     try:
@@ -361,14 +361,14 @@ def retail_behind_socks5(lab):
         proxy.stop()
     tunnels, held = [v["tunnels"] for v in visits], [len(v["held"]) for v in visits]
     if tunnels != [1] * len(visits) or held != [1] * len(visits):
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 behind the SOCKS5 proxy does not show one tunnel to the site, held, in every visit (tunnels %s, held %s)" % (tunnels, held))
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 behind the SOCKS5 proxy does not show one tunnel to the site, held, in every visit (tunnels %s, held %s)" % (tunnels, held))
     return tunnels
 
 
 def _require_no_second_tunnel(arm: Dict[str, Any], retail_tunnels: List[int]) -> None:
     """Ours opens no more tunnels to the site than retail behind the same proxy: a second one is a finding, with the counts of both."""
     ours = [v["tunnels"] for v in arm["visits"]]
-    assert max(ours) <= 1, "a first visit of a new name opens a second tunnel to the site, that retail Firefox 159 behind the same proxy does not: ours %s, retail %s" % (ours, retail_tunnels)
+    assert max(ours) <= 1, "a first visit of a new name opens a second tunnel to the site, that retail Firefox 162 behind the same proxy does not: ours %s, retail %s" % (ours, retail_tunnels)
 
 
 # ============================================================================================================ tests
@@ -410,7 +410,7 @@ def test_a_new_name_costs_dns_time_behind_a_proxy(kind, lab, retail_arm, trust_m
 
 # ----------------------------------------------------------------------------------------------------------- the name road
 def test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase(lab, retail_arm, retail_behind_socks5, trust_model, engine_at_least, engine_reaches, tmp_path):
-    """Behind a SOCKS5 proxy whose road is not measured (the exit has every form ``unmeasured``: the NAME road, the CONNECT carries the name, ATYP 3) a visit may read what NAME_ROAD_DIFFERENCE says: declared difference, closes with the correction of the DNS phase on the name road in the next engine: behind a SOCKS5 proxy whose road is not measured the name goes to the proxy and the transaction is held for the engine's own lookup, so in some visits the page reads a DNS phase of almost zero attached to connectStart (dns <= 1 and gap + dns < DELAY_MS - 1), where retail Firefox 159 connected directly reads the resolution as DNS time. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase.
+    """Behind a SOCKS5 proxy whose road is not measured (the exit has every form ``unmeasured``: the NAME road, the CONNECT carries the name, ATYP 3) a visit may read what NAME_ROAD_DIFFERENCE says: declared difference, closes with the correction of the DNS phase on the name road in the next engine: behind a SOCKS5 proxy whose road is not measured the name goes to the proxy and the transaction is held for the engine's own lookup, so in some visits the page reads a DNS phase of almost zero attached to connectStart (dns <= 1 and gap + dns < DELAY_MS - 1), where retail Firefox 162 connected directly reads the resolution as DNS time. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase.
 
     That difference is intermittent (2 visits of 8 on Windows, candidate run 50425391584), so it is ADMITTED in every visit and never required: each visit must give one of the admitted outcomes (``_other_outcome`` for ``NAME_ROAD_ARM``: the prefetch's times, the
     connection's times, the serialized times, or ``NAME_ROAD_TIMES``, the numbers above), and any other result is red. The test is also red when (a) a visit shows no tunnel of its own or (b) no visit gives the prefetch's times (the rule of the arm, as in the
@@ -535,7 +535,7 @@ def _pairs_report(name: str, pairs: List[Dict[str, Any]], round_: Optional[Dict[
 
 @pytest.fixture(scope="module")
 def retail_runs(lab):
-    """Retail Firefox 159, directly connected: ``PAIRS`` pairs of fetches of one new name to the h2 site of the lab, one after the other, and one round of two fetches started together; read once per module."""
+    """Retail Firefox 162, directly connected: ``PAIRS`` pairs of fetches of one new name to the h2 site of the lab, one after the other, and one round of two fetches started together; read once per module."""
     with retail_page(lab) as (evaluate, pause):
         pairs = _pairs(lab, evaluate, pause)
         return {"pairs": pairs, "round": _parallel_round(lab, evaluate, pause)}
@@ -571,7 +571,7 @@ def test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy(k
     elif _judge_round("retail", retail_runs["round"]):
         broken.append(_judge_round("retail", retail_runs["round"]))
     if broken:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159, connected directly, reads DNS time with no connect on a fetch on a connection already used, or the fetch that opened the connection gives "
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162, connected directly, reads DNS time with no connect on a fetch on a connection already used, or the fetch that opened the connection gives "
                             "none of the outcomes of retail (the two of nsHttpChannel.cpp:10426-10434 or the times of a lookup that started late), or the two fetches started together do not come on one connection (or the lab did not see the case): %s%s"
                             % (" | ".join(broken), _pairs_report("retail", retail_runs["pairs"], retail_runs["round"])))
     with ours_page(lab, kind, trust_model, tmp_path) as (evaluate, pause, _proxy):

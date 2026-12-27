@@ -1,4 +1,4 @@
-"""E2E: behind a proxy that asks for credentials, our browser sends the proxy no CONNECT without them where retail Firefox 159, behind the same double, sends none.
+"""E2E: behind a proxy that asks for credentials, our browser sends the proxy no CONNECT without them where retail Firefox 162, behind the same double, sends none.
 
 What a proxy sees. A proxy that asks for credentials (HTTP Basic, ``407``) answers a CONNECT that has no ``Proxy-Authorization`` with the demand, and the lab proxy writes that answer as a record with the outcome ``auth_failed``.
 Retail Firefox sends a few such CONNECTs at the start of a session, before the first answer has taught it the credentials, and none after that (a study of the lab measured 3 for a session, all at the start). A client whose driver of
@@ -458,7 +458,7 @@ def _as_broken_control(kind: str, stage: str) -> Iterator[None]:
 
 def _check_premise(premise: Mapping[str, Any], second: bool) -> None:
     if premise["autologinDefault"] is not False:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: the default of signon.autologin.proxy of retail Firefox 159 is %r, the control declares it false" % (premise["autologinDefault"],))
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: the default of signon.autologin.proxy of retail Firefox 162 is %r, the control declares it false" % (premise["autologinDefault"],))
     if premise["autologin"] is not True or premise["remember"] is not True:
         raise BrokenControl("BROKEN CONTROL, no finding about ours: the profile of retail was not given the login prefs of the control (read %r)" % (premise,))
     if second and premise.get("saved") != 1:

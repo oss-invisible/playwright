@@ -1,6 +1,6 @@
 """E2E: the links of a page are resolved behind an HTTP, an HTTPS and a SOCKS5 proxy as on retail: the DNS server of a site is asked the names of the links, and the types, before any click.
 
-What a site reads. Its DNS server sees which names, and which record types, a browser asks for the links of the page it showed. On retail Firefox 159 connected directly a page that holds an http link, an https link and a
+What a site reads. Its DNS server sees which names, and which record types, a browser asks for the links of the page it showed. On retail Firefox 162 connected directly a page that holds an http link, an https link and a
 ``<link rel=dns-prefetch>`` to names nobody resolved makes the browser look the three names up at once (``HTMLDNSPrefetch.cpp:224-247``, ``IssueSpeculativeAddrPrefetch``: the lookups carry ``RESOLVE_SPECULATE``), and each
 name is asked for its address (A) and for its HTTPS record (65). A browser that asks nothing for the links, or other types, is a browser a DNS server tells from retail without a click. Behind a proxy a core that leaves
 ``network.dns.disablePrefetch`` true, or ``network.dns.prefetch_via_proxy`` false, asks nothing for the links: ``nsProtocolProxyService::MaybeDisableDNSPrefetch`` (``netwerk/base/nsProtocolProxyService.cpp:2331-2350``) switches the prefetch
@@ -11,7 +11,7 @@ that the FakeDoh knows. Nothing is clicked and nothing connects: only the questi
 
 The arms, one lab, loopback only (the lab proxies refuse every address outside it, the names resolve at the FakeDoh and nowhere else, the machine's network and hosts file are not touched):
 
-* retail Firefox 159 connected directly, DNS over HTTPS (TRR mode 3) to the FakeDoh: the control;
+* retail Firefox 162 connected directly, DNS over HTTPS (TRR mode 3) to the FakeDoh: the control;
 * ours behind the lab HTTP proxy, the lab HTTPS proxy and the lab SOCKS5 proxy, each launched as the product launches it: the proxy goes to the core, the DoH provider and its bootstrap address are the FakeDoh's.
 
 What is read. For each of the three names, the record types the FakeDoh was asked, as ``<prefix><type>``: the prefix is what the browser put before the name (``_<port>._https.`` for the HTTPS record of a name with a port, none otherwise).
@@ -160,7 +160,7 @@ def _round_line(name: str, number: int, round_: Dict[str, Any], why: List[str]) 
 
 @pytest.fixture(scope="module")
 def retail_rounds(lab):
-    """Retail Firefox 159, directly connected, resolving by DoH to the FakeDoh: ``ROUNDS`` rounds, read once per module."""
+    """Retail Firefox 162, directly connected, resolving by DoH to the FakeDoh: ``ROUNDS`` rounds, read once per module."""
     with retail_page(lab) as (evaluate, pause):
         return _rounds(lab, evaluate, pause, None)
 
@@ -174,7 +174,7 @@ def test_the_links_of_a_page_are_resolved_as_on_retail_behind_a_proxy(kind, lab,
     (AAAA included) and none more. A core that leaves the prefetch off behind a proxy is asked nothing for the links, and every round is red."""
     broken = ["round %d: %s" % (n + 1, " and ".join(_why_control(r["asked"]))) for n, r in enumerate(retail_rounds) if _why_control(r["asked"])]
     if broken:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159, connected directly, was not asked the address and the HTTPS record of each link of the page: %s\n  %s"
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162, connected directly, was not asked the address and the HTTPS record of each link of the page: %s\n  %s"
                             % (" | ".join(broken), "\n  ".join(_round_line("retail", n, r, []) for n, r in enumerate(retail_rounds))))
     since = len(lab.doh.queries)
     with ours_page(lab, kind, trust_model, tmp_path) as (evaluate, pause, _proxy):

@@ -1,4 +1,4 @@
-"""The lab of the e2e tests that fetch a name nobody resolved through a proxy of the lab, on retail Firefox 159 and on ours (no pytest in here, no fixture).
+"""The lab of the e2e tests that fetch a name nobody resolved through a proxy of the lab, on retail Firefox 162 and on ours (no pytest in here, no fixture).
 
 One lab, loopback only: a FakeDoh (the DoH provider of both browsers), the CA of the lab and its leaves, a plain page and a TLS site whose names are a zone of the FakeDoh, and the lab proxies
 of ``_dualstack_proxies`` (HTTP, HTTPS, SOCKS5). The proxies refuse every address outside the lab, the names resolve at the FakeDoh and nowhere else, and nothing of the machine's network or hosts
@@ -955,7 +955,7 @@ def seen_by_the_proxy(lab: Lab, url: str) -> List[Any]:
 # ------------------------------------------------------------------------------------------------------- the two browsers
 @contextlib.contextmanager
 def _retail_driver(lab: Lab, native: bool = False, prefs: Optional[Dict[str, Any]] = None, profile_model: Optional[Path] = None) -> Iterator[Tuple[Any, Callable[[], Any]]]:
-    """Retail Firefox 159, directly connected, resolving by DoH to the FakeDoh, on its first page: ``(driver, pause)``. With ``native`` it is given no TRR pref at all (``network.trr.mode`` stays at its
+    """Retail Firefox 162, directly connected, resolving by DoH to the FakeDoh, on its first page: ``(driver, pause)``. With ``native`` it is given no TRR pref at all (``network.trr.mode`` stays at its
     default, and the provider is not named), so every lookup goes to the resolver of the machine, as it does for a retail user who has not turned DoH on. ``prefs`` are put on top of all of those (a test
     that restores a pref of a retail user's Firefox, or gives a timeout): none by default.
 
@@ -982,7 +982,7 @@ def _retail_driver(lab: Lab, native: bool = False, prefs: Optional[Dict[str, Any
 
 @contextlib.contextmanager
 def retail_page(lab: Lab, native: bool = False, prefs: Optional[Dict[str, Any]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any]]]:
-    """Retail Firefox 159, directly connected, resolving by DoH to the FakeDoh (with ``native``, by the resolver of the machine: see :func:`_retail_driver`), on the page of the lab: ``(evaluate, pause)``."""
+    """Retail Firefox 162, directly connected, resolving by DoH to the FakeDoh (with ``native``, by the resolver of the machine: see :func:`_retail_driver`), on the page of the lab: ``(evaluate, pause)``."""
     with _retail_driver(lab, native, prefs) as (driver, pause):
         driver.goto(lab.page_url())
         yield driver.eval, pause
@@ -990,7 +990,7 @@ def retail_page(lab: Lab, native: bool = False, prefs: Optional[Dict[str, Any]] 
 
 @contextlib.contextmanager
 def stock_page(lab: Lab, kind: str, prefs: Optional[Dict[str, Any]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], LabProxy]]:
-    """Retail Firefox 159 with its default prefs behind a lab proxy of ``kind``, the reference for the outcome of a cell of ours behind the same proxy: ``(evaluate, pause, proxy)``, on the page of the lab. The proxy is
+    """Retail Firefox 162 with its default prefs behind a lab proxy of ``kind``, the reference for the outcome of a cell of ours behind the same proxy: ``(evaluate, pause, proxy)``, on the page of the lab. The proxy is
     started for it (UDP both, as :func:`_start_proxy` makes it) and stopped after the browser ended; the browser is given :data:`RETAIL_PREFS`, no TRR pref (its lookups are the resolver's, as for a user who has not turned DoH on) and
     the prefs of the road a user's proxy settings write (``cells.retail_road_prefs``). ``prefs`` are put under those of the road: none by default."""
     proxy = _start_proxy(lab, kind, "stock-" + kind)
@@ -1005,7 +1005,7 @@ def stock_page(lab: Lab, kind: str, prefs: Optional[Dict[str, Any]] = None) -> I
 
 @contextlib.contextmanager
 def retail_tab(lab: Lab, prefs: Optional[Dict[str, Any]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], Callable[[str], Any]]]:
-    """Retail Firefox 159 as in :func:`retail_page`, on no page of the lab yet: ``(evaluate, pause, goto)``, ``goto(url)`` loads a top-level page in the one tab."""
+    """Retail Firefox 162 as in :func:`retail_page`, on no page of the lab yet: ``(evaluate, pause, goto)``, ``goto(url)`` loads a top-level page in the one tab."""
     with _retail_driver(lab, prefs=prefs) as (driver, pause):
         yield driver.eval, pause, driver.goto
 
