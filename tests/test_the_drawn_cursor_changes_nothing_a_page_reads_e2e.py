@@ -14,7 +14,6 @@ from __future__ import annotations
 import math
 import threading
 from http.server import BaseHTTPRequestHandler
-from typing import Any
 
 import pytest
 
@@ -31,6 +30,9 @@ UNLIKELY = 0.01
 # Between the release of the click and the wheel: anything a click draws and takes away a fraction of a second later is then taken
 # away in the middle of the scroll, where a layout of the window is read by the page.
 CLICK_TO_WHEEL_MS = 250
+# The pointer rests on the element before the press, as a user's does. With two frames of rest the fault shows several times
+# less often.
+REST_MS = 600
 # Clicks whose layouts of the window are counted.
 CLICKS = 5
 
@@ -150,13 +152,6 @@ def _options(firefox_binary: str, drawn: bool) -> dict:
     return dict(seed=42, binary_path=firefox_binary, headless=True, humanize=False, show_cursor=drawn)
 
 
-_TWO_FRAMES = "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
-
-
-def _settle(page: Any) -> None:
-    page.evaluate(_TWO_FRAMES)
-
-
 def _layouts_of_the_clicks(firefox_binary: str, url: str, drawn: bool) -> dict:
     """How often the window is laid out in the 600 ms after each click, and how strongly the ring of a press is then seen."""
     from invisible_playwright import InvisiblePlaywright
@@ -228,7 +223,7 @@ def _scroll_at_the_pointerout(firefox_binary: str, url: str, drawn: bool) -> lis
             page.goto(url + "?%d" % visit, wait_until="load", timeout=30000)
             page.mouse.move(120, 150)
             page.mouse.move(*_NEAR_THE_BOTTOM)
-            _settle(page)
+            page.wait_for_timeout(REST_MS)
             page.mouse.down()
             page.mouse.up()
             page.wait_for_timeout(CLICK_TO_WHEEL_MS)
