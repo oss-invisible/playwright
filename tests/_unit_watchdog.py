@@ -38,10 +38,20 @@ class UnitWatchdog:
         self.handle.close()
 
 
+def _stderr_of_the_run() -> int:
+    """``sys.stderr``, not descriptor 2: in an xdist worker on Windows execnet points descriptor 2 at NUL and puts ``sys.stderr`` on a copy of the
+    real one, so a dump written to descriptor 2 is lost. The same choice as pytest's own faulthandler plugin."""
+    try:
+        number = sys.stderr.fileno()
+    except (AttributeError, ValueError):
+        number = -1
+    return number if number >= 0 else sys.__stderr__.fileno()
+
+
 def register(config) -> None:
-    """Call it from ``pytest_configure``: the capture of pytest is suspended there, so descriptor 2 is the real stderr."""
+    """Call it from ``pytest_configure``: the capture of pytest is suspended there, so ``sys.stderr`` is the real one."""
     seconds = float(os.environ.get("INVPW_UNIT_WATCHDOG_S", DEFAULT_S))
     if seconds <= 0:
         return
-    handle = os.fdopen(os.dup(sys.__stderr__.fileno()), "w", encoding="utf-8", errors="replace", buffering=1)
+    handle = os.fdopen(os.dup(_stderr_of_the_run()), "w", encoding="utf-8", errors="replace", buffering=1)
     config.pluginmanager.register(UnitWatchdog(seconds, handle), "unit-stack-watchdog")
