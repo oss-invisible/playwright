@@ -1,5 +1,5 @@
-# Temporary, never merged: the first page of a browser just launched (preallocated process or not, and the cost of the font families it asks for).
-name: window arms (probe)
+# Temporary, never merged: the e2e of the faces made ahead by the spare process, run on the engine of a build that has no such change.
+name: faces red-on-old (probe)
 
 on:
   push:
@@ -62,29 +62,16 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - name: The first page of a new browser, with the process log
+      - name: The spare-process faces test on the engine without the change (red expected)
         timeout-minutes: 20
         env:
           PYTHONUNBUFFERED: "1"
-          MODE: log
-          LAUNCHES: "20"
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP"
           if command -v cygpath > /dev/null 2>&1; then OUT="$(cygpath -m "$RUNNER_TEMP")"; fi
           mkdir -p "$OUT/arms"
-          env -u GITHUB_TOKEN -u GH_TOKEN python -u probe/arms/first.py "$OUT/arms"
-      - name: The same first page under the Gecko profiler
-        timeout-minutes: 20
-        env:
-          PYTHONUNBUFFERED: "1"
-          MODE: prof
-          LAUNCHES: "16"
-        run: |
-          set -euo pipefail
-          OUT="$RUNNER_TEMP"
-          if command -v cygpath > /dev/null 2>&1; then OUT="$(cygpath -m "$RUNNER_TEMP")"; fi
-          env -u GITHUB_TOKEN -u GH_TOKEN python -u probe/arms/first.py "$OUT/arms"
+          env -u GITHUB_TOKEN -u GH_TOKEN python -m pytest tests/test_the_first_layout_of_a_new_content_process_finds_its_font_faces_e2e.py -m e2e -p no:cacheprovider -rA --junitxml="$OUT/arms/junit.xml" 2>&1 | tee "$OUT/arms/pytest.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
