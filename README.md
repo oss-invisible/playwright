@@ -72,7 +72,7 @@ Then, once per machine, get your free personal key: the browser takes commands o
 uv run invisible-playwright key
 ```
 
-`key` shows what is recorded and asks you to sign in with GitHub. [Tracking](#tracking) says what it means.
+`key` shows what is recorded and asks you to sign in with GitHub.
 
 Supported platforms: **Windows x86_64**, **Linux x86_64**. Linux arm64 is no longer supported from firefox-56 (firefox-55 is the last engine built for it).
 
@@ -242,15 +242,6 @@ Full list of pinnable keys, how pinning interacts with the Bayesian sampler, and
 ### Launch counter
 
 The engine counts launches with an anonymous GET to the `usage-counter` release of the engine's repository (`oss-invisible/firefox_antidetect_patch`) on GitHub. The request carries no payload, goes through the proxy of the session when there is one, and is not optional.
-
-### Tracking
-
-The browser takes commands only with a personal key, and a key turns tracking on: a diary of the
-commands your script sends to the browser, sent to the project's server when the browser
-closes. It is tied to your email address and can be used to report misuse, including to the
-police. Get a key once with `invisible-playwright key`, which prints what is recorded before
-you sign in with GitHub. Servers and CI use `INVISIBLE_KEY`. Full page:
-**[docs/tracking.md](docs/tracking.md)**.
 
 ---
 
