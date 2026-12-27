@@ -586,7 +586,7 @@ def test_the_hunt_uploads_network_hunt_as_an_artifact_and_every_action_it_uses_i
     text = HUNT_WORKFLOW.read_text(encoding="utf-8")
     steps = steps_of(text)
     upload = next(b for n, b in steps.items() if n.startswith("Upload the hunt of the network oracle's WebRTC walk"))
-    assert "if: always() && inputs.ab_network_webrtc_seed != ''" in upload and "path: network/hunt" in upload
+    assert "if: always() && inputs.ab_network_webrtc_seed != ''" in upload and re.search(r"^\s+(path: )?network/hunt$", upload, re.M)
     assert re.search(r"uses: actions/upload-artifact@[0-9a-f]{40} # v4", upload)
     for line in text.splitlines():
         m = re.match(r"\s*- uses: (\S+)|\s+uses: (\S+)", line)

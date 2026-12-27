@@ -192,6 +192,10 @@ jobs:
             fakeweb-*.md
             fakeweb-p4-moz-log/
             fakeweb-p4-trace-evidence/
+            !fakeweb-p4-moz-log/**/*.dmp
+            !fakeweb-p4-moz-log/**/*.mdmp
+            !fakeweb-p4-trace-evidence/**/*.dmp
+            !fakeweb-p4-trace-evidence/**/*.mdmp
           if-no-files-found: warn
           retention-days: 14
 

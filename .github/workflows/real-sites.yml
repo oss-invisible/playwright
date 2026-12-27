@@ -306,7 +306,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: real-sites-${{ runner.os }}
-          path: cells/
+          path: |
+            cells/
+            !cells/**/*.dmp
+            !cells/**/*.mdmp
           if-no-files-found: ignore
 
   # One pass of stock over the list, on one system: five of them per system make the admission.
@@ -377,7 +380,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: admit-${{ runner.os }}-${{ matrix.repeat }}
-          path: cells/
+          path: |
+            cells/
+            !cells/**/*.dmp
+            !cells/**/*.mdmp
           if-no-files-found: ignore
 
   admission:

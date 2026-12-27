@@ -315,18 +315,16 @@ def isolated_cache_env(workspace: Path) -> dict:
 
 @pytest.fixture(scope="module")
 def tracking_env(clean_venv: Path, workspace: Path, isolated_cache_env: dict) -> dict:
-    """The environment of a launch from `clean_venv`: the private cache, plus a tracking directory with a laboratory key that the venv's own python makes
-    (the run's `TRACKING_LAB_KEY` signs it), because a browser starts only with a key and `_clean_env` keeps this machine's one out. A release of the
-    index from before the key has no module to make one and asks for none; with a release that does ask, a missing key fails the launch."""
+    """The environment of a launch from `clean_venv`: the private cache, plus a tracking directory with a laboratory key, because a browser starts only
+    with a key and `_clean_env` keeps this machine's one out. The process of the tests makes the key: it holds the run's `TRACKING_LAB_KEY`, which a
+    child of a test is not given. A release of the index from before the key has no module for one and asks for none."""
     env = dict(isolated_cache_env)
     asked = _run([str(clean_venv), "-c",
                   "import importlib.util as u; print('KEYED', u.find_spec('invisible_core.testing.tracking') is not None)"], timeout=60)
     if "KEYED True" in asked.stdout:
-        uv = _home_bin(workspace / "home") / ("uv.exe" if os.name == "nt" else "uv")
-        _run([str(uv), "pip", "install", "--python", str(clean_venv), "cryptography>=42"], timeout=300)
-        folder = workspace / "tracking-key"
-        _run([str(clean_venv), "-m", "invisible_core.testing.tracking", str(folder)], timeout=60)
-        env["INVISIBLE_TRACKING_DIR"] = str(folder)
+        from invisible_core.testing.tracking import write_lab_key
+
+        env["INVISIBLE_TRACKING_DIR"] = write_lab_key(str(workspace / "tracking-key"))
     return env
 
 

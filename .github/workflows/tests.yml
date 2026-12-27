@@ -876,7 +876,10 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         with:
           name: package-dist
-          path: dist/
+          path: |
+            dist/
+            !dist/**/*.dmp
+            !dist/**/*.mdmp
           if-no-files-found: error
       # WHO BUILT THESE FILES, signed as soon as they exist: a line downstream (the MCP server) checks this signature instead of waiting
       # for the verdict of this round. It says nothing about the tests: the verdict `gate` signs does.

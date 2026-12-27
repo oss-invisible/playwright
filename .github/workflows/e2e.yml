@@ -546,7 +546,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: invpw-evidence-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -699,7 +702,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: invpw-evidence-windows-control-a-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -786,7 +792,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: invpw-engine-cost-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -912,7 +921,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: invpw-evidence-windows-arm-fonts-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -1100,7 +1112,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: invpw-evidence-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -1243,6 +1258,8 @@ jobs:
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/network-e2e.xml
             ${{ runner.temp }}/channel-https-e2e.xml
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -1544,6 +1561,8 @@ jobs:
             ${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml
             ${{ runner.temp }}/name-road-fallback-e2e.xml
             ${{ runner.temp }}/doh-no-answer-e2e.xml
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -1701,6 +1720,8 @@ jobs:
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/network-e2e.xml
             ${{ runner.temp }}/channel-https-e2e.xml
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -2005,6 +2026,8 @@ jobs:
             ${{ runner.temp }}/telemetry-direct-e2e.xml
             ${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml
             ${{ runner.temp }}/doh-no-answer-e2e.xml
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -2173,7 +2196,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: invpw-evidence-rows-linux-${{ matrix.suite }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -2311,7 +2337,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: invpw-evidence-rows-windows-${{ matrix.suite }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -2454,7 +2483,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: invpw-evidence-fakeweb-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -2599,7 +2631,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: invpw-evidence-fakeweb-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -2722,7 +2757,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: invpw-evidence-${{ matrix.tag }}-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -2872,7 +2910,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: invpw-evidence-${{ matrix.tag }}-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -3006,6 +3047,8 @@ jobs:
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/host-e2e.xml
             ${{ runner.temp }}/host-crash-e2e.xml
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -3202,6 +3245,8 @@ jobs:
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/host-e2e.xml
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -3317,6 +3362,8 @@ jobs:
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/page-e2e.xml
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -3446,6 +3493,8 @@ jobs:
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/page-e2e.xml
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -3587,6 +3636,8 @@ jobs:
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/page-final-e2e.xml
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -3716,6 +3767,8 @@ jobs:
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/page-final-e2e.xml
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
 
@@ -4221,6 +4274,12 @@ jobs:
             ${{ runner.temp }}/doh-close-e2e.xml
             ${{ runner.temp }}/captive-portal-e2e.xml
             ${{ runner.temp }}/doh-warm-report
+            !${{ runner.temp }}/dualstack-report/**/*.dmp
+            !${{ runner.temp }}/dualstack-report/**/*.mdmp
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
+            !${{ runner.temp }}/doh-warm-report/**/*.dmp
+            !${{ runner.temp }}/doh-warm-report/**/*.mdmp
           if-no-files-found: warn
           retention-days: 14
 
@@ -4743,6 +4802,12 @@ jobs:
             ${{ runner.temp }}/captive-portal-e2e.xml
             ${{ runner.temp }}/doh-warm-report
             ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/dualstack-report/**/*.dmp
+            !${{ runner.temp }}/dualstack-report/**/*.mdmp
+            !${{ runner.temp }}/doh-warm-report/**/*.dmp
+            !${{ runner.temp }}/doh-warm-report/**/*.mdmp
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: warn
           retention-days: 14
 

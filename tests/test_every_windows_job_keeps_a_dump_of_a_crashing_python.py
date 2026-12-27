@@ -1,4 +1,5 @@
-"""Every Windows job of e2e.yml that runs pytest keeps a full dump of a python.exe that crashes, inside the evidence it uploads.
+"""Every Windows job of e2e.yml that runs pytest keeps a full dump of a python.exe that crashes, in its evidence folder. The upload leaves the dump out
+(``tests/test_no_run_uploads_a_dump.py``) and takes the summary.
 
 The pytest-xdist worker (python.exe) died on the Windows e2e jobs with ``node down: Not properly terminated`` and ``Windows fatal exception: access violation``
 (jobs 138402013609 and 138966622085), in a thread Python has no state for, so faulthandler named no native frame. Windows Error Reporting writes a full user-mode

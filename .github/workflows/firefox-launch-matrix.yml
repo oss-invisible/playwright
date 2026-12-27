@@ -292,6 +292,8 @@ jobs:
           name: launch-failure-${{ matrix.os }}-py${{ matrix.python }}
           path: |
             ${{ env.FF_PATH }}
+            !${{ env.FF_PATH }}/**/*.dmp
+            !${{ env.FF_PATH }}/**/*.mdmp
           if-no-files-found: warn
           retention-days: 7
 

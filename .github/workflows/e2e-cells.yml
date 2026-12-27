@@ -184,6 +184,10 @@ jobs:
             ${{ runner.temp }}/cells
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/e2e-watchdog.log
+            !${{ runner.temp }}/cells/**/*.dmp
+            !${{ runner.temp }}/cells/**/*.mdmp
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 7
 
@@ -276,5 +280,9 @@ jobs:
             ${{ runner.temp }}/cells
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/e2e-watchdog.log
+            !${{ runner.temp }}/cells/**/*.dmp
+            !${{ runner.temp }}/cells/**/*.mdmp
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 7

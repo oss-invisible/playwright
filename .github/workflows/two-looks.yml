@@ -121,7 +121,10 @@ jobs:
         if: always()
         with:
           name: two-looks-first-${{ env.SYSTEM }}-${{ matrix.case }}-${{ matrix.machine }}
-          path: ${{ runner.temp }}/two-looks
+          path: |
+            ${{ runner.temp }}/two-looks
+            !${{ runner.temp }}/two-looks/**/*.dmp
+            !${{ runner.temp }}/two-looks/**/*.mdmp
           retention-days: 30
 
   first:
@@ -222,7 +225,10 @@ jobs:
         if: always()
         with:
           name: two-looks-second-${{ env.SYSTEM }}-${{ matrix.case }}-${{ matrix.machine }}
-          path: ${{ runner.temp }}/two-looks
+          path: |
+            ${{ runner.temp }}/two-looks
+            !${{ runner.temp }}/two-looks/**/*.dmp
+            !${{ runner.temp }}/two-looks/**/*.mdmp
           retention-days: 30
 
   verdict:

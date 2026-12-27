@@ -228,6 +228,8 @@ jobs:
           path: |
             evidence/runs
             evidence/e2e-watchdog.log
+            !evidence/runs/**/*.dmp
+            !evidence/runs/**/*.mdmp
           if-no-files-found: warn
           retention-days: 14
 
@@ -236,6 +238,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: e2e-hunt-network-webrtc-${{ inputs.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: network/hunt
+          path: |
+            network/hunt
+            !network/hunt/**/*.dmp
+            !network/hunt/**/*.mdmp
           if-no-files-found: warn
           retention-days: 14

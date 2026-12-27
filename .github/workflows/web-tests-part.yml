@@ -243,5 +243,8 @@ jobs:
         if: always()
         with:
           name: ${{ inputs.settle != '' && 'settle' || 'wpt' }}-${{ env.SYSTEM }}-${{ matrix.shard }}
-          path: out
+          path: |
+            out
+            !out/**/*.dmp
+            !out/**/*.mdmp
           if-no-files-found: warn

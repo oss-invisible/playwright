@@ -232,7 +232,10 @@ jobs:
         if: always()
         with:
           name: r-${{ matrix.side }}-${{ env.SYSTEM }}-${{ matrix.part }}
-          path: out
+          path: |
+            out
+            !out/**/*.dmp
+            !out/**/*.mdmp
           if-no-files-found: warn
 
   verdict:
@@ -275,7 +278,10 @@ jobs:
         if: always()
         with:
           name: official-verdict
-          path: verdict
+          path: |
+            verdict
+            !verdict/**/*.dmp
+            !verdict/**/*.mdmp
       # THE PROOF ALREADY EXISTS: a passed verdict is left under the name of the core it was passed with, and the gate of the core finds it (same wrapper commit) instead of
       # running the suite a second time.
       - name: The core this verdict was passed with
@@ -283,4 +289,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: official-passed-${{ inputs.core_under_test || inputs.core_sha }}
-          path: verdict
+          path: |
+            verdict
+            !verdict/**/*.dmp
+            !verdict/**/*.mdmp

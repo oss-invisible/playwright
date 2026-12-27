@@ -181,4 +181,7 @@ jobs:
         if: always()
         with:
           name: web-tests-verdict
-          path: verdict
+          path: |
+            verdict
+            !verdict/**/*.dmp
+            !verdict/**/*.mdmp
