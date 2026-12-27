@@ -136,3 +136,4 @@ def test_probe_popup_blocked(firefox_binary):
                 print("PROBE blocked error", y, str(error)[:300])
         page.wait_for_timeout(500)
         print("PROBE blocked after", page.evaluate(read))
+        pytest.fail("shown on purpose")
