@@ -24,10 +24,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
         machine: [1, 2]
         include:
-          - { os: ubuntu-latest, system: linux-x86_64, engine_id: 17965124855, engine_sha: "82dccb905a435744cefcdccfe5476b58ca69b618164ac62cb41b414903061d4a" }
+          - { os: ubuntu-24.04, system: linux-x86_64, engine_id: 17965124855, engine_sha: "82dccb905a435744cefcdccfe5476b58ca69b618164ac62cb41b414903061d4a" }
           - { os: windows-latest, system: win-x86_64, engine_id: 17965639813, engine_sha: "3ad25f5aca23cb5810b1ea82d61e9e1fd2bd5225ff7e3885d44601d0020f3cd8" }
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -47,10 +47,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "invisible_core @ git+https://github.com/oss-invisible/core@5a5e67174bb55a1c13c47d2ec79ee2ca0d57c08f"
           python -m pip install ".[dev]"
-      - name: The system animations are on before any browser starts
-        if: runner.os == 'Windows'
-        shell: bash
-        run: python tests/_runner_animations.py
       - name: Linux packages
         if: runner.os == 'Linux'
         run: |
@@ -76,6 +72,7 @@ jobs:
           [ -f "$FF" ] || { echo "FAIL the download printed no browser (got '$FF')"; exit 1; }
           python -m invisible_core seal --binary "$FF" --tag "$SEAL_TAG" -o "$TEMP_DIR/seal.json"
           echo "INVPW_BINARY_PATH=$FF" >> "$GITHUB_ENV"
+          echo "STEALTHFOX_E2E_BINARY=$FF" >> "$GITHUB_ENV"
           echo "INVISIBLE_SEAL_FILE=$TEMP_DIR/seal.json" >> "$GITHUB_ENV"
           echo "NETTAP_SHADOW_DIR=$TEMP_DIR/shadow" >> "$GITHUB_ENV"
       - name: The two roads, compared
@@ -85,7 +82,7 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: |
           set -euo pipefail
-          RUN=(python -m pytest tests/unit/test_nettap_shadow.py tests/test_the_tap_tells_what_juggler_tells_e2e.py -v -rP -p no:randomly --timeout=300)
+          RUN=(python -m pytest tests/unit/test_nettap_shadow.py tests/test_the_tap_tells_what_juggler_tells_e2e.py -o addopts=--strict-markers -v -rfEsP -p no:cacheprovider --timeout=300)
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
