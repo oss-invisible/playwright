@@ -21,6 +21,7 @@ also where the repository's English gate reads it.
 
 | file | what changed |
 |---|---|
+| `_impl/_network.py` | a `Request` or a `Response` announced after it had ended reads from its initializer how it ended (`responseEndTiming`, `failureText`, `finished`): the server announces them only when something names them |
 | `_impl/_connection.py`, `_impl/_page.py`, `_impl/_browser_context.py` | subscribing to an event this package never sends (`page.on("worker")`, `context.on("serviceworker")`) warns once, instead of saying nothing |
 | `_impl/_browser.py` | the numbers of the pages the script asks for, 0, 1, 2, in the order of the calls, reserved before the first `await`; the only counter of them |
 | `_impl/_browser_context.py` | each page the script asks for carries its number in the session, reserved on the client at the moment of the call, where the order of the calls exists |

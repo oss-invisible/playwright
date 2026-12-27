@@ -84,7 +84,7 @@ def _bare_page():
     page.lifecycle = SimpleNamespace(favicons=FaviconRequests(), frame=lambda fid: None)
     page.messages = up
     page.context = SimpleNamespace(emit=lambda *a, **k: None, intercepting=False,
-                                   options={})
+                                   options={}, listened=frozenset({"request"}))
     page.frame = SimpleNamespace(frame_id="F1")
     page.frame_for = lambda fid: SimpleNamespace(channel={"guid": "frame@%s" % fid})
     return page
@@ -427,7 +427,7 @@ def _favicon_page(intercepting):
     page.lifecycle = Lifecycle(pipe, "S1")
     page.context = SimpleNamespace(
         emit=lambda event, params: told.append(event), intercepting=intercepting,
-        browser=SimpleNamespace(conn=pipe))
+        browser=SimpleNamespace(conn=pipe), listened=frozenset({"request"}))
     page.session = "S1"
     page.intercepting = False
 

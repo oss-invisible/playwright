@@ -143,6 +143,8 @@ def _cycle(browser, n, *, close_page_first):
     page = server.object(server.handle(
         {"guid": context.guid, "method": "newPage",
          "params": {"pageNumber": n}})["page"]["guid"])
+    # A listener, as `page.on("request")` leaves one: without it no Request and no Response reaches the registry.
+    server.handle({"guid": context.guid, "method": "updateSubscription", "params": {"event": "request", "enabled": True}})
     _traffic(browser.conn, page.session, n)
     if close_page_first:
         server.handle({"guid": page.guid, "method": "close", "params": {}})

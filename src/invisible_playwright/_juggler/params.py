@@ -180,7 +180,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "setStorageState": _m(served="storageState storageState.cookies storageState.origins",
                               by_handler="storageState.credentials"),
         "setTestIdAttributeName": _m(served="testIdAttributeName"),
-        "updateSubscription": _m(ignored={"enabled event": INTERNAL}),
+        "updateSubscription": _m(served="enabled event"),
         "storageState": _m(by_handler="credentials indexedDB"),
     },
     "BrowserType": {

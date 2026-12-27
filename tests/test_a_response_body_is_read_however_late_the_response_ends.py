@@ -53,7 +53,8 @@ class _Page_of_events:
         conn = _Conn()
         page = PageDispatcher.__new__(PageDispatcher)
         page.server, page.guid, page.parent, page.disposed = server, "page@1", None, False
-        page.context = SimpleNamespace(emit=lambda name, params: None, browser=SimpleNamespace(conn=conn))
+        page.context = SimpleNamespace(emit=lambda name, params: None, browser=SimpleNamespace(conn=conn),
+                                       listened=frozenset({"request"}))
         page.lifecycle = SimpleNamespace(favicons=SimpleNamespace(is_favicon=lambda request_id: False))
         page.frame = SimpleNamespace(frame_id="frame-1")
         page.frame_for = lambda frame_id: SimpleNamespace(channel={"guid": "page@1"})
