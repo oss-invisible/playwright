@@ -6,7 +6,7 @@ name: probe-nettap-cmp
 # times would not hold (tap_problems): the arms not one size or one motion, a client that heard nothing, the tap service not where it is expected.
 on:
   push:
-    branches: [probe/80-nettap-cmp]
+    branches: [probe/80-nettap-cmp2]
 
 permissions:
   contents: read
