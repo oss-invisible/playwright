@@ -308,7 +308,9 @@ def test_no_frame_of_the_driver_is_in_what_the_call_runs_of_the_page(browser, tm
         };
         const then = Promise.prototype.then;
         Promise.prototype.then = function (...a) { st('then'); return then.apply(this, a); };
-        const getter = {get a() { st('getter'); callers.push(String(arguments.callee.caller)); return 1; }};
+        // A getter written with `get a() {}` is a method, whose `arguments.callee.caller` SpiderMonkey refuses: a plain function answers it.
+        const getter = Object.defineProperty({}, 'a', {enumerable: true, get: function () {
+            st('getter'); callers.push(String(arguments.callee.caller)); return 1; }});
         const jsoned = Object.create({toJSON() { st('toJSON'); return 1; }});
         const proxy = new Proxy({x: 1}, {
             ownKeys(t) { st('ownKeys'); return Reflect.ownKeys(t); },

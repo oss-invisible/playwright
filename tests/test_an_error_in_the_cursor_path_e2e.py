@@ -52,7 +52,7 @@ def test_a_path_the_engine_refuses_leaves_the_click_to_run(page, monkeypatch, cl
 
     def walk(self, events, **kw):
         try:
-            return real(self, events, **{**kw, "modifiers": "not a number"})
+            return real(self, events, **{**kw, "buttons": "not a number"})
         except Exception as error:
             refused.append(type(error).__name__)
             raise
