@@ -75,9 +75,10 @@ def _arm(binary: str, gesture: str) -> None:
     dpr, panel = CASES[CASE]
     pin = {"screen.width": panel[0], "screen.height": panel[1], "screen.dpr": dpr}
     try:
-        with InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, humanize=False) as browser:
+        launcher = InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, humanize=False)
+        with launcher as browser:
             driver = PlaywrightDriver(browser.new_context().new_page(), None)
-            print("ARM " + json.dumps({"ready": True, "prefs": browser._build_prefs()}), flush=True)
+            print("ARM " + json.dumps({"ready": True, "prefs": launcher._build_prefs()}), flush=True)
             for line in sys.stdin:
                 print("ARM " + json.dumps(_load(driver, json.loads(line)["url"], gesture)), flush=True)
     finally:
