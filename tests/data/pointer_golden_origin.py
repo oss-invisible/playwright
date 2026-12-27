@@ -41,6 +41,12 @@ every other event unchanged; the latency draws follow the event ordinal); the
 other three sessions are identical event for event, and the generator checks
 that before it writes:
     PYTHONPATH=<this tree>/src python tests/data/pointer_golden_origin.py --revise-standstill
+
+REVISION 3: the core's generator draws a movement as a reach that misses and its corrections, so the `mousemove` of all four
+sessions are drawn again, by the current server. What the old client's walk still says is everything else: which presses, releases,
+taps and wheel notches each session makes, in which order, on which points and with which buttons. The generator checks that before
+it writes, and with a core that draws the paths of before `--from-current` still finds the file of before:
+    PYTHONPATH=<this tree>/src python tests/data/pointer_golden_origin.py --revise-generator
 """
 import asyncio
 import json
@@ -49,6 +55,7 @@ import time
 from types import SimpleNamespace
 
 from invisible_core.juggler import PageActs
+from invisible_core.juggler import _stroke
 from invisible_core.juggler import actions as core_actions
 from invisible_core.juggler.actions import Actions
 
@@ -335,10 +342,21 @@ def _server_session(spec, name):
     page = T.build_page(clock, T._boxes_of(name), seed=spec["seed"],
                         number=spec["number"], budget=spec["budget"],
                         hits=spec.get("hits", "all"))
-    T.play(page, clock, spec["ops"])
-    # `stroke` and `at` are the tags of the core's strokes, which the old client did not send
-    return [{k: v for k, v in e.items() if k not in ("stroke", "at")}
-            for e in json.loads(json.dumps(page.log))]
+    # the start of every stroke, as the `clock` fixture of that module notes it: an event reaches the page at the start of its stroke
+    # plus `at`, however early the command was written
+    stroke_init = _stroke.Stroke.__init__
+
+    def noting_init(self, *args, **kwargs):
+        stroke_init(self, *args, **kwargs)
+        clock.strokes[self.id] = self.t0
+
+    _stroke.Stroke.__init__ = noting_init
+    try:
+        T.play(page, clock, spec["ops"])
+    finally:
+        _stroke.Stroke.__init__ = stroke_init
+    # without `stroke` and `at`, the tags of the core's strokes, which the old client did not send
+    return T._normalised(page.log, clock.strokes)
 
 
 def _shape(evs):  # the latency is a draw per event ordinal, not an event
@@ -409,6 +427,37 @@ def revise_standstill(path):
     })
 
 
+def revise_generator(path):
+    """Rewrite every session from the current server, refusing unless all that is not a `mousemove` is what the file holds."""
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(root))
+
+    gp = pathlib.Path(path)
+    with open(gp, newline="", encoding="utf-8") as fh:
+        text = fh.read()
+    g = json.loads(text)
+    assert dump_golden(g) == text, \
+        "the writer does not reproduce the file: refusing to rewrite it"
+
+    def acts(evs):  # when an act comes depends on how long the walk before it took
+        return [{k: v for k, v in e.items() if k not in ("t", "latency")} for e in evs if e.get("type") != "mousemove"]
+
+    for name, sc in g["scenarios"].items():
+        new = _server_session(sc["spec"], name)
+        assert acts(new) == acts(sc["engine_events"]), \
+            "session %s differs by more than its mousemove: refusing" % name
+        sc["engine_events"] = new
+    g["_origin"].setdefault("revisions", []).append({
+        "what": "every session: the mousemove are drawn again",
+        "why": "the core's generator draws a movement as a reach that misses and its corrections, not as one stroke that lands on its target",
+        "change": "the mousemove, and with them the instants and the latency draws of what follows; every press, release, tap and wheel notch is the one it was, in its order, on its point and with its buttons",
+        "generator": "tests/data/pointer_golden_origin.py --revise-generator",
+    })
+    with open(gp, "w", newline="", encoding="utf-8") as fh:
+        fh.write(dump_golden(g))
+
+
 def from_current(out_path):
     """The current server's run of every session of the golden, written to `out_path` in the golden's layout. Never over the
     golden itself. True when every session is what the golden holds, event for event, latency included."""
@@ -439,7 +488,8 @@ def from_current(out_path):
 if __name__ == "__main__":
     import pathlib
     for flag, fn in (("--revise-mouse-click", revise_mouse_click),
-                     ("--revise-standstill", revise_standstill)):
+                     ("--revise-standstill", revise_standstill),
+                     ("--revise-generator", revise_generator)):
         if flag in sys.argv:
             i = sys.argv.index(flag)
             fn(sys.argv[i + 1] if len(sys.argv) > i + 1 else
@@ -452,7 +502,8 @@ if __name__ == "__main__":
         sys.exit(0 if from_current(sys.argv[i + 1]) else 1)
     if "--from-old-client" not in sys.argv:
         sys.exit("nothing to do: pass --from-current OUT.json (the current server's run, to a file), --revise-mouse-click or "
-                 "--revise-standstill (explicit_pointer, in place), or --from-old-client (the old tree only)")
+                 "--revise-standstill (explicit_pointer, in place), --revise-generator (the mousemove of every session, in place), "
+                 "or --from-old-client (the old tree only)")
     if not hasattr(_cursor, "_approach"):
         sys.exit("refusing: `_cursor._approach` and the client-side wrappers of the walk do not exist in this tree, so none of "
                  "the sessions %s can be made from the old client here. They are the golden because commit 5d9ad70 made them; "
