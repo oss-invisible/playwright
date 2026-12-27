@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     defaults:
       run:
         shell: bash
@@ -38,7 +38,7 @@ jobs:
       - name: The core of the candidate, first (its version is not on the index)
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@2c852f4a0ce4f2b82a543a0df8385f16d9dac486"
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@ee40e0640ca8ea8faf54926834306282cfae0de7"
       - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
         run: |
           python -m pip install --upgrade pip
@@ -68,7 +68,7 @@ jobs:
         uses: ./.github/actions/engine
         with:
           core-source: branch
-          core-sha: 2c852f4a0ce4f2b82a543a0df8385f16d9dac486
+          core-sha: ee40e0640ca8ea8faf54926834306282cfae0de7
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: The add-on of the redirect e2e (pinned by sha256)
@@ -80,7 +80,7 @@ jobs:
         timeout-minutes: 32
         env:
           PYTHONUNBUFFERED: "1"
-          PROBE_ROUNDS: "4"
+          PROBE_ROUNDS: "8"
           PROBE_OUT: ${{ runner.temp }}/probe
         run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_zz_probe_f431_e2e.py -m e2e -o addopts= -q -s -p no:cacheprovider -p no:rerunfailures --timeout 420
       - name: Upload what the probe saved

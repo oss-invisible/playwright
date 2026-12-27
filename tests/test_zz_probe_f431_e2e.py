@@ -32,7 +32,7 @@ def _visit_recorded(lab, site, evaluate: Any, pause: Any, goto: Any) -> Dict[str
             "each": [(s["conn"], s["path"], s["order"]) for s in site.streams_of(first)], "second_on": _conns(site, second)}
 
 
-@pytest.mark.parametrize("arm", ["ours"])
+@pytest.mark.parametrize("arm", ["ours", "retail"])
 @pytest.mark.parametrize("rnd", range(ROUNDS))
 def test_probe(rnd, arm, lab, site, trust_model, tmp_path, monkeypatch):
     OUT.mkdir(parents=True, exist_ok=True)
