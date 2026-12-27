@@ -17,6 +17,8 @@ from invisible_core.juggler import keyboard as keyboard_module
 from invisible_core.juggler._behaviour import PageActs, TypingPersona
 from invisible_core.juggler.keyboard import Keyboard
 
+from _input_clock import STEP_MS
+
 
 class _Conn:
     def __init__(self):
@@ -239,7 +241,8 @@ def test_a_real_page_measures_a_human_rhythm(firefox_binary):
         "finger" % median_dwell)
     assert median_gap > 20.0, (
         "median gap was %.1f ms" % median_gap)
-    # ⛔ And a spread, because a constant rhythm is still a tell.
-    assert statistics.pstdev(gaps) > 5.0, (
+    # ⛔ And a spread, because a constant rhythm is still a tell. The stamps are on the clock of the input messages (_input_clock): a constant
+    # gap read on it takes two values one step apart, with a deviation of at most half a step, so a metronome is below this.
+    assert statistics.pstdev(gaps) > STEP_MS / 2 + 1, (
         "the gaps vary by %.1f ms: that is a metronome"
         % statistics.pstdev(gaps))
