@@ -83,11 +83,11 @@ def test_locator_counts_differ_from_stock_only_by_what_the_closed_roots_hold(fir
                 finally:
                     browser.close()
 
-        stock, stock_page = in_a_thread_of_its_own(on_stock)
+        stock, stock_reads = in_a_thread_of_its_own(on_stock)
         with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True) as browser:
-            ours, our_page = _read(browser, url)
+            ours, our_reads = _read(browser, url)
     finally:
         server.shutdown()
     assert stock == {query: outside for query, (outside, _) in COUNTS.items()}, "broken control: stock counted %r" % stock
-    assert stock_page == our_page == [False, True], "what a page reads of an open and of a closed root: stock %r, ours %r" % (stock_page, our_page)
+    assert stock_reads == our_reads == [False, True], "what a page reads of an open and of a closed root: stock %r, ours %r" % (stock_reads, our_reads)
     assert {query: ours[query] - stock[query] for query in COUNTS} == {query: inside for query, (_, inside) in COUNTS.items()}, "ours %r, stock %r" % (ours, stock)
