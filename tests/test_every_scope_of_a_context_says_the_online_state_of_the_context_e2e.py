@@ -2,9 +2,9 @@
 
 ``navigator.onLine`` and the ``offline`` and ``online`` events are read in a window and in every kind of worker: dedicated, nested,
 shared and service. ``set_offline`` changes them all: each scope of the context ends up saying the new state and gets one event for it,
-and the other context's scopes get none. A worker, a new frame or a frame's new document born while its context is offline says so from
-the start, and hears the context come back. The order in which the scopes hear a change is not part of the rule: they run on different
-threads.
+and the other context's scopes get none. A worker, a new frame, a frame's new document or a window born while its context is offline
+says so from the start, a window in the very line that opens it, and hears the context come back. The order in which the scopes hear a
+change is not part of the rule: they run on different threads.
 
 Two contexts of one browser, each with a user agent and a SOCKS5 proxy of its own, go offline and come back in mixed order.
 """
@@ -30,7 +30,7 @@ STEPS = (("first", False), ("second", False), ("first", True), ("second", True),
          ("second", False), ("first", False), ("second", True), ("first", True))
 # The scopes of a page that has loaded, and those born after the first change.
 LOADED = ("window", "dedicated", "nested", "shared", "service")
-BORN = ("born", "bornNested", "bornShared", "bornFrame", "bornBlob")
+BORN = ("born", "bornNested", "bornShared", "bornFrame", "bornBlob", "popup")
 
 # What every scope runs: it keeps each event with what navigator.onLine says while it is heard, and when it was heard.
 WATCH = """const seen = [], at = [];
@@ -55,7 +55,8 @@ SCRIPTS = {
     "/sw.js": WATCH + SERVICE,
 }
 
-PAGE = """<!doctype html><meta charset=utf-8><title>state</title><script>
+PAGE = """<!doctype html><meta charset=utf-8><title>state</title>
+<button id=open style="position:fixed;left:0;top:0;z-index:1">open</button><script>
 %(watch)s
 const dedicated = new Worker('/dedicated.js');
 const shared = new SharedWorker('/shared.js');
@@ -80,7 +81,15 @@ window.read = async () => {
     read.bornFrame = bornFrame.contentWindow.answer();
     read.bornBlob = moved.contentWindow.answer();
   }
+  if (window.popup) read.popup = window.popup.window.answer();
   return read;
+};
+// A window a click opens, read by its opener in the line that opens it. It is a window of its own, so the page stays in front.
+window.popup = null;
+document.getElementById('open').onclick = () => {
+  const opened = window.open('', '', 'width=300,height=200'), first = opened.navigator.onLine;
+  opened.eval(%(frame)s);
+  window.popup = {window: opened, first};
 };
 // Workers of a blob: URL, which start whether or not their context has a network, a new about:blank frame, and a frame that
 // moves from the document it has to a new blob: one.
@@ -189,6 +198,9 @@ def test_every_scope_of_a_context_says_the_online_state_of_the_context(firefox_b
                     # Born now: in a context with no network and in one with a network.
                     for name, page in pages.items():
                         page.evaluate("window.bear()")
+                        page.click("#open")
+                        page.wait_for_function("window.popup", timeout=30_000)
+                        assert page.evaluate("window.popup.first") == online[name], "the %s context: the window a click opened" % name
                         heard_since_birth[name] = []
                     _check(pages, online, heard, heard_since_birth, "with the scopes born after change %d" % step)
     finally:
