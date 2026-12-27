@@ -30,7 +30,7 @@ def main() -> int:
     parser.add_argument("--retail", type=int, default=8)
     parser.add_argument("--ours", type=int, default=4)
     args = parser.parse_args()
-    executable = retail_executable()
+    executable = retail_executable() if args.retail else None
     rows = []
     with Sites() as sites:
         sites.route("A", "/page", case.PAGE.replace("__ROUNDS__", json.dumps(case.ROUNDS)))
