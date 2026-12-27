@@ -29,7 +29,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 ENGINE = "firefox-80"
 #: Two load times of the same build within this ratio are the same.
 LOAD_MARGIN = 0.05
-#: Pairs of loads, one with the tracking and one without, and how many of the first are the warm-up.
+#: Pairs of loads in each of the two rounds, one with the tracking and one without, and how many of the first are the warm-up.
 PAIRS, WARM_UP = 30, 4
 #: The wait for the page's chain of requests gives up after this long: only so that a page that never ends it cannot hang.
 LOAD_GUARD_S = 60.0
@@ -223,24 +223,35 @@ def test_the_loads_of_a_page_take_as_long_with_the_tracking_as_without(firefox_b
     def session():
         return InvisiblePlaywright(seed=8001, binary_path=firefox_binary, humanize=False, headless=True)
 
-    async def run(url, server_url):
-        keys("off", server_url, "paid")
-        async with session() as off:
-            keys("on", server_url, "lab")
-            async with session() as on:
+    async def run(url, server_url, order):
+        kinds = {"off": "paid", "on": "lab"}
+        first, second = order
+        keys(first, server_url, kinds[first])
+        async with session() as one:
+            keys(second, server_url, kinds[second])
+            async with session() as two:
+                browsers = {first: one, second: two}
+                left_before = len(server.diaries)
                 pairs = []
-                for number in range(PAIRS):
-                    order = (("off", off), ("on", on)) if number % 2 else (("on", on), ("off", off))
-                    pairs.append({name: await _timed(browser, url) for name, browser in order})
-                open_diaries = len(server.diaries)
-        return pairs[WARM_UP:], open_diaries
+                for _ in range(PAIRS):
+                    # The two take turns: a browser that has just closed a page loads the next one about twice as slowly
+                    # as one that had a rest, so every timed load comes right after a load of the other browser.
+                    pairs.append({name: await _timed(browsers[name], url) for name in ("on", "off")})
+                left_while_open = len(server.diaries) - left_before
+        return pairs[WARM_UP:], left_while_open
 
     with _Site() as site, TrackingServer() as server:
-        pairs, open_diaries = in_a_thread_of_its_own(lambda: asyncio.run(run(site.url, server.url)), timeout=600)
+        rounds = []
+        # The browser launched first is not in the same place as the one launched second: a second round swaps them.
+        for number, order in enumerate((("off", "on"), ("on", "off")), 1):
+            pairs, left_while_open = in_a_thread_of_its_own(
+                lambda: asyncio.run(run(site.url, server.url, order)), timeout=600)
+            assert left_while_open == 0, "a diary left while a page was open"
+            assert server.refused == [] and len(server.diaries) == number, "the tracking was not on: %r" % server.refused
+            rounds.append(pairs)
 
-    assert open_diaries == 0, "a diary left while a page was open"
-    assert server.refused == [] and len(server.diaries) == 1, "the tracking was not on: %r" % server.refused
     for index, what in enumerate(("navigation", "chain of requests")):
-        ratio = statistics.median(pair["on"][index] / pair["off"][index] for pair in pairs)
+        ratio = statistics.geometric_mean(
+            [statistics.median(pair["on"][index] / pair["off"][index] for pair in pairs) for pairs in rounds])
         assert 1 - LOAD_MARGIN <= ratio <= 1 + LOAD_MARGIN, (
-            "the %s takes %.3f times as long with the tracking: %r" % (what, ratio, pairs))
+            "the %s takes %.3f times as long with the tracking: %r" % (what, ratio, rounds))

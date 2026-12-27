@@ -40,7 +40,7 @@ ENGINE = "firefox-80"
 TYPED = "correct horse battery staple"
 SECRET_OF_THE_ADDRESS = "s3cr3t-of-the-address"
 
-#: How long the closes send nothing after a server that answered nothing, in seconds (PROTOCOL.md, "Sending"); the
+#: How long the closes send nothing after a server that answered nothing, in seconds; the
 #: library keeps when that was in the file ``silent`` of the tracking directory.
 QUIET_S = 600
 
@@ -187,7 +187,9 @@ def test_a_session_sends_one_diary_after_it_closes(firefox_binary, engine_at_lea
     assert SECRET_OF_THE_ADDRESS not in first.text, "the query or the fragment of an address is in the diary"
     assert TYPED not in first.text, "what was typed is in the diary"
     assert any(entry.get("x", {}).get("key") == "Enter" for entry in first.entries), "a named key is not in the diary"
-    assert any(entry.get("x", {}).get("len") == len(TYPED) for entry in first.entries), "the length of the text typed"
+    # The text of the field is typed key by key, and the keys that write a character are only counted.
+    assert sum(entry.get("x", {}).get("chars", 0) for entry in first.entries) == len(TYPED), (
+        "the keys of the text typed: %r" % first.entries)
 
 
 def test_a_slow_server_does_not_hold_the_close_and_the_diary_goes_with_the_next_session(
@@ -232,7 +234,7 @@ def test_a_diary_waits_while_the_server_is_off(firefox_binary, engine_at_least, 
         with _session(firefox_binary) as browser:
             _visit(browser, site)
     assert server.refused == [] and len(server.diaries) == 2, (server.refused, len(server.diaries))
-    # The diary already tried goes behind the one never tried (PROTOCOL.md, "Sending"); the chain is the order of sealing.
+    # The diary already tried goes behind the one never tried; the chain is the order of sealing.
     newer, older = server.diaries
     assert older.header["started"] < newer.header["started"], "the diary never tried goes first"
     assert older.header["clean"] is True and newer.header["clean"] is True
