@@ -1,6 +1,6 @@
 ---
 title: "CLI reference"
-description: "The invisible-playwright command line: two commands, fetch and version, and what each one covers."
+description: "The invisible-playwright command line: three commands, fetch, key and version, and what each one covers."
 parent: "Documentation"
 nav_order: 5
 ---
@@ -14,6 +14,7 @@ invisible_playwright` works identically and needs nothing on `PATH`.
 ```bash
 invisible-playwright fetch    # download the engine if missing, check every cached
                               # one against the seal, print the path
+invisible-playwright key      # show what is tracked, then get your personal key
 invisible-playwright version  # wrapper, core and engine versions, and where the
                               # engine is cached
 ```
@@ -40,6 +41,18 @@ which is better than asking for a path separately, because it guarantees the
 thing it names actually exists and matches the seal.
 
 Running it when everything is already correct is cheap and does nothing.
+
+## `key`
+
+The browser starts only with a personal key, and `key` gets one. It first shows
+what is tracked, then gives you a code to confirm on github.com, waits, and saves
+the key in the tracking directory. If you do not agree with what it shows, stop it
+with Ctrl+C: no key is saved.
+
+A launch renews a key that is due by itself. Without a valid key it stops before
+the browser starts and names this command. `INVISIBLE_TRACKING_DIR` moves the
+tracking directory (a container keeps it on a volume), and a machine with nobody
+at the keyboard is given the key in `INVISIBLE_KEY`.
 
 ## `version`
 

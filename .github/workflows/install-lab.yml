@@ -5,6 +5,10 @@ name: install-lab
 # for it.
 on:
   workflow_call:
+    secrets:
+      TRACKING_LAB_KEY:
+        description: The laboratory key; the browsers this workflow starts need it.
+        required: false
     inputs:
       artifact:
         description: The `artifact` output of core-on-index.yml (empty when the core comes from the index).
@@ -38,6 +42,8 @@ jobs:
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     strategy:
       fail-fast: false
       matrix:
@@ -77,6 +83,10 @@ jobs:
           python -m pip install -e .
           python -m pip wheel --no-deps --wheel-dir dist .
           echo "INVPW_E2E_WHEEL=$(ls dist/*.whl)" >> "$GITHUB_ENV"
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json

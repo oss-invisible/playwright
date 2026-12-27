@@ -1000,6 +1000,9 @@ _EXPECTED_SIGNATURE = [
     # the core uses it to choose the screen (`_session.profile_for_launch`), the session's contexts take it as their viewport, and a viewport
     # asked for later that does not fit the screen of the seed is refused. Both entry points get it.
     ("viewport", inspect.Parameter.KEYWORD_ONLY),
+    # Added 2026-12-27 for the tracking: a package built on this one (the MCP server) names itself, so the messages of a launch
+    # without a key name its own `key` command and its diaries carry its name. Both entry points get it.
+    ("tracking_client", inspect.Parameter.KEYWORD_ONLY),
 ]
 
 

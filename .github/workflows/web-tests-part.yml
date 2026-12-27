@@ -5,6 +5,10 @@ name: web-tests-part
 
 on:
   workflow_call:
+    secrets:
+      TRACKING_LAB_KEY:
+        description: The laboratory key; the browsers this workflow starts need it.
+        required: false
     inputs:
       core_artifact:
         type: string
@@ -66,6 +70,8 @@ jobs:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     timeout-minutes: ${{ inputs.pages != '' && 95 || 30 }}
     strategy:
       fail-fast: false
@@ -162,6 +168,10 @@ jobs:
           python -m pip install ".[dev]" -r wpt/tools/serve/requirements.txt -r wpt/tools/manifest/requirements.txt -r wpt/tools/webtransport/requirements.txt
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:

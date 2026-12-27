@@ -138,6 +138,9 @@ jobs:
       fail-fast: false
       matrix:
         part: [1, 2, 3, 4, 5, 6]
+    env:
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -209,6 +212,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -597,6 +604,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     # `run:` blocks are PowerShell on Windows unless said otherwise (e2e-hunt.yml had a ParserError on its first launch there).
     defaults:
       run:
@@ -655,6 +664,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -693,6 +706,8 @@ jobs:
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     defaults:
       run:
         shell: bash
@@ -739,6 +754,10 @@ jobs:
           OLD="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
           [ -n "$OLD" ] || { echo "FAIL: the fetch command printed no path of a browser"; exit 1; }
           echo "OLD_FF=$OLD" >> "$GITHUB_ENV"
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -768,6 +787,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     defaults:
       run:
         shell: bash
@@ -844,6 +865,10 @@ jobs:
           python -m pip install ".[dev]"
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -892,6 +917,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     strategy:
       fail-fast: false
       matrix:
@@ -969,6 +996,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -1065,6 +1096,9 @@ jobs:
     # have none, 37 in 50. The test of the CONNECTs to a proxy that asks for credentials and the test of the DoH questions of a visit run in the job e2e-network-cells (one part each), so that neither takes the minutes of
     # the oracle's job. The guard of the oracle is for a launch that hangs, and a job that hangs there is ended by this limit with its evidence uploaded (if: always()).
     timeout-minutes: 50
+    env:
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -1121,6 +1155,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -1198,6 +1236,9 @@ jobs:
       fail-fast: false
       matrix:
         part: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -1245,6 +1286,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -1489,6 +1534,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     defaults:
       run:
         shell: bash
@@ -1554,6 +1601,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -1643,6 +1694,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     defaults:
       run:
         shell: bash
@@ -1699,6 +1752,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -1948,6 +2005,7 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.translations, part: 1, of: 1, display: true }
           - { suite: wrapper.e2e.stock_twin.worker_canvas, part: 1, of: 1, display: true }
           - { suite: wrapper.e2e.stock_twin.press_again, part: 1, of: 1 }
+          - { suite: wrapper.e2e.stock_twin.tracking, part: 1, of: 1 }
           - { suite: wrapper.e2e.distributions.linux.1, part: 1, of: 1 }
           - { suite: wrapper.e2e.distributions.linux.2, part: 1, of: 1 }
           - { suite: wrapper.e2e.distributions.linux.3, part: 1, of: 1 }
@@ -1959,6 +2017,9 @@ jobs:
           - { suite: wrapper.e2e.coherence.2, part: 1, of: 1 }
           - { suite: wrapper.e2e.coherence.3, part: 1, of: 1 }
           - { suite: wrapper.e2e.coherence.4, part: 1, of: 1 }
+    env:
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -1995,6 +2056,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -2104,6 +2169,7 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.translations, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.worker_canvas, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.press_again, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.tracking, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.ice, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.host_floor, part: 1, of: 1, runner: windows-2022 }
           - { suite: wrapper.e2e.coherence.1, part: 1, of: 1, runner: windows-latest }
@@ -2113,6 +2179,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     defaults:
       run:
         shell: bash
@@ -2142,6 +2210,10 @@ jobs:
         run: python -m playwright install firefox
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -2238,6 +2310,9 @@ jobs:
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    env:
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -2277,6 +2352,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -2349,6 +2428,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     defaults:
       run:
         shell: bash
@@ -2408,6 +2489,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -2492,6 +2577,9 @@ jobs:
         include:
           - { suite: wrapper.e2e.load, tag: load }
           - { suite: wrapper.e2e.first_click, tag: first-click }
+    env:
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -2531,6 +2619,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -2608,6 +2700,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     defaults:
       run:
         shell: bash
@@ -2667,6 +2761,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -2743,6 +2841,9 @@ jobs:
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     timeout-minutes: 65
+    env:
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -2800,6 +2901,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -2867,6 +2972,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     defaults:
       run:
         shell: bash
@@ -2974,6 +3081,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -3056,6 +3167,9 @@ jobs:
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -3112,6 +3226,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -3160,6 +3278,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     defaults:
       run:
         shell: bash
@@ -3225,6 +3345,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -3313,6 +3437,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5]
+    env:
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -3363,6 +3490,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -3413,6 +3544,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     strategy:
       fail-fast: false
       matrix:
@@ -3476,6 +3609,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -3578,6 +3715,8 @@ jobs:
       DUALSTACK_MOZLOG: ${{ inputs.dualstack_mozlog && '1' || '' }}
       # Whether the dispatch made Mozilla unreachable from the runner (the input mozilla_unreachable): the report of the matrix says it (tests/_dualstack_mozilla.py unreachable()).
       DUALSTACK_MOZILLA_UNREACHABLE: ${{ inputs.mozilla_unreachable && '1' || '' }}
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     strategy:
       fail-fast: false
       matrix:
@@ -3675,6 +3814,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -4029,6 +4172,9 @@ jobs:
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -4103,6 +4249,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -4218,6 +4368,8 @@ jobs:
       DUALSTACK_MOZLOG: ${{ inputs.dualstack_mozlog && '1' || '' }}
       # Whether the dispatch made Mozilla unreachable from the runner (the input mozilla_unreachable): the report of the matrix says it (tests/_dualstack_mozilla.py unreachable()).
       DUALSTACK_MOZILLA_UNREACHABLE: ${{ inputs.mozilla_unreachable && '1' || '' }}
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     strategy:
       fail-fast: false
       matrix:
@@ -4313,6 +4465,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:

@@ -63,10 +63,13 @@ _assert_pw_range()
 #
 # ⛔ A first install no longer downloads anything but the browser.
 
+from typing import Optional as _Optional
+
 from invisible_core import get_default_args, get_default_stealth_prefs
 from invisible_core import BINARY_VERSION, FIREFOX_UPSTREAM_VERSION
 from invisible_core import GeoTimezoneError
 from invisible_core import ensure_binary, ensure_geoip_mmdb
+from invisible_core import tracking as _tracking
 from .launcher import InvisiblePlaywright
 from ._juggler.remote import RemoteServer, launch_server, launch_server_async
 
@@ -78,6 +81,17 @@ from ._juggler.remote import RemoteServer, launch_server, launch_server_async
 # checkout up to date. See `_version.py`.
 from ._version import __install_record_version__, __version__
 
+from ._juggler.server import TRACKING_CLIENT as _TRACKING_CLIENT
+
+
+def get_key(*, client: _Optional[str] = None) -> None:
+    """Show what is tracked, then get the personal key a browser starts only with, as `invisible-playwright key` does.
+
+    `client`, `<package>/<version>`, is for a package built on this one, so the text and the requests name it. None is this
+    package."""
+    _tracking.get_key(client=client or _TRACKING_CLIENT)
+
+
 __all__ = [
     "InvisiblePlaywright",
     "launch_server",
@@ -85,6 +99,7 @@ __all__ = [
     "RemoteServer",
     "ensure_binary",
     "ensure_geoip_mmdb",
+    "get_key",
     "get_default_stealth_prefs",
     "get_default_args",
     "GeoTimezoneError",

@@ -14,6 +14,7 @@ naming the test that fails when the code breaks it; the list is `docs/decisions/
 python -m pytest <test file>               # the test file you changed; the job `unit` of `.github/workflows/tests.yml` runs the default suite (no browser, excludes `slow` and `e2e`)
 python scripts/run_e2e.py <firefox-binary> # the driver of the browser suites; `.github/workflows/e2e.yml` calls it (INVPW_BINARY_PATH names the binary)
 invisible-playwright fetch                 # check the engine the core's seal names, download it if needed, print where it is
+invisible-playwright key                   # get the personal key a browser starts only with
 invisible-playwright version               # the wrapper, core and engine versions
 git config core.hooksPath .githooks        # the pre-push hook: name scan, disclosure scan, identity check; it runs no test (policy in invisible_core)
 ```

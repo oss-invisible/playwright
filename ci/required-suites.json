@@ -646,6 +646,24 @@
   "note": "One file, one leg. A button the page draws again while it is pressed, on its own and from its mousedown, with the client humanized and not: the page records type, order, target and detail of the pointer, mouse, click and dblclick events, and the record of ours must be the record of RETAIL Firefox 162 (driven by Marionette alone, headed) pressed by a hand that holds and waits as long as ours did; on a local server of the test. A press held for no time is printed and not judged. The reference is installed only for this row's legs."
  },
  {
+  "id": "wrapper.e2e.stock_twin.tracking",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 8,
+  "stock_firefox": true,
+  "exact": true,
+  "tests": [
+   "tests/test_a_page_cannot_tell_tracking_is_on_e2e.py",
+   "tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Two files, one leg, from firefox-80. What a page reads with the tracking on and off: the events, the requests and what the page lists on Playwright's own Firefox and on ours with a laboratory key of a paid kind and of a tracked one, and the time of a load and of a chain of requests within 5%. The diary of a session: sent after it closes, with the server slow or off, and after a killed session. The server is one of the test on a loopback address and the key is signed with the secret TRACKING_LAB_KEY. Stock Firefox is installed only for this row's legs; the whole-suite e2e rows leave the files out."
+ },
+ {
   "id": "wrapper.e2e.fontconfig",
   "giro": "G2",
   "os": [
@@ -838,6 +856,7 @@
    "tests/test_a_launch_behind_a_proxy_measures_the_exit_once.py",
    "tests/test_a_launch_gives_the_core_its_engine_for_the_security_state.py",
    "tests/test_a_launch_has_one_deadline.py",
+   "tests/test_a_launch_names_the_package_to_the_tracking.py",
    "tests/test_a_launch_tells_the_core_it_is_behind_a_proxy.py",
    "tests/test_a_launch_with_marionette_is_born_in_one_place.py",
    "tests/test_a_launch_without_a_session_gets_one.py",
@@ -1036,6 +1055,7 @@
    "tests/test_key_delay_reaches_the_keyboard.py",
    "tests/test_keyboard_rhythm.py",
    "tests/test_known_mozilla_defects_in_crash_evidence.py",
+   "tests/test_lab_key_in_workflows.py",
    "tests/test_launch_counters_run_on_github.py",
    "tests/test_launcher_config.py",
    "tests/test_launcher_helpers.py",
@@ -1465,6 +1485,7 @@
    "tests/test_a_launch_behind_a_proxy_measures_the_exit_once.py",
    "tests/test_a_launch_gives_the_core_its_engine_for_the_security_state.py",
    "tests/test_a_launch_has_one_deadline.py",
+   "tests/test_a_launch_names_the_package_to_the_tracking.py",
    "tests/test_a_launch_tells_the_core_it_is_behind_a_proxy.py",
    "tests/test_a_launch_with_marionette_is_born_in_one_place.py",
    "tests/test_a_launch_without_a_session_gets_one.py",
@@ -1663,6 +1684,7 @@
    "tests/test_key_delay_reaches_the_keyboard.py",
    "tests/test_keyboard_rhythm.py",
    "tests/test_known_mozilla_defects_in_crash_evidence.py",
+   "tests/test_lab_key_in_workflows.py",
    "tests/test_launch_counters_run_on_github.py",
    "tests/test_launcher_config.py",
    "tests/test_launcher_helpers.py",

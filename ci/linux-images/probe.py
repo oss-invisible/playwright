@@ -306,6 +306,26 @@ def lock_findings(target):
     return ["the profile lock is %r, not on 127.0.0.1" % target]
 
 
+def name_the_tracking_volume():
+    """Name the volume the lab mounted for the tracking directory (PROBE_TRACKING), but only where the directory the product takes by itself could be
+    written too: there the two do the same, and the volume keeps what the product stores on purpose out of what the cell counts as left behind. Where
+    that directory cannot be written the volume is not named, so the cell is judged on what the product does there when it is given only a key."""
+    volume = os.environ.get("PROBE_TRACKING")
+    if not volume:
+        return
+    from invisible_core.tracking import directory
+
+    folder = os.path.abspath(directory(os.environ))
+    while not os.path.isdir(folder):
+        folder = os.path.dirname(folder)
+    try:
+        with tempfile.TemporaryFile(dir=folder):
+            pass
+    except OSError:
+        return
+    os.environ["INVISIBLE_TRACKING_DIR"] = volume
+
+
 def run_ours(url, launch):
     seen, step = {}, "import"
     log = os.path.join(CORES, XVFB_LOG % os.getpid())
@@ -313,6 +333,7 @@ def run_ours(url, launch):
         tap_xvfb(log)
         from invisible_playwright import InvisiblePlaywright
         step = "launch"
+        name_the_tracking_volume()
         given = {}
         if os.path.exists(ENGINE):
             given["binary_path"] = ENGINE

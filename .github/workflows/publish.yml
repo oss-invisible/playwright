@@ -221,6 +221,8 @@ jobs:
       actions: read
     with:
       digests: ${{ needs.verify.outputs.digests }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   # The check the tag rule asks for on the commit: green only when the signature holds and, for an upload, the install holds.
   gate:

@@ -24,6 +24,10 @@ name: firefox-launch-matrix
 
 on:
   workflow_call:
+    secrets:
+      TRACKING_LAB_KEY:
+        description: The laboratory key; the browsers this workflow starts need it.
+        required: false
     inputs:
       digests:
         description: "sha256 of the built package (publish.yml, release-pr.yml); empty: the package of the checkout"
@@ -89,6 +93,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     strategy:
       fail-fast: false
       matrix:
@@ -156,6 +162,12 @@ jobs:
         if: needs.core-on-index.outputs.source == 'branch'
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: |
+          python -m pip install -q "cryptography>=42"
+          python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         id: engine
         uses: ./.github/actions/engine

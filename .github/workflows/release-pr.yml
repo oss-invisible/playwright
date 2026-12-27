@@ -68,6 +68,8 @@ jobs:
     with:
       digests: ${{ needs.build.outputs.digests }}
       version: ${{ needs.plan.outputs.version }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   launch-matrix:
     needs: build
@@ -77,6 +79,8 @@ jobs:
       actions: read
     with:
       digests: ${{ needs.build.outputs.digests }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   user-install:
     needs: build
@@ -86,6 +90,8 @@ jobs:
       actions: read
     with:
       digests: ${{ needs.build.outputs.digests }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   # One verdict: green when the tree asks for no release, or when it asks and every check of the built package passed.
   verdict:

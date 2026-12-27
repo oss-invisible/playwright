@@ -52,7 +52,9 @@ from invisible_core.juggler import PageActs, popup_number
 from invisible_core.juggler import connection as juggler
 from invisible_core.juggler import waiting
 from invisible_core.juggler.actions import Actions
+from invisible_core.environment import TRACKING_CLIENT as TRACKING_CLIENT_VARIABLE
 from invisible_core.juggler.deadline import Deadline
+from .._version import __version__ as _package_version
 from . import _bindings, dialogs, perimeter
 from ._reaped import SessionRemoval
 from .exit_follow import ExitFollow
@@ -219,6 +221,10 @@ _NOT_FINISHED_EARLY = object()
 _TARGET_CLOSED = "Target page, context or browser has been closed"
 #: How many finishes of downloads not announced yet a browser keeps (see `BrowserDispatcher._on_download_finished`).
 _EARLY_FINISHES_KEPT = 64
+#: The name this package gives its launches in the tracking diary (`<package>/<version>`): the client the core writes into
+#: the browser's environment. ONE definition: `op_launch` hands it to the engine launch and `_session.build_env` to the
+#: composition of the environment.
+TRACKING_CLIENT = "invisible-playwright/%s" % _package_version
 
 
 def _key_delay(params: Dict) -> Optional[float]:
@@ -9540,7 +9546,8 @@ class BrowserTypeDispatcher(Dispatcher):
                               env=env, argv_extra=params.get("args") or [],
                               ready_timeout=ready, proxy_command=proxy_command,
                               windows_version=windows_version,
-                              languages=prefs.get("intl.accept_languages"))
+                              languages=prefs.get("intl.accept_languages"),
+                              client=env.get(TRACKING_CLIENT_VARIABLE) or TRACKING_CLIENT)
         self.server.on_shutdown(lambda: removal.close(conn))
         # ⛔ A LAUNCH THAT FAILS FROM HERE ON CLOSES THE BROWSER IT STARTED.
         # A browser that is running and was never handed to the caller is one

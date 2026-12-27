@@ -1,0 +1,240 @@
+"""A page cannot tell whether the tracking is on.
+
+The same engine runs twice, with a ``paid`` key (records and sends nothing) and with a laboratory key that tracks, against
+a server of pages on 127.0.0.1; stock Firefox with stock Playwright runs the same steps first. The page and the server of
+the page see the same: the events and their order, the requests, their headers (the two runs of ours), what the page can
+list of itself, and how long its loads take (within 5%, the margin under which two load times are the same). The test
+also proves that the tracking was on: the tracked run leaves one diary at its tracking server, the other none, and none
+before the browser closes.
+"""
+from __future__ import annotations
+
+import asyncio
+import statistics
+import threading
+from http.server import BaseHTTPRequestHandler
+
+import pytest
+from invisible_core.testing.tracking import write_lab_key
+
+from _popup_geometry import in_a_thread_of_its_own
+from _servers import LocalServer
+from _stock_twin import OwnDisplay, differences, stock_client
+from _tracking_server import TrackingServer
+
+pytestmark = pytest.mark.e2e
+
+ENGINE = "firefox-80"
+#: Two load times of the same build within this ratio are the same.
+LOAD_MARGIN = 0.05
+#: Pairs of loads, one with the tracking and one without, and how many of the first are the warm-up.
+PAIRS, WARM_UP = 30, 4
+
+_SEEN = b"""<!doctype html><meta charset=utf-8><title>seen</title><link rel=icon href="data:,">
+<script>
+window.__events = [];
+const note = (name) => window.__events.push(name);
+document.addEventListener('readystatechange', () => note('readystatechange:' + document.readyState));
+document.addEventListener('DOMContentLoaded', () => note('DOMContentLoaded'));
+window.addEventListener('load', () => note('load'));
+window.addEventListener('pageshow', (e) => note('pageshow:' + e.persisted));
+for (const type of ['pointerdown', 'mousedown', 'focus', 'pointerup', 'mouseup', 'click', 'keydown', 'keypress',
+                    'beforeinput', 'input', 'keyup', 'change', 'blur'])
+  window.addEventListener(type, (e) => {
+    if (!e.target.id) return;
+    note(type + ':' + e.target.id + ':' + e.isTrusted);
+    if (type === 'click') window.__stack = new Error().stack;
+  }, true);
+</script>
+<link rel=stylesheet href="/s.css">
+<input id=field><button id=go>go</button><img id=pic src="/p.png">
+<script src="/a.js"></script>
+"""
+
+#: A document heavy enough for its load to be measured, and a chain of requests made one after the other.
+_TIMED = (b"<!doctype html><meta charset=utf-8><title>timed</title><link rel=icon href=\"data:,\">"
+          + b"".join(b"<p>line %d of a long page that has to be laid out</p>" % i for i in range(3000))
+          + b"""<script>
+window.__done = false;
+(async () => {
+  const start = performance.now();
+  for (let i = 0; i < 100; i++) await (await fetch('/tick?i=' + i)).text();
+  window.__chain = performance.now() - start;
+  window.__done = true;
+})();
+</script>""")
+
+_PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                     "1f15c4890000000d4944415478da63fcffff3f030005fe02fea7359a0000000049454e44ae426082")
+
+_PAGES = {
+    "/seen": ("text/html", _SEEN),
+    "/timed": ("text/html", _TIMED),
+    "/s.css": ("text/css", b"input { margin: 4px }"),
+    "/a.js": ("text/javascript", b"fetch('/data').then((r) => r.text()).then((t) => { window.__data = t; });"),
+    "/data": ("text/plain", b"data"),
+    "/tick": ("text/plain", b"tick"),
+    "/p.png": ("image/png", _PNG),
+}
+
+#: What the page reads of itself once the steps are done. Paint and event timings are left out: whether they exist yet when
+#: the page is read depends on when the screen was painted, not on the tracking.
+_READ = """() => ({
+  events: window.__events,
+  globals: Object.getOwnPropertyNames(window).sort(),
+  navigator: Object.getOwnPropertyNames(Object.getPrototypeOf(navigator)).sort(),
+  entries: performance.getEntries().filter((e) => e.entryType === 'navigation' || e.entryType === 'resource')
+      .map((e) => e.entryType + ' ' + e.name.replace(location.origin, '')).sort(),
+  stack: String(window.__stack).split(location.origin).join(''),
+})"""
+
+
+class _Site:
+    """The server of the pages; ``requests`` is what it saw: method, path, headers in the order sent."""
+
+    def __init__(self):
+        self.requests = []
+        self._server = None
+
+    def __enter__(self):
+        requests = self.requests
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                path = self.path.partition("?")[0]
+                requests.append((self.command, self.path, list(self.headers.items())))
+                kind, body = _PAGES.get(path, ("text/plain", b""))
+                self.send_response(200 if path in _PAGES else 404)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        self._server = LocalServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        self.url = "http://127.0.0.1:%d" % self._server.server_address[1]
+        return self
+
+    def __exit__(self, *exc):
+        self._server.shutdown()
+        self._server.server_close()
+
+    def taken(self):
+        """The requests seen since the last call, sorted by method and path: parallel loads arrive in any order."""
+        seen = sorted(self.requests, key=lambda r: (r[0], r[1]))
+        del self.requests[:]
+        return seen
+
+
+def _steps(page, url):
+    page.goto(url + "/seen")
+    page.wait_for_function("window.__data !== undefined")
+    page.click("#field")
+    page.keyboard.type("ab")
+    page.click("#go")
+    return page.evaluate(_READ)
+
+
+def _on_stock(url):
+    def run():
+        sync_playwright = stock_client()
+        with sync_playwright() as p, OwnDisplay() as display:
+            browser = p.firefox.launch(headless=False, env=display.environ())
+            try:
+                return _steps(browser.new_page(), url)
+            finally:
+                browser.close()
+
+    return in_a_thread_of_its_own(run)
+
+
+def _on_ours(firefox_binary, url):
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=8001, binary_path=firefox_binary, humanize=False, headless=True) as browser:
+        return _steps(browser.new_page(), url)
+
+
+@pytest.fixture
+def keys(tmp_path, monkeypatch):
+    """``keys(name, server_url, kind)``: a tracking directory with that key, which the launches that follow read."""
+
+    def use(name, server_url, kind):
+        monkeypatch.setenv("INVISIBLE_TRACKING_DIR", write_lab_key(str(tmp_path / name), server_url, kind))
+        monkeypatch.delenv("INVISIBLE_KEY", raising=False)
+
+    return use
+
+
+def test_the_events_the_requests_and_what_the_page_lists_are_the_same(firefox_binary, engine_at_least, keys):
+    engine_at_least(ENGINE)
+    with _Site() as site, TrackingServer() as server:
+        stock = _on_stock(site.url)
+        stock_requests = site.taken()
+        keys("off", server.url, "paid")
+        off = _on_ours(firefox_binary, site.url)
+        off_requests = site.taken()
+        assert server.diaries == [], "the run without tracking sent a diary"
+        keys("on", server.url, "lab")
+        on = _on_ours(firefox_binary, site.url)
+        on_requests = site.taken()
+
+    assert server.refused == [] and len(server.diaries) == 1, "the tracking was not on: %r" % server.refused
+    assert any(entry["m"] == "Page.navigate" for entry in server.diaries[0].entries), server.diaries[0].entries
+
+    assert "click:go:true" in stock["events"], "the steps did not reach the page of stock Firefox: %r" % stock["events"]
+    for name, ours in (("without tracking", off), ("with tracking", on)):
+        assert differences(stock["events"], ours["events"]) == [], "events %s: stock %r, ours %r" % (
+            name, stock["events"], ours["events"])
+    wanted = [(method, path) for method, path, _ in stock_requests]
+    assert [(method, path) for method, path, _ in off_requests] == wanted, (off_requests, wanted)
+    assert [(method, path) for method, path, _ in on_requests] == wanted, (on_requests, wanted)
+    assert on_requests == off_requests, "the headers of a request change with the tracking"
+    assert differences(off, on) == []
+
+
+async def _timed(browser, url):
+    """(the duration of the navigation, the duration of the chain of requests), as the page measures them."""
+    page = await browser.new_page()
+    try:
+        await page.goto(url + "/timed")
+        while not await page.evaluate("window.__done"):
+            pass
+        navigation = await page.evaluate("performance.getEntriesByType('navigation')[0].duration")
+        return navigation, await page.evaluate("window.__chain")
+    finally:
+        await page.close()
+
+
+def test_the_loads_of_a_page_take_as_long_with_the_tracking_as_without(firefox_binary, engine_at_least, keys):
+    engine_at_least(ENGINE)
+    from invisible_playwright.async_api import InvisiblePlaywright
+
+    def session():
+        return InvisiblePlaywright(seed=8001, binary_path=firefox_binary, humanize=False, headless=True)
+
+    async def run(url, server_url):
+        keys("off", server_url, "paid")
+        async with session() as off:
+            keys("on", server_url, "lab")
+            async with session() as on:
+                pairs = []
+                for number in range(PAIRS):
+                    order = (("off", off), ("on", on)) if number % 2 else (("on", on), ("off", off))
+                    pairs.append({name: await _timed(browser, url) for name, browser in order})
+                open_diaries = len(server.diaries)
+        return pairs[WARM_UP:], open_diaries
+
+    with _Site() as site, TrackingServer() as server:
+        pairs, open_diaries = in_a_thread_of_its_own(lambda: asyncio.run(run(site.url, server.url)), timeout=600)
+
+    assert open_diaries == 0, "a diary left while a page was open"
+    assert server.refused == [] and len(server.diaries) == 1, "the tracking was not on: %r" % server.refused
+    for index, what in enumerate(("navigation", "chain of requests")):
+        ratio = statistics.median(pair["on"][index] / pair["off"][index] for pair in pairs)
+        assert 1 - LOAD_MARGIN <= ratio <= 1 + LOAD_MARGIN, (
+            "the %s takes %.3f times as long with the tracking: %r" % (what, ratio, pairs))
