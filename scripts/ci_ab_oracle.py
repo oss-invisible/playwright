@@ -865,11 +865,12 @@ def common_of(machine: Path | None) -> Path | None:
     return None if machine is None else machine.with_name(MACHINE_COMMON_FILE)
 
 
-def make_machine(visits, out: Path, work: Path, python: str | None, candidate_seal=None) -> Path | None:
+def make_machine(visits, out: Path, work: Path, python: str | None, candidate_seal=None, published_binary=None) -> Path | None:
     """The machine file (`out/machine.json`) that gives the PUBLISHED SET the declared machine of the candidate for the seeds of `visits`, or None when there is no set (`python` is
     None: a pull request's published engine is the engine under test, and has no other machine to be given).
 
-    Three processes (scripts/ci_ab_machine.py): `common` in the python of the published set (the pins the candidate has to take from it, `common_of`), `export` in the python of this job, which holds the candidate's core, and `bridge` in the python of the published set, which pins and
+    Three processes (scripts/ci_ab_machine.py): `common` in the python of the published set (the pins the candidate has to take from it, `common_of`), `export` in the python of this job, which holds the candidate's core
+    (and is given `published_binary`, the published engine, to say the prefs in its words), and `bridge` in the python of the published set, which pins and
     carries what that core can and checks, before any browser, that every pref of the machine is the same on both sides. RuntimeError, with what the check printed, when either fails:
     a published side that is not given the candidate's machine is not the control this oracle means."""
     if not python:
@@ -882,7 +883,8 @@ def make_machine(visits, out: Path, work: Path, python: str | None, candidate_se
     print((done.stdout or "").rstrip())
     if done.returncode != 0:
         raise RuntimeError("the common pins could not be read from the published set (exit %s): %s" % (done.returncode, (done.stderr or done.stdout)[-800:]))
-    done = subprocess.run([sys.executable, str(MACHINE_SCRIPT), "export", "--out", str(exported), "--common", str(out / MACHINE_COMMON_FILE)] + asked,
+    engine = ["--for-engine", str(published_binary)] if published_binary else []
+    done = subprocess.run([sys.executable, str(MACHINE_SCRIPT), "export", "--out", str(exported), "--common", str(out / MACHINE_COMMON_FILE)] + asked + engine,
                           env=dict(process_env(candidate_seal), PYTHONUTF8="1"), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=MACHINE_TIMEOUT_S)
     print((done.stdout or "").rstrip())
     if done.returncode != 0:
@@ -928,7 +930,7 @@ def run(candidate: str, candidate_seal: Path, leg: str, out: Path, engine_tag: s
     notes: list = []  # the cores of either side that the list of known Mozilla defects names: said, not red
     try:
         binary, seal, python = split_published(published or fetch_published(engine_tag, work))
-        machine = make_machine(visits, out, work, python, candidate_seal)
+        machine = make_machine(visits, out, work, python, candidate_seal, binary)
         for name, exe, seal_file, side_python in ((engine_tag, binary, seal, python), (CANDIDATE, candidate, candidate_seal, None)):
             target = work / name
             print("=== dump with %s: %s (seal %s), seeds %s"
@@ -999,7 +1001,7 @@ def run_ab(leg: str, out: Path, engine_tag: str, published: tuple | None = None,
     try:
         try:
             binary, seal, python = split_published(published or fetch_published(engine_tag, work))
-            machine = make_machine(visits, out, work, python, candidate_seal)  # the A/A is on the candidate's machine too: it is the control of the A/B
+            machine = make_machine(visits, out, work, python, candidate_seal, binary)  # the A/A is on the candidate's machine too: it is the control of the A/B
             first, p1 = _dump_visits(engine_tag, binary, seal, leg, visits, work, out, dump_name(engine_tag), notes=notes, machine=machine, **({"python": python} if python else {}))
             again, p2 = _dump_visits(engine_tag + "-again", binary, seal, leg, visits, work, out, again_name(engine_tag), notes=notes, machine=machine,
                                      **({"python": python} if python else {}))
@@ -1047,7 +1049,7 @@ def run_clean(leg: str, out: Path, engine_tag: str, visits: list, published: tup
     work = Path(tempfile.mkdtemp(prefix="ab-oracle-clean-"))
     try:
         binary, seal, python = split_published(published or fetch_published(engine_tag, work))
-        machine = make_machine(visits, out, work, python)
+        machine = make_machine(visits, out, work, python, published_binary=binary)
         notes: list = []
         _, problems = _dump_visits(engine_tag + "-clean", binary, seal, leg, visits, work, out, clean_name(engine_tag), notes=notes, machine=machine, **({"python": python} if python else {}))
         for note in notes:
