@@ -239,7 +239,12 @@ def test_the_loads_of_a_page_take_as_long_with_the_tracking_as_without(firefox_b
 
     assert open_diaries == 0, "a diary left while a page was open"
     assert server.refused == [] and len(server.diaries) == 1, "the tracking was not on: %r" % server.refused
+    # The first load of a pair takes about twice the second one, whichever browser makes it: a median over both orders
+    # falls between those two groups. So each order has its own median, and the two are joined: the order cancels out.
     for index, what in enumerate(("navigation", "chain of requests")):
-        ratio = statistics.median(pair["on"][index] / pair["off"][index] for pair in pairs)
+        by_order = [statistics.median(pair["on"][index] / pair["off"][index]
+                                      for pair in pairs if next(iter(pair)) == first)
+                    for first in ("on", "off")]
+        ratio = statistics.geometric_mean(by_order)
         assert 1 - LOAD_MARGIN <= ratio <= 1 + LOAD_MARGIN, (
             "the %s takes %.3f times as long with the tracking: %r" % (what, ratio, pairs))
