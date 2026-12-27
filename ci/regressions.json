@@ -7730,6 +7730,28 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_pointer_server.py::test_a_road_with_a_loop_of_its_own_reaches_with_the_wheel_too[steps]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click with steps on an element out of view scrolled it in with no wheel event, where a person turns the mouse wheel to it",
+  "fix": "oss-invisible/playwright@c703cea292349cb26e24a53c5ed55ee8c2d48874",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_pointer_server.py::test_a_road_with_a_loop_of_its_own_reaches_with_the_wheel_too[modifiers]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click with modifiers on an element out of view scrolled it in with no wheel event before the keys went down",
+  "fix": "oss-invisible/playwright@c703cea292349cb26e24a53c5ed55ee8c2d48874",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_cursor_wiring.py::test_the_walk_counts_for_the_first_attempt_of_an_action_only",
   "os": [
    "linux",
@@ -8393,6 +8415,17 @@
   "fix": "oss-invisible/playwright@59f389dd4407897b883a99303f1e35703fb7af3a",
   "pr": "oss-invisible/playwright#828",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_out_of_view_e2e.py::test_a_road_with_a_loop_of_its_own_turns_the_wheel_before_the_press",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click with steps or with modifiers on an element out of view scrolled it in with no wheel event, so a page read a scroll that no mouse made",
+  "fix": "oss-invisible/playwright@c703cea292349cb26e24a53c5ed55ee8c2d48874",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_a_background_host_named_after_the_close_of_the_launch_began_is_red_like_any_other_name",
