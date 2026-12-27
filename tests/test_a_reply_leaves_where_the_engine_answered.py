@@ -801,6 +801,7 @@ def _a_request(session: _Session) -> RequestDispatcher:
     page._requests = {"R1": RequestDispatcher(session.server, page, {"requestId": "R1", "url": "http://x/"}, None)}
     for name in ("Network.responseReceived", "Network.requestFinished"):
         _on_the_engine(session, name, functools.partial(page._on_juggler_event, name))
+    assert page._requests["R1"].channel          # the client knows it, as after its `request` event
     return page._requests["R1"]
 
 
