@@ -9981,5 +9981,16 @@
   "fix": "oss-invisible/playwright@7aa977e65ecfb819ab369114feacdde3a155c43c",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_with_marionette_is_born_in_one_place.py::test_a_launch_born_there_may_read_the_chrome",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch with Marionette did not set MOZ_REMOTE_ALLOW_SYSTEM_ACCESS, the only thing this Firefox reads before a script of the chrome: the twin of the link preview was refused with System access is required",
+  "fix": "oss-invisible/playwright@e1e3a0af963e83588931538df2696ad92dee2249",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]
