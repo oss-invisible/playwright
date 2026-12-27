@@ -4,7 +4,8 @@ A page that holds the pointer lock reads the mouse through ``movementX``/``movem
 point of the page; that point, handed to Firefox as it was, was read against the centre of the window the lock had put the cursor on, so a move of twenty pixels carried a movement of hundreds.
 
 THE SOURCE OF THE EXPECTATION is retail Firefox 162 driven by the real mouse of the system (``SendInput``), measured in the same run on Windows: five moves of the system cursor by (20, 10)
-from where the lock left it, and one more after the lock. On Linux there is no retail build and no system mouse, so ours is held to the rule alone, which the Windows leg proves on retail.
+from where the lock left it, and one more after the lock, from where the lock found the cursor (Firefox puts it back there). On Linux there is no retail build and no system mouse, so ours is held
+to the rule alone, which the Windows leg proves on retail.
 
 The lock is taken by the top document and by a frame of another site. Ours runs on the hidden desktop and, on Windows, also with its window on the screen: only there does Firefox put the
 cursor of the system on the centre of the window.
@@ -35,8 +36,10 @@ ORIGIN_OF = {"top": (0, 0), "frame": (300, 20)}
 
 # The records are the text of an element: both drivers read it the same way (Marionette sees no expando of the page).
 LOCKER = """<div id=l style='position:absolute;left:0;top:0;width:200px;height:150px;background:#888'>l</div>
-<pre id=log hidden></pre><script>
+<pre id=log hidden></pre><pre id=heard hidden></pre><script>
 document.getElementById('l').addEventListener('click', e => e.currentTarget.requestPointerLock());
+for (const type of ['mousedown', 'click', 'pointerlockerror'])
+  document.addEventListener(type, e => { document.getElementById('heard').textContent += e.type + ' '; }, true);
 for (const type of ['mousemove', 'pointermove'])
   document.addEventListener(type, e => {
     document.getElementById('log').textContent += JSON.stringify([e.type, e.movementX, e.movementY, e.clientX, e.clientY]) + '\\n';
@@ -49,6 +52,7 @@ FRAME = "<!doctype html><title>f</title><body style='margin:0'>" + LOCKER
 READ = "document.getElementById('log').textContent"
 CLEAR = "(document.getElementById('log').textContent = '')"
 LOCKED = "!!document.pointerLockElement"
+HEARD = "document.getElementById('heard').textContent"
 UNLOCK = "(document.exitPointerLock(), true)"
 
 
@@ -58,7 +62,8 @@ def _moves(text: str, kind: str = "mousemove") -> List[List[int]]:
 
 
 def _walk(where: str, evaluate: Callable[[str, str], Any], click: Callable, position: Callable, move_to: Callable, pump: Callable, settled: Callable) -> Dict[str, str]:
-    """The lock taken in the document ``where``, :data:`MOVES` moves by :data:`STEP` under it, the lock ended and one more move: the events of the moves under the lock and after it.
+    """The lock taken in the document ``where``, :data:`MOVES` moves by :data:`STEP` under it, the lock ended and one more move by :data:`STEP` from where the lock was taken: the events of the moves
+    under the lock and after it.
 
     ``position`` and ``move_to`` speak of the pointer in CSS pixels of the top document: the cursor of the system for retail, the point the client last asked for ours."""
 
@@ -79,8 +84,11 @@ def _walk(where: str, evaluate: Callable[[str, str], Any], click: Callable, posi
 
         assert wait_until(same, _DEADLINE_S, lambda: [pump() for _ in range(4)]), "the events never stopped (%s): %r" % (where, read())
 
-    click(ORIGIN_OF[where][0] + CLICK[0], ORIGIN_OF[where][1] + CLICK[1])
-    assert wait_until(lambda: evaluate(where, LOCKED), _DEADLINE_S, pump), "the page never got the pointer lock (%s)" % where
+    target = (ORIGIN_OF[where][0] + CLICK[0], ORIGIN_OF[where][1] + CLICK[1])
+    move(target[0] - STEP[0], target[1] - STEP[1])      # the pointer arrives over the element, and its document hears it, before the press
+    move(*target)
+    click(*target)
+    assert wait_until(lambda: evaluate(where, LOCKED), _DEADLINE_S, pump), "the page never got the pointer lock (%s), it heard %r" % (where, evaluate(where, HEARD))
     settled("locked")
     quiet()
     evaluate(where, CLEAR)
@@ -93,14 +101,13 @@ def _walk(where: str, evaluate: Callable[[str, str], Any], click: Callable, posi
     settled("unlocked")
     quiet()
     evaluate(where, CLEAR)
-    here = position()
-    move(here[0] + STEP[0], here[1] + STEP[1])
+    move(target[0] + STEP[0], target[1] + STEP[1])      # Firefox put the cursor back where the lock found it
     return {"locked": locked, "after": read()}
 
 
 def _wrong(walk: Dict[str, str]) -> List[str]:
     """What breaks the rule of a real mouse: under the lock one ``mousemove`` per move, each with the movement of the move (a pixel of rounding), their sum the whole travel, ``clientX``/``clientY``
-    where the lock found them; the first ``mousemove`` after the lock with the movement of its move."""
+    where the lock found them; the first ``mousemove`` after the lock with the movement and the point of a move from there."""
     wrong = []
     locked, after = _moves(walk["locked"]), _moves(walk["after"])
     if len(locked) != MOVES:
@@ -114,18 +121,19 @@ def _wrong(walk: Dict[str, str]) -> List[str]:
     frozen = sorted({(row[2], row[3]) for row in locked})
     if len(frozen) != 1 or abs(frozen[0][0] - CLICK[0]) > 1 or abs(frozen[0][1] - CLICK[1]) > 1:
         wrong.append("clientX/clientY under the lock are %r, the lock was taken at %r" % (frozen, CLICK))
-    if not after or abs(after[0][0] - STEP[0]) > 1 or abs(after[0][1] - STEP[1]) > 1:
-        wrong.append("the first move of %r after the lock carried %r" % (STEP, after[:1]))
+    expected = [STEP[0], STEP[1], CLICK[0] + STEP[0], CLICK[1] + STEP[1]]
+    if not after or any(abs(a - b) > 1 for a, b in zip(after[0], expected)):
+        wrong.append("the first move of %r after the lock is %r, a real mouse gives %r" % (STEP, after[:1], expected))
     return wrong
 
 
 def _differs(retail: Dict[str, str], ours: Dict[str, str]) -> List[str]:
-    """The movements of ``mousemove`` and ``pointermove`` that are not retail's: every event under the lock, the first one after it."""
+    """The ``mousemove`` and ``pointermove`` whose movement or point is not retail's: every event under the lock, the first one after it."""
     differ = []
     for phase, count in (("locked", None), ("after", 1)):
         for kind in ("mousemove", "pointermove"):
-            ref, mine = ([row[:2] for row in _moves(walk[phase], kind)][:count] for walk in (retail, ours))
-            if len(ref) != len(mine) or any(abs(a[0] - b[0]) > 1 or abs(a[1] - b[1]) > 1 for a, b in zip(ref, mine)):
+            ref, mine = (_moves(walk[phase], kind)[:count] for walk in (retail, ours))
+            if len(ref) != len(mine) or any(abs(x - y) > 1 for a, b in zip(ref, mine) for x, y in zip(a, b)):
                 differ.append("%s %s: retail %r, ours %r" % (phase, kind, ref, mine))
     return differ
 
@@ -224,4 +232,4 @@ def test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse(firefox_bina
             ours = _ours(firefox_binary, url, where, headless)
             assert not _wrong(ours), "headless=%s, the movement under the pointer lock is not that of a real mouse: %r" % (headless, _wrong(ours))
             if retail is not None:
-                assert not _differs(retail, ours), "headless=%s, movements that are not retail's: %s" % (headless, "; ".join(_differs(retail, ours)))
+                assert not _differs(retail, ours), "headless=%s, events that are not retail's: %s" % (headless, "; ".join(_differs(retail, ours)))
