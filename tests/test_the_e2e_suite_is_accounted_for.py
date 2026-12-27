@@ -111,6 +111,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.popup_blocker: the same page on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_goto_over_a_navigation_in_flight_ends_the_page_as_on_retail_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.popup_blocker (second file): the same page on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_a_notification_bar_reaches_the_page_in_the_steps_of_retail_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.popup_blocker (third file): the same page on retail Firefox and on ours while the bar of the popup blocker arrives and leaves, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_tooltip_opens_at_the_pointer_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.tooltip: the same steps on a reference (Playwright's own Firefox, or retail Firefox 162 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
