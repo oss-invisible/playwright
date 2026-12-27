@@ -26,15 +26,19 @@ PREFS_READ = """['browser.startup.couldRestoreSession.count', 'browser.startup.p
 
 #: The body of a chrome function: what the browser windows hold. ``MINE`` is the window of the page that asks, or null.
 CHROME_BODY = """
-      const out = {inAutomation: Cu.isInAutomation, env: Services.env.get('MOZ_AUTOMATION'), prefs: {}, windows: []};
+      const out = {inAutomation: Cu.isInAutomation, env: Services.env.get('MOZ_AUTOMATION'), prefs: {}, windows: [], errors: []};
       const branch = Services.prefs;
       for (const n of %s) {
         const type = branch.getPrefType(n);
         out.prefs[n] = type === branch.PREF_INT ? branch.getIntPref(n) : type === branch.PREF_BOOL ? branch.getBoolPref(n)
           : type === branch.PREF_STRING ? branch.getStringPref(n) : null;
       }
-      const {SessionStore} = ChromeUtils.importESModule('resource:///modules/sessionstore/SessionStore.sys.mjs');
-      out.canRestoreLastSession = SessionStore.canRestoreLastSession;
+      try {
+        const {SessionStore} = ChromeUtils.importESModule('moz-src:///browser/components/sessionstore/SessionStore.sys.mjs');
+        out.canRestoreLastSession = SessionStore.canRestoreLastSession;
+      } catch (e) {
+        out.errors.push('sessionstore: ' + e);
+      }
       for (const win of Services.wm.getEnumerator('navigator:browser')) {
         const doc = win.document;
         const toolbar = doc.getElementById('notifications-toolbar');
@@ -178,7 +182,8 @@ def site():
 def _short(chrome):
     windows = [{"mine": w["mine"], "inner": w["inner"], "toolbar": w["toolbar"], "bars": w["bars"]} for w in chrome.get("windows", [])]
     return json.dumps({"canRestore": chrome.get("canRestoreLastSession"), "automation": [chrome.get("inAutomation"), chrome.get("env")],
-                       "prefs": list((chrome.get("prefs") or {}).values()), "windows": windows, "error": chrome.get("error")})
+                       "prefs": list((chrome.get("prefs") or {}).values()), "windows": windows, "error": chrome.get("error"),
+                       "errors": chrome.get("errors")})
 
 
 def _product(engine, url, arm, extra_prefs, lines):
