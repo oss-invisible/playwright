@@ -1,5 +1,5 @@
-# Temporary, never merged: the first layout and the first use of N families in a new content process, retail against ours, without a profiler.
-name: first layout and N families (probe)
+# Temporary, never merged: a page load in a new and a warm content process, retail against the engine before and the engine of a candidate.
+name: page load, three arms (probe)
 
 on:
   push:
@@ -16,12 +16,12 @@ jobs:
   look:
     name: look (${{ matrix.os }}, ${{ matrix.mode }}, ${{ matrix.machine }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
-        mode: [point9]
+        os: [windows-latest, ubuntu-latest]
+        mode: [three]
         machine: [1]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -47,17 +47,37 @@ jobs:
           python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@2c852f4a0ce4f2b82a543a0df8385f16d9dac486"
           python -m pip install ".[dev]" psutil
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, ref: e84dd882a34872bbb20e9f0c9859ecfca0006d20, path: wrapper-new }
+      - name: The wrapper of the candidate and its core, in a python of their own
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/venv-new"
+          PY="$RUNNER_TEMP/venv-new/bin/python"
+          if command -v cygpath > /dev/null 2>&1; then PY="$(cygpath -m "$RUNNER_TEMP")/venv-new/Scripts/python.exe"; fi
+          "$PY" -m pip install --upgrade pip
+          "$PY" -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@ee40e0640ca8ea8faf54926834306282cfae0de7"
+          "$PY" -m pip install ./wrapper-new psutil
+          "$PY" -m pip install "playwright==$(cat wrapper-new/scripts/playwright_pin.txt)"
+          echo "PYTHON_NEW=$PY" >> "$GITHUB_ENV"
       - name: The security state and the GeoIP database
         run: |
           python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
           python scripts/ci_lab_geoip.py build
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 10
-      - name: The engine of the build run
+      - name: The engine of before
         timeout-minutes: 15
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python probe/arms/engine.py
+        run: |
+          OLD="$(python -c 'import sys; print(sys.executable.replace(chr(92), "/"))')"
+          python probe/arms/engine.py OLD 52036423928 "OLD=$OLD" "NEW=$PYTHON_NEW"
+      - name: The engine of the candidate
+        timeout-minutes: 100
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python probe/arms/engine.py NEW 52114180458 "NEW=$PYTHON_NEW"
       - name: The screen is still 1920x1080
         if: runner.os == 'Windows'
         shell: pwsh
