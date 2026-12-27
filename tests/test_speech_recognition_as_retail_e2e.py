@@ -15,8 +15,9 @@ prompt nobody answers, also when the consent is given. The cases:
 * only the session's proxy: the HEAD goes out through it and the reading is retail's;
 * the time of available() is a reading too: retail's is that of the HEAD (longer the first time, the connection is new). With a context that has a road of its
   own the engine waits the time it is told (``zoom.stealth.speech.available_first_ms``, then one of ``available_ms``) in place of the HEAD, and it reads within
-  5% of the time the session's road takes to the same catalogue, plus what the session's road differs from itself; told to wait nothing, it does not. Each road
-  is read on ``LAUNCHES`` browsers, the two roads in turn, and the medians over the browsers are compared: one call on one browser carries the jitter of the runner;
+  5% of the time the session's road takes to the same catalogue, or within what the session's road differs from itself when that is more; told to wait nothing,
+  it does not. Each road is read on ``LAUNCHES`` browsers, the two roads in turn, and the medians over the browsers are compared: one call on one browser carries
+  the jitter of the runner;
 * the microphone blocked: start() reads as retail's with the microphone blocked;
 * install() with a gesture waits, in a context with a road of its own as on the session's;
 * the consent given (Mozilla's testing switch for its prompt, `ALLOWED`): in a context with a road of its own install() stays pending and nothing is asked of
@@ -49,7 +50,8 @@ BLOCKED = {"permissions.default.microphone": 2}
 FIRST_PREF, LATER_PREF = "zoom.stealth.speech.available_first_ms", "zoom.stealth.speech.available_ms"
 #: What the lab's catalogue takes to answer a HEAD: the first one of a browser, and each later one.
 FIRST_MS, LATER_MS = 1500, 800
-#: Two times are the same within this share of the session's road's, plus what the session's road differs from itself (:func:`_as_the_session`). Never raised.
+#: Two times are the same within this share of the session's road's, or within what the session's road differs from itself when that is more
+#: (:func:`_as_the_session`). The share is never raised.
 MARGIN = 0.05
 #: The browsers each road is read on: a browser gives one first call, so a road's first time is a median over browsers.
 LAUNCHES = 8
@@ -177,10 +179,10 @@ def _of_a_road(browsers):
 
 
 def _as_the_session(own, session):
-    """Whether the first call and the later ones take on a road what they take on the session's: within MARGIN of the session's plus what the session's road
-    differs from itself, its browsers at the even places against those at the odd ones."""
+    """Whether the first call and the later ones take on a road what they take on the session's: within MARGIN of the session's, or within what the session's road
+    differs from itself (its browsers at the even places against those at the odd ones) when that is more. The larger of the two, never their sum."""
     noise = [abs(a - b) for a, b in zip(_of_a_road(session[0::2]), _of_a_road(session[1::2]))]
-    return all(abs(a - b) <= MARGIN * b + own_noise for a, b, own_noise in zip(_of_a_road(own), _of_a_road(session), noise))
+    return all(abs(a - b) <= max(MARGIN * b, own_noise) for a, b, own_noise in zip(_of_a_road(own), _of_a_road(session), noise))
 
 
 def test_the_time_of_an_answer_without_the_catalogue_is_the_time_of_the_session_s_road(firefox_binary, engine_reaches, gateway, catalogue):
