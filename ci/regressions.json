@@ -9822,5 +9822,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@8414f372f964202d326418839540fe3a409311f3",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_drawn_cursor_changes_nothing_a_page_reads_e2e.py::test_a_click_lays_the_window_out_as_often_with_the_pointer_drawn_as_without",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with show_cursor on, the default, every press added a node to the window document and took it away again: the window was laid out after each click, and Firefox then sent the content a synthesized mouse move, which in the middle of a scroll raised the boundary events early",
+  "fix": "oss-invisible/firefox_antidetect_patch@9335621140d0bd3f55f06f341328eb876155cbb7",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
  }
 ]

@@ -6,15 +6,20 @@ hit test, the DOM, the styles and the sizes, in a window and in the window it op
 request of the new document. That the two launches are not the same launch twice is read from chrome scope: the node is in a
 window after a movement with the pointer drawn, and in no window without it.
 
-The wheel scrolls with the pointer over the empty page: a scroll under a still pointer over the element raises boundary events
-that carry where the page was at that frame, so they differ between two launches with the same setting. The times are compared
-between two browsers alive together, one with the pointer drawn and one without, opening a window each in turn.
+In the long list of gestures the wheel scrolls with the pointer over the empty page, so that every event can be compared one by
+one. A wheel right after a click, with the pointer over the element, has a test of its own: the scroll moves the element under the
+still pointer, and the page reads where the scroll was when its ``pointerout`` arrived. A node added to or removed from the chrome
+document lays the window out again, and after a layout Firefox sends the content a synthesized mouse move, which in the middle of a
+scroll raises that event early. So the pointer may lay the window out no more often than a browser without it, at a click too. The
+times are compared between two browsers alive together, one with the pointer drawn and one without, opening a window each in turn.
 
-Red when the node takes the pointer (its ``pointer-events`` is not ``none``): the page stops hearing the mouse under it.
+Red when the node takes the pointer (its ``pointer-events`` is not ``none``): the page stops hearing the mouse under it. Red when a
+press adds a node to the chrome document and takes it away again: the window is laid out after the click only with the pointer.
 """
 from __future__ import annotations
 
 import asyncio
+import math
 import statistics
 import threading
 from http.server import BaseHTTPRequestHandler
@@ -30,10 +35,18 @@ pytestmark = pytest.mark.e2e
 
 # The times of the two launches are equal within this fraction of the time without the pointer: the margin of the loads.
 MARGIN = 0.05
-# Pairs of windows measured, one in each browser, after one pair that warms them and is not measured.
-OPENINGS = 120
+# A time is the sum of the openings of one group, so that the step of the clock weighs little on it.
+GROUP = 10
+# Groups measured in each browser, after one group that warms them and is not measured.
+GROUPS = 12
+# Visits of each launch with a wheel right after a click, and how unlikely the two launches must be alike to be called different.
+VISITS = 8
+UNLIKELY = 0.01
+# Clicks whose layouts of the window are counted.
+CLICKS = 5
 
 _BUTTON_AT = (60, 40)
+_NEAR_THE_BOTTOM = (220, 280)          # on the element, which leaves the pointer as soon as the page scrolls
 _POINTS = [[30, 30], [220, 160], [300, 250], list(_BUTTON_AT)]
 
 _SCRIPT = """
@@ -85,6 +98,58 @@ button { position: absolute; left: 20px; top: 20px; width: 80px; height: 40px; }
 <button id="open" onclick="window.opened.push(performance.timeOrigin + performance.now()); window.open('/child')">open</button>
 <div id="target"></div>
 </body></html>""").encode()
+
+# Layouts of every browser window, counted by the observer the docShell calls at each one. The window holds the observer: the
+# docShell holds it weakly.
+_WATCH_LAYOUTS = """
+for (const w of Services.wm.getEnumerator("navigator:browser")) {
+  const seen = { count: 0, reflow() { this.count++; }, reflowInterruptible() { this.count++; },
+    QueryInterface: ChromeUtils.generateQI(["nsIReflowObserver", "nsISupportsWeakReference"]) };
+  w.a1Layouts = seen;
+  w.docShell.addWeakReflowObserver(seen);
+}
+return JSON.stringify(true);
+"""
+
+_TAKE_LAYOUTS = """
+let total = 0;
+for (const w of Services.wm.getEnumerator("navigator:browser")) {
+  total += w.a1Layouts.count;
+  w.a1Layouts.count = 0;
+}
+return JSON.stringify(total);
+"""
+
+# A node put in the window and laid out: the observer must count it.
+_LAY_OUT = """
+const w = Services.wm.getMostRecentWindow("navigator:browser");
+const node = w.document.createElement("div");
+node.textContent = "a";
+w.document.documentElement.appendChild(node);
+node.getBoundingClientRect();
+node.remove();
+w.document.documentElement.getBoundingClientRect();
+return JSON.stringify(true);
+"""
+
+# The strongest the ring of a press is seen, frame by frame, from now on.
+_WATCH_THE_RING = """
+for (const w of Services.wm.getEnumerator("navigator:browser")) {
+  w.a1Ring = 0;
+  const end = Date.now() + 3000;
+  const look = () => {
+    const ring = w.document.querySelector("#__stealth_cursor__ > .ring");
+    if (ring) w.a1Ring = Math.max(w.a1Ring, Number(w.getComputedStyle(ring).opacity));
+    if (Date.now() < end) w.requestAnimationFrame(look);
+  };
+  w.requestAnimationFrame(look);
+}
+return JSON.stringify(true);
+"""
+
+_RING_SEEN = """
+return JSON.stringify(Math.max(...Array.from(Services.wm.getEnumerator("navigator:browser")).map(w => w.a1Ring)));
+"""
 
 _NODES = """
 return JSON.stringify(Array.from(Services.wm.getEnumerator("navigator:browser"))
@@ -204,6 +269,100 @@ def test_a_page_reads_the_same_with_the_pointer_drawn_and_not(firefox_binary, ur
                 assert with_it == without, "%s, %s: drawn %.600r, not drawn %.600r" % (window, what, with_it, without)
 
 
+def _layouts_of_the_clicks(firefox_binary: str, url: str, drawn: bool) -> dict:
+    """How often the window is laid out in the 600 ms after each click, and how strongly the ring of a press is then seen."""
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(**_options(firefox_binary, drawn), **_marionette.launch(PRODUCT_FOCUS_PREFS)) as browser:
+        page = browser.new_page()
+        page.goto(url, wait_until="load", timeout=30000)
+        page.mouse.move(120, 150)
+        page.mouse.move(*_NEAR_THE_BOTTOM)              # the node of the pointer is built at the first movement
+        page.wait_for_timeout(1500)
+        chrome = Chrome(page)
+        try:
+            chrome.script(_WATCH_LAYOUTS, ())
+            chrome.script(_LAY_OUT, ())
+            assert chrome.script(_TAKE_LAYOUTS, ()) > 0, "the control: the observer counted no layout of the window"
+            page.wait_for_timeout(600)
+            chrome.script(_TAKE_LAYOUTS, ())
+            layouts = []
+            for _ in range(CLICKS):
+                page.mouse.click(*_NEAR_THE_BOTTOM)
+                page.wait_for_timeout(600)
+                layouts.append(chrome.script(_TAKE_LAYOUTS, ()))
+            chrome.script(_WATCH_THE_RING, ())
+            page.mouse.click(*_NEAR_THE_BOTTOM)
+            page.wait_for_timeout(600)
+            ring = chrome.script(_RING_SEEN, ())
+            nodes = chrome.script(_NODES, ())
+        finally:
+            chrome.close()
+        clicks = page.evaluate("() => window.log.filter(e => e[0] === 'click' && e[1] === 'DIV#target').length")
+    assert clicks == CLICKS + 1, "the control: the element heard %d clicks of %d" % (clicks, CLICKS + 1)
+    return {"layouts": layouts, "ring": ring, "nodes": nodes}
+
+
+def test_a_click_lays_the_window_out_as_often_with_the_pointer_drawn_as_without(firefox_binary, url, monkeypatch, capsys):
+    monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
+    drawn, hidden = (_layouts_of_the_clicks(firefox_binary, url, how) for how in (True, False))
+    said = "layouts of the window after each click: drawn %r, not drawn %r; ring seen %.2f" % (
+        drawn["layouts"], hidden["layouts"], drawn["ring"])
+    with capsys.disabled():
+        print("\nA1| " + said)
+
+    assert any(drawn["nodes"]) and not any(hidden["nodes"]), "the control: the node of the pointer: %r, %r" % (
+        drawn["nodes"], hidden["nodes"])
+    assert drawn["ring"] > 0.1, "the control: a press plays no ring: %s" % said
+    assert drawn["layouts"] == hidden["layouts"], said
+
+
+def _alike(one: int, other: int, of: int) -> float:
+    """Fisher's exact two-sided p for ``one`` and ``other`` hits out of ``of`` visits each."""
+    hits = one + other
+
+    def weight(x: int) -> int:
+        return math.comb(of, x) * math.comb(of, hits - x)
+
+    seen = weight(one)
+    low, high = max(0, hits - of), min(hits, of)
+    return sum(weight(x) for x in range(low, high + 1) if weight(x) <= seen) / math.comb(2 * of, hits)
+
+
+def _scroll_at_the_pointerout(firefox_binary: str, url: str, drawn: bool) -> list:
+    """Visits with a click on the element and the wheel right after it: where the scroll was at ``pointerout``, and at the end."""
+    from invisible_playwright import InvisiblePlaywright
+
+    seen = []
+    with InvisiblePlaywright(extra_prefs=PRODUCT_FOCUS_PREFS, **_options(firefox_binary, drawn)) as browser:
+        page = browser.new_page()
+        for visit in range(VISITS):
+            page.goto(url + "?%d" % visit, wait_until="load", timeout=30000)
+            page.mouse.move(120, 150)
+            page.mouse.move(*_NEAR_THE_BOTTOM)
+            page.wait_for_timeout(600)
+            page.mouse.down()
+            page.mouse.up()
+            page.mouse.wheel(0, 200)
+            page.wait_for_timeout(1500)
+            events, final = page.evaluate("() => [window.log, scrollY]")
+            wheel = [event[0] for event in events].index("wheel")
+            out = [round(event[8] - event[4]) for event in events[wheel:] if event[0] == "pointerout"]
+            assert out and final > 100, "the control: no pointerout after the wheel, or no scroll: %r, %r" % (out, final)
+            seen.append((out[0], round(final)))
+    return seen
+
+
+def test_a_wheel_right_after_a_click_reads_the_same_with_the_pointer_drawn_and_not(firefox_binary, url, capsys):
+    drawn, hidden = (_scroll_at_the_pointerout(firefox_binary, url, how) for how in (True, False))
+    early = [sum(1 for out, final in seen if out < final - 2) for seen in (drawn, hidden)]
+    said = "scrollY at the first pointerout and at the end: drawn %r, not drawn %r; before the end %d and %d of %d, p %.4f" % (
+        drawn, hidden, early[0], early[1], VISITS, _alike(early[0], early[1], VISITS))
+    with capsys.disabled():
+        print("\nA1| " + said)
+    assert _alike(early[0], early[1], VISITS) >= UNLIKELY, said
+
+
 async def _time_a_window(page: Any) -> float:
     """From ``window.open`` in the click of the page to the request of the new document, in milliseconds."""
     async with page.expect_popup() as born:
@@ -232,18 +391,22 @@ def test_a_new_window_asks_for_its_document_as_soon_with_the_pointer_drawn_as_wi
                     await page.goto(url, wait_until="load", timeout=30000)
                     await page.mouse.move(120, 150)        # the node of the pointer is in the opening window
                     await page.evaluate(_TWO_FRAMES)
-                for pair in range(OPENINGS + 1):
-                    # The order in the pair turns: what a window costs the machine falls on both in the same way.
-                    for drawn in ((True, False) if pair % 2 else (False, True)):
-                        times[drawn].append(await _time_a_window(pages[drawn]))
+                for group in range(GROUPS + 1):
+                    sums = {True: 0.0, False: 0.0}
+                    for pair in range(GROUP):
+                        # The order in the pair turns: what a window costs the machine falls on both in the same way.
+                        for drawn in ((True, False) if pair % 2 else (False, True)):
+                            sums[drawn] += await _time_a_window(pages[drawn])
+                    for drawn, total in sums.items():
+                        times[drawn].append(total)
         return {drawn: measured[1:] for drawn, measured in times.items()}
 
-    times = asyncio.run(asyncio.wait_for(measure(), 240))
+    times = asyncio.run(asyncio.wait_for(measure(), 420))
     assert all(t > 0 for t in times[True] + times[False]), "the control: a request before its window.open: %r" % times
     difference = statistics.median(one - other for one, other in zip(times[True], times[False]))
     without = statistics.median(times[False])
-    said = "window.open to the request, ms: drawn %.2f, not drawn %.2f, median of the pairs %+.2f (%+.1f%%)" % (
-        statistics.median(times[True]), without, difference, 100 * difference / without)
+    said = "window.open to the request, ms, sum of %d: drawn %.2f, not drawn %.2f, median of the pairs %+.2f (%+.1f%%)" % (
+        GROUP, statistics.median(times[True]), without, difference, 100 * difference / without)
     with capsys.disabled():
         print("\nA1| " + said)
     assert abs(difference) <= MARGIN * without, said
