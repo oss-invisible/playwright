@@ -9052,5 +9052,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_new_profile_has_no_notice_above_the_page_e2e.py::test_a_profile_that_is_kept_is_as_high_on_its_second_launch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F508: a profile that is kept showed a bar of Firefox over the page on its second launch (the offer of the session of before, and on a Linux without unprivileged user namespaces a warning), which took a strip of innerHeight",
+  "fix": "oss-invisible/core@0b0be8c632b49a159474d567bbc24783192d59d2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]

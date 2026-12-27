@@ -5,14 +5,20 @@ Firefox 162 shows a notice about its privacy text to a profile that accepted the
 on a date of its own. The core declares a profile that has already seen it (``invisible_core.prefs.product``).
 
 The page is read as a site reads it: it keeps its size, and a press on its last rows arrives.
+
+A profile that is kept has a second launch, and Firefox has notices that wait for it: after one normal quit it offers the session of before, and
+a Linux without unprivileged user namespaces gets a warning, which no Windows has. Each takes a strip of ``innerHeight``. The core declares a
+profile already in use, where Firefox has done both, so the page is as high on the second launch as on the first.
 """
 import pytest
 
+from _canvas_readers import serve
 from _waits import round_trip, watch
 from invisible_playwright import InvisiblePlaywright
 
-PAGE = ("data:text/html,<body style='margin:0'><script>window.__resizes=0;window.__presses=[];"
+HTML = ("<body style='margin:0'><script>window.__resizes=0;window.__presses=[];"
         "addEventListener('resize',()=>__resizes++);addEventListener('mousedown',e=>__presses.push(e.clientY))</script>")
+PAGE = "data:text/html," + HTML
 
 #: How long the page is watched: the notice is asked for at startup, after the first sync of Remote Settings.
 WATCHED_MS = 10000
@@ -32,3 +38,18 @@ def test_a_new_profile_has_no_notice_above_the_page(firefox_binary):
         pressed = watch(lambda: page.evaluate("__presses"), bool, PRESS_DEADLINE_S, round_trip(page.context))
         assert pressed.ok, "the press on the last rows did not arrive: %s" % pressed.render()
         assert page.evaluate("__presses") == [height - 10]
+
+
+@pytest.mark.e2e
+def test_a_profile_that_is_kept_is_as_high_on_its_second_launch(firefox_binary, tmp_path):
+    read = []
+    # a page of a site, so the first launch leaves a session that Firefox can offer to restore
+    with serve(HTML) as url:
+        for _ in range(2):
+            with InvisiblePlaywright(seed=42, binary_path=firefox_binary, profile_dir=tmp_path / "profile") as context:
+                page = context.new_page()
+                page.goto(url)
+                page.wait_for_timeout(WATCHED_MS)
+                read.append(page.evaluate("[innerHeight, __resizes]"))
+    first, second = read
+    assert first[1] == 0 and second == first, "the first launch reads %s, the second %s ([innerHeight, resizes])" % (first, second)
