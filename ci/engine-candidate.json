@@ -1,0 +1,19 @@
+{
+  "line": "r80-webauthn-probe",
+  "run_id": 52022507474,
+  "series_sha": "90bd2c3cdcdd79b228d33b5b777d0cb9a8ee54cd",
+  "core_sha": "7f59aa8aab685cd1fef008ded9d068ee59cb4e12",
+  "seal_tag": "firefox-80",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "c4bfd9b39626455e719293ef11f7499db44651d230820606b8f24f487719a4f1"
+    },
+    "win-x86_64": {
+      "artifact": "asset-win-x86_64",
+      "sha256": "bde54577944fd782bc19b0a470a2d45cc10df87937c06192ece48720a89f5e64"
+    }
+  },
+  "core_run": 52025711545,
+  "core_commit": "a371905eab8d58b2537c86664b853e2c342897ec"
+}
