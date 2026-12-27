@@ -28,8 +28,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   line the caller asks for, as with `mouse.move(steps=)`; the point on the element is still chosen as before.
 
 ### Changed
-
 - Pins invisible-core 80.94.0 on the engine firefox-80 (Firefox 162.0.2).
+
+### Fixed
+- `modifiers=` of `click`, `dblclick` and `hover` now presses the keys, as Playwright does: the page hears `keydown` before the
+  mouse events and `keyup` after them. It heard mouse events with `ctrlKey` set and no key.
+- `dblclick(delay=)` and `click(click_count=, delay=)` now also wait `delay` between the clicks, not only between press and release.
 
 ## [79.70.0] - 2026-12-26
 
