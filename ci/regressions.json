@@ -4810,6 +4810,17 @@
   "added": "2026-12-21"
  },
  {
+  "test": "tests/test_differences_have_a_stock_test.py::test_a_file_reads_the_same_with_either_line_ending",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "scripts/ci_differences_have_a_stock_test.py never finished on a checkout that ends the lines with CRLF: a CR had two readings in its patterns, and the unit job on Windows ran into its limit on three machines out of three (run 52127089736).",
+  "fix": "oss-invisible/playwright@ce355392721d5de5fecfb80f3207dc87f5635703",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_dualstack_deadlines.py::test_the_wait_that_the_update_ended_is_no_load_of_the_machine",
   "defect": "the meter of the launch deadline took from the launch of retail only the wait of the first startup that ended by its timeout, and a first startup that ended SUCCESS after about 4 s (the update answered) left the whole launch of retail in the meter: on Windows (candidate 16, run 50727996117, w4 7.819 s and w7 7.633 s) the cells came out blocked for a wait that is no load of the machine; the meter now takes the elapsed the browser measured (FirstStartup.elapsed) for either final state, SUCCESS or TIMED_OUT, never the pref and never a fixed time",
   "fix": "oss-invisible/playwright@fa5217722b9ec4c21cd975bb82ff8d5eae57a00b",
