@@ -47,7 +47,7 @@ def _launches_without_the_notices(source: str) -> List[int]:
 
 def test_every_launch_of_a_reference_has_seen_the_notices():
     found = {}
-    for path in sorted([*ROOT.glob("tests/**/*.py"), *ROOT.glob("scripts/**/*.py")]):
+    for path in sorted([*ROOT.glob("tests/**/*.py"), *ROOT.glob("scripts/**/*.py"), *ROOT.glob("wpt_bank/*.py")]):
         lines = _launches_without_the_notices(path.read_text(encoding="utf-8"))
         if lines:
             found[path.relative_to(ROOT).as_posix()] = lines
@@ -73,7 +73,7 @@ def _command_lines_without_the_notices(source: str) -> List[int]:
 
 
 def test_every_command_line_written_by_hand_takes_the_profile():
-    found = {path.name: _command_lines_without_the_notices(path.read_text(encoding="utf-8")) for path in sorted(ROOT.glob("tests/**/*.py"))}
+    found = {path.name: _command_lines_without_the_notices(path.read_text(encoding="utf-8")) for path in sorted([*ROOT.glob("tests/**/*.py"), *ROOT.glob("wpt_bank/*.py")])}
     assert not {name: lines for name, lines in found.items() if lines}
 
 
