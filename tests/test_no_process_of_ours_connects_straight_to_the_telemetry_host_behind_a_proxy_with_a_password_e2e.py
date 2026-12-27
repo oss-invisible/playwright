@@ -1,7 +1,7 @@
 """A proxy that asks for a password: after the browser is closed, no process of ours connects straight to the telemetry host, with the proxy of the launch over HTTP and over SOCKS5.
 
 The close of a browser leaves a ping, and a helper process sends it after the browser is gone. The name of the telemetry host points at the loopback in the hosts file of the runner, and a sink listens on port 443 there: a connection that reaches it was dialled straight by the process
-the sink names, past the proxy. Retail Firefox 159 is run first, with the same upload prefs and its proxy set in its own prefs, and its helper (``pingsender``, which reads the proxy of the system) reaches the sink: a run where it does not has a probe that sees nothing.
+the sink names, past the proxy. Retail Firefox 162 is run first, with the same upload prefs and its proxy set in its own prefs, and its helper (``pingsender``, which reads the proxy of the system) reaches the sink: a run where it does not has a probe that sees nothing.
 A connection is attributed by the path of the executable of its process: ours is what runs from the folder of ``INVPW_BINARY_PATH``, retail what runs from the folder of the retail build.
 """
 from __future__ import annotations
@@ -163,7 +163,7 @@ def test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_pro
         _wait_gone(retail_folder)
         calibration = sorted(sink.drain().values())
         if not any(owner and _runs_from(owner, retail_folder) for owner in calibration):
-            raise BrokenControl("BROKEN CONTROL, no finding about ours: no connection of retail Firefox 159 reached the sink, so the probe sees nothing: %r" % (calibration,))
+            raise BrokenControl("BROKEN CONTROL, no finding about ours: no connection of retail Firefox 162 reached the sink, so the probe sees nothing: %r" % (calibration,))
         for kind in ("http", "socks5"):
             _ours(lab, kind, binary, url, tmp_path / kind)
         seen = sink.drain()

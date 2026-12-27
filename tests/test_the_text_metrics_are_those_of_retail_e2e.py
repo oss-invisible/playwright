@@ -1,4 +1,4 @@
-"""The canvas metrics of every family of the Windows set, in its four styles, are those of retail Firefox 159 on the same machine.
+"""The canvas metrics of every family of the Windows set, in its four styles, are those of retail Firefox 162 on the same machine.
 
 WHAT A PAGE READS: ``measureText`` of a Latin string (width and the four ``actualBoundingBox*``) and of "Hg" (``fontBoundingBoxAscent`` and ``fontBoundingBoxDescent``). Bold asked of a family with no
 bold face is synthesized: retail draws it with DirectWrite's bold simulation, and a bundled face treated as a web font is drawn with Gecko's double strike instead, which a page reads in the bold

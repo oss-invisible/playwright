@@ -4,7 +4,7 @@ On Windows a window has a minimum track size (``SM_CXMINTRACK``, ``SM_CYMINTRACK
 a ``resizeBy`` far below zero stop there: a popup's ``outerWidth`` is never below its ``innerWidth``, and its frame is the same at every size. Ours declared the window and took the
 minimum from the machine it ran on, so on Linux there was none, and on Windows a tiny popup read ``outerWidth`` 116 with ``innerWidth`` 100.
 
-THE SOURCE OF THE EXPECTATION is, at scale 1.0 on Windows, retail Firefox 159 measured in the same run; at every scale, the core's formula of the minimum (win32kfull's).
+THE SOURCE OF THE EXPECTATION is, at scale 1.0 on Windows, retail Firefox 162 measured in the same run; at every scale, the core's formula of the minimum (win32kfull's).
 A scale other than the machine's has no retail reference: ``layout.css.devPixelsPerPx`` does not move the system's minimum track size.
 
 A popup as ``window.open`` opens it is not at the minimum height: Firefox raises a requested inner size below 100 CSS pixels to 100 (``nsWindowWatcher.cpp:2395``), so it reads

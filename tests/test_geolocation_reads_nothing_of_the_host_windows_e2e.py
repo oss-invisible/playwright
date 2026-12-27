@@ -28,7 +28,7 @@ For the modules, no retail Firefox is run: the control is the declared answer pl
 The second test turns the location switch of Windows off for the user of the runner (the consent store of the capability `location`, put back as it
 was in a `finally`) and reads the same page: the declared position and `permissions.query` `granted`. The switch is read by `GetGeolocationPermissionBehavior`,
 which the hook of `no-host-provider` answers before Windows is asked; without the hook a request is cancelled with PERMISSION_DENIED. The control that the
-switch really acted is retail Firefox 159 in the same window, with the site permission granted by pref: its `permissions.query` must say `prompt` (the state
+switch really acted is retail Firefox 162 in the same window, with the site permission granted by pref: its `permissions.query` must say `prompt` (the state
 of a system permission that is off). If retail says `granted` the switch did nothing and the test is red. On Linux there is no such switch (the pref
 `dom.geolocation.require_system_permission.enabled` is false there), so only the declared answer is read.
 """

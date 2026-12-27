@@ -3,7 +3,7 @@
 Retail Firefox converts a tagged image (sRGB chunk, gAMA and cHRM, iCCP, ICC in a JPEG) to the colour profile of the display, on Windows the sRGB profile Windows ships, and a page
 reads the converted bytes from a canvas. Our browser used qcms' own sRGB as the output profile, so the conversion was skipped and the bytes differed by one or two.
 
-THE SOURCE OF THE EXPECTATION is retail Firefox 159 on Windows, reading the same page in the same run: every canvas is compared byte for byte. On Linux there is no retail build, so
+THE SOURCE OF THE EXPECTATION is retail Firefox 162 on Windows, reading the same page in the same run: every canvas is compared byte for byte. On Linux there is no retail build, so
 ours is held to the one fact the Windows leg proves on retail: the sRGB tagged green (0,255,0) is not read back untouched (the profile of Windows is not exactly sRGB).
 """
 from __future__ import annotations

@@ -1172,7 +1172,7 @@ def test_the_wrapper_is_launched_with_the_udp_stun_servers_of_the_case(monkeypat
 
 def test_a_retail_launch_that_fails_is_a_record_too(monkeypatch):
     def missing() -> str:
-        raise cells.retail.MissingReference("MISSING REFERENCE: no retail Firefox 159")
+        raise cells.retail.MissingReference("MISSING REFERENCE: no retail Firefox 162")
 
     monkeypatch.setattr(cells.retail, "retail_executable", missing)
     record = cells.new_record("retail", "unit")

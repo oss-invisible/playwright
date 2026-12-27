@@ -1,4 +1,4 @@
-"""``speak()`` of an utterance under the voices a launch declares ends as retail Firefox 159 does on Windows, and ends with ``error`` on Linux (the declared difference of Linux). stock-test: tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py::test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux
+"""``speak()`` of an utterance under the voices a launch declares ends as retail Firefox 162 does on Windows, and ends with ``error`` on Linux (the declared difference of Linux). stock-test: tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py::test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux
 
 The decision (20/12, "``speak()`` stays as it is today"): the request of the page goes to the speech service of the host, as in retail, and the page reads what that service
 answers. The source of the expected sequence is the retail capture ``RetailCaptures`` ``captures/speech-voices/20261220`` (``notes/speech-voices.md``, section "speak()"): ``start``,
@@ -8,7 +8,7 @@ build that ``INVPW_RETAIL_FIREFOX`` names, and compares ours with it; the Window
 What is read, on both sides, is the order of the events of one utterance of two words at ``volume = 0``: ``start``, ``end``, ``error`` and ``boundary`` (with its ``name``). The wait is
 the final event (``end`` or ``error``), delivered on the same channel as the others, never a time; the only clock is the deadline of 30 s of ``wait_until``.
 
-WHAT EACH RUNNER MEASURES (``OS_NAME``). The retail read on a runner is the retail of THAT runner's system (``_retail_reference.py``: on Linux Mozilla's own Linux 159 build, not
+WHAT EACH RUNNER MEASURES (``OS_NAME``). The retail read on a runner is the retail of THAT runner's system (``_retail_reference.py``: on Linux Mozilla's own Linux 162 build, not
 retail Windows). Two things are measured, and each has its own name in the assertions.
 (a) THE SAME OUTCOME AS THE STOCK FIREFOX OF THE SAME RUNNER: on Windows ours == retail Windows (the host has the speech service retail uses, SAPI); on Linux ours == retail Linux (no
 speech engine for either browser: speech-dispatcher is not installed). Red when the two differ, on either system.

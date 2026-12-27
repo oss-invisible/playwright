@@ -1,6 +1,6 @@
-"""Every chrome-scope call a test makes exists in the Firefox it runs on: the retail twins no longer fail at the run for a name Firefox 159 does not have.
+"""Every chrome-scope call a test makes exists in the Firefox it runs on: the retail twins no longer fail at the run for a name Firefox 162 does not have.
 
-The twins run chrome JS (Marionette, chrome scope) on retail Firefox 159 and on stock Playwright's Firefox, not only on ours. ``win.windowUtils.sendMouseEvent`` is in no Firefox 159 (its chrome
+The twins run chrome JS (Marionette, chrome scope) on retail Firefox 162 and on stock Playwright's Firefox, not only on ours. ``win.windowUtils.sendMouseEvent`` is in no Firefox 162 (its chrome
 input is ``Window.synthesizeMouseEvent``), and the four cases of ``wrapper.e2e.stock_twin.tooltip`` all died with ``TypeError: win.windowUtils.sendMouseEvent is not a function`` after the engine had
 been built. The check is static, no browser:
 

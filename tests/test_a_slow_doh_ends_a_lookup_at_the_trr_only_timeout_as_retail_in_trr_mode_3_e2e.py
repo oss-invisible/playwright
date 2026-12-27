@@ -1,4 +1,4 @@
-"""E2E: when the DoH answers slower than ``network.trr.request_timeout_mode_trronly_ms``, a page behind a SOCKS5 proxy loads as it does on the stock Firefox 159 behind the same proxy, and the browser gave up the DoH request at the timeout of TRR mode 3 (the cell ``doh.slow``).
+"""E2E: when the DoH answers slower than ``network.trr.request_timeout_mode_trronly_ms``, a page behind a SOCKS5 proxy loads as it does on the stock Firefox 162 behind the same proxy, and the browser gave up the DoH request at the timeout of TRR mode 3 (the cell ``doh.slow``).
 
 What it proves. Our channel behind a proxy runs the same TRR mechanism as Mozilla's TRR channel for the timeout of a lookup: a DoH request not answered inside ``network.trr.request_timeout_mode_trronly_ms`` is given up at that timeout, with no fallback to the resolver of the machine, and the page then ends as on the stock browser behind the same proxy. Why the controls are retail in TRR mode 3 and not default retail: default retail has no DoH in its profile and resolves through the system or the proxy, so mode 3 with the lab's DoH provider is the only way to make retail use the same resolver as ours.
 The reading of a page behind the proxy against the user at home, with no timeout pref, is the other cell of this file, ``test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3``: the same slow DoH, the default timeouts, ours against retail connected directly (the outcome of the load, the DNS phase and the time to the first byte).
@@ -13,7 +13,7 @@ The stimulus. One lab (``_proxy_lab.Lab``, loopback only) whose FakeDoh holds ev
 lab's page of a new name of the zone (``_proxy_lab.visit``, the visit of the DNS-time tests). The answer comes long after ``network.trr.request_timeout_mode_trronly_ms`` 1000 (``TIMEOUT_PREFS``, given to the arms that
 use DoH, together with ``network.trr.request_timeout_ms`` 60000, which is longer than the delay).
 
-The arms, retail Firefox 159 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip):
+The arms, retail Firefox 162 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip):
 * ``retail, timeouts``: directly connected, resolving by DoH to the FakeDoh (``_proxy_lab.RETAIL_PREFS`` plus ``network.trr.mode`` 3 and the provider of the lab), given ``TIMEOUT_PREFS``: the control that mode 3 gives up
   at its own timeout;
 * ``retail, defaults``: the same, given no timeout pref: the control that the slow DoH works and the name resolves;
@@ -99,7 +99,7 @@ def test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_behind_a_proxy_as_reta
         listing = "; ".join(_line(label, readings[label]) for label in labels)
         if readings["retail, timeouts"]["class"] != "error" or readings["retail, timeouts"]["doh"] != "cancelled" or readings["retail, defaults"]["class"] != "ok" or readings["retail, defaults"]["doh"] != "answered" \
                 or readings["stock, behind the same proxy"]["class"] != "ok":
-            raise BrokenControl("retail Firefox 159 in TRR mode 3 did not cancel the DoH request that the DoH answers after %.0f s when network.trr.request_timeout_mode_trronly_ms is 1000 (and fail the page), or did not "
+            raise BrokenControl("retail Firefox 162 in TRR mode 3 did not cancel the DoH request that the DoH answers after %.0f s when network.trr.request_timeout_mode_trronly_ms is 1000 (and fail the page), or did not "
                                 "load it and receive the answer with the defaults, or the stock browser did not load the page behind the SOCKS5 proxy of the lab, so the lab or the reference is broken and this says nothing about ours. %s"
                                 % (DELAY_S, listing))
         trust_model = lab.trust_model()
@@ -235,7 +235,7 @@ def slow_lab(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def home(slow_lab):
-    """The user at home: retail Firefox 159 connected directly, TRR mode 3 to the slow FakeDoh, the default timeouts, ``HOME_PREFS``. Read once for the cases of the module, with what the browser holds before the visit (``read``, ``READ_JS``): the first fetch is the reading the cell judges by, and ``readings`` holds it and ``HOME_READINGS - 1`` more fetches of new names of the same browser, the sample the window of ``connectStart - domainLookupEnd`` comes from."""
+    """The user at home: retail Firefox 162 connected directly, TRR mode 3 to the slow FakeDoh, the default timeouts, ``HOME_PREFS``. Read once for the cases of the module, with what the browser holds before the visit (``read``, ``READ_JS``): the first fetch is the reading the cell judges by, and ``readings`` holds it and ``HOME_READINGS - 1`` more fetches of new names of the same browser, the sample the window of ``connectStart - domainLookupEnd`` comes from."""
     with _retail_driver(slow_lab, prefs=HOME_PREFS) as (driver, pause):
         driver.goto(slow_lab.page_url())
         read = driver.chrome.script(READ_JS, ())
@@ -248,7 +248,7 @@ def home(slow_lab):
 def test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3(road, slow_lab, home, tmp_path, record_property):
     """A fetch of a new name whose DoH answer comes ``DELAY_S`` seconds late, from a page behind a proxy (SOCKS5 on its two roads, HTTP and HTTPS), reads what the same fetch reads at home (the cell ``doh.slow.home``): the page loads, the held time is in the lookup it reads, the first byte comes after it, once, and the connection starts after the lookup ended as it does at home.
 
-    The arms. Home (``home``): retail Firefox 159 connected DIRECTLY, ``network.trr.mode`` 3 and the provider of the lab, the model of a user at the exit (the docstring of ``tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py``: "the model of a user at the exit"), Happy Eyeballs
+    The arms. Home (``home``): retail Firefox 162 connected DIRECTLY, ``network.trr.mode`` 3 and the provider of the lab, the model of a user at the exit (the docstring of ``tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py``: "the model of a user at the exit"), Happy Eyeballs
     on as a pref of the user (``HAPPY_EYEBALLS``, the pref the cells of the matrix give both sides) and NO timeout pref: the defaults are 30000 ms for ``network.trr.request_timeout_mode_trronly_ms`` and 1500 ms for ``network.trr.request_timeout_ms``
     (modules/libpref/init/StaticPrefList.yaml:16240 and :16246), and ``DELAY_S`` (5 s) is under the first, so the DoH request ends with its answer and the page loads. Ours (``_proxy_lab.ours_page``): launched as the product launches it behind the SOCKS5 proxy of the lab (the
     proxy goes to the core, the provider and Happy Eyeballs are its ``extra_prefs``), once in each case of ``ROADS``: the two roads of the engine behind a SOCKS5 proxy, chosen by the exit the core measured (the ADDRESS road, the CONNECT carries an address, and the NAME road, it carries the name),
@@ -285,12 +285,12 @@ def test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3(road, slow_lab
     _record(record_property, "home", arm_home)
     read = arm_home["read"]
     if read["happyEyeballs"] is not True or read["onUserBranch"] is not True or read["mode"] != 3 or read["uri"] != slow_lab.provider_prefs()["network.trr.uri"]:
-        raise BrokenControl("retail Firefox 159 was given %s true as a pref of the user, TRR mode 3 and the URI %s, and reads %r before the visit, so the reference is broken and this says nothing about ours. %s" % (HAPPY_EYEBALLS_PREF, slow_lab.provider_prefs()["network.trr.uri"], read, listing))
+        raise BrokenControl("retail Firefox 162 was given %s true as a pref of the user, TRR mode 3 and the URI %s, and reads %r before the visit, so the reference is broken and this says nothing about ours. %s" % (HAPPY_EYEBALLS_PREF, slow_lab.provider_prefs()["network.trr.uri"], read, listing))
     if arm_home["class"] != "ok" or arm_home["doh"] != "answered" or _outcome(arm_home) is None or arm_home["ttfb"] < DELAY_MS - CLAMP_MS or arm_home["ttfb"] >= DELAY_MS * SERIAL_RATIO:
-        raise BrokenControl("retail Firefox 159 connected directly in TRR mode 3 to a FakeDoh that holds every answer %.0f s, with the default timeouts, did not load the page, or the FakeDoh did not send the answer of the A question, or the page read neither the held time in its lookup "
+        raise BrokenControl("retail Firefox 162 connected directly in TRR mode 3 to a FakeDoh that holds every answer %.0f s, with the default timeouts, did not load the page, or the FakeDoh did not send the answer of the A question, or the page read neither the held time in its lookup "
                             "nor a first byte in [%.0f ms, %.0f ms) (one wait of the stimulus), so the lab or the reference is broken and this says nothing about ours. %s" % (DELAY_S, DELAY_MS - CLAMP_MS, DELAY_MS * SERIAL_RATIO, listing))
     if any(reading["class"] != "ok" or reading["after_dns"] is None for reading in arm_home["readings"]):
-        raise BrokenControl("retail Firefox 159 connected directly in TRR mode 3 to a FakeDoh that holds every answer %.0f s did not load one of its %d fetches of a new name or gave no entry of Resource Timing for it, so the window of connectStart - domainLookupEnd cannot be derived "
+        raise BrokenControl("retail Firefox 162 connected directly in TRR mode 3 to a FakeDoh that holds every answer %.0f s did not load one of its %d fetches of a new name or gave no entry of Resource Timing for it, so the window of connectStart - domainLookupEnd cannot be derived "
                             "and the reference is broken, and this says nothing about ours. %s" % (DELAY_S, HOME_READINGS, "; ".join(_numbers("home", reading) for reading in arm_home["readings"])))
     kind, exit_ip, atyps, engine_road = ROADS[road]
     window = _window([reading["after_dns"] for reading in arm_home["readings"]])

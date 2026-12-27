@@ -1,6 +1,6 @@
-"""Every font name a page can ask for resolves as on retail Firefox 159, with the same text width.
+"""Every font name a page can ask for resolves as on retail Firefox 162, with the same text width.
 
-THE NAMES below are what is asked, not what is expected: the families and the aliases of the Windows set, and ten names asked by ``local()``. The answer of retail Firefox 159 on the same
+THE NAMES below are what is asked, not what is expected: the families and the aliases of the Windows set, and ten names asked by ``local()``. The answer of retail Firefox 162 on the same
 machine is the only expectation. Retail must run on a Windows with the fonts of the reference (the job runs on windows-11-arm, whose 143 files are byte for byte those of the reference).
 
 THE REFERENCE IS THE WARM RETAIL, and ours must give it from the first page. Until its font loader has run, retail answers ``local()`` from the names DirectWrite gives each face; afterwards from

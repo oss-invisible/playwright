@@ -1,6 +1,6 @@
 """E2E: behind a proxy a site gets one HTTP/2 connection for requests that retail Firefox connected directly serves on one, and two contexts, or a host that skips the proxy and one that takes it, never share one.
 
-What a page reads. Retail Firefox 159 connected directly serves six requests made at once to a name it has never asked for on one connection (it opens more, and the ones that find that the first is
+What a page reads. Retail Firefox 162 connected directly serves six requests made at once to a name it has never asked for on one connection (it opens more, and the ones that find that the first is
 ready are recognised as doubles by a key made of the address of the site, their requests move and they close with none), and it serves a second name with the same address and a certificate that
 covers it on that connection too, with a connect time of 0 in Resource Timing. Behind a proxy Mozilla makes no such key: the page reads a connect time on each of the six, and another for the second
 name. A third name of the same certificate that the server does not serve on that connection (421, Misdirected Request) is asked again; where that retry lands is not judged.
@@ -8,7 +8,7 @@ name. A third name of the same certificate that the server does not serve on tha
 The server is one HTTP/2 site on loopback for every name, with one certificate for the three names of a round. It numbers its connections and records, for each request, the connection and the name of
 the handshake (SNI), so what the browser shared is read by the server; the page reads the connect time.
 
-The arms: retail Firefox 159 connected directly (the control, ``BrokenControl`` if it does not serve them on one connection), ours behind the lab HTTP proxy, the lab HTTPS proxy in HTTP/1.1 and in
+The arms: retail Firefox 162 connected directly (the control, ``BrokenControl`` if it does not serve them on one connection), ours behind the lab HTTP proxy, the lab HTTPS proxy in HTTP/1.1 and in
 HTTP/2, the lab SOCKS5 proxy and the lab SOCKS5 proxy that takes names only. The retail arm is connected DIRECTLY on purpose: what a site reads of a user behind any proxy has to be what it reads of the
 retail Firefox of a home user. Retail behind a proxy makes no key and is not the reference.
 
@@ -253,7 +253,7 @@ def retail_visit(lab, site):
         read = _visit(lab, site, evaluate, pause, goto)
     print("retail, direct: %s" % read)
     if read["burst_connections"] != 1 or not read["second_on_the_first"] or read["second_opened"] or not read["third_refused_first"] or not read["third_asked_again"]:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 connected directly does not serve six requests and a second name of the certificate on one connection, or does not ask "
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 connected directly does not serve six requests and a second name of the certificate on one connection, or does not ask "
                             "the 421 name on it first and then again: %s" % read)
     return read
 

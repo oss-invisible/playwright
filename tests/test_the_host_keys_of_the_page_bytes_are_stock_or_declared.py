@@ -1,6 +1,6 @@
 """The verdict of the host keys of the page-bytes probe (tests/_page_bytes.py, HOST_KEYS), on known inputs, with no browser.
 
-On Windows, test 3 of tests/test_software_compositing_is_declared_e2e.py compares 16 keys with stock Firefox 159.0 launched in the same job: the 11 text keys
+On Windows, test 3 of tests/test_software_compositing_is_declared_e2e.py compares 16 keys with stock Firefox 162.0.2 launched in the same job: the 11 text keys
 (drawn by the dwrite.dll of the host), the 4 RGBA/UNSIGNED_BYTE texture keys of WebGL (stock's value: what is sampled is left exact) and the float target,
 whose values the noise of the engine moves (stock's value, read with that noise declared off; with the noise on it must read another). The text keys that
 ours draws with other bytes are declared, one by one, in tests/data/page_bytes_windows_declared.json. The verdict is RED when:

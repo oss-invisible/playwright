@@ -1,8 +1,8 @@
-"""A long page in another language reads on ours as on retail Firefox 159, although ours has page translation switched off.
+"""A long page in another language reads on ours as on retail Firefox 162, although ours has page translation switched off.
 
 The product sets ``browser.translations.enable`` to false; retail has it true. With it on, the Translations actor runs on every http load, on the main thread of the content process. A page
 cannot read the pref, so what could tell the two apart is what the actor does: the document, the requests the server sees, and time. The document and the requests are read here, on ours and on retail Firefox
-159 (the reference of ``tests/_retail_reference.py``, driven by Marionette alone). Both browsers are open and their loads go in turn, one of retail and one of ours, so the load of the
+162 (the reference of ``tests/_retail_reference.py``, driven by Marionette alone). Both browsers are open and their loads go in turn, one of retail and one of ours, so the load of the
 machine at one moment falls on the two alike; each browser has a local server of its own, so a request is counted for the browser that made it.
 
 THE PAGE. ``lang="fr"``, long text in French, German and Italian, no subresource. It records itself: its ``outerHTML`` 0, 2 and 10 seconds after ``load``, the entry of its navigation, the
@@ -162,7 +162,7 @@ def _reference(step: Callable[[], Any]) -> Any:
     try:
         return step()
     except Exception as exc:        # noqa: BLE001
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 could not be driven: %s: %s" % (type(exc).__name__, exc)) from exc
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 could not be driven: %s: %s" % (type(exc).__name__, exc)) from exc
 
 
 def _group(path: str, headers: Dict[str, str]) -> str:
@@ -262,4 +262,4 @@ def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_b
         ours = {"loads": ours_loads, "gotos": gotos, "seconds": seconds, **_seen(ours_site.requests)}
     _keep(request.node.name, {"retail": retail, "ours": ours, "pref": {"retail": retail_pref, "ours": ours_pref}})
     problems = _verdict(retail, ours)
-    assert not problems, "a long page in another language (%s: retail %r, ours %r) does not read as on retail Firefox 159:\n  %s" % (PREF, retail_pref, ours_pref, "\n  ".join(problems))
+    assert not problems, "a long page in another language (%s: retail %r, ours %r) does not read as on retail Firefox 162:\n  %s" % (PREF, retail_pref, ours_pref, "\n  ".join(problems))

@@ -1,4 +1,4 @@
-"""E2E: our browser reads, in the same dual-stack lab, what retail Firefox 159 reads (the verdict is "the same outcome as retail"), or the difference is declared.
+"""E2E: our browser reads, in the same dual-stack lab, what retail Firefox 162 reads (the verdict is "the same outcome as retail"), or the difference is declared.
 
 The lab is ``_dualstack_lab`` (Linux: network namespaces, root; Windows: one loopback adapter, administrator); its servers are ``_dualstack_dns``, ``_dualstack_services`` (sites over h2 and h3, DoH, STUN, the
 echoes the core asks where it leaves from), ``_dualstack_echo`` (plain HTTP), the fake proxies ``_dualstack_proxies`` and the resolver trap ``_dualstack_trap``. ``_dualstack_matrix`` holds the cases and the
@@ -7,7 +7,7 @@ writes a report (JSON and Markdown, one pair for each part) in the folder ``DUAL
 
 * ``DUALSTACK_PART`` (``i/n``): the cells of part ``i`` of ``n`` (``matrix.plan_parts``: a fixed division that keeps together the cells that ask the same retail references; ``python tests/_dualstack_matrix.py plan
   --parts N --platform linux|windows`` prints it); each part runs the references its own cells need, and one part of the division also runs the diagnoses.
-* ``INVPW_BINARY_PATH`` is the engine under test and ``INVPW_RETAIL_FIREFOX`` the retail 159; either one missing is red, never a skip.
+* ``INVPW_BINARY_PATH`` is the engine under test and ``INVPW_RETAIL_FIREFOX`` the retail 162; either one missing is red, never a skip.
 * The runs that ``he.control`` judges (``matrix.observed_by_the_control``) are browsers that COME BACK: a browser that has run before is enrolled by Nimbus in the rollouts of the record the lab pins (Happy Eyeballs among them) when it
   starts, while one on a new profile receives them seconds after it starts, racing its first page. Once per part and per side, before the references, ``make_model`` runs ``_dualstack_cells.py model`` (launch 1: a new profile that
   trusts the CA of the lab, Nimbus enrols, a clean quit) as a child process in the network of ``cli46``; each observed run of the side is then launch 2, on a copy of that model (``case["profile_model"]``). A model that was not made is a
@@ -1405,5 +1405,5 @@ def test_the_file_of_known_differences_is_sound_and_only_shortens(outcome: Outco
 
 
 def test_every_cell_reads_what_retail_reads_or_its_difference_is_declared(outcome: Outcome) -> None:
-    """The one verdict: ours against retail 159 in the same lab, cell by cell. Red for a difference nobody declares and for a declared one that is not seen any more."""
+    """The one verdict: ours against retail 162 in the same lab, cell by cell. Red for a difference nobody declares and for a declared one that is not seen any more."""
     assert not outcome.verdict.red, "%d cells of the matrix differ from retail:\n  " % len(outcome.verdict.red) + "\n  ".join(outcome.verdict.red)

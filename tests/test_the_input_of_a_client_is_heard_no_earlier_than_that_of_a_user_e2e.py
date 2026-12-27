@@ -9,7 +9,7 @@ The age judged here is that of the ``timeStamp`` of the event: the input of a cl
 at least that long after the response. An input of the system can be born before and wait in the queue of a busy document; the time a page receives it is what the two
 have in common, and it is compared in the other file.
 
-THE SOURCE OF THE EXPECTATION is retail Firefox 159 in the same run. The preference is read from its chrome scope; it counts from the beginning of a document, which is
+THE SOURCE OF THE EXPECTATION is retail Firefox 162 in the same run. The preference is read from its chrome scope; it counts from the beginning of a document, which is
 never before the response, so a user is heard no earlier than that long after the response. What a page of retail receives from the input of the system is compared in
 ``test_the_first_input_of_a_client_is_heard_no_earlier_than_retail_hears_a_user_e2e.py``.
 

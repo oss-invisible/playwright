@@ -1,4 +1,4 @@
-"""The executor of one cell of the network matrix "our browser against retail Firefox 159" in the dual-stack lab: it opens a browser, visits the destinations of the lab, reads what a page reads and writes a JSON. It judges nothing.
+"""The executor of one cell of the network matrix "our browser against retail Firefox 162" in the dual-stack lab: it opens a browser, visits the destinations of the lab, reads what a page reads and writes a JSON. It judges nothing.
 
     python tests/_dualstack_cells.py run --side retail|ours|ours-remote --case FILE --out FILE
     python tests/_dualstack_cells.py model --side retail|ours --case FILE --out DIR
@@ -6,7 +6,7 @@
 It runs INSIDE the network of a case: on Linux as ``ip netns exec <namespace> python tests/_dualstack_cells.py run ...`` (the namespaces of ``_dualstack_lab``), on Windows directly. The file that
 judges reads the output; nothing here compares a side with the other, and a value that could not be read is the word ``unmeasured``, never a value.
 
-THE SIDES. ``retail``: Firefox 159 through Marionette on a display of its own (``_retail_reference``: ``RetailSession`` with the capability ``acceptInsecureCerts`` and the prefs of the case in its
+THE SIDES. ``retail``: Firefox 162 through Marionette on a display of its own (``_retail_reference``: ``RetailSession`` with the capability ``acceptInsecureCerts`` and the prefs of the case in its
 profile; with a ``ca_bundle`` its profile trusts the CA of the lab through files put in it before it starts, ``open_retail``, as ours does). ``ours``: the wrapper in process (``InvisiblePlaywright``, ``ignore_https_errors=True``; with a ``ca_bundle`` it starts on a profile whose database of roots the retail browser prepared with the same ``trust_roots``, ``open_ours``). ``ours-remote``: ``launch_server`` of the wrapper and a stock Playwright client that connects to it over
 the WebSocket, the road of the clients in production (with a ``ca_bundle`` it starts on a NEW profile that trusts the CA of the lab as ours does, ``open_ours_remote``). The same JavaScript runs in the loaded document of each side; the retail side reaches the page's own world through a script element (a Marionette
 script runs in a sandbox, where what a page keeps in ``window`` is not kept).
