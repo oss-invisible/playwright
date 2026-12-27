@@ -530,6 +530,7 @@ class RemoteEndpoint:
                 pass
             finally:
                 if message is not None:
+                    self.server.dismiss(message)        # a call refused before `handle` (`_dispatch`) ends here
                     client.turns.done(ticket)
                 CURRENT_CLIENT.reset(token)
 

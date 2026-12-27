@@ -59,6 +59,7 @@ from invisible_core.juggler.deadline import Deadline
 from .._version import __version__ as _package_version
 from . import _bindings, dialogs, perimeter
 from ._reaped import SessionRemoval
+from .client_order import SET_CONTENT_MARKER
 from .exit_follow import ExitFollow
 from ._threads import ThreadStarterLease
 from .pointer import Pointer
@@ -2437,7 +2438,7 @@ class FrameDispatcher(Dispatcher):
         deadline = Deadline(self._timeout(params))
         if self.page.context.options.get("bypassCSP") and self._policy_limits_scripts_or_styles():
             _refuse_parameter("set_content", "bypass_csp")
-        marker = "--set-content--" + secrets.token_hex(16)
+        marker = SET_CONTENT_MARKER + secrets.token_hex(16)
         opened = threading.Event()
         script = ("(() => { document.open(); console.debug(%s); document.write(%s); document.close(); })()"
                   % (_js_string(marker), _js_string(params["html"])))
@@ -7782,7 +7783,7 @@ def _note_the_writes_of(conn: Any) -> None:
 
         def noted(*args: Any, _write: Callable = write, **kwargs: Any) -> Any:
             written = _write(*args, **kwargs)
-            note_written()
+            note_written(args[0] if args else kwargs.get("method", ""), args[1] if len(args) > 1 else kwargs.get("params"))
             return written
 
         setattr(conn, name, noted)
