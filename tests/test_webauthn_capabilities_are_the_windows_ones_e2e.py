@@ -84,11 +84,13 @@ def test_the_platform_authenticator_takes_the_time_the_seed_declares(firefox_bin
     assert any(a == b for a, b in itertools.pairwise(slow)), (first, later)
 
 
-# A request of the page, aborted after ``before`` ms and followed by a new one, ``times`` times; the outcome of the two requests of each
-# time. ``sameTask``: the new request is made by the task that aborts. Otherwise it is made 50 ms after the parent process has read the
-# cancel: with ``barrier`` a fetch of the page reaches the parent behind the cancel, on the same channel of the content process, and its
-# answer says the cancel was read, however busy the parent is. In the same way the new request is given up as waiting only 1 s after
-# the answer to a fetch made behind it, so the parent has read it.
+# A request of the page, aborted and followed by a new one, ``times`` times. ``before``: the abort comes that many ms after the request, or,
+# with "dialog", once the request has taken the focus from the page, as the dialog of retail does (F520). For each time the outcome of the two
+# requests, and the ms the new one took to end (null while it waits). ``sameTask``: the new request is made by the task that aborts. Otherwise
+# it is made 50 ms after the parent process has read the cancel: with ``barrier`` a fetch of the page reaches the parent behind the cancel, on
+# the same channel of the content process, its answer says the cancel was read, however busy the parent is, and the page waits for its focus,
+# without which the API refuses a request. In the same way the new request is given up as waiting only 1 s after the answer to a fetch made
+# behind it, so the parent has read it.
 ABORT_AND_ASK_AGAIN = """async ({kind, sameTask, times: count, before, barrier}) => {
     const bytes = () => crypto.getRandomValues(new Uint8Array(32));
     const request = (signal) => kind === "create"
@@ -98,20 +100,31 @@ ABORT_AND_ASK_AGAIN = """async ({kind, sameTask, times: count, before, barrier})
         : navigator.credentials.get({signal, publicKey: {challenge: bytes(), rpId: location.hostname, timeout: 60000}});
     const outcome = (promise) => promise.then(() => "resolved", (error) => error.name);
     const after = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const until = async (condition) => {
+        const limit = performance.now() + 20000;
+        while (!condition() && performance.now() < limit) await after(5);
+    };
     const read = () => fetch(location.href, {cache: "no-store"});
     const times = [];
     for (let i = 0; i < count; i++) {
         const one = new AbortController();
+        if (before === "dialog") await until(() => document.hasFocus());
         const first = outcome(request(one.signal));
-        await after(before);
+        if (before === "dialog") await until(() => !document.hasFocus());
+        else await after(before);
         const two = new AbortController();
         one.abort();
         if (!sameTask) {
             if (barrier) await read();
             await after(50);
+            if (barrier) await until(() => document.hasFocus());
         }
+        const asked = performance.now();
         const second = outcome(request(two.signal));
-        times.push([await first, await Promise.race([second, read().then(() => after(1000)).then(() => "pending")])]);
+        let ms = null;
+        second.then(() => { ms = Math.round(performance.now() - asked); });
+        const end = await Promise.race([second, read().then(() => after(1000)).then(() => "pending")]);
+        times.push([await first, end, ms]);
         two.abort();
         await second;
         await after(100);
@@ -120,22 +133,46 @@ ABORT_AND_ASK_AGAIN = """async ({kind, sameTask, times: count, before, barrier})
 }"""
 
 
-@pytest.mark.parametrize("same_task, second", [(True, "UnknownError"), (False, "pending")])
+@pytest.mark.parametrize("same_task, second", [(True, "NotAllowedError"), (False, "pending")])
 @pytest.mark.parametrize("kind", ["create", "get"])
 def test_a_request_waits_as_in_a_session_with_a_window(kind, same_task, second, firefox_binary, fixture_server):
     """F451: a declared machine that cannot show the dialog of Windows Hello keeps ``create()`` and ``get()`` waiting for a
     person, as retail Firefox does with the dialog open, until the page aborts. In retail Firefox 162.0.2 for Windows, with a
-    window, a request made by the task that aborts the one before ends in ``UnknownError``, the cancel of the one before being
-    still under way, and one made 50 ms after the parent has read the cancel waits. Known-bad: a request of a headless
-    session that ends by itself, or a second request of the same task that waits."""
+    window (probe run 52145413472), the dialog takes the focus from the page, so a request made by the task that aborts the
+    one before ends in ``NotAllowedError`` (38 of 38 requests after the first of a session), and one made once the focus is
+    back waits (F520). Known-bad: a request of a headless session that ends by itself, a page that keeps the focus while its
+    request waits, or a second request of the same task that waits."""
     from invisible_playwright import InvisiblePlaywright
 
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, locale="en-US", timezone="America/New_York") as browser:
         page = browser.new_page()
         # A relying party id is a name, never an address: the same server, by its name.
         page.goto(fixture_server.replace("127.0.0.1", "localhost") + PAGE, timeout=60_000)
-        read = page.evaluate(ABORT_AND_ASK_AGAIN, {"kind": kind, "sameTask": same_task, "times": 5, "before": 200, "barrier": True})
-    assert read == [["AbortError", second]] * 5, read
+        page.bring_to_front()
+        read = page.evaluate(ABORT_AND_ASK_AGAIN, {"kind": kind, "sameTask": same_task, "times": 5, "before": "dialog", "barrier": True})
+    assert [times[:2] for times in read] == [["AbortError", second]] * 5, read
+
+
+@pytest.mark.parametrize("kind", ["create", "get"])
+def test_an_abort_before_the_dialog_ends_the_next_request_after_the_time_retail_takes(kind, firefox_binary, fixture_server):
+    """F520: aborted 20 ms after it, before the dialog is up, a request leaves the page its focus, and a new one made by the
+    same task ends in ``UnknownError`` once the cancel is over. Retail Firefox 162.0.2 for Windows takes 99, 102 and 111 ms
+    for the first request of a session on three machines, and 506 on a fourth whose dialog came up after the abort (probe
+    run 52145413472); for the later ones a median of 3 ms, 60 at most (probe run 52150154884, 64 requests). Known-bad: the
+    time of the first request given to every one."""
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, locale="en-US", timezone="America/New_York") as browser:
+        page = browser.new_page()
+        page.goto(fixture_server.replace("127.0.0.1", "localhost") + PAGE, timeout=60_000)
+        page.bring_to_front()
+        read = page.evaluate(ABORT_AND_ASK_AGAIN, {"kind": kind, "sameTask": True, "times": 4, "before": 20, "barrier": True})
+    assert [times[:2] for times in read] == [["AbortError", "UnknownError"]] * 4, read
+    first, *later = [times[2] for times in read]
+    # A timer of the parent never runs early by more than the rounding of performance.now(), and a busy runner only adds: the floor is
+    # for the first request, and the ceiling, over the longest of retail and under the time of the first, for the median of the later ones.
+    assert first >= 90, read
+    assert sorted(later)[1] < 80, read
 
 
 @pytest.mark.parametrize("barrier, second", [(True, "pending"), (False, "UnknownError")])
@@ -167,7 +204,7 @@ def test_a_request_made_while_the_parent_is_stopped_waits_only_behind_the_fetch(
             for process in parents:
                 process.resume()
         read = page.evaluate("() => window.asked")
-    assert read == [["AbortError", second]], read
+    assert [times[:2] for times in read] == [["AbortError", second]], read
 
 
 def test_a_request_waits_when_the_platform_authenticator_was_asked_first(firefox_binary, fixture_server):
@@ -183,4 +220,4 @@ def test_a_request_waits_when_the_platform_authenticator_was_asked_first(firefox
         page.goto(fixture_server.replace("127.0.0.1", "localhost") + PAGE, timeout=60_000)
         page.evaluate("() => PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()")
         read = page.evaluate(ABORT_AND_ASK_AGAIN, {"kind": "create", "sameTask": False, "times": 1, "before": 1000, "barrier": True})
-    assert read == [["AbortError", "pending"]], read
+    assert [times[:2] for times in read] == [["AbortError", "pending"]], read
