@@ -8,6 +8,9 @@ The readings: ``navigator.language``, ``navigator.languages``, the locale of ``I
 controls whose labels are Firefox's own, the text of the ``parsererror`` of ``DOMParser``, the title of an image document in a frame, the text of a broken XML document in a
 frame, and which ``<text>`` of an SVG ``<switch>`` is drawn. The one thing taken out of them is the host and port of the server, which are not the same for two servers.
 
+A text in another script is as wide on the two roads that start the engine (the served one of `InvisiblePlaywright` and the core's `instance.launch`): the languages of the
+session reach the engine's process on both (`LANG`), and a page must not tell which road started it.
+
 Windows reads retail live and writes what it read into the evidence of the job (``retail_records/page_texts_retail_162_<language>.json``). Linux has no retail for
 Windows: it compares ours with that record, kept in ``tests/data``, and a missing record is red.
 
@@ -20,8 +23,9 @@ import json
 import struct
 import sys
 import threading
+import time
 import zlib
-from typing import Any, Dict
+from typing import Any, Callable, Dict, List
 
 import pytest
 from _retail_record import keep_reading, kept
@@ -111,10 +115,45 @@ def _png(width: int = 40, height: int = 30) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
-ANSWERS = {"/": (PAGE.encode("utf-8"), "text/html; charset=utf-8"), "/img.png": (_png(), "image/png"), "/bad.xml": (b"<a><b></a>", "application/xml")}
+#: One text per script, and the same Han text with no `lang` (the page's language is then the session's).
+SCRIPTS_PAGE = """<!doctype html><meta charset="utf-8"><title>scripts</title><body><script>
+const TEXTS = {'': '直骨角 Hello 123', ja: '日本語の直骨角テキスト Hello 123', 'zh-CN': '中文直骨角文本 Hello 123', 'zh-TW': '繁體中文直骨角 Hello 123',
+  ko: '한국어 텍스트 Hello 123', th: 'ภาษาไทยทดสอบ Hello 123', ar: 'اللغة العربية Hello 123', he: 'טקסט בעברית Hello 123'};
+const drawn = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+function widths() {
+  const out = {};
+  for (const [lang, text] of Object.entries(TEXTS)) for (const family of ['serif', 'sans-serif', 'monospace']) {
+    const span = document.createElement('span');
+    if (lang) span.lang = lang;
+    span.style.font = '32px ' + family;
+    span.textContent = text;
+    document.body.appendChild(span);
+    out[(lang || 'no lang') + ' ' + family] = span.getBoundingClientRect().width;
+    span.remove();
+  }
+  return out;
+}
+(async () => {
+  widths();
+  await drawn();
+  await fetch('/widths', {method: 'POST', body: JSON.stringify(widths())});
+})();
+</script>"""
+SCRIPT_READINGS = 24
+
+ANSWERS = {"/": (PAGE.encode("utf-8"), "text/html; charset=utf-8"), "/img.png": (_png(), "image/png"), "/bad.xml": (b"<a><b></a>", "application/xml"),
+           "/scripts": (SCRIPTS_PAGE.encode("utf-8"), "text/html; charset=utf-8")}
 
 
 class _Site(http.server.BaseHTTPRequestHandler):
+    posted: List[bytes] = []
+
+    def do_POST(self):  # noqa: N802
+        self.posted.append(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):  # noqa: N802
         if self.path not in ANSWERS:
             self.send_error(404)
@@ -185,3 +224,32 @@ def test_the_texts_of_a_page_are_those_of_the_localized_retail(firefox_binary, s
     if sys.platform == "win32":
         stale = kept(record)
         assert stale is None or stale["reading"] == retail, "tests/data/%s.json is not what retail reads here: take the file of this run's evidence" % record
+
+
+def _widths(goto: Callable[[str], Any], site: str) -> Dict[str, float]:
+    _Site.posted.clear()
+    goto(site + "scripts")
+    if not wait_until(lambda: _Site.posted, DEADLINE_S, lambda: time.sleep(0.1)):
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: the page posted no widths in %d s" % DEADLINE_S)
+    return json.loads(_Site.posted[0])
+
+
+@pytest.mark.parametrize("language", ("en-US", "ja"))
+def test_a_text_in_any_script_is_as_wide_on_the_direct_road_as_on_the_served_one(firefox_binary, site, language):
+    from invisible_core.juggler import instance
+
+    session = launch_case(firefox_binary, CASE, locale=language)
+    with session as browser:
+        served = _widths(browser.new_page().goto, site)
+        # The direct road gets what the session handed the served one: the same prefs, the same environment (so the same hidden screen) and a window.
+        prefs = session._build_prefs()
+        direct_browser = instance.launch(firefox_binary, prefs=prefs, env=session._build_env(prefs), headless=False, exit=None, seed=session.seed)
+        try:
+            page = direct_browser.new_context().new_page()
+            direct = _widths(lambda url: page.lifecycle.goto(url, until="load", timeout=DEADLINE_S), site)
+        finally:
+            direct_browser.close()
+
+    assert len(served) == len(direct) == SCRIPT_READINGS, (served, direct)
+    differing = ["%s: served %r, direct %r" % (name, served[name], direct.get(name)) for name in sorted(served) if served[name] != direct.get(name)]
+    assert not differing, "%d of the %d widths of a %s session differ between the two roads:\n%s" % (len(differing), SCRIPT_READINGS, language, "\n".join(differing))
