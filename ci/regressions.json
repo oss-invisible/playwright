@@ -7642,6 +7642,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_ab_oracle.py::test_the_published_engine_is_given_the_graphics_features_in_the_words_the_candidates_core_says_to_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracle never started against a published engine older than a graphics feature of the candidate: the published side is given the candidate's prefs through extra_prefs, past the core's filter of the features an engine does not have, and Firefox 159 refused WEBRENDER_ANGLE_GL (candidate 52086118731, jobs 161076867656 and 161076867671)",
+  "fix": "oss-invisible/playwright@1abffe123ec8cd39918eab6634a246296f1ec5ca",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_ci_scripts_read_a_command_in_utf8.py::test_every_python_child_read_as_utf8_writes_utf8",
   "os": [
    "linux",
