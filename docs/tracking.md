@@ -67,16 +67,9 @@ A diary, kept on your disk until it is sent:
   your key, the engine and package versions, Windows or Linux, the start time, how
   many lines it holds, how many were lost and whether the session ended well.
 
-Never recorded (except what a picture shows, see [Pictures](#pictures)): typed text,
+Never recorded: typed text,
 script sources, headers, cookies, passwords, proxy credentials, file contents, error
 messages, command results, network traffic or console output.
-
-## Pictures
-
-The project can also ask, for a limited time, for pictures: for your key, for a site
-you visit or for a browser version. From your next session, pictures of the browser
-window are then recorded too, and sent, kept and removed like the diary. They show
-whatever the page shows, also what you typed into a field.
 
 ## When it is sent, and by which road
 
