@@ -105,14 +105,41 @@ async function apart(kind) {
   return {focused, abortCall, fetchBase, fetchControl, fetchAfter, first: firstName, outcome, rejectedAfterAbort: at - b0, secondAbortCall, secondName: done};
 }
 
+// abort() before the dialog is up, and a new request in the same task: when it ends, and what the page reads after
+async function early(kind, ms) {
+  const focused = await focus();
+  const events = [];
+  let t0 = now();
+  const note = (name) => events.push([name, now() - t0]);
+  const onBlur = (e) => { if (e.target === window) note("blur"); };
+  const onFocus = (e) => { if (e.target === window) note("focus"); };
+  addEventListener("blur", onBlur); addEventListener("focus", onFocus);
+  const one = new AbortController(), two = new AbortController();
+  let done = null, message = "", at = 0;
+  t0 = now();
+  const p1 = request(kind, one.signal).then(() => note("first:resolved"), (e) => note("first:" + e.name));
+  await after(ms);
+  const blurredBefore = !document.hasFocus();
+  const a0 = now() - t0; one.abort(); note("abort");
+  const p2 = request(kind, two.signal).then(() => { done = "resolved"; at = now() - t0; },
+    (e) => { done = e.name; message = e.message; at = now() - t0; note("second:" + e.name); });
+  await Promise.race([p2, after(1500)]);
+  await after(1500);
+  const outcome = done || "pending", secondMs = done ? at - a0 : null;
+  two.abort(); await p2; await p1;
+  await after(500);
+  removeEventListener("blur", onBlur); removeEventListener("focus", onFocus);
+  return {focused, ms, blurredBefore, outcome, secondMs, message, events};
+}
+
 (async () => {
   const record = {ua: navigator.userAgent, rows: []};
   try {
     await timedPing(); await after(1000);
     for (let i = 0; i < REPS; i++) {
       for (const kind of ["create", "get"]) {
-        for (const [name, run] of [["waits", waits], ["sameTask", sameTask]]) {
-          record.rows.push(Object.assign({kind, case: name, rep: i}, await run(kind)));
+        for (const ms of [20, 70]) {
+          record.rows.push(Object.assign({kind, case: "early", rep: i}, await early(kind, ms)));
           await after(500);
         }
       }
@@ -268,8 +295,11 @@ def _spread(values) -> str:
 def summarise(record) -> None:
     label = record["label"]
     print(label, record["ua"], "rows", len(record["rows"]), record.get("error", ""))
+    for r in record["rows"]:
+        print(label, r["kind"], "rep", r["rep"], "ms", r["ms"], r["outcome"], "second after abort", None if r["secondMs"] is None else round(r["secondMs"]),
+              "blurredBefore", r["blurredBefore"], " ".join("%s@%d" % (e[0], round(e[1])) for e in r["events"]))
     for kind in ("create", "get"):
-        for case in ("waits", "sameTask", "apart"):
+        for case in ():
             rows = [r for r in record["rows"] if r["kind"] == kind and r["case"] == case]
             if not rows:
                 continue
