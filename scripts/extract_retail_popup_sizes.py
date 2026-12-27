@@ -38,8 +38,17 @@ DISPLAYS = (("dpr1", "1920x1080", 1.0), ("dpr1.25", "1920x1080", 1.25), ("dpr1.5
 FEATURES = ("width=500,height=400", "popup", "width=500", "height=400", "width=300,height=200", "width=800,height=600", "left=100,top=100", "left=5000,top=5000")
 
 
+HOW_TO_CORRECT = (
+    "To correct: give the arguments of the script's docstring and a complete, untouched capture of retail Firefox on Windows (capture it again if a file or a reading is missing or changed); where a formula does not give what the capture reads, correct the formula, never the capture.\n"
+    "Rule: a retail value is read from the capture or computed by its formula, never typed or invented."
+)
+
+
 class ExtractError(Exception):
     """What the capture does not give, or gives two ways: nothing is invented in its place."""
+
+    def __str__(self) -> str:
+        return "%s\n%s" % (super().__str__(), HOW_TO_CORRECT)
 
 
 def case_id(panel: str, scale: float) -> str:
