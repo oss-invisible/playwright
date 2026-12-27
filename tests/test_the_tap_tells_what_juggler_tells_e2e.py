@@ -309,10 +309,11 @@ class _Heard:
 
 @contextmanager
 def _browser(firefox_binary, shadow_file, **context_options):
+    """The browser in the shadow mode when ``shadow_file`` is given, else with the tap that works."""
     from invisible_playwright import InvisiblePlaywright
 
-    with InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True,
-                             extra_prefs={"juggler.nettap.shadowFile": str(shadow_file)}) as browser:
+    prefs = {"juggler.nettap.shadowFile": str(shadow_file)} if shadow_file else {}
+    with InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True, extra_prefs=prefs) as browser:
         context = browser.new_context(**context_options)
         yield context, _Heard(context)
         context.close()
@@ -574,6 +575,30 @@ def test_interception_turned_on_and_off(firefox_binary, site, shadow_file):
     report = _judge(shadow_file, heard, at_least=5, routed=lambda url: "routed=" in url)
     for free in ("?free=1", "?free=2", "?free=3", "?free=4", "?gate=before"):
         assert any(url.endswith(free) for url in report.urls), "the tap did not take the request %s back: %r" % (free, report.urls)
+
+
+def test_a_request_held_when_the_last_route_goes_is_told_once(firefox_binary, site):
+    """The road of a held request is chosen when it is asked: the engine sends it on again when the route goes, and the tap
+    that works (no shadow file here) leaves it to JavaScript. Two roads would be two requests for the client."""
+    held, told = [], Counter()
+
+    def count(name):
+        return lambda event: told.update([(name, event.url)])
+
+    with _browser(firefox_binary, None) as (context, heard):
+        for name in ("request", "response", "requestfinished", "requestfailed"):
+            context.on(name, count(name))
+        page = context.new_page()
+        page.goto(site.url + "/page/interception")
+        page.route("**/parked*", lambda route: held.append(route))
+        page.evaluate("() => { fetch('/parked?held=1').then(r => r.text(), e => String(e)).then(t => { window.parked = t; }); }")
+        _wait(page, lambda: held)
+        page.unroute("**/parked*")
+        _wait(page, lambda: page.evaluate("() => window.parked || ''"))
+        assert page.evaluate("() => window.parked") == "leaf"
+        heard.settle(page)
+    of_it = {name: count for (name, url), count in told.items() if url.endswith("?held=1")}
+    assert of_it == {"request": 1, "response": 1, "requestfinished": 1}, of_it
 
 
 def test_bodies_auth_preflights_and_the_rest(firefox_binary, site, shadow_file):
