@@ -1,10 +1,10 @@
-# Temporary, never merged: which pref of the product costs the milliseconds of a second navigation on Windows, by halves of the last group of the earlier probe.
-# The engine is the one of one build run; every window has the content size of the product's.
-name: pref arms (probe)
+# Temporary, never merged: what a new window costs on a hidden desktop against a window on a display, with and without the two focus prefs,
+# and what our binary costs against retail; then the same loads under the Gecko profiler.
+name: window arms (probe)
 
 on:
   push:
-    branches: [probe/80-p6]
+    branches: [probe/80-window]
 
 permissions:
   contents: read
@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest]
-        mode: [same]
+        mode: [new]
         machine: [1, 2, 3, 4]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -70,6 +70,7 @@ jobs:
           MODE: ${{ matrix.mode }}
           ROUNDS: "44"
           INNER: "[1920, 947]"
+          ARMS: "a e ef es esn b1"
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP"
@@ -77,6 +78,17 @@ jobs:
           mkdir -p "$OUT/arms"
           RUN=(python -u probe/arms/run.py "$OUT/arms/loads.jsonl")
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+      - name: The same loads under the Gecko profiler
+        if: matrix.machine <= 2
+        timeout-minutes: 20
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then OUT="$(cygpath -m "$RUNNER_TEMP")"; fi
+          mkdir -p "$OUT/arms/prof"
+          env -u GITHUB_TOKEN -u GH_TOKEN python -u probe/arms/prof.py "$OUT/arms/prof"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

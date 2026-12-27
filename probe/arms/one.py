@@ -20,6 +20,8 @@ of the long page on every arm: a window of its own, closed at its end; ``same_pa
     d1      d with the client attached to the default container (``Browser.enable`` with ``attachToDefaultContext``, what the client sends)
     d2      d1 with the two empty world scripts declared to the default container
     es      the product driven by its client, a window on a display of the kind retail is on, with the two focus prefs of the reference (no occlusion tracking)
+    esn     es without the two focus prefs
+    ef      e with the two focus prefs
     e, e2   the product as it is (headless: its own hidden desktop), driven by its client
 """
 import contextlib
@@ -158,8 +160,22 @@ def main(arm, firefox, inner_json):
     patch = pytest.MonkeyPatch()
     _lab_egress.install(patch, Path(tempfile.mkdtemp(prefix="invpw-lab-")))     # as the tests have it (conftest): no launch asks the internet where it leaves from
     dpr, panel = CASES[page_test.CASE]
-    page_test.READ_JS = "Object.assign(%s, {inner: [innerWidth, innerHeight]})" % page_test.READ_JS
-    seen = {}
+    page_test.READ_JS = "Object.assign(%s, {inner: [innerWidth, innerHeight], nav: performance.getEntriesByType('navigation')[0].toJSON()})" % page_test.READ_JS
+    seen, looked = {}, []
+
+    def priorities():
+        """The kind and the priority class of every Firefox process below this one."""
+        import psutil
+
+        out = []
+        for child in psutil.Process().children(recursive=True):
+            try:
+                if child.name().lower().startswith("firefox"):
+                    line = child.cmdline()
+                    out.append([line[-1] if "-contentproc" in line else "parent", int(child.nice())])
+            except psutil.Error:
+                pass
+        return sorted(out)
 
     def serve(driver, ready):
         answer(dict(ready, ready=True))
@@ -171,7 +187,10 @@ def main(arm, firefox, inner_json):
             except Exception as exc:        # noqa: BLE001
                 answer({"error": "%s: %s" % (type(exc).__name__, exc)})
                 continue
-            answer(dict(seen, times=load["times"], inner=load["inner"], snapshots=len(load["snapshots"])))
+            if len(looked) < 3:
+                looked.append(1)
+                seen["prio"] = priorities()
+            answer(dict(seen, times=load["times"], inner=load["inner"], nav=load["nav"], snapshots=len(load["snapshots"])))
 
     offset = [0, 0]     # the chrome inner less the page inner, learned on the first window
 
@@ -208,6 +227,8 @@ def main(arm, firefox, inner_json):
     def retail(executable, prefs, **extra):
         with RetailSession(executable, dpr, prefs=prefs) as session:
             driven_as_retail(RetailDriver(session), dict(extra, prefs=len(prefs)))
+            if os.environ.get("MOZ_PROFILER_SHUTDOWN"):
+                session.quit()         # the profile is written by a browser that ends by itself
 
     class Session:
         """The commands of the retail driver over the Marionette connection of the product."""
@@ -275,15 +296,16 @@ def main(arm, firefox, inner_json):
                     chrome.close()
         finally:
             display.__exit__(None, None, None)
-    elif arm == "es":
+    elif arm in ("es", "esn"):
         display = on_a_display()
         try:
-            with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox, headless=False, humanize=False, extra_prefs=dict(RETAIL_FOCUS_PREFS)) as browser:
+            focus = {"extra_prefs": dict(RETAIL_FOCUS_PREFS)} if arm == "es" else {}
+            with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox, headless=False, humanize=False, **focus) as browser:
                 serve(PlaywrightDriver(browser.new_context().new_page(), None), {"version": browser.version})
         finally:
             display.__exit__(None, None, None)
-    elif arm in ("e", "e2"):
-        with launch_case(firefox, page_test.CASE) as browser:
+    elif arm in ("e", "e2", "ef"):
+        with launch_case(firefox, page_test.CASE, **({"extra_prefs": dict(RETAIL_FOCUS_PREFS)} if arm == "ef" else {})) as browser:
             serve(PlaywrightDriver(browser.new_context().new_page(), None), {"version": browser.version})
     else:
         raise SystemExit("unknown arm %r" % arm)
