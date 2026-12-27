@@ -105,6 +105,13 @@ def declared(text: str = "", reference: str = "") -> str:
 
 
 # ------------------------------------------------------------------------------------------------------------------ this repository
+def load_script():
+    spec = importlib.util.spec_from_file_location("_differences_script", SCRIPT)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    return script
+
+
 def test_the_repository_is_green():
     code, out = run(ROOT)
     assert code == 0, out
@@ -681,7 +688,27 @@ def test_a_listed_file_that_is_missing_or_not_json_or_has_no_list_cannot_be_chec
     assert code == 2 and "is not a list of {file, list}" in out, out
 
 
-PINNED_SHA256 = "f282a978059aebf708be48e3be1ccc8c00ed0b212afd97ed258614efb86178ce"
+def test_a_file_reads_the_same_with_either_line_ending(tmp_path):
+    """A checkout on Windows ends the lines with CRLF: the script reads the same text there as with LF, and finds the same occurrences."""
+    script = load_script()
+    text = "# the sentence wraps:\n# %s\n# here.\nX = 1\n\n%s of the screen.\n" % (MARKER, WORDS["unlike"].capitalize())
+    read, found = [], []
+    for name, ending in (("lf.py", "\n"), ("crlf.py", "\r\n")):
+        path = tmp_path / name
+        path.write_bytes(text.replace("\n", ending).encode("utf-8"))
+        read.append(script.read_text(path))
+        found.append([(m.start(), m.group()) for m, _ in script.find_markers(read[-1])])
+    assert read == [text, text], read
+    assert found[0] == found[1] and len(found[0]) == 2, found
+
+
+def test_short_crlf_lines_are_read_one_way():
+    """A CR had two readings in the patterns, a character of a sentence or a part of the line break, so each short line after the word retail
+    doubled the work of a search that finds nothing. With those patterns this test does not finish."""
+    assert load_script().find_markers("retail\r\n" + "1,\r\n" * 40) == []
+
+
+PINNED_SHA256 = "ebc5ca6999a1a2775f5a656b4fac375d481dbf585e8b249e5ed47243dc476591"
 
 
 def test_the_script_of_this_repository_is_the_pinned_copy_of_the_reference():
