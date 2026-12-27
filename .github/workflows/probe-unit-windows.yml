@@ -1,0 +1,67 @@
+# A probe, never merged: the Windows unit row of the candidate, alone, several
+# times at once, to make a hang say its test and its thread (the unit watchdog
+# dumps every stack after 300 s of one test). Same checkout of the wrapper and of
+# the core as the open candidate, same pytest line as the candidate's row.
+name: probe unit windows (never merged)
+
+on:
+  push:
+    branches: [probe/80-unit-windows-hang]
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: unit windows ${{ matrix.n }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+      INVISIBLE_CORE_AUTOFIX: 'off'
+      INVISIBLE_CORE_PIN: allow
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/invisible_core
+          ref: ee40e0640ca8
+          path: core-under-test
+          persist-credentials: false
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/invisible_core
+          ref: main
+          path: core-main
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - name: The core of the candidate and the wrapper with its dev extra
+        shell: bash
+        run: |
+          python -m pip install --quiet ./core-under-test
+          python -m pip install --quiet ".[dev]"
+          python -c "import importlib.metadata as m; print('core', m.version('invisible_core'), 'wrapper', m.version('invisible_playwright'))"
+          mv core-under-test "$RUNNER_TEMP/core-under-test"
+      - name: The GeoIP database and the security state of the laboratory
+        shell: bash
+        run: |
+          python scripts/ci_lab_geoip.py build --pin ci/geoip.json
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The Windows unit row
+        shell: bash
+        run: |
+          export INVISIBLE_CORE_MAIN_CHECKER="$(python -c 'import pathlib; print(pathlib.Path("core-main/scripts/ci_regressions.py").resolve())')"
+          mkdir -p result
+          python scripts/ci_verdict.py args --required ci/required-suites.json --suite wrapper.unit.all.windows --os windows --with-marker > result/args.txt
+          wc -l result/args.txt
+          python -m pytest @result/args.txt -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs -n 4 --dist loadfile --max-worker-restart 0
