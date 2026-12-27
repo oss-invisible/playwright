@@ -14,6 +14,9 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: The system animations of a home Windows, before a browser reads them
+      shell: bash
+      run: python tests/_runner_animations.py
     - name: The core's retail scripts (firefox_build.py and the release key)
       uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       with:

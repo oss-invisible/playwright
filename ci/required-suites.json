@@ -548,11 +548,12 @@
   "tests": [
    "tests/test_a_fetch_of_another_site_that_the_engine_sniffs_settles_as_on_stock_e2e.py",
    "tests/test_a_request_ends_once_and_gives_its_body_as_on_stock_e2e.py",
-   "tests/test_storage_state_lists_the_localstorage_as_on_stock_e2e.py"
+   "tests/test_storage_state_lists_the_localstorage_as_on_stock_e2e.py",
+   "tests/test_stock_and_ours_read_the_desktop_of_a_home_windows_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "A no-cors fetch of a small text/plain of another site settles as on stock Firefox, with and without a route: the engine holds such a response until its check of the body answers. Second file: every request of a page (redirect, 204, abort, fulfill, held and cancelled, no-cors of another site) ends once, with its body. The same steps first on Playwright's own Firefox (stock_firefox), driven by the stock Playwright client, and second on ours. Third file: storage_state() lists the localStorage of every visited origin as stock does, asking no server and telling no page. The file is in no whole-suite row: the reference is installed only for this row's legs.",
+  "note": "A no-cors fetch of a small text/plain of another site settles as on stock Firefox, with and without a route: the engine holds such a response until its check of the body answers. Second file: every request of a page (redirect, 204, abort, fulfill, held and cancelled, no-cors of another site) ends once, with its body. The same steps first on Playwright's own Firefox (stock_firefox), driven by the stock Playwright client, and second on ours. Third file: storage_state() lists the localStorage of every visited origin as stock does, asking no server and telling no page. Fourth file: a page of stock and a page of ours read the same desktop of a home Windows (motion, transparency, inverted and forced colours); the Windows runner has the animations off until tests/_runner_animations.py turns them on. The file is in no whole-suite row: the reference is installed only for this row's legs.",
   "stock_firefox": true
  },
  {
@@ -1290,6 +1291,7 @@
    "tests/test_the_stock_twin_gets_the_display_scale_as_ours_does.py",
    "tests/test_the_stock_twins_do_not_compare_what_stock_decides_by_its_process.py",
    "tests/test_the_stun_of_the_dualstack_lab_answers_at_the_fixed_ports_of_the_catalogue.py",
+   "tests/test_the_system_animations_of_a_windows_runner_are_on_before_a_browser.py",
    "tests/test_the_tcp_only_proxy_writes_down_every_connection_it_accepts.py",
    "tests/test_the_tests_that_ask_for_the_address_form_confirm_the_doh_under_any_load.py",
    "tests/test_the_times_of_h264_frames_follow_a_delivery_order.py",
@@ -1904,6 +1906,7 @@
    "tests/test_the_stock_twin_gets_the_display_scale_as_ours_does.py",
    "tests/test_the_stock_twins_do_not_compare_what_stock_decides_by_its_process.py",
    "tests/test_the_stun_of_the_dualstack_lab_answers_at_the_fixed_ports_of_the_catalogue.py",
+   "tests/test_the_system_animations_of_a_windows_runner_are_on_before_a_browser.py",
    "tests/test_the_tcp_only_proxy_writes_down_every_connection_it_accepts.py",
    "tests/test_the_tests_that_ask_for_the_address_form_confirm_the_doh_under_any_load.py",
    "tests/test_the_times_of_h264_frames_follow_a_delivery_order.py",
