@@ -17,6 +17,7 @@ import pytest
 import websockets  # noqa: F401 - the dev extra installs it: a missing one is a failure, never a skip
 from websockets.sync.server import serve
 
+import _reference_profile
 from _servers import LocalServer
 
 pytestmark = pytest.mark.e2e
@@ -99,7 +100,7 @@ def test_the_errors_and_sockets_of_the_first_lines_of_a_new_page_are_told_as_on_
 
     async def on_stock():
         async with stock_playwright() as p:
-            browser = await p.firefox.launch()
+            browser = await p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
             try:
                 return await _what_the_client_is_told(browser, document)
             finally:
