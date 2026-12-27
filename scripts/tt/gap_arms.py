@@ -43,7 +43,7 @@ def main():
                     if text.count(old) != 1:
                         raise SystemExit("FAIL arm %s: %d places in %s" % (arm, text.count(old), name))
                     data = text.replace(old, new).encode("utf-8")
-                    check = os.path.join(out, "check.mjs" if name.endswith(".mjs") else "check.cjs")
+                    check = os.path.join(out, "check.mjs")  # Juggler.js is a module too
                     with open(check, "wb") as fh:
                         fh.write(data)
                     subprocess.run([shutil.which("node"), "--check", check], check=True, stdout=sys.stderr)
