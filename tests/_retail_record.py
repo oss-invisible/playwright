@@ -44,10 +44,10 @@ def check_the_fonts_of_this_windows(firefox_binary: str) -> Dict[str, str]:
     return fonts
 
 
-def keep_reading(name: str, fonts: Dict[str, str], reading: Dict[str, Any]) -> None:
-    """Write what retail read into the evidence of the job, as the record of ``name``."""
+def keep_reading(name: str, fonts: Dict[str, str], reading: Dict[str, Any], executable: str | None = None) -> None:
+    """Write what retail read into the evidence of the job, as the record of ``name``. ``executable`` is the retail build that read it (by default the en-US one of the job)."""
     application = configparser.ConfigParser(interpolation=None)
-    application.read(Path(retail_executable()).parent / "application.ini", encoding="utf-8")
+    application.read(Path(executable or retail_executable()).parent / "application.ini", encoding="utf-8")
     record = {"retail": {"Version": application["App"]["Version"], "BuildID": application["App"]["BuildID"], "date": datetime.date.today().isoformat()},
               "fonts": fonts, "reading": reading}
     folder = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "invpw-evidence" / "retail_records"

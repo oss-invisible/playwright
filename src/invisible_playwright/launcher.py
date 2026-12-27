@@ -144,7 +144,9 @@ class InvisiblePlaywright(_session.CommonLaunch):
                 exit has no country (its address was not seen, or the database
                 has none for it), the language is that of the declared
                 timezone's country, and ``en-US`` only for a zone that is in no
-                country, like UTC.
+                country, like UTC. A context created with a ``locale`` of its
+                own changes the language its pages read; the words Firefox
+                writes into a page stay in the session's language.
             timezone: IANA zone (e.g. ``"America/New_York"``) - used as-is
                 when set, the only way to force a specific zone. ``""``
                 (default) or ``"auto"`` ALWAYS resolves from the egress IP:

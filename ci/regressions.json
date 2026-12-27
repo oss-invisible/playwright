@@ -9008,5 +9008,16 @@
   "fix": "oss-invisible/playwright@6834741e3b9bef50a636d2a1ea4b32ef0a18c63e",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_both_roads_start_the_engine_in_the_same_environment.py::test_the_served_road_and_the_direct_road_give_the_engine_the_same_environment_for_one_seed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The served road (the one of InvisiblePlaywright) started the engine without the languages of the session (LANG, LC_ALL, LANGUAGE), which the direct road hands it: a text in a script of another language was as wide as the host's locale made it, so a page could tell which road had started the browser.",
+  "fix": "oss-invisible/playwright@6d8e56d872a8fb28078164a926a0f533fd6410de",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]

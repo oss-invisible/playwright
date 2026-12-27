@@ -70,7 +70,13 @@ that names the reason.
 - **Language.** `locale="auto"` (the default) declares the language of a Firefox
   build people in the proxy's country actually run. An explicit `locale` is
   `navigator.language`, followed by the fallbacks Firefox itself adds
-  (`en-AU, en-US, en`).
+  (`en-AU, en-US, en`). A context with a language of its own
+  (`browser.new_context(locale=...)`) changes the language its pages read
+  (`navigator.language` and `languages`, `Intl`, the `Accept-Language` header, the
+  `<switch>` of an SVG image, the fallback fonts for Chinese, Japanese and Korean
+  text). The words Firefox itself writes into a page, such as form validation
+  messages, XML parser errors and the title of an image document, stay in the
+  session's language: a Firefox has one interface language per profile.
 - **Human input.** With `humanize=True` (the default) the pointer moves along a paced
   path, typing pauses before the first key, and a file chooser waits as a person
   looking for the file does. Calls take longer than in Playwright, and the page sees a

@@ -9415,12 +9415,16 @@ class BrowserTypeDispatcher(Dispatcher):
         # `MOZ_GFX_SPOOF_WINDOWS_VERSION` over whatever `env` carries and, given None, TAKES BOTH OUT. A launch without the seed
         # declares nothing, and the engine that reads the declaration refuses to start without it (on Windows); it never takes the
         # host's. The client composed the same value into `env` (`_session.build_env`); a variable it carries never wins.
+        # ⛔ THE LANGUAGES THE SESSION DECLARES GO THE SAME WAY: `launch` writes `LANG`, `LC_ALL` and `LANGUAGE` from the first entry
+        # of `intl.accept_languages` and takes the host's out. Without them the engine's process has no language at all, while the
+        # same seed started by the core's own `instance.launch` has the declared one.
         windows_version = None if geo_seed is None else windows_version_to_declare(geo_seed)
         conn = juggler.launch(executable, profile,
                               headless=headless,
                               env=env, argv_extra=params.get("args") or [],
                               ready_timeout=ready, proxy_command=proxy_command,
-                              windows_version=windows_version)
+                              windows_version=windows_version,
+                              languages=prefs.get("intl.accept_languages"))
         self.server.on_shutdown(lambda: removal.close(conn))
         # ⛔ A LAUNCH THAT FAILS FROM HERE ON CLOSES THE BROWSER IT STARTED.
         # A browser that is running and was never handed to the caller is one
