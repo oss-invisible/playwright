@@ -217,7 +217,10 @@ def judge(result):
     else:
         bad += h264_encoder(facts) + h264_aac_playback(facts)
     left = next((f for f in facts if f.get("browser") == "ours" and f.get("leftovers")), None)
-    found = left and left["processes"] + left["files"] + state_left(result, left.get("state"))
+    # Firefox makes its downloads folder in HOME at startup, named in its language: retail behaviour. The reference's is there before ours starts;
+    # ours can have another name, its language following the exit the session leaves from. Only that folder itself: what is in it stays listed.
+    folders = {"%s/%s" % (env["home"], f["downloads_folder"]) for f in facts if f.get("browser") == "ours" and "downloads_folder" in f and env.get("home")}
+    found = left and left["processes"] + [p for p in left["files"] if p not in folders] + state_left(result, left.get("state"))
     if left is None or found:
         bad.append("left behind: %s" % found)
     return bad

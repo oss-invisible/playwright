@@ -1,6 +1,7 @@
 """The verdict of the Linux images suite (ci/linux-images): the outcome of a cell is what the official Firefox does in the same container."""
 import importlib.util
 import json
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -222,3 +223,35 @@ def test_naming_the_tracking_volume_works_with_no_home_to_name(monkeypatch, tmp_
     monkeypatch.setenv("PROBE_TRACKING", str(tmp_path / "volume"))
     probe.name_the_tracking_volume()
     assert os.environ[environment.TRACKING_DIR] == str(tmp_path / "volume")
+
+
+def in_chinese(files):
+    """A cell of ours whose language is zh-CN, as the runner's exit address can draw it, with HOME=/tmp/home."""
+    result = cell(files=files)
+    result["facts"][0]["home"] = "/tmp/home"
+    result["facts"].insert(1, {"browser": "ours", "language": "zh-CN", "downloads_folder": "\u4e0b\u8f7d"})
+    return result
+
+
+def test_the_download_folder_of_the_session_language_is_retail_behaviour():
+    """The official zh-CN Firefox makes HOME/\u4e0b\u8f7d at startup; the reference here is en-US and makes HOME/Downloads."""
+    assert lab.judge(in_chinese(["/tmp/home/\u4e0b\u8f7d"])) == []
+
+
+@pytest.mark.parametrize("files", [["/tmp/home/\u4e0b\u8f7d", "/tmp/home/\u4e0b\u8f7d/probe.bin"], ["/tmp/\u4e0b\u8f7d"],
+                                   ["/tmp/home/other"]])
+def test_only_that_folder_is_excused(files):
+    assert any(reason.startswith("left behind") for reason in lab.judge(in_chinese(files)))
+
+
+def test_the_probe_reads_the_download_folder_name_from_the_strings_of_the_language(tmp_path):
+    strings = {"en-US": "Downloads", "zh-CN": "\u4e0b\u8f7d", "it": "Scaricati"}
+    path = tmp_path / "omni.ja"
+    with zipfile.ZipFile(path, "w") as jar:
+        for ab, name in strings.items():
+            entry = "chrome/%s/locale/%s/mozapps/downloads/downloads.properties" % (ab, ab)
+            # the official zh-CN language pack writes spaces around the "=", the en-US strings do not
+            line = "downloadsFolder = %s" if ab == "zh-CN" else "downloadsFolder=%s"
+            jar.writestr(entry, "#x\n" + line % name + "\n", compress_type=zipfile.ZIP_DEFLATED)
+    assert [probe.downloads_folder(str(tmp_path), ab) for ab in ("zh-CN", "en-US", "it-IT", "de")] == [
+        "\u4e0b\u8f7d", "Downloads", "Scaricati", "Downloads"]

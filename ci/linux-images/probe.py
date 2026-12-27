@@ -191,6 +191,30 @@ def our_binary():
                  if "libxul.so" in leaves), None)
 
 
+def downloads_folder(engine, language):
+    """The name of the folder Firefox makes in HOME for downloads in `language`: the `downloadsFolder` string of the browser's own omni.ja for that
+    language, then for its primary subtag ("it-IT" runs the pack "it"), then en-US, which Firefox shows for a language it has no strings for.
+    Mozilla's packaged omni.ja is not a zip that zipfile reads, so the entry is found by its local header."""
+    with open(os.path.join(engine, "omni.ja"), "rb") as handle:
+        jar = handle.read()
+    for ab in (language, language.split("-")[0], "en-US"):
+        name = ("chrome/%s/locale/%s/mozapps/downloads/downloads.properties" % (ab, ab)).encode()
+        at = jar.find(name)
+        while at >= 0:
+            head = at - 30
+            # the name is in the central directory too: only a local header has the body behind it
+            if head >= 0 and jar[head:head + 4] == b"PK\x03\x04":
+                method, size = struct.unpack_from("<H", jar, head + 8)[0], struct.unpack_from("<I", jar, head + 18)[0]
+                start = at + len(name) + struct.unpack_from("<H", jar, head + 28)[0]
+                body = jar[start:start + size]
+                text = (zlib.decompress(body, -15) if method else body).decode("utf-8")
+                # a language pack writes "key = value", en-US in the source writes "key=value"
+                pairs = (line.partition("=") for line in text.splitlines())
+                return next(value.strip() for key, _, value in pairs if key.strip() == "downloadsFolder")
+            at = jar.find(name, at + 1)
+    raise RuntimeError("no downloadsFolder string in %s" % engine)
+
+
 def browser_output(binary=None, headless=False):
     """A browser started by hand, with no argument or variable of the product, for a launch that failed: what it prints, the
     windows it opens and whether it is still running."""
@@ -364,6 +388,10 @@ def run_ours(url, launch):
             fact(browser="ours", engine_major=major, h264_aac_plays=page.evaluate(PLAY_JS))
             step = "screenshot"
             seen["colours"] = colours(page.screenshot())
+            step = "download folder"
+            language = page.evaluate("navigator.language")
+            folder = downloads_folder(os.path.dirname(given.get("binary_path") or our_binary()), language)
+            fact(browser="ours", language=language, downloads_folder=folder)
             step = "download"
             with page.expect_download() as download:
                 page.click("#d")
@@ -393,8 +421,6 @@ def run_reference(url, launch, mode):
         import socket
         import tempfile
         work = tempfile.mkdtemp(prefix="probe-ref-")
-        # the default download folder of a user, which Firefox creates on the first download: what it leaves there is retail behaviour
-        downloads = os.path.join(os.path.expanduser("~"), "Downloads")
         env = dict(os.environ)
         args = ["-headless"]
         if mode == "xvfb":
@@ -438,6 +464,9 @@ def run_reference(url, launch, mode):
         step = "read"
         seen["text"] = call("POST", session + "/execute/sync", {"script": "return document.getElementById('t').innerText", "args": []})
         seen["canvas"] = call("POST", session + "/execute/sync", {"script": CANVAS_JS, "args": []})
+        # the default download folder of a user, which Firefox makes at startup, named in its language: what it leaves there is retail behaviour
+        language = call("POST", session + "/execute/sync", {"script": "return navigator.language", "args": []})
+        downloads = os.path.join(os.path.expanduser("~"), downloads_folder(os.path.join(ROOT, "ref", "firefox"), language))
         step = "lock"
         lock = profile_lock(os.path.join(ROOT, "ref", "firefox", "firefox"))
         step = "screenshot"
