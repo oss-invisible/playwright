@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest]
-        mode: [point9, point1]
+        mode: [point9]
         machine: [1]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -70,7 +70,7 @@ jobs:
           sudo apt-get install -y -q xvfb xauth
           python -m playwright install-deps firefox
       - name: The measure (${{ matrix.mode }})
-        timeout-minutes: 45
+        timeout-minutes: 80
         env:
           PYTHONUNBUFFERED: "1"
           MODE: ${{ matrix.mode }}

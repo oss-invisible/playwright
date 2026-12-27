@@ -23,8 +23,8 @@ import psutil
 
 WINDOWS = sys.platform == "win32"
 DEFAULTS = {"times new roman", "arial", "consolas", "courier new", "segoe ui", "dejavu sans", "dejavu serif", "dejavu sans mono"}
-ANSWER_S = 90
-ATTEMPTS = 3
+ANSWER_S = 40
+ATTEMPTS = 6
 NO_ANSWER = {}
 RESULTS, EVENTS, FAMILIES = {}, {}, {"candidates": [], "items": {}}
 TRACE = []
