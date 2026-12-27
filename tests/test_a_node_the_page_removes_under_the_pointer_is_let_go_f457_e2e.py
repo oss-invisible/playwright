@@ -18,6 +18,7 @@ from __future__ import annotations
 import threading
 from http.server import BaseHTTPRequestHandler
 
+import _reference_profile
 import pytest
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
@@ -93,7 +94,7 @@ def test_a_node_the_page_removes_under_the_pointer_is_let_go_as_on_stock(firefox
     try:
         def on_stock():
             with stock_client()() as p, OwnDisplay() as display:
-                browser = p.firefox.launch(headless=False, env=display.environ())
+                browser = p.firefox.launch(headless=False, env=display.environ(), firefox_user_prefs=_reference_profile.prefs())
                 try:
                     return _reading(browser, base)
                 finally:

@@ -455,7 +455,10 @@ def control(out: Path, headless: bool = False) -> int:
 
         with sync_playwright() as p, tempfile.TemporaryDirectory(prefix="poison-control-", ignore_cleanup_errors=True) as work:
             executable, removed = reference_firefox(p.firefox.executable_path, Path(work))
-            browser = p.firefox.launch(executable_path=executable, headless=headless, firefox_user_prefs={"intl.regional_prefs.use_os_locales": True})
+            sys.path.insert(0, str(HERE.parent / "tests"))
+            import _reference_profile
+
+            browser = p.firefox.launch(executable_path=executable, headless=headless, firefox_user_prefs=_reference_profile.prefs({"intl.regional_prefs.use_os_locales": True}))
             try:
                 # Playwright's default is a LIGHT scheme (an emulation): the control must follow the system, as a user's browser does
                 page = browser.new_context(color_scheme="no-override").new_page()

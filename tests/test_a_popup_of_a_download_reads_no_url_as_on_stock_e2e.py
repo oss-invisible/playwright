@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+import _reference_profile
 import pytest
 from _fission_frames import Sites
 from _popup_geometry import in_a_thread_of_its_own
@@ -52,7 +53,7 @@ def test_the_url_of_a_popup_at_the_page_event_is_stocks(firefox_binary):
 
         def stock() -> Dict[str, Any]:
             with stock_client()() as playwright:
-                browser = playwright.firefox.launch(headless=True, firefox_user_prefs=GESTURE_NEVER_EXPIRES)
+                browser = playwright.firefox.launch(headless=True, firefox_user_prefs=_reference_profile.prefs(GESTURE_NEVER_EXPIRES))
                 try:
                     return measure(browser.new_context())
                 finally:

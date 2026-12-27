@@ -21,6 +21,7 @@ import pytest
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
 from _stock_twin import OwnDisplay, stock_client
+import _reference_profile
 
 pytestmark = pytest.mark.e2e
 
@@ -79,7 +80,7 @@ def test_a_stream_that_declares_a_reorder_depth_over_sixteen_ends_as_on_stock(fi
         try:
             def on_stock() -> dict:
                 with OwnDisplay() as display, stock_client()() as p:
-                    browser = p.firefox.launch(headless=False, env=display.environ())
+                    browser = p.firefox.launch(headless=False, env=display.environ(), firefox_user_prefs=_reference_profile.prefs())
                     try:
                         return _decode_then_ask(browser, url, stream)
                     finally:

@@ -36,6 +36,7 @@ from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
 from _stock_twin import OwnDisplay, stock_client
 from _waits import open_by_key
+import _reference_profile
 
 #: Seconds a whole side may run before the bench calls it stuck. A guard: it decides no outcome of a healthy run.
 GUARD_S = 900.0
@@ -334,7 +335,7 @@ def on_side(side: str, firefox_binary: str, use: Callable[[Callable[[], Any]], A
 
             @contextlib.contextmanager
             def launch():
-                browser = playwright.firefox.launch(headless=False, env=display.environ())
+                browser = playwright.firefox.launch(headless=False, env=display.environ(), firefox_user_prefs=_reference_profile.prefs())
                 try:
                     yield browser
                 finally:

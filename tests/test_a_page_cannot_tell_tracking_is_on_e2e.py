@@ -22,6 +22,7 @@ from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
 from _stock_twin import OwnDisplay, differences, stock_client
 from _tracking_server import TrackingServer
+import _reference_profile
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
@@ -146,7 +147,7 @@ def _on_stock(url):
     def run():
         sync_playwright = stock_client()
         with sync_playwright() as p, OwnDisplay() as display:
-            browser = p.firefox.launch(headless=False, env=display.environ())
+            browser = p.firefox.launch(headless=False, env=display.environ(), firefox_user_prefs=_reference_profile.prefs())
             try:
                 return _steps(browser.new_page(), url)
             finally:

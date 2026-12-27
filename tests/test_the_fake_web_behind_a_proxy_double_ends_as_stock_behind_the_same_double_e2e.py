@@ -74,6 +74,7 @@ import _proxy_requests_beyond_stock as beyond
 import _doh_servers
 from _lab_echoes import Echoes, _echoes
 from _proxy_lab import Lab
+import _reference_profile
 from fakeweb import journey_site, profile_p2, profile_p4, sites
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -169,7 +170,7 @@ def _control(sync_playwright: Any, proxy: lab_of.LabProxy, kind: str, drive: Any
     pw = sync_playwright().start()
     profile = tempfile.mkdtemp(prefix="fakeweb-control-")
     try:
-        context = pw.firefox.launch_persistent_context(profile, headless=True, proxy={"server": "%s://127.0.0.1:%d" % (kind, proxy.port)}, firefox_user_prefs=_control_prefs(), ignore_https_errors=True)
+        context = pw.firefox.launch_persistent_context(profile, headless=True, proxy={"server": "%s://127.0.0.1:%d" % (kind, proxy.port)}, firefox_user_prefs=_reference_profile.prefs(_control_prefs()), ignore_https_errors=True)
         try:
             return drive(context.browser)
         finally:

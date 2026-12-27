@@ -19,6 +19,7 @@ from _popup_geometry import in_a_thread_of_its_own
 from _screencast_evidence import Stream
 from _servers import LocalServer
 from _waits import wait_until
+import _reference_profile
 from test_screencast import PAGE, _serve
 
 pytestmark = pytest.mark.e2e
@@ -47,7 +48,7 @@ def _last_frame(page, url):
 
 def _on_stock(url, viewport):
     with stock_playwright()() as p:
-        browser = p.firefox.launch()
+        browser = p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
         try:
             return _last_frame(browser.new_page(viewport=viewport), url)
         finally:

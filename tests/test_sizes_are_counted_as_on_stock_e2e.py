@@ -25,6 +25,7 @@ from _persona_live import stock_playwright
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
 from _waits import wait_until
+import _reference_profile
 
 pytestmark = pytest.mark.e2e
 
@@ -129,7 +130,7 @@ def _steps(browser, site):
 
 def _on_stock(site):
     with stock_playwright()() as p:
-        browser = p.firefox.launch()
+        browser = p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
         try:
             return _steps(browser, site)
         finally:
@@ -171,7 +172,7 @@ def test_a_size_asked_before_the_end_of_the_response_is_that_of_the_whole_body(f
     async def stock():
         async_playwright = importlib.import_module("playwright.async_api").async_playwright
         async with async_playwright() as p:
-            browser = await p.firefox.launch()
+            browser = await p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
             try:
                 return await _body_size_asked_early(browser, site)
             finally:

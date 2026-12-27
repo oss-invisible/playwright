@@ -21,6 +21,7 @@ import contextlib
 import http.server
 import threading
 
+import _reference_profile
 import pytest
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
@@ -195,7 +196,7 @@ def _both(firefox_binary, steps):
 
     def on_stock():
         with stock_client()() as p:
-            browser = p.firefox.launch(firefox_user_prefs=RETAIL_COOKIES)
+            browser = p.firefox.launch(firefox_user_prefs=_reference_profile.prefs(RETAIL_COOKIES))
             try:
                 return steps(browser)
             finally:

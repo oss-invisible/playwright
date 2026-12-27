@@ -13,6 +13,7 @@ import contextlib
 import http.server
 import threading
 
+import _reference_profile
 import pytest
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
@@ -86,7 +87,7 @@ def test_a_sheet_from_the_memory_cache_is_told_as_on_stock(firefox_binary):
 
     def on_stock():
         with stock_client()() as p, OwnDisplay() as display:
-            browser = p.firefox.launch(headless=False, env=display.environ(), firefox_user_prefs=NO_LIST_UPDATE)
+            browser = p.firefox.launch(headless=False, env=display.environ(), firefox_user_prefs=_reference_profile.prefs(NO_LIST_UPDATE))
             try:
                 return _told(browser)
             finally:

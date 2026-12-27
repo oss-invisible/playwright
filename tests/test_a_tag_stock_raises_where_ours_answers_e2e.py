@@ -12,6 +12,7 @@ from __future__ import annotations
 import http.server
 import threading
 
+import _reference_profile
 import pytest
 from _popup_geometry import in_a_thread_of_its_own
 from _stock_twin import stock_client
@@ -77,7 +78,7 @@ def test_report_only_and_a_hidden_event_raise_on_stock_only(firefox_binary, site
 
     def on_stock():
         with stock_client()() as p:
-            browser = p.firefox.launch()
+            browser = p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
             try:
                 return _answers(browser, site)
             finally:

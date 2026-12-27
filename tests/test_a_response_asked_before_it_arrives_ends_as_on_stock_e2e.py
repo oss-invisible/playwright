@@ -15,6 +15,7 @@ import pytest
 
 from _content_processes import engine_snapshot
 from _servers import LocalServer
+import _reference_profile
 
 pytestmark = pytest.mark.e2e
 
@@ -120,7 +121,7 @@ def test_the_response_asked_before_it_arrives_ends_as_on_stock(firefox_binary, h
 
     async def on_stock():
         async with stock_playwright() as p:
-            browser = await p.firefox.launch()
+            browser = await p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
             try:
                 return await _what_response_says(browser, holds)
             finally:

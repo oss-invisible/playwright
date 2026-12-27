@@ -17,6 +17,7 @@ import pytest
 
 from _persona_live import stock_playwright
 from _popup_geometry import in_a_thread_of_its_own
+import _reference_profile
 
 pytestmark = pytest.mark.e2e
 
@@ -61,7 +62,7 @@ def _values(page):
 
 def _on_stock():
     with stock_playwright()() as p:
-        browser = p.firefox.launch()
+        browser = p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
         try:
             return _values(browser.new_page())
         finally:

@@ -31,6 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import _retail_reference
 import pytest
 from _stock_twin import OwnDisplay
+import _reference_profile
 from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import ALPHA, _rank_sum_p
 
 LAUNCHES = 10
@@ -146,6 +147,7 @@ def _retail_launch(executable, url, posted):
     try:
         prefs = dict(_retail_reference.PROFILE_PREFS)
         prefs.update({"layout.css.devPixelsPerPx": "1.0", "webgl.force-enabled": True})
+        prefs = _reference_profile.prefs(prefs)
         with open(os.path.join(profile, "user.js"), "w", encoding="utf-8") as f:
             f.write("".join(f"user_pref({json.dumps(k)}, {json.dumps(v)});\n" for k, v in prefs.items()))
         with OwnDisplay() as display:
