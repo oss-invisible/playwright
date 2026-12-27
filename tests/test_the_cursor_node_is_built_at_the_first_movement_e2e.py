@@ -68,10 +68,11 @@ def url():
 
 
 @pytest.fixture
-def window(firefox_binary, url):
+def window(firefox_binary, url, monkeypatch):
     """A new window with the drawn pointer on and the pointer not yet moved in it: its page, and what chrome reads of it."""
     from invisible_playwright import InvisiblePlaywright
 
+    monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False, show_cursor=True,
                              extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0}) as browser:
         page = browser.new_page()

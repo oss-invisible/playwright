@@ -20,7 +20,9 @@ from _waits import GESTURE_NEVER_EXPIRES, round_trip, wait_until
 
 pytestmark = pytest.mark.e2e
 
-_DOC = b"<!doctype html><html><head><title>doc</title></head><body>doc<script>window.ran = 'yes'</script></body></html>"
+# The new document writes what its own window holds, so a global is read as the page reads it (``evaluate`` reads through the caller's world).
+_DOC = (b"<!doctype html><html><head><title>doc</title></head><body>doc<script>"
+        b"window.ran = 'yes'; document.documentElement.setAttribute('data-marker', String(window.marker))</script></body></html>")
 _NOISY = (b"<!doctype html><html><head><title>noisy</title></head><body>"
           b"<script>console.log('popup-log'); throw new Error('popup-boom')</script></body></html>")
 _PROBE = (b"<!doctype html><html><head><title>probe</title><script>"
@@ -305,14 +307,16 @@ def test_what_the_opener_writes_before_navigating_a_popup(context, page, site):
     seen = {
         "url at the context page event": [site.rel(url) for _, url in reported],
         "url": site.rel(popup.url),
-        "global": popup.evaluate("window.marker === undefined ? null : window.marker"),
+        "global through evaluate": popup.evaluate("window.marker === undefined ? null : window.marker"),
+        "global the new document read": popup.evaluate("document.documentElement.getAttribute('data-marker')"),
         "written node": popup.evaluate("document.getElementById('written') !== null"),
         "console, and whether it is the popup's": [(text, where is popup) for text, where in said],
     }
     assert seen == {
-        "url at the context page event": ["/doc?k=writego"],
+        "url at the context page event": ["about:blank"],
         "url": "/doc?k=writego",
-        "global": "from-the-opener",
+        "global through evaluate": None,
+        "global the new document read": "from-the-opener",
         "written node": False,
         "console, and whether it is the popup's": [("in-popup", True), ("sentinel", True)],
     }, seen
@@ -343,8 +347,9 @@ def test_the_console_and_the_error_of_a_popup_reach_the_client(context, page, si
     assert seen == {
         "console of the context": ["popup-log", "sentinel"],
         "weberror of the context": ["popup-boom"],
-        "console of the page": ["popup-log", "sentinel"],
-        "pageerror of the page": ["popup-boom"],
+        # A listener added on the page at its context "page" event does not hear what the document said while loading.
+        "console of the page": ["sentinel"],
+        "pageerror of the page": [],
     }, seen
 
 
@@ -406,7 +411,7 @@ def test_a_popup_of_a_dropped_connection(context, page, site):
         "pages": len(context.pages),
     }
     assert seen == {
-        "url at the context page event": ["/drop"],
+        "url at the context page event": ["about:blank"],
         "url and closed": [("/drop", False)],
         "pages": 2,
     }, seen
@@ -483,7 +488,8 @@ def test_a_popup_the_opener_closes_at_once(context, page, site):
     reported: List[Any] = []
     context.on("page", lambda popup: reported.append((popup, popup.url)))
     page.click("#closed")
-    other = _popup(page, "url")          # opened after: what the first one does has happened when this one is reported
+    _until(context, lambda: reported, "the page event of the closed popup")
+    other = _popup(page, "url")          # opened after the first was reported, so this wait takes its own event
     seen = {
         "the opener reads it closed": page.evaluate("window.kept.closed"),
         "reported": [(site.rel(url), popup.is_closed()) for popup, url in reported],
