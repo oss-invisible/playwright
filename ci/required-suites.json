@@ -2553,7 +2553,8 @@
    "tests/test_webrtc_realness.py::test_the_turn_over_tcp_of_a_context_goes_through_the_proxy_of_that_context",
    "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own",
    "tests/test_what_the_client_does_takes_no_number_from_the_page_e2e.py",
-   "tests/test_what_the_client_has_when_a_page_is_born_e2e.py"
+   "tests/test_what_the_client_has_when_a_page_is_born_e2e.py",
+   "tests/test_a_worker_answers_a_page_that_waits_for_it_as_on_retail_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2837,7 +2838,8 @@
    "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",
    "tests/test_web_font_vertical_metrics_are_directwrite_e2e.py",
    "tests/test_webgl_declared_parameters_e2e.py",
-   "tests/test_what_firefox_asks_for_a_page_of_a_context_is_written_as_retail_writes_it_e2e.py"
+   "tests/test_what_firefox_asks_for_a_page_of_a_context_is_written_as_retail_writes_it_e2e.py",
+   "tests/test_a_worker_answers_a_page_that_waits_for_it_as_on_retail_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
