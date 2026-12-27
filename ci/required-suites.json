@@ -2951,7 +2951,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 195,
+  "min_tests": 197,
   "exact": true,
   "needs_retail": [
    "windows"
@@ -2976,6 +2976,7 @@
    "tests/test_a_popup_of_a_link_reaches_the_client_e2e.py",
    "tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py",
    "tests/test_a_viewport_asked_of_the_core_alone_chooses_the_screen_e2e.py",
+   "tests/test_a_viewport_command_answers_with_the_final_window_e2e.py",
    "tests/test_a_viewport_restores_the_window_as_retail_e2e.py",
    "tests/test_a_worker_answers_a_page_that_waits_for_it_as_on_retail_e2e.py",
    "tests/test_a_worker_measuring_text_while_the_page_lays_it_out_does_not_hang_e2e.py",
@@ -3761,7 +3762,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 221,
+  "min_tests": 223,
   "exact": true,
   "tests": [
    "tests/test_a_context_with_a_proxy_of_its_own_reads_the_zone_of_its_new_exit_e2e.py",
@@ -3776,6 +3777,7 @@
    "tests/test_a_refused_file_chooser_subscription_is_kept_e2e.py",
    "tests/test_a_refused_road_reaches_the_caller_e2e.py",
    "tests/test_a_reload_answers_with_the_new_document_e2e.py",
+   "tests/test_a_viewport_command_answers_with_the_final_window_e2e.py",
    "tests/test_a_viewport_restores_the_window_as_retail_e2e.py",
    "tests/test_actions_without_a_point.py",
    "tests/test_an_error_in_the_cursor_path_e2e.py",
