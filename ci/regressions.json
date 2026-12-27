@@ -6235,6 +6235,28 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "An OffscreenCanvas drew and measured text in the language of the browser instead of the one of its context, in a window and in a worker: a page compared it with its own canvas and read two widths for the same text.",
+  "fix": "oss-invisible/playwright@505c22984e7f1a22f690cc6769af62c329d25525",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py::test_the_formats_of_a_page_are_those_of_the_localized_retail_in_every_global",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Dates, numbers and currencies of a page were formatted with the default format of its language, where retail Firefox takes the regional format of the Windows user.",
+  "fix": "oss-invisible/playwright@2267d67d3c99197a508310d28a36a70aac3d969e",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_pointer_server.py::test_an_element_that_comes_late_is_walked_to_like_one_that_was_there",
   "os": [
    "linux",

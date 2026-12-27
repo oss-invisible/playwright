@@ -1,0 +1,45 @@
+{
+ "fonts": {},
+ "reading": {
+  "OffscreenCanvas of a dedicated worker": [
+   171.23333740234375,
+   185,
+   202.39999389648438
+  ],
+  "OffscreenCanvas of a service worker": [
+   171.23333740234375,
+   185,
+   202.39999389648438
+  ],
+  "OffscreenCanvas of a shared worker": [
+   171.23333740234375,
+   185,
+   202.39999389648438
+  ],
+  "OffscreenCanvas of the frame of another site": [
+   171.23333740234375,
+   185,
+   202.39999389648438
+  ],
+  "OffscreenCanvas of the page": [
+   171.23333740234375,
+   185,
+   202.39999389648438
+  ],
+  "canvas of the frame of another site": [
+   171.23333740234375,
+   185,
+   202.39999389648438
+  ],
+  "canvas of the page": [
+   171.23333740234375,
+   185,
+   202.39999389648438
+  ]
+ },
+ "retail": {
+  "BuildID": "20261218144139",
+  "Version": "162.0.2",
+  "date": "2026-12-27"
+ }
+}
