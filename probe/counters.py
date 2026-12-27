@@ -146,6 +146,8 @@ def report(arm):
             marked.append(phase)
     if lost:
         raise SystemExit("BROKEN: %d records lost, the extras cannot be read" % lost)
+    if not got.get("click", [0, 0, 0])[2]:
+        raise SystemExit("BROKEN: the page saw no click in the click phase, so this arm proves nothing")
     print("ARM %s: %s" % (arm, "MARKED by " + ", ".join(marked) if marked else "NO extra number"))
     return 1 if marked else 0
 
@@ -200,6 +202,9 @@ def retail(url):
         "datareporting.policy.dataSubmissionEnabled": False, "toolkit.telemetry.reportingpolicy.firstRun": False,
         "app.update.disabledForTesting": True, "startup.homepage_welcome_url": "about:blank",
         "startup.homepage_welcome_url.additional": "", "browser.startup.firstrunSkipsHomepage": True,
+        # A fresh official build opens a terms-of-use dialog over the page, and xdotool's input never reaches it.
+        "termsofuse.bypassNotification": True, "browser.preonboarding.enabled": False,
+        "datareporting.policy.dataSubmissionPolicyBypassNotification": True,
     }
     with open(os.path.join(profile, "user.js"), "w", encoding="utf-8") as handle:
         for name, value in prefs.items():
