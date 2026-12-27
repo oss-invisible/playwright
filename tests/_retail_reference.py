@@ -367,6 +367,8 @@ class RetailSession:
         self.first_launch_reads: Optional[Callable[["RetailSession"], Any]] = None
         #: Of two readings of :attr:`first_launch_reads` in a row: True when the second says nothing the first did not. A test whose readings hold parts that change by themselves says which do not.
         self.first_launch_holds: Callable[[Any, Any], bool] = operator.eq
+        #: Of the launch the session is on: True once ``_font_loader.load_fonts`` saw the font loader start in it.
+        self.font_loader_ran = False
         self._context: Optional[str] = None
         self._process: Optional[subprocess.Popen] = None
         self._profile: Optional[str] = None
@@ -411,6 +413,7 @@ class RetailSession:
         prefs = dict(PROFILE_PREFS, **(RETAIL_FOCUS_PREFS if self.reads_focus else {}))
         prefs.update(self.prefs)
         prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
+        self.font_loader_ran = False      # a new process has not run its font loader
         log = webfont_probe.open_launch_log(self._profile, self.executable, env)
         try:
             self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs, *extra), env=env, stdout=log, stderr=log)

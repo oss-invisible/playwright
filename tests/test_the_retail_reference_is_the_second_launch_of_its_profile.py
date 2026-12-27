@@ -5,6 +5,9 @@ twin was the first launch of a new profile, so a canvas test could compare ours 
 
 THE RULE. ``run_retail_twin`` asks its session to be warm: the same profile is launched once, draws the text of ``WARM_UP_JS``, ends the way a user's browser ends and is waited for, and the launch the test reads is the next one.
 
+WHAT IS OF A LAUNCH. Retail's font loader runs once in a process: ``_font_loader.load_fonts`` requires to see it change the answers of ``local()`` once in each launch, not at each call. A twin that runs its measure
+again in the first launch asked for a change that could not come a second time and ended as a broken control on a working retail; a new launch whose answers do not change is still one.
+
 Without a browser: the process, the Marionette client and the port file are fakes that record what the session does, in order. Known-bad input: the old session, which launched once; green: two launches of one profile, the first ended
 before the second starts.
 """
@@ -16,9 +19,11 @@ from pathlib import Path
 
 import pytest
 
+import _font_loader
 import _retail_reference
 import webfont_probe
 from _module_time import own_time
+from _stock_twin import BrokenControl
 
 pytestmark = pytest.mark.unit
 
@@ -171,3 +176,66 @@ def test_a_twin_that_reads_pixels_runs_its_measure_in_the_first_launch_too(world
     own_time(monkeypatch, _retail_reference, sleep=lambda seconds: waits.append((seconds, "Marionette:Quit" in world.events)))
     assert _twin_without_a_browser(world, monkeypatch, warm_measure=True) == [("ours", 0, False), ("retail", 1, False), ("retail", 1, False), ("retail", 2, True)]
     assert (_retail_reference.FONT_CACHE_WAIT_S, False) in waits and _retail_reference.FONT_CACHE_WAIT_S >= 0.5, waits
+
+
+class Loader:
+    """The font loader of retail: a trigger starts it in the launches that answer, and the answers of ``local()`` change once it ran, for the life of that launch."""
+
+    def __init__(self, world, answering):
+        self.world, self.answering, self.ran = world, answering, set()
+
+    def driver(self, session):
+        loader = self
+
+        class Retail:
+            kind = "retail"
+
+            def __init__(self):
+                self.session = session
+
+            def eval(self, expression):
+                launch = len(loader.world.launches)
+                if "fontFamily" in expression and launch in loader.answering:
+                    loader.ran.add(launch)
+                return launch in loader.ran if expression == "window.result" else True
+
+            def wait_for_timeout(self, ms):
+                pass
+
+        return Retail()
+
+
+@pytest.fixture
+def short_waits(world, monkeypatch):
+    """The waits of the loader and of the first launch without their seconds: a change that does not come is read three times."""
+    monkeypatch.setattr(_font_loader, "wait_until", lambda condition, seconds, pump: any(condition() for _ in range(3)))
+    own_time(monkeypatch, _retail_reference, sleep=lambda seconds: None)
+
+
+def _warm_session_that_loads_the_fonts(loader, readings):
+    session = _retail_reference.RetailSession("retail", 1.0)
+    session.warm = True
+    session.first_launch_reads = lambda s: readings.append(_font_loader.load_fonts(loader.driver(s)))
+    return session
+
+
+def test_the_readings_of_one_launch_ask_the_loader_to_show_itself_once(world, short_waits):
+    loader, readings = Loader(world, answering={1, 2}), []
+    with _warm_session_that_loads_the_fonts(loader, readings) as session:
+        _font_loader.load_fonts(loader.driver(session))
+    assert len(readings) == 2 and loader.ran == {1, 2}, "two readings of the first launch, then one of the second"
+
+
+def test_a_new_launch_whose_answers_do_not_change_is_a_broken_control(world, short_waits):
+    loader, readings = Loader(world, answering={1}), []
+    with _warm_session_that_loads_the_fonts(loader, readings) as session:
+        with pytest.raises(BrokenControl, match="did not change"):
+            _font_loader.load_fonts(loader.driver(session))
+
+
+def test_a_launch_that_never_shows_its_loader_is_a_broken_control_at_each_call(world, short_waits):
+    loader = Loader(world, answering=set())
+    with _retail_reference.RetailSession("retail", 1.0) as session:
+        for _ in range(2):
+            with pytest.raises(BrokenControl, match="did not change"):
+                _font_loader.load_fonts(loader.driver(session))
