@@ -91,7 +91,7 @@ def _drags(sites: Sites, driver: Driver) -> Dict[str, Any]:
     for number, (name, y) in enumerate(ENDS.items(), 1):
         driver.eval("(getSelection().removeAllRanges(), true)")
         _drag(driver, (END_X, y))
-        assert wait_for(driver, lambda: driver.eval("window.ups") >= number, DEADLINE_S), "the release of the drag %r never reached the page (%s)" % (name, driver.kind)
+        assert wait_for(driver, lambda number=number: driver.eval("window.ups") >= number, DEADLINE_S), "the release of the drag %r never reached the page (%s)" % (name, driver.kind)
         record["drags"][name] = driver.eval(SELECTION)
     return record
 
