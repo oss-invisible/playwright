@@ -1,0 +1,85 @@
+# Temporary, never merged: which pref of the product costs the milliseconds of a second navigation on Windows, by halves of the last group of the earlier probe.
+# The engine is the one of one build run; every window has the content size of the product's.
+name: pref arms (probe)
+
+on:
+  push:
+    branches: [probe/80-p6]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  look:
+    name: look (${{ matrix.os }}, ${{ matrix.mode }}, ${{ matrix.machine }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        mode: [same]
+        machine: [1, 2, 3, 4]
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The system animations on, as on a home Windows, before any browser
+        if: runner.os == 'Windows'
+        run: python tests/_runner_animations.py
+      - name: A desktop at the declared size (1920x1080)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: The wrapper of the build and its core
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@2c852f4a0ce4f2b82a543a0df8385f16d9dac486"
+          python -m pip install ".[dev]" psutil
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The security state and the GeoIP database
+        run: |
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          python scripts/ci_lab_geoip.py build
+      - uses: ./.github/actions/retail-firefox
+        timeout-minutes: 10
+      - name: The engine of the build run
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python probe/arms/engine.py
+      - name: The screen is still 1920x1080
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Read the page on the arms
+        timeout-minutes: 90
+        env:
+          PYTHONUNBUFFERED: "1"
+          MODE: ${{ matrix.mode }}
+          ROUNDS: "44"
+          INNER: "[1920, 947]"
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then OUT="$(cygpath -m "$RUNNER_TEMP")"; fi
+          mkdir -p "$OUT/arms"
+          RUN=(python -u probe/arms/run.py "$OUT/arms/loads.jsonl")
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: arms-${{ runner.os }}-${{ matrix.mode }}-${{ matrix.machine }}
+          path: ${{ runner.temp }}/arms
+          retention-days: 30
