@@ -20,9 +20,11 @@ SETS = [
     ["", 12, "serif", "0123456789vHamburgefonstiv"], ["", 16.5, "serif", "0123456789vHamburgefonstiv"],
     ["italic ", 34, "serif", "Hamburgefonstiv"], ["italic ", 24, "serif", "Hamburgefonstiv"], ["italic ", 34, "Arial", "Hamburgefonstiv"],
     ["", 34, "serif", "Hamburgefonstiv"], ["", 24, "serif", "\u2211\u222b\u221a\u2264\u2260\u221e\u2202\u2206"],
+    ["", 14, "serif", "\u65e5\u672c\u8a9e\u00df"],
 ]
+LANGUAGES = "de-DE, de, en-US, en"
 
-PROBE = """(async () => {
+CELLS_JS = """(async () => {
   const SIDE = %d, out = {};
   await document.fonts.ready;
   for (const [style, px, family, glyphs] of %s) {
@@ -40,6 +42,63 @@ PROBE = """(async () => {
   }
   return out;
 })()""" % (SIDE, json.dumps(SETS))
+
+# The canvas of the ab page (scripts/host_gate/ab/realm.js, draw), five times over, on a canvas and on an OffscreenCanvas.
+TWO_ROWS_JS = """(async () => {
+  await document.fonts.ready;
+  const draw = g => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 160, 40); g.fillStyle = '#036'; g.font = '16px sans-serif'; g.fillText('Hamburgefonstiv 0123 ZZ', 4, 16);
+    g.font = '14px serif'; g.fillText('\\u65e5\\u672c\\u8a9e Stra\\u00dfe', 4, 34);
+  };
+  const pack = d => { let s = ''; for (let i = 0; i < d.length; i += 4) s += String.fromCharCode(d[i], d[i + 1], d[i + 2]); return btoa(s); };
+  const out = {};
+  for (let n = 0; n < 5; n++) {
+    const c = document.createElement('canvas'); c.width = 160; c.height = 40;
+    const g = c.getContext('2d'); draw(g); out['canvas' + n] = pack(g.getImageData(0, 0, 160, 40).data); out['url' + n] = c.toDataURL();
+    const o = new OffscreenCanvas(160, 40); const h = o.getContext('2d'); draw(h); out['offscreen' + n] = pack(h.getImageData(0, 0, 160, 40).data);
+  }
+  return out;
+})()"""
+
+# The strings first: the first text a fresh browser draws.
+PROBE = "(async () => ({rows: await %s, cells: await %s}))()" % (TWO_ROWS_JS, CELLS_JS)
+
+
+def png_length(url: str) -> int:
+    """The bytes of a data: URL without the per-launch deBG chunk, the number the ab page's reading starts with."""
+    data = base64.b64decode(url.split(",")[1])
+    total, i = 8, 8
+    while i + 12 <= len(data):
+        size = int.from_bytes(data[i:i + 4], "big") + 12
+        if data[i + 4:i + 8] != b"deBG":
+            total += size
+        i += size
+    return total
+
+
+def apart(a: bytes, b: bytes, width: int):
+    px = [(i // 3 % width, i // 3 // width, abs(a[i] - b[i])) for i in range(len(a)) if a[i] != b[i]]
+    where = {(x, y) for x, y, _d in px}
+    if not where:
+        return "0 px"
+    xs, ys = [x for x, _y in where], [y for _x, y in where]
+    return "%d px, max %d, x %d..%d y %d..%d" % (len(where), max(d for _x, _y, d in px), min(xs), max(xs), min(ys), max(ys))
+
+
+def two_rows(ours: dict, retail: dict) -> None:
+    for name in ("canvas", "offscreen"):
+        for n in range(5):
+            print("ROWS %s draw %d: ours vs retail %s" % (name, n, apart(cell(ours[name + str(n)]), cell(retail[name + str(n)]), 160)))
+        for who, got in (("ours", ours), ("retail", retail)):
+            print("ROWS %s %s draw 0 vs draw 4: %s" % (who, name, apart(cell(got[name + "0"]), cell(got[name + "4"]), 160)))
+    for n in (0, 4):
+        print("ROWS png bytes draw %d: ours %d retail %d" % (n, png_length(ours["url%d" % n]), png_length(retail["url%d" % n])))
+    a, b = cell(ours["canvas0"]), cell(retail["canvas0"])
+    for who, data in (("ours", a), ("retail", b)):
+        for y in range(20, 40):
+            print("ART %-6s y%02d %s" % (who, y, "".join(" " if data[3 * (160 * y + x)] > 250 else "%d" % ((255 - data[3 * (160 * y + x)]) * 9 // 255) for x in range(2, 104))))
+    for y in range(20, 40):
+        print("ART differ y%02d %s" % (y, "".join("#" if a[3 * (160 * y + x):3 * (160 * y + x) + 3] != b[3 * (160 * y + x):3 * (160 * y + x) + 3] else "." for x in range(2, 104))))
 
 
 def cell(value: str) -> bytes:
@@ -77,16 +136,24 @@ def main() -> None:
 
     server, url = test._a_page_server("<!doctype html><meta charset=utf-8><title>probe</title><body></body>")
     try:
-        ours = stock.ours_launch(os.environ["FF"], PROBE, url, test.LAUNCH_REFERENCE)
+        # As the test of the ab realms reads it: a browser of ja-JP, a context of de-DE.
+        from invisible_playwright import InvisiblePlaywright
+
+        with InvisiblePlaywright(binary_path=os.environ["FF"], **dict(test.LAUNCH_REFERENCE, locale="ja-JP")) as browser:
+            page = browser.new_context(locale="de-DE").new_page()
+            page.goto(url, wait_until="load", timeout=60000)
+            ours = page.evaluate(PROBE)
         (out / "ours.json").write_text(json.dumps(ours), encoding="utf-8")
         binary = os.environ["INVPW_RETAIL_FIREFOX"]
+        stock.RETAIL_PREFS = dict(stock.RETAIL_PREFS, **{"intl.accept_languages": LANGUAGES})
         stock.stock_launch(binary, PROBE, url)
         retail = [stock.stock_launch(binary, PROBE, url) for _ in (1, 2)]
         (out / "retail.json").write_text(json.dumps(retail[0]), encoding="utf-8")
         print("retail stable: %s" % (retail[0] == retail[1]), flush=True)
     finally:
         server.shutdown()
-    report(ours, retail[0])
+    two_rows(ours["rows"], retail[0]["rows"])
+    report(ours["cells"], retail[0]["cells"])
 
 
 if __name__ == "__main__":

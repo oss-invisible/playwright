@@ -68,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-11-arm]
+        runner: [windows-2025, windows-11-arm]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { repository: oss-invisible/core, ref: '${{ needs.plan.outputs.core_ref }}', path: cand-core, fetch-depth: 1, persist-credentials: false }
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        if: matrix.runner == 'windows-11-arm'
+        if: runner.os == 'Windows'
         with:
           repository: oss-invisible/core
           ref: main
@@ -110,7 +110,7 @@ jobs:
           bash harness/scripts/text_proof/setup.sh "$SOURCE"
           python -m pip install --quiet "$(cd cand-wrapper && pwd -W 2>/dev/null || pwd)[dev]" "$(cd cand-core && pwd -W 2>/dev/null || pwd)"
       - name: the retail Firefox 162.0.2, fetched and verified
-        if: matrix.runner == 'windows-11-arm'
+        if: runner.os == 'Windows'
         timeout-minutes: 12
         run: |
           python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail"
