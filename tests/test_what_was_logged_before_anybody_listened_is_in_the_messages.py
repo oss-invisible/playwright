@@ -3,7 +3,9 @@
 The engine makes the agents of a frame of another site when the client first needs them, so what such a frame logged before that
 was heard by nobody. Firefox keeps it: `Page.takePastMessages` hands it over (`late`, with its `age` in milliseconds) before it
 answers, and both calls send it before they read their log. The log is in the order things were said, and no listener is told of
-what is past."""
+what is past. Neither call waits for an engine that cannot answer: with a dialog open nothing is asked (the engine holds what goes
+to the page until the dialog closes, and the reader may be the one who closes it), and a process that is busy past the bound of the
+command leaves the log as it is, without an error."""
 from __future__ import annotations
 
 import time
@@ -25,11 +27,16 @@ class _Keeping(ScriptedJuggler):
         self.asked = 0
         self.held = []
         self.gone = False
+        self.stuck = False      # the process of the page runs a script that does not end
+        self.bounds = []        # the seconds each ask was given
 
     def send(self, method, params=None, session=None, timeout=30):
         if method != "Page.takePastMessages":
             return super().send(method, params, session, timeout)
         self.asked += 1
+        self.bounds.append(timeout)
+        if self.stuck:
+            raise juggler.ReplyTimeout("Page.takePastMessages: no response in %s s" % timeout)
         if self.gone:
             raise juggler.TargetClosedError("the target is gone")
         held, self.held = self.held, []
@@ -131,3 +138,42 @@ def test_a_page_that_is_gone_answers_with_what_it_was_told(opened, read, event):
     _says(engine, event("heard"))
     engine.gone = True
     assert read(server, page) == ["heard"]
+
+
+def _dialog_opens(engine):
+    _says(engine, ("Page.dialogOpened", {"dialogId": "d1", "type": "confirm", "message": "go on?", "defaultValue": ""}))
+
+
+@pytest.mark.parametrize("read,event", [(_messages, _console), (_errors, _error)], ids=["console_messages", "page_errors"])
+def test_with_a_dialog_open_the_log_is_read_and_the_engine_is_asked_nothing(opened, read, event):
+    engine, server, page = opened
+    told = {}
+    emit = page.context.emit
+    page.context.emit = lambda name, params=None: (told.__setitem__(name, params), emit(name, params))
+    _says(engine, event("heard"))
+    engine.held = [event("held", age=60_000)]
+    _dialog_opens(engine)
+    assert read(server, page) == ["heard"]
+    assert engine.asked == 0
+    server.handle({"guid": told["dialog"]["dialog"]["guid"], "method": "accept", "params": {}})
+    assert read(server, page) == ["held", "heard"]
+    assert engine.asked == 1
+
+
+def test_a_dialog_of_a_document_the_page_left_holds_nothing(opened):
+    """A navigation closes the dialog of the document it leaves, and the engine says nothing of it: nobody answers that one."""
+    engine, server, page = opened
+    _dialog_opens(engine)
+    _says(engine, ("Page.navigationCommitted", {"frameId": page.main_frame_id, "navigationId": "n2",
+                                                "url": "http://a.test/next", "name": ""}))
+    _messages(server, page)
+    assert engine.asked == 1
+
+
+@pytest.mark.parametrize("read,event", [(_messages, _console), (_errors, _error)], ids=["console_messages", "page_errors"])
+def test_a_process_that_does_not_answer_leaves_the_log_as_it_is(opened, read, event):
+    engine, server, page = opened
+    _says(engine, event("heard"))
+    engine.stuck = True
+    assert read(server, page) == ["heard"]
+    assert engine.bounds == [30.0], "the bound of a command nobody gave a timeout"

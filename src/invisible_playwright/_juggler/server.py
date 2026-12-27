@@ -4773,6 +4773,8 @@ class PageDispatcher(Dispatcher):
         #: to answer after a reader's pause, see `dialogs.plan_answer_ms`.
         self._dialogs_open: Dict[str, Any] = {}
         self._dialogs_seen = 0
+        #: The rank of the last dialog of a document the page has left: it closed with its document, and the engine says nothing of it.
+        self._dialogs_left_behind = 0
         #: The names `page.expose_binding` exposed.
         self._exposed: Set[str] = set()
         #: Calls of exposed functions the client cannot be told of yet, by execution context, in the order they were made: (frame id if
@@ -5393,6 +5395,7 @@ class PageDispatcher(Dispatcher):
         elif method == "Page.navigationCommitted":
             if params.get("frameId") == self.main_frame_id:
                 self.web_sockets.new_document()
+                self._dialogs_left_behind = self._dialogs_seen
                 if self._console_log:
                     self._console_mark = self._console_log[-1]
                 if self._error_log:
@@ -6174,20 +6177,24 @@ class PageDispatcher(Dispatcher):
                     return entries[index + 1:]
         return entries
 
-    def _take_past_messages(self) -> None:
+    def _take_past_messages(self, params: Dict) -> None:
         """What the page's documents said before the engine listened to them: Firefox keeps it, and the engine hands it over (`late`)
-        before it answers, so it is in the logs when its answer is here."""
+        before it answers, so it is in the logs when its answer is here. ⛔ NOTHING IS ASKED WHILE A DIALOG IS OPEN: what goes to the
+        page's process is held until the dialog closes, and the caller of this read may be its `dialog` listener, the one who closes
+        it. A process that does not answer within the bound of the command (a script that does not end) leaves the logs as they are."""
+        if any(rank > self._dialogs_left_behind for _, rank, _ in list(self._dialogs_open.values())):
+            return
         try:
-            self.send("Page.takePastMessages", {})
-        except juggler.TargetClosedError:
-            pass    # the page is gone: the logs hold what was told until now
+            self.send("Page.takePastMessages", {}, timeout=_caller_timeout(params))
+        except (juggler.TargetClosedError, TimeoutError):
+            pass    # the page is gone, or its process is busy: the logs hold what was told until now
 
     def op_console_messages(self, params: Dict) -> Any:
-        self._take_past_messages()
+        self._take_past_messages(params)
         return {"messages": self._since_navigation(self._console_log, self._console_mark, params.get("filter"))}
 
     def op_page_errors(self, params: Dict) -> Any:
-        self._take_past_messages()
+        self._take_past_messages(params)
         kept = self._since_navigation(self._error_log, self._error_mark, params.get("filter"))
         # The log holds the live event; the reply holds only its SerializedError.
         return {"errors": [entry["error"] for entry in kept]}
