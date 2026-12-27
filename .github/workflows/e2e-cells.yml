@@ -155,6 +155,11 @@ jobs:
       - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
+      - name: The retail 159.0 too, the positive control of the probe (probe branch only)
+        shell: bash
+        run: |
+          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/retail159"
+          echo "INVPW_RETAIL_159=$(python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail159" | sed 's/^INVPW_RETAIL_FIREFOX=//')" >> "$GITHUB_ENV"
       - name: Playwright's own Firefox, the reference of the stock twins (probe branch only)
         run: python -m playwright install firefox
       - name: The named tests, and the table
