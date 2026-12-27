@@ -62,7 +62,7 @@ import threading
 import time
 import urllib.parse
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 from unittest import mock
 
 import _crash_cores
@@ -1316,7 +1316,7 @@ def prepare_ours_model(case: Dict[str, Any], model: Path, trust_model: Path, sec
     try:
         copy_trust_model(Path(trust_model), profile)
         prefs_js = profile / "prefs.js"
-        with ours_session(case, profile) as context:
+        with ended(ours_session(case, profile)) as context:
             context.new_page()
             waited = time.monotonic()
             ended = wait_until(lambda: nimbus.update_done_in_prefs_js(prefs_js), seconds, lambda: time.sleep(0.5))
@@ -2104,7 +2104,7 @@ def read_ours_prefs(case: Dict[str, Any]) -> Dict[str, Any]:
         with mock.patch.dict(os.environ, dict(cell_environment(case, "ours"), MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1"), clear=True):
             profile = launch_profile(stack, case)
             session = ours_session(case, profile, probe=True)
-            with session as entered:
+            with ended(session) as entered:
                 ours_browser(session, entered, profile).new_page(ignore_https_errors=True)
                 marionette = webfont_probe._Marionette(webfont_probe.marionette_active_port(profile))
                 try:
@@ -2329,6 +2329,32 @@ def launch_profile(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Optiona
     return returning_profile(stack, case) if case["profile_model"] is not None else trusting_profile(stack, case)
 
 
+def token_of(session: Any) -> str:
+    """The token of the launch of ``session``, read while it is open (the teardown empties the session's own); empty for a session that has none, and then there is nothing to wait for."""
+    return getattr(getattr(session, "_session_token", None), "value", "")
+
+
+def wait_until_ended(token: str) -> None:
+    """Waits until the session ``token``, already closed, has ENDED. Its close returns when the browser has exited, while the senders of the shutdown pings it started still read their prefs and their ping files in the profile
+    (``_session_end``): a profile the lab removes right after (``trusting_profile``, ``returning_profile``) leaves them nothing, and they exit without opening a connection."""
+    if token:
+        from _session_end import ensure_ended
+
+        ensure_ended(token)
+
+
+@contextlib.contextmanager
+def ended(session: Any) -> Iterator[Any]:
+    """``session`` entered, and on the way out ended and not only closed (``wait_until_ended``)."""
+    token = ""
+    try:
+        with session as entered:
+            token = token_of(session)
+            yield entered
+    finally:
+        wait_until_ended(token)
+
+
 def ours_session(case: Dict[str, Any], profile: Optional[Path], probe: bool = False) -> Any:
     """The wrapper in process for ``case``, as every cell of ours launches it (``profile`` None: no persistent profile). ``probe``: the launch of ``read_ours_prefs``, the same one with Marionette (``_marionette.launch``)."""
     from invisible_playwright import InvisiblePlaywright
@@ -2386,7 +2412,7 @@ def open_ours(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Opened:
     profile = launch_profile(stack, case)
     launch_starts(case)
     session = ours_session(case, profile)
-    browser = ours_browser(session, stack.enter_context(session), profile)
+    browser = ours_browser(session, stack.enter_context(ended(session)), profile)
     if case["mark_channel"] and ours_proxy(case["road"]) is not None:
         ask_for_mark()      # the launch has returned and the first page is not made: what the proxy of the road has received up to here (the launch of the core) is told from the requests of the run by the mark
     opened = Opened(OursTab(browser.new_page(ignore_https_errors=True)), lambda road: context_tab(browser, stack, road))
@@ -2423,6 +2449,7 @@ def open_ours_remote(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Opene
     with (mock.patch.object(remote_module, "_launch_params", with_the_profile) if profile is not None else contextlib.nullcontext()):
         server = remote_module.launch_server(headless=True, binary_path=os.environ.get("INVPW_BINARY_PATH") or None, seed=case["seed"], proxy=ours_proxy(case["road"]), humanize=False, show_cursor=False,
                                              extra_prefs=_extra_prefs_of(effective_prefs(case)), udp_stun_servers=case["udp_stun"] or None)
+    stack.callback(wait_until_ended, token_of(getattr(server, "_session", None)))      # runs after the close below, before the profile is removed
     stack.callback(server.close)
     client = stack.enter_context(importlib.import_module("playwright.sync_api").sync_playwright())
     browser = client.firefox.connect(server.ws_endpoint)

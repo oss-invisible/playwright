@@ -203,3 +203,47 @@ def test_every_session_of_the_trapped_suites_is_an_ending_one(suite):
             if re.search(r"(?<![A-Za-z_])InvisiblePlaywright\(", line) and not line.lstrip().startswith("#"):
                 plain.append("%s:%d" % (path.name, number))
     assert plain == [], "a session that does not wait for its end: %s" % plain
+
+
+@pytest.mark.parametrize("side", ["ours", "ours-remote"])
+def test_the_dual_stack_lab_removes_the_profile_of_a_cell_after_its_session_has_ended(side, the_session_before, monkeypatch):
+    """RED on the lab that removed the profile as soon as the close of the session returned: the senders of the shutdown pings were still to read
+    their prefs and their ping files there, so they exited without opening a connection, and the cell that judges the road of the ping was red
+    whenever none of them had been quicker than the removal (run 52185645581, ``by-name-socks5-context``)."""
+    import contextlib
+
+    from invisible_playwright._juggler import remote
+
+    import _dualstack_cells as cells
+
+    at_removal = []
+
+    def a_profile(stack, case):
+        stack.callback(lambda: at_removal.append((the_session_before.process.poll() is not None, the_session_before.reaper.finished)))
+        return None
+
+    def a_served_browser(**kwargs):
+        session = _a_session(InvisiblePlaywright)
+        session.__enter__()
+        return SimpleNamespace(ws_endpoint="ws://unit", _session=session, close=lambda: session.__exit__(None, None, None))
+
+    browser = SimpleNamespace(new_page=lambda **options: None, close=lambda: None)
+    client = SimpleNamespace(firefox=SimpleNamespace(connect=lambda endpoint: browser))
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", SimpleNamespace(sync_playwright=lambda: contextlib.nullcontext(client)))
+    monkeypatch.setattr(remote, "launch_server", a_served_browser)
+    monkeypatch.setattr(cells, "launch_profile", a_profile)
+    monkeypatch.setattr(cells, "trusting_profile", a_profile)
+    monkeypatch.setattr(cells, "ours_session", lambda case, profile: _a_session(InvisiblePlaywright))
+    monkeypatch.setattr(cells, "ours_browser", lambda session, entered, profile: browser)
+    monkeypatch.setattr(cells, "context_tab", lambda browser, stack, road: None)
+    case = {"ca_bundle": None, "profile_model": None, "mark_channel": False, "udp_stun": [], "road": {"kind": cells.ROAD_DIRECT}, "seed": 7,
+            "prefs": {}}
+    monkeypatch.setattr(cells, "effective_prefs", lambda case: {})
+
+    timer = threading.Timer(0.3, the_session_before.grace_over.set)
+    timer.daemon = True
+    with contextlib.ExitStack() as stack:
+        cells.OPENERS[side](stack, case)
+        assert the_session_before.process.poll() is None, "the stand-in of the sender left before the close: it does not reproduce the sender"
+        timer.start()
+    assert at_removal == [(True, True)], "the profile was removed with the sender of the pings alive, and the reaper of its launch not finished: %s" % at_removal
