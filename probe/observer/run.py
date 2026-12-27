@@ -45,12 +45,13 @@ NET_ROUNDS = 24
 # engine without and with juggler/nettap/, both as published, the client of the product on every arm of ours: the times of the tap against the retail and the JavaScript observers.
 TIMES = {"notap", "tap"} <= set(os.environ.get("PROBE_TAP", "").split(","))
 # PROBE_TAP=retail,blind,nosession,nobodies,tap,tapdrop: what each piece of the tap costs (arms.py). Pages of 100 scripts of 1 KiB, hits of the cache and pages of 100 scripts of 1 MiB.
-# ``tapdrop`` is ``tap`` with the client throwing the network messages away unparsed (one.py).
+# ``tapdrop`` is ``tap`` with the client throwing the network messages away unparsed (one.py). ``tapall`` is ``tap`` with the server telling every request whether or not somebody
+# listens, as before it asked (one.py): ``tap`` against ``tapall`` is what that change saves.
 STEPS = {"nosession", "nobodies", "tap"} <= set(os.environ.get("PROBE_TAP", "").split(","))
 TAP = os.environ["PROBE_TAP"].split(",") if TIMES or STEPS else ["retail", "retail-max", "ours", "off", "parse", "mute"]
 SIZED = "retail" if TIMES or STEPS else "retail-max"      # the arm that is given the content area ours reads
 SIZE_FROM = "tap" if STEPS else ("notap" if TIMES else "ours")
-CLIENT = {"tapdrop": "drop", "offpin": "pin", "tap3drop": "drop", "tap3pin": "pin", "parse": "parse", "mute": "mute"}        # what one.py does to its own side on these arms (env PROBE_CLIENT)
+CLIENT = {"tapdrop": "drop", "offpin": "pin", "tap3drop": "drop", "tap3pin": "pin", "parse": "parse", "mute": "mute", "tapall": "shout"}        # what one.py does to its own side on these arms (env PROBE_CLIENT)
 UNHEARD = ("off", "offpin", "tap3drop", "parse", "mute", "blind", "nosession", "tapdrop")               # the arms whose client hears of no request
 TAKEN = ("drop", "parse", "mute")                                      # the client sides that take the network events away: how many is checked
 TAP_ROUNDS = int(os.environ.get("PROBE_ROUNDS", "40"))
@@ -72,7 +73,7 @@ WINDOW = ["r159", "r159m", "r159ui", "b", "p+motion", "p+uirest", "e", "e-motion
 WINDOW_ROUNDS = 10
 # name of the arm: the engine copy it runs (arms.py) and who drives it (one.py)
 ENGINE = {"retail": "ours", "m-ours": "ours", "m2": "off", "m2-shown": "off", "m2-a": "off-a", "m2-b": "off-b", "m2-c": "off-c", "m2-d": "off-d", "m2-e": "off-e", "m3": "off-m3", "off-shown": "off",
-          "offpin": "off", "tap3drop": "tap3p", "tap3pin": "tap3p", "retail-max": "ours", "parse": "ours", "mute": "ours", "tapdrop": "tap"}
+          "offpin": "off", "tap3drop": "tap3p", "tap3pin": "tap3p", "retail-max": "ours", "parse": "ours", "mute": "ours", "tapdrop": "tap", "tapall": "tap"}
 WHO = {"retail": "retail", "retail-max": "retail", "m-ours": "m-ours", "m2": "m2", "m2-shown": "m2-shown", "m2-a": "m2", "m2-b": "m2", "m2-c": "m2", "m2-d": "m2", "m2-e": "m2", "m3": "m2", "off-shown": "off-shown"}
 
 
@@ -228,7 +229,7 @@ def tap_problems(record):
             out.append("%s: the engine has the service of the tap: %s" % (name, value["count"]["tap_service"]))
         if STEPS:       # the body files on disk say what the arm keeps: the 100 scripts on the whole tap, the documents alone on the others
             files = value["count"]["files"]
-            if value["count"]["tap_service"] != (name != "retail") or (files >= 100) != (name in ("tap", "tapdrop")) or (name not in ("tap", "tapdrop") and files >= 20):
+            if value["count"]["tap_service"] != (name != "retail") or (files >= 100) != (name in ("tap", "tapdrop", "tapall")) or (name not in ("tap", "tapdrop", "tapall") and files >= 20):
                 out.append("%s: the service of the tap %s, %d body files" % (name, value["count"]["tap_service"], files))
         for kind, least in (("script", 100), ("cached", 201)):
             total, tapped = value["count"]["channels"][kind]["total"], value["count"]["channels"][kind]["tapped"]

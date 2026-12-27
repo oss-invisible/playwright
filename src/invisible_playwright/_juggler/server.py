@@ -3535,7 +3535,55 @@ def _one_per_cookie(headers: List[Dict]) -> List[Dict]:
     return out
 
 
-class RequestDispatcher(Dispatcher):
+def _listening(listened: frozenset, params: Dict) -> frozenset:
+    """The events the client listens for on a page or a context, after this `updateSubscription`."""
+    event = {params.get("event")}
+    return listened | event if params.get("enabled") else listened - event
+
+
+class _OnDemand(Dispatcher):
+    """A protocol object the client hears of only when something has to name it. As in Playwright's server, which makes the dispatcher of a
+    Request or of a Response when somebody listens for it: a request nobody asks about costs no message.
+
+    `channel` is what names it (an event, a reply, the initializer of another object), and the first time it sends the `__create__`. Until
+    then the object is not in the registry: nothing collects it, `released` is not called, and it lives as long as its page keeps it."""
+
+    #: The `__create__` has gone (or can never go: its page is gone).
+    named = False
+
+    def __init__(self, server, parent: Dispatcher) -> None:
+        self.server = server
+        self.parent = parent
+        self.initializer: Dict = {}
+        self.guid = server.new_guid(self.TYPE)
+        self.disposed = False
+
+    @property
+    def channel(self) -> Dict[str, str]:
+        if not self.named:
+            self._name()
+        return {"guid": self.guid}
+
+    def _name(self) -> None:
+        server = self.server
+        with server._tree_lock:
+            if self.named:
+                return
+            try:
+                server.announce(self)
+            except juggler.TargetClosedError:
+                # Its page, context or browser is gone: the client never hears of it, and its guid is a gone one, so an event that
+                # names it is dropped and a reply that names it is refused, as for a disposed object.
+                self.disposed = True
+                server.unregister(self)
+                self.named = True
+                return
+            self.named = True
+            self.announced()
+        server.collect_stale(self._gc_bucket)
+
+
+class RequestDispatcher(_OnDemand):
     TYPE = "Request"
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
@@ -3554,6 +3602,8 @@ class RequestDispatcher(Dispatcher):
     #: class until then, and the event only once somebody waits, so that a
     #: request weighs nothing more for it.
     ended = False
+    #: How it ended (`responseEndTiming`, and `failureText` if it failed), for a `__create__` sent after the event that says it.
+    outcome: Optional[Dict] = None
     _end_event: Optional[threading.Event] = None
     #: Set when the response arrives or the request ends; made like `_end_event`.
     _answer_event: Optional[threading.Event] = None
@@ -3573,10 +3623,11 @@ class RequestDispatcher(Dispatcher):
         #: until a route sends it on with others (`overridden`).
         self.url = params.get("url") or ""
         self._headers = _pack_headers(_headers_array(params.get("headers")))
-        #: Kept for `sizes()`: the initializer lets the body go once the
-        #: client is told about the request.
         self.method = params.get("method") or "GET"
-        self.post_data_size = _decoded_length(params.get("postData"))
+        #: For the `__create__`, and dropped with it (`announced`); `sizes()` keeps the length.
+        self._post_data = params.get("postData")
+        self.post_data_size = _decoded_length(self._post_data)
+        self._resource_type = _resource_type(params)
         self.response: Optional["ResponseDispatcher"] = None
         #: Filled by `Network.requestFailed`. ⛔ None until it fails: an
         #: empty string would say "failed for no reason", which is a different
@@ -3584,7 +3635,18 @@ class RequestDispatcher(Dispatcher):
         self.failure: Optional[str] = None
         frame_id = params.get("frameId") or page.frame.frame_id
         self.frame_id = frame_id
-        super().__init__(server, page, {
+        #: Its frame, taken now: `frame_for` never answers with a frame that is gone.
+        self._frame = page.frame_for(frame_id)
+        self._redirected_from = redirected_from
+        super().__init__(server, page)
+
+    def initializer_at_create(self) -> Dict:
+        # The hop this one was redirected from is announced first: the client links the two (`redirected_from`, `redirected_to`).
+        # Omitted for a hop the registry collected, which the client knows no more.
+        before = self._redirected_from
+        link = before.channel if before is not None else None
+        frame = self._frame.channel
+        self.initializer = {
             "url": self.url,
             "method": self.method,
             "headers": _unpack_headers(self._headers),
@@ -3603,18 +3665,16 @@ class RequestDispatcher(Dispatcher):
             # firefox-49 it reads every body up to 10 MB, as upstream's does.
             # It is recorded here because this is where somebody will come
             # looking.
-            **({"postData": params["postData"]}
-               if params.get("postData") is not None else {}),
+            **({"postData": self._post_data}
+               if self._post_data is not None else {}),
             "isNavigationRequest": bool(self.navigation_id),
-            "resourceType": _resource_type(params),
-            "frame": page.frame_for(frame_id).channel,
-            # The hop this one was redirected from: the client links the two
-            # (`redirected_from`, `redirected_to`). Omitted for a hop the
-            # registry collected, which the client knows no more.
-            **({"redirectedFrom": redirected_from.channel}
-               if redirected_from is not None and not redirected_from.disposed
-               else {}),
-        })
+            "resourceType": self._resource_type,
+            **({} if self.server._names_a_gone_object(frame) else {"frame": frame}),
+            **({"redirectedFrom": link}
+               if link is not None and not before.disposed else {}),
+            **(self.outcome or {}),
+        }
+        return self.initializer
 
     @property
     def raw_headers(self) -> List[Dict[str, str]]:
@@ -3627,6 +3687,8 @@ class RequestDispatcher(Dispatcher):
         message that went up may still be waiting in a queue, and it holds the old one."""
         self.initializer = {k: v for k, v in self.initializer.items()
                             if k not in ("headers", "postData")}
+        self._post_data = None
+        self._redirected_from = None
 
     def released(self) -> None:
         self._headers = ()
@@ -3742,7 +3804,7 @@ class RequestDispatcher(Dispatcher):
         return {"error": {"errorText": self.failure} if self.failure else None}
 
 
-class ResponseDispatcher(Dispatcher):
+class ResponseDispatcher(_OnDemand):
     TYPE = "Response"
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
@@ -3786,19 +3848,27 @@ class ResponseDispatcher(Dispatcher):
         # The certificate the engine read off the channel, or None for a
         # response that did not come over TLS.
         self.security_details = _shared_details(params.get("securityDetails"))
+        #: The URL it answered: a route can change the request's afterwards.
+        self.url = request.url
+        self._from_service_worker = bool(params.get("fromServiceWorker"))
         # ⛔ The parent is the REQUEST, which is where the driver puts it.
         # Unlike the ElementHandle case this one is not load-bearing today -
         # `_network.py` reads its request from the INITIALIZER, not from the
         # tree - but the parentage also decides what a disposal takes with it,
         # and a response outliving its request is not a shape anybody has
         # thought about. Matching the driver costs one word.
-        super().__init__(server, request, {
-            "url": request.url,
+        super().__init__(server, request)
+
+    def initializer_at_create(self) -> Dict:
+        request = self.request.channel           # announced first: the client reads it out of this initializer
+        outcome = self.request.outcome
+        self.initializer = {
+            "url": self.url,
             "status": self.status,
-            "statusText": params.get("statusText") or "",
+            "statusText": self.status_text,
             "headers": _unpack_headers(self._headers),
-            "request": request.channel,
-            "fromServiceWorker": bool(params.get("fromServiceWorker")),
+            "request": request,
+            "fromServiceWorker": self._from_service_worker,
             # ⛔ EVERY timing field is mandatory and -1 means "did not happen".
             # Leaving one out is a KeyError in `_network.py`; leaving it at 0
             # claims the phase took no time, which is a different lie.
@@ -3806,7 +3876,10 @@ class ResponseDispatcher(Dispatcher):
                        "domainLookupEnd": -1, "connectStart": -1,
                        "secureConnectionStart": -1, "connectEnd": -1,
                        "requestStart": -1, "responseStart": -1},
-        })
+            # The request finished before anybody heard of this response: no event will say it, so `finished()` learns it here.
+            **({"finished": True} if outcome is not None and "failureText" not in outcome else {}),
+        }
+        return self.initializer
 
     @property
     def raw_headers(self) -> List[Dict[str, str]]:
@@ -5299,16 +5372,19 @@ class PageDispatcher(Dispatcher):
             pass
         elif method == "Network.requestWillBeSent":
             # The hop redirected here is kept past its `requestFinished`, until now.
-            request = RequestDispatcher(self.server, self, params,
-                                        self._requests.pop(params.get("redirectedFrom"), None))
+            before = self._requests.pop(params.get("redirectedFrom"), None)
+            request = RequestDispatcher(self.server, self, params, before)
             if request.navigation_id and params.get("redirectedFrom") is None:
                 self._forget_hops(request.frame_id)
             self._requests[params.get("requestId")] = request
             self._remember(self._request_log, request)
             if request.navigation_id:
                 self._remember_navigation(request)
-            self.context.emit("request", {"request": request.channel,
-                                          "page": self.channel})
+            # As Playwright's server: a request nobody listens for is not told, unless it is a navigation (`goto` and `navigated`
+            # name it anyway) or it follows a redirect the client was told of (its `redirected_to`).
+            if self._heard("request") or request.navigation_id or (before is not None and before.named):
+                self.context.emit("request", {"request": request.channel,
+                                              "page": self.channel})
             if params.get("isIntercepted"):
                 self._offer_route(request)
         elif method == "Network.responseReceived":
@@ -5316,8 +5392,9 @@ class PageDispatcher(Dispatcher):
             # A request the registry already collected (`GC_LIMITS`) is not named again.
             if request is not None and not request.disposed:
                 response = ResponseDispatcher(self.server, request, params)
-                self.context.emit("response", {"response": response.channel,
-                                               "page": self.channel})
+                if request.named or self._heard("response"):
+                    self.context.emit("response", {"response": response.channel,
+                                                   "page": self.channel})
                 # After the event, as from the driver: what waits for the response is answered behind it.
                 request.answered(response)
         elif method == "Network.requestFinished":
@@ -5344,24 +5421,30 @@ class PageDispatcher(Dispatcher):
                 self._request_finished(request, params)
             elif request is not None and not request.disposed:
                 request.failure = params.get("errorCode") or "failed"
-                self.context.emit("requestFailed", {
-                    "request": request.channel,
-                    # ⛔ NOT OPTIONAL. `_browser_context.py` reads it with
-                    # `params["responseEndTiming"]`, square brackets, so its
-                    # absence is a `KeyError` INSIDE the client's event
-                    # handler - and that handler runs on the read loop, so the
-                    # error surfaces attached to whatever command happened to
-                    # be in flight. It was measured as
-                    # `Browser.close: 'responseEndTiming'`, which names a
-                    # command that has nothing to do with it. The sibling
-                    # event `requestFinished` already carried it; this one was
-                    # missed, and only a flow with a FAILING request reaches
-                    # it, which is why five files of transport judging never
-                    # did.
-                    "responseEndTiming": params.get("responseEndTime") or 0,
-                    "failureText": params.get("errorCode") or "failed",
-                    "page": self.channel,
-                })
+                # ⛔ NOT OPTIONAL. `_browser_context.py` reads it with
+                # `params["responseEndTiming"]`, square brackets, so its
+                # absence is a `KeyError` INSIDE the client's event
+                # handler - and that handler runs on the read loop, so the
+                # error surfaces attached to whatever command happened to
+                # be in flight. It was measured as
+                # `Browser.close: 'responseEndTiming'`, which names a
+                # command that has nothing to do with it. The sibling
+                # event `requestFinished` already carried it; this one was
+                # missed, and only a flow with a FAILING request reaches
+                # it, which is why five files of transport judging never
+                # did.
+                timing = params.get("responseEndTime") or 0
+                with self.server._tree_lock:
+                    # Named BEFORE the end is written: the client then hears the end from this event (`_request_finished`).
+                    told = request.channel if request.named or self._heard("requestFailed") else None
+                    request.outcome = {"responseEndTiming": timing, "failureText": request.failure}
+                    if told is not None:
+                        self.context.emit("requestFailed", {
+                            "request": told,
+                            "responseEndTiming": timing,
+                            "failureText": request.failure,
+                            "page": self.channel,
+                        })
                 request.end()
         # `Page.navigationCommitted` and `Page.sameDocumentNavigation` are not
         # told to the client here: the lifecycle announces them (`_on_lifecycle`),
@@ -5371,13 +5454,21 @@ class PageDispatcher(Dispatcher):
     REDIRECTS = (301, 302, 303, 307, 308)
 
     def _request_finished(self, request: "RequestDispatcher", params: Dict) -> None:
-        self.context.emit("requestFinished", {
-            "request": request.channel,
-            "response": request.response.channel
-                       if request.response else None,
-            "responseEndTiming": params.get("responseEndTime") or 0,
-            "page": self.channel,
-        })
+        timing = params.get("responseEndTime") or 0
+        response = request.response
+        with self.server._tree_lock:
+            # ⛔ NAMED BEFORE THE END IS WRITTEN, in one step of the server: the client hears the end once, from this event if it
+            # has the request by now and from the initializer if the request is announced later. A response announced for this event
+            # does not also say it finished, which the client would set twice.
+            told = None
+            if request.named or self._heard("requestFinished"):
+                told = {"request": request.channel,
+                        "response": response.channel if response else None,
+                        "responseEndTiming": timing,
+                        "page": self.channel}
+            request.outcome = {"responseEndTiming": timing}
+            if told is not None:
+                self.context.emit("requestFinished", told)
         request.end()
 
     def _forget_hops(self, frame_id: Optional[str] = None) -> None:
@@ -6065,13 +6156,20 @@ class PageDispatcher(Dispatcher):
             lambda: self.injected.remove_init_script(source))
         return {"disposable": handle.channel}
 
+    #: The events the client listens for on this page (`updateSubscription`); the context's are its own `listened`.
+    listened: frozenset = frozenset()
+
+    def _heard(self, event: str) -> bool:
+        """Whether the page or its context has a listener for this event: what Playwright's server asks before it tells a request."""
+        return event in self.listened or event in self.context.listened
+
     def op_update_subscription(self, params: Dict) -> Any:
         """Turn a client-side event subscription into an engine-side one.
 
-        ⛔ IT WAS A NO-OP, AND FOR MOST EVENTS THAT IS CORRECT: console,
-        requests, dialogs and the rest are emitted unconditionally, so the
-        client asking to hear them changes nothing here. `fileChooser` is the
-        exception, and it is the exception that makes the no-op WRONG rather
+        The network events are told only to whoever listens (`_heard`). Console,
+        dialogs and the rest are emitted unconditionally, so for them the
+        client asking changes nothing here. `fileChooser` is the
+        exception, and it is the exception that makes a no-op WRONG rather
         than merely incomplete: Juggler does not report a file picker unless it
         has been told to intercept it, so the subscription is the only thing
         that arms the engine. Without this, `page.expect_file_chooser()` waits
@@ -6091,6 +6189,7 @@ class PageDispatcher(Dispatcher):
         or a connection ended while waiting (`TargetClosedError`, `Interrupted`) is not an error of the subscription: the page that
         was being armed no longer exists, so nothing is kept. A failure to WRITE is raised here, as it always was.
         """
+        self.listened = _listening(self.listened, params)
         if params.get("event") == "fileChooser":
             pending = self.conn.send_async(
                 "Page.setInterceptFileChooserDialog",
@@ -6917,7 +7016,7 @@ class BrowserContextDispatcher(Dispatcher):
     METHODS = {
         "newPage": "op_new_page",
         "close": "op_close",
-        "updateSubscription": "op_noop",
+        "updateSubscription": "op_update_subscription",
         "addInitScript": "op_context_init_script",
         "exposeBinding": "op_expose_binding",
         "addCookies": "op_add_cookies",
@@ -6938,6 +7037,13 @@ class BrowserContextDispatcher(Dispatcher):
         "registerSelectorEngine": "op_register_selector_engine",
         "createTempFiles": "op_create_temp_files",
     }
+
+    #: The events the client listens for on this context (`updateSubscription`): every page of it, popups included, tells them.
+    listened: frozenset = frozenset()
+
+    def op_update_subscription(self, params: Dict) -> Any:
+        self.listened = _listening(self.listened, params)
+        return None
 
     def __init__(self, server, browser: "BrowserDispatcher", options: Dict,
                  context_id: Optional[str]) -> None:

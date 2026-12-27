@@ -288,6 +288,13 @@ def parse_network():
     connection.Connection._deliver = deliver
 
 
+def shout_server():
+    """The server as it was before it asked who listens: every request is told to the client."""
+    from invisible_playwright._juggler import server
+
+    server.PageDispatcher._heard = lambda self, event: True
+
+
 def mute_server():
     """The core parses every network event and hands it to its own listeners (the lifecycle of the page); the server of the package is given none, so it builds no request and no response
     and tells the client of none. Set before a page exists: the server registers its listener when it builds the page."""
@@ -676,6 +683,8 @@ def main(mode, who, firefox, bodies_base):
         parse_network()
     elif side == "mute":
         mute_server()
+    elif side == "shout":
+        shout_server()
     elif side == "pin":
         PIN = Pin()
     extra = {"extra_args": MARIONETTE_ARGS, "extra_prefs": {"marionette.port": 0}}

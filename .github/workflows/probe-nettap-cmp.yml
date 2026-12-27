@@ -96,11 +96,17 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           PROBE_PHASE: tap
-          PROBE_TAP: retail,blind,nosession,nobodies,tap,tapdrop
+          PROBE_TAP: retail,blind,nosession,nobodies,tap,tapall
           PROBE_ROUNDS: "60"
         run: |
           set -euo pipefail
           RUN=(python -u probe/observer/run.py "$WORK/arms.json" "$OUT" ${{ matrix.machine }})
+          # What the Linux runner holds while the arms run: the jobs of 52096770577 ended on a SIGTERM four minutes in.
+          if [ "$RUNNER_OS" = Linux ]; then
+            ( while true; do echo "SAMPLE $(date +%T) mem=$(free -m | awk '/^Mem:/{print $3"/"$2}') swap=$(free -m | awk '/^Swap:/{print $3}') tmp=$(df -m /tmp | awk 'NR==2{print $3"/"$2}') firefox=$(pgrep -c -f firefox || true)"; sleep 5; done ) &
+            SAMPLER=$!
+            trap 'kill $SAMPLER 2>/dev/null || true' EXIT
+          fi
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
