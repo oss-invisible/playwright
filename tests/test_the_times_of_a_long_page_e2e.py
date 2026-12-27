@@ -150,7 +150,7 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
                         for name in orders[round_ % len(orders)]:
                             url = scripts_sites[name].url("/nodes")
                             if name == "retail":
-                                got = _reference(lambda: _hundred_scripts.load_nodes(retail, url, size))
+                                got = _reference(lambda url=url: _hundred_scripts.load_nodes(retail, url, size))
                             else:
                                 got = arms[name].nodes(url)
                                 assert got["inner"] == size, "%s: the page of the new window has the size %r, not %r" % (name, got["inner"], size)
