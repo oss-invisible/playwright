@@ -207,7 +207,11 @@ OURS = {
     "profile": "its own profile and the temp folders of the launch are made by the launch: the run's temp root belongs to the run, not to the host",
     "cache": "the cache folder the oracle gives every run is the run's own",
     "ipc": "the shared memory and pipes it opens between its own processes are named after its own pids",
+    "diary": "the diary of a session is written on purpose by the product, in the folder the launch names for it (DIARY_DIR_VARIABLE): that folder and nothing else",
 }
+#: The variable that names the folder of the diary of the tracking at a launch (`invisible_core.environment.TRACKING_DIR`, written here as text: the published side of the
+#: comparison runs this file with a core that has no diary).
+DIARY_DIR_VARIABLE = "INVISIBLE_TRACKING_DIR"
 #: Windows' resource manager (MRT), which runs inside the parent process and reads the resource index files (`*.pri`) of the Windows packages. Evidence: runs 50293697206 and
 #: 50298039661 (green) and 50315334890 (red A/A, job 155205636086). In the 54 launches of the three runs (3 runs x 3 footprints x 6 launches) `mrmcorer.dll` is in all of them;
 #: `mrmdeploy.dll` (whose exports are GetOrCreatePriFileForApplicablePackages, MergeRelatedPriFiles and GetCanonicalMergedPriFileName) is in all the 42 launches that read no merged
@@ -364,17 +368,18 @@ def label_of_exec(path: str, argv: list, real: str) -> str:
 class Context:
     """What the classifier needs to know about the machine and the run: `platform` ("win32" or "linux"), `app` (the engine's package
     folders: the link and the real one), `temp` (the run's temp root and the work folders under it: the profile and the temp dirs of the
-    launch), `cache` (the folders the oracle made the cache of the run in) and, on Windows, `devices` ({`\\device\\harddiskvolume3`: `c:`}) and
+    launch), `cache` (the folders the oracle made the cache of the run in), `diary` (the folder the launch names for the diary of the tracking) and, on Windows, `devices` ({`\\device\\harddiskvolume3`: `c:`}) and
     `aliases` ([(short, long)] prefixes: the 8.3 spelling of a folder and its long one, `c:\\lab\\labrun~1` and `c:\\lab\\labrunner`: the runner's
     TEMP is spelled the short way and the engine opens the same folder under both spellings, so every path and every root is put in the long one)."""
 
-    def __init__(self, platform: str, app=(), temp=(), cache=(), devices: dict | None = None, aliases=()) -> None:
+    def __init__(self, platform: str, app=(), temp=(), cache=(), devices: dict | None = None, aliases=(), diary=()) -> None:
         self.platform = platform
         self.windows = platform == "win32"
         self.aliases = [(a.replace("/", "\\").rstrip("\\").lower(), b.replace("/", "\\").rstrip("\\").lower()) for a, b in aliases if a and b]
         self.app = [self._key(p) for p in app if p]
         self.temp = [self._key(p) for p in temp if p]
         self.cache = [self._key(p) for p in cache if p]
+        self.diary = [self._key(p) for p in diary if p]
         self.devices = {k.lower(): v.lower() for k, v in (devices or {}).items()}
 
     def _key(self, path: str) -> str:
@@ -400,7 +405,7 @@ class Context:
 
     def own(self, path: str) -> tuple | None:
         """(class, name) when `path` is under one of the run's own folders, else None."""
-        for cls, roots in (("package", self.app), ("profile", self.temp), ("cache", self.cache)):
+        for cls, roots in (("package", self.app), ("profile", self.temp), ("cache", self.cache), ("diary", self.diary)):
             for root in roots:
                 rel = self.under(path, root)
                 if rel is not None:
@@ -2475,14 +2480,16 @@ def install_folders() -> set:
 def _context(binary: str, windows: bool, work: Path) -> Context:
     """The run's own folders: the package (the link and the real folder) and the install folders of this process's python (`install_folders`: the core and the wrapper this
     engine is launched by), the temp root of this process (the oracle's subprocess runs with a TMPDIR / TEMP of its own, `run_subprocess`) and the folder of the work of the seed,
-    and the cache folder of the run."""
+    the cache folder of the run, and the folder the run names for the diary of the tracking (the launch takes it from this process's environment)."""
     real = os.path.realpath(binary)
     app = {os.path.dirname(real), os.path.dirname(os.path.abspath(binary))} | install_folders()
     temp = {tempfile.gettempdir(), str(work)}
+    named = os.environ.get(DIARY_DIR_VARIABLE, "")
+    diary = {named, os.path.realpath(named)} if named else set()
     if windows:
-        folders = [*app, *temp, os.path.expanduser("~"), *(os.environ.get(v, "") for v in ("USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "ProgramData", "SystemRoot"))]
-        return Context("win32", app=app, temp=temp, devices=windows_device_map(), aliases=windows_aliases(folders))
-    return Context("linux", app=app, temp=temp, cache={os.environ.get("XDG_CACHE_HOME", "")})
+        folders = [*app, *temp, *diary, os.path.expanduser("~"), *(os.environ.get(v, "") for v in ("USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "ProgramData", "SystemRoot"))]
+        return Context("win32", app=app, temp=temp, devices=windows_device_map(), aliases=windows_aliases(folders), diary=diary)
+    return Context("linux", app=app, temp=temp, cache={os.environ.get("XDG_CACHE_HOME", "")}, diary=diary)
 
 
 def start_geo_lab():
