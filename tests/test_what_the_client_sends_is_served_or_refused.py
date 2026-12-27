@@ -779,3 +779,19 @@ def test_the_steps_of_a_drag_are_the_moves_between_the_two_ends(clock):
     held = kinds[kinds.index("mousedown") + 1:kinds.index("mouseup")]
     assert held == ["mousemove"] * 5
     assert kinds.index("mousedown") >= 1
+
+
+def test_the_server_refuses_before_the_handler_runs(monkeypatch):
+    """The refusal of the dispatcher itself, for a parameter no table knows: the handler never sees the call."""
+    seen = []
+    monkeypatch.setattr(FrameDispatcher, "op_title", lambda self, sent: seen.append(sent) or {})
+    frame = FrameDispatcher.__new__(FrameDispatcher)
+    switch = Server()
+    frame.server, frame.guid, frame.parent, frame.disposed = switch, "frame@1", None, False
+    frame.page = None
+    switch.register(frame)
+    with pytest.raises(ProtocolException, match="someFieldOfTheFuture"):
+        switch.handle({"guid": "frame@1", "method": "title", "params": {"someFieldOfTheFuture": 1}})
+    assert seen == []
+    switch.handle({"guid": "frame@1", "method": "title", "params": {}})
+    assert len(seen) == 1
