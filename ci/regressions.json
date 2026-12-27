@@ -10047,5 +10047,16 @@
   "fix": "oss-invisible/playwright@33a8ea91aa5091e15344764f6d77ca748868551c",
   "pr": "oss-invisible/playwright#840",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_click_reply_leaves_after_the_navigation_it_waited_for.py::test_the_navigation_a_click_waited_for_reaches_the_client_before_its_reply[new_document]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click or a key press whose navigation had already been read when its wait started was replied to before `navigated`: page.url read right after the click still named the address the page had left, where Playwright says the new one (up to 3 runs in a hundred on Windows)",
+  "fix": "oss-invisible/playwright@a37c68d5fea02186a0aa1b489951744bf2e314b2",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]
