@@ -24,17 +24,17 @@ name: firefox-launch-matrix
 
 on:
   workflow_call:
+    inputs:
+      digests:
+        description: "sha256 of the built package (publish.yml, release-pr.yml); empty: the package of the checkout"
+        type: string
+        default: ""
     secrets:
       TRACKING_LAB_KEY:
         description: The laboratory key; the browsers this workflow starts need it.
         required: false
       ENGINE_READ_APP_KEY:
         required: false
-    inputs:
-      digests:
-        description: "sha256 of the built package (publish.yml, release-pr.yml); empty: the package of the checkout"
-        type: string
-        default: ""
   workflow_dispatch:
   push:
     branches: [main]

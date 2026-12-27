@@ -40,13 +40,6 @@ name: real-sites
 
 on:
   workflow_call:
-    secrets:
-      TRACKING_LAB_KEY:
-        description: The laboratory key; the browsers this workflow starts need it.
-        required: false
-      ENGINE_READ_APP_KEY:
-        description: The key of the engine's repository; a line round runs on the engine of the train.
-        required: false
     inputs:
       digests:
         description: "sha256 of the built package (publish.yml, release-pr.yml); empty: the version the index serves"
@@ -56,6 +49,13 @@ on:
         description: "the version of the built package"
         type: string
         default: ""
+    secrets:
+      TRACKING_LAB_KEY:
+        description: The laboratory key; the browsers this workflow starts need it.
+        required: false
+      ENGINE_READ_APP_KEY:
+        description: The key of the engine's repository; a line round runs on the engine of the train.
+        required: false
   push:
     branches: [main]
     paths:
