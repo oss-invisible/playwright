@@ -29,6 +29,10 @@ suite, retail and runner images and applies the same rules.
 The measure is this suite, in every round of web-tests; that a difference is red where no line declares it is
 stock-test: tests/test_wpt_bank_judge.py::test_a_page_of_frequencies_far_from_retail_without_a_line_is_red_though_the_published_version_has_it
 
+The first round shares its pages among as many jobs per system as their addresses ask (`judge.py --parts <MANIFEST.json> <outputs>`,
+the job `plan` of web-tests-part.yml): an address that answers takes ADDRESS_S, a page of muted.tsv that the round runs is silent until its
+guard in each side that runs it, and a job is given PART_S of them, so that the list growing adds jobs and never a longer one.
+
 A page that is not in frequency.tsv and turns up unstable in a round is not judged on the pass or few that found it. A difference that
 no list explains and whose outcomes are mixed on a side (ours or retail gave more than one over its passes) puts its page, with the
 system where it was mixed, in the list of the second round (`judge.py --settle-list <reports> <file>`), at most SETTLE_PAGES (40)
@@ -77,8 +81,10 @@ sub-test that retail settles and ours does not is a difference. `judge.py --stud
 from __future__ import annotations
 
 import collections
+import configparser
 import json
 import math
+import os
 import pathlib
 import re
 import subprocess
@@ -99,6 +105,15 @@ FREQUENCY_JOBS = 20  # that share them on each system
 SECOND_JOBS_MAX = 50
 SECOND_JOB_S = 12 * 60  # seconds of pages a job is given
 SECOND_JOB_LIMIT_S = 20 * 60  # above it at SECOND_JOBS_MAX jobs a page does not fit: the step of the part ends at 25 minutes
+# The first round. An address that answers takes retail and ours together 1.7 s: on the 12 400 addresses of run 52178481848 that both
+# ran, retail 0.83 s and ours 0.80 s on Linux, 0.89 s and 0.79 s on Windows (retail opens each page in a window).
+PART_S = 12 * 60  # seconds of pages a job is given: its step ends at 25 minutes
+ADDRESS_S = 1.7
+# A page of muted.tsv that the round runs keeps each side that runs it until its guard (GUARD_S): both on Linux, retail alone on Windows,
+# where ours runs only the pages retail answers. They run when muted.tsv is for another suite or retail, and ours on Linux in any round.
+SILENT_SIDES = {"linux": 2, "windows": 1}
+MATRIX_JOBS = 256  # the most jobs GitHub makes of one matrix: the parts of both systems and FREQUENCY_JOBS on each
+RUNNERS = {"linux": "ubuntu-24.04", "windows": "windows-latest"}  # the values of the matrix of web-tests-part.yml
 # The thresholds of the frequencies. Chance of a red round, on the rates of 11 rounds of runs 51730542747..51750149804 (52 pages, 430
 # sub-tests without a line): farther than the published version 0.43%, different without a line 0.46% (with 1e-4 it would be 40%).
 # In order: differs from retail | farther from retail than the published version | red without a line | line to look at.
@@ -116,6 +131,40 @@ GUARD_S = {None: 30.0, "long": 90.0}  # seconds of silence after which a page ha
 def guard(test: dict, retail_seconds: dict) -> float:
     """How long a page may stay silent. Retail answers first: a page that kept it busy gets twice that time on either side."""
     return max(GUARD_S[test["timeout"]], 2 * retail_seconds.get(test["url"], 0.0))
+
+
+def manifest_tests(manifest: dict, folders: list) -> tuple:
+    """(testharness tests to run, what is left out) under the folders: a test is {url, timeout}."""
+    chosen, left_out = [], {}
+
+    def walk(tree, parts, kind):
+        for name, node in sorted(tree.items()):
+            path = parts + [name]
+            if isinstance(node, dict):
+                walk(node, path, kind)
+                continue
+            where = "/".join(path)
+            if not any(where.startswith(folder + "/") for folder in folders):
+                continue
+            for entry in node[1:]:  # [url, extras]; a reftest has its references between the two
+                url, extras = "/" + (entry[0] or where), entry[-1]
+                reason = kind if kind != "testharness" else ("testdriver" if extras.get("testdriver") else None)
+                if reason:
+                    left_out.setdefault(reason, []).append(url)
+                else:
+                    chosen.append({"url": url, "timeout": extras.get("timeout")})
+
+    for kind, tree in manifest["items"].items():
+        if kind != "support":
+            walk(tree, [], kind)
+    return sorted(chosen, key=lambda test: test["url"]), left_out
+
+
+def retail_version(executable: str) -> str:
+    """The version of the retail build, from its application.ini."""
+    ini = configparser.ConfigParser(interpolation=None)
+    ini.read(pathlib.Path(executable).resolve().parent / "application.ini", encoding="utf-8")
+    return ini["App"]["Version"]
 
 
 def outcomes(line: dict) -> dict:
@@ -493,6 +542,38 @@ def second_jobs(got: dict, pages: list) -> tuple:
     return jobs, slow
 
 
+def silent_seconds(lists: dict, tests: list, system: str, current: bool) -> dict:
+    """url -> the seconds of a page of muted.tsv of <system> that the round runs: each side that runs it waits until its guard."""
+    unasked = skipped(lists, system, current)[1]
+    silent = {url for where, url in lists["muted"] if where == system}
+    return {test["url"]: GUARD_S[test["timeout"]] * (1 if test["url"] in unasked else SILENT_SIDES[system]) for test in tests if test["url"] in silent}
+
+
+def parts(lists: dict, tests: list, system: str, current: bool) -> int:
+    """The jobs of the first round of <system> (web-tests-part.yml): the seconds of the addresses it runs over PART_S. <current>: muted.tsv
+    is for this round."""
+    unrun = skipped(lists, system, current)[0] | lists["frequency"]
+    silent = silent_seconds(lists, tests, system, current)
+    seconds = sum(silent.get(test["url"], ADDRESS_S) for test in tests if test["url"] not in unrun)
+    return max(1, math.ceil(seconds / PART_S))
+
+
+def matrix(jobs: dict, shard) -> tuple:
+    """(the shards of the matrix of web-tests-part.yml, those a system does not have) for <jobs> per system; <shard>(n) is the name of one."""
+    most = max(jobs.values(), default=0)
+    exclude = [{"os": RUNNERS[system], "shard": shard(n)} for system in SYSTEMS for n in range(jobs.get(system, 0), most)]
+    return [shard(n) for n in range(most)], exclude
+
+
+def first_round(lists: dict, tests: list, current: bool) -> tuple:
+    """(system -> its jobs, the shards, the excluded ones) of the first round; an error when one matrix cannot hold them."""
+    counts = {system: parts(lists, tests, system, current) for system in SYSTEMS}
+    total = sum(counts.values()) + len(SYSTEMS) * FREQUENCY_JOBS
+    if total > MATRIX_JOBS:
+        raise SystemExit(f"the first round asks {total} jobs {counts} and one matrix holds {MATRIX_JOBS}: give each system a matrix of its own")
+    return (counts, *matrix(counts, int))
+
+
 def passes_of(job: int, jobs: int) -> range:
     """The passes of job <job> of <jobs>: each of the FREQUENCY_PASSES falls to one job."""
     return range(job * FREQUENCY_PASSES // jobs, (job + 1) * FREQUENCY_PASSES // jobs)
@@ -816,12 +897,22 @@ def main(argv) -> int:
         for key, seconds in sorted(slow.items()):
             print("too slow for the second round, the verdict will be red: {} {} {:.0f} s".format(*key, seconds))
         if len(argv) > 3:  # the outputs of the step: how many pages, and the matrix of web-tests-part.yml
-            most = max(jobs.values(), default=0)
-            runners = {"linux": "ubuntu-24.04", "windows": "windows-latest"}
-            exclude = [{"os": runners[system], "shard": f"f{n}"} for system in SYSTEMS for n in range(jobs.get(system, 0), most)]
+            shards, exclude = matrix(jobs, "f{}".format)
             with open(argv[3], "a", encoding="utf-8", newline="\n") as outputs:
                 outputs.write("pages={}\njobs={}\nshards={}\nexclude={}\n".format(
-                    len(lines), json.dumps({system: jobs.get(system, 0) for system in SYSTEMS}), json.dumps([f"f{n}" for n in range(most)]), json.dumps(exclude)))
+                    len(lines), json.dumps({system: jobs.get(system, 0) for system in SYSTEMS}), json.dumps(shards), json.dumps(exclude)))
+        return 0
+    if argv[:1] == ["--parts"]:  # <MANIFEST.json> <the outputs of the step>: the jobs of the first round; INVPW_RETAIL_FIREFOX names the retail
+        import folders  # beside this file
+
+        lists = read_lists(lambda name: (HERE / name).read_text(encoding="utf-8"))
+        tests = manifest_tests(json.loads(pathlib.Path(argv[1]).read_text(encoding="utf-8")), folders.run_folders())[0]
+        suite = (HERE / "SHA").read_text(encoding="utf-8").strip()
+        current = lists["header"] == header(suite, retail_version(os.environ["INVPW_RETAIL_FIREFOX"]))
+        counts, shards, exclude = first_round(lists, tests, current)
+        print(f"{len(tests)} tests in the folders, muted.tsv {'is' if current else 'is NOT'} for this suite and retail: {counts} jobs")
+        with open(argv[2], "a", encoding="utf-8", newline="\n") as outputs:
+            outputs.write("counts={}\nshards={}\nexclude={}\n".format(json.dumps(counts), json.dumps(shards), json.dumps(exclude)))
         return 0
     if argv[:1] == ["--studies"]:
         return study(pathlib.Path(argv[1]), read_lists(lambda name: (HERE / name).read_text(encoding="utf-8")), argv[2:])

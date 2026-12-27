@@ -10,7 +10,6 @@ The only clock here is a guard against a page that never reports: it ends as NO_
 from __future__ import annotations
 
 import argparse
-import configparser
 import contextlib
 import importlib.util
 import json
@@ -192,40 +191,6 @@ def published(trust_model: Path, dpr: float):
 SIDES = {"ours": ours, "retail": real, "published": published}
 
 
-def manifest_tests(manifest: dict, folders: list) -> tuple:
-    """(testharness tests to run, what is left out) under the folders: a test is {url, timeout}."""
-    chosen, left_out = [], {}
-
-    def walk(tree, parts, kind):
-        for name, node in sorted(tree.items()):
-            path = parts + [name]
-            if isinstance(node, dict):
-                walk(node, path, kind)
-                continue
-            where = "/".join(path)
-            if not any(where.startswith(folder + "/") for folder in folders):
-                continue
-            for entry in node[1:]:  # [url, extras]; a reftest has its references between the two
-                url, extras = "/" + (entry[0] or where), entry[-1]
-                reason = kind if kind != "testharness" else ("testdriver" if extras.get("testdriver") else None)
-                if reason:
-                    left_out.setdefault(reason, []).append(url)
-                else:
-                    chosen.append({"url": url, "timeout": extras.get("timeout")})
-
-    for kind, tree in manifest["items"].items():
-        if kind != "support":
-            walk(tree, [], kind)
-    return sorted(chosen, key=lambda test: test["url"]), left_out
-
-
-def retail_version(executable: str) -> str:
-    """The version of the retail build, from its application.ini."""
-    ini = configparser.ConfigParser(interpolation=None)
-    ini.read(Path(executable).resolve().parent / "application.ini", encoding="utf-8")
-    return ini["App"]["Version"]
-
-
 def deal(tests: list, costs: dict, shards: int) -> list:
     """The tests of each job: the longest page first, always to the job with the least to do."""
     jobs, loads = [[] for _ in range(shards)], [0.0] * shards
@@ -403,8 +368,8 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     system = platform.system().lower()
     tag = f"{system}-{args.shard}"
-    tests, left_out = manifest_tests(json.loads(args.manifest.read_text(encoding="utf-8")), folders.run_folders())
-    suite, version = (HERE / "SHA").read_text(encoding="utf-8").strip(), retail_version(retail.retail_executable())
+    tests, left_out = judge.manifest_tests(json.loads(args.manifest.read_text(encoding="utf-8")), folders.run_folders())
+    suite, version = (HERE / "SHA").read_text(encoding="utf-8").strip(), judge.retail_version(retail.retail_executable())
     lists = judge.read_lists(lambda name: (HERE / name).read_text(encoding="utf-8"))
     if args.settle:
         lists["frequency"] = set(judge.settle_urls(args.settle.read_text(encoding="utf-8"), system))
@@ -426,6 +391,8 @@ def main() -> int:
             raise RuntimeError("frequency.tsv names pages that are not among the tests: " + ", ".join(sorted(lists["frequency"] - {t["url"] for t in mine})))
     else:
         unrun = unrun | (set() if args.pages else lists["frequency"])
+        if not args.pages:  # a silent page is not in the measured costs, and it takes far longer than an unknown one
+            costs = costs | judge.silent_seconds(lists, tests, system, lists["header"] == judge.header(suite, version))
         mine = deal([test for test in tests if test["url"] not in unrun], costs, args.shards)[args.shard]
     listing = {"system": system, "suite": suite, "retail": version, "repeats": args.repeats, "image": os.environ.get("ImageOS", ""), "tests": [] if args.frequency is not None else [t["url"] for t in mine], "muted": muted, "left_out": left_out}
     if args.published:

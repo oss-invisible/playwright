@@ -854,3 +854,70 @@ def test_the_command_writes_the_jobs_and_the_matrix_of_the_second_round(tmp_path
     written = dict(line.split("=", 1) for line in outputs.read_text(encoding="utf-8").splitlines())
     assert written["pages"] == "1" and json.loads(written["jobs"]) == {"linux": 0, "windows": 38}
     assert len(json.loads(written["shards"])) == 38 and json.loads(written["exclude"]) == [{"os": "ubuntu-24.04", "shard": f"f{n}"} for n in range(38)]
+
+
+def addresses(count, under="/page"):
+    return [{"url": f"{under}{n}.html", "timeout": None} for n in range(count)]
+
+
+PER_JOB = int(judge.PART_S / judge.ADDRESS_S)  # addresses that answer a job of the first round takes
+
+
+def test_the_parts_of_the_first_round_grow_with_the_addresses():
+    the_lists = dict(lists(), frequency=set())
+    for system in judge.SYSTEMS:
+        assert judge.parts(the_lists, addresses(1), system, True) == 1
+        assert judge.parts(the_lists, addresses(PER_JOB), system, True) == 1
+        assert judge.parts(the_lists, addresses(PER_JOB + 1), system, True) == 2
+        assert judge.parts(the_lists, addresses(10 * PER_JOB), system, True) == 10
+    assert judge.parts(dict(lists(), frequency={test["url"] for test in addresses(1000)}), addresses(1000), "linux", True) == 1
+
+
+def test_a_page_of_muted_tsv_the_round_runs_takes_the_guard_of_every_side_that_runs_it():
+    test = [{"url": "/a.html", "timeout": None}]
+    both = dict(lists(muted=[("linux", "/a.html"), ("windows", "/a.html")]), frequency=set())
+    # muted.tsv of another suite or retail: the pages run again, on Linux by both sides and on Windows by retail alone
+    assert judge.silent_seconds(both, test, "linux", False) == {"/a.html": 2 * judge.GUARD_S[None]}
+    assert judge.silent_seconds(both, test, "windows", False) == {"/a.html": judge.GUARD_S[None]}
+    assert judge.silent_seconds(both, [{"url": "/a.html", "timeout": "long"}], "linux", False) == {"/a.html": 2 * judge.GUARD_S["long"]}
+    # a page silent on the Linux retail alone, muted.tsv of this round: ours runs it, retail is not asked
+    linux_only = dict(lists(muted=[("linux", "/a.html")]), frequency=set())
+    assert judge.silent_seconds(linux_only, test, "linux", True) == {"/a.html": judge.GUARD_S[None]}
+    silent = addresses(200, "/silent")
+    muted = dict(lists(muted=[(system, page["url"]) for system in judge.SYSTEMS for page in silent]), frequency=set())
+    assert judge.parts(muted, silent, "linux", False) == 17 and judge.parts(muted, silent, "windows", False) == 9
+    assert judge.parts(muted, silent, "linux", True) == 1
+
+
+def test_the_matrix_of_a_round_excludes_the_jobs_a_system_does_not_have():
+    assert judge.matrix({"linux": 3, "windows": 1}, int) == ([0, 1, 2], [{"os": "windows-latest", "shard": 1}, {"os": "windows-latest", "shard": 2}])
+
+
+def test_a_first_round_that_one_matrix_cannot_hold_is_red():
+    with pytest.raises(SystemExit, match="one matrix holds"):
+        judge.first_round(dict(lists(), frequency=set()), addresses(150 * PER_JOB), True)
+
+
+def test_the_command_writes_the_jobs_and_the_matrix_of_the_first_round(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(judge.HERE))
+    import folders
+
+    tree = {}
+    node = tree
+    for name in folders.run_folders()[0].split("/"):
+        node = node.setdefault(name, {})
+    node.update({f"p{n}.html": ["hash", [None, {}]] for n in range(PER_JOB + 1)})
+    (tmp_path / "MANIFEST.json").write_text(json.dumps({"items": {"testharness": tree}}), encoding="utf-8")
+    (tmp_path / "application.ini").write_text("[App]\nVersion=1.0\n", encoding="utf-8")
+    monkeypatch.setenv("INVPW_RETAIL_FIREFOX", str(tmp_path / "firefox"))
+    outputs = tmp_path / "outputs"
+    assert judge.main(["--parts", str(tmp_path / "MANIFEST.json"), str(outputs)]) == 0
+    written = dict(line.split("=", 1) for line in outputs.read_text(encoding="utf-8").splitlines())
+    assert json.loads(written["counts"]) == {"linux": 2, "windows": 2}
+    assert json.loads(written["shards"]) == [0, 1] and json.loads(written["exclude"]) == []
+
+
+def test_the_jobs_of_the_first_round_come_from_the_judge_and_not_from_the_workflow():
+    workflow = (judge.ROOT / ".github" / "workflows" / "web-tests-part.yml").read_text(encoding="utf-8")
+    assert "judge.py --parts" in workflow
+    assert "needs.plan.outputs.shards" in workflow and "needs.plan.outputs.exclude" in workflow and "needs.plan.outputs.counts" in workflow

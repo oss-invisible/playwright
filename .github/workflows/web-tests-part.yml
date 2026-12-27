@@ -68,9 +68,75 @@ jobs:
       packages: xvfb libnss3-tools pulseaudio pulseaudio-utils
       playwright_wrapper_ref: ${{ github.sha }}
 
+  # The parts of the first round: as many per system as its addresses ask, from one place (wpt_bank/judge.py --parts). A study of pages (20
+  # parts) and the second round (inputs.shards) are given their parts, and the job has no step to do.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      FIRST: ${{ inputs.settle == '' && inputs.pages == '' }}
+    outputs:
+      counts: ${{ steps.parts.outputs.counts }}
+      shards: ${{ steps.parts.outputs.shards }}
+      exclude: ${{ steps.parts.outputs.exclude }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        if: env.FIRST == 'true'
+        with: { fetch-depth: 1, persist-credentials: false }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        if: env.FIRST == 'true'
+        with: { python-version: '3.11' }
+      - name: The commit of the suite
+        if: env.FIRST == 'true'
+        id: suite
+        run: echo "sha=$(tr -d '[:space:]' < wpt_bank/SHA)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        if: env.FIRST == 'true'
+        with:
+          repository: web-platform-tests/wpt
+          ref: ${{ steps.suite.outputs.sha }}
+          path: wpt
+          persist-credentials: false
+          sparse-checkout: |
+            docs
+            tools
+            resources
+            common
+            fonts
+            images
+            media
+            interfaces
+            css/support
+            css/fonts
+            html/resources
+            html/common
+            service-workers/service-worker/resources
+      - name: The folders of the suite that folders.json names
+        if: env.FIRST == 'true'
+        run: git -C wpt sparse-checkout add $(python wpt_bank/folders.py list | tr -d '\r')
+      - uses: ./.github/actions/retail-firefox
+        if: env.FIRST == 'true'
+        timeout-minutes: 3
+      - name: The list of tests of the suite
+        if: env.FIRST == 'true'
+        run: |
+          set -euo pipefail
+          python -m pip install -q -r wpt/tools/manifest/requirements.txt
+          # a checkout with no .git makes the manifest read the folders that are there
+          rm -rf wpt/.git
+          cd wpt
+          python wpt --skip-venv-setup --venv "$RUNNER_TEMP/venv" manifest --no-download -p "$RUNNER_TEMP/MANIFEST.json"
+      - name: The parts of each system
+        if: env.FIRST == 'true'
+        id: parts
+        run: python wpt_bank/judge.py --parts "$RUNNER_TEMP/MANIFEST.json" "$GITHUB_OUTPUT"
+
   bank:
     name: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }} part ${{ matrix.shard }}
-    needs: linux-deps
+    needs: [linux-deps, plan]
     runs-on: ${{ matrix.os }}
     env:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
@@ -83,9 +149,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest]
-        # 28 parts on Linux, 24 on Windows (the --shards below). The second round is the parts of the frequency alone.
-        shard: ${{ fromJSON(inputs.settle != '' && inputs.shards || inputs.pages != '' && '[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]' || '[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]') }}
-        exclude: ${{ fromJSON(inputs.settle != '' && inputs.exclude || '[{"os":"windows-latest","shard":24},{"os":"windows-latest","shard":25},{"os":"windows-latest","shard":26},{"os":"windows-latest","shard":27}]') }}
+        # The parts of each system are those of the job `plan`. The second round is the parts of the frequency alone.
+        shard: ${{ fromJSON(inputs.settle != '' && inputs.shards || inputs.pages != '' && '[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]' || needs.plan.outputs.shards) }}
+        exclude: ${{ fromJSON(inputs.settle != '' && inputs.exclude || inputs.pages != '' && '[]' || needs.plan.outputs.exclude) }}
         # The pages of wpt_bank/frequency.tsv (parts f0 to f19), in judge.FREQUENCY_JOBS jobs per system.
         include: ${{ fromJSON((inputs.pages != '' || inputs.settle != '') && '[]' || '[{"os":"ubuntu-24.04","shard":"f0"},{"os":"ubuntu-24.04","shard":"f1"},{"os":"ubuntu-24.04","shard":"f2"},{"os":"ubuntu-24.04","shard":"f3"},{"os":"ubuntu-24.04","shard":"f4"},{"os":"ubuntu-24.04","shard":"f5"},{"os":"ubuntu-24.04","shard":"f6"},{"os":"ubuntu-24.04","shard":"f7"},{"os":"ubuntu-24.04","shard":"f8"},{"os":"ubuntu-24.04","shard":"f9"},{"os":"ubuntu-24.04","shard":"f10"},{"os":"ubuntu-24.04","shard":"f11"},{"os":"ubuntu-24.04","shard":"f12"},{"os":"ubuntu-24.04","shard":"f13"},{"os":"ubuntu-24.04","shard":"f14"},{"os":"ubuntu-24.04","shard":"f15"},{"os":"ubuntu-24.04","shard":"f16"},{"os":"ubuntu-24.04","shard":"f17"},{"os":"ubuntu-24.04","shard":"f18"},{"os":"ubuntu-24.04","shard":"f19"},{"os":"windows-latest","shard":"f0"},{"os":"windows-latest","shard":"f1"},{"os":"windows-latest","shard":"f2"},{"os":"windows-latest","shard":"f3"},{"os":"windows-latest","shard":"f4"},{"os":"windows-latest","shard":"f5"},{"os":"windows-latest","shard":"f6"},{"os":"windows-latest","shard":"f7"},{"os":"windows-latest","shard":"f8"},{"os":"windows-latest","shard":"f9"},{"os":"windows-latest","shard":"f10"},{"os":"windows-latest","shard":"f11"},{"os":"windows-latest","shard":"f12"},{"os":"windows-latest","shard":"f13"},{"os":"windows-latest","shard":"f14"},{"os":"windows-latest","shard":"f15"},{"os":"windows-latest","shard":"f16"},{"os":"windows-latest","shard":"f17"},{"os":"windows-latest","shard":"f18"},{"os":"windows-latest","shard":"f19"}]') }}
     defaults:
@@ -231,7 +297,7 @@ jobs:
           PART: ${{ matrix.shard }}
           SETTLE: ${{ inputs.settle }}
           JOBS: ${{ inputs.settle != '' && fromJSON(inputs.jobs)[startsWith(matrix.os, 'windows') && 'windows' || 'linux'] || 20 }}
-          SHARDS: ${{ inputs.pages != '' && 20 || (startsWith(matrix.os, 'windows') && 24 || 28) }}
+          SHARDS: ${{ inputs.settle != '' && 1 || inputs.pages != '' && 20 || fromJSON(needs.plan.outputs.counts)[startsWith(matrix.os, 'windows') && 'windows' || 'linux'] }}
         run: |
           RUN=(python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out out
                --shards "$SHARDS")
