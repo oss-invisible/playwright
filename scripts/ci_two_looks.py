@@ -19,9 +19,10 @@ AGAINST RETAIL, WHAT THE RUN AND THE MACHINE ADD IS TAKEN AWAY. The published pa
 it is not the change: the run as a whole stands apart from the run that estimated the numbers, by the same amount on all its machines, so more machines do not average it out. So the deviation
 against ``retail`` is the candidate over its expected value, DIVIDED by the published package over ITS expected value, minus 1 (an entry of ``kind`` ms is not divided). The candidate is expected
 as the file of main says, or of the branch where it tightens. The published package is expected as the file said WHEN IT WAS PUBLISHED: ``ci/two-looks.json`` at the tag ``v<version>`` of the
-version the records name. So a difference a change closed on main and no package has yet reads 0, and so does one main has since declared larger. 79.67.0 was published before the file
+version the records name. A reading of ``NOT_NETTED`` is judged as it reads, the candidate over its expected value: the published package 79.67.0 itself stands from retail there, and
+netting by it would let the same pass in the candidate. So a difference a change closed on main and no package has yet reads 0, and so does one main has since declared larger. 79.67.0 was published before the file
 (``BEFORE_THE_FILE``). A record with no version, or a tag that is neither here nor given by origin: red. A reading that file declared nothing of is expected as the candidate is, and a line says so.
-When the published package itself stands from what was declared of it by more than the margin, a line says by how much; that is no red.
+When the published package itself stands from what was declared of it by more than the margin, a line says by how much; that is no red, and no line is printed for ``NOT_NETTED``.
 
 ON THE LINE OF A RELEASE (the workflow says it, ``LINE_OF_A_RELEASE`` is ``true``) the netted row is not enough: the package of the release is about to be published, and a declared difference that is
 no longer true passes there, since the published package carries the same. So there an entry against ``retail`` with ``between_runs`` is judged a second time as it reads (``retail-raw``: the
@@ -67,6 +68,8 @@ FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified", 
 #: What the workflow sets to ``true`` on the line of a release, and the row that judges retail there as it reads.
 LINE = "LINE_OF_A_RELEASE"
 RAW = "retail-raw"
+#: The readings the published package is never taken away from (the module's AGAINST RETAIL).
+NOT_NETTED = ("scripts_load", "scripts_load_listening")
 #: The config in the tree of a commit, and the key of a record that holds what its published package was published with: (version, cases).
 CONFIG_PATH = "ci/two-looks.json"
 THEN = "published_with"
@@ -303,7 +306,7 @@ def _deviations(records: List[Dict[str, Any]], browser: str, against: str, readi
                 out.append(mine - expected)
             elif theirs <= 0 or expected <= 0:
                 problems.append("%s: %s reads %s on %s, no ratio" % (at, reading, theirs, against))
-            elif against != "retail":
+            elif against != "retail" or reading in NOT_NETTED:
                 out.append(mine / expected - 1)
             else:
                 base = _published_over_its_own(record, reading, entry, theirs, rounds, at, problems)
@@ -346,10 +349,10 @@ RULES = {"published": "the candidate is not slower than the published package", 
          RAW: "on the line of a release, what is declared of retail still holds on what this round read"}
 
 
-def _why(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float) -> str:
+def _why(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float, netted: bool) -> str:
     """What the line of a red reading says besides red: how far, the limit passed, the rule and what to do."""
     scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
-    taken = ", with what the published package stands from its declaration there taken away" if reference == "retail" and entry.get("kind") != "ms" else ""
+    taken = ", with what the published package stands from its declaration there taken away" if reference == "retail" and netted and entry.get("kind") != "ms" else ""
     if reference == RAW:
         taken = " as they read"
     return ("%+.1f%s from the expected value on %d machines%s, beyond the limit of %.1f%s. Rule: %s. To correct: compare the loads of the browsers in the artifacts two-looks-* of the run and find what "
@@ -411,7 +414,7 @@ def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str,
                     if len(values) == len(both):
                         red[(case, reading, reference)] = _beyond(values, entry, reference, config["red"])
                         if red[(case, reading, reference)]:
-                            why[(case, reading, reference)] = _why(values, entry, reference, config["red"])
+                            why[(case, reading, reference)] = _why(values, entry, reference, config["red"], reading not in NOT_NETTED)
     return red
 
 
@@ -445,7 +448,7 @@ def of_the_published(config: Dict[str, Any], records: Records) -> List[str]:
         machines = [record for record in machines if THEN in record]
         for reading, references in readings.items():
             entry = references.get("retail")
-            if not machines or not entry or entry.get("kind") == "ms":
+            if not machines or not entry or entry.get("kind") == "ms" or reading in NOT_NETTED:
                 continue
             version = machines[0][THEN][0]
             if any(_then(record, reading) is None for record in machines):
