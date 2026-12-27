@@ -7,6 +7,7 @@ import difflib
 import html
 import os
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -19,6 +20,20 @@ PREF = re.compile(r'^\s*(?:sticky_)?pref\(\s*"([^"]+)"\s*,\s*(.*?)\)\s*;', re.M)
 
 def files(root):
     return {os.path.relpath(os.path.join(where, name), root).replace("\\", "/"): os.path.getsize(os.path.join(where, name)) for where, _, names in os.walk(root) for name in names}
+
+
+def sections(path):
+    """{section name: size in the file} of an ELF64 or PE binary."""
+    data = Path(path).read_bytes()
+    if data[:4] == b"\x7fELF":
+        table, entry, count, names = struct.unpack_from("<Q", data, 0x28)[0], *struct.unpack_from("<3H", data, 0x3A)
+        rows = [struct.unpack_from("<IIQQQQ", data, table + i * entry) for i in range(count)]
+        text = rows[names][4]
+        return {data[text + r[0]:data.index(b"\0", text + r[0])].decode(): r[5] for r in rows[1:]}
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    count, optional = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
+    rows = [struct.unpack_from("<8sIIII", data, pe + 24 + optional + i * 40) for i in range(count)]
+    return {r[0].rstrip(b"\0").decode(): r[1] for r in rows}
 
 
 def shipped(root, entries):
@@ -49,7 +64,12 @@ def main(out_path):
         out += ["%10d %s" % (sizes[n], n) for n in sorted(only)]
     out.append("== files of both sides over 1 MB (retail, ours)")
     out += ["%10d %10d %s" % (theirs_files[n], our_files[n], n) for n in sorted(set(our_files) & set(theirs_files)) if theirs_files[n] > 1e6]
-    (their_config, their_prefs), (our_config, our_prefs) = shipped(retail, omni.entries), shipped(ours, omni.entries)
+    for name in sorted(set(our_files) & set(theirs_files)):
+        if theirs_files[name] > 5e5 and name.rsplit("/", 1)[-1].rsplit(".", 1)[-1] in ("so", "dll", "exe"):
+            a, b = sections(os.path.join(retail, name)), sections(os.path.join(ours, name))
+            out.append("== sections of %s (retail, ours, ours-retail)" % name)
+            out += ["%10d %10d %+10d %s" % (a.get(s, 0), b.get(s, 0), b.get(s, 0) - a.get(s, 0), s) for s in sorted(set(a) | set(b))]
+    (their_config, their_prefs), (our_config, our_prefs) =shipped(retail, omni.entries), shipped(ours, omni.entries)
     if not their_config or not our_config or len(their_prefs) < 100 or len(our_prefs) < 100:
         raise SystemExit("FAIL read: config %d and %d lines, prefs %d and %d" % (len(their_config), len(our_config), len(their_prefs), len(our_prefs)))
     out.append("== build configuration: retail against ours")
