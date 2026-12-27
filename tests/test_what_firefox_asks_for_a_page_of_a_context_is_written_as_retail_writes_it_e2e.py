@@ -1,7 +1,7 @@
 """What Firefox asks for a page of a context is written on the wire as retail Firefox writes it: the page and an image of it, its icon,
 and the picture Firefox takes of a visited page. A context that is offline sends none of it.
 
-Retail Firefox 162 and then ours load the same page of a site on this host, each behind a SOCKS5 proxy of its own, so what the server
+Retail Firefox and then ours load the same page of a site on this host, each behind a SOCKS5 proxy of its own, so what the server
 hears is what each browser wrote. The page of ours is in a context with a user agent and a language of its own. Both browsers are then
 asked, from their own scope, for the picture of the page (``BackgroundPageThumbs``, what the new tab does some minutes after a visit).
 The method and the names and order of the header lines of each request of ours are those of retail, and so is every value but the two
@@ -9,8 +9,8 @@ that are each browser's own: the user agent and the language, which in ours are 
 proxy. Then the context goes offline: the page changes its icon and asks for a file, a picture is asked for, and the server hears nothing;
 online again, the same road carries a request.
 
-The document and its image are what a page carries and are the control: an engine that gives a context to the loads of a page only
-passes them and fails for the icon and the picture.
+The document, its image and its icon are the control. Seen on firefox-79 (run 52143377941): those three are already as they must be; the
+document of the picture and its image went direct, with the browser's user agent and language, and left a context that was offline.
 """
 from __future__ import annotations
 
@@ -54,7 +54,10 @@ return JSON.stringify((BackgroundPageThumbs._captureQueue || []).length);
 """
 # The page starts the load of the document itself, so that it is a navigation of the content in both browsers.
 START = b"<!doctype html><title>start</title><script>onload = () => setTimeout(() => location.assign('/doc'))</script>"
-DOC = b'<!doctype html><title>doc</title><link rel="icon" href="/icon.png"><img src="/sub.png">'
+# The image is hidden on purpose. Firefox raises the priority of an image when the frame of the image is built (imgRequest::BoostPriority),
+# which races with the request leaving, so retail itself writes a shown one as u=4 or as u=5 (ten visits, run 52142738789: five and five
+# on Windows, eight and two on Linux). A hidden one has no frame: u=5 in ten visits of ten, in both.
+DOC = b'<!doctype html><title>doc</title><link rel="icon" href="/icon.png"><img hidden src="/sub.png">'
 PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
     "1f15c4890000000d49444154789c6360f8cfc0f01f0005000201a5f645400000000049454e44ae426082")
