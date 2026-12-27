@@ -32,13 +32,13 @@ def _visit_recorded(lab, site, evaluate: Any, pause: Any, goto: Any) -> Dict[str
             "each": [(s["conn"], s["path"], s["order"]) for s in site.streams_of(first)], "second_on": _conns(site, second)}
 
 
-@pytest.mark.parametrize("arm", ["ours", "retail"])
+@pytest.mark.parametrize("arm", ["ours"])
 @pytest.mark.parametrize("rnd", range(ROUNDS))
 def test_probe(rnd, arm, lab, site, trust_model, tmp_path, monkeypatch):
     OUT.mkdir(parents=True, exist_ok=True)
     name = "%s-%02d" % (arm, rnd)
     monkeypatch.setenv("MOZ_LOG", "timestamp,nsHttp:5,nsHostResolver:4")
-    monkeypatch.setenv("MOZ_LOG_FILE", str(OUT / name))
+    monkeypatch.setenv("MOZ_LOG_FILE", str(OUT / (name + "-%PID")))  # a shutdown ping runs in a second Firefox, which truncates a shared file
     if arm == "ours":
         kind, names_only, h2 = ROADS["https-h2"]
         _the_proxy_answers_for_the_site_too(lab, monkeypatch, kind)

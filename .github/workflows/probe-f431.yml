@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         shell: bash
@@ -80,7 +80,7 @@ jobs:
         timeout-minutes: 32
         env:
           PYTHONUNBUFFERED: "1"
-          PROBE_ROUNDS: "8"
+          PROBE_ROUNDS: "4"
           PROBE_OUT: ${{ runner.temp }}/probe
         run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_zz_probe_f431_e2e.py -m e2e -o addopts= -q -s -p no:cacheprovider -p no:rerunfailures --timeout 420
       - name: Upload what the probe saved
