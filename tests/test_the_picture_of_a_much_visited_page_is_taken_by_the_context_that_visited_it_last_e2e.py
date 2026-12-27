@@ -6,13 +6,19 @@ proxy of its own, visit the same ten sites; the first context is the last visito
 Every one of those requests must come by the proxy of that last visitor, with its user agent and without a cookie. The client hears
 nothing of them, and the processes that took the pictures are gone. A context that closes while one of its pictures is being taken
 leaves the browser working, and nothing of that context goes out after it.
+
+The page reports what it reads of the window it is in, when visited and when pictured. In a picture its screen, pixel ratio, languages
+and time zone are the ones the pages of that context read, so that the second load of a page shows no other machine; and its window is
+the one Mozilla sizes for a picture (``BackgroundPageThumbs``: at most 1024 CSS pixels wide, as tall as the screen's shape).
 """
 from __future__ import annotations
 
+import itertools
 import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
@@ -36,13 +42,26 @@ PREFS = {
     "browser.newtabpage.activity-stream.topSitesRows": 2,
     "browser.newtabpage.activity-stream.default.sites": "",
 }
+# What the page reads of the window it is in; what a picture must read as the pages of its context do.
+PAGE = """<!doctype html><title>kept</title><p>kept<script>
+new Image().src = '/read?' + new URLSearchParams({n: '%TOKEN%', sw: screen.width, sh: screen.height, aw: screen.availWidth,
+  ah: screen.availHeight, depth: screen.colorDepth, dpr: devicePixelRatio, lang: navigator.languages.join(),
+  zone: Intl.DateTimeFormat().resolvedOptions().timeZone, w: innerWidth, h: innerHeight, ow: outerWidth, oh: outerHeight,
+  length: history.length, seen: document.visibilityState});
+</script>"""
+OF_THE_MACHINE = ("sw", "sh", "aw", "ah", "depth", "dpr", "lang", "zone")
 
 
 class _Site:
-    """One server per address, one log for all: ``(host, pragma, user agents, cookie, source address)`` of every request."""
+    """One server per address. ``log``: ``(host, pragma, user agents, cookie, source address)`` of every request for the page.
+    ``reads``: ``((host, taken for a picture), what the page read, user agents, cookie, source address)`` of every report.
+    """
 
     def __init__(self) -> None:
         self.log = []
+        self.reads = []
+        self.loads = {}
+        self.tokens = itertools.count()
         self.stall = None  # The host whose next request with Pragma: no-cache is answered late.
         self.stalled = threading.Event()
         self.servers = {}
@@ -55,6 +74,14 @@ class _Site:
             def do_GET(self):
                 host = self.headers.get("Host", "").split(":")[0]
                 background = self.headers.get("Pragma") == "no-cache"
+                asked = urlsplit(self.path)
+                if asked.path == "/read":
+                    said = dict(parse_qsl(asked.query))
+                    site.reads.append((site.loads[said.pop("n")], said, self.headers.get_all("User-Agent"),
+                                       self.headers.get("Cookie"), self.client_address[0]))
+                    self.send_response(204)
+                    self.end_headers()
+                    return
                 page = self.path == "/kept"
                 if page:
                     site.log.append((host, self.headers.get("Pragma"), self.headers.get_all("User-Agent"),
@@ -63,13 +90,17 @@ class _Site:
                     site.stall = None
                     site.stalled.set()
                     time.sleep(20)
-                body = b"<!doctype html><title>kept</title><p>kept" if page else b""
+                body = b""
+                if page:
+                    token = str(next(site.tokens))
+                    site.loads[token] = (host, background)
+                    body = PAGE.replace("%TOKEN%", token).encode()
                 self.send_response(200 if page else 404)
                 self.send_header("Content-Type", "text/html")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
                 if page:
-                    self.send_header("Set-Cookie", "visited=1; Path=/")
+                    self.send_header("Set-Cookie", "%s=1; Path=/" % ("pictured" if background else "visited"))
                 self.end_headers()
                 try:
                     self.wfile.write(body)
@@ -112,6 +143,28 @@ def _visit(page, site: _Site, hosts) -> None:
         page.goto(site.url(host))
 
 
+def _check_what_the_pictures_read(reads: list, expected: dict, hosts) -> None:
+    """A picture reads the machine of its context in the window Mozilla sizes for it, and carries no cookie of the visit."""
+    ordinary = {}
+    for side in (FIRST, SECOND):
+        ordinary[side[0]] = {tuple(said[key] for key in OF_THE_MACHINE)
+                             for (_, pictured), said, _, _, source in reads if not pictured and source == side[1]}
+        print("ordinary", side[0], sorted(ordinary[side[0]]))
+        assert len(ordinary[side[0]]) == 1, "the pages of the %s context read more than one machine: %r" % (side[0], ordinary[side[0]])
+    pictures = [entry for entry in reads if entry[0][1]]
+    for (host, _), said, agents, cookie, source in pictures:
+        print("picture", host, expected[host][0], sorted(said.items()), cookie)
+    assert {host for (host, _), *_ in pictures} >= set(hosts), "pictures that reported nothing: %r" % pictures
+    for (host, _), said, agents, cookie, source in pictures:
+        name, road, agent = expected[host]
+        assert (source, agents) == (road, [agent]), "a request of the picture of %s: %r %r" % (host, source, agents)
+        assert cookie in (None, "pictured=1"), "the picture of %s carries a cookie of the visit: %r" % (host, cookie)
+        assert {tuple(said[key] for key in OF_THE_MACHINE)} == ordinary[name], "the picture of %s reads another machine: %r" % (host, said)
+        width, screen_width, screen_height = int(said["w"]), int(said["sw"]), int(said["sh"])
+        assert width == min(1024, screen_width), "the window of the picture of %s: %r" % (host, said)
+        assert abs(int(said["h"]) - width * screen_height / screen_width) <= 1, "the window of the picture of %s: %r" % (host, said)
+
+
 def _stay_quiet(page, seconds: int) -> None:
     """A window in which nothing more must go out, long enough also for the processes of the pictures to end."""
     page.wait_for_timeout(seconds * 1000)
@@ -145,7 +198,8 @@ def test_each_picture_leaves_by_the_context_that_visited_the_page_last(firefox_b
             heard = []
             for context in (first, second):
                 context.on("page", lambda page: heard.append(("page", page.url)))
-                context.on("request", lambda request: heard.append(("request", request.url)) if request.url.endswith("/kept") else None)
+                context.on("request", lambda request: heard.append(("request", request.url))
+                           if request.url.endswith("/kept") or "/read?" in request.url else None)
             before = _engine_processes(firefox_binary)
             site.stall = of_first[-1]
 
@@ -162,7 +216,7 @@ def test_each_picture_leaves_by_the_context_that_visited_the_page_last(firefox_b
                     second_page.mouse.move(40 + turn % 7, 40)
                 if closed_at is None and site.stalled.is_set():
                     first.close()
-                    closed_at = len(site.log)
+                    closed_at, read_at = len(site.log), len(site.reads)
                 pictured = {entry[0] for entry in site.background()}
                 if closed_at is not None and pictured >= set(of_second):
                     break
@@ -174,9 +228,12 @@ def test_each_picture_leaves_by_the_context_that_visited_the_page_last(firefox_b
                      if entry[4] != expected[entry[0]][1] or entry[2] != [expected[entry[0]][2]] or entry[3] is not None]
             assert not wrong, "a picture must leave by the last visitor's proxy, with its user agent and no cookie: %r" % wrong
             after_the_close = [entry for entry in site.log[closed_at:] if entry[4] == FIRST[1]]
+            after_the_close += [entry for entry in site.reads[read_at:] if entry[4] == FIRST[1]]
             assert not after_the_close, "the closed context still sent: %r" % after_the_close
             assert not [entry for entry in site.log if entry[4] not in (FIRST[1], SECOND[1])], "a request out of every proxy: %r" % site.log
             assert not heard, "the client must hear nothing of the pictures: %r" % heard
+            # A picture of the first context taken before it closed reports too, but only the second's are all sure to be there.
+            _check_what_the_pictures_read(site.reads, expected, of_second)
             # One process left by each picture would be five more at the least.
             left = _engine_processes(firefox_binary)
             assert left <= before + 3, "processes of the pictures are left: %d before, %d after" % (before, left)
