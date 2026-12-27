@@ -19,6 +19,7 @@ import datetime
 import inspect
 import sys
 import traceback
+import warnings
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -28,6 +29,7 @@ from typing import (
     List,
     Mapping,
     Optional,
+    Set,
     TypedDict,
     Union,
     cast,
@@ -150,7 +152,15 @@ class Channel(AsyncIOEventEmitter):
         return result[key]
 
 
+# MODIFIED by invisible_playwright: an event of this client that this package never sends is said at the subscription,
+# once in a process. A warning and not an error: a script that subscribes only to write a log keeps running.
+_SAID_NEVER_SENT: Set[str] = set()
+
+
 class ChannelOwner(AsyncIOEventEmitter):
+    #: MODIFIED by invisible_playwright: the events of this object that never fire, each with what a subscriber is told.
+    _never_sent: Dict[str, str] = {}
+
     def __init__(
         self,
         parent: Union["ChannelOwner", "Connection"],
@@ -213,6 +223,11 @@ class ChannelOwner(AsyncIOEventEmitter):
             )
 
     def _add_event_handler(self, event: str, k: Any, v: Any) -> None:
+        # MODIFIED by invisible_playwright: `on`, `once`, `expect_event` and `wait_for_event` all come through here.
+        sentence = self._never_sent.get(event)
+        if sentence and sentence not in _SAID_NEVER_SENT:
+            _SAID_NEVER_SENT.add(sentence)
+            warnings.warn(sentence)
         if not self.listeners(event):
             self._update_subscription(event, True)
         super()._add_event_handler(event, k, v)
