@@ -67,6 +67,10 @@ class SystemInput:
         width, height = self._user32.GetSystemMetrics(0), self._user32.GetSystemMetrics(1)
         self._send_mouse(self.MOVE | self.ABSOLUTE, round(x * 65535 / (width - 1)), round(y * 65535 / (height - 1)))
 
+    def shift(self, dx: int, dy: int) -> None:
+        """One movement in the counts of the mouse, as a device gives it: the raw input of a window reads them as they are."""
+        self._send_mouse(self.MOVE, dx, dy)
+
     def button(self, step: Tuple[str, str], count: int = 1) -> None:
         self._send_mouse(self.BUTTONS[step])  # the system counts the clicks itself
 
