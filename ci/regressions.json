@@ -6488,6 +6488,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_an_exposed_function_answers_as_on_stock_e2e.py::test_in_a_frame_of_another_site_a_call_reads_and_answers_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A function exposed by the client told the page a length of 1 where stock's says 0: the export counted the rest parameter of the function it was made from.",
+  "fix": "oss-invisible/firefox_antidetect_patch@8414f372f964202d326418839540fe3a409311f3",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_pointer_server.py::test_an_offscreen_target_is_scrolled_to_by_the_action_and_then_walked_to",
   "os": [
    "linux",

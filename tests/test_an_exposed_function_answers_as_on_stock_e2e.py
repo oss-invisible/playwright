@@ -7,6 +7,9 @@ of them and what the page receives of a Python result must be what stock Playwri
 
 The same document runs on stock Playwright's Firefox first and on ours second, driven by the clients of each, and the two records are
 compared. The document's own timer makes the calls: an evaluate of the client would leave frames and builtins of its own in them.
+It runs twice: as a top document, and as a frame of another site (served from another host, in a process of its own in ours), where it
+must read the same. Workers (one of the top page's site, one of the frame's) find none of the three functions, on stock and on ours:
+the globals the client asks for are the documents' only.
 
 THE DECLARED DIFFERENCES, each asserted on both sides so that it is red when it goes away or changes:
 stock-test: tests/test_an_exposed_function_answers_as_on_stock_e2e.py::test_the_function_differs_from_stock_only_as_declared
@@ -26,6 +29,7 @@ import re
 from urllib.parse import ParseResult, urlparse
 
 import pytest
+from _fission_frames import Sites, assert_other_process, wait_frame
 from _popup_geometry import in_a_thread_of_its_own
 from _stock_twin import stock_client
 
@@ -111,9 +115,38 @@ setTimeout(async () => { try {
     };
     window.record = {same, declared};
 } catch (e) { window.failed = String(e) + ' | ' + e.stack; }
-console.log('done'); }, 0);
+if (parent === window) console.log('done');
+else parent.postMessage({kind: 'record', record: window.record || null, failed: window.failed || null}, '*');
+}, 0);
 </script>
 """ % len(RESULTS)
+
+#: Appended to PAGE when it is the frame of another site: what the frame's own worker finds goes to the top page.
+FRAME_WORKER = """<script>
+const worker = new Worker('/worker.js');
+worker.onmessage = (e) => parent.postMessage({kind: 'worker', worker: e.data}, '*');
+worker.onerror = (e) => parent.postMessage({kind: 'worker', worker: {error: e.message}}, '*');
+</script>
+"""
+
+#: What a worker finds of the three functions.
+WORKER = """postMessage({types: [typeof take, typeof give, typeof fail], names: ['take', 'give', 'fail'].filter(n => n in self)});"""
+
+#: The top page, of another site than its frame: it collects what the frame read, what the frame's worker found and what its own found.
+TOP = """<!doctype html><title>stock twin, two sites</title><body>
+<script>
+const got = {};
+const report = () => { if (got.frame && got.frameWorker && got.topWorker) { window.seen = got; console.log('done'); } };
+addEventListener('message', (e) => {
+    if (e.data.kind === 'record') got.frame = e.data; else got.frameWorker = e.data.worker;
+    report();
+});
+const worker = new Worker('/worker.js');
+worker.onmessage = (e) => { got.topWorker = e.data; report(); };
+worker.onerror = (e) => { got.topWorker = {error: e.message}; report(); };
+</script>
+<iframe src="%s"></iframe>
+"""
 
 
 def _canon(value, seen=None):
@@ -145,13 +178,19 @@ def _fail():
     raise ValueError("python said no")
 
 
-def _session(browser, url):
-    """What the document read and received, and what Python received of it, on ``browser``."""
-    page = browser.new_page()
+def _expose(page):
+    """The three functions of every document here; returns what Python receives of ``take``."""
     taken = []
     page.expose_function("take", lambda *args: taken.append([_canon(a) for a in args]))
     page.expose_function("give", lambda i: RESULTS[i])
     page.expose_function("fail", _fail)
+    return taken
+
+
+def _session(browser, url):
+    """What the document read and received, and what Python received of it, on ``browser``."""
+    page = browser.new_page()
+    taken = _expose(page)
     with page.expect_console_message(lambda message: message.text == "done"):
         page.goto(url, wait_until="load")
     record, failed = page.evaluate("[window.record || null, window.failed || null]")
@@ -160,42 +199,91 @@ def _session(browser, url):
     return record
 
 
-@pytest.fixture(scope="module")
-def both(firefox_binary, tmp_path_factory):
-    """(stock's record, ours), the same document."""
-    from invisible_playwright import InvisiblePlaywright
+def _two_sites_session(browser, sites, prove_other_process):
+    """What the document read as a frame of another site and Python received of it, and what the workers of both sites found."""
+    page = browser.new_page()
+    taken = _expose(page)
+    with page.expect_console_message(lambda message: message.text == "done"):
+        page.goto(sites.url("A", "/top.html"), wait_until="load")
+    seen = page.evaluate("window.seen")
+    if prove_other_process:
+        assert_other_process(page.main_frame, wait_frame(page, sites.origin["B"], "/frame.html"))
+    record, failed = seen["frame"]["record"], seen["frame"]["failed"]
+    assert failed is None and record is not None, failed
+    record["same"]["taken"] = taken
+    return {"record": record, "workers": {"top": seen["topWorker"], "frame": seen["frameWorker"]}}
 
-    document = tmp_path_factory.mktemp("twin") / "twin.html"
-    document.write_text(PAGE, encoding="utf-8")
-    url = document.as_uri()
+
+def _on_both(firefox_binary, session):
+    """(``session(browser, is_ours)`` on stock's Firefox, the same on ours), each driven by its own client."""
+    from invisible_playwright import InvisiblePlaywright
 
     def on_stock():
         with stock_client()() as p:
             browser = p.firefox.launch()
             try:
-                return _session(browser, url)
+                return session(browser, False)
             finally:
                 browser.close()
 
     stock = in_a_thread_of_its_own(on_stock)
     with InvisiblePlaywright(seed=4243, binary_path=firefox_binary, headless=True) as browser:
-        ours = _session(browser, url)
+        ours = session(browser, True)
     return stock, ours
 
 
-def test_a_call_reads_and_answers_as_on_stock(both):
-    stock, ours = both
-    differences = ["%s: stock %r, ours %r" % (key, stock["same"][key], ours["same"][key])
-                   for key in stock["same"] if stock["same"][key] != ours["same"][key]]
+@pytest.fixture(scope="module")
+def both(firefox_binary, tmp_path_factory):
+    """(stock's record, ours), the same document."""
+    document = tmp_path_factory.mktemp("twin") / "twin.html"
+    document.write_text(PAGE, encoding="utf-8")
+    url = document.as_uri()
+    return _on_both(firefox_binary, lambda browser, _: _session(browser, url))
+
+
+@pytest.fixture(scope="module")
+def two_sites(firefox_binary):
+    """(stock's, ours): the same document as a frame of another site, and the workers of both sites."""
+    with Sites() as sites:
+        sites.route("A", "/top.html", TOP % sites.url("B", "/frame.html"))
+        sites.route("B", "/frame.html", PAGE + FRAME_WORKER)
+        for site in ("A", "B"):
+            sites.route(site, "/worker.js", WORKER, ctype="text/javascript")
+        # The proof that the frame has a process of its own is asked of ours only: stock Playwright keeps both sites in one.
+        return _on_both(firefox_binary, lambda browser, is_ours: _two_sites_session(browser, sites, is_ours))
+
+
+def _assert_the_same(stock, ours):
+    differences = ["%s: stock %r, ours %r" % (key, stock[key], ours[key]) for key in stock if stock[key] != ours[key]]
     assert not differences, "\n".join(differences)
 
 
-def test_the_function_differs_from_stock_only_as_declared(both):
-    stock, ours = both
-    stock, ours = stock["declared"], ours["declared"]
+def _assert_only_as_declared(stock, ours):
     assert stock["name"] == "" and ours["name"] == "take", (stock["name"], ours["name"])
     assert "[native code]" not in stock["source"], stock["source"]
     assert ours["source"] == "function take() {\n    [native code]\n}", ours["source"]
     assert stock["promise"] == ["Replaced", False] and ours["promise"] == ["Promise", True], (stock["promise"], ours["promise"])
     assert stock["rejectionKeys"] == ["name", "stack"] and "File " in stock["rejectionStack"], stock
     assert ours["rejectionKeys"] == ["name"] and "File " not in ours["rejectionStack"], ours
+
+
+def test_a_call_reads_and_answers_as_on_stock(both):
+    stock, ours = both
+    _assert_the_same(stock["same"], ours["same"])
+
+
+def test_the_function_differs_from_stock_only_as_declared(both):
+    stock, ours = both
+    _assert_only_as_declared(stock["declared"], ours["declared"])
+
+
+def test_in_a_frame_of_another_site_a_call_reads_and_answers_as_on_stock(two_sites):
+    stock, ours = two_sites
+    _assert_the_same(stock["record"]["same"], ours["record"]["same"])
+    _assert_only_as_declared(stock["record"]["declared"], ours["record"]["declared"])
+
+
+def test_no_worker_of_either_site_has_the_exposed_functions_as_on_stock(two_sites):
+    stock, ours = two_sites
+    nothing = {"types": ["undefined"] * 3, "names": []}
+    assert stock["workers"] == ours["workers"] == {"top": nothing, "frame": nothing}, (stock["workers"], ours["workers"])
