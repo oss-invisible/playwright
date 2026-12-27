@@ -524,7 +524,7 @@ def _twin(firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> T
         finally:
             chrome.close()
     try:
-        with RetailSession(executable, CASES[CASE][0]) as session:
+        with RetailSession(executable, CASES[CASE][0], hidden=True) as session:      # on Windows a desktop of its own, as ours: a covered window reads other times
             driver = RetailDriver(session)
             driver.content = ours["scales"]["chrome_inner"]        # type: ignore[attr-defined]
             _size_as_ours(driver)
