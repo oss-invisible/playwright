@@ -138,7 +138,10 @@ NO_RULE = "none (the configuration that names it was not read)"
 # ("stock does not read") says no difference. A sentence goes on over a line break (and a comment leader) and ends at a full stop, "!" or "?"
 # followed by a space and at a blank line; shape (1) is also cut at ":" and ";" (a clause). GAP is what may stand inside one.
 _LEAD = r"(?:(?:///?|#|\*)[ \t]*)?"
-_BREAK = r"[ \t]*\r?\n[ \t]*" + _LEAD + r"(?=\S)"
+# A line break inside a sentence is read in one way only: the blanks before it belong to the break, and a comment leader followed by text is taken
+# with it. With two ways per line a paragraph of sixty commented or blank-ended lines was never finished.
+_BREAK = (r"(?<![ \t])[ \t]*\r?\n[ \t]*"
+          r"(?:(?://+(?!/)|#|\*)[ \t]*(?=\S)|(?!(?://+(?!/)|#|\*)[ \t]*\S))(?=\S)")
 _GAP = r"(?:[^.!?:;\r\n]|\.(?=\S)|" + _BREAK + ")"            # inside a clause
 _SENTENCE = r"(?:[^.!?\r\n]|\.(?=\S)|" + _BREAK + ")"         # inside a sentence
 _SEP = r"(?:[ \t]+|[ \t]*\r?\n[ \t]*" + _LEAD + ")"

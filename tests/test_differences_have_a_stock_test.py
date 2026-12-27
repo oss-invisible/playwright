@@ -708,7 +708,16 @@ def test_short_crlf_lines_are_read_one_way():
     assert load_script().find_markers("retail\r\n" + "1,\r\n" * 40) == []
 
 
-PINNED_SHA256 = "ebc5ca6999a1a2775f5a656b4fac375d481dbf585e8b249e5ed47243dc476591"
+def test_blank_ended_and_commented_lines_are_read_one_way():
+    """A blank at the end of a line and a comment leader had the same two readings: sixty such lines after the word retail were never finished."""
+    find = load_script().find_markers
+    for line in ("1, \n", "# 1,\n", "// 1,\n", "/// 1,\n", "* 1, \n"):
+        assert find("retail \n" + line * 60) == [], line
+    for text in ("# a difference \n# from retail", "// the screen differs \t\n// from stock", "* a difference\n* from retail"):
+        assert len(find(text)) == 1, text
+
+
+PINNED_SHA256 = "430bc61d844e326ab6b7db4466789dd4af088826aedf4c0c887e1e3bb0ba055f"
 
 
 def test_the_script_of_this_repository_is_the_pinned_copy_of_the_reference():
