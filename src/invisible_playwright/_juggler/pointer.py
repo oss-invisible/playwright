@@ -793,13 +793,6 @@ class Pointer:
         self._stays = False
         self.walked = False
         override = self.approach(frame_id, selector, position, trial, element, ready)
-        if not trial:  # a trial the caller asked for is no gesture
-            # The page can move the element between the walk and the action: it comes back into view as before the walk.
-            reaching = run
-
-            def run(*args, **kwargs):
-                with self._by_wheel():
-                    return reaching(*args, **kwargs)
         if self._stays:
             plain = run
 
@@ -838,14 +831,9 @@ class Pointer:
 
     def _by_wheel(self):
         """While this block runs, an element out of view is brought in with the wheel (the core's `Actions.by_wheel`),
-        turned by this hand: the pointer walks over the box that hides it, the notches follow `plan_scroll`, on this clock.
-        When the wheel turns inside an action, the pointer then walks onto the element again (`_reach_back`)."""
+        turned by this hand: the pointer walks over the box that hides it, the notches follow `plan_scroll`, on this clock."""
         return self.actions.by_wheel(move_to=self._reach_move, plan=self._reach_plan, budget_s=self.hand.max_seconds,
-                                     now=_CLOCK.now, sleep=_CLOCK.sleep, back=self._reach_back)
-
-    def _reach_back(self, x: float, y: float) -> None:
-        """Walk the pointer onto the element after the wheel of the action; the last event is the action's own."""
-        self._quietly(lambda: self._travel(x, y))
+                                     now=_CLOCK.now, sleep=_CLOCK.sleep)
 
     def _reach_move(self, x: float, y: float) -> None:
         """Walk the pointer to where the wheel will turn."""

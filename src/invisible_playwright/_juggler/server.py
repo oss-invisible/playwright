@@ -2388,11 +2388,9 @@ class FrameDispatcher(Dispatcher):
             if position is None and hand is not None and hand.active:
                 position = hand.landing_offset
             ends[end + "_position"] = position
-        # Until the button goes down it is a click's road: a source out of view is brought in with the wheel.
-        with hand._by_wheel() if hand is not None and hand.active else contextlib.nullcontext():
-            self.actions.drag_and_drop(params["source"], params["target"],
-                                       timeout=self._timeout(params), steps=params.get("steps"),
-                                       frame_id=self.frame_id, **ends, **opts)
+        self.actions.drag_and_drop(params["source"], params["target"],
+                                   timeout=self._timeout(params), steps=params.get("steps"),
+                                   frame_id=self.frame_id, **ends, **opts)
         return None
 
     def _policy_limits_scripts_or_styles(self) -> bool:

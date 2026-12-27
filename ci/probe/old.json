@@ -1,19 +1,19 @@
 {
-  "line": "e78-finale",
-  "run_id": 51547633250,
-  "series_sha": "1c50d608bb43d1df24c266f15c0f7c863a228dff",
-  "core_sha": "0d81955d528e4c2a1d59ce476e941fc93b6f8220",
-  "seal_tag": "firefox-78-candidate",
+  "line": "r80-union-2",
+  "run_id": 51991355337,
+  "series_sha": "cdaea4aa6bfbe531ab407afdcdac98cbe3395e6e",
+  "core_sha": "2c852f4a0ce4f2b82a543a0df8385f16d9dac486",
+  "seal_tag": "firefox-80",
   "systems": {
     "linux-x86_64": {
       "artifact": "asset-linux-x86_64",
-      "sha256": "aeb23dbd99942aebe390640273f538497f810b49922aad0803b82f758e736dda"
+      "sha256": "aa4eb79720ad2f7aaa1cfd56e6532efe06109a2084414b179c6a2527cc21f473"
     },
     "win-x86_64": {
       "artifact": "asset-win-x86_64",
-      "sha256": "0cedc4ea447542662f882cb4089c5561d84227e28007ecc8ae8f0a56edf4720a"
+      "sha256": "d1b1b485546184483267c2ed0b779c91d0d95805baa4e933967122148c69ac9e"
     }
   },
   "core_run": 52083680198,
-  "core_commit": "0d81955d528e4c2a1d59ce476e941fc93b6f8220"
+  "core_commit": "2c852f4a0ce4f2b82a543a0df8385f16d9dac486"
 }

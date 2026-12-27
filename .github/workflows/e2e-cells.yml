@@ -91,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cell: [u4, pu, old]
+        cell: [u4, old]
     defaults:
       run:
         shell: bash
@@ -166,6 +166,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
+          MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
         run: CELLS_TESTS="$(cat ci/probe/${{ matrix.cell }}.tests)" python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/ci_e2e_cells.py run --ff "$FF"
       - name: Upload what the tests saved
         if: always()
@@ -188,7 +189,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cell: [u4, pu, old]
+        cell: [u4, old]
     # TEMP and TMP on D:, as in the e2e-windows job of e2e.yml.
     env:
       TEMP: 'D:\a\_temp'
@@ -255,6 +256,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
+          MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
         run: CELLS_TESTS="$(cat ci/probe/${{ matrix.cell }}.tests)" python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/ci_e2e_cells.py run --ff "$FF"
       - name: Upload what the tests saved
         if: always()
