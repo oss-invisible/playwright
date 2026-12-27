@@ -146,7 +146,8 @@ return JSON.stringify({uc: null});
 """
 
 
-SETTLE = 1.0
+#: Chrome scope: the parent process has run what was queued for its idle time when this answers.
+IDLE_JS = """return new Promise(resolve => ChromeUtils.idleDispatch(() => resolve(JSON.stringify({idle: true})), {timeout: 10000}));"""
 
 
 @contextlib.contextmanager
@@ -296,9 +297,9 @@ class Pin:
 
 
 @contextlib.contextmanager
-def settled(opening):
+def settled(opening, driver):
     with opening as page:
-        time.sleep(SETTLE)
+        driver.chrome.script(IDLE_JS)
         yield page
 
 
@@ -310,15 +311,15 @@ def serve(driver, bodies_site, anchor=None):
     container = driver.chrome.script(CONTAINER_JS)["uc"] if anchor is not None else None
     def fresh():
         """The page of a unit, the same on every arm. With ``own_window`` (phase tap) retail opens it as the client's ``new_page`` does: a window, in a container of its own, and
-        every arm then waits ``SETTLE`` seconds before its first load: sizing the window of one arm takes a while, and a new window that had that while loads faster."""
+        every arm then waits for the parent process to be idle before its first load: sizing the window of one arm takes a while, and a new window that had that while loads faster."""
         nonlocal container
         if not ask.get("own_window"):
             return bodies._fresh_page(driver)
         if driver.kind == "ours":
-            return settled(bodies._fresh_page(driver))
+            return settled(bodies._fresh_page(driver), driver)
         if container is None:
             container = driver.chrome.script(NEW_CONTAINER_JS)["uc"]
-        return settled(opened_page(bodies, driver, "win", container, ask.get("size")))
+        return settled(opened_page(bodies, driver, "win", container, ask.get("size")), driver)
 
     for line in sys.stdin:
         ask = json.loads(line)
