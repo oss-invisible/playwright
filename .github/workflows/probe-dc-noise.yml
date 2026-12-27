@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1]
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         shell: bash
@@ -38,7 +38,7 @@ jobs:
       - name: The core, the wrapper and the test deps
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@ee40e0640ca8ea8faf54926834306282cfae0de7"
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@5283543b4c0b6ce1c1b99b989a62ad4ff5a35a32"
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -55,7 +55,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           OUT="$(cygpath -m "$RUNNER_TEMP/out")"
-          INVPW_BINARY_PATH="$FF_AFTER" INVISIBLE_SEAL_FILE="$SEAL_AFTER" python -u probe/dc_noise.py --out "$OUT/noise.json"
+          INVPW_BINARY_PATH="$FF_AFTER" INVISIBLE_SEAL_FILE="$SEAL_AFTER" python -u probe/dc_noise.py --retail 2 --ours 8 --out "$OUT/noise.json"
       - name: Upload what the probe saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -84,7 +84,7 @@ jobs:
       - name: The core, the wrapper and the test deps
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@ee40e0640ca8ea8faf54926834306282cfae0de7"
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@5283543b4c0b6ce1c1b99b989a62ad4ff5a35a32"
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
       - name: The Linux packages (the run's linux-deps-cells job, no mirror)
@@ -116,7 +116,7 @@ jobs:
         timeout-minutes: 25
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          INVPW_BINARY_PATH="$FF_AFTER" INVISIBLE_SEAL_FILE="$SEAL_AFTER" xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/dc_noise.py --out "$RUNNER_TEMP/out/noise.json"
+          INVPW_BINARY_PATH="$FF_AFTER" INVISIBLE_SEAL_FILE="$SEAL_AFTER" xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/dc_noise.py --retail 2 --ours 8 --out "$RUNNER_TEMP/out/noise.json"
       - name: Upload what the probe saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
