@@ -5,8 +5,10 @@ WHAT A PAGE READS: ``getSelection()`` after the drag. Firefox takes the answer f
 value of a build that has no such preference, which is the Windows one, it selects to the first or the last line at the horizontal position of the pointer. Only the
 Linux build has the preference, with 1, so an engine built for Linux answered what no Firefox for Windows answers.
 
-THE MEASURE, the same on each browser: three lines of 20 characters of a monospace font in a block with 80 px of padding above and below them. Each drag starts in the
-middle of line 2 and ends at the same horizontal position: in the padding above the block's lines, on line 1, in the padding below them, on line 3.
+THE MEASURE, the same on each browser: three lines of 20 characters of a monospace font in a block with 80 px of padding above and below them. Each drag starts on line 2,
+at one horizontal position and at a height of its own, and ends at one horizontal position: in the padding above the block's lines, on line 1, in the padding below them,
+on line 3. The heights differ because a mouse of Windows counts two presses at one point within the double-click time as a double click, whose drag selects by word, and
+the engine counts its presses the same way; the events Marionette sends to retail carry the count their caller gives them.
 
 THE VERDICT. On a Windows leg ours reads what retail Firefox, driven by Marionette alone on the same page in the same run, reads for the four drags. On a Linux leg the
 retail binary of the job is Mozilla's Linux build, which has the preference itself and is no reference here: ours alone is measured, and the rule of the Windows build
@@ -44,10 +46,10 @@ PAGE = """<!doctype html><meta charset=utf-8><title>drag past a block</title>
 
 #: x of every release: a quarter into the eighth character (Courier New advances 12 px at 20 px).
 END_X = 127
-#: Where every drag starts: on line 2, a quarter into its thirteenth character.
-START = (187, 165)
-#: name -> y of the release.
-ENDS = {"above": 80, "first": 135, "below": 250, "last": 195}
+#: x of every press: a quarter into the thirteenth character of line 2.
+START_X = 187
+#: name -> (y of the press, on line 2; y of the release). Each press is 7 px from the one before it, outside the rectangle of a double click.
+DRAGS = {"above": (153, 80), "first": (160, 135), "below": (167, 250), "last": (174, 195)}
 
 SELECTION = """(() => { const s = getSelection(); return {anchor: s.anchorOffset, focus: s.focusOffset,
     in_the_text: s.focusNode === document.getElementById("b").firstChild, text: s.toString()}; })()"""
@@ -66,19 +68,19 @@ return JSON.stringify({ok: true});
 STEPS = 5
 
 
-def _drag(driver: Driver, end: tuple) -> None:
-    path = [(START[0] + (end[0] - START[0]) * i / STEPS, START[1] + (end[1] - START[1]) * i / STEPS) for i in range(1, STEPS + 1)]
+def _drag(driver: Driver, start: tuple, end: tuple) -> None:
+    path = [(start[0] + (end[0] - start[0]) * i / STEPS, start[1] + (end[1] - start[1]) * i / STEPS) for i in range(1, STEPS + 1)]
     if driver.kind == "ours":
         mouse = driver.page.mouse
-        mouse.move(*START)
+        mouse.move(*start)
         mouse.down()
         for point in path:
             mouse.move(*point)
         mouse.up()
         return
     send = lambda kind, point, buttons, clicks: driver.chrome.script(RETAIL_EVENT_JS, (kind, point[0], point[1], buttons, clicks))  # noqa: E731
-    send("mousemove", START, 0, 0)
-    send("mousedown", START, 1, 1)
+    send("mousemove", start, 0, 0)
+    send("mousedown", start, 1, 1)
     for point in path:
         send("mousemove", point, 1, 0)
     send("mouseup", end, 0, 1)
@@ -88,9 +90,9 @@ def _drags(sites: Sites, driver: Driver) -> Dict[str, Any]:
     """What one browser reads after each of the four drags."""
     driver.goto(sites.url("A", "/page"))
     record: Dict[str, Any] = {"scales": driver.scales(), "drags": {}}
-    for number, (name, y) in enumerate(ENDS.items(), 1):
+    for number, (name, (pressed, released)) in enumerate(DRAGS.items(), 1):
         driver.eval("(getSelection().removeAllRanges(), true)")
-        _drag(driver, (END_X, y))
+        _drag(driver, (START_X, pressed), (END_X, released))
         assert wait_for(driver, lambda number=number: driver.eval("window.ups") >= number, DEADLINE_S), "the release of the drag %r never reached the page (%s)" % (name, driver.kind)
         record["drags"][name] = driver.eval(SELECTION)
     return record
