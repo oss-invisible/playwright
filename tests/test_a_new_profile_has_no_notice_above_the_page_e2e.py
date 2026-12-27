@@ -9,10 +9,13 @@ The page is read as a site reads it: it keeps its size, and a press on its last 
 A profile that is kept has a second launch, and Firefox has notices that wait for it: after one normal quit it offers the session of before, and
 a Linux without unprivileged user namespaces gets a warning, which no Windows has. Each takes a strip of ``innerHeight``. The core declares a
 profile already in use, where Firefox has done both, so the page is as high on the second launch as on the first.
+
+The last test is the control of the other two: a bar put above the page on purpose is read by the same reading they judge.
 """
 import pytest
 
 from _canvas_readers import serve
+from _notification_bar import PAGE as ASKS_FOR_A_WINDOW, open_refused_window
 from _waits import round_trip, watch
 from invisible_playwright import InvisiblePlaywright
 
@@ -22,7 +25,7 @@ PAGE = "data:text/html," + HTML
 
 #: How long the page is watched: the notice is asked for at startup, after the first sync of Remote Settings.
 WATCHED_MS = 10000
-#: A press that arrives is read at once; this only bounds the red case.
+#: A press that arrives, or a bar that comes, is read at once; this only bounds the red case.
 PRESS_DEADLINE_S = 30
 
 
@@ -53,3 +56,16 @@ def test_a_profile_that_is_kept_is_as_high_on_its_second_launch(firefox_binary, 
                 read.append(page.evaluate("[innerHeight, __resizes]"))
     first, second = read
     assert first[1] == 0 and second == first, "the first launch reads %s, the second %s ([innerHeight, resizes])" % (first, second)
+
+
+@pytest.mark.e2e
+def test_a_bar_put_above_the_page_on_purpose_is_read(firefox_binary):
+    with serve(ASKS_FOR_A_WINDOW + HTML) as url:
+        with InvisiblePlaywright(seed=42, binary_path=firefox_binary) as browser:
+            page = browser.new_page()
+            page.goto(url)
+            height = page.evaluate("innerHeight")
+            open_refused_window(page.evaluate)
+            seen = watch(lambda: page.evaluate("[innerHeight, __resizes]"), lambda now: now[0] < height and now[1] > 0,
+                         PRESS_DEADLINE_S, round_trip(page.context))
+    assert seen.ok, "a bar put above the page is not read, the page was %s high: %s" % (height, seen.render())
