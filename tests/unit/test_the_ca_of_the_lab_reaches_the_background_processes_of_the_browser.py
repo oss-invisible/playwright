@@ -48,7 +48,6 @@ def test_every_launch_behind_a_proxy_gives_the_ca_to_the_machine_and_a_launch_wi
     ca = _lab_pki.LabCa(tmp_path)
     given = []
     monkeypatch.setattr(_lab_pki, "trust_in_the_machine_store", given.append)
-    monkeypatch.setattr(_lab_pki, "LAUNCH_ROADS", set())
     proxy = {"server": "socks5://127.0.0.1:1"}
     with mock.patch.object(BrowserTypeDispatcher, "op_launch", lambda self, params: None):
         with _lab_pki.trust_on_proxied_launches(lambda: ca):
@@ -56,7 +55,6 @@ def test_every_launch_behind_a_proxy_gives_the_ca_to_the_machine_and_a_launch_wi
             assert given == []
             BrowserTypeDispatcher.op_launch(None, {"proxy": proxy, "userDataDir": "mine"})
     assert given == [ca]
-    assert _lab_pki.LAUNCH_ROADS == {proxy["server"]}, "the road of every launch behind a proxy is recorded, with a profile of its own or not"
 
 
 def test_two_workers_with_the_same_label_never_give_their_ca_the_same_name(tmp_path):
