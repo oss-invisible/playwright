@@ -36,8 +36,9 @@ serves them all on one machine. Each has its own command too:
 `invisible-playwright-mcp key`, `invisible-selenium key`, `invisible-puppeteer key`,
 or `python -m invisible_core key`.
 
-Without a key nothing starts: the launch stops with a message that names the command
-to run.
+Without a key the browser takes no commands: a launch from these packages stops with a
+message that names the command to run. Opened by hand, or by a tool that only starts it,
+the browser still runs and records nothing.
 
 ## What is recorded
 
