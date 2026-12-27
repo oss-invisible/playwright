@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -87,25 +88,30 @@ def test_the_stacks_of_a_hung_test_are_dumped_before_the_lowest_ceiling():
 
 @pytest.mark.timeout(60)
 def test_the_child_that_hangs():
-    """Returns at once, unless the test below runs it in a pytest of its own and holds it on its stdin until the dump is read."""
-    if os.environ.get("INVPW_CEILING_HOLD"):
-        sys.stdin.readline()
+    """Returns at once, unless the test below runs it in a pytest of its own and holds it until the dump is read."""
+    release = os.environ.get("INVPW_CEILING_HOLD")
+    if release:
+        end = time.monotonic() + 30
+        while not os.path.exists(release) and time.monotonic() < end:
+            time.sleep(0.05)
 
 
 @pytest.mark.timeout(120)
-def test_a_test_that_hangs_writes_its_stacks_to_the_stderr_of_the_run_and_does_not_fail(tmp_path):
-    env = {**os.environ, "INVPW_UNIT_WATCHDOG_S": "0.2", "INVPW_CEILING_HOLD": "1"}
+@pytest.mark.parametrize("workers", [(), ("-n", "1")], ids=["one-process", "an-xdist-worker"])
+def test_a_test_that_hangs_writes_its_stacks_to_the_stderr_of_the_run_and_does_not_fail(tmp_path, workers):
+    release = tmp_path / "read"
+    env = {**os.environ, "INVPW_UNIT_WATCHDOG_S": "0.2", "INVPW_CEILING_HOLD": str(release)}
     # its stdout goes to a file, so a child that ends before the dump says why in the message of the red
     stdout = tmp_path / "stdout.txt"
     with stdout.open("w", encoding="utf-8") as out:
         child = subprocess.Popen(
-            [sys.executable, "-m", "pytest", "%s::test_the_child_that_hangs" % Path(__file__), "-q", "-s", "-p", "no:cacheprovider", "-o", "addopts="],
-            cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.PIPE, text=True, errors="replace")
+            [sys.executable, "-m", "pytest", "%s::test_the_child_that_hangs" % Path(__file__), "-q", "-s", "-p", "no:cacheprovider", "-o", "addopts=", *workers],
+            cwd=ROOT, env=env, stdout=out, stderr=subprocess.PIPE, text=True, errors="replace")
         seen = []
         for line in child.stderr:
             seen.append(line)
-            if "in test_the_child_that_hangs" in line and not child.stdin.closed:
-                child.stdin.close()
+            if "in test_the_child_that_hangs" in line:
+                release.touch()
         code = child.wait()
     said = "".join(seen)
     ended = "exit %s, stderr %r, stdout %r" % (code, said[-2000:], stdout.read_text(encoding="utf-8", errors="replace")[-2000:])
