@@ -127,7 +127,9 @@ class Git:
 FETCH = ["git", "fetch", "--no-tags", "--depth=1", "origin", "main:refs/remotes/origin/main"]
 
 
-def test_a_try_that_fails_or_hangs_is_followed_by_another_and_the_first_that_works_is_the_last(network):
+def test_a_try_that_fails_or_hangs_is_followed_by_another_and_the_first_that_works_is_the_last(network, monkeypatch):
+    for name in network.STANDS_STILL:  # the workflows set their own, and what the script sets itself is what this test reads
+        monkeypatch.delenv(name, raising=False)
     git = Git(128, None, 1, 0)
     assert network.run(FETCH, **git.seams()) == "done"
     assert [cmd for cmd, _ in git.calls] == [FETCH] * 4 and git.waits == [5, 15, 30]
