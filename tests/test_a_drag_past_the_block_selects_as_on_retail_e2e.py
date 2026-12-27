@@ -48,8 +48,8 @@ PAGE = """<!doctype html><meta charset=utf-8><title>drag past a block</title>
 END_X = 127
 #: x of every press: a quarter into the thirteenth character of line 2.
 START_X = 187
-#: name -> (y of the press, on line 2; y of the release). Each press is 7 px from the one before it, outside the rectangle of a double click.
-DRAGS = {"above": (153, 80), "first": (160, 135), "below": (167, 250), "last": (174, 195)}
+#: name -> (y of the press, on line 2; y of the release). Each press is 6 px lower than the one before it, on line 2 and outside the rectangle of a double click.
+DRAGS = {"above": (153, 80), "first": (159, 135), "below": (165, 250), "last": (171, 195)}
 
 SELECTION = """(() => { const s = getSelection(); return {anchor: s.anchorOffset, focus: s.focusOffset,
     in_the_text: s.focusNode === document.getElementById("b").firstChild, text: s.toString()}; })()"""
