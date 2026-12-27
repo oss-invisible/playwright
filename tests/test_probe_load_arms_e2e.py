@@ -9,6 +9,9 @@ Arms, alternated on one machine (``PROBE_ARMS``, a comma list):
   envonly     the environment of the launch, no pref
   zoomprefs   the environment of the launch and the ``zoom.stealth.*`` prefs
   restprefs   the environment of the launch and every other pref
+  <arm>wide    the same Marionette arm with the content area of ours: the window of each load is sized to 1920x947 between the two loads
+  oursnarrow  ours under a viewport of 1280x843, the content area of the Marionette window of the runner
+  g1 .. g8    plain plus one family of the prefs that are not ``zoom.stealth.*`` and the environment of the launch
   oursnomove  ours without the ``page.move`` the client makes after the first ``goto``
   retailpointer, plainpointer  retail and plain with the pointer brought to the same point after the first ``goto``, by the chrome, as the Marionette driver moves it
 
@@ -25,6 +28,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -33,7 +37,26 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 TESTS = Path(__file__).resolve().parent
-ROUNDS = 16
+ROUNDS = int(os.environ.get("PROBE_ROUNDS", "16"))
+WIDE = (1920, 947)
+
+
+def _family(name: str) -> str:
+    if name in ("gfx.webrender.software", "gfx.webrender.software.d3d11"):
+        return "g1"
+    if name == "layout.frame_rate":
+        return "g2"
+    if name in ("gfx.canvas.accelerated", "gfx.font_loader.delay", "layout.css.devPixelsPerPx") or name.startswith(("gfx.font_rendering.", "font.")):
+        return "g3"
+    if name.startswith("browser.cache."):
+        return "g4"
+    if name.startswith("ui."):
+        return "g5"
+    if name.startswith(("network.", "privacy.")):
+        return "g6"
+    if name.startswith(("dom.", "fission.", "content.sink.", "general.", "intl.", "juggler.", "media.", "webgl.", "widget.")):
+        return "g7"
+    return "g8"
 READ = """(() => { const n = performance.getEntriesByType('navigation')[0];
   return {v: [n.fetchStart, n.requestStart, n.responseStart, n.responseEnd, n.domInteractive, n.domContentLoadedEventEnd, n.loadEventEnd],
           gap: window.probe.gap, hover: document.documentElement.matches(':hover'), inner: [window.innerWidth, window.innerHeight]}; })()"""
@@ -47,7 +70,7 @@ def _point(driver: Any) -> None:
     driver.move(x, y)
 
 
-def _load(driver: Any, url: str, gesture: str, pointer: bool) -> Dict[str, Any]:
+def _load(driver: Any, url: str, gesture: str, pointer: bool, size: Any = None) -> Dict[str, Any]:
     from _waits import wait_until
     from _window_origin import DEADLINE_S
     from test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e import _new_window
@@ -59,6 +82,11 @@ def _load(driver: Any, url: str, gesture: str, pointer: bool) -> Dict[str, Any]:
                 page.move(960, 540)
             else:
                 _point(page)
+        if size:
+            from _hundred_scripts import size_as_page
+            wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
+            size_as_page(page, size)
+            page.wait_for_timeout(300)
         if gesture == "same":
             wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
             page.goto(url)
@@ -81,7 +109,9 @@ def _arm(binary: str, gesture: str) -> None:
     try:
         launcher = InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, humanize=False)
         with launcher as browser:
-            driver = PlaywrightDriver(browser.new_context().new_page(), None)
+            asked = os.environ.get("PROBE_VIEWPORT")
+            context = browser.new_context(viewport=dict(zip(("width", "height"), map(int, asked.split("x"))))) if asked else browser.new_context()
+            driver = PlaywrightDriver(context.new_page(), None)
             prefs = launcher._build_prefs()
             env = launcher._build_env(dict(prefs))
             print("ARM " + json.dumps({"ready": True, "prefs": prefs, "env_set": {k: v for k, v in env.items() if os.environ.get(k) != v},
@@ -217,13 +247,17 @@ def test_probe_the_load_with_what_the_launch_gives_taken_apart(firefox_binary, m
                         arms[arm] = RetailDriver(session)
                     except Exception as error:      # noqa: BLE001
                         print("arm %s not started: %s %s" % (arm, type(error).__name__, str(error)[:160]))
+                        for line in [one for one in traceback.format_exc().splitlines() if one.strip().startswith("File ")][-6:]:
+                            print("  " + line.strip()[:160])
                     finally:
                         patch.undo()
 
-                if "retail" in names:
-                    twin("retail", retail_executable(), {}, {}, [])
-                if "plain" in names:
-                    twin("plain", firefox_binary, {}, {}, [])
+                for arm in ("retail", "retailwide"):
+                    if arm in names:
+                        twin(arm, retail_executable(), {}, {}, [])
+                for arm in ("plain", "plainwide"):
+                    if arm in names:
+                        twin(arm, firefox_binary, {}, {}, [])
                 if "retailpointer" in names:
                     twin("retailpointer", retail_executable(), {}, {}, [])
                 if "plainpointer" in names:
@@ -238,8 +272,20 @@ def test_probe_the_load_with_what_the_launch_gives_taken_apart(firefox_binary, m
                 print("the other prefs: %s" % " ".join(sorted(rest)))
                 for arm, extra, given in (("plainprefs", prefs, True), ("prefsonly", prefs, False), ("envonly", {}, True),
                                           ("zoomprefs", zoom, True), ("restprefs", rest, True)):
-                    if arm in names:
-                        twin(arm, firefox_binary, extra, env_set if given else {}, env_removed if given else [])
+                    for one in (arm, arm + "wide"):
+                        if one in names:
+                            twin(one, firefox_binary, extra, env_set if given else {}, env_removed if given else [])
+                for one in names:
+                    family = one[:-4] if one.endswith("wide") else one
+                    if family[:1] == "g" and family[1:].isdigit():
+                        chosen = {k: v for k, v in rest.items() if _family(k) == family}
+                        if family == "g9":
+                            chosen = {"gfx.webrender.software.d3d11": rest["gfx.webrender.software.d3d11"]}
+                        print("family %s, %d prefs: %s" % (family, len(chosen), " ".join(
+                            "%s=%s" % (k, v) if isinstance(v, (bool, int)) else k for k, v in sorted(chosen.items()) if "track" not in k.lower())))
+                        twin(one, firefox_binary, chosen, env_set, env_removed)
+                if "oursnarrow" in names:
+                    arms["oursnarrow"] = _Ours(firefox_binary, gesture, {"PROBE_VIEWPORT": "1280x843"}, Path(away))
                 if "oursnomove" in names:
                     arms["oursnomove"] = _Ours(firefox_binary, gesture, {"PROBE_NOMOVE": "1"}, Path(away))
                 for turn in range(ROUNDS):
@@ -248,7 +294,7 @@ def test_probe_the_load_with_what_the_launch_gives_taken_apart(firefox_binary, m
                             continue
                         url = sites[name].url("/page")
                         try:
-                            read = arms[name].load(url) if isinstance(arms[name], _Ours) else _load(arms[name], url, gesture, name.endswith("pointer"))
+                            read = arms[name].load(url) if isinstance(arms[name], _Ours) else _load(arms[name], url, gesture, name.endswith("pointer"), WIDE if name.endswith("wide") else None)
                             loads[name].append(read)
                         except Exception as error:      # noqa: BLE001
                             session = sessions.get(name)
@@ -269,7 +315,7 @@ def test_probe_the_load_with_what_the_launch_gives_taken_apart(firefox_binary, m
     out = Path(os.environ.get("PROBE_OUT", tempfile.mkdtemp()))
     out.mkdir(parents=True, exist_ok=True)
     (out / ("arms-%s-%s.json" % (gesture, machine))).write_text(json.dumps(loads), encoding="utf-8")
-    assert loads.get("retail") and loads.get("ours"), "no load was read on retail or on ours"
+    assert any(loads.values()), "no load was read"
 
 
 if __name__ == "__main__":

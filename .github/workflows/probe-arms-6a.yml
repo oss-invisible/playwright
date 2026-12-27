@@ -1,8 +1,7 @@
 name: probe-arms-6a
 
-# A measure on a branch of its own, never merged: the second load of the same tab on Windows, on three machines per set. four: retail, ours, the browser of the
-# run driven by Marionette with nothing of ours, and with every pref and the environment the launcher gives ours. split: the same with the launch taken
-# apart. pointer: ours with and without the client's move, retail and plain with the pointer on the page. phases: the table of where the load spends its time in the two processes; no profile leaves the job.
+# A measure on a branch of its own, never merged: the second load of the same tab on Windows. window: retail, the browser of the run driven by Marionette and
+# the product, each with the content area of the other. wideprefs and g1..g9: the prefs of the launch, all and family by family, at one content area.
 on:
   push:
     branches: [probe/80-arms-6a]
@@ -17,18 +16,30 @@ env:
 jobs:
   arms:
     name: arms (${{ matrix.set }}, ${{ matrix.machine }})
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
-        set: [pointer, four, split, phases]
-        machine: [1, 2, 3]
+        include:
+          - { set: window, machine: 1, rounds: 18, arms: 'retail,retailwide,plain,plainwide,ours,oursnarrow' }
+          - { set: window, machine: 2, rounds: 18, arms: 'retail,retailwide,plain,plainwide,ours,oursnarrow' }
+          - { set: window, machine: 3, rounds: 18, arms: 'retail,retailwide,plain,plainwide,ours,oursnarrow' }
+          - { set: wideprefs, machine: 1, rounds: 20, arms: 'retailwide,plainwide,ours,plainprefswide,restprefswide' }
+          - { set: wideprefs, machine: 2, rounds: 20, arms: 'retailwide,plainwide,ours,plainprefswide,restprefswide' }
+          - { set: g1, machine: 1, rounds: 32, arms: 'retailwide,plainwide,g1wide' }
+          - { set: g2, machine: 1, rounds: 32, arms: 'retailwide,plainwide,g2wide' }
+          - { set: g3, machine: 1, rounds: 32, arms: 'retailwide,plainwide,g3wide' }
+          - { set: g4, machine: 1, rounds: 32, arms: 'retailwide,plainwide,g4wide' }
+          - { set: g5, machine: 1, rounds: 32, arms: 'retailwide,plainwide,g5wide' }
+          - { set: g6, machine: 1, rounds: 32, arms: 'retailwide,plainwide,g6wide' }
+          - { set: g7, machine: 1, rounds: 32, arms: 'retailwide,plainwide,g7wide' }
+          - { set: g8, machine: 1, rounds: 32, arms: 'retailwide,plainwide,g8wide' }
+          - { set: g9, machine: 1, rounds: 32, arms: 'retailwide,plainwide,g9wide' }
     env:
-      SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
-      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
-      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      SYSTEM: ${{ 'windows' }}
+      TEMP: ${{ 'D:\a\_temp' }}
+      TMP: ${{ 'D:\a\_temp' }}
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -83,32 +94,21 @@ jobs:
         shell: bash
         run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The load, arm by arm
-        if: matrix.set != 'phases'
-        timeout-minutes: 30
+        timeout-minutes: 32
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
           PROBE_MACHINE: ${{ matrix.machine }}
           PROBE_GESTURE: same
-          PROBE_ARMS: ${{ matrix.set == 'pointer' && 'retail,ours,oursnomove,retailpointer,plainpointer' || matrix.set == 'four' && 'retail,ours,plain,plainprefs' || 'retail,ours,plain,prefsonly,envonly,zoomprefs,restprefs' }}
+          PROBE_ARMS: ${{ matrix.arms }}
+          PROBE_ROUNDS: ${{ matrix.rounds }}
         run: |
           set -euo pipefail
-          printf 'system=%s processors=%s arms=%s\n' "$SYSTEM" "$(nproc)" "$PROBE_ARMS"
+          printf 'system=%s processors=%s set=%s arms=%s\n' "$SYSTEM" "$(nproc)" '${{ matrix.set }}' "$PROBE_ARMS"
           export PROBE_OUT="$RUNNER_TEMP/arms"
           python -u -m pytest tests/test_probe_load_arms_e2e.py -m e2e -p no:cacheprovider -p no:rerunfailures -rfE -q -s --tb=line
-      - name: The phases of the load
-        if: matrix.set == 'phases'
-        timeout-minutes: 40
-        shell: bash
-        env:
-          PYTHONUNBUFFERED: "1"
-          PROBE_MACHINE: ${{ matrix.machine }}
-        run: |
-          set -euo pipefail
-          printf 'system=%s processors=%s\n' "$SYSTEM" "$(nproc)"
-          python -u -m pytest tests/test_probe_load_phases_e2e.py -m e2e -p no:cacheprovider -p no:rerunfailures -rfE -q -s --tb=line
       - name: The loads
-        if: always() && matrix.set != 'phases'
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: arms-${{ matrix.set }}-${{ matrix.machine }}
