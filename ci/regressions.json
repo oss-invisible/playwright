@@ -9948,5 +9948,16 @@
   "fix": "oss-invisible/playwright@5ae2cbd91432f2832e4ed776af78eff030793a56",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_two_looks_judge.py::test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_systems",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page of a thousand nodes, in the first moments of a new window, made them and laid itself out slower than on retail Firefox (createElement 58% slower when cold, a layout on Windows 70% slower); no round read it: the two-looks judge now reads both on a page of a thousand nodes",
+  "fix": "oss-invisible/engine@1150c38e5db8fa26a06130caf62753a7768a34d6",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
  }
 ]
