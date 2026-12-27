@@ -2,7 +2,8 @@ name: probe-nettap
 
 # Probe branch only: what the observation of the network costs when it is written in C++ (juggler/nettap/ of the candidate engine, the arms of probe/observer/arms_nettap.py), beside the
 # product, the Juggler that hears no request, and retail: pages of 100 scripts and hits of the cache (probe/observer/run.py, phase tap). Three standard runners per system. Red only when
-# the times would not hold (run.py, tap_problems): two values of prefers-reduced-motion, a page in the default container, an arm that did not observe every request.
+# the times would not hold (run.py, tap_problems): two values of prefers-reduced-motion, two sizes of the content area, a page in the default container, an arm
+# that did not observe every request.
 on:
   push:
     branches: [probe/80-nettap-times]
@@ -26,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest]
-        machine: [1, 2, 3]
+        machine: [1, 2, 3, 4, 5, 6]
         include:
           # The engine of run 52016272437 of oss-invisible/firefox_antidetect_patch (series 844f2c0007dc, the candidate with juggler/nettap/).
           - { os: ubuntu-24.04, system: linux-x86_64, artifact_id: 17939946566, sha256: "51c67e83598e7981dce0da8b1582dd5cc2be2ad72211c966efddc4950aa5ebb4" }

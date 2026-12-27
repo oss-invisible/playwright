@@ -38,8 +38,10 @@ BIG = ["retail", "ours", "off", "nobody", "nofile", "nolistener", "cpplist"]
 # Step 0 of the native tap: 100 scripts and hits of the cache.
 NET = ["off", "ours", "ab", "abfix", "cpplist"]
 NET_ROUNDS = 24
-# The C++ tap (arms_nettap.py): a Williams square of 8, each arm 40 loads and 10 batches of 200 hits.
-TAP = ["retail", "ours", "off", "offpin", "tap3p", "tap3c", "tap3drop", "tap3pin"]
+# The C++ tap (arms_nettap.py): each arm 40 loads and 10 batches of 200 hits.
+# F460 again with one size for both: ``retail-max`` is retail in a window of the content area of ours, ``retail`` keeps the window Firefox opens (1280 wide).
+TAP = ["retail", "retail-max", "ours", "off"]
+SIZED = "retail-max"      # the arm that is given the content area ours reads
 CLIENT = {"offpin": "pin", "tap3drop": "drop", "tap3pin": "pin"}        # what one.py does to its own side on these arms (env PROBE_CLIENT)
 UNHEARD = ("off", "offpin", "tap3drop")                                 # the arms whose client hears of no request
 TAP_ROUNDS = 40
@@ -61,8 +63,8 @@ WINDOW = ["r159", "r159m", "r159ui", "b", "p+motion", "p+uirest", "e", "e-motion
 WINDOW_ROUNDS = 10
 # name of the arm: the engine copy it runs (arms.py) and who drives it (one.py)
 ENGINE = {"retail": "ours", "m-ours": "ours", "m2": "off", "m2-shown": "off", "m2-a": "off-a", "m2-b": "off-b", "m2-c": "off-c", "m2-d": "off-d", "m2-e": "off-e", "m3": "off-m3", "off-shown": "off",
-          "offpin": "off", "tap3drop": "tap3p", "tap3pin": "tap3p"}
-WHO = {"retail": "retail", "m-ours": "m-ours", "m2": "m2", "m2-shown": "m2-shown", "m2-a": "m2", "m2-b": "m2", "m2-c": "m2", "m2-d": "m2", "m2-e": "m2", "m3": "m2", "off-shown": "off-shown"}
+          "offpin": "off", "tap3drop": "tap3p", "tap3pin": "tap3p", "retail-max": "ours"}
+WHO = {"retail": "retail", "retail-max": "retail", "m-ours": "m-ours", "m2": "m2", "m2-shown": "m2-shown", "m2-a": "m2", "m2-b": "m2", "m2-c": "m2", "m2-d": "m2", "m2-e": "m2", "m3": "m2", "off-shown": "off-shown"}
 
 
 class Arm:
@@ -205,6 +207,9 @@ def tap_problems(record):
     motion = {name: value["look"]["motion"] for name, value in checks.items()}
     if "retail" not in motion or set(motion) != set(TAP) or len(set(motion.values())) != 1:
         out.append("prefers-reduced-motion: reduce is not one value on every arm: %s" % motion)
+    inner = {name: checks[name]["look"]["inner"] for name in ("ours", "off", SIZED) if name in checks}
+    if len(inner) != 3 or len({tuple(size) for size in inner.values()}) != 1:
+        out.append("the content area is not one size on ours, off and %s: %s" % (SIZED, inner))
     for name, value in checks.items():
         uc = {value["look"]["uc"]} | {row["uc"] for row in record["tap"].get(name, [])}
         if 0 in uc or None in uc:
@@ -215,7 +220,7 @@ def tap_problems(record):
             if total < least or tapped != wanted:
                 out.append("%s: %s channels %d (at least %d), with the tap %d (expected %d)" % (name, kind, total, least, tapped, wanted))
     for name, value in checks.items():
-        if name == "retail":
+        if name.startswith("retail"):
             continue
         heard = value["count"]["client"]
         if heard is None or (heard["script"] or heard["cached"] if name in UNHEARD else heard["script"] < 100):
@@ -291,14 +296,17 @@ def main(arms_file, out, machine):
             record["nethits"].setdefault(name, []).append(arm.ask(cmd="hits"))
         record["net"].setdefault(name, []).append(counted(arm, name, "scripts"))
 
+    def sized(name):
+        return {"size": record["checks"]["ours"]["look"]["inner"]} if name == SIZED else {}
+
     def check(arm, name, round_):
-        record["checks"][name] = {"look": arm.ask(cmd="look", own_window=True), "count": arm.ask(cmd="count", own_window=True)}
+        record["checks"][name] = {"look": arm.ask(cmd="look", own_window=True, **sized(name)), "count": arm.ask(cmd="count", own_window=True, **sized(name))}
         print("CHECK %s %s" % (name, json.dumps(record["checks"][name])), flush=True)
 
     def tap(arm, name, round_):
         if round_ % 4 == 0:
-            record["taphits"].setdefault(name, []).append(arm.ask(cmd="hits", own_window=True))
-        record["tap"].setdefault(name, []).append(counted(arm, name, "scripts", own_window=True))
+            record["taphits"].setdefault(name, []).append(arm.ask(cmd="hits", own_window=True, **sized(name)))
+        record["tap"].setdefault(name, []).append(counted(arm, name, "scripts", own_window=True, **sized(name)))
 
     def container(arm, name, round_):
         _, _, shape, ctx, noagents = CONTAINERS[name]
@@ -326,7 +334,8 @@ def main(arms_file, out, machine):
     with bodies._Site() as server, tempfile.TemporaryDirectory(prefix="invpw-probe-", ignore_cleanup_errors=True) as cwd:
         try:
             if only_tap:
-                phase("check", TAP, 1, check, arms, server.url(""), cwd, dead)
+                phase("check", ["ours"], 1, check, arms, server.url(""), cwd, dead)     # first: its content area is the one of retail-max
+                phase("check", [name for name in TAP if name != "ours"], 1, check, arms, server.url(""), cwd, dead)
                 phase("tap", TAP, TAP_ROUNDS, tap, arms, server.url(""), cwd, dead)
             elif only_window:
                 phase("window", WINDOW, WINDOW_ROUNDS, window, arms, server.url(""), cwd, dead)

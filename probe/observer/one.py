@@ -145,7 +145,8 @@ return JSON.stringify({uc: null});
 
 
 @contextlib.contextmanager
-def opened_page(bodies, driver, shape, uc):
+def opened_page(bodies, driver, shape, uc, size=None):
+    """``size``: the content area (``innerWidth`` x ``innerHeight``) the window is given before the page loads in it."""
     session = driver.session
 
     def handles():
@@ -163,6 +164,8 @@ def opened_page(bodies, driver, shape, uc):
         time.sleep(0.02)
     session.call("content", "WebDriver:SwitchToWindow", {"handle": new[0], "name": new[0], "focus": True})
     try:
+        if size:
+            session.set_inner_size((size[0], size[1]))
         yield driver
     finally:
         left = bodies._handles(session.call("content", "WebDriver:CloseWindow", {}))
@@ -299,7 +302,7 @@ def serve(driver, bodies_site, anchor=None):
             return bodies._fresh_page(driver)
         if container is None:
             container = driver.chrome.script(NEW_CONTAINER_JS)["uc"]
-        return opened_page(bodies, driver, "win", container)
+        return opened_page(bodies, driver, "win", container, ask.get("size"))
 
     for line in sys.stdin:
         ask = json.loads(line)
