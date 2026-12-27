@@ -211,9 +211,11 @@ def _tell(clients: List["RemoteClient"], message: Dict) -> None:
 class _SharedServer(JugglerServer):
     """The registry of a served browser: it knows who owns what."""
 
-    #: A standard client waits for `networkidle` without saying it (its `__waitInfo__` carries no state), so every context listens for it
-    #: from its birth, for that wait alone: the requests of its pages are observed, their bodies are not kept.
-    pages_always_hear = frozenset({"networkIdle"})
+    #: What a standard client hears without ever declaring it, so every context listens for it from its birth. It waits for `networkidle`
+    #: without saying it (its `__waitInfo__` carries no state): the requests of its pages are observed, their bodies are not kept. It
+    #: never declares `pageerror`, `weberror` or `websocket`, which only the agents of a document say: declared here, the agents of its
+    #: pages are born with the document, as for a client of this process that listens.
+    pages_always_hear = frozenset({"networkIdle", "pageError", "webSocket"})
 
     def __init__(self) -> None:
         super().__init__()
