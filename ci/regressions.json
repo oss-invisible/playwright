@@ -9129,5 +9129,16 @@
   "fix": "oss-invisible/playwright@815e23c0634eca6d9bb5d412a4169d737d49f3a1",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_engine_key_is_read_only_by_trusted_code.py::test_the_series_is_read_from_the_engine_and_the_public_repository_only_for_releases",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The package's publish and web rounds read the engine's series, its runs and its open defects from the public repository, which stops carrying the engine's code",
+  "fix": "oss-invisible/playwright@c3d2e56eff1e8a84c62ff1d9fd9adfc96898a5da",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]
