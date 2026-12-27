@@ -40,7 +40,7 @@ class Report:
     tapped: int = 0
     #: Requests JavaScript told the client of and the tap leaves to it.
     left: int = 0
-    #: Requests of the declared difference, taken out of both lists.
+    #: Requests of multipart responses (F474), taken out of both lists.
     multipart: int = 0
     records: int = 0
     #: The URL of each request the tap wrote records of.

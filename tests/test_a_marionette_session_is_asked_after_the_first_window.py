@@ -65,8 +65,14 @@ def _is_the_command_of_marionette(node: ast.AST) -> bool:
             and isinstance(node.func.value, ast.Name) and node.func.value.id == "_marionette")
 
 
+def _is_the_lab_that_opens_its_page(node: ast.AST) -> bool:
+    """``lab_of._ours(...)`` (``_proxy_lab``): a context manager that has opened its page when it yields (held by ``test_the_lab_of_ours_yields_after_its_page``)."""
+    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "_ours"
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "lab_of")
+
+
 def _opens_a_window(call: ast.Call) -> bool:
-    if _name(call) == "new_page":
+    if _name(call) == "new_page" or _is_the_lab_that_opens_its_page(call):
         return True
     if _name(call) == "Popen":
         if call.args and _is_the_command_of_marionette(call.args[0]):
@@ -132,6 +138,16 @@ def _sources() -> Dict[str, str]:
                 continue
             files[path.relative_to(ROOT).as_posix()] = path.read_text(encoding="utf-8")
     return files
+
+
+def test_the_lab_of_ours_yields_after_its_page():
+    """The fact the scan takes from ``_proxy_lab._ours``: each way to its ``yield`` opens a page."""
+    tree = ast.parse((HERE / "_proxy_lab.py").read_text(encoding="utf-8"))
+    lab = next(function for function, _ in _functions(tree) if function.name == "_ours")
+    ways = next(node for node in ast.walk(lab) if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "own_context")
+    for way in (ways.body, ways.orelse):
+        assert any(isinstance(call, ast.Call) and _name(call) == "new_page" for statement in way for call in ast.walk(statement))
+    assert ways.end_lineno < min(node.lineno for node in ast.walk(lab) if isinstance(node, ast.Yield))
 
 
 def test_no_test_or_script_asks_for_a_session_before_its_first_page():

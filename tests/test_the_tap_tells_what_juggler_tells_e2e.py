@@ -4,7 +4,7 @@ The network of a page reaches the client on two roads: the tap (C++, juggler/net
 with no route, and JavaScript (juggler/NetworkObserver.js) for the documents and the pages with a route. With the pref
 ``juggler.nettap.shadowFile`` JavaScript does everything and the engine writes down both, and ``_nettap_shadow.compare`` puts the
 records of the tap in place of JavaScript's messages of the same requests: the two lists have to be one. One scenario for each
-family of requests a page makes; the only declared difference is the parts of a ``multipart/x-mixed-replace`` response (F474).
+family of requests a page makes; only the parts of a ``multipart/x-mixed-replace`` response are left out of the comparison (F474).
 
 Nothing here waits for a time: a server holds an answer until the test lets it go, and ``settle`` waits until every request the client
 heard has its end.

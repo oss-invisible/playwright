@@ -166,7 +166,8 @@ def test_the_release_being_made_carries_only_its_own_properties():
                                                        "tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py",
                                                        "tests/test_speech_recognition_as_retail_e2e.py",
                                                        "tests/test_the_browser_answers_only_its_own_client_e2e.py",
-                                                       "tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py"]
+                                                       "tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py",
+                                                       "tests/test_the_first_layout_of_a_new_content_process_finds_its_font_faces_e2e.py"]
 
 
 def test_a_test_of_the_accumulated_line_gated_on_the_release_being_made_is_named():
