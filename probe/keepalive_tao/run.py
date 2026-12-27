@@ -38,8 +38,9 @@ ARMS = ("retail", "ours-paced", "ours")  # ours with retail's time between the b
 
 IMG = "/content-security-policy/img-src/img-src-none-blocks-css-background-image.html"
 KEEPALIVE = "/fetch/api/redirect/redirect-keepalive.https.any.html"
-ORDER = "/fetch/api/redirect/probe-order.https.any.html"
-# The set-up of the failing sub-test (keepalive-helper.js, keepaliveRedirectTest), with both listeners set BEFORE the frame is added: which comes first, the frame's message or its load.
+# The set-up of the failing sub-test (keepalive-helper.js, keepaliveRedirectTest), with both listeners set BEFORE the frame is added: when the frame's document
+# begins (a message of its first script, before the fetch), when its message of load arrives, when its load event fires; with a frame of another site and of the same origin.
+ORDER = {frame: "/fetch/api/redirect/probe-order-%s.https.any.html" % frame for frame in ("cross", "same")}
 ORDER_JS = """// META: global=window
 // META: timeout=long
 // META: script=/common/utils.js
@@ -49,18 +50,51 @@ ORDER_JS = """// META: global=window
 const {HTTP_NOTSAMESITE_ORIGIN, HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
 promise_test(async (test) => {
   const tokenToStash = token();
-  const seen = {message: null, load: null, stash: null};
+  const seen = {frame: 'FRAME', start: null, message: null, load: null, childStart: null, childLoad: null, parentLoad: null, stash: null};
   const iframe = document.createElement('iframe');
-  iframe.src = getKeepAliveAndRedirectIframeUrl(tokenToStash, HTTPS_NOTSAMESITE_ORIGIN, HTTP_NOTSAMESITE_ORIGIN, false);
+  let url = getKeepAliveAndRedirectIframeUrl(tokenToStash, HTTPS_NOTSAMESITE_ORIGIN, HTTP_NOTSAMESITE_ORIGIN, false)
+      .replace('keepalive-redirect-iframe.html', 'probe-order-iframe.html');
+  if (seen.frame === 'same') url = location.origin + url.slice(url.indexOf('/fetch/'));
+  iframe.src = url;
   let born = 0;
-  window.addEventListener('message', (event) => { if (event.data === tokenToStash) seen.message = performance.now() - born; });
-  iframe.addEventListener('load', () => { seen.load = performance.now() - born; });
+  window.addEventListener('message', (event) => {
+    if (!event.data || event.data.token !== tokenToStash) return;
+    if (event.data.probe === 'start') { seen.start = performance.now() - born; seen.childStart = event.data.at; }
+    else { seen.message = performance.now() - born; seen.childLoad = event.data.at; }
+  });
+  iframe.addEventListener('load', () => { seen.load = performance.now() - born; seen.parentLoad = performance.timeOrigin + performance.now(); });
   born = performance.now();
   document.body.appendChild(iframe);
   await new Promise(resolve => test.step_timeout(resolve, 5000));
   seen.stash = await queryToken(tokenToStash);
   assert_unreached('ORDER ' + JSON.stringify(seen));
 }, 'probe order');
+"""
+# keepalive-redirect-iframe.html with a message of its first script, and the two messages carrying the clock of the frame.
+FRAME_HTML = """<!doctype html>
+<html>
+<meta charset="utf-8">
+<script>
+const SEARCH_PARAMS = new URL(location.href).searchParams;
+const ORIGIN1 = SEARCH_PARAMS.get('origin1') || '';
+const ORIGIN2 = SEARCH_PARAMS.get('origin2') || '';
+const WITH_HEADERS = !!SEARCH_PARAMS.has('with-headers');
+const TOKEN = SEARCH_PARAMS.get('token') || '';
+window.parent.postMessage({probe: 'start', token: TOKEN, at: performance.timeOrigin + performance.now()}, '*');
+
+const url =
+    `${ORIGIN1}/fetch/api/resources/redirect.py?` +
+    `delay=500&` +
+    `allow_headers=foo&` +
+    `location=${ORIGIN2}/fetch/api/resources/stash-put.py?key=${TOKEN}%26value=on`;
+
+addEventListener('load', () => {
+  const headers = WITH_HEADERS ? {'foo': 'bar'} : undefined;
+  let p = fetch(url, {keepalive: true, headers});
+  window.parent.postMessage({probe: 'load', token: TOKEN, at: performance.timeOrigin + performance.now()}, '*');
+});
+</script>
+</html>
 """
 TAO = "/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html"
 
@@ -537,7 +571,9 @@ def main() -> int:
     parser.add_argument("--smoke", action="store_true", help="red if a page of any arm gave no report")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.wpt / "fetch" / "api" / "redirect" / "probe-order.https.any.js").write_text(ORDER_JS, encoding="utf-8", newline="\n")
+    for frame in ORDER:
+        (args.wpt / "fetch" / "api" / "redirect" / f"probe-order-{frame}.https.any.js").write_text(ORDER_JS.replace("FRAME", frame), encoding="utf-8", newline="\n")
+    (args.wpt / "fetch" / "api" / "resources" / "probe-order-iframe.html").write_text(FRAME_HTML, encoding="utf-8", newline="\n")
     system = platform.system().lower()
     arms = json.loads(args.arms.read_text(encoding="utf-8"))
     work = Path(tempfile.mkdtemp(prefix="probe-keepalive-"))
@@ -563,7 +599,7 @@ def main() -> int:
             number = args.shard * args.passes + turn
             start = turn % len(ARMS)  # the first pass of every job begins with retail, whose gap the paced arm needs
             for side in ARMS[start:] + ARMS[:start]:
-                pages = [ORDER]
+                pages = [IMG] + [ORDER[frame] for frame in (("cross", "same") if number % 2 == 0 else ("same", "cross"))]
                 loaded = []
                 begun = time.monotonic()
 
