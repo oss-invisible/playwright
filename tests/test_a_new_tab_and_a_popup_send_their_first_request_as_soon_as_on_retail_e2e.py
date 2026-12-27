@@ -98,6 +98,7 @@ addEventListener('load', () => setTimeout(() => {
 
 READY: dict = {}
 ARRIVED: dict = {}
+OPENERS: set = set()  # the runs whose opener was asked of the server
 
 if WINDOWS:
     from ctypes import wintypes
@@ -112,6 +113,19 @@ if WINDOWS:
 else:
     def now() -> float:
         return time.time_ns() / 1e6
+
+
+def foreground():
+    """The window that has the system's keyboard, for the message of an opener that never got it."""
+    if not WINDOWS:
+        return "foreground window not read on this system"
+    user32 = ctypes.WinDLL("user32")
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    window = user32.GetForegroundWindow()
+    title, kind = ctypes.create_unicode_buffer(200), ctypes.create_unicode_buffer(200)
+    user32.GetWindowTextW(window, title, 200)
+    user32.GetClassNameW(window, kind, 200)
+    return "foreground window: class %r, title %r" % (kind.value, title.value)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -136,6 +150,7 @@ class Handler(BaseHTTPRequestHandler):
             ARRIVED.setdefault((query["run"], int(query["seq"])), (at, float(query["down"])))
             self._answer(200, PAGE)
         elif url.path == "/o":
+            OPENERS.add(parse_qs(url.query)["run"][0])
             self._answer(200, OPENER)
         else:
             self._answer(404)
@@ -229,6 +244,9 @@ class Retail:
     async def raise_window(self, keys):
         await keys.click()
 
+    def state(self):
+        return "browser exit code %s; %s" % (self.process.poll(), foreground())
+
 
 class Ours:
     """The product, launched as a user launches it."""
@@ -253,6 +271,9 @@ class Ours:
         await self.page.bring_to_front()
         await keys.click()
 
+    def state(self):
+        return foreground()
+
 
 async def until(condition, seconds):
     deadline = time.monotonic() + seconds
@@ -270,7 +291,7 @@ async def ready(browser, keys, run, seq):
         if report:
             return report
         await browser.raise_window(keys)
-    raise AssertionError("%s: the opener was never ready for opening %d" % (run, seq))
+    raise AssertionError("%s: the opener was never ready for opening %d (opener asked of the server: %s; %s)" % (run, seq, run in OPENERS, browser.state()))
 
 
 async def block(browser, keys, run):
@@ -326,6 +347,7 @@ async def measure(binary, keys):
 def measured(firefox_binary):
     READY.clear()
     ARRIVED.clear()
+    OPENERS.clear()
     if WINDOWS:
         return asyncio.run(measure(str(firefox_binary), WindowsKeys()))
     from _os_focus import a_display_of_its_own
