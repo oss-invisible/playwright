@@ -399,6 +399,17 @@ def serve(driver, bodies_site, anchor=None):
                     value["y"] = statistics.median(load["durations"])
                 if load["count"] != bodies.BODIES:
                     value["doubled"] = page.eval(DOUBLED_JS % {"marker": json.dumps("/script-%s/" % kind)})
+        elif what == "first":        # the first load of a page in a window just opened: a window on every arm, the same second of rest before the load (a probe, not a test)
+            if driver.kind == "ours":
+                holder = bodies._fresh_page(driver)
+            else:
+                if container is None:
+                    container = driver.chrome.script(NEW_CONTAINER_JS)["uc"]
+                holder = opened_page(bodies, driver, "win", container, ask.get("size"))
+            with holder as page:
+                time.sleep(1.0)
+                load = bodies._load(bodies_site, page, "small")
+                value = {"load": load["load"], "count": load["count"]}
         elif what == "two":
             if driver.kind == "ours":
                 holder = bodies._fresh_page(driver)

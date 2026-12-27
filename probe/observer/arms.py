@@ -169,8 +169,16 @@ AB = of(OBSERVER, variants.A_OBSERVER + variants.B_OBSERVER) + of(DISPATCHER, va
 
 OFF = of(OBSERVER, NO_LISTENER[:1] + NO_FILTER + NO_OBSERVERS)
 
+# The engine with the tap, the network observation taken away whole: no service of the tap and no start, so no observer and
+# no listener of the network anywhere. What a page costs then is the rest of Juggler (protocol, worlds, agents).
+BLIND = of(OBSERVER, [
+    ("    netTap = Cc['@mozilla.org/juggler/nettap;1'].getService(Ci.nsIJugglerNetTap);\n", "    netTap = null;\n"),
+    ("    netTap.start(this._tapClient(), contentTypeNames(), tlsVersionNames(), shadowPath);\n", ""),
+])
+
 ARMS = {
     "ours": [],
+    "blind": BLIND,
     "off": OFF,
     "off-a": OFF + of(RUNTIME, LAZY_DEBUGGEE),
     "off-b": OFF + of(TREE, QUIET_TREE),
