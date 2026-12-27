@@ -1,0 +1,110 @@
+# Temporary probe of F515, never merged: do the client's commands move the per-document numbers of requestAnimationFrame, setTimeout/setInterval and
+# requestIdleCallback that a page reads? Retail Firefox 162.0.2 driven by xdotool, the published package (firefox-79) and the engine of the open
+# candidate (series run 52114180458).
+name: probe-f515
+
+on:
+  push:
+    branches: [probe/80-f515-counters]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+  PYTHONUNBUFFERED: "1"
+  CORE_REF: ee40e0640ca8ea8faf54926834306282cfae0de7
+
+jobs:
+  deps:
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: probe-f515
+      packages: xvfb xdotool openbox libnss3-tools libavcodec60 pulseaudio pulseaudio-utils
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  counters:
+    name: counters ${{ matrix.os }} ${{ matrix.arm }}
+    needs: deps
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        arm: [published, candidate]
+        include:
+          - { os: ubuntu-24.04, arm: retail }
+    env:
+      SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: The screen of the Windows runner
+        if: env.SYSTEM == 'windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The Linux packages
+        if: env.SYSTEM == 'linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps
+        if: env.SYSTEM == 'linux'
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get -q $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get -q $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt) > /tmp/apt.log || { tail -20 /tmp/apt.log; exit 1; }
+      - name: The core of the candidate and the wrapper of this tree
+        if: matrix.arm != 'retail'
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q "invisible_core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
+          python -m pip install -q ".[dev]"
+      - name: The security state and the GeoIP database
+        if: matrix.arm != 'retail'
+        run: |
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          python scripts/ci_lab_geoip.py build
+      - name: The engine of the candidate
+        if: matrix.arm == 'candidate'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash probe/candidate_engine.sh
+      - name: The published package with its engine
+        if: matrix.arm == 'published'
+        env:
+          PIP_NO_CACHE_DIR: '1'
+        run: bash probe/published_arm.sh
+      - uses: ./.github/actions/retail-firefox
+        if: matrix.arm == 'retail'
+        timeout-minutes: 6
+      - name: The numbers a page reads while ${{ matrix.arm }} is driven
+        timeout-minutes: 10
+        env:
+          ARM: ${{ matrix.arm }}
+        run: |
+          set -euo pipefail
+          PY=python
+          MODE=ours
+          if [ "$ARM" = published ]; then PY="$PUBLISHED_PYTHON"; export INVPW_BINARY_PATH="$PUBLISHED_FF"; fi
+          if [ "$ARM" = retail ]; then MODE=retail; fi
+          SCRIPT="$GITHUB_WORKSPACE/probe/counters.py"
+          if command -v cygpath > /dev/null 2>&1; then SCRIPT="$(cygpath -m "$SCRIPT")"; fi
+          cd "$RUNNER_TEMP"
+          if [ "$ARM" != retail ]; then "$PY" -c "from importlib.metadata import version as v; import invisible_playwright as p; print(v('invisible-playwright'), v('invisible-core'), p.__file__)"; fi
+          RUN=("$PY" -u "$SCRIPT" "$MODE")
+          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
