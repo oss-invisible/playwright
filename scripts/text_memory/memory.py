@@ -1,16 +1,20 @@
 """What the text of a page costs in memory: ours with the libraries on, ours with them off, and the retail on the second launch of its profile.
 
-    python scripts/text_memory/memory.py <retail folder> <our firefox.exe> <out-dir> [--runs 3]
+    python scripts/text_memory/memory.py <retail folder> <our firefox.exe> <out-dir> [--runs 3] [--page text|webfonts|webfonts-large]
 
 One page on 127.0.0.1 in two phases: "idle" (one line of text), then "text" (ten Latin and ten CJK families in the DOM, on a canvas with fillText and
 strokeText, and in SVG). At each phase every firefox.exe of that browser is read until the total private working set is still (three reads within 1 %,
 60 s at most): working set, private working set and private bytes, summed by process type, and the content process that grew most (the page's), with the
 font files it has mapped. The three browsers are read by turns, --runs times, and the table is the median.
+
+With --page webfonts (up to 40 fonts of 1 MB at most) or webfonts-large (the 32 largest), the second phase loads the runner's .ttf files as web fonts and
+draws a line of each on a canvas: what a page with many web fonts costs, with the bytes served in the table.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import struct
 import sys
@@ -97,7 +101,7 @@ addEventListener("load", async () => {
   await frames();
   await tell({phase: "idle", inner: [innerWidth, innerHeight], dpr: devicePixelRatio, visibility: document.visibilityState});
   await fetch("/go");
-  const found = write();
+  const found = await write();
   await note("written");
   await document.fonts.ready;
   await note("fonts ready");
@@ -105,6 +109,47 @@ addEventListener("load", async () => {
   await tell({phase: "text", present: found, visibility: document.visibilityState});
 });
 </script>"""
+
+
+# What the second phase of a --page of web fonts does instead of writing the system's families.
+WEBFONTS_WRITE = """const NAMES = __NAMES__;
+async function write() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 1600;
+  const c = canvas.getContext("2d");
+  const loaded = [];
+  for (let i = 0; i < NAMES.length; i++) {
+    const face = new FontFace("w" + i, "url(/f/" + i + ")");
+    try { await face.load(); } catch (error) { continue; }
+    document.fonts.add(face);
+    c.font = "32px w" + i;
+    c.fillText("Hamburgefonstiv 0123456789 AaBbCc", 0, 20 + (loaded.length % 40) * 39);
+    loaded.push(NAMES[i]);
+  }
+  document.getElementById("text").prepend(canvas);
+  c.getImageData(0, 0, 1, 1);
+  return loaded;
+}
+
+"""
+SYMBOL_FONTS = ("wingding", "webding", "symbol", "marlett", "holomdl", "segmdl", "segoeicons", "segfluenticons")
+SHOWN = PAGE
+FILES: list = []
+
+
+def webfont_files(page: str) -> list:
+    folder = Path(os.environ["SystemRoot"]) / "Fonts"
+    files = sorted((f for f in folder.glob("*.ttf") if not f.name.lower().startswith(SYMBOL_FONTS)), key=lambda f: (f.stat().st_size, f.name))
+    if page == "webfonts-large":
+        return files[-32:]
+    small = [f for f in files if f.stat().st_size <= MB]
+    return small[:: max(1, len(small) // 40)][:40]
+
+
+def webfonts_page(names: list) -> str:
+    head = PAGE[: PAGE.index("function present(name)")]
+    return head + WEBFONTS_WRITE.replace("__NAMES__", json.dumps(names)) + PAGE[PAGE.index('addEventListener("load"'):]
 
 
 class Served:
@@ -120,10 +165,10 @@ class Served:
             def log_message(self, *args):
                 pass
 
-            def answer(self, status: int, body: bytes = b""):
+            def answer(self, status: int, body: bytes = b"", kind: str = "text/html; charset=utf-8"):
                 try:
                     self.send_response(status)
-                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Type", kind)
                     self.send_header("Content-Length", str(len(body)))
                     self.send_header("Cache-Control", "no-store")
                     self.end_headers()
@@ -133,7 +178,9 @@ class Served:
 
             def do_GET(self):
                 if self.path == "/":
-                    self.answer(200, PAGE.encode("utf-8"))
+                    self.answer(200, SHOWN.encode("utf-8"))
+                elif self.path.startswith("/f/"):
+                    self.answer(200, FILES[int(self.path[3:])].read_bytes(), "font/ttf")
                 elif self.path == "/go":
                     self.answer(200 if served.go.wait(PHASE_SECONDS) else 504)
                 else:
@@ -373,11 +420,17 @@ def main() -> None:
     parser.add_argument("binary", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--page", default="text", choices=["text", "webfonts", "webfonts-large"])
     args = parser.parse_args()
+    global SHOWN, FILES
+    if args.page != "text":
+        FILES = webfont_files(args.page)
+        SHOWN = webfonts_page([f.name for f in FILES])
     retail_folder, binary = args.retail.resolve(), args.binary.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
     meta = {"host": capture.host(), "retail": {**capture.application(retail_folder), "machine": machine(retail_folder / "firefox.exe")},
-            "ours": {**capture.application(binary.parent), "machine": machine(binary)}}
+            "ours": {**capture.application(binary.parent), "machine": machine(binary)}, "page": args.page,
+            "web_fonts": len(FILES), "web_font_bytes": sum(f.stat().st_size for f in FILES)}
     readers = {"ours-libraries": lambda: ours(binary, True), "ours-without": lambda: ours(binary, False), "retail": lambda: retail(retail_folder)}
     results: dict = {who: [] for who in readers}
     failed = []
@@ -390,7 +443,7 @@ def main() -> None:
                 gone(folder)
                 if "page_process" not in one:
                     raise RuntimeError("no content process was there in both phases")
-                print("  window %s, dpr %s, pref %s, still %s, %d of 20 families, %d font files mapped by the page process" % (
+                print("  window %s, dpr %s, pref %s, still %s, %d families, %d font files mapped by the page process" % (
                     one["window"], one["dpr"], one["pref"], one["still"], len(one["present"]), len(one["page_process"]["fonts_mapped"])), flush=True)
             except Exception as error:  # one reading that fails does not take the others with it
                 one = {"error": "%s: %s" % (type(error).__name__, error)}
@@ -402,6 +455,8 @@ def main() -> None:
             (args.out / "memory.json").write_text(json.dumps({"meta": meta, "results": results}, indent=1), encoding="utf-8")
     text = "retail %s %s, ours %s %s\n%s" % (meta["retail"]["version"], meta["retail"]["machine"], meta["ours"]["version"], meta["ours"]["machine"],
                                            table(results))
+    if FILES:
+        text += "\nweb fonts served: %d, %.1f MB" % (meta["web_fonts"], meta["web_font_bytes"] / MB)
     print(text, flush=True)
     (args.out / "memory.txt").write_text(text, encoding="utf-8")
     if failed:

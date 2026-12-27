@@ -1,0 +1,334 @@
+name: text-proof
+
+# A measurement on a branch of its own, gates nothing: the proof of the text of a compiled engine. Pixels and widths at scale 1.0 and 1.5 against the retail
+# 162.0.2 (ours on Windows and on Linux), the time of the drawing cold and warm with the libraries on and off, and the memory of a page of text and of pages of
+# many web fonts. scripts/text_proof/run.txt says what is "ours": "published" (the engine the wrapper fetches), or the id of a run of release.yml in the
+# repository this workflow runs in. scripts/text_proof/start.py starts it on a candidate of the closed engine, from a branch of that repository that holds
+# only this file and run.txt, with HARNESS_REF the commit of the harness.
+on:
+  push:
+    branches: [probe/80-text-matrix, probe/80-text-proof]
+    paths: [scripts/text_proof/run.txt]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  HARNESS_REF: ''
+
+jobs:
+  plan:
+    name: what is measured
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    outputs:
+      source: ${{ steps.read.outputs.source }}
+      wrapper_ref: ${{ steps.read.outputs.wrapper_ref }}
+      core_ref: ${{ steps.read.outputs.core_ref }}
+      seal_tag: ${{ steps.read.outputs.seal_tag }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: the run, its record of the plan and its two packages
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source=$(tr -d ' \r\n' < scripts/text_proof/run.txt)
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          if [ "$source" = published ]; then exit 0; fi
+          [[ "$source" =~ ^[0-9]+$ ]] || { echo "run.txt holds neither published nor the id of a run"; exit 1; }
+          wait_for() {
+            while true; do
+              found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source/artifacts?name=$1" --jq .total_count) || found=0
+              if [ "$found" != 0 ]; then return 0; fi
+              status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source" --jq .status) || status=unknown
+              if [ "$status" = completed ]; then echo "the run ended without $1"; exit 1; fi
+              sleep 300
+            done
+          }
+          wait_for release-plan
+          gh run download "$source" -R "$GITHUB_REPOSITORY" -n release-plan -D "$RUNNER_TEMP/plan"
+          python3 -I - "$RUNNER_TEMP/plan/release-plan.json" >> "$GITHUB_OUTPUT" <<'EOF'
+          import json, re, sys
+          plan = json.load(open(sys.argv[1], encoding="utf-8"))
+          for name, key, shape in (("wrapper_ref", "wrapper_commit", r"[0-9a-f]{40}"), ("core_ref", "core_ref", r"[0-9A-Za-z._/-]{1,100}"),
+                                   ("seal_tag", "seal_tag", r"firefox-[0-9]+(-candidate)?")):
+              assert re.fullmatch(shape, plan[key]), key
+              print(f"{name}={plan[key]}")
+          EOF
+          wait_for asset-win-x86_64
+          wait_for asset-linux-x86_64
+
+  retail:
+    name: retail 162.0.2 (windows-2025)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: '${{ env.HARNESS_REF || github.sha }}', path: harness, fetch-depth: 1, persist-credentials: false }
+      - name: the core's retail scripts (firefox_build.py and the release key)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: the official build, fetched and verified
+        timeout-minutes: 12
+        run: python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail"
+      - name: read the retail
+        timeout-minutes: 15
+        run: python harness/scripts/text_matrix/capture.py retail "$RUNNER_TEMP/retail/extracted/core" "$RUNNER_TEMP/out" --scales 1.0,1.5
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: text-retail-windows-2025
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 90
+
+  ours:
+    name: ours, pixels and widths (${{ matrix.runner }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - if: runner.os == 'Windows'
+        run: |
+          echo 'TEMP=D:\a\_temp' >> "$GITHUB_ENV"
+          echo 'TMP=D:\a\_temp' >> "$GITHUB_ENV"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: '${{ env.HARNESS_REF || github.sha }}', path: harness, fetch-depth: 1, persist-credentials: false }
+      - if: needs.plan.outputs.source != 'published'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: '${{ needs.plan.outputs.wrapper_ref }}', path: cand-wrapper, fetch-depth: 1, persist-credentials: false }
+      - if: needs.plan.outputs.source != 'published'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/core, ref: '${{ needs.plan.outputs.core_ref }}', path: cand-core, fetch-depth: 1, persist-credentials: false }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core, the wrapper and the browser
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_REPO: ${{ github.repository }}
+          SEAL_TAG: ${{ needs.plan.outputs.seal_tag }}
+          SOURCE: ${{ needs.plan.outputs.source }}
+        run: bash harness/scripts/text_proof/setup.sh "$SOURCE"
+      - name: read ours
+        timeout-minutes: 15
+        run: python harness/scripts/text_matrix/capture.py ours "$RUNNER_TEMP/out" --binary "$FF" --scales 1.0,1.5 --seeds 0,7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: text-ours-${{ matrix.runner }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 90
+
+  times:
+    name: the time of the drawing, cold and warm (${{ matrix.runner }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - if: runner.os == 'Windows'
+        run: |
+          echo 'TEMP=D:\a\_temp' >> "$GITHUB_ENV"
+          echo 'TMP=D:\a\_temp' >> "$GITHUB_ENV"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: '${{ env.HARNESS_REF || github.sha }}', path: harness, fetch-depth: 1, persist-credentials: false }
+      - if: needs.plan.outputs.source != 'published'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: '${{ needs.plan.outputs.wrapper_ref }}', path: cand-wrapper, fetch-depth: 1, persist-credentials: false }
+      - if: needs.plan.outputs.source != 'published'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/core, ref: '${{ needs.plan.outputs.core_ref }}', path: cand-core, fetch-depth: 1, persist-credentials: false }
+      - name: the core's retail scripts (firefox_build.py and the release key)
+        if: runner.os == 'Windows'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - if: runner.os == 'Windows'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: the official build, fetched and verified
+        if: runner.os == 'Windows'
+        timeout-minutes: 12
+        run: python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core, the wrapper and the browser
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_REPO: ${{ github.repository }}
+          SEAL_TAG: ${{ needs.plan.outputs.seal_tag }}
+          SOURCE: ${{ needs.plan.outputs.source }}
+        run: bash harness/scripts/text_proof/setup.sh "$SOURCE"
+      - name: ours with and without the libraries, and the retail on Windows, by turns
+        timeout-minutes: 20
+        run: |
+          retail=()
+          if [ "$RUNNER_OS" = Windows ]; then retail=(--retail "$RUNNER_TEMP/retail/extracted/core"); fi
+          python -u harness/scripts/text_proof/times.py "$FF" "$RUNNER_TEMP/out" ${retail[@]+"${retail[@]}"}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: probe-times-${{ matrix.runner }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 90
+
+  memory:
+    name: the memory of a page of text and of web fonts (windows-2025)
+    needs: plan
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: The runner's screen is 1920x1080, larger than the browser window is tall
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: '${{ env.HARNESS_REF || github.sha }}', path: harness, fetch-depth: 1, persist-credentials: false }
+      - if: needs.plan.outputs.source != 'published'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: '${{ needs.plan.outputs.wrapper_ref }}', path: cand-wrapper, fetch-depth: 1, persist-credentials: false }
+      - if: needs.plan.outputs.source != 'published'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/core, ref: '${{ needs.plan.outputs.core_ref }}', path: cand-core, fetch-depth: 1, persist-credentials: false }
+      - name: the core's retail scripts (firefox_build.py and the release key)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: the official build, fetched and verified
+        timeout-minutes: 12
+        run: python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core, the wrapper and the browser
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_REPO: ${{ github.repository }}
+          SEAL_TAG: ${{ needs.plan.outputs.seal_tag }}
+          SOURCE: ${{ needs.plan.outputs.source }}
+        run: bash harness/scripts/text_proof/setup.sh "$SOURCE"
+      - name: the memory of three pages, ours with and without the libraries and the retail by turns
+        timeout-minutes: 45
+        run: |
+          failed=
+          for page in text webfonts webfonts-large; do
+            echo "== page $page"
+            python -u harness/scripts/text_memory/memory.py "$RUNNER_TEMP/retail/extracted/core" "$FF" "$RUNNER_TEMP/out/$page" --page "$page" || failed="$failed $page"
+          done
+          if [ -n "$failed" ]; then echo "failed:$failed"; exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: probe-memory
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 90
+
+  report:
+    name: the tables
+    needs: [plan, retail, ours, times, memory]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: '${{ env.HARNESS_REF || github.sha }}', path: harness, fetch-depth: 1, persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { pattern: 'text-*', path: all }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { pattern: 'probe-*', path: probes }
+      - name: pixels and widths against the retail, the times and the memory
+        run: |
+          status=0
+          {
+            echo '## pixels and widths against the retail (scale 1.0 and 1.5)'
+            echo '```'
+            python3 harness/scripts/text_matrix/compare.py all --reference windows-2025 || echo "compare failed"
+            echo '```'
+            for table in probes/probe-times-*/times.txt probes/probe-memory/*/memory.txt; do
+              [ -f "$table" ] || continue
+              echo "## ${table#probes/}"
+              echo '```'
+              cat "$table"
+              echo
+              echo '```'
+            done
+          } | tee report.txt
+          cat report.txt >> "$GITHUB_STEP_SUMMARY"
+          echo "== the ids that differ"
+          python3 harness/scripts/text_matrix/compare.py all --reference windows-2025 --names | tail -n 400 || status=1
+          exit $status
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: probe-report
+          path: report.txt
+          if-no-files-found: warn
+          retention-days: 90
