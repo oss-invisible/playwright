@@ -306,6 +306,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 22000 (windows-2022), so it has its own row; Linux has no Windows resolver"),
     "tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py::test_a_move_of_the_system_mouse_does_not_turn_a_press_of_the_driver_into_a_drag":
         (("linux",), "skips on Linux: the mouse of the system is moved with SendInput, which is Windows'"),
+    "tests/test_a_pointer_lock_confines_the_cursor_only_in_front_e2e.py":
+        (("linux",), "skips on Linux: the cursor clip and the foreground window of a desktop are Windows'"),
     "tests/test_a_popup_is_in_front_whatever_else_is_on_the_screen_e2e.py":
         (("linux",), "skips on Linux: the foreground window of a desktop is Windows'"),
     "tests/test_the_parental_controls_of_the_host_do_not_reach_a_page_e2e.py":
@@ -320,7 +322,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.coherence.4: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 131
+EXCLUDED_COUNT = 132
 
 
 @functools.lru_cache(maxsize=None)

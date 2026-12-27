@@ -63,13 +63,24 @@ def _serve() -> None:
         if asked.empty():
             continue
         asked.get()
-        end = time.time() + 5
-        while user32.GetForegroundWindow() != window and time.time() < end:
-            user32.keybd_event(0xE8, 0, 0, 0)     # a key with no meaning: the last input is now this process's
-            user32.keybd_event(0xE8, 0, 2, 0)
-            user32.SetForegroundWindow(window)
-            pump()
-        print("front" if user32.GetForegroundWindow() == window else "behind", flush=True)
+        print("front" if take_the_front(window, pump) else "behind", flush=True)
+
+
+def take_the_front(window: int, pump=lambda: time.sleep(0.005), seconds: float = 5.0) -> bool:
+    """Make ``window``, of this process or of another, the foreground window of the desktop. True once it is."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    end = time.time() + seconds
+    while user32.GetForegroundWindow() != window and time.time() < end:
+        user32.keybd_event(0xE8, 0, 0, 0)     # a key with no meaning: the last input is now this process's
+        user32.keybd_event(0xE8, 0, 2, 0)
+        user32.SetForegroundWindow(window)
+        pump()
+    return user32.GetForegroundWindow() == window
 
 
 if __name__ == "__main__":
