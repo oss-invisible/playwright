@@ -116,6 +116,11 @@ jobs:
           FF=$(find "$RUNNER_TEMP/ours" -name firefox.exe | head -1)
           [ -n "$FF" ] || { echo "no firefox.exe in the package"; exit 1; }
           echo "FF=$(cygpath -m "$FF")" >> "$GITHUB_ENV"
+          # As the gate seals the binary under test: a local seal with the tag of the candidate, or the core refuses a build it is not sealed to.
+          TAG="firefox-$(python -c 'import invisible_core; print(invisible_core.__version__.split(".")[0])')"
+          SEAL="$(cygpath -m "$RUNNER_TEMP")/engine.seal.json"
+          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$(cygpath -m "$FF")" --tag "$TAG" -o "$SEAL"
+          echo "INVISIBLE_SEAL_FILE=$SEAL" >> "$GITHUB_ENV"
           cd cand-wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: ours and the retail by turns
         timeout-minutes: 25
