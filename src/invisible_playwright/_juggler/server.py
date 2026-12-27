@@ -4653,8 +4653,6 @@ class PageDispatcher(Dispatcher):
             with context.browser.events_gate():
                 self.lifecycle = Lifecycle(conn, session)
                 self.lifecycle.context_listens(context.listened)
-                if getattr(server, "pages_always_hear", None):
-                    self.lifecycle.listen("remote", server.pages_always_hear)
                 self._injected = InjectedScript(conn, session)
                 conn.add_listener(self._route_juggler_event)
                 # ⛔ THE EVENTS THIS PAGE ALREADY MISSED, handed over now that the two things that need them exist. `Page.frameAttached` and
@@ -7231,6 +7229,9 @@ class BrowserContextDispatcher(Dispatcher):
         self._init_scripts: List[str] = []
         #: The names `context.expose_binding` exposed.
         self._exposed: Set[str] = set()
+        # What the server makes every page observe (`pages_always_hear`) is listened to by the context from its birth: the engine was told
+        # for the context with its other options (`_apply_context_options`), so nothing goes to the session of a page being built.
+        self.listened = getattr(server, "pages_always_hear", frozenset())
 
     @property
     def conn(self) -> "juggler.Connection":
@@ -9075,6 +9076,11 @@ class BrowserDispatcher(Dispatcher):
                 "behavior": ("cancel" if params.get("acceptDownloads") == "deny"
                              else "saveToDisk"),
                 "downloadsDir": self._downloads_dir(context_id)}})
+        # What the server makes every page observe is told to the engine for the whole context, before its first page: nothing goes to the
+        # session of a page, which may be unable to answer while it is being built.
+        always = getattr(self.server, "pages_always_hear", None)
+        if always:
+            self._context_send("Browser.setListenedEvents", {"browserContextId": context_id, "events": sorted(always)})
         # A context may carry its OWN proxy, and Playwright documents it as
         # overriding the browser-level one. Same refusal as the launch path:
         # a context whose proxy cannot be expressed must not come back usable.
@@ -9686,7 +9692,7 @@ class LocalUtilsDispatcher(Dispatcher):
 class JugglerServer(Server):
     """The whole Playwright protocol, answered in this process."""
 
-    #: What every page observes whether the client asks or not (`PageDispatcher.__init__`). A client in this process says what it listens
+    #: What every page observes whether the client asks or not (`BrowserDispatcher._apply_context_options`). A client in this process says what it listens
     #: for; a remote one does not (`remote._SharedServer`).
     pages_always_hear: frozenset = frozenset()
 

@@ -103,7 +103,8 @@ def test_a_page_says_the_whole_set_it_listens_for_to_the_core(browser, core_call
         frozenset({"request"}), frozenset({"request", "response"}), frozenset({"response"}), frozenset()]
 
 
-def test_a_context_tells_the_engine_and_the_core_of_each_of_its_pages(browser, core_calls):
+def test_a_context_tells_the_engine_and_the_core_of_each_of_its_pages(in_process, core_calls):
+    browser = in_process
     context, page = _quiet.quiet_page(browser)
     commands = asked(browser, "Browser.setListenedEvents")
     subscribe(browser, context, "request", True)
@@ -118,10 +119,18 @@ def test_a_context_tells_the_engine_and_the_core_of_each_of_its_pages(browser, c
 
 
 def test_a_served_page_observes_network_idle_from_its_birth_and_an_in_process_one_does_not(browser, in_process, core_calls):
-    _, served = _quiet.quiet_page(browser)
+    told = asked(browser, "Browser.setListenedEvents")
+    to_pages = asked(browser, "Page.setListenedEvents")
+    context, served = _quiet.quiet_page(browser)
     _, local = _quiet.quiet_page(in_process)
-    assert held(core_calls, served, "remote") == [frozenset({"networkIdle"})]
-    assert held(core_calls, local, "remote") == []
+    of_served = {"browserContextId": context.context_id}
+    assert told == [(dict(of_served, events=["networkIdle"]), None)] and to_pages == []
+    assert of_context(core_calls, served) == frozenset({"networkIdle"}) and of_context(core_calls, local) == frozenset()
+    # what the client listens for is added to it, and taken away from it alone
+    subscribe(browser, context, "request", True)
+    assert told[-1] == (dict(of_served, events=["networkIdle", "request"]), None)
+    subscribe(browser, context, "request", False)
+    assert told[-1] == (dict(of_served, events=["networkIdle"]), None)
 
 
 @pytest.mark.parametrize("on_the_page", [False, True])
