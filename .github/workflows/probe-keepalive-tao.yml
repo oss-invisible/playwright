@@ -3,7 +3,7 @@ name: probe-keepalive-tao
 # Probe branch only: which part of the product makes the TAO page fail more often than on retail (probe/keepalive_tao/). Measures, judges nothing.
 on:
   push:
-    branches: [probe/80-keepalive-order]
+    branches: [probe/80-keepalive-order2]
 
 permissions:
   contents: read
