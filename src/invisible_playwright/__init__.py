@@ -85,7 +85,7 @@ from ._juggler.server import TRACKING_CLIENT as _TRACKING_CLIENT
 
 
 def get_key(*, client: _Optional[str] = None) -> None:
-    """Show what is tracked, then get the personal key a browser starts only with, as `invisible-playwright key` does.
+    """Show what is tracked, then get the personal key a browser takes commands only with, as `invisible-playwright key` does.
 
     `client`, `<package>/<version>`, is for a package built on this one, so the text and the requests name it. None is this
     package."""

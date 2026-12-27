@@ -2,7 +2,7 @@
 
 THREE COMMANDS, and that is the whole surface.
 
-`key` gets the personal key the browser starts only with: the core's sign-in
+`key` gets the personal key the browser takes commands only with: the core's sign-in
 (`invisible_core.tracking.get_key`), which shows what is tracked first. It is a
 command because it needs a person: a code is confirmed on github.com, and a
 launch cannot wait for that.
@@ -169,7 +169,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "every cached engine against the seal, print the path")
     sub.add_parser("version", help="print wrapper, core and engine versions")
     sub.add_parser("key",
-                   help="get your personal key, which the browser starts only with; "
+                   help="get your personal key, which the browser takes commands only with; "
                         "shows what is tracked first")
     return p
 
