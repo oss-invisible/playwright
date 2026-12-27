@@ -116,7 +116,8 @@ def report(arm):
 def ours(url):
     from invisible_playwright import InvisiblePlaywright
 
-    with InvisiblePlaywright(seed=42, headless=False) as browser:
+    binary = os.environ["INVPW_BINARY_PATH"] if os.environ.get("INVISIBLE_SEAL_FILE") else None  # the candidate is a local seal
+    with InvisiblePlaywright(seed=42, headless=False, binary_path=binary) as browser:
         page = browser.new_page()
         page.goto(url)
         wait_rows(60)
