@@ -14,6 +14,7 @@ from typing import List
 import _marionette
 import _reference_profile
 import pytest
+from invisible_core.prefs import product
 
 ROOT = Path(__file__).resolve().parent.parent
 #: The ``executable_path`` of a launch of ours: the core has declared the profile of that one, and our engine refuses the prefs of a client.
@@ -24,6 +25,12 @@ ELSEWHERE = {
     # Firefox of Playwright asks no Remote Settings (``services.settings.server`` is empty in its playwright.cfg), so no bar reaches it.
     "scripts/run_real_sites.py": 1,
 }
+
+
+def test_every_bar_the_core_keeps_off_the_page_is_off_for_a_reference():
+    """A notice the core declares off for ours and a reference still has is a bar over one page and not over the other."""
+    declared = {pref.name for pref in product.BASELINE if getattr(pref, "source", None) in (product._IN_USE, product._NOTICE)}
+    assert declared and declared <= set(_reference_profile.NOTICE_PREFS), sorted(declared - set(_reference_profile.NOTICE_PREFS))
 
 
 def _launches_without_the_notices(source: str) -> List[int]:
