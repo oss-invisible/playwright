@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Changed
-- **The browser starts only with a personal key, and a key turns tracking on.** Get it once with `invisible-playwright key`
+- **The browser takes commands only with a personal key, and a key turns tracking on.** Get it once with `invisible-playwright key`
   (you need a GitHub account); servers and CI pass it in `INVISIBLE_KEY`. Tracking is a diary of the commands your script
   sends to the browser, sent to the project's server when the browser closes. It is tied to your email address and can be used
   to report misuse, including to the police. Playwright started on the patched Firefox by another tool needs the key too. What
