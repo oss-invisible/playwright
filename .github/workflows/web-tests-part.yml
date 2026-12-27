@@ -82,21 +82,13 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1, persist-credentials: false }
-      - name: The screen, the time zone and the system animations of the Windows runner, before either browser starts
+      # The system animations, which the runner image has off, are turned on by ./.github/actions/retail-firefox below.
+      - name: The screen and the time zone of the Windows runner, before either browser starts
         if: env.SYSTEM == 'windows'
         shell: pwsh
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           tzutil /s "Pacific Standard Time"
-          Add-Type -Namespace Invpw -Name User -MemberDefinition @'
-          [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool Set(uint action, uint param, System.IntPtr value, uint flags);
-          [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool Get(uint action, uint param, ref bool value, uint flags);
-          '@
-          # SPI_SETCLIENTAREAANIMATION: the runner image has the animations off, and a page reads it (prefers-reduced-motion, smooth scrolling).
-          [Invpw.User]::Set(0x1043, 0, [IntPtr]1, 3) | Out-Null
-          $on = $false
-          [Invpw.User]::Get(0x1042, 0, [ref]$on, 0) | Out-Null
-          if (-not $on) { throw "the system animations of the runner are still off" }
       - name: The time zone of the Linux runner, the one ours declares
         if: env.SYSTEM == 'linux'
         run: sudo timedatectl set-timezone America/Los_Angeles

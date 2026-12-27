@@ -224,6 +224,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.doh: the same visit behind an HTTP proxy that asks for a password, on retail Firefox 162 with the password saved (the reference) and on ours headed with a profile, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 1) install retail; the whole-suite rows have no reference"),
     "tests/test_a_locator_reaches_a_closed_root_and_counts_what_stock_counts_outside_it_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.dnd: the same locator queries on Playwright's own Firefox (the control) and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_stock_and_ours_read_the_desktop_of_a_home_windows_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.orb (fourth file): a page of Playwright's own Firefox and a page of ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_broken_gzip_body_ends_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.dnd (fourth file): the same damaged gzip responses on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py":
@@ -314,7 +316,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.coherence.4: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 128
+EXCLUDED_COUNT = 129
 
 
 @functools.lru_cache(maxsize=None)
