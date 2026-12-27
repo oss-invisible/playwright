@@ -229,6 +229,8 @@ class TlsPage:
         context.load_cert_chain(str(leaf), str(key))
         self.handshakes: List[str] = []
         self.body = body
+        #: ``(path, {header name in lower case: value})`` of every GET the page was sent.
+        self.sent: List[Tuple[str, Dict[str, str]]] = []
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -242,6 +244,7 @@ class TlsPage:
                 super().setup()
 
             def do_GET(self):  # noqa: N802
+                outer.sent.append((self.path, {name.lower(): value for name, value in self.headers.items()}))
                 payload = ("<!doctype html><title>lab</title><body>%s</body>" % outer.body).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
