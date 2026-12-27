@@ -24,6 +24,8 @@ import psutil
 WINDOWS = sys.platform == "win32"
 DEFAULTS = {"times new roman", "arial", "consolas", "courier new", "segoe ui", "dejavu sans", "dejavu serif", "dejavu sans mono"}
 ANSWER_S = 90
+ATTEMPTS = 3
+NO_ANSWER = {}
 RESULTS, EVENTS, FAMILIES = {}, {}, {"candidates": [], "items": {}}
 TRACE = []
 BOOT_MS = 3000
@@ -40,10 +42,10 @@ POST = "const post = o => fetch('/r?id=' + ID, {method: 'POST', body: JSON.strin
 
 
 def stages(run_id):
-    """A script that says to the server how far the page got: only in the first round, which is not counted."""
-    return ("<script>const stage = s => { if (%s) fetch('/s?id=%s&s=' + encodeURIComponent(s)); };"
+    """A script that says to the server how far the page got: in every round, the same requests from both browsers."""
+    return ("<script>const stage = s => { fetch('/s?id=%s&s=' + encodeURIComponent(s)); };"
             " onerror = (m, u, l, c) => stage('error ' + m + ' @' + l + ':' + c); stage('parsed');</script>"
-            % ("true" if run_id.endswith("-0") else "false", run_id))
+            % run_id)
 
 
 def page(run_id, count, ports, text):
@@ -54,6 +56,7 @@ def page(run_id, count, ports, text):
         + "const block = el => { const a = performance.now(); el.innerHTML = ITEMS.map(([f, w, s]) =>"
           " `<span style=\"font-family:'${f}';font-weight:${w};font-style:${s}\">abcdefg ABC 0123</span><br>`).join(''); el.offsetHeight;"
           " return performance.now() - a; };"
+          "addEventListener('load', () => stage('onload'));"
           "addEventListener('load', () => setTimeout(() => { stage('load'); const out = {first, dcl: nav()};"
           " out.fam = block(c); stage('fam'); out.famWarm = block(w); stage('famWarm'); c.innerHTML = ''; w.innerHTML = '';"
           " const t = performance.now(); const f = document.createElement('iframe');"
@@ -142,8 +145,20 @@ def wait(run_id):
     event = EVENTS.setdefault(run_id, threading.Event())
     if not event.wait(ANSWER_S):
         lost(run_id)
-        raise SystemExit("FAIL blocked: no answer of %s in %d s" % (run_id, ANSWER_S))
+        return None
     return RESULTS[run_id]
+
+
+def answered(name, launch, run_id, url_for):
+    """One launch, again on a new browser and profile if the page never answers; every lost launch is kept and printed at the end."""
+    for attempt in range(ATTEMPTS):
+        rid = run_id if not attempt else "%s-again%d" % (run_id, attempt)
+        result = launch(url_for(rid), rid)
+        if result is not None:
+            return result
+        NO_ANSWER.setdefault(name, []).append(rid)
+        print("NO ANSWER of %s in %d s (lost %s so far: %d)" % (rid, ANSWER_S, name, len(NO_ANSWER[name])), flush=True)
+    raise SystemExit("FAIL blocked: %s never answered in %d launches" % (run_id, ATTEMPTS))
 
 
 def kill_profile(folder):
@@ -187,7 +202,7 @@ def ours(url, run_id):
         while not event.is_set():
             if time.monotonic() > end:
                 lost(run_id)
-                raise SystemExit("FAIL blocked: no answer of %s" % run_id)
+                return None
             tab.wait_for_timeout(100)
         return RESULTS[run_id]
 
@@ -219,7 +234,7 @@ def main(out_dir):
     out = Path(out_dir)
     serve()
     FAMILIES["candidates"] = candidates()
-    seen = {name: set(BROWSERS[name](url_of("d", "det-" + name), "det-" + name)) for name in BROWSERS}
+    seen = {name: set(answered(name, BROWSERS[name], "det-" + name, lambda rid: url_of("d", rid))) for name in BROWSERS}
     both = sorted(seen["retail"] & seen["ours"])
     print("candidates %d, retail sees %d, ours sees %d, both %d" % (len(FAMILIES["candidates"]), len(seen["retail"]), len(seen["ours"]), len(both)))
     print("both: %s" % ", ".join(both))
@@ -234,7 +249,7 @@ def main(out_dir):
         for n, t in [(n, t) for n in counts for t in VARIANTS]:
             for name in (("retail", "ours") if r % 2 == 0 else ("ours", "retail")):
                 run_id = "%s-%d-%s-%d" % (name, n, t, r)
-                result = BROWSERS[name](url_of("p", run_id, n, t), run_id)
+                result = answered(name, BROWSERS[name], run_id, lambda rid: url_of("p", rid, n, t))
                 rows.append(dict(result, browser=name, n=n, t=t, round=r))
         print("round %d done" % r, flush=True)
     (out / "point9.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
@@ -248,6 +263,7 @@ def main(out_dir):
             a, b = means["retail"], means["ours"]
             print("N=%-3d text=%-4s %-10s retail mean %7.2f med %7.2f se %5.2f | ours mean %7.2f med %7.2f se %5.2f | ours-retail %+7.2f (n %d/%d)"
                   % (n, t, key, a[0], a[1], a[2], b[0], b[1], b[2], b[0] - a[0], a[3], b[3]))
+    print("launches with no answer:", {name: NO_ANSWER.get(name, []) for name in BROWSERS})
 
 
 if __name__ == "__main__":

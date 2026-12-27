@@ -20,8 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
-        mode: [point9]
+        os: [windows-latest]
+        mode: [point9, point1]
         machine: [1]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -69,17 +69,18 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q xvfb xauth
           python -m playwright install-deps firefox
-      - name: First layout and first use of N families in a new process
+      - name: The measure (${{ matrix.mode }})
         timeout-minutes: 45
         env:
           PYTHONUNBUFFERED: "1"
+          MODE: ${{ matrix.mode }}
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP"
-          RUN=(python -u probe/arms/point9.py)
+          RUN=(python -u "probe/arms/$MODE.py")
           if command -v cygpath > /dev/null 2>&1; then OUT="$(cygpath -m "$RUNNER_TEMP")"; else RUN=(xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"); fi
           mkdir -p "$OUT/arms"
-          env -u GITHUB_TOKEN -u GH_TOKEN "${RUN[@]}" "$OUT/arms" 2>&1 | tee "$OUT/arms/point9.log"
+          env -u GITHUB_TOKEN -u GH_TOKEN "${RUN[@]}" "$OUT/arms" 2>&1 | tee "$OUT/arms/$MODE.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
