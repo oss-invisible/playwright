@@ -153,6 +153,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.tooltip (another file): the url of popups on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.bodies: the same steps on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_the_start_of_a_video_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.bodies (second file): the times of the start of a video on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_press_done_again_gives_the_page_the_events_of_a_retail_hand_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.press_again: the same button drawn again while it is pressed, on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py":
@@ -332,7 +334,7 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the faces a spare process creates ahead are the DirectWrite faces of the Windows path; the engine creates none ahead on Linux"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 137
+EXCLUDED_COUNT = 138
 
 
 @functools.lru_cache(maxsize=None)
