@@ -33,7 +33,7 @@ CLIENT = {"ours": "ours", "off": "off", "off-a": "off-a", "off-d": "off-d"}
 MARIONETTE = {"m2": ("off", "tab", False, False), "m2-win": ("off", "win", False, False), "m2-win-a": ("off-a", "win", False, False), "m2-win-b": ("off-b", "win", False, False),
               "m2-win-c": ("off-c", "win", False, False), "m2-win-d": ("off-d", "win", False, False), "m2-win-e": ("off-e", "win", False, False),
               "m3-win": ("off-m3", "win", False, False), "m2-cont": ("off", "win", True, False), "n-cont": ("off-n", "win", True, True)}
-ARMS = ("retail-win", "m2-win", "off", "cli-mar", "mar-cli")  # who opens the window crossed with who drives it
+ARMS = ("retail-win", "off", "off-pause", "off-lateclose")  # what of the client's open and navigate makes the difference
 
 IMG = "/content-security-policy/img-src/img-src-none-blocks-css-background-image.html"
 KEEPALIVE = "/fetch/api/redirect/redirect-keepalive.https.any.html"
@@ -378,6 +378,28 @@ def evalnav_side(arm: dict, trust_model: Path, dpr: float):
         yield go
 
 
+@contextlib.contextmanager
+def paced_side(arm: dict, pause: float, late_close: bool, trust_model: Path, dpr: float):
+    """The client's new_page and goto as the bank's, with one thing changed: <pause> seconds between the two, or the close of the old page after the navigation."""
+    with session_of(arm, trust_model) as (session, context, _):
+        open_page = context.pages[0] if context.pages else context.new_page()
+
+        def go(url):
+            nonlocal open_page
+            context.clear_cookies()
+            page = context.new_page()
+            old, open_page = open_page, page
+            if not late_close:
+                old.close()
+            if pause:
+                page.wait_for_timeout(pause * 1000)
+            page.goto(url, wait_until="commit", timeout=30000)
+            if late_close:
+                old.close()
+
+        yield go
+
+
 def sides(arms: dict, declared: dict, smoke: bool) -> dict:
     @contextlib.contextmanager
     def m_ours(shape, trust_model, dpr):
@@ -395,6 +417,8 @@ def sides(arms: dict, declared: dict, smoke: bool) -> dict:
            "off-novp": lambda trust_model, dpr: bare_side(arms["off"], True, smoke, trust_model, dpr),
            "off-plain": lambda trust_model, dpr: bare_side(arms["off"], False, smoke, trust_model, dpr),
            "off-evalnav": lambda trust_model, dpr: evalnav_side(arms["off"], trust_model, dpr),
+           "off-pause": lambda trust_model, dpr: paced_side(arms["off"], 0.5, False, trust_model, dpr),
+           "off-lateclose": lambda trust_model, dpr: paced_side(arms["off"], 0, True, trust_model, dpr),
            "cli-mar": lambda trust_model, dpr: crossed_side(arms["off"], "client", trust_model, dpr),
            "mar-cli": lambda trust_model, dpr: crossed_side(arms["off"], "marionette", trust_model, dpr)}
     for name, engine in CLIENT.items():
