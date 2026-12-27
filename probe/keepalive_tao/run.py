@@ -14,6 +14,7 @@ import json
 import os
 import platform
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -33,7 +34,7 @@ CLIENT = {"ours": "ours", "off": "off", "off-a": "off-a", "off-d": "off-d"}
 MARIONETTE = {"m2": ("off", "tab", False, False), "m2-win": ("off", "win", False, False), "m2-win-a": ("off-a", "win", False, False), "m2-win-b": ("off-b", "win", False, False),
               "m2-win-c": ("off-c", "win", False, False), "m2-win-d": ("off-d", "win", False, False), "m2-win-e": ("off-e", "win", False, False),
               "m3-win": ("off-m3", "win", False, False), "m2-cont": ("off", "win", True, False), "n-cont": ("off-n", "win", True, True)}
-ARMS = ("retail-win", "off", "off-pause", "off-lateclose")  # what of the client's open and navigate makes the difference
+ARMS = ("retail", "ours-paced", "ours", "retail2")  # ours with retail's time between the birth of the window and the navigation, ours as the bank runs it, retail twice for its own noise
 
 IMG = "/content-security-policy/img-src/img-src-none-blocks-css-background-image.html"
 KEEPALIVE = "/fetch/api/redirect/redirect-keepalive.https.any.html"
@@ -400,6 +401,67 @@ def paced_side(arm: dict, pause: float, late_close: bool, trust_model: Path, dpr
         yield go
 
 
+#: url -> milliseconds retail took, in this job, from the birth of the window of a page to its navigation
+RETAIL_GAPS: dict = {}
+GAPS_FILE: list = []
+
+
+def note_gap(arm: str, url: str, birth_gap: float, client_gap: float) -> None:
+    """``birth``: now less performance.timeOrigin of the about:blank of the new window; ``client``: since the command that opened it answered."""
+    line = json.dumps({"arm": arm, "url": url.rsplit("/", 1)[-1], "birth": round(birth_gap, 1), "client": round(client_gap, 1)})
+    GAPS_FILE[0].write(line + "\n")
+    GAPS_FILE[0].flush()
+    if not 0 < birth_gap < 20000:
+        raise AssertionError("the birth of the window is not read: %s" % line)
+
+
+class TimedRetail(bank.Retail):
+    """The bank's retail go (a window per page, the old one closed, then the navigation), with the two instants read."""
+
+    arm = "retail"
+
+    def go(self, url: str) -> None:
+        self.call("chrome", "WebDriver:ExecuteScript", {"script": "Services.cookies.removeAll();", "args": []})
+        window = self.call("content", "WebDriver:NewWindow", {"type": "window", "focus": True})["handle"]
+        born = time.monotonic()
+        self.call("content", "WebDriver:CloseWindow", {})
+        self.call("content", "WebDriver:SwitchToWindow", {"handle": window, "focus": True})
+        origin = self.call("content", "WebDriver:ExecuteScript", {"script": "return performance.timeOrigin;", "args": []})["value"]
+        gap, client = time.time() * 1000 - origin, (time.monotonic() - born) * 1000
+        self.call("content", "WebDriver:Navigate", {"url": url})
+        RETAIL_GAPS.setdefault(url, []).append(gap)
+        note_gap(self.arm, url, gap, client)
+
+
+class TimedRetailAgain(TimedRetail):
+    arm = "retail2"
+
+
+@contextlib.contextmanager
+def timed_ours(name: str, arm: dict, paced: bool, trust_model: Path, dpr: float):
+    """The bank's go of ours (new_page, the old page closed, goto); paced, the goto waits until the window is as old as retail's were at their navigation."""
+    with session_of(arm, trust_model) as (session, context, _):
+        open_page = context.pages[0] if context.pages else context.new_page()
+
+        def go(url):
+            nonlocal open_page
+            context.clear_cookies()
+            page = context.new_page()
+            born = time.monotonic()
+            old, open_page = open_page, page
+            old.close()
+            origin = page.evaluate("performance.timeOrigin")
+            if paced:
+                wait = statistics.median(RETAIL_GAPS[url]) - (time.time() * 1000 - origin)
+                if wait > 0:
+                    page.wait_for_timeout(wait)
+            gap, client = time.time() * 1000 - origin, (time.monotonic() - born) * 1000
+            page.goto(url, wait_until="commit", timeout=30000)
+            note_gap(name, url, gap, client)
+
+        yield go
+
+
 def sides(arms: dict, declared: dict, smoke: bool) -> dict:
     @contextlib.contextmanager
     def m_ours(shape, trust_model, dpr):
@@ -425,6 +487,15 @@ def sides(arms: dict, declared: dict, smoke: bool) -> dict:
         out[name] = lambda trust_model, dpr, engine=engine: product(arms[engine], trust_model, dpr)
     for name, (engine, shape, own, none) in MARIONETTE.items():
         out[name] = lambda trust_model, dpr, engine=engine, shape=shape, own=own, none=none: marionette_side(arms[engine], shape, own, none, smoke, trust_model, dpr)
+    for name, retail_class in (("retail", TimedRetail), ("retail2", TimedRetailAgain)):
+        @contextlib.contextmanager
+        def timed_retail(trust_model, dpr, retail_class=retail_class):
+            with retail_class(retail.retail_executable(), dpr, trust_model) as session:
+                yield session.go
+
+        out[name] = timed_retail
+    out["ours"] = lambda trust_model, dpr: timed_ours("ours", arms["ours"], False, trust_model, dpr)
+    out["ours-paced"] = lambda trust_model, dpr: timed_ours("ours-paced", arms["ours"], True, trust_model, dpr)
     missing = [name for name in ARMS if name not in out]
     if missing:
         raise SystemExit("FAIL probe: no side for %s" % missing)
@@ -462,9 +533,10 @@ def main() -> int:
         bank.SIDES.clear()
         bank.SIDES.update(sides(arms, capture(arms["ours"], trust_model, dpr), args.smoke))
         retail_seconds: dict = {}
+        GAPS_FILE.append(open(args.out / f"gaps-{system}-{args.shard}.txt", "w", encoding="utf-8"))
         for turn in range(args.passes):
             number = args.shard * args.passes + turn
-            start = number % len(ARMS)
+            start = turn % len(ARMS)  # the first pass of every job begins with retail, whose gap the paced arm needs
             for side in ARMS[start:] + ARMS[:start]:
                 pages = [IMG, KEEPALIVE, TAO]        # the TAO page in a browser that has run the two others, as in the run that showed the gap (52003155877)
                 loaded = []

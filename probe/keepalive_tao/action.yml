@@ -91,7 +91,7 @@ runs:
     - name: The arms of the engine
       shell: bash
       env:
-        PROBE_ARMS: ours,off,off-a,off-b,off-c,off-d,off-e,off-m3,off-n
+        PROBE_ARMS: ours
         SEAL_TAG: firefox-79
       run: |
         TEMP_DIR="$RUNNER_TEMP"
