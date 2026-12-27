@@ -2503,6 +2503,7 @@
    "tests/test_the_synthetic_bold_is_that_of_retail_e2e.py",
    "tests/test_the_text_metrics_are_those_of_retail_e2e.py",
    "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py",
+   "tests/test_the_widths_of_spaces_and_text_inputs_are_those_of_retail_e2e.py",
    "tests/test_two_pages_driven_together_get_their_own_releases_e2e.py",
    "tests/test_web_font_vertical_metrics_are_directwrite_e2e.py",
    "tests/test_webgl_declared_parameters_e2e.py",
@@ -3536,7 +3537,8 @@
    "tests/test_css_generics_are_the_windows_font_prefs_e2e.py",
    "tests/test_the_font_names_are_those_of_retail_e2e.py",
    "tests/test_the_synthetic_bold_is_that_of_retail_e2e.py",
-   "tests/test_the_text_metrics_are_those_of_retail_e2e.py"
+   "tests/test_the_text_metrics_are_those_of_retail_e2e.py",
+   "tests/test_the_widths_of_spaces_and_text_inputs_are_those_of_retail_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
