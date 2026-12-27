@@ -525,7 +525,7 @@ def test_the_declared_list_names_the_cell_of_the_second_rule_for_the_tunnel_of_t
     cell = the_cell_of_every_name()
     entries = {entry["id"]: entry for entry in listed.load_declared()}
     assert cell.id in entries["engine-doh-tunnel"]["cells"], "the cell that has the proxy refuse the name of the DoH is a cell of the entry that declares the tunnel"
-    assert [i for i, entry in entries.items() if cell.id in entry["cells"]] == ["engine-doh-tunnel"], "and of no other entry: its refusals are of the tunnel of the DoH"
+    assert [i for i, entry in entries.items() if cell.id in entry.get("cells", [])] == ["engine-doh-tunnel"], "and of no other entry: its refusals are of the tunnel of the DoH"
     assert cell.ref_outcome is not None, "a cell of the list is judged against retail through the same proxy (test_proxy_requests_beyond_stock_judge)"
 
 
