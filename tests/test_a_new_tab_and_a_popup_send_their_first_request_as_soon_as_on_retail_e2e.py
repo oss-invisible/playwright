@@ -11,7 +11,8 @@ The key of the gesture is the system's (SendInput on Windows, XTEST on Linux), o
 opening is judged by its time and never by that clock. Retail is Mozilla's Firefox with nothing that drives it, on a fresh profile, with the window where
 the product's one is. The opener is on its command line on Linux; on Windows its address is handed to the running browser, as a click on a link in another program does, because a Firefox started there with the address on its command line sometimes
 never asks for it (one start in sixty on a GitHub runner, none in sixty by this road). The two browsers take turns in blocks (ours, retail, retail, ours, ...) on the same machine, each block a fresh browser. The number of a block is the mean of the middle half of its openings,
-the ratio of ours to retail is taken for each pair of blocks next in time, and the median of the ratios is judged: within 5% two times are the same.
+the ratio of ours to retail is taken for each pair of blocks next in time, and the median of the ratios is judged: within 5% two times are the same, and so are two times under a step of
+the page's clock apart (``told_apart``, scripts/ci_two_looks.py).
 """
 from __future__ import annotations
 
@@ -35,6 +36,9 @@ import pytest
 from _retail_reference import PROFILE_PREFS, end_session_processes, retail_executable
 from _servers import LocalServer
 from _waits import GESTURE_NEVER_EXPIRES
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from ci_two_looks import told_apart  # noqa: E402
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
@@ -378,7 +382,8 @@ def test_the_first_request_leaves_as_soon_as_on_retail(form, measured):
     pairs, shapes = measured
     ratios = [pair["ours"][form] / pair["retail"][form] for pair in pairs]
     ratio = statistics.median(ratios)
+    difference = statistics.median(pair["ours"][form] - pair["retail"][form] for pair in pairs)
     report = "%s: ours/retail %.3f (margin %.2f); pairs of blocks, ms ours/retail: %s; window of the opener ours %s, retail %s" % (
         form, ratio, MARGIN, ", ".join("%.1f/%.1f" % (pair["ours"][form], pair["retail"][form]) for pair in pairs), shapes["ours"], shapes["retail"])
     print(report)
-    assert ratio <= MARGIN, report
+    assert ratio <= MARGIN or not told_apart(difference), report

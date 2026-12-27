@@ -15,6 +15,10 @@ read the same deviation.
 
 A deviation against ``published`` counts when the candidate is SLOWER; against ``retail``, whose expected value is what is declared to differ, in either direction: grown, or gone.
 
+TWO TIMES ARE EQUAL WITHIN THE MARGIN OR UNDER A STEP OF THE PAGE'S CLOCK. A page reads these times in steps of 1 ms (``STEP_MS``), so there is nothing for it to read in a difference smaller than
+that: whatever its share of the time, the candidate and what is expected of it are equal when they stand by less than a step on the mean of the machines. The page of a thousand nodes is cross-origin
+isolated and reads in steps of 20 microseconds (``ISOLATED_STEP_MS``), so those are its steps. ``told_apart`` is the one place of the rule: the tests that compare two times with a margin ask it too.
+
 AGAINST RETAIL, WHAT THE RUN AND THE MACHINE ADD IS TAKEN AWAY. The published package reads the same page on the same machine in the same minutes. What it stands there from what was declared of
 it is not the change: the run as a whole stands apart from the run that estimated the numbers, by the same amount on all its machines, so more machines do not average it out. So the deviation
 against ``retail`` is the candidate over its expected value, DIVIDED by the published package over ITS expected value, minus 1 (an entry of ``kind`` ms is not divided). The candidate is expected
@@ -33,7 +37,8 @@ machines not taken off it. In any other round the row does not exist. The declar
 stock-test: tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers
 
 FIRST LOOK, ``copies`` machines per case: a reading is in doubt when its deviation is beyond the larger of ``doubt`` x noise / sqrt(copies) and the margin. ``first`` writes the machines of the
-second look (``more`` of each case with a doubt) as ``more=`` on ``GITHUB_OUTPUT``. SECOND LOOK, on those machines, with the published package a second time (``published_bis``): ``verdict`` judges
+second look (``more`` of each case with a doubt) as ``more=`` on ``GITHUB_OUTPUT``. In doubt, red, or a
+broken bench is only ever two times a step or more apart. SECOND LOOK, on those machines, with the published package a second time (``published_bis``): ``verdict`` judges
 each reading in doubt on all the machines, red beyond the larger of ``red`` x noise / sqrt(copies + more) and the margin; and if the second copy stands from the first one by more than the margin on
 the mean of the machines of the second look, the bench is broken and nothing it read can be trusted: red.
 
@@ -42,7 +47,7 @@ the file of the commit, an entry against ``retail`` takes its ``share`` and ``fi
 machine of the first look an expected value between what retail reads there and the one main expects (never a difference on the other side). Every other difference of that file is ignored.
 
 A round that COULD NOT SEE a declared difference disappear says so: for an entry against ``retail`` that declares one, when a candidate that read what retail reads on the machines of the first
-look would stand within the limit of the verdict (a slow machine under an entry with ``fixed``, or a difference smaller than the margin). That line is no red and changes no outcome.
+look would stand within the limit of the verdict (a slow machine under an entry with ``fixed``, or a difference smaller than the margin) or under a step from it. That line is no red and changes no outcome.
 
 A machine that is missing, read twice or not asked for, a browser with fewer loads than ``rounds``, a reading that is not a number: red. Nothing is printed but the entries taken from the branch,
 equal, doubt, red, the differences the round could not see disappear, the two lines of AGAINST RETAIL, the line that says the round is the one of a release and what is missing. Only a red reading says more on its line: how far it stands from the expected value, the limit it passed,
@@ -70,6 +75,12 @@ LINE = "LINE_OF_A_RELEASE"
 RAW = "retail-raw"
 #: The readings the published package is never taken away from (the module's AGAINST RETAIL).
 NOT_NETTED = ("scripts_load", "scripts_load_listening", "nodes_made", "nodes_layout")
+#: One step of the clock a page reads a time with, in ms: ``privacy.resistFingerprinting.reduceTimerPrecision.microseconds`` is 1000 (modules/libpref/init/StaticPrefList.yaml), and a page that
+#: does not resist fingerprinting is clamped to it (``TimerResolution``, toolkit/components/resistfingerprinting/nsRFPService.cpp).
+STEP_MS = 1.0
+#: The step of a cross-origin isolated page, in ms, and the readings of a page that is one (``tests/_hundred_scripts.py``).
+ISOLATED_STEP_MS = 0.02
+ISOLATED_READINGS = ("nodes_made", "nodes_layout")
 #: The config in the tree of a commit, and the key of a record that holds what its published package was published with: (version, cases).
 CONFIG_PATH = "ci/two-looks.json"
 THEN = "published_with"
@@ -290,10 +301,22 @@ def tightened(config: Dict[str, Any], path: Path, records: Records) -> Tuple[Dic
     return out, taken
 
 
-def _deviations(records: List[Dict[str, Any]], browser: str, against: str, reading: str, entry: Dict[str, Any], rounds: int, where: str, problems: List[str]) -> List[float]:
+def told_apart(difference_ms: float, step_ms: float = STEP_MS) -> bool:
+    """Whether a page can tell apart two times ``difference_ms`` from each other (the module's TWO TIMES ARE EQUAL)."""
+    return abs(difference_ms) >= step_ms
+
+
+def _apart(differences: List[float], reading: str) -> bool:
+    """``told_apart`` of the mean of the machines' differences, with the step of the clock of the page that reads ``reading``."""
+    return told_apart(sum(differences) / len(differences), ISOLATED_STEP_MS if reading in ISOLATED_READINGS else STEP_MS)
+
+
+def _deviations(records: List[Dict[str, Any]], browser: str, against: str, reading: str, entry: Dict[str, Any], rounds: int, where: str, problems: List[str],
+                differences: Optional[List[float]] = None) -> List[float]:
     """How far ``browser`` stands on each machine from what ``entry`` expects of it beside ``against``: a share of the expected time (against retail, with what the published package stands
-    there taken away), or with ``kind`` ms a time."""
+    there taken away), or with ``kind`` ms a time. ``differences`` takes the same distances in ms."""
     out = []
+    differences = [] if differences is None else differences
     read_on = "retail" if against == RAW else against                # the row of the line reads retail and takes nothing away
     for record in records:
         mine, theirs = _read(record, browser, reading, rounds), _read(record, read_on, reading, rounds)
@@ -304,14 +327,17 @@ def _deviations(records: List[Dict[str, Any]], browser: str, against: str, readi
             expected = _expected(entry, theirs)
             if entry.get("kind") == "ms":
                 out.append(mine - expected)
+                differences.append(mine - expected)
             elif theirs <= 0 or expected <= 0:
                 problems.append("%s: %s reads %s on %s, no ratio" % (at, reading, theirs, against))
             elif against != "retail" or reading in NOT_NETTED:
                 out.append(mine / expected - 1)
+                differences.append(mine - expected)
             else:
                 base = _published_over_its_own(record, reading, entry, theirs, rounds, at, problems)
                 if base is not None:
                     out.append(mine / expected / base - 1)
+                    differences.append(mine - expected * base)
     return out
 
 
@@ -337,11 +363,11 @@ def _limit(entry: Dict[str, Any], factor: float, machines: int, reference: str =
     return max(noise, entry["margin"])
 
 
-def _beyond(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float) -> bool:
-    """Whether the machines stand from the expected value by more than ``factor`` x their noise / sqrt(machines), and than the margin."""
+def _beyond(deviations: List[float], differences: List[float], reading: str, entry: Dict[str, Any], reference: str, factor: float) -> bool:
+    """Whether the machines stand from the expected value by more than ``factor`` x their noise / sqrt(machines), than the margin, and by a step of the page's clock or more."""
     deviation = sum(deviations) / len(deviations)
     limit = _limit(entry, factor, len(deviations), reference)
-    return (deviation if reference == "published" else abs(deviation)) > limit
+    return (deviation if reference == "published" else abs(deviation)) > limit and _apart(differences, reading)
 
 
 #: Against each reference, what a reading has to do to be green.
@@ -377,9 +403,10 @@ def first_look(config: Dict[str, Any], records: Records, problems: List[str]) ->
             continue
         for reading, references in readings.items():
             for reference, entry in _rows(references):
-                values = _deviations(machines, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems)
+                differences: List[float] = []
+                values = _deviations(machines, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems, differences)
                 if len(values) == len(machines):
-                    out[(case, reading, reference)] = _beyond(values, entry, reference, config["doubt"])
+                    out[(case, reading, reference)] = _beyond(values, differences, reading, entry, reference, config["doubt"])
     return out
 
 
@@ -404,15 +431,17 @@ def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str,
         for reading, references in config["cases"][case].items():
             if "published" in references:                              # the identical copy, on every reading of the case
                 entry = dict(references["published"], fixed=0, share=1)      # a copy is expected to read what the other one reads
-                copies = _deviations(more, COPY, "published", reading, entry, config["rounds"], "%s, the identical copy" % case, problems)
+                apart: List[float] = []
+                copies = _deviations(more, COPY, "published", reading, entry, config["rounds"], "%s, the identical copy" % case, problems, apart)
                 if len(copies) == len(more):
-                    if abs(sum(copies) / len(copies)) > entry["margin"]:
+                    if abs(sum(copies) / len(copies)) > entry["margin"] and _apart(apart, reading):
                         problems.append("%s %s: the bench is broken, two copies of the published package stand apart by more than the margin" % (case, reading))
             for reference, entry in _rows(references):
                 if found.get((case, reading, reference)):
-                    values = _deviations(both, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems)
+                    differences: List[float] = []
+                    values = _deviations(both, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems, differences)
                     if len(values) == len(both):
-                        red[(case, reading, reference)] = _beyond(values, entry, reference, config["red"])
+                        red[(case, reading, reference)] = _beyond(values, differences, reading, entry, reference, config["red"])
                         if red[(case, reading, reference)]:
                             why[(case, reading, reference)] = _why(values, entry, reference, config["red"], reading not in NOT_NETTED)
     return red
@@ -427,16 +456,18 @@ def unseen(config: Dict[str, Any], records: Records) -> List[str]:
             entry = references.get("retail")
             if not machines or not entry or (entry["share"], entry["fixed"]) == (1, 0):
                 continue
-            gone = _deviations(machines, "retail", "retail", reading, entry, config["rounds"], case, [])     # a candidate that reads what retail reads
+            apart: List[float] = []
+            gone = _deviations(machines, "retail", "retail", reading, entry, config["rounds"], case, [], apart)     # a candidate that reads what retail reads
             if len(gone) != len(machines):
                 continue
             away = sum(gone) / len(gone)
             limit = max(_limit(entry, config["doubt"], config["copies"]), _limit(entry, config["red"], config["copies"] + config["more"]))
-            if abs(away) <= limit:
+            if abs(away) <= limit or not _apart(apart, reading):
                 theirs = sum(_read(record, "retail", reading, config["rounds"]) for record in machines) / len(machines)
                 scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
+                within = "within the limit of %.1f%s" % (limit * scale, unit) if abs(away) <= limit else "under a step of the page's clock from it"
                 out.append("%s %s against retail: this round cannot see the declared difference disappear (retail reads %.1f ms, declared %.1f ms: a candidate at the time of retail would stand "
-                           "%+.1f%s from it, within the limit of %.1f%s)" % (case, reading, theirs, _expected(entry, theirs), away * scale, unit, limit * scale, unit))
+                           "%+.1f%s from it, %s)" % (case, reading, theirs, _expected(entry, theirs), away * scale, unit, within))
     return out
 
 

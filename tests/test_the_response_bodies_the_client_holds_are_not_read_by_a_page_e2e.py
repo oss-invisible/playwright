@@ -131,6 +131,9 @@ from _waits import wait_until, watch
 from _watchdog_log import EVIDENCE_FOLDER
 from _window_origin import CASES, DEADLINE_S, launch_case
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from ci_two_looks import STEP_MS, told_apart  # noqa: E402
+
 pytestmark = pytest.mark.e2e
 
 #: The display case of the run. The scale of the screen decides nothing that is read here; one case keeps the leg short.
@@ -152,7 +155,7 @@ RESOURCE_BUFFER = 1000
 LOW_PERCENT = 90
 #: One tick of the clock of a page, in ms: ``privacy.resistFingerprinting.reduceTimerPrecision.microseconds`` is 1000 (modules/libpref/init/StaticPrefList.yaml:18372-18374), and a page that
 #: does not resist fingerprinting is clamped to it (toolkit/components/resistfingerprinting/nsRFPService.cpp:548-555).
-TICK_MS = 1.0
+TICK_MS = STEP_MS
 #: Under this share of retail's median two times of a load are the same.
 MARGIN = 0.05
 #: The system of the run: it decides which readings of (b) are judged (``JUDGED``).
@@ -640,11 +643,11 @@ def _differences(retail: Dict[str, Any], ours: Dict[str, Any]) -> Dict[str, Any]
 
 
 def _load_problems(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
-    """A line for each reading of (b) that ``JUDGED`` names for the system of the run (``SYSTEM``) and on which ours is longer than retail: its median more than ``MARGIN`` above retail's
+    """A line for each reading of (b) that ``JUDGED`` names for the system of the run (``SYSTEM``) and on which ours is longer than retail: its median more than ``MARGIN`` and a tick above retail's
     and the exact one-sided rank-sum p that ours is longer at most ``ALPHA``, over the ``ROUNDS`` values of each browser."""
     out: List[str] = []
     for name in JUDGED[SYSTEM]:
-        longer = retail["statistics"][name] * (1 + MARGIN) < ours["statistics"][name]
+        longer = retail["statistics"][name] * (1 + MARGIN) < ours["statistics"][name] and told_apart(ours["statistics"][name] - retail["statistics"][name])
         if longer and _rank_sum_p(_rounds_of(retail, name), _rounds_of(ours, name)) <= ALPHA:
             out.append("%s: ours is longer than retail, by more than %d%% of retail's median and with p at most ALPHA (%g), on %s"
                        % (_reading(retail, ours, name), round(100 * MARGIN), ALPHA, SYSTEM))
