@@ -1,10 +1,10 @@
-# Temporary, never merged: F372 measured again with the system animations of the Windows runner on. Three machines per system, the same engine
-# and the same retail as the defect.
-name: motion probe (F372)
+# Temporary, never merged: F372, where the extra milliseconds of the longest gap between two setTimeout(0) turns come from. Windows, one new window per load,
+# the same content size on every arm, the screen of the runner set to the declared 1920x1080.
+name: gap probe (F372)
 
 on:
   push:
-    branches: [probe/80-motion-f372]
+    branches: [probe/80-f372-gap]
 
 permissions:
   contents: read
@@ -23,13 +23,13 @@ jobs:
       playwright_wrapper_ref: ${{ github.sha }}
 
   measure:
-    name: motion timing (${{ matrix.os }} ${{ matrix.n }})
+    name: gap arms (${{ matrix.os }} ${{ matrix.n }})
     needs: linux-deps-hunt
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest]
-        n: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        n: [1, 2, 3, 4, 5, 6]
     runs-on: ${{ matrix.os }}
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -46,6 +46,12 @@ jobs:
       - name: The system animations on, as on a home Windows, before any browser
         if: runner.os == 'Windows'
         run: python tests/_runner_animations.py
+      - name: A desktop at the declared size (1920x1080)
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.ToString()
       - name: The candidate wrapper and its core
         run: |
           python -m pip install --upgrade pip
@@ -80,10 +86,13 @@ jobs:
           PYTHONUNBUFFERED: "1"
           ROUNDS: "40"
         run: |
-          export PREFF="$(python scripts/tt/preload.py "$FF" "$(cygpath -m "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")/pre")"
-          python -u scripts/tt/run.py "$FF" - - "$RUNNER_TEMP/tt.json"
+          ROOT="$(cygpath -m "$RUNNER_TEMP")"
+          PRE="$(python scripts/tt/preload.py "$FF" "$ROOT/pre")"
+          NOACTOR="$(python scripts/tt/gap_arms.py "$PRE" "$ROOT/noactor" noactor)"
+          NOAGENTS="$(python scripts/tt/gap_arms.py "$PRE" "$ROOT/noagents" noagents)"
+          python -u scripts/tt/gap.py "$FF" "$PRE" "$NOACTOR" "$NOAGENTS" "$RUNNER_TEMP/gap.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: tt-${{ matrix.os }}-${{ matrix.n }}
-          path: ${{ runner.temp }}/tt.json
+          name: gap-${{ matrix.n }}
+          path: ${{ runner.temp }}/gap.json
