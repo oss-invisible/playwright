@@ -46,7 +46,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           OUT="$(cygpath -m "$RUNNER_TEMP/out")"
-          python -u probe/wa_early2.py --label win-retail --sessions 16 --out "$OUT/win-retail.json" || echo "retail arm failed"
+          python -u probe/wa_early2.py --label win-retail --sessions 8 --out "$OUT/win-retail.json" || echo "retail arm failed"
           ls "$OUT"
           [ "$(ls "$OUT" | wc -l)" -eq 1 ]
       - name: Upload what the probe saved
