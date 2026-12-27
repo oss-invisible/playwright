@@ -92,10 +92,18 @@ ABORT_AND_ASK_AGAIN = """async ({kind, sameTask}) => {
     const outcome = (promise) => promise.then(() => "resolved", (error) => error.name);
     const after = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const times = [];
+    if (window.probe === "warm") {
+        const zero = new AbortController();
+        const settled = outcome(request(zero.signal));
+        await after(200);
+        zero.abort();
+        await settled;
+        await after(500);
+    }
     for (let i = 0; i < 5; i++) {
         const one = new AbortController();
         const first = outcome(request(one.signal));
-        await after(200);
+        await after(i === 0 && window.probe === "slow-first" ? 3000 : 200);
         const two = new AbortController();
         one.abort();
         if (!sameTask) await after(50);
@@ -111,7 +119,8 @@ ABORT_AND_ASK_AGAIN = """async ({kind, sameTask}) => {
 
 @pytest.mark.parametrize("same_task, second", [(True, "UnknownError"), (False, "pending")])
 @pytest.mark.parametrize("kind", ["create", "get"])
-def test_a_request_waits_as_in_a_session_with_a_window(kind, same_task, second, firefox_binary, fixture_server):
+@pytest.mark.parametrize("probe", ["as-is", "warm", "slow-first"])
+def test_a_request_waits_as_in_a_session_with_a_window(probe, kind, same_task, second, firefox_binary, fixture_server):
     """F451: a declared machine that cannot show the dialog of Windows Hello keeps ``create()`` and ``get()`` waiting for a
     person, as retail Firefox does with the dialog open, until the page aborts. In retail Firefox 162.0.2 for Windows, with a
     window, a request made by the task that aborts the one before ends in ``UnknownError``, the cancel of the one before being
@@ -123,5 +132,6 @@ def test_a_request_waits_as_in_a_session_with_a_window(kind, same_task, second, 
         page = browser.new_page()
         # A relying party id is a name, never an address: the same server, by its name.
         page.goto(fixture_server.replace("127.0.0.1", "localhost") + PAGE, timeout=60_000)
+        page.evaluate("probe => { window.probe = probe }", probe)
         read = page.evaluate(ABORT_AND_ASK_AGAIN, {"kind": kind, "sameTask": same_task})
     assert read == [["AbortError", second]] * 5, read
