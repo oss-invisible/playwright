@@ -6,7 +6,8 @@ stock twin and every retail twin of the engine candidate, both systems). Two che
 
 1. The order is written in the signature and the call sites. ``Chrome`` takes the page of the launch as a required argument, and a scan of every test and script (ast) refuses a function that
    makes a session (``_Marionette(...)``, ``marionette_active_port(...)``, ``WebDriver:NewSession``, or a helper or class that does, found by name across the files) before the
-   first ``new_page()`` of the same function, or a ``Popen`` that opens ``about:blank``. A helper that opens no window of its own is checked at its callers.
+   first ``new_page()`` of the same function, or a ``Popen`` that opens ``about:blank`` (written in its argument, or added by ``_marionette.command``, which always ends on it).
+   A helper that opens no window of its own is checked at its callers.
 2. The behaviour, on a Marionette that answers ``NewSession`` only once a window exists, as the engine does: ``_on_ours`` and ``run_retail_twin`` get their answer, and the same fake
    times out for a session asked first.
 
@@ -22,6 +23,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 import pytest
 
+import _marionette
 import _retail_reference
 import _stock_twin
 import webfont_probe
@@ -57,10 +59,18 @@ def _own_calls(function: ast.AST) -> List[ast.Call]:
     return calls
 
 
+def _is_the_command_of_marionette(node: ast.AST) -> bool:
+    """``_marionette.command(...)``: the command line it returns ends on ``about:blank`` (held by ``test_the_command_of_marionette_ends_on_about_blank``)."""
+    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "command"
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "_marionette")
+
+
 def _opens_a_window(call: ast.Call) -> bool:
     if _name(call) == "new_page":
         return True
     if _name(call) == "Popen":
+        if call.args and _is_the_command_of_marionette(call.args[0]):
+            return True
         return any(isinstance(x, ast.Constant) and x.value == "about:blank" for arg in call.args for x in ast.walk(arg))
     return False
 
@@ -168,10 +178,21 @@ def retail():
     process = subprocess.Popen([exe, "-no-remote", "about:blank"])
     m = _Marionette(marionette_active_port())
     m.call("WebDriver:NewSession", {})
+
+def retail_born_in_the_one_place():
+    process = subprocess.Popen(_marionette.command(exe, profile, prefs, "-headless"), env=env)
+    m = _Marionette(marionette_active_port())
+    m.call("WebDriver:NewSession", {})
+"""
+OLD_ORDER_ANOTHER_COMMAND = """
+def retail():
+    process = subprocess.Popen(build.command(exe))
+    m = _Marionette(marionette_active_port())
+    m.call("WebDriver:NewSession", {})
 """
 
 
-@pytest.mark.parametrize("source", [OLD_ORDER, OLD_ORDER_THROUGH_A_HELPER, OLD_ORDER_RAW], ids=["class", "helper", "raw"])
+@pytest.mark.parametrize("source", [OLD_ORDER, OLD_ORDER_THROUGH_A_HELPER, OLD_ORDER_RAW, OLD_ORDER_ANOTHER_COMMAND], ids=["class", "helper", "raw", "another-command"])
 def test_the_scan_sees_the_old_order(source):
     sources = {"synthetic.py": source + "\nclass Chrome:\n    def __init__(self):\n        self._m = _Marionette(marionette_active_port())\n"}
     assert sessions_before_a_window(sources), "the scan does not see a session asked for before the first page:\n" + source
@@ -179,6 +200,12 @@ def test_the_scan_sees_the_old_order(source):
 
 def test_the_scan_lets_the_page_first_through():
     assert sessions_before_a_window({"synthetic.py": NEW_ORDER}) == []
+
+
+@pytest.mark.parametrize("before_url", [(), ("--wait-for-browser", "-headless"), ("http://127.0.0.1/",)], ids=["alone", "switches", "url"])
+def test_the_command_of_marionette_ends_on_about_blank(tmp_path, before_url):
+    argv = _marionette.command("firefox", tmp_path, {}, *before_url)
+    assert argv[-1] == "about:blank", "the scan takes Popen(_marionette.command(...)) for a launch that opens a window: command must end on about:blank (%r)" % (argv,)
 
 
 def test_chrome_takes_the_page_and_nothing_makes_it_without():
