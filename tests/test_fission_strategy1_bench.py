@@ -347,8 +347,8 @@ def test_init_script_reaches_oop_frame_first(page, cross_site_loop, engine_at_le
 
 @pytest.mark.e2e
 def test_named_world_declared_after_oop_iframe(page, cross_site_loop, events, engine_at_least):
-    """Red until steps 1a + 2b: the utility world the client declares exists in every frame, the other
-    process's included (today the declaration to a frame without a docShell is lost without a word)."""
+    """Red until steps 1a + 2b: the utility world the client asks for exists in every frame, the other
+    process's included."""
     engine_at_least("firefox-62")
     from invisible_core.juggler.injected import UTILITY_WORLD
 
@@ -359,9 +359,13 @@ def test_named_world_declared_after_oop_iframe(page, cross_site_loop, events, en
         utility = {c["auxData"]["frameId"] for c in created if c["auxData"].get("name") == UTILITY_WORLD}
         return default, utility
 
+    # A world with a name is made by the command that first needs it: a read through each frame asks for its utility world.
+    wait_for(page, lambda: len(page.frames) >= 3 and len(contexts()[0]) >= 3)
+    for frame in page.frames:
+        frame.locator("body").count()
     # until every frame has both contexts (a condition, not 1 s: the contexts of a loaded machine come later); if they
     # never do, the assertions below say which are missing
-    wait_for(page, lambda: len(page.frames) >= 3 and len(contexts()[0]) >= 3 and contexts()[0] <= contexts()[1])
+    wait_for(page, lambda: contexts()[0] <= contexts()[1])
     default, utility = contexts()
     assert len(default) >= 3, "frames with a default context: %d" % len(default)
     assert default <= utility, "frames without a utility context: %d" % len(default - utility)
