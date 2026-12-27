@@ -25,12 +25,17 @@ from invisible_playwright._juggler.way_out import ANSWERING, Answer, Lanes, Plac
 METHOD = "Page.getContentQuads"
 
 
+def _connection():
+    """What a wait asks of its connection before it sleeps: no gesture of this thread was cut."""
+    return SimpleNamespace(_cut_the_gesture=lambda msg_id: None)
+
+
 def _reply(answered: bool) -> PendingReply:
     ready, box = threading.Event(), []
     if answered:
         box.append(({"result": {}}, 0))
         ready.set()
-    return PendingReply(SimpleNamespace(), METHOD, 1, ready, box)
+    return PendingReply(_connection(), METHOD, 1, ready, box)
 
 
 def _place():
@@ -128,7 +133,7 @@ def test_a_reply_that_comes_between_the_two_looks_of_the_guard_is_no_error(a_pla
             self._held = held
 
     ready, box = threading.Event(), []
-    reply = Reply(SimpleNamespace(), METHOD, 1, ready, box)
+    reply = Reply(_connection(), METHOD, 1, ready, box)
     answer = Call(WayOut(lambda message, about: None), lambda: Lanes(frozenset({"page@1"})))
     command = answer.writing()
 
