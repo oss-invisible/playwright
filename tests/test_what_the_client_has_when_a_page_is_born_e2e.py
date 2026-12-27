@@ -425,7 +425,8 @@ def test_a_popup_of_a_dropped_connection(context, page, site):
         "pages": len(context.pages),
     }
     assert seen == {
-        "url at the context page event": ["about:blank"],
+        # As stock Playwright reads it: a popup has no address yet at its "page" event.
+        "url at the context page event": [""],
         "url and closed": [("/drop", False)],
         "pages": 2,
     }, seen
