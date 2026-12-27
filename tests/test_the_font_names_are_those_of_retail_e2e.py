@@ -237,7 +237,7 @@ def _measure_family_first(driver: Driver, url: str) -> Dict[str, Any]:
             raise BrokenControl("BROKEN CONTROL, no finding about ours: retail does not draw %r after %r" % (cold, TRIGGER))
         # Retail draws them after its loader (on Windows the run reads retail, on Linux the kept record): ours not drawing them is a difference, not a control that failed.
         raise AssertionError("ours does not draw %r after %r, as retail does" % (cold, TRIGGER))
-    asked =FAMILY_FIRST + KEPT_AFTER_THE_FAMILY + [NONE]
+    asked = FAMILY_FIRST + KEPT_AFTER_THE_FAMILY + [NONE]
     return {"scales": driver.scales(), "names": _read(driver, "readAll", asked), "worker": _read(driver, "readWorker", asked),
             "frame": _read(driver, "readFrame", asked)}
 
