@@ -56,7 +56,7 @@ PAGE_READ = """() => ({dpr: devicePixelRatio, inner: [innerWidth, innerHeight], 
 OPENER = ("data:text/html,<body style='margin:0'><button id=b "
           "onclick=\"window.open('about:blank','_blank','width=420,height=320')\">open</button>")
 
-PANELS = [(1.0, 2560, 1440), (1.25, 2560, 1440), (1.5, 2560, 1440), (1.25, 1366, 768), (1.5, 1920, 1080)]
+PANELS = [(1.75, 2560, 1440), (2.0, 3840, 2160), (1.75, 1920, 1080)]
 
 
 def entries(data):
