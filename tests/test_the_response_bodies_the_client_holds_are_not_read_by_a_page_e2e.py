@@ -34,7 +34,7 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
     stock-test: tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py::test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail
 
 (b) The time of a load with 100 bodies of 1 MiB. A LARGE page has 100 ``<script src>`` of 1 MiB each (the body is a JavaScript comment, ``no-store``) and a SMALL control page has 100 of 1 KiB with
-    the same headers and the same number of requests. ``ROUNDS`` rounds on each browser, each round SMALL then LARGE, each load in a page of its own (a new tab). For each load the page reads
+    the same headers and the same number of requests. ``ROUNDS`` rounds on each browser, each round SMALL then LARGE, each load in a page of its own: a new window on both browsers, as ``new_page`` of the client opens it. For each load the page reads
     ``loadEventStart`` of its navigation entry and, for each script, ``responseEnd - responseStart``. Per browser and per round, three readings (``READINGS``):
 
     * ``load_SMALL``, the load of the SMALL page: what 100 requests cost;
@@ -102,7 +102,8 @@ entries), is BROKEN CONTROL: red, and the message says it is no finding about ou
 ``$RUNNER_TEMP/invpw-evidence/<name of the test>.json`` (the folder every e2e job uploads), whatever the result: they are what decides the question of the time of the main process.
 
 No fixed pause is in the file: the waits are conditions with a deadline (``tests/_waits.py``) on the promise of a fetch, on the ``load`` event of a page and on the promises of the start-up
-work of the profile. The browser windows are not sized to one another: nothing here depends on layout.
+work of the profile. Every window of retail is given the content area of the window of ours (``size_by_content``, read back and compared before anything is read in it): a window of ours is as wide as the
+declared screen, and the window Firefox opens on retail is 1280 CSS pixels wide, so two windows as they open are not one measure.
 """
 from __future__ import annotations
 
@@ -121,7 +122,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 import pytest
-from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
+from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable, size_by_content
 from _servers import LocalServer
 from _stock_twin import MARIONETTE_ARGS, BrokenControl, Chrome, both
 from _waits import wait_until, watch
@@ -385,9 +386,18 @@ def _handles(answer: Any) -> List[str]:
     return answer if isinstance(answer, list) else answer["value"]
 
 
+def _size_as_ours(driver: Driver) -> None:
+    """Retail only: gives the current window the content area of the window of ours (``driver.content``, read from ours first), whatever its frame is. BROKEN CONTROL when it does not take it."""
+    asked, got = size_by_content(driver.session, driver.content)        # type: ignore[attr-defined]
+    if got.get("inner") != driver.content:                              # type: ignore[attr-defined]
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail window was asked the outer size %r for the content area %r of ours and answers inner %r"
+                            % (asked, driver.content, got.get("inner")))        # type: ignore[attr-defined]
+
+
 @contextlib.contextmanager
 def _fresh_page(driver: Driver) -> Iterator[Driver]:
-    """A page of its own for the steps of the block, closed at its end: a new page of the client on ours, a new tab (selected) of the same Marionette session on retail."""
+    """A page of its own for the steps of the block, closed at its end: a new page of the client on ours, which is a window, and on retail a new window of the same Marionette session with the
+    content area of ours."""
     if driver.kind == "ours":
         page = driver.page.context.new_page()       # type: ignore[attr-defined]
         try:
@@ -396,9 +406,10 @@ def _fresh_page(driver: Driver) -> Iterator[Driver]:
             page.close()
         return
     session = driver.session                        # type: ignore[attr-defined]
-    opened = session.call("content", "WebDriver:NewWindow", {"type": "tab", "focus": True})["handle"]
+    opened = session.call("content", "WebDriver:NewWindow", {"type": "window", "focus": True})["handle"]
     session.call("content", "WebDriver:SwitchToWindow", {"handle": opened, "name": opened, "focus": True})
     try:
+        _size_as_ours(driver)
         yield driver
     finally:
         left = _handles(session.call("content", "WebDriver:CloseWindow", {}))
@@ -497,15 +508,9 @@ def _measure(site: _Site, driver: Driver) -> Dict[str, Any]:
 
 
 def _twin(firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """``(retail's record, ours)``: retail Firefox 159 first, closed with its whole tree, then ours. A retail that cannot be driven is BROKEN CONTROL, not a finding about ours."""
+    """``(retail's record, ours)``: ours first, for the content area of its window, then retail Firefox 159 in windows of that content area, each browser closed with its whole tree. A retail
+    that cannot be driven is BROKEN CONTROL, not a finding about ours."""
     executable = retail_executable()
-    try:
-        with RetailSession(executable, CASES[CASE][0]) as session:
-            retail = measure(RetailDriver(session))
-    except BrokenControl:
-        raise
-    except Exception as exc:        # noqa: BLE001  whatever stops the reference stops no finding about ours
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 could not be driven through the steps of %s: %s: %s" % (CASE, type(exc).__name__, exc)) from exc
     with launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
         context = browser.new_context()     # the pages of the steps come from a context of browser.new_context(): the context of browser.new_page() refuses more pages, as on stock
         page = context.new_page()       # first: the window the chrome session below waits for
@@ -514,6 +519,16 @@ def _twin(firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> T
             ours = measure(PlaywrightDriver(page, chrome))
         finally:
             chrome.close()
+    try:
+        with RetailSession(executable, CASES[CASE][0]) as session:
+            driver = RetailDriver(session)
+            driver.content = ours["scales"]["chrome_inner"]        # type: ignore[attr-defined]
+            _size_as_ours(driver)
+            retail = measure(driver)
+    except BrokenControl:
+        raise
+    except Exception as exc:        # noqa: BLE001  whatever stops the reference stops no finding about ours
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 could not be driven through the steps of %s: %s: %s" % (CASE, type(exc).__name__, exc)) from exc
     return retail, ours
 
 
