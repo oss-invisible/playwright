@@ -18,6 +18,7 @@ import sys
 import pytest
 
 from _foreign_window import browser_window, foreign_window, take_the_front
+from _system_input import SystemInput
 from _waits import wait_until
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock,
@@ -75,9 +76,42 @@ def test_a_pointer_lock_confines_the_cursor_only_in_front(firefox_binary, where)
         else:
             assert (locked_clip, locked_cursor) == (clip, cursor), "the lock reached the cursor of the desktop"
 
+        if where != "on-a-hidden-desktop":  # the desktop of its own has no mouse of a user
+            # The mouse of the system over a part of the window that shows: the lock of the window in front takes the cursor back to the centre, as
+            # on retail; behind another application the cursor stays where its user put it.
+            window = browser_window()
+            assert window, "BROKEN CONTROL: the browser has no window on the desktop"
+            put = _a_point_of_the_browser(window)
+            SystemInput().move(*put)
+            if where == "in-front":
+                assert wait_until(lambda: _desktop()[1] != put, WAIT_S, lambda: page.wait_for_timeout(50)), \
+                    "BROKEN CONTROL: the lock in front did not take back the cursor moved to %r" % (put,)
+            else:
+                page.wait_for_timeout(500)  # nothing tells when a warp that must not come would have come
+                kept = _desktop()[1]
+                assert abs(kept[0] - put[0]) <= 1 and abs(kept[1] - put[1]) <= 1, \
+                    "the lock behind another application moved the cursor of its user from %r to %r" % (put, kept)
+
         page.evaluate("document.exitPointerLock()")
         assert wait_until(lambda: _desktop()[0] == clip, WAIT_S, lambda: page.wait_for_timeout(50)), \
             "the clip stayed after the lock: %r" % (_desktop(),)
+
+
+def _a_point_of_the_browser(window: int) -> tuple:
+    """A point near the bottom right corner of ``window``, on the screen, away from its centre and from the window of the other application."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    rect = wintypes.RECT()
+    assert user32.GetWindowRect(wintypes.HWND(window), ctypes.byref(rect)), ctypes.WinError(ctypes.get_last_error())
+    x = min(rect.right, user32.GetSystemMetrics(0)) - 60
+    y = min(rect.bottom, user32.GetSystemMetrics(1)) - 60
+    user32.WindowFromPoint.argtypes, user32.WindowFromPoint.restype = [wintypes.POINT], wintypes.HWND
+    user32.GetAncestor.argtypes, user32.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    under = user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(x, y)), 2)  # GA_ROOT
+    assert under == window, "BROKEN CONTROL: the window of the browser does not show at (%d, %d)" % (x, y)
+    return x, y
 
 
 def _last_input() -> int:
