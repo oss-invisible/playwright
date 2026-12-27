@@ -1,6 +1,6 @@
 """E2E: behind a proxy the lookup of a name holds the new connection that needs it, not the request, and is that connection's DNS phase, as on retail connected directly.
 
-What a page reads in Resource Timing. Retail Firefox 159 connected directly looks the name up when the request starts (the prefetch of the channel), and when that lookup
+What a page reads in Resource Timing. Retail Firefox 162 connected directly looks the name up when the request starts (the prefetch of the channel), and when that lookup
 ended before ``connectStart`` its times replace the ones of the connection (netwerk/protocol/http/nsHttpChannel.cpp:10430). So a request that waited for one of the six
 connections of its host reads the lookup, then a wait, then ``connectStart``. Of 12 requests of one new name started together, the pairs (requests with a DNS phase of a
 lookup, requests with a wait before ``connectStart``) that retail gave: on Linux (12, 6) 90 times of 90; on Windows (12, 6) 239 times of 240 and (6, 0) once
@@ -9,7 +9,7 @@ lookup, requests with a wait before ``connectStart``) that retail gave: on Linux
 The stimulus. The FakeDoh holds every answer for the names of the zone ``DELAY_S`` and the site keeps each request on the closing path ``HOLD_S`` before it answers and
 closes: two named delays, each judged at its half: a DNS phase of a lookup from half of ``DELAY_S``, a wait for a connection from half of ``HOLD_S``. Loopback only, as the rest of the lab.
 
-The arms: retail Firefox 159 connected directly with DNS over HTTPS to the same FakeDoh (the control), and ours behind an HTTP proxy, a SOCKS5 proxy whose exit the core
+The arms: retail Firefox 162 connected directly with DNS over HTTPS to the same FakeDoh (the control), and ours behind an HTTP proxy, a SOCKS5 proxy whose exit the core
 measured (the address road) and a SOCKS5 proxy whose road is not measured (the name road).
 """
 
@@ -128,7 +128,7 @@ def test_a_connection_starts_when_the_lookup_of_its_name_ends(arm, lab, retail_r
     fixed = engine_reaches(FIXED_IN)
     for reading in retail_readings:
         if _failed(reading) or not _opened(reading):
-            raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 connected directly does not end the %d requests with a new connection among them:%s"
+            raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 connected directly does not end the %d requests with a new connection among them:%s"
                                 % (REQUESTS, _lines(reading)))
     kind, options = ARMS[arm]
     with ours_page(lab, kind, trust_model, tmp_path, **options) as (evaluate, pause, _proxy):
@@ -164,7 +164,7 @@ def test_a_request_on_an_open_connection_does_not_wait_for_the_lookup_of_an_expi
     with retail_page(lab, prefs=prefs) as (evaluate, pause):
         retail = twice(evaluate, pause)
     if "error" in retail or retail["opened"] or retail["held"] >= DELAY_S * 500:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: the second request of retail Firefox 159 is not one on the open connection with no wait: %s" % retail)
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: the second request of retail Firefox 162 is not one on the open connection with no wait: %s" % retail)
     with ours_page(lab, "http", trust_model, tmp_path, extra_prefs=prefs) as (evaluate, pause, _proxy):
         ours = twice(evaluate, pause)
     assert "error" not in ours and not ours["opened"], "LAB FAILURE, no finding about ours: the second request did not go on the open connection: %s" % ours
@@ -235,7 +235,7 @@ def _tunnels(records: List[Dict[str, Any]], port: int) -> int:
 
 @pytest.mark.parametrize("road", ["http", "socks5"])
 def test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection(road, lab, retail_direct_stamps, trust_model, tmp_path):
-    """The declared difference with retail behind the same proxy. Retail Firefox 159 behind an HTTP proxy stamps ``requestStart`` when it sends the CONNECT: the page reads the tunnel between ``requestStart`` and
+    """The declared difference with retail behind the same proxy. Retail Firefox 162 behind an HTTP proxy stamps ``requestStart`` when it sends the CONNECT: the page reads the tunnel between ``requestStart`` and
     ``responseStart``, and a connection phase that does not hold the tunnel. Ours behind it reads as retail connected directly: a connection phase on every new name, and the answer right after ``requestStart``. Red if retail
     stops doing it behind the HTTP proxy, if it does it connected directly or behind SOCKS5, or if ours does it on either road. stock-test: tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection"""
     with stock_page(lab, road) as (evaluate, pause, proxy):
@@ -250,7 +250,7 @@ def test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_di
     for side, readings in (("retail directly connected", retail_direct_stamps), ("retail", theirs), ("ours", ours)):
         assert not _failed(readings), "LAB FAILURE, no finding: a request of %s failed:%s" % (side, _lines(readings))
     if road == "http" and opened < NAMES:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: the proxy opened %d tunnel(s) to the site for the %d new names of retail Firefox 159, so not every request opened a new connection:%s" % (opened, NAMES, _lines(theirs)))
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: the proxy opened %d tunnel(s) to the site for the %d new names of retail Firefox 162, so not every request opened a new connection:%s" % (opened, NAMES, _lines(theirs)))
     expected = _as_a_proxy if road == "http" else _as_direct
     assert _as_direct_on_new_names(retail_direct_stamps) and expected(theirs), (
         "the declared difference is that retail, behind an HTTP proxy only, has the tunnel between requestStart and responseStart; on the road %s retail read:%s\n retail directly connected:%s\nstock-test: tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection"

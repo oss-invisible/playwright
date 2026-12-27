@@ -1,4 +1,4 @@
-"""The matrix of "our browser against retail 159 in the dual-stack lab" (``_dualstack_matrix``) judges what its docstring says, with no browser and no lab.
+"""The matrix of "our browser against retail 162 in the dual-stack lab" (``_dualstack_matrix``) judges what its docstring says, with no browser and no lab.
 
 What is held:
 
@@ -70,13 +70,17 @@ def visit(dest: str, family: Any = 4, protocol: str = "h2", n: int = 1, outcome:
     return {"context": context, "dest": dest, "n": n, "outcome": outcome, "family": family if ok else None, "protocol": protocol if ok else None, "next_hop": protocol if ok else None}
 
 
+#: The events a page hears from a gathering that goes well, in order (``dom/media/PeerConnection.sys.mjs``, ``handleIceGatheringStateChange``: the null candidate follows the state ``complete`` in the same task).
+GATHERED = ["gathering:gathering", "gathering:complete", "candidate:null"]
+
+
 def webrtc(candidates: Optional[List[Dict[str, Any]]] = None, srflx: Optional[List[Dict[str, Any]]] = None, consecutive: Any = None, gathering: str = "complete") -> Dict[str, Any]:
     """A WebRTC of a record. The relations to the public address are what the executor writes for these candidates: a host is public at an address the plan names as one a server sees (``<client>.lan6``, ``<router>.wan4``)."""
     found = candidates or []
     hosts = {f: [c for c in found if c["type"] == "host" and c["family"] == f] for f in (4, 6)}
     public = {"v%d" % f: (all(str(c["address_class"]).endswith((".lan6", ".wan4", ".wan6")) for c in hosts[f]) if hosts[f] else None) for f in (4, 6)}
     has_srflx = {"v%d" % f: any(c["type"] == "srflx" and c["family"] == f for c in found) for f in (4, 6)}
-    return {"permission": False, "gathering": gathering, "candidates": found, "get_user_media": None,
+    return {"permission": False, "gathering": gathering, "candidates": found, "get_user_media": None, "events": list(GATHERED),
             "relations": {"srflx_matches_host": srflx or [], "host_udp_ports_consecutive": consecutive, "host_is_public": public, "has_srflx": has_srflx}}
 
 
@@ -508,9 +512,24 @@ def test_what_a_page_can_tell_of_a_candidate_is_its_type_family_and_the_kind_of_
     got = m.webrtc_columns(webrtc([candidate("host", None, "mdns"), candidate("host", None, "mdns"), candidate("srflx", 4, "rt4.wan4")],
                                   [{"family": 4, "protocol": "udp", "matches_host": False}], consecutive=True))
     assert got == {"webrtc.host": "host/udp/-/mdns|host/udp/-/mdns|rel:ports_consecutive=True", "webrtc.reflexive": "rel:srflx/4/udp/matches_host=False|srflx/udp/4/public",
-                   "webrtc.relation.host": "host4=none|host6=none", "webrtc.relation.srflx": "srflx4=yes|srflx6=no"}
-    assert m.webrtc_columns(None) == {} and m.webrtc_columns(webrtc(gathering="gathering")) == {"webrtc.host": m.UNMEASURED, "webrtc.reflexive": m.UNMEASURED, "webrtc.relation.host": m.UNMEASURED, "webrtc.relation.srflx": m.UNMEASURED}
+                   "webrtc.relation.host": "host4=none|host6=none", "webrtc.relation.srflx": "srflx4=yes|srflx6=no",
+                   "webrtc.events": "gathering:gathering|gathering:complete|candidate:null"}
+    assert m.webrtc_columns(None) == {} and m.webrtc_columns(webrtc(gathering="gathering")) == {"webrtc.host": m.UNMEASURED, "webrtc.reflexive": m.UNMEASURED, "webrtc.relation.host": m.UNMEASURED, "webrtc.relation.srflx": m.UNMEASURED, "webrtc.events": m.UNMEASURED}
     assert m.webrtc_columns(webrtc())["webrtc.reflexive"] == "none"
+
+
+def test_the_order_of_the_events_of_a_gathering_is_read_against_retail_direct():
+    """The page hears the gathering states, the null candidate and the ICE states in an order, and ours is read against retail direct (the user at home, the reference of the families), with no time."""
+    column = "webrtc.events"
+    assert m.slot_of(column) == m.FAMILY, "not the reference of the UDP"
+    home = {column: m.webrtc_columns(webrtc())[column]}
+    assert home[column] == "|".join(GATHERED), "in the order heard, not sorted"
+    assert m.compare(dict(home), dict(home), {}) == ([], [])
+    for heard in (["gathering:gathering", "candidate:null", "gathering:complete"], GATHERED + ["ice:failed"], GATHERED[:-1]):
+        differences, broken = m.compare({column: m.webrtc_columns(dict(webrtc(), events=heard))[column]}, dict(home), {})
+        assert [d.signature for d in differences] == ["webrtc.events ours=%s retail=%s" % ("|".join(heard), home[column])] and broken == [], "an order that differs is said whole, never as a set of tokens"
+    nothing = {column: m.webrtc_columns(dict(webrtc(), events=[]))[column]}
+    assert nothing[column] == m.UNMEASURED and [d.unmeasured for d in m.compare(nothing, dict(home), {})[0]] == [True], "a page that kept no event is not measured, not equal"
 
 
 def test_tokens_are_compared_as_a_multiset():
@@ -1361,7 +1380,7 @@ def test_a_context_that_gathers_and_has_no_webrtc_in_the_record_is_unmeasured_ne
     cell = m.cell_by_id("context-e")
     ours = record([visit("dual", 6, context="dual"), visit("dual", 4, context="v4")])
     found = m.judge_cell(cell, run(ours, declared(0)), retail_webrtc_references(), fake_ports(), lambda a: None).differences
-    assert {d.column for d in found if d.unmeasured} == {"ctx:%s/webrtc.%s" % (c, w) for c in ("dual", "v4") for w in ("host", "reflexive", "relation.host", "relation.srflx")}
+    assert {d.column for d in found if d.unmeasured} == {"ctx:%s/webrtc.%s" % (c, w) for c in ("dual", "v4") for w in ("events", "host", "reflexive", "relation.host", "relation.srflx")}
 
 
 def test_the_references_of_a_context_that_gathers_are_the_home_line_of_its_road_and_windows_cannot_make_the_one_of_ipv4_only():
@@ -2815,7 +2834,7 @@ def test_no_other_reference_of_the_matrix_is_given_happy_eyeballs_off_and_none_o
 def test_the_record_of_the_plain_preconnect_reference_lists_happy_eyeballs_among_the_prefs_that_differ(monkeypatch):
     """The record of the retail run says what it was given beyond the defaults of the retail build (``prefs_that_differ``), as for every other pref of a case; the browser is not launched here."""
     def missing() -> str:
-        raise cells.retail.MissingReference("MISSING REFERENCE: no retail Firefox 159")
+        raise cells.retail.MissingReference("MISSING REFERENCE: no retail Firefox 162")
 
     monkeypatch.setattr(cells.retail, "retail_executable", missing)
     reference = m.cell_by_id("preconnect-socks5-proxy-plain").ref_family
@@ -3643,15 +3662,32 @@ SOCKS4_RESOLVED_BY_THE_PROXY = (("network.proxy.socks_remote_dns", True),)
 WINDOWS_NO_GATHERING_RTC = {"candidates": [], "connection": "failed", "gathering": "new", "get_user_media": None, "ice_connection": "failed", "permission": False,
                             "relations": {"has_srflx": {"v4": False, "v6": False}, "host_is_public": {"v4": None, "v6": None}, "host_udp_ports_consecutive": None, "srflx_matches_host": []}}
 WINDOWS_NO_GATHERING_ERRORS = ("session: not read: CellScriptError: the page gave no answer: the document refused the script",)
+#: The same run of retail 162, which completes the gathering that cannot start (bug 2087632): run 52043218156, windows part 3, the retail runs behind SOCKS5 (``gathering`` complete, no candidate, ``ice_connection`` and ``connection`` failed).
+WINDOWS_COMPLETED_NO_GATHERING_RTC = {**WINDOWS_NO_GATHERING_RTC, "gathering": "complete"}
 #: The error the page reported in run 49106034642 (windows.2), when the probe waited for the deadline of the gathering and wrote no state of the connection: that is a run blocked at the deadline, never retail that does not start.
 WINDOWS_DEADLINE_ERROR = "webrtc: the gathering did not reach 'complete' before the deadline (last state: new)"
-NOT_COMPLETE_COLUMNS = ["webrtc.host", "webrtc.reflexive", "webrtc.relation.host", "webrtc.relation.srflx"]
+NOT_COMPLETE_COLUMNS = ["webrtc.events", "webrtc.host", "webrtc.reflexive", "webrtc.relation.host", "webrtc.relation.srflx"]
 
 
-def socks_control(rtc: Any, *errors: str) -> m.RunData:
+def socks_control(rtc: Any, *errors: str, version: Optional[str] = "159.0.4") -> m.RunData:
     data = control_record("6", "6", quic=False)
-    data.record.update(webrtc=copy.deepcopy(rtc), errors=list(errors))
+    data.record.update(webrtc=copy.deepcopy(rtc), errors=list(errors), retail_version=version)
     return data
+
+
+def test_the_gathering_of_retail_that_cannot_start_is_the_one_of_its_version():
+    """Retail up to Firefox 160 leaves the gathering ``new``; retail 161 and later completes it (bug 2087632) and still fails the connections. The expected state follows the version the run recorded, and a run of no recorded version is not judged."""
+    assert [m.state_of_a_gathering_that_cannot_start(v) for v in ("159.0.4", "160.0", "161.0", "162.0.2")] == ["new", "new", "complete", "complete"]
+    ref = m.Reference("clipx", "standard", road=m.road("socks5", "v4first", proxies.UDP_NONE))
+    problems = lambda rtc, version: m.control_problems({ref.id: socks_control(rtc, version=version)}, [ref], system="windows")      # noqa: E731
+    for version, sound, other in (("159.0.4", WINDOWS_NO_GATHERING_RTC, WINDOWS_COMPLETED_NO_GATHERING_RTC), ("162.0.2", WINDOWS_COMPLETED_NO_GATHERING_RTC, WINDOWS_NO_GATHERING_RTC)):
+        assert problems(sound, version) == [], version
+        found = problems(other, version)
+        assert len(found) == 1 and "retail %s on Windows cannot start it (%s, 0 candidates)" % (version, sound["gathering"]) in found[0], (version, found)
+        unfailed = problems({**sound, "ice_connection": "new", "connection": "new"}, version)
+        assert len(unfailed) == 1 and "neither its ICE connection (new) nor its connection (new) is failed" in unfailed[0], (version, unfailed)
+    unversioned = problems(WINDOWS_COMPLETED_NO_GATHERING_RTC, None)
+    assert unversioned == ["the retail run %s: its version was not recorded, so what its browser does with a gathering that cannot start is not known" % ref.id]
 
 
 @pytest.mark.parametrize("kind", ["socks4", "socks5"])
@@ -5629,7 +5665,7 @@ def ice(address: str, port: int, protocol: str = "UDP") -> str:
 
 def gathered(*lines: str) -> Dict[str, Any]:
     """The WebRTC of a record as ``cells.webrtc_result`` writes it from the candidate lines a page kept (the relations are the ones the executor writes, against the clients of the plan)."""
-    return cells.webrtc_result({"gathering": "complete", "ice_connection": "completed", "connection": "connected", "candidates": list(lines), "gum": "granted"}, True, [])
+    return cells.webrtc_result({"gathering": "complete", "ice_connection": "completed", "connection": "connected", "candidates": list(lines), "events": list(GATHERED), "gum": "granted"}, True, [])
 
 
 def exit6_of(cell: m.Cell) -> str:

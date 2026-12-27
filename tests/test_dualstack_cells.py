@@ -180,9 +180,9 @@ def test_the_retail_pref_of_the_https_proxy_ends_with_the_firefox_that_has_the_f
 
 
 @pytest.mark.parametrize("name, old, new", [
-    ("actions/retail-firefox/action.yml", "--version 159.0", "--version 163.0"),
-    ("workflows/e2e.yml", "--version 159.0", "--version 163.0"),
-    ("actions/retail-firefox/action.yml", "--version 159.0", '--version "$RETAIL_VERSION"'),
+    ("actions/retail-firefox/action.yml", "--version 162.0.2", "--version 163.0"),
+    ("workflows/e2e.yml", "--version 162.0.2", "--version 163.0"),
+    ("actions/retail-firefox/action.yml", "--version 162.0.2", '--version "$RETAIL_VERSION"'),
 ], ids=["action-163", "workflow-163", "action-variable"])
 def test_the_end_of_the_retail_pref_is_seen_in_each_place_that_downloads_the_retail_firefox(tmp_path, name, old, new):
     copy = tmp_path / ".github"
@@ -428,6 +428,8 @@ def test_the_webrtc_of_the_output_from_the_state_of_the_page():
     assert [c["address_class"] for c in result["candidates"]] == ["cli46.lan4", "cli46.lan6", "rt46.wan4"]
     assert result["relations"]["host_udp_ports_consecutive"] is True
     assert errors == ["webrtc: 1 candidate lines are not ICE candidates"]
+    heard = ["gathering:gathering", "gathering:complete", "candidate:null"]
+    assert cells.webrtc_result(dict(state, events=heard), True, [])["events"] == heard and result["events"] == [], "the order the page kept, and nothing where it kept none"
     text = json.dumps(result)
     for address in (home.v4.client, home.v6.client, lab.router("rt46").wan4.client):
         assert address not in text, "an address reached the output"
@@ -436,7 +438,7 @@ def test_the_webrtc_of_the_output_from_the_state_of_the_page():
 
 def test_a_webrtc_that_could_not_be_read_is_unmeasured_not_empty():
     result = cells.webrtc_unmeasured(True)
-    assert result["gathering"] == cells.UNMEASURED and result["candidates"] == [] and result["relations"]["host_udp_ports_consecutive"] is None
+    assert result["gathering"] == cells.UNMEASURED and result["candidates"] == [] and result["events"] == [] and result["relations"]["host_udp_ports_consecutive"] is None
 
 
 def test_an_error_carries_no_address():
@@ -511,6 +513,9 @@ def test_the_webrtc_script_keeps_the_two_connection_states_and_ends_at_the_faile
         assert "complete" not in body and not re.search(r"set(?:Timeout|Interval)\(", body), event
     gathering = handler_of(script, "icegatheringstatechange")
     assert "state.gathering = pc.iceGatheringState;" in gathering and "=== 'complete'" in gathering and "failed" not in gathering, "the gathering ends as before"
+    assert "if (state.candidates.length) { end(); } else { pc.getStats().then(function () { return pc.getStats(); }).then(end, end); }" in gathering, "a gathering that completes with no candidate waits for the failure behind it (bug 2087632)"
+    assert "state.events.push('gathering:' + pc.iceGatheringState);" in gathering and "state.events.push('ice:' + pc.iceConnectionState);" in handler_of(script, "iceconnectionstatechange")
+    assert "if (event.candidate === null) { state.events.push('candidate:null'); }" in script and script.count("state.events.push(") == 3, "the three events a page hears, in the order it hears them"
     assert script.count("state.done = true") == 4, "complete, the two failed, and the error of the page: nothing else ends the measurement"
     assert script.count("'failed'") == 2, "nothing but the two terminal states of the connection is read as failed"
 
@@ -628,7 +633,7 @@ def test_a_session_and_a_webrtc_are_read_when_asked():
     assert [c["address_class"] for c in record["webrtc"]["candidates"]] == ["cli46.lan4", "cli46.lan6", "rt46.wan4"]
     assert tab.visited[-1] == "https://dual.test:%d/family?v=0" % SITE_PORT, "WebRTC runs on a document of a destination the cell reached"
     assert record["errors"] == []
-    assert set(record["webrtc"]) == {"permission", "gathering", "ice_connection", "connection", "candidates", "relations", "get_user_media"}
+    assert set(record["webrtc"]) == {"permission", "gathering", "ice_connection", "connection", "candidates", "events", "relations", "get_user_media"}
 
 
 class FailedGatheringTab(FakeTab):
@@ -1172,7 +1177,7 @@ def test_the_wrapper_is_launched_with_the_udp_stun_servers_of_the_case(monkeypat
 
 def test_a_retail_launch_that_fails_is_a_record_too(monkeypatch):
     def missing() -> str:
-        raise cells.retail.MissingReference("MISSING REFERENCE: no retail Firefox 159")
+        raise cells.retail.MissingReference("MISSING REFERENCE: no retail Firefox 162")
 
     monkeypatch.setattr(cells.retail, "retail_executable", missing)
     record = cells.new_record("retail", "unit")
@@ -1205,6 +1210,27 @@ def test_the_retail_session_is_given_the_certificate_capability_and_the_prefs_of
     assert made["capabilities"] == {"acceptInsecureCerts": True} and made["executable"] == "firefox" and made["tab"] == "RetailTab" and made["closed"] is True
     assert made["prefs"]["network.http.happy_eyeballs_enabled"] is True and made["prefs"]["network.proxy.socks"] == "px.test"
     assert made["prefs"][HTTP3_PREF] is False and record["prefs_that_differ"][HTTP3_PREF] is False
+
+
+def test_the_record_of_a_retail_run_has_the_version_of_the_browser_it_ran(monkeypatch, tmp_path):
+    """The gathering that cannot start reads differently from retail 161 on (bug 2087632), so the control takes the version from the ``application.ini`` next to the executable the run launched."""
+    (tmp_path / "application.ini").write_text("[App]\nVersion=162.0.2\n", encoding="utf-8")
+    executable = str(tmp_path / "firefox")
+    assert cells.retail.retail_version(executable) == "162.0.2" and cells.retail.retail_version(str(tmp_path / "other" / "firefox")) is None
+
+    class Fake(cells.CellRetailSession):
+        def __enter__(self) -> "Fake":
+            return self
+
+        def __exit__(self, *exc: Any) -> None:
+            return None
+
+    monkeypatch.setattr(cells, "CellRetailSession", Fake)
+    monkeypatch.setattr(cells.retail, "retail_executable", lambda: executable)
+    monkeypatch.setattr(cells, "measure_tabs", lambda opened, case, record: None)
+    record = cells.new_record("retail", "unit")
+    cells.run_side("retail", parsed("retail"), record)
+    assert record["launch"]["ok"] is True and record["retail_version"] == "162.0.2"
 
 
 def test_both_browsers_are_given_the_pref_that_keeps_http3_on_with_the_root_of_the_lab(monkeypatch):
@@ -2777,7 +2803,7 @@ class FakeMarionette:
     pytest.param({"ca_bundle": "ca.pem"}, "trusting", "trusting_profile", id="the-profile-that-trusts-the-ca-of-the-lab"),
     pytest.param({"profile_model": "model-dir"}, "model", "returning_profile", id="the-copy-of-the-model-of-a-browser-that-comes-back"),
 ])
-def test_the_launch_that_reads_the_prefs_of_ours_has_the_profile_of_the_measured_launch_and_only_the_three_differences_of_marionette(monkeypatch, tmp_path, changes, kind, taken):
+def test_the_launch_that_reads_the_prefs_of_ours_has_the_profile_of_the_measured_launch_and_only_the_four_differences_of_marionette(monkeypatch, tmp_path, changes, kind, taken):
     import webfont_probe
 
     FakeSession.made = []
@@ -2792,11 +2818,11 @@ def test_the_launch_that_reads_the_prefs_of_ours_has_the_profile_of_the_measured
     answer = cells.read_ours_prefs(parsed(read_prefs=[IDLE_PREF], **changes))
     assert called == [taken], "the profile is made as open_ours makes it for this case (%s), not None: %s" % (taken, called)
     assert FakeSession.made == [{"profile": profile, "probe": True, "allowed": "1"}] and ports == [profile], "the launch is the measured one with probe=True, on that profile, and the port is read from it"
-    assert answer["launch"] == {"profile": kind, "differs_from_the_measured_launch": list(getattr(cells, "PREFS_LAUNCH_DIFFERENCES", ()))} and len(answer["launch"]["differs_from_the_measured_launch"]) == 3, answer["launch"]
+    assert answer["launch"] == {"profile": kind, "differs_from_the_measured_launch": list(getattr(cells, "PREFS_LAUNCH_DIFFERENCES", ()))} and len(answer["launch"]["differs_from_the_measured_launch"]) == 4, answer["launch"]
     assert answer["build_prefs"] == {IDLE_PREF: {"branch": "effective", "value": 30}}
 
 
-def test_the_session_that_reads_the_prefs_differs_from_the_measured_one_by_the_marionette_argument_and_the_marionette_pref_alone(monkeypatch):
+def test_the_session_that_reads_the_prefs_differs_from_the_measured_one_by_the_marionette_argument_and_the_marionette_prefs_alone(monkeypatch):
     import invisible_playwright
 
     made: List[Dict[str, Any]] = []
@@ -2806,9 +2832,9 @@ def test_the_session_that_reads_the_prefs_differs_from_the_measured_one_by_the_m
     cells.ours_session(case, None, probe=True)
     measured, probe = made
     assert {k for k in set(measured) | set(probe) if measured.get(k) != probe.get(k)} == {"extra_args", "extra_prefs"}, "only the argument and the prefs differ: %s %s" % (measured, probe)
-    assert probe["extra_args"] == list(cells.MARIONETTE_ARGS) and measured.get("extra_args") is None
-    assert {k: v for k, v in probe["extra_prefs"].items() if k not in measured["extra_prefs"]} == {"marionette.port": 0} and {k: v for k, v in probe["extra_prefs"].items() if k in measured["extra_prefs"]} == measured["extra_prefs"]
-    assert [d for d in getattr(cells, "PREFS_LAUNCH_DIFFERENCES", ()) if "marionette" in d.lower()] and len(cells.PREFS_LAUNCH_DIFFERENCES) == 3, "the record lists the argument, the variable and the pref"
+    assert probe["extra_args"] == cells._marionette.launch()["extra_args"] and measured.get("extra_args") is None
+    assert {k: v for k, v in probe["extra_prefs"].items() if k not in measured["extra_prefs"]} == {"marionette.port": 0, "remote.prefs.recommended": False} and {k: v for k, v in probe["extra_prefs"].items() if k in measured["extra_prefs"]} == measured["extra_prefs"]
+    assert [d for d in getattr(cells, "PREFS_LAUNCH_DIFFERENCES", ()) if "marionette" in d.lower()] and len(cells.PREFS_LAUNCH_DIFFERENCES) == 4, "the record lists the argument, the variable and the two prefs"
 
 
 @pytest.mark.parametrize("profile_model, taken", [

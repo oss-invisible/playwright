@@ -1,8 +1,8 @@
-"""A long page in another language reads on ours as on retail Firefox 159, although ours has page translation switched off.
+"""A long page in another language reads on ours as on retail Firefox 162, although ours has page translation switched off.
 
 The product sets ``browser.translations.enable`` to false; retail has it true. With it on, the Translations actor runs on every http load, on the main thread of the content process. A page
 cannot read the pref, so what could tell the two apart is what the actor does: the document, the requests the server sees, and time. The document and the requests are read here, on ours and on retail Firefox
-159 (the reference of ``tests/_retail_reference.py``, driven by Marionette alone). Both browsers are open and their loads go in turn, one of retail and one of ours, so the load of the
+162 (the reference of ``tests/_retail_reference.py``, driven by Marionette alone). Both browsers are open and their loads go in turn, one of retail and one of ours, so the load of the
 machine at one moment falls on the two alike; each browser has a local server of its own, so a request is counted for the browser that made it.
 
 THE PAGE. ``lang="fr"``, long text in French, German and Italian, no subresource. It records itself: its ``outerHTML`` 0, 2 and 10 seconds after ``load``, the entry of its navigation, the
@@ -38,7 +38,8 @@ from typing import Any, Callable, Dict, Iterator, List, Tuple
 import pytest
 from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
 from _servers import LocalServer
-from _stock_twin import MARIONETTE_ARGS, RETAIL_FOCUS_PREFS, BrokenControl, Chrome
+import _marionette
+from _stock_twin import RETAIL_FOCUS_PREFS, BrokenControl, Chrome
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
 from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import _fresh_page, _handles, _keep
@@ -162,7 +163,7 @@ def _reference(step: Callable[[], Any]) -> Any:
     try:
         return step()
     except Exception as exc:        # noqa: BLE001
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 could not be driven: %s: %s" % (type(exc).__name__, exc)) from exc
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 could not be driven: %s: %s" % (type(exc).__name__, exc)) from exc
 
 
 def _group(path: str, headers: Dict[str, str]) -> str:
@@ -226,7 +227,7 @@ def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_b
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     executable = retail_executable()
     with _Site() as retail_site, _Site() as ours_site:
-        # Marionette's recommended prefs turn translations off (remote/shared/RecommendedPreferences.sys.mjs:219): this reference reads them as a user's Firefox has them, and, its loads being
+        # Marionette's recommended prefs turn translations off (remote/shared/RecommendedPreferences.sys.mjs:219), and ``_marionette`` keeps them off: this reference reads them as a user's Firefox has them, and, its loads being
         # timed beside a window of ours that can cover it, with no occlusion tracking.
         session = RetailSession(executable, CASES[CASE][0], prefs=RETAIL_FOCUS_PREFS)
         started = time.monotonic()
@@ -236,7 +237,7 @@ def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_b
             retail_pref = _reference(lambda: retail_driver.chrome.script(PREF_JS)["value"])
             if retail_pref is not True:
                 raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail profile has %s = %r" % (PREF, retail_pref))
-            with launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+            with launch_case(firefox_binary, CASE, **_marionette.launch()) as browser:
                 context = browser.new_context()
                 page = context.new_page()
                 chrome = Chrome(page)
@@ -262,4 +263,4 @@ def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_b
         ours = {"loads": ours_loads, "gotos": gotos, "seconds": seconds, **_seen(ours_site.requests)}
     _keep(request.node.name, {"retail": retail, "ours": ours, "pref": {"retail": retail_pref, "ours": ours_pref}})
     problems = _verdict(retail, ours)
-    assert not problems, "a long page in another language (%s: retail %r, ours %r) does not read as on retail Firefox 159:\n  %s" % (PREF, retail_pref, ours_pref, "\n  ".join(problems))
+    assert not problems, "a long page in another language (%s: retail %r, ours %r) does not read as on retail Firefox 162:\n  %s" % (PREF, retail_pref, ours_pref, "\n  ".join(problems))

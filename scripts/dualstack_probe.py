@@ -1,4 +1,4 @@
-"""The dual-stack probe: retail Firefox 159 in the dual-stack lab reaches the sites over IPv6 where it must and over IPv4 where it must.
+"""The dual-stack probe: retail Firefox 162 in the dual-stack lab reaches the sites over IPv6 where it must and over IPv4 where it must.
 
     python scripts/dualstack_probe.py run [--out result/dualstack]    # build the lab, run the cases, write the record and the summary, tear the lab down
     python scripts/dualstack_probe.py cleanup [--prefix P | --all]    # tear the lab of the prefix down (default: DUALSTACK_NS_PREFIX, ds) and close what it left, or every lab of the machine (a step with ``if: always()``)
@@ -13,7 +13,7 @@ Exit code of ``run``: 0 when every expected case reads as expected, 1 when a mea
 missing, a case produced no reading). A case that could not be read is never a pass.
 
 THE CASES. In each client (Linux: ``cli4``, ``cli6``, ``cli46``, ``cli46u`` and ``clipx`` of tests/_dualstack_lab.py, each in its namespace; Windows: the one adapter, the dual-stack client) the retail browser
-(tests/_retail_reference.py: Firefox 159 through Marionette on a display of its own) visits ``http://<destination>:<port>/family`` for the five destinations of the plan (the three names of the
+(tests/_retail_reference.py: Firefox 162 through Marionette on a display of its own) visits ``http://<destination>:<port>/family`` for the five destinations of the plan (the three names of the
 zone, the IPv6 literal and the IPv4 literal of the site) and reads the family the echo server saw in the body of the page, or ``error:<code>`` when the document is an error page
 (``about:neterror``, with Firefox's own code). What is expected is a function of the families over which the client reaches the sites (``_dualstack_lab.expected``), not a table: ``cli46u``
 reads as ``cli46``, and ``clipx`` (the browser behind a proxy, started WITHOUT one) has no direct road, so every destination must be an error.
@@ -299,7 +299,7 @@ def exit_code(rows: Sequence[Dict[str, Any]], failures: Sequence[str]) -> int:
 
 
 def render(rows: Sequence[Dict[str, Any]], diagnosis: Dict[str, Any], failures: Sequence[str], code: int) -> str:
-    text = ["## Dual-stack probe: retail Firefox 159 in the lab", "",
+    text = ["## Dual-stack probe: retail Firefox 162 in the lab", "",
             "Verdict: **%s** (exit %d)" % ({0: "as expected", 1: "a case differs", 2: "could not measure"}[code], code), ""]
     for failure in failures:
         text.append("- NOT MEASURED: %s" % failure)
@@ -411,7 +411,7 @@ def run_probe(out: Path) -> int:
     cases: Dict[str, Dict[str, Any]] = {}
     path = os.environ.get(ENV_VARIABLE, "")
     if not path or not Path(path).is_file():
-        failures.append("the retail Firefox 159 is missing: %s names %r" % (ENV_VARIABLE, path))
+        failures.append("the retail Firefox 162 is missing: %s names %r" % (ENV_VARIABLE, path))
     else:
         try:
             cases = build_and_measure(out, diagnosis)

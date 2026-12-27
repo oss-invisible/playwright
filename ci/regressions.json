@@ -7587,7 +7587,7 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_telemetry_of_the_parent_may_be_named_only_on_the_road_of_the_launch",
+  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_telemetry_of_the_parent_is_a_name_like_any_other_on_a_road_that_accepts_addresses",
   "os": [
    "linux",
    "windows"
@@ -7595,7 +7595,12 @@
   "defect": "the telemetry of the browser's parent, named in a CONNECT on the road of the launch, made a browser test red each time a ping left at a moment of its own",
   "fix": "oss-invisible/playwright@07ccfa86463d400591f30e7ec4122e0a7bb43e0a",
   "pr": "oss-invisible/playwright#824",
-  "added": "2026-12-24"
+  "added": "2026-12-24",
+  "replaced": {
+   "old": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_telemetry_of_the_parent_may_be_named_only_on_the_road_of_the_launch",
+   "why": "the lab excuses no name on a road that accepts addresses: a DoH confirmation that the close cancels writes nothing any more, so the road of a launch stays accepted to its end and the telemetry is not named; the test holds the stricter rule, that such a CONNECT is red like the name of a page",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_ab_network.py::test_the_telemetry_connects_of_the_browsers_parent_are_counted_in_the_evidence_and_are_no_leaf_whatever_their_number_and_another_opener_is_red",
@@ -7816,6 +7821,28 @@
   "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
   "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct[https]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an HTTPS proxy a page read a connection of its own for a second name of the same certificate and more than one for six requests to a new name, where retail connected directly reads one (F431)",
+  "fix": "oss-invisible/firefox_antidetect_patch@SHA_DELL_EXPORT",
+  "pr": "oss-invisible/firefox_antidetect_patch#PR_DELLA_SERIE",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct[https-h2]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an HTTPS proxy a page read a connection of its own for a second name of the same certificate and more than one for six requests to a new name, where retail connected directly reads one (F431)",
+  "fix": "oss-invisible/firefox_antidetect_patch@SHA_DELL_EXPORT",
+  "pr": "oss-invisible/firefox_antidetect_patch#PR_DELLA_SERIE",
+  "added": "2026-12-26"
  },
  {
   "test": "tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct[socks5]",
@@ -8104,7 +8131,7 @@
   "added": "2026-12-26"
  },
  {
-  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_a_background_host_may_be_named_only_after_the_close_of_the_launch_began",
+  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_a_background_host_named_after_the_close_of_the_launch_began_is_red_like_any_other_name",
   "os": [
    "linux",
    "windows"
@@ -8112,7 +8139,12 @@
   "defect": "The lab had no rule for a background service of Firefox named on the road of a launch after its close began (F369: the road is written doh-none at the close), so a run was red on ads.mozilla.org when the new tab page preloaded at the close asked it (run 51870536723)",
   "fix": "oss-invisible/playwright@9333638c916bdf7da516b8eaa776be4a070cb742",
   "pr": "oss-invisible/playwright#828",
-  "added": "2026-12-26"
+  "added": "2026-12-26",
+  "replaced": {
+   "old": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_a_background_host_may_be_named_only_after_the_close_of_the_launch_began",
+   "why": "the lab excuses no name on a road that accepts addresses: a DoH confirmation that the close cancels writes nothing any more, so the road of a launch stays accepted to its end; the test holds the stricter rule, that a background host named after the close began is red like any other name",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_a_long_session_judge_is_red_on_a_leak.py::test_a_session_over_on_a_noisy_round_is_judged_again_on_both_rounds",
@@ -8170,7 +8202,7 @@
   "added": "2026-12-26"
  },
  {
-  "test": "tests/test_the_open_difference_behind_an_https_proxy_is_read_on_several_visits.py::test_one_visit_with_a_single_connection_for_the_six_leaves_the_difference_there",
+  "test": "tests/test_every_visit_behind_an_https_proxy_is_judged_against_retail.py::test_one_visit_unlike_retail_among_the_right_ones_is_red",
   "os": [
    "linux",
    "windows"
@@ -8178,7 +8210,12 @@
   "defect": "The difference left open behind an HTTPS proxy was read on one visit, so a visit where Firefox gave the six requests made at once one connection was red with the difference still there (runs 51761265150, 51879663702)",
   "fix": "oss-invisible/playwright@b9d9490c5bf4247c8c256e3f691477e9920d66ed",
   "pr": "oss-invisible/playwright#828",
-  "added": "2026-12-26"
+  "added": "2026-12-26",
+  "replaced": {
+   "old": "tests/test_the_open_difference_behind_an_https_proxy_is_read_on_several_visits.py::test_one_visit_with_a_single_connection_for_the_six_leaves_the_difference_there",
+   "why": "F431 is closed behind an HTTPS proxy too, so the judge of the case left open gave way to the judge of every visit against retail Firefox connected directly, still red when one visit alone reads unlike it",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_the_e2e_of_a_windows_runner_start_with_its_notifications_off.py::test_on_a_windows_runner_of_github_both_switches_go_off_and_the_service_is_restarted_after_them",
@@ -8287,6 +8324,61 @@
   ],
   "defect": "the server asked the page for its address before it said a call of an exposed function, so a dialog the page opened right after the call held the call back and reached the client before it",
   "fix": "oss-invisible/playwright@850fc59a5ff41838954261128c636ca5e39acd47",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_tag_the_policy_refuses_raises_e2e.py::test_a_refused_tag_raises_and_the_page_hears_what_it_would_hear",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "add_script_tag(content=) and add_style_tag(content=) refused by the page's Content Security Policy returned the element as if it had run, where stock Playwright raises",
+  "fix": "oss-invisible/playwright@52b87eb593beee57fcc08444724467c8d8483acd",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_watch_of_a_refused_tag_ends_whatever_happens.py::test_a_refused_tag_raises_and_says_by_what",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "add_script_tag(content=) and add_style_tag(content=) refused by the page's Content Security Policy returned the element as if it had run, where stock Playwright raises",
+  "fix": "oss-invisible/playwright@52b87eb593beee57fcc08444724467c8d8483acd",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_page_error_carries_the_name_message_and_stack_stock_gives.py::test_the_type_is_the_name_and_the_frames_are_written_as_stock_writes_them",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pageerror always had the name Error, with the real type inside the message, and a stack without the message line in the engine's own frame form, where stock Playwright splits name, message and stack",
+  "fix": "oss-invisible/playwright@52b87eb593beee57fcc08444724467c8d8483acd",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_page_pause_is_refused_with_a_visible_window_and_does_nothing_headless.py::test_pause_is_refused_only_when_a_person_sees_the_window",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.pause() did nothing, in silence, also with a visible window, where stock Playwright stops the script in its Inspector",
+  "fix": "oss-invisible/playwright@52b87eb593beee57fcc08444724467c8d8483acd",
+  "pr": "oss-invisible/playwright#832",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_page_pause_is_refused_with_a_visible_window_and_does_nothing_headless.py::test_the_refusal_reaches_the_caller_of_pause",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.pause() did nothing, in silence, also with a visible window, where stock Playwright stops the script in its Inspector",
+  "fix": "oss-invisible/playwright@52b87eb593beee57fcc08444724467c8d8483acd",
   "pr": "oss-invisible/playwright#832",
   "added": "2026-12-26"
  },
@@ -8542,5 +8634,27 @@
   "fix": "oss-invisible/playwright@1aef13c8e6667e9e814d40f5006a75872b62afb6",
   "pr": "oss-invisible/playwright#837",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_ci_host_gate.py::test_every_audio_type_the_page_asks_media_capabilities_is_one_the_api_takes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The host gate page asked Media Capabilities for a bare `audio/mpeg`, a container type with no `codecs` parameter: the leaf surface.media.capabilities.audio.mp3 read the same TypeError on every browser, retail included, so it compared nothing.",
+  "fix": "oss-invisible/playwright@07a754651e32abc5367d96c492bdb2c5ed194ea5",
+  "pr": "oss-invisible/playwright#829",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_the_gathering_of_retail_that_cannot_start_is_the_one_of_its_version",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The retail control of a WebRTC gathering that cannot start expected gathering `new` from every retail: from Firefox 161 retail completes a gathering that fails to start, so a sound reference run was read as broken.",
+  "fix": "oss-invisible/playwright@6834741e3b9bef50a636d2a1ea4b32ef0a18c63e",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]

@@ -82,6 +82,11 @@ def pytest_configure(config):
     import _runner_toasts
     for line in _runner_toasts.before_the_tests(sys.platform, os.environ, hasattr(config, "workerinput")):
         print("[runner notifications] %s" % line)
+    # A Windows runner has the system animations off, a home Windows has them on and ours declares them on: on for this session (tests/_runner_animations.py).
+    import _runner_animations
+    put_the_animations_back = _runner_animations.before_the_tests(sys.platform, os.environ, hasattr(config, "workerinput"))
+    if put_the_animations_back:
+        config.add_cleanup(put_the_animations_back)
     # Windows jobs that keep WER dumps (INVPW_WER_DUMPS, exported by the job): the controller and every xdist worker clear SEM_NOGPFAULTERRORBOX of their error mode,
     # which the runner gives them (0x0003) and which keeps a crashing worker from ever reaching Windows Error Reporting (tests/_wer_error_mode.py).
     import _wer_error_mode

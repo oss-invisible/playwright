@@ -1,4 +1,4 @@
-"""E2E: behind a proxy that asks for credentials, our browser sends the proxy no CONNECT without them where retail Firefox 159, behind the same double, sends none.
+"""E2E: behind a proxy that asks for credentials, our browser sends the proxy no CONNECT without them where retail Firefox 162, behind the same double, sends none.
 
 What a proxy sees. A proxy that asks for credentials (HTTP Basic, ``407``) answers a CONNECT that has no ``Proxy-Authorization`` with the demand, and the lab proxy writes that answer as a record with the outcome ``auth_failed``.
 Retail Firefox sends a few such CONNECTs at the start of a session, before the first answer has taught it the credentials, and none after that (a study of the lab measured 3 for a session, all at the start). A client whose driver of
@@ -438,7 +438,7 @@ def proxy_dialog_opened(failure: BaseException, dialog: Optional[str]) -> bool:
 def retail_failure(kind: str, failure: BaseException, stage: str, dialog: Optional[str] = None) -> BrokenControl:
     """The broken control a failure of the retail arm is: its type and message, never a bare ``RuntimeError`` or ``TimeoutError`` (a navigation that timed out, an alert Marionette did not expect, a socket of Marionette that timed
     out, a browser that did not start). In the second launch an authentication dialog of the proxy that opened though the login is saved says that."""
-    head = "BROKEN CONTROL, no finding about ours: retail Firefox 159 behind the %s proxy that asks for credentials, %s: " % (kind, stage)
+    head = "BROKEN CONTROL, no finding about ours: retail Firefox 162 behind the %s proxy that asks for credentials, %s: " % (kind, stage)
     detail = "%s: %s" % (type(failure).__name__, str(failure)[:500])
     if stage == SECOND_LAUNCH and proxy_dialog_opened(failure, dialog):
         return BrokenControl(head + DIALOG_OPENED + " (%s%s)" % (detail, "; text of the dialog: %s" % dialog if dialog else ""))
@@ -458,7 +458,7 @@ def _as_broken_control(kind: str, stage: str) -> Iterator[None]:
 
 def _check_premise(premise: Mapping[str, Any], second: bool) -> None:
     if premise["autologinDefault"] is not False:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: the default of signon.autologin.proxy of retail Firefox 159 is %r, the control declares it false" % (premise["autologinDefault"],))
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: the default of signon.autologin.proxy of retail Firefox 162 is %r, the control declares it false" % (premise["autologinDefault"],))
     if premise["autologin"] is not True or premise["remember"] is not True:
         raise BrokenControl("BROKEN CONTROL, no finding about ours: the profile of retail was not given the login prefs of the control (read %r)" % (premise,))
     if second and premise.get("saved") != 1:
@@ -580,7 +580,7 @@ def test_connects_to_a_proxy_that_asks_for_credentials_carry_them_as_retail_send
     retail = _retail_arm(lab, kind, tops, thirds, preconnects)
     broken = control_problems(retail)
     if broken:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 behind the %s proxy that asks for credentials: %s (%s)" % (kind, "; ".join(broken), _vectors(retail)))
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 behind the %s proxy that asks for credentials: %s (%s)" % (kind, "; ".join(broken), _vectors(retail)))
     ours = _ours_arm(lab, kind, trust_model, tmp_path, tops, thirds, preconnects)
     red = ours_problems(ours, retail)
     print("CONNECTs to the sites behind the %s proxy that asks for credentials, by part of the visit:\n  retail: %s\n  ours:   %s" % (kind, _vectors(retail), _vectors(ours)))

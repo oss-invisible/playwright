@@ -30,20 +30,20 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from invisible_core import make_virtual_display
 
+import _marionette
 from _popup_geometry import in_a_thread_of_its_own
 import _retail_maximized_cells as retail_cells
 from _window_origin import CASES as WINDOW_CASES, launch_case, scale_pref
 
-MARIONETTE_ARGS = ["-marionette", "-remote-allow-system-access"]
-#: Marionette sets ``focusmanager.testmode`` (``remote/shared/RecommendedPreferences.sys.mjs:347``), and the activation of a window then happens in a later task (``dom/base/nsFocusManager.cpp:3269``).
-#: A launch of ours that starts Marionette and reads focus, keys or clicks puts the product's value back.
+#: Marionette sets ``focusmanager.testmode`` (``remote/shared/RecommendedPreferences.sys.mjs:347``) when its recommended prefs are on, and the activation of a window then happens in a later task
+#: (``dom/base/nsFocusManager.cpp:3269``). Every launch with Marionette has them off (``_marionette``); this is the product's value, put on top where something else sets the mode.
 PRODUCT_FOCUS_PREFS = {"focusmanager.testmode": False}
 #: The references of a test that reads focus, input or ``hasFocus`` (``reads_focus=True``): Marionette applies none of its recommended prefs (``RecommendedPreferences.sys.mjs:527``), which it
 #: would do at the start of the command line (``Marionette.sys.mjs:181``), after ``user.js`` is read; with them the browser runs in the focus test mode, which no user's browser does.
 #: Occlusion tracking stays off, as those prefs and as ours (the core's ``B149``): the covered window that differs from retail is declared and measured by ``test_window_occlusion_e2e.py``
 #: here the
 #: windows of a runner cover each other by chance. stock-test: tests/test_window_occlusion_e2e.py::test_a_covered_window_stays_visible_unless_occlusion_tracking_is_enabled
-RETAIL_FOCUS_PREFS = {"remote.prefs.recommended": False, "widget.windows.window_occlusion_tracking.enabled": False}
+RETAIL_FOCUS_PREFS = {**_marionette.PREFS, "widget.windows.window_occlusion_tracking.enabled": False}
 
 SCALES_JS = """
 const win = Services.wm.getMostRecentWindow("navigator:browser");
@@ -160,8 +160,7 @@ def _on_stock(case: str, measure: Callable[[Any, Chrome], Dict[str, Any]], reads
     def run() -> Dict[str, Any]:
         sync_playwright = stock_client()
         with sync_playwright() as p, OwnDisplay() as display:
-            browser = p.firefox.launch(headless=False, args=MARIONETTE_ARGS, env=display.environ(),
-                                       firefox_user_prefs=stock_user_prefs(case, reads_focus=reads_focus))
+            browser = p.firefox.launch(headless=False, env=display.environ(), **_marionette.stock_launch(stock_user_prefs(case, reads_focus=reads_focus)))
             chrome = None
             try:
                 # The page at the scale of the case, as the chrome is by the pref: a context without it is Playwright's 1, and a page at dpr 1 counts its points in whole CSS px.
@@ -183,7 +182,7 @@ def _on_stock(case: str, measure: Callable[[Any, Chrome], Dict[str, Any]], reads
 
 
 def _on_ours(case: str, firefox_binary: str, measure: Callable[[Any, Chrome], Dict[str, Any]]) -> Dict[str, Any]:
-    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0}) as browser:
+    with launch_case(firefox_binary, case, **_marionette.launch(PRODUCT_FOCUS_PREFS)) as browser:
         page = browser.new_page()       # first: the window the session below waits for
         chrome = Chrome(page)
         try:

@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import pytest
 from _fission_frames import Sites
-from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, Chrome
+import _marionette
+from _stock_twin import PRODUCT_FOCUS_PREFS, Chrome
 from _window_origin import launch_case, observe, wait_for
 from test_a_select_dropdown_opens_at_its_element_e2e import CLOSE_JS, POPUP_STATE_JS
 
@@ -66,7 +67,7 @@ def two_windows(firefox_binary):
 @pytest.fixture
 def two_windows_read_by_marionette(firefox_binary, monkeypatch):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope read of the dropdown
-    yield from _two_windows(firefox_binary, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0})
+    yield from _two_windows(firefox_binary, **_marionette.launch(PRODUCT_FOCUS_PREFS))
 
 
 def test_every_change_of_window_is_one_blur_and_one_focus_and_the_key_finds_the_focus(two_windows):

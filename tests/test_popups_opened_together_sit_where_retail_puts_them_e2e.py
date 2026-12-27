@@ -4,7 +4,7 @@ A page reads ``screenX``/``screenY`` of every popup it opened. Firefox staggers 
 and bounces at the edges of the work area (``AppWindow::StaggerPosition``), so the fourth and later popups depend on the
 window size Firefox uses in that walk, not only on the first two positions.
 
-Retail Firefox 159 on the runner's own screen is the reference, at two display scales; ours is launched declaring that
+Retail Firefox 162 on the runner's own screen is the reference, at two display scales; ours is launched declaring that
 same screen and scale. Windows only: retail on Linux leaves the position to the window manager.
 
 At 100 % the two are compared position by position. At 175 % they are not: the walk depends on the frame of the window,

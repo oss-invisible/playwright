@@ -20,8 +20,17 @@ A row:
                    "thread": "<thread name, optional>", "frames": ["<top frame>", "..."], "reason": "<optional>"},
      "seen": "<owner>/<repo>/actions/runs/<digits>[/job/<digits>]", "why": "<one line>"}
 
-A row is a crash (`signature`, above) or a reading (`reading`, below), never both and never neither; every other field and every rule of the
-file (unique ids, the bug, `seen`, `why`, the range, a range that must contain the engine) holds for both forms.
+A row is a crash (`signature`, above), a reading (`reading`, below) or a count (`counted`, further down): exactly one of the three. Every other
+field and every rule of the file (unique ids, the bug, `seen`, `why`, the range, a range that must contain the engine) holds for all of them.
+
+A third form, a count (`counted`), is for a difference that no test run meets one case at a time: the retail Firefox has it too, and how often
+was counted. A counted row excuses nothing: neither `match` nor `match-reading` reads it, and it has no signature and no reading. It is the
+record that the defect is retail's. The `counted` of a row:
+
+    {"leaf": "<the thing read, one line>",
+     "retail": [{"times": <how often the retail Firefox hit it>, "of": <the tries>, "run": "<owner>/<repo>/actions/runs/<digits>[/job/<digits>]"}]}
+
+`retail` is a non-empty list; `times` and `of` are whole numbers with 1 <= times <= of: a count of zero is not a count of the defect.
 
 THE RULE OF THE READINGS, as a question every verdict asks of every difference a page can read:
 
@@ -115,7 +124,9 @@ READING_RULE = ("Does the difference match exactly a reading of ci/mozilla-defec
                 "side's value, the log lines consecutive on one thread of that launch), and does the entry hold for the Firefox version of "
                 "the engine under test?")
 ROW_KEYS = {"id", "bug", "firefox", "seen", "why"}
-FORM_KEYS = ("signature", "reading")
+FORM_KEYS = ("signature", "reading", "counted")
+COUNTED_KEYS = {"leaf", "retail"}
+COUNT_KEYS = {"times", "of", "run"}
 READING_KEYS = {"leaf", "read", "instead_of", "thread_lines"}
 READING_RECORD_KEYS = {"leaf", "read", "other", "threads"}
 SIGNATURE_KEYS = {"process", "phase", "thread", "frames", "reason"}
@@ -195,7 +206,10 @@ def _row_problems(row: object, where: str) -> list[str]:
     if "signature" in row and "reading" in row:
         out.append(_line(where, "a row is a crash (signature) or a reading (reading), never both",
                          "split it in two rows, one with its own D<n> for the crash and one for the reading"))
-    elif "signature" not in row and "reading" not in row:
+    elif "counted" in row and ("signature" in row or "reading" in row):
+        out.append(_line(where, "a counted row has no signature and no reading: a count excuses nothing",
+                         "split it in two rows, each with its own D<n>"))
+    elif not set(FORM_KEYS) & set(row):
         out.append(_line(where, "field 'signature' is missing: a row is a crash (signature) or a reading (reading)",
                          "add the signature of the crash or the reading of the difference"))
     if "id" in row and not (isinstance(row["id"], str) and _ID.match(row["id"])):
@@ -215,6 +229,28 @@ def _row_problems(row: object, where: str) -> list[str]:
         out.extend(_signature_problems(row["signature"], where))
     if "reading" in row:
         out.extend(_reading_problems(row["reading"], where))
+    if "counted" in row:
+        out.extend(_counted_problems(row["counted"], where))
+    return out
+
+
+def _count_ok(count: object) -> bool:
+    """One count of the retail Firefox: the defect hit `times` of `of` tries in the run."""
+    return (isinstance(count, dict) and set(count) == COUNT_KEYS and type(count["times"]) is int and type(count["of"]) is int
+            and 1 <= count["times"] <= count["of"] and isinstance(count["run"], str) and bool(_RUN.match(count["run"])))
+
+
+def _counted_problems(counted: object, where: str) -> list[str]:
+    if not isinstance(counted, dict) or set(counted) != COUNTED_KEYS:
+        return [_line(where, "field 'counted' is not an object with %s and no other field" % " and ".join(sorted(COUNTED_KEYS)),
+                      "write {\"leaf\": ..., \"retail\": [{\"times\": ..., \"of\": ..., \"run\": ...}]}")]
+    out: list[str] = []
+    if not _text(counted["leaf"]):
+        out.append(_line(where, "counted field 'leaf' is empty or not one line", "write the thing a page reads"))
+    retail = counted["retail"]
+    if not (isinstance(retail, list) and retail and all(_count_ok(count) for count in retail)):
+        out.append(_line(where, "counted field 'retail' is not a non-empty list of {times, of, run} with 1 <= times <= of (%r)" % (retail,),
+                         "write what the retail Firefox did in each run: times of of, and the run as <owner>/<repo>/actions/runs/<digits>"))
     return out
 
 

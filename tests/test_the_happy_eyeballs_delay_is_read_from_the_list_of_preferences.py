@@ -1,6 +1,6 @@
 """The resolution delay of Happy Eyeballs that the dual-stack lab multiplies (``ci/firefox-happy-eyeballs-delay.json``) is what the list of preferences of the retail tag says, read by a script and never written by hand.
 
-``scripts/extract_happy_eyeballs_delay.py`` reads ``network.http.happy_eyeballs_resolution_delay`` from ``modules/libpref/init/StaticPrefList.yaml`` of ``FIREFOX_159_0_RELEASE`` and writes the value with its line and the sha256
+``scripts/extract_happy_eyeballs_delay.py`` reads ``network.http.happy_eyeballs_resolution_delay`` from ``modules/libpref/init/StaticPrefList.yaml`` of ``FIREFOX_162_0_2_RELEASE`` and writes the value with its line and the sha256
 of the file. The list itself is not in this repository, so the tests hold the script to the entry as the list writes it, and the file to the shape the script gives.
 """
 from __future__ import annotations
@@ -55,7 +55,7 @@ def test_the_file_holds_what_the_script_writes_for_the_tag_of_the_retail_build()
     held = json.loads((ROOT / "ci" / "firefox-happy-eyeballs-delay.json").read_text(encoding="utf-8"))
     assert set(held) == {"about", "enabled_by_default", "pref", "source", "type", "value_ms"}
     assert held["pref"] == extractor.PREF and held["source"]["file"] == extractor.SOURCE
-    assert held["source"]["tag"] == "FIREFOX_159_0_RELEASE" and len(held["source"]["commit"]) == 40 and len(held["source"]["sha256"]) == 64
+    assert held["source"]["tag"] == "FIREFOX_162_0_2_RELEASE" and len(held["source"]["commit"]) == 40 and len(held["source"]["sha256"]) == 64
     assert held["value_ms"] == heorder.resolution_delay_ms() and isinstance(held["source"]["line"], int)
     assert extractor.record(ENTRY, held["source"]["tag"], held["source"]["commit"])["pref"] == held["pref"]
     assert held["enabled_by_default"]["pref"] == extractor.ENABLED_PREF and held["enabled_by_default"]["value"] in ("true", "false", "@IS_NIGHTLY_BUILD@") and isinstance(held["enabled_by_default"]["line"], int)

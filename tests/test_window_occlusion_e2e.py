@@ -136,7 +136,7 @@ HAS_FOCUS = "() => document.hasFocus()"
 RUN_COUNT, RUN_SECONDS = 30, 10
 #: Retail as a user has it: without Marionette's recommended prefs, which turn occlusion tracking off.
 #: ``reads_focus`` turns the occlusion tracking off (``RETAIL_FOCUS_PREFS``), the thing this file measures: a user's Firefox has it on.
-RETAIL_AS_A_USER = {"remote.prefs.recommended": False, "widget.windows.window_occlusion_tracking.enabled": True}
+RETAIL_AS_A_USER = {"widget.windows.window_occlusion_tracking.enabled": True}
 #: The engine's log of its window system, written into the evidence (a diagnostic no page reads).
 WIDGET_LOG = "Widget:4,WinOcclusionTracker:5,WinOcclusionCalculator:5,sync,timestamp"
 

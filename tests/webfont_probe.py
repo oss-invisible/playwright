@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 from unittest import mock
 
+import _marionette
 from _servers import LISTEN_QUEUE
 
 # Run outside pytest too: every server of the standard library it makes listens with the queue of a real server.
@@ -384,8 +385,7 @@ def run(binary: str, contexts: int = 20, open_at_once: int = 3) -> Dict[str, flo
     try:
         # the engine reads the variable from the environment it inherits (the launcher takes none): set for this launch only, undone after it
         with mock.patch.dict(os.environ, {"MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1"}), InvisiblePlaywright(
-                binary_path=binary, headless=True, humanize=False, extra_args=["-marionette"],
-                extra_prefs={"marionette.port": 0}) as browser:
+                binary_path=binary, headless=True, humanize=False, **_marionette.launch()) as browser:
             keep = browser.new_context()
             keep_page = keep.new_page()
             keep_page.goto(root + "/blank.html")

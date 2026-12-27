@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Writes ``surface.systemColors`` and ``surface.mq`` ``prefers-color-scheme`` of the host-gate retail reference from the retail captures of the system colors, never typed.
 
-The host gate (``scripts/ci_host_gate.py``) holds each leg's reading of every CSS system color keyword to the reading of RETAIL Firefox 159 on Windows. The reference it reads is
-``scripts/host_gate/reference/firefox-159/dpr<x>.json.gz``; its item ``surface.systemColors`` (the computed ``color`` of an element given each keyword, light scheme: the way
+The host gate (``scripts/ci_host_gate.py``) holds each leg's reading of every CSS system color keyword to the reading of RETAIL Firefox on Windows. The reference it reads is
+``scripts/host_gate/reference/firefox-162/dpr<x>.json.gz`` (retail 162; its system colors are those of the 159.0 captures, which retail 162 reads the same); its item ``surface.systemColors`` (the computed ``color`` of an element given each keyword, light scheme: the way
 ``host_gate_page.html`` reads it) is written by this script from the retail captures, in the folder ``captures/firefox-159.0/<image>/syscolors/<date>``: ``result.json`` (the page's
 whole reading, ``element.light.<keyword>.color``, and ``media.prefersLight`` / ``media.prefersDark``, which the capture page reads with ``matchMedia('(prefers-color-scheme: light|dark)').matches``, the
 reading of ``host_gate_page.html`` for ``surface.mq``) and ``meta.json`` (the sha256 of every file of the capture, the browser).
@@ -13,7 +13,7 @@ reference's; a keyword of the reference that a capture does not read (a keyword 
 (``media.prefersLight`` and ``media.prefersDark`` booleans, one of them true): a capture without ``media``, with a value that is not a boolean, or that reads no scheme or both is refused, and so are two captures that read two schemes.
 The CSS colors and the scheme of the system do not depend on the DPR, so the same values go into every ``dpr<x>.json.gz``; only ``surface.systemColors`` and the key ``prefers-color-scheme`` of ``surface.mq``
 of each are written (the list of the schemes that match, in the order ``light``, ``dark``, the one the page makes), and the key order of the reference is kept. The sources (folder, sha256 of ``result.json``, the browser's build and ``xul.dll`` sha256, the captures repository commit) are recorded in
-``scripts/host_gate/reference/firefox-159/syscolors-source.json``. One command regenerates both:
+``scripts/host_gate/reference/firefox-162/syscolors-source.json``. One command regenerates both:
 
     python scripts/extract_retail_syscolors.py --capture <captures>/captures/firefox-159.0/windows-server-2025/syscolors/2026-12-01 \\
         --capture <captures>/captures/firefox-159.0/windows-11-arm/syscolors/2026-12-02 --commit <captures commit> --write
@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 ROOT = Path(__file__).resolve().parent.parent
-REFERENCE = ROOT / "scripts" / "host_gate" / "reference" / "firefox-159"
+REFERENCE = ROOT / "scripts" / "host_gate" / "reference" / "firefox-162"
 SOURCE_PATH = REFERENCE / "syscolors-source.json"
 ITEM = "surface.systemColors"
 MQ_ITEM = "surface.mq"

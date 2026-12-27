@@ -60,6 +60,10 @@ def _load(page, document):
 #: `event.timeStamp` is clamped to 1000 us and jittered one step forward (Firefox `StaticPrefList.yaml`,
 #: `privacy.resistFingerprinting.reduceTimerPrecision.microseconds` and `.jitter`): a difference of two is off by less than 2 ms.
 TIMESTAMP_SLACK_MS = 2.0
+#: The stamp of a point is also a time of the clock of the input messages of Windows, which steps every 15.625 ms, 15 or 16
+#: whole milliseconds (retail Firefox on Windows, measured: runs 51601809454 and 51603796416): two points born within one
+#: step can carry the same time.
+INPUT_CLOCK_STEP_MS = 16.0
 #: Each of two points read is within a pixel of the planned one.
 PIXEL_SLACK = 2.0
 
@@ -110,7 +114,7 @@ def _at_the_speed_of_the_plan(moves, plans, what):
     peak = max(speeds)
     for a, b in zip(moves, moves[1:]):
         step, ms = math.hypot(b[0] - a[0], b[1] - a[1]), b[3] - a[3]
-        assert step <= peak * (ms + TIMESTAMP_SLACK_MS) + PIXEL_SLACK, (
+        assert step <= peak * (ms + INPUT_CLOCK_STEP_MS + TIMESTAMP_SLACK_MS) + PIXEL_SLACK, (
             "%s: %.0f px in %.1f ms, the plan's peak is %.1f px/ms: %r" % (what, step, ms, peak, moves))
 
 

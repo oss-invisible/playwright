@@ -1,4 +1,20 @@
 {
   "format": "ab-host-expected/1",
-  "differences": []
+  "differences": [
+    {
+      "id": "windows-proc-socket",
+      "os": "windows",
+      "category": "proc",
+      "name": "socket",
+      "published": "present",
+      "candidate": "absent",
+      "reason": "Firefox 162 has no socket process: Mozilla removed it, so the candidate starts none, as the retail Firefox 162.0.2",
+      "note": "GeckoProcessType_Socket, netwerk/ipc/SocketProcess* and the pref network.process.enabled are in FIREFOX_159_0_RELEASE and not in FIREFOX_162_0_2_RELEASE; the xul.dll of the retail Firefox 162.0.2 names no message of the protocol PSocketProcess (tests/data/ab_host_windows/SOURCES.md); no page can read the processes of a browser, and what the network does is compared by the network oracle; first seen in run 52005971726",
+      "source": {
+        "run_id": "52005971726",
+        "diff": "diff.json",
+        "diff_sha256": "f421f25a3fba9c0dcec7d9defe246731dc6196eca02d9e7e399daffa9a805337"
+      }
+    }
+  ]
 }

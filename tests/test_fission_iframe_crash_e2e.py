@@ -77,6 +77,7 @@ def _serve():
 def test_the_crash_of_an_iframe_s_process_leaves_the_tab(firefox_binary, engine_at_least, monkeypatch):
     engine_at_least("firefox-62")
     import psutil
+    import _marionette
     import webfont_probe
     from invisible_playwright import InvisiblePlaywright
 
@@ -85,9 +86,8 @@ def test_the_crash_of_an_iframe_s_process_leaves_the_tab(firefox_binary, engine_
     port = server.server_address[1]
     marionette = None
     try:
-        prefs = dict(FISSION, **{"marionette.port": 0})
         with InvisiblePlaywright(binary_path=firefox_binary, headless=True, humanize=False,
-                                 extra_args=["-marionette"], extra_prefs=prefs) as browser:
+                                 **_marionette.launch(FISSION)) as browser:
             context = browser.new_context()
             page = context.new_page()
             pump = round_trip(context)
@@ -138,6 +138,7 @@ return n;
 def test_the_crash_of_the_tab_s_process_is_told_and_closes_the_tab(firefox_binary, engine_at_least, monkeypatch):
     engine_at_least("firefox-62")
     import psutil
+    import _marionette
     import webfont_probe
     from invisible_playwright import InvisiblePlaywright
 
@@ -146,9 +147,8 @@ def test_the_crash_of_the_tab_s_process_is_told_and_closes_the_tab(firefox_binar
     port = server.server_address[1]
     marionette = None
     try:
-        prefs = dict(FISSION, **{"marionette.port": 0})
         with InvisiblePlaywright(binary_path=firefox_binary, headless=True, humanize=False,
-                                 extra_args=["-marionette"], extra_prefs=prefs) as browser:
+                                 **_marionette.launch(FISSION)) as browser:
             context = browser.new_context()
             page = context.new_page()
             pump = round_trip(context)

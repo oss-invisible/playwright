@@ -1,10 +1,10 @@
-"""The times of a long page in another language, read on ours, on the published package and on retail Firefox 159, for the judge of the two looks.
+"""The times of a long page in another language, read on ours, on the published package and on retail Firefox 162, for the judge of the two looks.
 
 The page and the gesture are those of ``tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py``, which judges what is not a time. This file judges nothing: it reads and
 writes ``times-<system>-<arm of the page>-<look>-<machine>.json`` into ``INVPW_TWO_LOOKS_OUT``, and ``scripts/ci_two_looks.py`` judges what several machines wrote
 (``.github/workflows/two-looks.yml``). One duration of one machine says nothing: a difference under the noise of the machines is no difference.
 
-THE BROWSERS, their loads in turn in one job, one load each in a round: retail Firefox 159; the published package, from an environment of its own with its own engine (``PUBLISHED_PYTHON``); the
+THE BROWSERS, their loads in turn in one job, one load each in a round: retail Firefox 162; the published package, from an environment of its own with its own engine (``PUBLISHED_PYTHON``); the
 candidate, the package of this tree on the engine of this round; and on the second look the published package once more, the identical copy, which says how far two equal browsers stand on this
 machine. The order of the rounds is a Williams square of the browsers, so in it each one takes each place of a round, and follows each other one, as often as any other; the rounds are the
 number the judge asks, rounded up to a whole number of squares. The browsers of ours start in an order that turns with the machine.

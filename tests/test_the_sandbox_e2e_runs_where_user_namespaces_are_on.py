@@ -1,6 +1,6 @@
 """The e2e that need the browser's sandbox run in a step that turns user namespaces on, and are left out of the normal run.
 
-``tests/test_the_socket_process_is_sandboxed_e2e.py`` (suite ``wrapper.e2e.udp.sandbox``) FAILS by design when the socket and a tab process have no
+``tests/test_the_socket_process_is_sandboxed_e2e.py`` (suite ``wrapper.e2e.udp.sandbox``) FAILS by design when a tab process has no
 seccomp filter. On the Ubuntu 24.04 runner AppArmor refuses user namespaces to a normal user (``kernel.apparmor_restrict_unprivileged_userns=1``), so
 collected in the normal run of e2e.yml it is red on a runner without the sysctl, and no test of the repository can make it green there. The engine's
 gate runs the suite in a leg that turns the restriction off first; e2e.yml does the same, the way it handles the root suite: the Linux e2e runs in

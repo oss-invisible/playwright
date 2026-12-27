@@ -34,7 +34,6 @@ from _waits import wait_until
 
 pytestmark = pytest.mark.e2e
 
-MARIONETTE_ARGS = ["-marionette", "-remote-allow-system-access"]
 WRITTEN = "explicit/script-preloader/non-heap/memmapped-written-cache"
 READ_CACHE = "explicit/script-preloader/non-heap/memmapped-cache"
 SAVED = "explicit/script-preloader/heap/saved-scripts"
@@ -75,10 +74,10 @@ def _amounts(reports, path):
 
 
 def _session(binary, profile):
+    import _marionette
     from invisible_playwright import InvisiblePlaywright
 
-    return InvisiblePlaywright(binary_path=binary, profile_dir=profile, extra_args=MARIONETTE_ARGS,
-                               extra_prefs={"marionette.port": 0}, **LAUNCH)
+    return InvisiblePlaywright(binary_path=binary, profile_dir=profile, **_marionette.launch(), **LAUNCH)
 
 
 def _open_marionette(profile):

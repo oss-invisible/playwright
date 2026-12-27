@@ -1,7 +1,7 @@
 """An HTTP proxy that asks for a user and a password: a headed browser with a profile loads the page, with the same exchange at the proxy as retail Firefox with the password saved.
 
 A user of retail Firefox saves the password of the proxy, and with ``signon.autologin.proxy`` no dialog is asked (toolkit/components/passwordmgr/LoginManagerAuthPrompter.sys.mjs: the saved login of
-``moz-proxy://host:port`` and the realm answers the 407). Retail Firefox 159 is run that way first, in the same test, and then ours with the credentials of the launch. Both are judged on the outcome of the
+``moz-proxy://host:port`` and the realm answers the 407). Retail Firefox 162 is run that way first, in the same test, and then ours with the credentials of the launch. Both are judged on the outcome of the
 navigation and on what the proxy saw: every demand of credentials answered, at most ONE request without them for the port of the page, then the CONNECT that opens its tunnel. No count over all the records: a channel gets
 the credentials when it is born, so at the first start the destinations a browser opens in parallel leave without them (retail Firefox 159: three, run 51567212330 of e2e-cells; ours, whose CONNECT waits for the DoH, more).
 
@@ -130,7 +130,7 @@ def test_a_proxy_that_asks_for_a_password_serves_the_page_as_on_retail_with_a_sa
     url = lab.new_url(port)
     outcome, answers, records = _retail(lab, url, port)
     if not _control_holds(outcome, answers, records, port):
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 with the password of the proxy saved ended %r for %s; records of the proxy %s" % ((outcome, answers), host_of(url), _text(records)))
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 with the password of the proxy saved ended %r for %s; records of the proxy %s" % ((outcome, answers), host_of(url), _text(records)))
     outcome, answers, records = _ours(lab, url, port, tmp_path / "profile")
     assert outcome == LOADED and answers[-1:] == ["tunnel"] and not _wrong(records, port), (
         "behind the HTTP proxy that asks for a password, ours ended %r: answers of the proxy to the port of the page %r, wrong in the records: %r (the model: %r, a tunnel last, nothing wrong). "

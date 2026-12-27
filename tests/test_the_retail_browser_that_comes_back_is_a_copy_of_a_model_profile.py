@@ -115,6 +115,18 @@ def test_two_stores_that_disagree_are_a_browser_that_was_not_closed_cleanly(tmp_
     assert len(found) == 1 and "disagree" in found[0] and "only in ExperimentStoreData.json: b" in found[0], found
 
 
+def test_a_profile_of_firefox_162_has_the_table_alone_and_is_read_from_it(tmp_path: Path) -> None:
+    slugs = nimbus.read_enrolled_slugs(make_profile(tmp_path / "p", None, {"b-rollout": True, "a-rollout": True, "gone": False}))
+    assert slugs == {"sqlite": ["a-rollout", "b-rollout"]}
+    assert nimbus.enrolment_problems(slugs) == []
+
+
+def test_a_table_with_no_active_enrollment_is_a_model_that_is_refused(tmp_path: Path) -> None:
+    slugs = nimbus.read_enrolled_slugs(make_profile(tmp_path / "p", None, {"gone": False}))
+    assert slugs == {"sqlite": []}
+    assert nimbus.enrolment_problems(slugs) == ["the model profile holds no active enrollment: Nimbus enrolled nothing from the lab's record"]
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the end of a session
 
 class _Marionette:

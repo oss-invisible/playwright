@@ -1,8 +1,9 @@
 """The text leaves of the host gate's page (the TEXT section, 3129 readings per scale: canvas pixels of text and emoji, metrics, rectangles, SVG) are
-byte for byte those of retail Firefox 159 on Windows 11, at scale 1.0 and 1.5.
+byte for byte those of retail Firefox 162 on Windows 11, at scale 1.0 and 1.5.
 
 WHAT A PAGE READS: the bytes of ``getImageData`` of text drawn on a canvas, ``measureText``, the boxes of spans and SVG text. The expectation is
-tests/data/text_leaves_retail_159.json: the sha256 of each leaf as retail read it on Windows 11, with the same font files as the engine's.
+tests/data/text_leaves_retail_162.json: the sha256 of each leaf as retail 162 reads it on Windows 11, with the same font files as the engine's (its
+"retail" entry says how: the reading of retail 159 with the alpha rounding of 162).
 
 DECLARED (F367): the leaves of OURS_DIFFERS are not yet those of retail. The set of leaves that differ is exactly that one: a new one is red, and
 one of the list that reads as retail is red too.
@@ -35,7 +36,7 @@ from invisible_playwright import InvisiblePlaywright
 
 pytestmark = pytest.mark.e2e
 
-RECORD = "text_leaves_retail_159"
+RECORD = "text_leaves_retail_162"
 PAGE_FILE = Path(__file__).resolve().parent.parent / "scripts" / "host_gate" / "host_gate_page.html"
 _BANNER = "// ================================================================= "
 
@@ -154,7 +155,7 @@ OURS_DIFFERS_BLENDED = {"blend.%s.%s" % (leaf, mode) for leaf in ("Arial.8", "Ar
 @pytest.mark.parametrize("dpr", ["1.0", "1.5"])
 def test_the_blended_text_is_that_of_retail(firefox_binary: str, dpr: str) -> None:
     """The BLEND section of the same page (24 canvases of text blended on the CPU), against what retail read on Windows 11."""
-    record = json.loads((Path(__file__).resolve().parent / "data" / "blend_retail_159.json").read_text(encoding="utf-8"))
+    record = json.loads((Path(__file__).resolve().parent / "data" / "blend_retail_162.json").read_text(encoding="utf-8"))
     expected = record["reading"][dpr]
     with _serving(_page("BLEND", "SURFACE")) as served, InvisiblePlaywright(
         seed=0, headless=True, locale="en-US", timezone="America/New_York", pin={"screen.dpr": float(dpr)}, show_cursor=False, binary_path=firefox_binary
