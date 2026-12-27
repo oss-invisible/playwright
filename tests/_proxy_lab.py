@@ -368,6 +368,23 @@ class LabProxy(dsp.Proxy):
             self._refuse_port = port
             self._refuse_left = times
 
+    def end_clients(self) -> Callable[[], bool]:
+        """End every connection a client has with this proxy now, as a proxy that restarts does. Only the sending side is shut, so that the client reads the
+        end and closes its own; what is returned says whether each of those connections has ended."""
+        with self._lock:
+            ended = set(self._live)
+        for sock in ended:
+            try:
+                socket.socket.shutdown(sock, socket.SHUT_WR)     # not the method of SSLSocket, which would stop reading TLS as well
+            except OSError:
+                pass
+
+        def gone() -> bool:
+            with self._lock:
+                return not ended & self._live
+
+        return gone
+
     def open_ids(self, port: int) -> Set[int]:
         """A copy of the ids of the tunnels to ``port`` this proxy opened (a dial that worked) whose connection has not ended yet. A tunnel ends with the connection that carried it, once both ends closed, so an id that left the set after the DoH
         server closed its side means the browser closed its side too."""
