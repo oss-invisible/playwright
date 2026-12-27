@@ -8542,5 +8542,27 @@
   "fix": "oss-invisible/playwright@1aef13c8e6667e9e814d40f5006a75872b62afb6",
   "pr": "oss-invisible/playwright#837",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_scratch_branches_start_no_round.py::test_branch_round_ignores_the_scratch_branches_and_no_real_branch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the list of branches that start no round named one engine number (e78/**): the branches of the next engine that is not out yet ran whole rounds against the published engine, red by construction",
+  "fix": "oss-invisible/playwright@48169deaee7deb457f06d73c4465d084a06cd8a6",
+  "pr": "oss-invisible/playwright#839",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_scratch_branches_start_no_round.py::test_a_pull_request_into_a_release_line_from_a_scratch_branch_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the list of branches that start no round named one engine number (e78/**): the branches of the next engine that is not out yet ran whole rounds against the published engine, red by construction",
+  "fix": "oss-invisible/playwright@48169deaee7deb457f06d73c4465d084a06cd8a6",
+  "pr": "oss-invisible/playwright#839",
+  "added": "2026-12-27"
  }
 ]
