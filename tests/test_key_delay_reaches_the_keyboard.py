@@ -22,6 +22,7 @@ import pytest
 
 from invisible_playwright._juggler import server as server_module
 from invisible_core.juggler.actions import Actions
+from invisible_core.juggler.lifecycle import NavigationMark
 from invisible_playwright._juggler.server import ElementHandleDispatcher, FrameDispatcher
 
 from _servers import LocalServer
@@ -47,7 +48,7 @@ class _Lifecycle:
         self.waited = []
 
     def mark(self, frame_id):
-        return ("mark", frame_id)
+        return NavigationMark("NAV-1", 0)  # as the core's: `_waiting_after` compares a mark with the one before the action
 
     def wait_for_action_signals(self, frame_id, since, timeout):
         self.waited.append((frame_id, since))

@@ -2195,6 +2195,13 @@ class FrameDispatcher(Dispatcher):
         deadline = Deadline(self._timeout(params))
         result = act()
         lifecycle.wait_for_action_signals(main, since, deadline.left(floor=0.05))
+        after = lifecycle.mark(main)
+        if (after.navigation, after.same_document) != (since.navigation, since.same_document):
+            # ⛔ THE REPLY LEAVES AFTER THE NAVIGATION IT WAITED FOR, as Playwright's does. Its place is taken as the engine answers
+            # the last command of the gesture, which can be before the commit, and `navigated` is then held behind it. A wait that
+            # sleeps gives the place up; one that found the navigation already read returned without sleeping, the reply left
+            # first, and `page.url` right after the click still named the address the page had left (2026-12-27).
+            leave_the_place()
         return result
 
     def _hand_walked(self) -> bool:
