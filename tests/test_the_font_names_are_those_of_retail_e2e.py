@@ -260,11 +260,11 @@ def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_ur
         retail["family_first"] = retail_first["names"]
         retail["family_first_worker"] = retail_first["worker"]
         retail["family_first_frame"] = retail_first["frame"]
-        keep_reading("font_names_retail_159", fonts, _reading(retail))
-        stale = kept("font_names_retail_159")
-        assert stale is None or _same(stale["reading"], _reading(retail)), "tests/data/font_names_retail_159.json is not what retail reads here: take the file of this run's evidence"
+        keep_reading("font_names_retail_162", fonts, _reading(retail))
+        stale = kept("font_names_retail_162")
+        assert stale is None or _same(stale["reading"], _reading(retail)), "tests/data/font_names_retail_162.json is not what retail reads here: take the file of this run's evidence"
     else:
-        retail, ours = record_for("font_names_retail_159", firefox_binary), ours_alone(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
+        retail, ours = record_for("font_names_retail_162", firefox_binary), ours_alone(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
         ours_first = ours_alone(CASE, firefox_binary, lambda driver: _measure_family_first(driver, page_url))
 
     assert retail["before"] != retail["after"], (

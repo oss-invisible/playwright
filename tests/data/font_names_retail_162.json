@@ -856,6 +856,10 @@
  "retail": {
   "BuildID": "20261218144139",
   "Version": "162.0.2",
-  "date": "2026-12-27"
+  "date": "2026-12-27",
+  "sha256": {
+   "firefox.exe": "7ed19f3f8f3a35b52e849b16db172f15a2bae0b858cff7511db2143b0bf3122e",
+   "xul.dll": "94c816c39078945e0f93bb82dfb9c861f929cd6f1a2709fb6bf0533c3a1f73b2"
+  }
  }
 }
