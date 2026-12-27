@@ -1,4 +1,4 @@
-"""The verdict of ``test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py`` is green on what F383 declares alone and red on each difference it is there for, and the judge of
+"""The verdict of ``test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py`` is green on two browsers that read the same and red on each difference it is there for, and the judge of
 the times of that page (``scripts/ci_two_looks.py``) is green where the ceilings and floors of F372 were once red on the machine of a job, without a browser."""
 from __future__ import annotations
 
@@ -12,23 +12,47 @@ import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as
 pytestmark = pytest.mark.unit
 
 
+_IDENTITY = [["user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0"], ["accept-language", "en-US,en;q=0.5"]]
+#: The headers of the two requests of run 51609069431, the ones the grouping reads.
+_GOTO = {"sec-fetch-dest": "document", "sec-fetch-mode": "navigate", "sec-fetch-site": "none", "sec-fetch-user": "?1"}
+_BACKGROUND = {"sec-fetch-dest": "document", "sec-fetch-mode": "navigate", "sec-fetch-site": "none", "pragma": "no-cache", "cache-control": "no-cache"}
+
+
+def _sent():
+    """The headers of a load in the background as ``_seen`` keeps them."""
+    return [list(pair) for pair in _IDENTITY] + [[name, value] for name, value in _BACKGROUND.items()]
+
+
 def _record():
     loads = [{"types": ["navigation"], "snapshots": ["<html>a</html>"] * (len(twin.SNAPSHOTS) if n < twin.DOCUMENT_LOADS else 2),
               "times": {name: 100.0 + n for name in twin.TIMES}} for n in range(twin.LOADS)]
-    return {"loads": loads, "gotos": twin.LOADS, "seconds": 343.0, "requests": ["/page"] * twin.LOADS, "background": 0, "neither": []}
+    return {"loads": loads, "gotos": twin.LOADS, "seconds": 343.0, "requests": ["/page"] * twin.LOADS, "identity": [[value for _, value in _IDENTITY]],
+            "background": [_sent()], "neither": []}
 
 
-def test_the_declared_difference_alone_is_green():
+def test_the_load_in_the_background_on_both_is_green():
+    assert twin._verdict(_record(), _record()) == []
+
+
+def test_another_identity_on_retail_alone_is_green():
     retail = _record()
-    retail["background"] = 1
+    retail["background"][0][0][1] = retail["identity"][0][0] = "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0"
     assert twin._verdict(retail, _record()) == []
 
 
-@pytest.mark.parametrize("background, seconds", [(1, 299.0), (2, 599.0)], ids=["before-the-first-tick", "two-in-one-tick"])
-def test_more_loads_in_the_background_on_retail_than_ticks_is_red(background, seconds):
+@pytest.mark.parametrize("who", ["ours", "retail"])
+@pytest.mark.parametrize("sent, seconds", [(1, 299.0), (2, 599.0)], ids=["before-the-first-tick", "two-in-one-tick"])
+def test_more_loads_in_the_background_than_ticks_is_red(who, sent, seconds):
+    records_of = {"ours": _record(), "retail": _record()}
+    records_of[who]["background"], records_of[who]["seconds"] = [_sent() for _ in range(sent)], seconds
+    assert "at most one for each" in "\n".join(twin._verdict(records_of["retail"], records_of["ours"]))
+
+
+def test_a_retail_that_sends_no_load_in_the_background_is_a_broken_control():
     retail = _record()
-    retail["background"], retail["seconds"] = background, seconds
-    assert "F383 declares at most" in "\n".join(twin._verdict(retail, _record()))
+    retail["background"] = []
+    with pytest.raises(twin.BrokenControl):
+        twin._verdict(retail, _record())
 
 
 def test_a_goto_that_neither_browser_asks_for_is_red():
@@ -36,11 +60,6 @@ def test_a_goto_that_neither_browser_asks_for_is_red():
     retail["requests"].pop()
     ours["requests"].pop()
     assert "one each of 40" in "\n".join(twin._verdict(retail, ours))
-
-
-#: The headers of the two requests of run 51609069431, the ones the grouping reads.
-_GOTO = {"sec-fetch-dest": "document", "sec-fetch-mode": "navigate", "sec-fetch-site": "none", "sec-fetch-user": "?1"}
-_BACKGROUND = {"sec-fetch-dest": "document", "sec-fetch-mode": "navigate", "sec-fetch-site": "none", "pragma": "no-cache", "cache-control": "no-cache"}
 
 
 @pytest.mark.parametrize("path, headers, group", [
@@ -58,16 +77,26 @@ def test_a_request_is_of_one_group_by_its_headers(path, headers, group):
     assert twin._seen([(path, headers), ("/favicon.ico", {})])["requests"] == (["/page"] if group == "goto" else [])
 
 
+def test_the_headers_of_a_load_in_the_background_are_kept_in_their_order_without_the_host():
+    seen = twin._seen([("/page", dict({"host": "127.0.0.1:1", "user-agent": "a"}, **_GOTO)), ("/page", dict({"host": "127.0.0.1:1", "user-agent": "a"}, **_BACKGROUND))])
+    assert seen["identity"] == [["a", None]]
+    assert seen["background"] == [[["user-agent", "a"]] + [[name, value] for name, value in _BACKGROUND.items()]]
+
+
 @pytest.mark.parametrize("change, word", [
     (lambda r: r["requests"].append("/model"), "requests"),
-    (lambda r: r.__setitem__("background", 1), "F383 declares is gone"),
+    (lambda r: r.__setitem__("background", []), "ours sent no load in the background"),
+    (lambda r: r["background"][0].append(["x-more", "1"]), "not made as retail makes it"),
+    (lambda r: r["background"][0].reverse(), "not made as retail makes it"),
+    (lambda r: r["background"][0][0].__setitem__(1, "another"), "names another browser than the pages"),
     (lambda r: r["neither"].append(("/model", [])), "neither of a goto nor a load in the background"),
     (lambda r: r["loads"][3]["snapshots"].__setitem__(2, "<html>b</html>"), "document"),
     (lambda r: r["loads"][30]["snapshots"].__setitem__(1, "<html>b</html>"), "load 31: the document"),
     (lambda r: r["loads"][3]["snapshots"].pop(), "load 4: the page read its document 2 times (3 expected)"),
     (lambda r: r["loads"][30]["snapshots"].pop(), "load 31: the page read its document 1 times (2 expected)"),
     (lambda r: r["loads"][0]["types"].append("longtask"), "entry types"),
-], ids=["requests", "ours-background", "neither-group", "document", "document-timed-load", "readings-missing", "readings-missing-timed", "entry-types"])
+], ids=["requests", "ours-no-background", "background-header-more", "background-order", "background-identity", "neither-group", "document", "document-timed-load",
+        "readings-missing", "readings-missing-timed", "entry-types"])
 def test_a_difference_is_red(change, word):
     ours = copy.deepcopy(_record())
     change(ours)

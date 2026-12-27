@@ -13,18 +13,18 @@ TWO ARMS, each a test of its own, with the same verdict: ``new-page`` judges the
 load is not judged, and the second starts once that document has read itself 2 s after ``load``).
 
 VERDICT. The same documents (each of the readings, in every load), the same supported entry types and the same requests seen by the server. The first ``DOCUMENT_LOADS`` loads of each browser wait for the
-three readings of the document; the loads after them wait for the first two, and hold the session long enough for F383 to be seen, each read for its document and its requests. The requests are compared without
-``/favicon.ico``, which retail too asks for in some loads and not in others, and each request for the page is of one of two groups by its headers, the same rule on the two browsers (``_group``): the one a
-``goto`` makes, with ``Sec-Fetch-User``, one per ``goto`` on ours as on retail; and the load in the background (a navigation of a document, ``Sec-Fetch-Site: none``, no ``Sec-Fetch-User``, no cookie,
-``Pragma`` and ``Cache-Control`` ``no-cache``). A request of neither group is red. A retail that cannot be driven, or whose translation pref is not true, is BROKEN CONTROL: no finding about ours.
+three readings of the document; the loads after them wait for the first two. The requests are compared without ``/favicon.ico``, which retail too asks for in some loads and not in others, and each request for the
+page is of one of two groups by its headers, the same rule on the two browsers (``_group``): the one a ``goto`` makes, with ``Sec-Fetch-User``, one per ``goto`` on ours as on retail; and the load in the
+background (below; a navigation of a document, ``Sec-Fetch-Site: none``, no ``Sec-Fetch-User``, no cookie, ``Pragma`` and ``Cache-Control`` ``no-cache``). A request of neither group is red. A retail that cannot be
+driven, whose translation pref is not true, or that sends no load in the background, is BROKEN CONTROL: no finding about ours.
+
+THE LOAD IN THE BACKGROUND (F383). At the tick of five minutes of a session (``browser/extensions/newtab/lib/SystemTickFeed.sys.mjs``, ``SYSTEM_TICK_INTERVAL``) Firefox asks again for the pages its new tab
+shows as most visited, to keep a picture of each (``TopSitesFeed``, ``BackgroundPageThumbs``). The recommended prefs of Marionette turn that off (``browser.pagethumbnails.capturing_disabled``), so both browsers
+are started without them. Once the loads are done the two are held until each has sent the load or is ``BACKGROUND_SLACK_S`` past its first tick. Red: ours sends none where retail sends it; either sends more than
+one for each tick of its session; ours is not made as retail makes it (the same headers in the same order, with the same values but for those of ``IDENTITY``); those are not the ones of the pages of the session.
+The context it goes out by is judged by ``tests/test_the_picture_of_a_much_visited_page_is_taken_by_the_context_that_visited_it_last_e2e.py``.
 
 THE TIMES of this page are not judged here: ``tests/test_the_times_of_a_long_page_e2e.py`` reads them on three browsers in one job and ``scripts/ci_two_looks.py`` judges them, F372 included.
-
-DECLARED DIFFERENCE (F383): retail sends the load in the background of a page that was visited many times and ours does not. In run 51609069431 each of the four jobs saw exactly one from retail,
-295 to 297 s after the first ``goto``, and none from ours; with a different address at each ``goto`` (run 51606983255) retail sent none either. The cause is not proven; the likely one is the
-thumbnail of the most visited sites of the new tab page, refreshed at the tick of five minutes (``browser/extensions/newtab/lib/SystemTickFeed.sys.mjs``, ``SYSTEM_TICK_INTERVAL``). The
-declaration: retail sends at most one for each tick of five minutes of its session, ours none; red if ours sends one (the difference is gone, the declaration then goes).
-stock-test: tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py::test_a_long_page_in_another_language_reads_as_on_retail
 """
 from __future__ import annotations
 
@@ -56,8 +56,12 @@ TIMES = {"dom_content_loaded": "responseEnd to domContentLoadedEventEnd",
          "load": "responseEnd to loadEventEnd",
          "longest_gap": "the longest gap between two turns of the zero-delay timer chain in the first 2 s",
          "long_tasks": "the total duration of the long tasks"}
-#: The tick at which retail may load a most visited page in the background (F383), in seconds: ``SYSTEM_TICK_INTERVAL`` of ``SystemTickFeed.sys.mjs``.
+#: The tick at which Firefox loads a much visited page in the background (F383), in seconds: ``SYSTEM_TICK_INTERVAL`` of ``SystemTickFeed.sys.mjs``.
 BACKGROUND_TICK_S = 300
+#: How long past its first tick a browser may take to send that load: a tenth of the tick.
+BACKGROUND_SLACK_S = 30
+#: The headers that name the browser and the person: a load in the background carries those of the pages of its own session.
+IDENTITY = ("user-agent", "accept-language")
 #: The three instants, in ms after ``load``, at which the page reads its own document.
 SNAPSHOTS = (0, 2000, 10000)
 
@@ -178,20 +182,29 @@ def _group(path: str, headers: Dict[str, str]) -> str:
 
 
 def _seen(requests: List[Tuple[str, Dict[str, str]]]) -> Dict[str, Any]:
-    """The requests of one browser by group, ``/favicon.ico`` left out."""
-    out: Dict[str, Any] = {"requests": [], "background": 0, "neither": []}
+    """The requests of one browser by group, ``/favicon.ico`` left out: the paths of the ``goto``s and the identities they carry, and the headers of each load in the background, in their order
+    and without ``host`` (each browser has a server, so a port, of its own)."""
+    out: Dict[str, Any] = {"requests": [], "identity": [], "background": [], "neither": []}
     for path, headers in requests:
         if path == "/favicon.ico":
             continue
         group = _group(path, headers)
         if group == "goto":
             out["requests"].append(path)
+            identity = [headers.get(name) for name in IDENTITY]
+            if identity not in out["identity"]:
+                out["identity"].append(identity)
         elif group == "background":
-            out["background"] += 1
+            out["background"].append([[name, value] for name, value in headers.items() if name != "host"])
         else:
             out["neither"].append((path, sorted((name, value) for name, value in headers.items() if name.startswith("sec-") or name in ("pragma", "cache-control", "cookie"))))
     out["requests"].sort()
     return out
+
+
+def _shape(sent: List[List[str]]) -> List[Tuple[str, Any]]:
+    """What a load in the background is made of, the values of ``IDENTITY`` left out: on Linux retail is a Linux Firefox."""
+    return [(name, None if name in IDENTITY else value) for name, value in sent]
 
 
 def _verdict(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
@@ -202,11 +215,21 @@ def _verdict(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
     for who, record in (("ours", ours), ("retail", retail)):
         if record["neither"]:
             out.append("the requests the server saw: %s sent requests that are neither of a goto nor a load in the background: %r" % (who, record["neither"]))
-    if ours["background"]:
-        out.append("ours sent %d loads in the background: what F383 declares is gone" % ours["background"])
-    ticks = int(retail["seconds"] // BACKGROUND_TICK_S)
-    if retail["background"] > ticks:
-        out.append("retail sent %d loads in the background in %.0f s: F383 declares at most one for each of the %d ticks" % (retail["background"], retail["seconds"], ticks))
+    for who, record in (("ours", ours), ("retail", retail)):
+        ticks = int(record["seconds"] // BACKGROUND_TICK_S)
+        if len(record["background"]) > ticks:
+            out.append("%s sent %d loads in the background in %.0f s: at most one for each of the %d ticks of five minutes" % (who, len(record["background"]), record["seconds"], ticks))
+        for sent in record["background"]:
+            identity = [dict(sent).get(name) for name in IDENTITY]
+            if identity not in record["identity"]:
+                out.append("%s: a load in the background names another browser than the pages: %r, the pages %r" % (who, identity, record["identity"]))
+    if retail["background"]:
+        if not ours["background"]:
+            out.append("ours sent no load in the background in %.0f s, where retail sends it" % ours["seconds"])
+        shapes = [_shape(sent) for sent in retail["background"]]
+        for sent in ours["background"]:
+            if _shape(sent) not in shapes:
+                out.append("a load in the background is not made as retail makes it: ours %r, retail %r" % (_shape(sent), shapes[0]))
     reference = retail["loads"][0]
     for number, load in enumerate(ours["loads"], 1):
         if load["types"] != reference["types"]:
@@ -218,6 +241,8 @@ def _verdict(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
         expected = len(SNAPSHOTS) if number <= DOCUMENT_LOADS else 2
         if len(load["snapshots"]) < expected:
             out.append("load %d: the page read its document %d times (%d expected)" % (number, len(load["snapshots"]), expected))
+    if not retail["background"] and not out:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 sent no load in the background in %.0f s" % retail["seconds"])
     return out
 
 
@@ -230,13 +255,14 @@ def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_b
         # Marionette's recommended prefs turn translations off (remote/shared/RecommendedPreferences.sys.mjs:219), and ``_marionette`` keeps them off: this reference reads them as a user's Firefox has them, and, its loads being
         # timed beside a window of ours that can cover it, with no occlusion tracking.
         session = RetailSession(executable, CASES[CASE][0], prefs=RETAIL_FOCUS_PREFS)
-        started = time.monotonic()
+        retail_born = time.monotonic()
         _reference(session.__enter__)
         try:
             retail_driver = _reference(lambda: RetailDriver(session))
             retail_pref = _reference(lambda: retail_driver.chrome.script(PREF_JS)["value"])
             if retail_pref is not True:
                 raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail profile has %s = %r" % (PREF, retail_pref))
+            ours_born = time.monotonic()
             with launch_case(firefox_binary, CASE, **_marionette.launch()) as browser:
                 context = browser.new_context()
                 page = context.new_page()
@@ -253,14 +279,18 @@ def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_b
                                 ours_loads.append(_load(ours_site, ours_driver, same_page, document))
                             else:
                                 retail_loads.append(_reference(functools.partial(_load, retail_site, retail_driver, same_page, document)))
+                    # The load in the background comes at the tick of five minutes of each session (F383): both are held until it came or its time is past.
+                    held = BACKGROUND_TICK_S + BACKGROUND_SLACK_S
+                    wait_until(lambda: all(_seen(site.requests)["background"] or time.monotonic() - born > held for site, born in ((retail_site, retail_born), (ours_site, ours_born))),
+                               held, lambda: page.wait_for_timeout(1000))
                 finally:
                     chrome.close()
         finally:
             _reference(lambda: session.__exit__(None, None, None))
-        seconds = time.monotonic() - started
+        ended = time.monotonic()
         gotos = LOADS * (2 if same_page else 1)
-        retail = {"loads": retail_loads, "gotos": gotos, "seconds": seconds, **_seen(retail_site.requests)}
-        ours = {"loads": ours_loads, "gotos": gotos, "seconds": seconds, **_seen(ours_site.requests)}
+        retail = {"loads": retail_loads, "gotos": gotos, "seconds": ended - retail_born, **_seen(retail_site.requests)}
+        ours = {"loads": ours_loads, "gotos": gotos, "seconds": ended - ours_born, **_seen(ours_site.requests)}
     _keep(request.node.name, {"retail": retail, "ours": ours, "pref": {"retail": retail_pref, "ours": ours_pref}})
     problems = _verdict(retail, ours)
     assert not problems, "a long page in another language (%s: retail %r, ours %r) does not read as on retail Firefox 162:\n  %s" % (PREF, retail_pref, ours_pref, "\n  ".join(problems))
