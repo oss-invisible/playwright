@@ -23,16 +23,18 @@ jobs:
       packages: xvfb xdotool openbox libnss3-tools libavcodec60 pulseaudio pulseaudio-utils
       playwright_wrapper_ref: ${{ github.sha }}
 
-  popup:
-    name: popup ${{ matrix.os }} ${{ matrix.n }}
+
+  longpage:
+    name: longpage ${{ matrix.os }} ${{ matrix.case }} ${{ matrix.machine }}
     needs: deps
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
-        n: [1, 2, 3]
+        os: [ubuntu-24.04, windows-latest]
+        case: [new-page, same-page]
+        machine: [1, 2, 3]
     env:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -84,19 +86,21 @@ jobs:
         run: bash probe/published_arm.sh
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 6
-      - name: The retail Firefox 159.0, for the published engine
-        run: |
-          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/retail159"
-          python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail159" | sed 's/^INVPW_RETAIL_FIREFOX=/INVPW_RETAIL_159=/' >> "$GITHUB_ENV"
-      - name: Popup, tab and link request times, blocks of the two environments in turn
-        timeout-minutes: 30
+      - name: The long page on retail 162, the published package and the candidate
+        timeout-minutes: 25
         env:
-          N: ${{ matrix.n }}
+          CASE: ${{ matrix.case }}
+          INVPW_TWO_LOOKS_LOOK: first
+          INVPW_TWO_LOOKS_MACHINE: ${{ matrix.machine }}
         run: |
-          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" bash probe/popup_blocks.sh; else bash probe/popup_blocks.sh; fi
+          set -euo pipefail
+          TEMP_DIR="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+          export INVPW_TWO_LOOKS_OUT="$TEMP_DIR/two-looks"
+          RUN=(python -u -m pytest "tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers[$CASE]" -m e2e -p no:cacheprovider -p no:rerunfailures -rfEs -q -s)
+          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: popup-${{ env.SYSTEM }}-${{ matrix.n }}
-          path: ${{ runner.temp }}/popup
-
+          name: longpage-${{ env.SYSTEM }}-${{ matrix.case }}-${{ matrix.machine }}
+          path: ${{ runner.temp }}/two-looks

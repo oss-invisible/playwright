@@ -84,9 +84,13 @@ addEventListener('load', () => { for (const ms of %s) setTimeout(() => {
 </script></head><body>%s</body></html>""" % (list(SNAPSHOTS), len(SNAPSHOTS), _BODY)
 
 READ_JS = """(() => { const n = performance.getEntriesByType('navigation')[0];
+  const fcp = performance.getEntriesByType('paint').find(e => e.name === 'first-contentful-paint');
   return {snapshots: window.probe.snapshots, types: window.probe.types,
           times: {dom_content_loaded: n.domContentLoadedEventEnd - n.responseEnd, load: n.loadEventEnd - n.responseEnd, longest_gap: window.probe.gap,
-                  long_tasks: window.probe.longTasks.reduce((a, b) => a + b, 0)}}; })()"""
+                  long_tasks: window.probe.longTasks.reduce((a, b) => a + b, 0),
+                  before_request: n.requestStart - n.fetchStart, request: n.responseStart - n.requestStart, body: n.responseEnd - n.responseStart,
+                  parse: n.domInteractive - n.responseEnd, dcl_wait: n.domContentLoadedEventStart - n.domInteractive,
+                  after_dcl: n.loadEventStart - n.domContentLoadedEventEnd, first_paint: fcp ? fcp.startTime - n.responseEnd : -1}}; })()"""
 
 
 class _Site:
