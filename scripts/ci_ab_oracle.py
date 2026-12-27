@@ -104,6 +104,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -227,6 +228,18 @@ def relaunch_visits(visits) -> tuple:
 def _bare(leaf: str) -> str:
     """The leaf without the prefix of the second launch: what exceptions.json names."""
     return leaf[len(RELAUNCH):] if leaf.startswith(RELAUNCH) else leaf
+
+
+#: A driven state keeps, per type of event, the distinct (screen - client) offsets it saw (host_gate_page.html, `record`), in the order they first came. The order is the path the hand
+#: drew, which is free; the set of offsets is where the window put the viewport, and it is what is compared: one offset more or less is a difference.
+EVENT_OFFSETS = re.compile(r"state\.[^.]+\.events\.[^.]+")
+
+
+def _as_compared(leaf: str, value):
+    """The value of a leaf as equality reads it: the offsets of an event type as a sorted list, every other value as it is."""
+    if isinstance(value, list) and EVENT_OFFSETS.fullmatch(_bare(leaf)):
+        return sorted(value, key=json.dumps)
+    return value
 
 
 def comparable(items: dict) -> dict:
@@ -479,7 +492,7 @@ def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None
             second = leaf.startswith(RELAUNCH)
             count, again = count + (not second), again + second
             va, vb = la.get(leaf, MISSING), lb.get(leaf, MISSING)
-            if va != vb:
+            if _as_compared(leaf, va) != _as_compared(leaf, vb):
                 differences.append({"seed": seed, "dpr": dpr, "leaf": leaf, "a": _clip(va), "b": _clip(vb),
                                     "what": gate.describe(va, vb)})
                 measured = pixel_delta(va, vb)
