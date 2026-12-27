@@ -37,14 +37,22 @@ pytestmark = pytest.mark.e2e
 
 TESTS = Path(__file__).resolve().parent
 ROUNDS = int(os.environ.get("PROBE_ROUNDS", "20"))
-ARMS = ("retail", "retailjob", "plain", "plain60", "ours", "oursnoframe", "oursnomove")
-MODES = ("quiet", "raf")
-EXTRA = {"plain60": {"layout.frame_rate": 60}, "oursnoframe": {"layout.frame_rate": -1}}
+# The question of this run: what keeps the clock of the page on while nothing happens. ``*anim``: the animations of Windows on (the runner has them off, the core declares 0);
+# ``*sb``: the overlay scrollbars of Windows 11 the core declares (a Windows Server has the classic ones); ``*both``: the two. ``ours*``: ours with one of them taken away.
+ARMS = ("retail", "retailanim", "retailsb", "retailboth", "plain", "plainboth", "ours", "oursclassic", "oursreduced")
+MODES = ("quiet",)
+_SB = {"ui.useOverlayScrollbars": 1, "widget.non-native-theme.scrollbar.style": 5}
+EXTRA = {"retailanim": {"ui.prefersReducedMotion": 0}, "retailsb": _SB, "retailboth": dict(_SB, **{"ui.prefersReducedMotion": 0}),
+         "plainboth": dict(_SB, **{"ui.prefersReducedMotion": 0}), "oursclassic": {"ui.useOverlayScrollbars": 0}, "oursreduced": {"ui.prefersReducedMotion": 1}}
+ANIMATIONS = ("(() => ({reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, bar: innerWidth - document.documentElement.clientWidth, "
+              "list: document.getAnimations({subtree: true}).map(a => [a.constructor.name, String(a.animationName || a.transitionProperty || ''), a.playState])}))()")
 PAUSE_S = 0.8
 BEFORE_MS = 500.0
 
 PREP = ("<script>document.addEventListener('probe-quiet',()=>{sessionStorage.mode='quiet'});"
-        "document.addEventListener('probe-raf',()=>{sessionStorage.mode='raf';const f=()=>requestAnimationFrame(f);requestAnimationFrame(f)})</script>")
+        "document.addEventListener('probe-raf',()=>{sessionStorage.mode='raf';const f=()=>requestAnimationFrame(f);requestAnimationFrame(f)});"
+        "document.addEventListener('probe-idle',()=>{const got=[];const next=()=>requestIdleCallback(d=>{got.push(d.timeRemaining());"
+        "if(got.length<50)next();else document.documentElement.dataset.idle=JSON.stringify(got)});next()})</script>")
 MARK = ("<script>(()=>{const kind=sessionStorage.mode||'warm';sessionStorage.removeItem('mode');addEventListener('load',()=>setTimeout(()=>{"
         "const n=performance.getEntriesByType('navigation')[0],t=performance.now();"
         "performance.mark('probe|'+kind+'|'+t+'|'+[n.responseEnd,n.domContentLoadedEventEnd,n.loadEventEnd].join('|'))},50))})()</script>")
@@ -80,7 +88,12 @@ def _load(driver: Any, url: str, size: Any, mode: str) -> Dict[str, Any]:
         page.goto(url)
         _settled(page)
         wait_until(lambda: page.eval("window.frames_ms.length >= 26"), DEADLINE_S, lambda: page.wait_for_timeout(100))
-        return page.eval(READ)
+        read = page.eval(READ)
+        time.sleep(PAUSE_S)        # the measured page at rest, then what a page can read of its clock
+        animations = page.eval(ANIMATIONS)
+        page.eval("document.dispatchEvent(new Event('probe-idle'))")
+        wait_until(lambda: page.eval("!!document.documentElement.dataset.idle"), DEADLINE_S, lambda: time.sleep(0.2))
+        return dict(read, idle=page.eval("JSON.parse(document.documentElement.dataset.idle)"), animations=animations)
 
 
 def _arm(binary: str) -> None:
@@ -208,13 +221,13 @@ class _HiddenTwin(_Twin):
             self.display.stop()
 
 
-def _processes(profile: Dict[str, Any]) -> Iterator[Tuple[float, Dict[str, Any]]]:
+def _processes(profile: Dict[str, Any], root: bool = True) -> Iterator[Tuple[float, bool, Dict[str, Any]]]:
     """Every thread of the profile with the epoch ms its times start from: each process counts from its own start."""
     start = float(profile.get("meta", {}).get("startTime", 0.0))
     for thread in profile.get("threads", []):
-        yield start, thread
+        yield start, root, thread
     for process in profile.get("processes", []):
-        yield from _processes(process)
+        yield from _processes(process, False)
 
 
 def _reasons(text: str) -> str:
@@ -231,9 +244,12 @@ def _reasons(text: str) -> str:
 def _profile(path: Path) -> List[Dict[str, Any]]:
     """The measured loads of the profile, with the ticks around each and the markers of the vsync threads in the pause before it."""
     data = json.loads(path.read_bytes())
-    ticks_of: List[Tuple[List[Tuple[float, str]], List[Tuple[str, float, List[float]]]]] = []
+    ticks_of: List[Tuple[Any, ...]] = []
     vsync: List[Tuple[float, str]] = []
-    for start, thread in _processes(data):
+    parent_ticks: List[float] = []
+    other_ticks: List[float] = []
+    animations: List[Tuple[float, float, str, str]] = []      # start, end, process, what
+    for start, parent, thread in _processes(data):
         name = str(thread.get("name"))
         if "Vsync" in name:
             for marker, at, _, _ in _markers(thread):
@@ -250,15 +266,22 @@ def _profile(path: Path) -> List[Dict[str, Any]]:
                 payload = {}
             text = payload.get("name")
             text = strings[text] if isinstance(text, int) and 0 <= text < len(strings) else text
+            if marker in ("CSS animation", "CSS animation iteration", "CSS transition") and at is not None:
+                said = [payload.get(key) for key in ("Name", "Target", "properties", "property")]
+                said = [strings[one] if isinstance(one, int) and not isinstance(one, bool) and 0 <= one < len(strings) else one for one in said]
+                what = "%s %s" % (marker, " ".join(str(one)[:60] for one in said if one))
+                animations.append((start + at, start + (end or at), "parent" if parent else "content:%s" % thread.get("pid"), what))
             if marker == "RefreshDriverTick" and at is not None:
                 ticks.append((start + at, _reasons(text if isinstance(text, str) else "")))
             elif payload.get("type") == "UserTiming" and isinstance(text, str) and text.startswith("probe|"):
                 parts = text.split("|")
                 marks.append((parts[1], start + (at if at is not None else end) - float(parts[2]), [float(part) for part in parts[3:]]))
         if marks:
-            ticks_of.append((ticks, marks))
+            ticks_of.append((ticks, marks, str(thread.get("pid")), parent))
+        else:
+            (parent_ticks if parent else other_ticks).extend(at for at, _ in ticks)
     loads: List[Dict[str, Any]] = []
-    for ticks, marks in ticks_of:
+    for ticks, marks, pid, parent in ticks_of:
         for mode, origin, (response_end, dcl, load) in marks:
             if mode not in MODES:
                 continue
@@ -267,7 +290,11 @@ def _profile(path: Path) -> List[Dict[str, Any]]:
             inside = [(at - origin - response_end, why) for at, why in ticks if origin + response_end <= at <= origin + load]
             loads.append({"mode": mode, "load": load - response_end, "dcl": dcl - response_end, "request": response_end, "before": len(before), "early": len(early),
                           "ticks": len(inside), "first": inside[0][0] if inside else None, "why": [why for _, why in inside], "why_before": before[-3:],
-                          "vsync": sum(origin - BEFORE_MS <= at < origin for at, _ in vsync)})
+                          "vsync": sum(origin - BEFORE_MS <= at < origin for at, _ in vsync), "page_is_parent": parent,
+                          "before_parent": sum(origin - BEFORE_MS <= at < origin for at in parent_ticks),
+                          "before_other": sum(origin - BEFORE_MS <= at < origin for at in other_ticks),
+                          "anim": [[round(began - origin), round(ended - origin), where if where == "parent" else ("page" if where == "content:%s" % pid else "other"), what]
+                                   for began, ended, where, what in animations if ended >= origin - 2000 and began <= origin + load]})
     return loads
 
 
@@ -294,6 +321,12 @@ def _report(arm: str, got: Dict[str, Any]) -> None:
             print("  [%s] page n=%d: end>load mean %s median %s | end>dcl mean %s | navStart>responseEnd median %s | dpr %s screen %s content %s" % (
                 mode, len(pages), _mean([p["v"][2] - p["v"][0] for p in pages]), _q([p["v"][2] - p["v"][0] for p in pages]),
                 _mean([p["v"][1] - p["v"][0] for p in pages]), _q([p["v"][0] for p in pages]), pages[0]["dpr"], pages[0]["screen"], pages[0]["inner"]))
+        if pages:
+            idle = [value for p in pages for value in p["idle"]]
+            print("  [%s] page at rest: timeRemaining() under 17 ms in %d of %d calls, median %.2f, p90 %.2f | reduced motion %s, scrollbar width %s | getAnimations %s" % (
+                mode, sum(value < 17 for value in idle), len(idle), statistics.median(idle), sorted(idle)[(9 * len(idle)) // 10],
+                sorted({p["animations"]["reduced"] for p in pages}), sorted({p["animations"]["bar"] for p in pages}),
+                dict(Counter(json.dumps(p["animations"]["list"])[:200] for p in pages).most_common(3))))
         loads = [one for one in got.get("profile", []) if one["mode"] == mode]
         if not loads:
             continue
@@ -302,6 +335,13 @@ def _report(arm: str, got: Dict[str, Any]) -> None:
         with_, without = [one for one in loads if one["ticks"]], [one for one in loads if not one["ticks"]]
         print("  [%s]   end>load with a tick inside %s (n=%d) | without %s (n=%d) | first tick after responseEnd %s" % (
             mode, _mean([one["load"] for one in with_]), len(with_), _mean([one["load"] for one in without]), len(without), _q([one["first"] for one in with_])))
+        print("  [%s]   ticks in the %d ms before navStart: page %s | parent %s | other processes %s | page in the parent %s" % (
+            mode, int(BEFORE_MS), _counts(loads, "before"), _counts(loads, "before_parent"), _counts(loads, "before_other"), _counts(loads, "page_is_parent")))
+        seen = Counter((one_anim[2], one_anim[3]) for one in loads for one_anim in one["anim"])
+        for (where, what), number in seen.most_common(12):
+            times = [(one_anim[0], one_anim[1]) for one in loads for one_anim in one["anim"] if (one_anim[2], one_anim[3]) == (where, what)]
+            print("  [%s]   marker x%d in %s: %s | ms from navStart, start median %d end median %d" % (
+                mode, number, where, what, statistics.median([a for a, _ in times]), statistics.median([b for _, b in times])))
         for label, key in (("inside the load", "why"), ("before navStart (last 3)", "why_before")):
             seen = Counter(why for one in loads for why in one[key])
             for why, number in seen.most_common(4):

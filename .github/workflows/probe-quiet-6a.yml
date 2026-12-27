@@ -84,7 +84,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           PROBE_MACHINE: ${{ matrix.machine }}
-          PROBE_ROUNDS: 20
+          PROBE_ROUNDS: 14
         run: |
           set -euo pipefail
           printf 'system=%s processors=%s\n' "$SYSTEM" "$(nproc)"
