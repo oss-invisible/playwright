@@ -332,6 +332,7 @@ def _server_session(spec, name):
     """What the engine receives from the CURRENT server for one session."""
     from invisible_playwright._juggler import pointer as pointer_mod
     import tests.test_pointer_server as T
+    from _pytest.monkeypatch import MonkeyPatch
 
     clock = T.VirtualClock()
     pointer_mod._CLOCK = clock
@@ -339,24 +340,27 @@ def _server_session(spec, name):
     core_actions.time = SimpleNamespace(
         sleep=clock.sleep, monotonic=clock.now,
         perf_counter=time.perf_counter)
-    page = T.build_page(clock, T._boxes_of(name), seed=spec["seed"],
-                        number=spec["number"], budget=spec["budget"],
-                        hits=spec.get("hits", "all"))
-    # the start of every stroke, as the `clock` fixture of that module notes it: an event reaches the page at the start of its stroke
-    # plus `at`, however early the command was written
-    stroke_init = _stroke.Stroke.__init__
+    # the golden holds the hand of before the session's, which the test rebuilds: the same here, or the file would hold another hand
+    with MonkeyPatch.context() as patch:
+        T._as_the_golden_was_recorded(patch)
+        page = T.build_page(clock, T._boxes_of(name), seed=spec["seed"],
+                            number=spec["number"], budget=spec["budget"],
+                            hits=spec.get("hits", "all"))
+        # the start of every stroke, as the `clock` fixture of that module notes it: an event reaches the page at the start of its stroke
+        # plus `at`, however early the command was written
+        stroke_init = _stroke.Stroke.__init__
 
-    def noting_init(self, *args, **kwargs):
-        stroke_init(self, *args, **kwargs)
-        clock.strokes[self.id] = self.t0
+        def noting_init(self, *args, **kwargs):
+            stroke_init(self, *args, **kwargs)
+            clock.strokes[self.id] = self.t0
 
-    _stroke.Stroke.__init__ = noting_init
-    try:
-        T.play(page, clock, spec["ops"])
-    finally:
-        _stroke.Stroke.__init__ = stroke_init
-    # without `stroke` and `at`, the tags of the core's strokes, which the old client did not send
-    return T._normalised(page.log, clock.strokes)
+        _stroke.Stroke.__init__ = noting_init
+        try:
+            T.play(page, clock, spec["ops"])
+        finally:
+            _stroke.Stroke.__init__ = stroke_init
+        # without `stroke` and `at`, the tags of the core's strokes, which the old client did not send
+        return T._normalised(page.log, clock.strokes)
 
 
 def _shape(evs):  # the latency is a draw per event ordinal, not an event
@@ -433,6 +437,8 @@ def revise_generator(path):
     root = pathlib.Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(root))
 
+    import tests.test_pointer_server as T
+
     gp = pathlib.Path(path)
     with open(gp, newline="", encoding="utf-8") as fh:
         text = fh.read()
@@ -445,7 +451,7 @@ def revise_generator(path):
 
     for name, sc in g["scenarios"].items():
         new = _server_session(sc["spec"], name)
-        assert acts(new) == acts(sc["engine_events"]), \
+        assert acts(new) == acts(T._libm_free(sc["engine_events"])), \
             "session %s differs by more than its mousemove: refusing" % name
         sc["engine_events"] = new
     g["_origin"].setdefault("revisions", []).append({
