@@ -1,8 +1,7 @@
 """The argument of `page.evaluate(fn, arg)` and its kin, on its way into the page.
 
 The client sends `{"value": <tagged>, "handles": [{guid}, ...]}`. THE ONE PLACE it is read for the caller's code: `_run_callers_code`, the element-scoped
-calls and `wait_for_function` take it through `Argument`; the result of an exposed function through `Argument.answer_spec`, as the engine builds it in
-the page itself.
+calls, `wait_for_function` and the result of an exposed function all take it through `Argument`.
 
 ⛔ UNTIL THIS MODULE, THE SERVER KEPT A NUMBER, A STRING, A BOOLEAN, AN ARRAY AND AN OBJECT AND MADE EVERYTHING ELSE `null`: a handle (`h`), a date
 (`d`), a URL (`u`), a regular expression (`r`), an error (`e`), a typed array (`ta`), a BigInt (`bi`), a reference to an object already seen (`ref`:
@@ -258,17 +257,6 @@ class Argument:
         except BaseException:
             self.release()
             raise
-
-    @classmethod
-    def answer_spec(cls, raw: Any, what: str = "result") -> Any:
-        """The spec of an answer the engine builds in the page itself (`Runtime.deliverBindingResult`): the shape the decoder
-        reads, with no decoder to call. An answer that carries a handle is refused with the reason: its object lives in the
-        caller's world, the answer is read in the page's own."""
-        tagged, channels = split(raw)
-        answer = cls(None, "", None, None, what=what, handles_allowed=False)
-        if channels:
-            answer._resolve(0, None)
-        return answer._to_spec(tagged)
 
     # ── the spec: what the page side reads ───────────────────────────────────
     def _to_spec(self, node: Any) -> Any:
