@@ -7,8 +7,10 @@ extra number means somebody else called on the page's window. The driver names t
 ``python counters.py ours``   drives the product (the installed invisible_playwright, or the tree's one) through the client's commands.
 ``python counters.py retail`` drives the retail Firefox of INVPW_RETAIL_FIREFOX with xdotool, as a person would (Linux, inside xvfb).
 """
+import collections
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +37,7 @@ requestAnimationFrame(frame);
 """
 
 ROWS = []
+MISSING = []
 PHASE = ["load"]
 
 
@@ -86,6 +89,28 @@ def wait_rows(minimum, limit=60):
         time.sleep(0.1)
 
 
+def explain(directory):
+    """Who took the missing timer numbers: the engine's own log of each setTimeout, by number, delay and process."""
+    made = re.compile(r"Set(Timeout|Interval)\(TimeoutManager=(\S+), timeout=\S+, delay=(-?\d+),.*returned timeout ID (\d+)")
+    entries, names = [], sorted(os.listdir(directory))
+    for name in names:
+        with open(os.path.join(directory, name), encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                found = made.search(line)
+                if found:
+                    entries.append((name, line[:30]) + found.groups())
+    print("LOG %d files, %d timers made" % (len(names), len(entries)))
+    managers = collections.Counter((entry[0], entry[3]) for entry in entries if entry[4] == "60000")
+    for manager, count in managers.most_common(1):
+        print("LOG the page's manager %s made %d" % (manager, count))
+        mine = {int(e[5]): e for e in entries if (e[0], e[3]) == manager}
+        for phase, number in MISSING[:40]:
+            entry = mine.get(number)
+            print("LOG %-24s id %-7d %s" % (phase, number, "not in the log" if entry is None else "delay %s Set%s at %s" % (entry[4], entry[2], entry[1])))
+    other = collections.Counter(entry[4] for entry in entries if entry[4] != "60000")
+    print("LOG delays of every other timer: %s" % other.most_common(12))
+
+
 def report(arm):
     rows = sorted(ROWS, key=lambda item: item[1][0])
     numbers = [row[0] for _, row in rows]
@@ -99,6 +124,8 @@ def report(arm):
         for kind, value in (("raf", row[1]), ("timer", row[2]), ("timer", row[3]), ("ric", row[4])):
             if kind in last:
                 extra[phase][kind] += value - last[kind] - 1
+                if kind == "timer":
+                    MISSING.extend((phase, number) for number in range(last[kind] + 1, value))
             last[kind] = value
     print("ARM %s: %d records, %d lost" % (arm, len(rows), lost))
     marked = []
@@ -117,6 +144,8 @@ def ours(url):
     from invisible_playwright import InvisiblePlaywright
 
     binary = os.environ["INVPW_BINARY_PATH"] if os.environ.get("INVISIBLE_SEAL_FILE") else None  # the candidate is a local seal
+    trace = tempfile.mkdtemp(prefix="mozlog-")
+    os.environ.update(MOZ_LOG="Timeout:4,timestamp", MOZ_LOG_FILE=os.path.join(trace, "t"))
     with InvisiblePlaywright(seed=42, headless=False, binary_path=binary) as browser:
         page = browser.new_page()
         page.goto(url)
@@ -147,7 +176,9 @@ def ours(url):
         step("idle after", lambda: time.sleep(2))
         PHASE[0] = "end"
         sys.stdout.flush()
-    return report("ours")
+    status = report("ours")
+    explain(trace)
+    return status
 
 
 def retail(url):
