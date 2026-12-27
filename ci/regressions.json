@@ -2562,6 +2562,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_the_engine_key_is_read_only_by_trusted_code.py::test_the_series_is_read_from_the_engine_and_the_public_repository_only_for_releases",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The package's publish and web rounds read the engine's series, its runs and its open defects from the public repository, which stops carrying the engine's code",
+  "fix": "oss-invisible/playwright@c3d2e56eff1e8a84c62ff1d9fd9adfc96898a5da",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_dns_timing_lab_holds.py::test_the_connection_accepted_first_is_held_until_the_second_connect_arrives",
   "os": [
    "linux",
@@ -7040,6 +7051,17 @@
   "fix": "oss-invisible/firefox_antidetect_patch@87cf372bec3d854294339a9ea6660409a17044be",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_every_workflow_that_checks_out_ends_a_stalled_fetch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a git fetch the server never answers did not fail: actions/checkout tried nothing again and the job stood until its time limit",
+  "fix": "oss-invisible/playwright@b4fa61bf646dd29f4a2acb58c0b134f748f41fa1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_every_file_of_a_row_that_e2e_yml_runs_by_name_is_named_in_a_step_there.py::test_the_rows_the_branch_round_took_only_in_part_or_not_at_all_are_run_whole",

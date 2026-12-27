@@ -19,6 +19,12 @@ concurrency:
   group: release-pr-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -81,6 +87,7 @@ jobs:
       digests: ${{ needs.build.outputs.digests }}
     secrets:
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
 
   user-install:
     needs: build

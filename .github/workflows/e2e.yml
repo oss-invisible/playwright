@@ -87,6 +87,10 @@ concurrency:
 # unauthenticated users failed the gates three times). user-install.yml stays
 # anonymous on purpose: it is the user's path.
 env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
@@ -219,6 +223,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The protocol mirror agrees with the engine it is pinned to
@@ -676,6 +682,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The keyboard shortcut selects all (the browser opens on the runner's desktop, as in e2e-hunt.yml)
@@ -766,6 +774,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: Time to a ready page and private memory, the two engines alternately
@@ -877,6 +887,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
@@ -1008,6 +1020,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       # The GeoIP database made by the repository, as on the Linux run (no download, the same bytes every run).
@@ -1172,6 +1186,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -1303,6 +1319,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -1618,6 +1636,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -1769,6 +1789,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -2073,6 +2095,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -2227,6 +2251,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -2369,6 +2395,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -2506,6 +2534,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -2636,6 +2666,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -2778,6 +2810,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -2918,6 +2952,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -3098,6 +3134,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -3243,6 +3281,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -3362,6 +3402,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -3507,6 +3549,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -3626,6 +3670,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -3831,6 +3877,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -4266,6 +4314,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
@@ -4482,6 +4532,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)

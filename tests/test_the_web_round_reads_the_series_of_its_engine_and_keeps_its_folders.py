@@ -34,8 +34,8 @@ def test_a_line_round_reads_the_series_at_the_commit_the_pointer_names(tmp_path)
 def test_the_verdict_of_the_web_round_asks_for_the_series_of_its_engine():
     text = (WORKFLOWS / "web-tests.yml").read_text(encoding="utf-8")
     assert "REF=$(python wpt_bank/folders.py ref)" in text
-    assert re.search(r"firefox_antidetect_patch/\$\{REF[^}]*\}/SERIES", text), "SERIES is read at the ref of the round"
-    assert "firefox_antidetect_patch/main/SERIES" not in text
+    assert re.search(r"repos/oss-invisible/engine/contents/SERIES\?ref=\$\{REF[^}]*\}", text), "SERIES is read at the ref of the round"
+    assert "/main/SERIES" not in text and "SERIES?ref=main" not in text and "githubusercontent.com/oss-invisible/firefox_antidetect_patch" not in text
 
 
 def test_a_row_taken_out_of_the_table_takes_no_folder_out_of_the_round_unseen():

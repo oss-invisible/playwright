@@ -240,7 +240,7 @@ def test_a_digest_that_differs_from_the_pointer_is_red(world, capsys):
 def test_a_token_the_api_refuses_is_red_with_the_permission_to_give(world, capsys, status):
     world.answers[world.run()] = world.module.GhError(status, "gh: Resource not accessible by integration (HTTP %d)" % status)
     code, stdout, err = resolve(world, capsys)
-    assert_red(code, err, "ci/engine-candidate.json", "GitHub refused the token of this repository (HTTP %d)" % status, "the token of this repository cannot read the artifacts of the series")
+    assert_red(code, err, "ci/engine-candidate.json", "GitHub refused the token of this repository (HTTP %d)" % status, "the job needs the token of .github/actions/engine-token")
     assert "permissions: actions: read" in err
 
 
