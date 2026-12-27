@@ -25,18 +25,15 @@ import memory  # noqa: E402
 import capture  # noqa: E402
 
 memory.PHASE_SECONDS = 45
-ALL = ["dom", "fill", "stroke"]
-LATIN = ["Arial", "Times New Roman", "Segoe UI", "Courier New", "Calibri", "Cambria", "Consolas", "Georgia", "Verdana", "Tahoma"]
-CJK = [["Microsoft YaHei", 0x4E00], ["SimSun", 0x5200], ["NSimSun", 0x5600], ["Microsoft JhengHei", 0x5A00], ["MingLiU", 0x5E00], ["MS Gothic", 0x3041]]
+# the lines that stop hold characters of U+30FF to U+3298 (gothic-kana and gothic-ideographs return): one call for each, so the last told is the one that stops
+NARROW = range(0x30FF, 0x3299)
 VARIANTS = {
-    "as-measured": [[name, None, 0, ALL] for name in LATIN] + [[name, first, 600, ALL] for name, first in CJK],
-    "gothic-alone": [["MS Gothic", 0x3041, 600, ALL]],
-    "gothic-kana": [["MS Gothic", 0x3041, 190, ["fill", "stroke"]]],
-    "gothic-ideographs": [["MS Gothic", 0x6200, 600, ["fill", "stroke"]]],
-    "gothic-fill": [["MS Gothic", 0x3041, 600, ["fill"]]],
-    "gothic-stroke": [["MS Gothic", 0x3041, 600, ["stroke"]]],
-    "gothic-dom": [["MS Gothic", 0x3041, 600, ["dom"]]],
-    "yu-gothic-same-chars": [["Yu Gothic", 0x3041, 600, ALL]],
+    "one-char-dom": [["MS Gothic", None, 0, ["chars-dom"]]],
+    "one-char-fill": [["MS Gothic", None, 0, ["chars-fill"]]],
+    "bopomofo": [["MS Gothic", 0x3100, 49, ["dom"]]],
+    "hangul-jamo": [["MS Gothic", 0x3131, 95, ["dom"]]],
+    "kanbun-strokes": [["MS Gothic", 0x3190, 96, ["dom"]]],
+    "enclosed": [["MS Gothic", 0x3200, 153, ["dom"]]],
 }
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>hang probe</title><body><div id="text"></div><script>
@@ -47,6 +44,23 @@ const tell = body => fetch("/ready", {method: "POST", body: JSON.stringify(body)
 addEventListener("error", event => tell({phase: "error", error: String(event.message)}));
 addEventListener("unhandledrejection", event => tell({phase: "error", error: String(event.reason)}));
 const step = name => { const r = new XMLHttpRequest(); r.open("POST", "/step", false); r.send(name); };
+function each(c, box, name, ops) {
+  const hex = n => "U+" + n.toString(16);
+  for (let n = __FIRST__; n <= __LAST__; n++) {
+    if (ops.includes("chars-fill")) {
+      c.font = "16px \\"" + name + "\\"";
+      step("fillText " + hex(n));
+      c.fillText(String.fromCodePoint(n), 0, 20);
+    } else {
+      const p = document.createElement("span");
+      p.style.font = "16px \\"" + name + "\\"";
+      p.textContent = String.fromCodePoint(n);
+      box.appendChild(p);
+      step("layout " + hex(n));
+      box.offsetHeight;
+    }
+  }
+}
 function write() {
   const box = document.getElementById("text");
   const c = document.createElement("canvas").getContext("2d");
@@ -54,7 +68,8 @@ function write() {
   c.canvas.height = 1600;
   let row = 0;
   for (const [name, first, count, ops] of SPEC) {
-    const chars = first === null ? run(0x21, 94) + run(0xC0, 190) : run(first, count);
+    if (first === null) { each(c, box, name, ops); continue; }
+    const chars = run(first, count);
     for (const size of [16, 32]) {
       if (ops.includes("dom")) {
         step("dom " + name + " " + size);
@@ -125,13 +140,14 @@ def autopsy(folder: Path, out: Path, name: str, tools: list) -> None:
             continue
         alive.append((cpu, p))
         print("  alive: %s pid %d, %.1f s of CPU, %.1f in the last 5 s, %d MB" % (p["kind"], p["pid"], cpu, cpu - before.get(p["pid"], cpu), p["rss"] // memory.MB))
-    page = max((a for a in alive if a[1]["kind"] == "tab"), key=lambda a: a[0])[1]
-    print("  page process %d, fonts mapped: %s" % (page["pid"], memory.mapped_fonts(page["pid"])), flush=True)
+    for _, p in alive:
+        if p["kind"] == "tab":
+            print("  fonts mapped by tab %d: %s" % (p["pid"], memory.mapped_fonts(p["pid"])), flush=True)
     if not tools:
         work = Path(os.environ["TEMP"], "cdb")
         work.mkdir(exist_ok=True)
         tools.append(debugger(work))
-        for p in [page] + [a[1] for a in alive if a[1]["kind"] == "parent"]:
+        for p in [a[1] for a in alive if a[1]["kind"] in ("tab", "parent")]:
             file = out / ("stacks-%s-%s-%d.txt" % (name, p["kind"], p["pid"]))
             stacks(tools[0], p["pid"], file, work / "symbols")
             print("  stacks of %s %d in %s, %d bytes" % (p["kind"], p["pid"], file.name, file.stat().st_size), flush=True)
@@ -144,7 +160,7 @@ def main() -> None:
              "widget.windows.window_occlusion_tracking.enabled": False}
     tools: list = []
     for name, spec in VARIANTS.items():
-        memory.PAGE = PAGE.replace("__SPEC__", json.dumps(spec))
+        memory.PAGE = PAGE.replace("__SPEC__", json.dumps(spec)).replace("__FIRST__", str(NARROW[0])).replace("__LAST__", str(NARROW[-1]))
         served = memory.Served()
         browser, profile = capture.start(folder / "firefox.exe", prefs, [served.url])
         started = time.monotonic()
