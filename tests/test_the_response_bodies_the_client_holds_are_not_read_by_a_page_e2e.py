@@ -34,7 +34,8 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
     stock-test: tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py::test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail
 
 (b) The time of a load with 100 bodies of 1 MiB. A LARGE page has 100 ``<script src>`` of 1 MiB each (the body is a JavaScript comment, ``no-store``) and a SMALL control page has 100 of 1 KiB with
-    the same headers and the same number of requests. ``ROUNDS`` rounds on each browser, each round SMALL then LARGE, each load in a page of its own: a new window on both browsers, as ``new_page`` of the client opens it. For each load the page reads
+    the same headers and the same number of requests. ``ROUNDS`` rounds on each browser, each round SMALL then LARGE, every load in one window that both browsers keep for all the rounds, opened as ``new_page`` of the client opens it; the
+    window's first load, a LARGE one, is not read. In a window of its own per load, each browser's start of that window was timed along with the load. For each load the page reads
     ``loadEventStart`` of its navigation entry and, for each script, ``responseEnd - responseStart``. Per browser and per round, three readings (``READINGS``):
 
     * ``load_SMALL``, the load of the SMALL page: what 100 requests cost;
@@ -137,7 +138,7 @@ HOST = "127.0.0.1"
 MIB = 1 << 20
 #: How many responses of 1 MiB the page takes, and how many ``<script src>`` the two pages of (b) have.
 BODIES = 100
-#: The rounds of (b) on each browser: SMALL then LARGE, each in a page of its own. With the bodies made before the browsers a round is short, and the medians of the readings over 18 rounds are steadier;
+#: The rounds of (b) on each browser: SMALL then LARGE, in the one window of the rounds. With the bodies made before the browsers a round is short, and the medians of the readings over 18 rounds are steadier;
 #: the verdict ranks the ``ROUNDS`` values of each browser (``_rank_sum_p``), and with 18 each the smallest p is 1/C(36, 18) = 1/9075135300, and it stays at most ``ALPHA`` with three rounds of retail above every round of ours.
 ROUNDS = 18
 CACHED = "/cached.bin"
@@ -458,7 +459,7 @@ def _held(site: _Site, driver: Driver) -> Dict[str, Any]:
 
 
 def _load(site: _Site, driver: Driver, kind: str) -> Dict[str, Any]:
-    """(b): one load of the page with 100 scripts of ``kind`` (``small`` or ``big``) in a page of its own: the load event and the entry of each script, as the page reads them."""
+    """(b): one load of the page with 100 scripts of ``kind`` (``small`` or ``big``) in the window of ``driver``: the load event and the entry of each script, as the page reads them."""
     marker = json.dumps("/script-%s/" % kind)
     before = site.asked()
     driver.goto(site.url("/page-%s" % kind))
@@ -491,17 +492,18 @@ def _statistics(rounds: List[Dict[str, Any]], cache_hit: Dict[str, List[Dict[str
 
 
 def _measure(site: _Site, driver: Driver) -> Dict[str, Any]:
-    """Everything one browser is asked: the scales (as every twin records them), (a) in a page of its own, and the rounds of (b), each load in a page of its own."""
+    """Everything one browser is asked: the scales (as every twin records them), (a) in a page of its own, and the rounds of (b), every load of them in one window."""
     record: Dict[str, Any] = {"scales": driver.scales()}
     with _fresh_page(driver) as page:
         record.update(_held(site, page))
     rounds: List[Dict[str, Any]] = []
-    for _ in range(ROUNDS):
-        row: Dict[str, Any] = {}
-        for kind in ("small", "big"):               # the control first
-            with _fresh_page(driver) as page:
+    with _fresh_page(driver) as page:           # one window for every load of (b), on both browsers (module docstring, (b))
+        _load(site, page, "big")                # the load of a window just opened: not read
+        for _ in range(ROUNDS):
+            row: Dict[str, Any] = {}
+            for kind in ("small", "big"):       # the control first
                 row[kind] = _load(site, page, kind)
-        rounds.append(row)
+            rounds.append(row)
     record["rounds"] = rounds
     record["statistics"] = _statistics(rounds, record["cache_hit"])
     return record
