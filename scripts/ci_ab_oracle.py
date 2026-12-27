@@ -891,7 +891,7 @@ def make_machine(visits, out: Path, work: Path, python: str | None, candidate_se
                           env=dict(process_env(None, python), PYTHONUTF8="1"), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=MACHINE_TIMEOUT_S)
     print((done.stdout or "").rstrip())
     if done.returncode != 0:
-        raise RuntimeError("the published set cannot be given the candidate's machine (exit %s): %s" % (done.returncode, (done.stdout or done.stderr)[-800:]))
+        raise RuntimeError("the published set cannot be given the candidate's machine (exit %s): %s" % (done.returncode, (done.stdout or done.stderr)[:1500]))
     return out / MACHINE_FILE
 
 

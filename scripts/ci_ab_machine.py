@@ -56,8 +56,10 @@ OVERLAY: dict = {}
 RENAMED: dict = {}
 #: The prefs that both cores emit and compute with another formula: the candidate's value of the seed is given to the published side as an extra pref, so its engine reads the same
 #: declared machine. Each row is {pref: "<release that changed the formula>: <the change>"} and goes when the published core is that release: the published 79 computes every
-#: formula as the candidate does. The one row is the release of the engine 80, which is another Firefox.
-REFORMULATED: dict = {"zoom.stealth.gfx.feature_status": "80: Firefox 162 has the feature WEBRENDER_ANGLE_GL, and the core declares its status with the others"}
+#: formula as the candidate does. The rows are of the release of the engine 80, which is another Firefox.
+REFORMULATED: dict = {"zoom.stealth.gfx.feature_status": "80: Firefox 162 has the feature WEBRENDER_ANGLE_GL, and the core declares its status with the others",
+                      "zoom.stealth.media.decode_support": "80: the core declares a machine with no HEVC decoder for every seed",
+                      "zoom.stealth.media.decoding_info": "80: the same machine with no HEVC decoder, as MediaCapabilities answers for it"}
 #: What a pref reads as on a side that does not emit it.
 ABSENT = "<absent>"
 #: Why a pref is written under `derived`. Which prefs are is not a list: they are the prefs of the machine that the candidate's core emits and the published core emits for no seed of the
