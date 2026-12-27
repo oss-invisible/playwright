@@ -53,6 +53,8 @@ HELD_FACTOR = 4
 HELD_A, HELD_AAAA = "A", "AAAA"
 #: What the record of an HTTPS answer held for the address questions says in ``held_for`` (``_dualstack_latency.Profile.release_of``), and in ``released_on`` when both arrived.
 ADDRESSES = "addresses"
+#: The same for the HTTPS answer of a network that holds nothing, that goes out behind the address answers it waits for.
+ANSWERS = "answers"
 HELD_TYPES = (HELD_A, HELD_AAAA)
 OTHER = {HELD_A: HELD_AAAA, HELD_AAAA: HELD_A}
 #: The preference a Happy Eyeballs attempt was created with (``CreateHappyEyeballs ipPref=N``, the enum of ``third_party/rust/happy-eyeballs/src/lib.rs`` ``IpPreference`` of Firefox 159: DualStackPreferV6, DualStackPreferV4, Ipv6Only,
@@ -308,7 +310,9 @@ def _lab_input(record: Optional[Dict[str, Any]], origin: float) -> str:
     if record is None:
         return "not asked"
     took = answered_after(record)
-    if record.get("held_for") == ADDRESSES:
+    if record.get("held_for") == ANSWERS:
+        held = ", held until the address answers were sent, released on %s" % record["released_on"]
+    elif record.get("held_for") == ADDRESSES:
         held = ", held until the A and the AAAA questions arrived, released on %s" % record["released_on"]
     elif "released_on" in record:
         held = ", held until the accept of the other family%s, released on %s" % ("" if "held" not in record else " (guard %.0f ms)" % (float(record["held"]) * 1000.0), record["released_on"])
@@ -449,7 +453,9 @@ def https_problems(side: str, host: str, dns_log: Sequence[Dict[str, Any]], aaaa
         if record.get("type") != HTTPS_TYPE or https_owner(str(record.get("name", ""))) != host:
             continue
         released, client = record.get("released_on"), record.get("client", "unknown")
-        if released == RELEASED_BY_GUARD and record.get("held_for") == ADDRESSES:
+        if released == RELEASED_BY_GUARD and record.get("held_for") == ANSWERS:
+            out.append("%s %s: blocked: the guard of the lab ran out and the HTTPS record of %s was sent before the address answers of the client %s that it waits for had been sent (%s)" % (side, host, record.get("name"), client, inputs))
+        elif released == RELEASED_BY_GUARD and record.get("held_for") == ADDRESSES:
             out.append("%s %s: blocked: the guard of the lab ran out and the HTTPS record of %s was sent without the A and the AAAA questions of the client %s having both arrived (%s)" % (side, host, record.get("name"), client, inputs))
         elif released == RELEASED_BY_GUARD:
             out.append("%s %s: blocked: the guard of the lab ran out and the negative HTTPS answer for %s was sent without the accept of a connection of the client %s over either family (%s)" % (side, host, record.get("name"), client, inputs))
