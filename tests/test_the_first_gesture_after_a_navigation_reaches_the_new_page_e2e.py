@@ -25,6 +25,10 @@ pytestmark = pytest.mark.e2e
 
 #: Each loss is a matter of one paint: the old engine lost from a quarter to half of the rounds.
 ROUNDS = 12
+#: The stamp of an input is a time of the clock of the input messages of Windows, which steps every 15.625 ms, 15 or 16
+#: whole milliseconds (retail Firefox on Windows, measured: runs 51601809454 and 51603796416): a gesture made after the
+#: paint can be stamped up to one step before it.
+INPUT_CLOCK_STEP_MS = 16.0
 #: Rounds of the three pages driven together.
 ROUNDS_TOGETHER = 20
 CACHEABLE = [("Cache-Control", "max-age=0")]
@@ -87,7 +91,7 @@ def test_the_first_gesture_after_a_navigation_reaches_the_new_page(firefox_binar
                 if way == "goto" and kind in ("click", "move"):
                     painted = page.evaluate("performance.getEntriesByName('first-contentful-paint').map(e => e.startTime)")
                     first = _heard(page, EVENTS[kind])[0]
-                    assert painted and first >= painted[0], "round %d: the %s is stamped %r, before the first paint %r" % (round_number, kind, first, painted)
+                    assert painted and first >= painted[0] - INPUT_CLOCK_STEP_MS, "round %d: the %s is stamped %r, before the first paint %r" % (round_number, kind, first, painted)
         assert not lost, "the new page did not hear the %s after %s in rounds %r of %d" % (kind, way, lost, ROUNDS)
 
 
