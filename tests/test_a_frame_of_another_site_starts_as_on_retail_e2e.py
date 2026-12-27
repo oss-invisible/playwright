@@ -133,7 +133,7 @@ def test_a_frame_of_another_site_starts_as_on_retail(arm, firefox_binary, reques
     try:
         with launch_case(firefox_binary, CASE) as browser:
             page = browser.new_page()
-            reference = RetailSession(executable, CASES[CASE][0])
+            reference = RetailSession(executable, CASES[CASE][0], hidden=True)
             reference.warm = True       # the reference is the second launch of its profile, never the first
             with reference as session:
                 session.set_window_size(tuple(page.evaluate("[outerWidth, outerHeight]")))
