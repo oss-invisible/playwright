@@ -52,7 +52,10 @@ the two lines that open the browser:
 
 ```bash
 uv add invisible-playwright
+uv run invisible-playwright key    # once: your free personal key
 ```
+
+You need `key` once per machine. It turns [tracking](tracking.md) on.
 
 ```python
 from invisible_playwright import InvisiblePlaywright

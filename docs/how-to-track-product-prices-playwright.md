@@ -176,8 +176,12 @@ CMD ["python", "monitor.py"]
 
 ```bash
 # crontab: sample once a day at 07:15
-15 7 * * *  docker run --rm -v "$PWD/data:/data" price-monitor
+15 7 * * *  docker run --rm --env-file "$HOME/invisible.env" -e INVISIBLE_TRACKING_DIR=/data/tracking -v "$PWD/data:/data" price-monitor
 ```
+
+`invisible.env` holds one line, `INVISIBLE_KEY=` followed by your
+[tracking](tracking.md) key; only you should be able to read it. The browser starts
+only with a key.
 
 ## The honest caveat: a stable fingerprint is not a stable session
 

@@ -61,8 +61,16 @@ jobs:
       - name: Install
         run: uv pip install --system invisible-playwright
       - name: Run
+        env:
+          INVISIBLE_KEY: ${{ secrets.INVISIBLE_KEY }}
         run: python scrape.py
 ```
+
+The browser starts only with a free personal key, and a key turns
+[tracking](tracking.md) on. Get it once on your own machine with
+`invisible-playwright key` and save the content of the `key` file as a repository
+secret named `INVISIBLE_KEY`. What the job runs is recorded under your email: see
+[Servers, containers and CI](tracking.md#servers-containers-and-ci).
 
 The script itself is the same two-line switch you would use locally, with
 `headless=True` because a runner has no display:
@@ -102,6 +110,7 @@ is on the [installation](installation.md) page.
 
       - name: Run
         env:
+          INVISIBLE_KEY: ${{ secrets.INVISIBLE_KEY }}
           INVISIBLE_PLAYWRIGHT_CACHE_DIR: ~/.cache/invisible-playwright
         run: python scrape.py
 ```
@@ -160,6 +169,7 @@ Feed the credentials in as secrets rather than committing them:
 ```yaml
       - name: Run
         env:
+          INVISIBLE_KEY: ${{ secrets.INVISIBLE_KEY }}
           PROXY_SERVER: ${{ secrets.PROXY_SERVER }}
           PROXY_USER: ${{ secrets.PROXY_USER }}
           PROXY_PASS: ${{ secrets.PROXY_PASS }}

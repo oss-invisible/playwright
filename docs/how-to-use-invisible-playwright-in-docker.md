@@ -51,10 +51,11 @@ libraries, not the browsers it ships alongside them.
 
 ## Installing invisible-playwright
 
-Installing `invisible-playwright` in a container takes the same two steps
-as on a desktop: install the package with uv, then a separate `fetch` step
-to download the patched engine. See [installation](installation.md) for why
-the two steps are kept separate:
+Building the image takes two steps: install the package with uv, then a
+separate `fetch` step to download the patched engine. See
+[installation](installation.md) for why the two steps are kept separate. Your
+[tracking key](#the-tracking-key) is given when the container runs, not when the
+image is built:
 
 ```dockerfile
 RUN uv venv --python ">=3.11" /opt/venv
@@ -110,6 +111,15 @@ The two environment variables that matter in a container build:
 | `STEALTHFOX_GITHUB_TOKEN` | Authenticates the engine download when a CI runner or corporate network rate-limits or blocks anonymous GitHub downloads | [Configuration](configuration.md) |
 | `INVISIBLE_PLAYWRIGHT_CACHE_DIR` | Points the binary cache at a path the build persists between runs, so a rebuild skips the ~238 MB download | [Configuration](configuration.md) |
 
+## The tracking key
+
+The browser starts only with a free personal key, and a key turns
+[tracking](tracking.md) on. Get it on your own machine with
+`invisible-playwright key`, and give the container its content as
+`INVISIBLE_KEY`, from your secret store. Put `INVISIBLE_TRACKING_DIR` on a volume,
+so a renewed key is kept and a diary not sent yet is not lost with the container.
+Do not run `key` in the Dockerfile: the key would stay inside the image.
+
 ## Running headless in the container
 
 No container-specific API: pass `headless=True` the same way you would on
@@ -120,7 +130,8 @@ memory usage, because the flags that disable it change how the browser
 behaves instead of giving it room:
 
 ```bash
-docker run --shm-size=1gb my-invisible-playwright-image
+docker run --shm-size=1gb -e INVISIBLE_KEY -v invisible-tracking:/tracking \
+  -e INVISIBLE_TRACKING_DIR=/tracking my-invisible-playwright-image
 ```
 
 Put the actual script in the image and run it as the default command:

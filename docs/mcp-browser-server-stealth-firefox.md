@@ -41,6 +41,11 @@ launch option to hand it a different Firefox.
 
 ## Point the MCP server at the patched binary
 
+The browser needs your tracking key on this route too. Get it once with
+`invisible-playwright key`, then set `INVISIBLE_TRACKING_DIR` to the folder it
+printed, in the shell or in the `env` block of the server entry
+([Tracking](tracking.md#playwright-started-by-another-tool)).
+
 First get the absolute path of the cached engine. The `fetch` command downloads it
 if missing, verifies it, and prints the path as its last line:
 
@@ -189,7 +194,8 @@ identity; and supply a clean exit and human pacing either way.
 **Can Playwright MCP use a custom Firefox binary?** Yes. Pass `--browser firefox`
 with `--executable-path <path>`, or set `launchOptions.executablePath` in a config
 file, or the `PLAYWRIGHT_MCP_EXECUTABLE_PATH` environment variable. Get the path from
-`invisible-playwright fetch`.
+`invisible-playwright fetch`. The browser also needs `INVISIBLE_TRACKING_DIR`, the
+folder of your [tracking](tracking.md) key.
 
 **Does pointing executablePath at the patched binary make it fully stealth?** It gets
 the engine layer, which is the TLS handshake, the driver layer and the built-in API

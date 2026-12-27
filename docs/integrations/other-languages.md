@@ -23,7 +23,10 @@ Run this in a uv project; [the README's install steps](https://github.com/oss-in
 
 ```bash
 uv add invisible-playwright
+uv run invisible-playwright key    # once: your free personal key
 ```
+
+You need `key` once per machine. It turns [tracking](../tracking.md) on.
 
 ```python
 import subprocess

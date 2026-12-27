@@ -193,6 +193,9 @@ set any variables the engine needs explicitly:
 0 */2 * * *  scraper  sleep $(( RANDOM \% 2400 )); INVISIBLE_PLAYWRIGHT_CACHE_DIR=/var/cache/engines /opt/venv/bin/python /srv/scrape_job.py >> /var/log/scraper.log 2>&1
 ```
 
+The browser starts only with a [tracking](tracking.md) key, kept per user. Run
+`invisible-playwright key` once as the user of the job, here `scraper`.
+
 In a container, cache the engine on a volume so it is downloaded once rather than on
 every cold start, and remember the container is the machine a fingerprint page will
 describe:
@@ -209,6 +212,9 @@ VOLUME /engines
 COPY scrape_job.py /srv/scrape_job.py
 CMD ["python", "/srv/scrape_job.py"]
 ```
+
+Give the container your key in `INVISIBLE_KEY` when you run it, never in the
+Dockerfile ([Servers, containers and CI](tracking.md#servers-containers-and-ci)).
 
 Test the scheduled path on the box that runs it, through the proxy it will use, not
 on your workstation - a job that passes at home tells you about home.

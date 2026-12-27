@@ -26,7 +26,10 @@ Browser.enable no longer applies preferences. They are written into the profile 
 
 ```bash
 uv add invisible-playwright "playwright==1.61.0"
+uv run invisible-playwright key    # once: your free personal key
 ```
+
+You need `key` once per machine. It turns [tracking](tracking.md) on.
 
 ```python
 from invisible_core import build_launch_plan
@@ -70,6 +73,8 @@ The launch is headed (`headless=False`), so a Linux server needs a display, for 
 - **A proxy.** `build_launch_plan` refuses one. The proxy reaches the engine through a
   command only this package sends, so behind a proxy use `InvisiblePlaywright(proxy=...)`.
 - **Humanised pointer motion.** The paths are drawn by this package's client.
+- **Key renewal.** The browser reads your tracking key from the folder `plan.env` names
+  and does not renew it: see [Tracking](tracking.md#playwright-started-by-another-tool).
 - **The pin check.** The wrapper refuses a binary that does not match the version of the
   config that produced the profile. Nothing checks that here, so rebuild the profile when
   you upgrade either one.

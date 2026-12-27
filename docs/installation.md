@@ -8,14 +8,16 @@ nav_order: 1
 
 # Installation
 
-Install invisible-playwright in two steps: `uv add invisible-playwright` for
-the Python wrapper, then `uv run invisible-playwright fetch` to download the
-patched Firefox binary it drives. The steps are separate on purpose - the Python
-package is small, the browser is not.
+Install invisible-playwright in three steps: `uv add invisible-playwright` for
+the Python wrapper, `uv run invisible-playwright fetch` to download the patched
+Firefox binary it drives, and `uv run invisible-playwright key` for your free
+personal key. The first two are separate on purpose - the Python package is
+small, the browser is not. The key turns [tracking](tracking.md) on.
 
 ```bash
 uv add invisible-playwright
 uv run invisible-playwright fetch      # one-time ~238 MB download (~544 MB unpacked), sha256-verified
+uv run invisible-playwright key        # once: your free personal key, it starts only with one
 ```
 
 If you do not have a uv project yet, [the README's install steps](https://github.com/oss-invisible/playwright#install) create one.
@@ -24,6 +26,10 @@ If you do not have a uv project yet, [the README's install steps](https://github
 binary itself, verifies it against a sha256 shipped inside `invisible-core`, and caches
 it. You only pay that cost once per engine version - later runs use the cached copy
 without a network call.
+
+`key` shows what is recorded and asks you to sign in with GitHub. Read
+[Tracking](tracking.md) first. On a server or in CI, pass the key in
+[`INVISIBLE_KEY`](tracking.md#servers-containers-and-ci).
 
 ## Supported platforms
 

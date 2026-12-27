@@ -21,7 +21,7 @@ signature changes.
 | CodeceptJS | [codeceptjs.md](codeceptjs.md) | not supported for the identity |
 | Robot Framework Browser | [robot-framework.md](robot-framework.md) | `New Persistent Context` on a written profile |
 | Crawlee for JavaScript | [crawlee-js.md](crawlee-js.md) | Python writes the profile, the crawler opens it; tested from Python only |
-| Cypress, WebdriverIO, TestCafe, Nightwatch | [test-runners.md](test-runners.md) | three carry both halves, one carries only the engine |
+| Cypress, WebdriverIO, TestCafe, Nightwatch | [test-runners.md](test-runners.md) | from version 80 only TestCafe runs it, with the engine alone |
 
 ## The distinction every one of these turns on
 
@@ -43,10 +43,9 @@ Each page says which case it is, in those words, rather than leaving you to find
 ## Frameworks that can host this and have no page yet
 
 Verified from source as accepting a custom Firefox binary, but not written up:
-Nightwatch (`firefox_binary` plus `moz:firefoxOptions.prefs`) and
 BackstopJS (`engineOptions` forwarded verbatim).
 
-If you use one of these and want a page for it, open an issue. If you have already
+If you use it and want a page for it, open an issue. If you have already
 wired it, a pull request adding your page is more useful than an issue asking for
 one.
 

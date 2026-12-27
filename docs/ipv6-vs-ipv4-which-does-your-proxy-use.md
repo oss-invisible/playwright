@@ -151,7 +151,10 @@ every method after it is standard Playwright. Install it first:
 
 ```bash
 uv add invisible-playwright
+uv run invisible-playwright key    # once: your free personal key
 ```
+
+You need `key` once per machine. It turns [tracking](tracking.md) on.
 
 Then ask an IP-echo endpoint, from inside the proxied browser, which address it saw,
 and check the family:

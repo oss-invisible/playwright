@@ -66,6 +66,14 @@ uv run invisible-playwright fetch      # one-time download, sha256-verified: 365
 A Linux machine without a desktop (a server, a container) also needs these packages: `sudo apt-get install -y xvfb libgtk-3-0t64 libasound2t64`
 (Debian 12, Ubuntu 22.04: `xvfb libgtk-3-0 libasound2`).
 
+Then, once per machine, get your free personal key: the browser starts only with one.
+
+```bash
+uv run invisible-playwright key
+```
+
+`key` shows what is recorded and asks you to sign in with GitHub. [Tracking](#tracking) says what it means.
+
 Supported platforms: **Windows x86_64**, **Linux x86_64**. Linux arm64 is no longer supported from firefox-56 (firefox-55 is the last engine built for it).
 
 Then save one of the examples below as `main.py` in `my-project` and run it with `uv run main.py`.
@@ -235,6 +243,15 @@ Full list of pinnable keys, how pinning interacts with the Bayesian sampler, and
 
 The engine counts launches with an anonymous GET to the `usage-counter` release of the engine's repository (`oss-invisible/firefox_antidetect_patch`) on GitHub. The request carries no payload, goes through the proxy of the session when there is one, and is not optional.
 
+### Tracking
+
+This version starts only with a personal key, and a key turns tracking on: a diary of the
+commands your script sends to the browser, sent to the project's server when the browser
+closes. It is tied to your email address and can be used to report misuse, including to the
+police. Get a key once with `invisible-playwright key`, which prints what is recorded before
+you sign in with GitHub. Servers and CI use `INVISIBLE_KEY`. Full page:
+**[docs/tracking.md](docs/tracking.md)**.
+
 ---
 
 ## CLI
@@ -258,7 +275,7 @@ library. Two ways to use it without writing code, both one line: from an MCP cli
 you already have (Claude Code, Claude Desktop, Cursor),
 `claude mcp add stealth -- uvx invisible-playwright-mcp`, see
 [the MCP server page](https://github.com/oss-invisible/playwright_mcp/wiki/mcp-server); or with an
-interface and a model included, needing only an OpenRouter key,
+interface and a model included, needing an OpenRouter key and your tracking key,
 `uvx invisible-playwright-mcp ui --openrouter-key sk-or-...`, see
 [invisible_playwright_mcp](https://github.com/oss-invisible/playwright_mcp). Same engine underneath, and the second
 is a client of the first.

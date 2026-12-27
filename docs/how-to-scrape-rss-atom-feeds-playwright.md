@@ -262,6 +262,9 @@ minimal install for the container it runs in:
 uv add invisible-playwright
 ```
 
+The browser starts only with a tracking key. In a container, pass it in
+`INVISIBLE_KEY`: see [Tracking](tracking.md#servers-containers-and-ci).
+
 The engine downloads and caches itself on first use, so the first run in a fresh
 container is slower than the rest.
 

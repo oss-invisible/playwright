@@ -122,7 +122,10 @@ Playwright. Install it first:
 
 ```bash
 uv add invisible-playwright
+uv run invisible-playwright key    # once: your free personal key
 ```
+
+You need `key` once per machine. It turns [tracking](tracking.md) on.
 
 Then gather ICE candidates through the proxy and assert the positive form. The `seed`
 makes the run reproducible, so a failure can be replayed rather than guessed at:
