@@ -40,6 +40,10 @@ name: real-sites
 
 on:
   workflow_call:
+    secrets:
+      TRACKING_LAB_KEY:
+        description: The laboratory key; the browsers this workflow starts need it.
+        required: false
     inputs:
       digests:
         description: "sha256 of the built package (publish.yml, release-pr.yml); empty: the version the index serves"
@@ -174,6 +178,8 @@ jobs:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       VERSION: ${{ needs.plan.outputs.version }}
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
@@ -238,6 +244,11 @@ jobs:
             sleep 20
           done
           "$OURS" -m invisible_playwright fetch
+          # A browser of ours starts only with a tracking key. A wrapper of the index from before the key has no such module: nothing to make then.
+          if "$OURS" -c 'import invisible_core.testing.tracking' 2>/dev/null; then
+            "$OURS" -m pip install --quiet --disable-pip-version-check "cryptography>=42"
+            "$OURS" -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
+          fi
 
       # The pass of stock, the pass of ours, the cells that differ, and for those only two more passes of each in the order stock, ours, stock, ours.
       - name: The passes

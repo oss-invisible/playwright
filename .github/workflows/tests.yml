@@ -215,6 +215,8 @@ jobs:
       core_artifact: ${{ needs.core-on-index.outputs.artifact }}
       core_source: ${{ needs.core-on-index.outputs.source }}
       core_sha: ${{ needs.core-on-index.outputs.core_sha }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   # The times of a long page in the published package, this one and retail Firefox, judged over several machines (two-looks.yml). The gate needs it.
   two-looks:
@@ -225,6 +227,8 @@ jobs:
       core_artifact: ${{ needs.core-on-index.outputs.artifact }}
       core_source: ${{ needs.core-on-index.outputs.source }}
       core_sha: ${{ needs.core-on-index.outputs.core_sha }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   # Every commit and tag this change makes public must carry a GitHub noreply
   # email (author, committer, tagger). The judge lives in oss-invisible/core and
@@ -772,6 +776,8 @@ jobs:
     uses: ./.github/workflows/install-lab.yml
     with:
       artifact: ${{ needs.core-on-index.outputs.artifact }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   # `gate` is the ONLY context main requires, so a check this job does not wait
   # for is a check the branch protection cannot see. It waited for three of the
@@ -801,6 +807,8 @@ jobs:
       artifact: ${{ needs.core-on-index.outputs.artifact }}
       core-source: ${{ needs.core-on-index.outputs.source }}
       core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   # The upstream test suite of the client on this wrapper, against stock (official-suite.yml). The gate needs it.
   official:
@@ -811,6 +819,8 @@ jobs:
       core_artifact: ${{ needs.core-on-index.outputs.artifact }}
       core_source: ${{ needs.core-on-index.outputs.source }}
       core_sha: ${{ needs.core-on-index.outputs.core_sha }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   # THE BUILT PACKAGE OF A LINE ROUND, built once: the suites below run these bytes and `gate` signs them; publish.yml uploads them without building.
   build:
@@ -877,6 +887,8 @@ jobs:
     with:
       digests: ${{ needs.build.outputs.digests }}
       version: ${{ needs.build.outputs.version }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   launch-matrix:
     needs: build
@@ -887,6 +899,8 @@ jobs:
       actions: read
     with:
       digests: ${{ needs.build.outputs.digests }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   # The half of the user's install that exists before the release: the built wheel installed by the README's block and started, the engine already in the store.
   # The download from the public release is publish.yml's.
@@ -899,6 +913,8 @@ jobs:
       actions: read
     with:
       digests: ${{ needs.build.outputs.digests }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   real-geoip-database:
     if: startsWith(github.ref, 'refs/heads/engine/')

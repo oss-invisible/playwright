@@ -6,6 +6,10 @@ name: regressions-prove
 
 on:
   workflow_call:
+    secrets:
+      TRACKING_LAB_KEY:
+        description: The laboratory key; the browsers this workflow starts need it.
+        required: false
     inputs:
       artifact:
         description: the wheel of the core branch, empty when the pin is on the index
@@ -94,6 +98,8 @@ jobs:
       NEEDS_ENGINE: ${{ startsWith(matrix.os, 'windows') && needs.prove-plan.outputs.engine_windows || needs.prove-plan.outputs.engine_linux }}
       NEEDS_STOCK: ${{ startsWith(matrix.os, 'windows') && needs.prove-plan.outputs.stock_windows || needs.prove-plan.outputs.stock_linux }}
       NEEDS_RETAIL: ${{ startsWith(matrix.os, 'windows') && needs.prove-plan.outputs.retail_windows || needs.prove-plan.outputs.retail_linux }}
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       # The whole history: the parent of each fix is checked out next to the branch.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
@@ -151,6 +157,11 @@ jobs:
           sudo apt-get $APT update
           sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
           sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        if: env.NEEDS_ENGINE == 'true'
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         if: env.NEEDS_ENGINE == 'true'
         uses: ./.github/actions/engine

@@ -9,6 +9,10 @@ name: two-looks
 
 on:
   workflow_call:
+    secrets:
+      TRACKING_LAB_KEY:
+        description: The laboratory key; the browsers this workflow starts need it.
+        required: false
     inputs:
       core_artifact:
         description: The `artifact` output of core-on-index.yml (empty when the core comes from the index).
@@ -57,6 +61,8 @@ jobs:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: The Linux packages (the run's deps job)
@@ -81,6 +87,10 @@ jobs:
           core-artifact: ${{ inputs.core_artifact }}
           core-source: ${{ inputs.core_source }}
           core-sha: ${{ inputs.core_sha }}
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The judge and its numbers, those of main
         uses: ./.github/actions/two-looks-judge
       - name: Read the page on the three browsers
@@ -150,6 +160,8 @@ jobs:
       SYSTEM: ${{ matrix.system }}
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: The Linux packages (the run's deps job)
@@ -174,6 +186,10 @@ jobs:
           core-artifact: ${{ inputs.core_artifact }}
           core-source: ${{ inputs.core_source }}
           core-sha: ${{ inputs.core_sha }}
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The judge and its numbers, those of main
         uses: ./.github/actions/two-looks-judge
       - name: Read the page on the three browsers and the published one twice

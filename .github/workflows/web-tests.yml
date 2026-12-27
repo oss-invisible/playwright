@@ -10,6 +10,10 @@ name: web-tests
 
 on:
   workflow_call:
+    secrets:
+      TRACKING_LAB_KEY:
+        description: The laboratory key; the browsers this workflow starts need it.
+        required: false
     inputs:
       core_artifact:
         description: The `artifact` output of core-on-index.yml.
@@ -52,6 +56,8 @@ jobs:
       core_source: ${{ inputs.core_source }}
       core_sha: ${{ inputs.core_sha }}
       pages: ${{ inputs.pages }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   # The pages the first round leaves red with mixed outcomes: the second round runs them alone, and the verdict judges them on it.
   settle-list:
@@ -96,6 +102,8 @@ jobs:
       jobs: ${{ needs.settle-list.outputs.jobs }}
       shards: ${{ needs.settle-list.outputs.shards }}
       exclude: ${{ needs.settle-list.outputs.exclude }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   verdict:
     needs: [bank, settle-list, settle]

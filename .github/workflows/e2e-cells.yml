@@ -91,6 +91,9 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -137,6 +140,11 @@ jobs:
         run: |
           FF="$(python -m invisible_playwright fetch | tail -1)"
           echo "FF=$FF" >> "$GITHUB_ENV"
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        if: inputs.engine == 'candidate'
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the candidate
         id: candidate
         if: inputs.engine == 'candidate'
@@ -183,6 +191,8 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     defaults:
       run:
         shell: bash
@@ -220,6 +230,11 @@ jobs:
           cd "$RUNNER_TEMP"
           FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
           echo "FF=$FF" >> "$GITHUB_ENV"
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        if: inputs.engine == 'candidate'
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the candidate
         id: candidate
         if: inputs.engine == 'candidate'
