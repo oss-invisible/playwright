@@ -29,7 +29,9 @@ the scales of each browser (page and chrome ``devicePixelRatio``, and the real s
 The engine that answers these values is not released yet: with the real chrome offset in the points the drop target or ``dragend`` is off, so this test is RED on the engine of the pin
 where they differ, on purpose. It enters the suite with the engine release.
 
-A last test makes the delay before a document takes the input of a user long and drags right after a load: the drag waits for it and drops.
+Two last tests make the delay before a document takes the input of a user long. One drags right after a load: the drag waits for it and drops. The other loads
+only the frame again, the top document long since taking input, and drags into it at once: the drag waits for the frame's document, which hears the drag
+before it hears the drop.
 """
 from __future__ import annotations
 
@@ -155,3 +157,32 @@ def test_a_drag_made_right_after_a_load_is_heard_once_the_document_takes_input(f
     # the stamp is on the clock of the input messages (_input_clock): one step short of the instant; the time the page heard the event is not on it
     early = [t for t in times if t[1] < instant_read(INPUT_GATE_MS)[0] or t[2] < INPUT_GATE_MS]
     assert not early, "events of a user the page heard, or reads as stamped, before the document takes input: %r" % early
+
+
+#: What the frame notes of each event of a drag that reaches it, as ``TIMES_JS`` in the top document.
+FRAME_TIMES_JS = """window.__times = [];
+for (const type of ['dragenter', 'dragover', 'drop'])
+  document.addEventListener(type, e => window.__times.push([type, e.timeStamp, performance.now()]), true);"""
+
+
+@pytest.mark.timeout(180)
+def test_a_drag_into_a_frame_loaded_again_is_heard_once_its_document_takes_input(firefox_binary):
+    """Only the frame of the other site loads again, the top document long since taking input, and a drag goes into it at once: the drag waits until the frame's
+    document takes the input of a user, which hears a ``dragenter`` and a ``dragover`` and then the drop, none of them and no time stamp before that."""
+    with Sites() as sites:
+        sites.route("A", "/page", lambda handler: TOP % sites.url("B", "/drop"))
+        sites.route("B", "/drop", FRAME + "<script>%s</script>" % FRAME_TIMES_JS)
+        with launch_case(firefox_binary, "1920x1080-dpr1.5", extra_prefs={"dom.input_events.security.minTimeElapsedInMS": INPUT_GATE_MS}) as browser:
+            page = browser.new_page()
+            page.goto(sites.url("A", "/page"), wait_until="load", timeout=30000)
+            frame = wait_frame(page, sites.origin["B"], "/drop", seconds=DEADLINE_S)
+            page.mouse.move(*SOURCE)      # answers once the top document takes input
+            frame.goto(sites.url("B", "/drop"), wait_until="load", timeout=30000)       # a new document in the frame only
+            _drag(page, DROPS["frame"])
+            wait_for(page, lambda: any(t[0] == "drop" for t in frame.evaluate("() => window.__times")), 10)
+            times = frame.evaluate("() => window.__times")
+    kinds = [t[0] for t in times]
+    assert {"dragenter", "dragover", "drop"} <= set(kinds), "the drag into the frame loaded again was not heard whole by its document: %r" % times
+    assert kinds.index("dragover") < kinds.index("drop"), "the frame heard the drop before any dragover: %r" % times
+    early = [t for t in times if t[1] < instant_read(INPUT_GATE_MS)[0] or t[2] < INPUT_GATE_MS]
+    assert not early, "events of a drag the frame heard, or reads as stamped, before its document takes input: %r" % early
