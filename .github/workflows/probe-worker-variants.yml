@@ -24,7 +24,7 @@ jobs:
 
 
   variants:
-    name: variants ${{ matrix.os }} ${{ matrix.arm }}
+    name: variants ${{ matrix.os }} ${{ matrix.arm }} ${{ matrix.machine }}
     needs: deps
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
@@ -33,7 +33,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest]
         arm: [candidate]
-        machine: [1]
+        machine: [1, 2, 3]
     env:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}

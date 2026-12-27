@@ -28,7 +28,7 @@ REPORT = b"add_completion_callback(tests => { window.answer = tests[0].status ==
 ISOLATED = (("Cross-Origin-Opener-Policy", "same-origin"), ("Cross-Origin-Embedder-Policy", "require-corp"))
 ROUTES = {
     "/workers/Worker-postMessage-happens-in-parallel.https.html": (PAGE, "text/html; charset=utf-8", ISOLATED),
-    "/workers/support/Worker-postMessage-happens-in-parallel.js": ((FILES / "worker.js").read_bytes(), "text/javascript", ()),
+    "/workers/support/Worker-postMessage-happens-in-parallel.js": ((FILES / "worker.js").read_bytes(), "text/javascript", ISOLATED),
     "/resources/testharness.js": ((FILES / "testharness.js").read_bytes(), "text/javascript", ()),
     "/resources/testharnessreport.js": (REPORT, "text/javascript", ()),
     "/plain.html": (b"<!doctype html><title>plain</title><p>plain</p>", "text/html; charset=utf-8", ()),
