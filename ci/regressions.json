@@ -7829,8 +7829,8 @@
    "windows"
   ],
   "defect": "behind an HTTPS proxy a page read a connection of its own for a second name of the same certificate and more than one for six requests to a new name, where retail connected directly reads one (F431)",
-  "fix": "oss-invisible/firefox_antidetect_patch@SHA_DELL_EXPORT",
-  "pr": "oss-invisible/firefox_antidetect_patch#PR_DELLA_SERIE",
+  "fix": "oss-invisible/firefox_antidetect_patch@8414f372f964202d326418839540fe3a409311f3",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-26"
  },
  {
@@ -7840,8 +7840,8 @@
    "windows"
   ],
   "defect": "behind an HTTPS proxy a page read a connection of its own for a second name of the same certificate and more than one for six requests to a new name, where retail connected directly reads one (F431)",
-  "fix": "oss-invisible/firefox_antidetect_patch@SHA_DELL_EXPORT",
-  "pr": "oss-invisible/firefox_antidetect_patch#PR_DELLA_SERIE",
+  "fix": "oss-invisible/firefox_antidetect_patch@8414f372f964202d326418839540fe3a409311f3",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-26"
  },
  {
