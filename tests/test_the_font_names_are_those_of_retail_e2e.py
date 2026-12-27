@@ -255,8 +255,8 @@ def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_ur
     if sys.platform == "win32":
         # The names this test asks: every other one it reads (the warm ones, the axes, local()) is a face of one of these families.
         fonts = check_the_fonts_of_this_windows(firefox_binary, FAMILIES + ALIASES + LOCALIZED)
-        retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
-        retail_first, ours_first = run_retail_twin(CASE, firefox_binary, lambda driver: _measure_family_first(driver, page_url))
+        retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url), warm_measure=True)
+        retail_first, ours_first = run_retail_twin(CASE, firefox_binary, lambda driver: _measure_family_first(driver, page_url), warm_measure=True)
         retail["family_first"] = retail_first["names"]
         retail["family_first_worker"] = retail_first["worker"]
         retail["family_first_frame"] = retail_first["frame"]
