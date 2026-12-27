@@ -7203,7 +7203,8 @@ class BrowserContextDispatcher(Dispatcher):
         for the events somebody listens for, so it is told (written, not waited for: the client sends this with no reply, and what
         follows it on the connection is read after the write), and so is the core of each page, which counts for `networkidle`."""
         with self._listened_lock:
-            listened = _listening(self.listened, params)
+            # A client that stops listening takes away what it declared, never what every page of this server observes.
+            listened = _listening(self.listened, params) | self.server.pages_always_hear
             if listened == self.listened:
                 return None
             self.listened = listened
