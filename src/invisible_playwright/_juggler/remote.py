@@ -211,6 +211,10 @@ def _tell(clients: List["RemoteClient"], message: Dict) -> None:
 class _SharedServer(JugglerServer):
     """The registry of a served browser: it knows who owns what."""
 
+    #: A standard client waits for `networkidle` without saying it (its `__waitInfo__` carries no state), so the requests of every page
+    #: are observed from the birth of the page, for that wait alone; their bodies are not kept.
+    pages_always_hear = frozenset({"networkIdle"})
+
     def __init__(self) -> None:
         super().__init__()
         self.endpoint: Optional["RemoteEndpoint"] = None

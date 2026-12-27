@@ -63,7 +63,9 @@ def _page() -> "tuple[Server, _Wire, _Engine, PageDispatcher]":
     page.guid = "page@1"
     page.parent = None
     page.disposed = False
-    conn = SimpleNamespace(_closed=False, handler_errors=[])
+    page.session = "session-1"
+    # `requests` asks the engine for what nobody listened for (`Page.takePastRequests`) before it answers.
+    conn = SimpleNamespace(_closed=False, handler_errors=[], send=lambda method, params=None, session=None, timeout=30: {})
     page.context = SimpleNamespace(_exposed={}, browser=SimpleNamespace(thread_starter=_Starter(), conn=conn))
     page.injected = engine
     page.frame = SimpleNamespace(frame_id="frame-1", url="http://here/")
@@ -72,6 +74,7 @@ def _page() -> "tuple[Server, _Wire, _Engine, PageDispatcher]":
     page._announced_closed = False
     page._exposed = {"notify": "native_notify"}
     page._request_log = []
+    page._console_log, page._console_mark = [], 0
     page._calls_waiting = {}
     page._binding_ends = {}
     page.send = lambda method, params=None: {}
@@ -126,7 +129,7 @@ def _order(wire: _Wire) -> List[str]:
     return [m for m in wire.methods() if m in ("bindingCall", "fileChooser", "REPLY", "ERROR")]
 
 
-@pytest.mark.parametrize("method", ["bringToFront", "requests"])
+@pytest.mark.parametrize("method", ["bringToFront", "requests", "consoleMessages"])
 def test_the_binding_call_reaches_the_client_before_the_reply(method):
     server, wire, engine, page = _page()
     _calls(page)
@@ -137,7 +140,7 @@ def test_the_binding_call_reaches_the_client_before_the_reply(method):
     engine.answer.set()
 
 
-@pytest.mark.parametrize("method", ["bringToFront", "requests"])
+@pytest.mark.parametrize("method", ["bringToFront", "requests", "consoleMessages"])
 def test_the_file_chooser_reaches_the_client_before_the_reply(method):
     server, wire, engine, page = _page()
     gates = _choosers(page, wire)
@@ -223,7 +226,7 @@ def test_a_command_answered_at_once_does_not_hold_a_worker_to_wait():
     gates = _choosers(page, wire)
     _opens(page)
     with may_answer_later():
-        answer = server.handle({"guid": "page@1", "method": "requests", "params": {}})
+        answer = server.handle({"guid": "page@1", "method": "consoleMessages", "params": {}})
     assert isinstance(answer, Deferred)
     gates[0].set()
 
