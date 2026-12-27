@@ -15,10 +15,6 @@ tests.async.test_asyncio::test_stop_does_not_deadlock_with_asyncio_atexit[firefo
 tests.async.test_asyncio::test_stop_does_not_deadlock_with_asyncio_atexit[firefox]	windows	F178-4
 tests.async.test_browser::test_bind_should_return_endpoint_and_allow_unbind[firefox]	linux	F178-3x
 tests.async.test_browser::test_bind_should_return_endpoint_and_allow_unbind[firefox]	windows	F178-3x
-tests.async.test_browsercontext::test_expose_binding_should_work[firefox]	linux	F178d
-tests.async.test_browsercontext::test_expose_binding_should_work[firefox]	windows	F178d
-tests.async.test_browsercontext::test_expose_function_should_work[firefox]	linux	F178d
-tests.async.test_browsercontext::test_expose_function_should_work[firefox]	windows	F178d
 tests.async.test_browsercontext::test_page_event_should_have_about_blank_for_empty_url_with_domcontentloaded[firefox]	linux	F178-2
 tests.async.test_browsercontext::test_page_event_should_have_about_blank_for_empty_url_with_domcontentloaded[firefox]	windows	F178-2
 tests.async.test_browsercontext::test_page_event_should_have_about_blank_url_with_domcontentloaded[firefox]	linux	F178-2
@@ -169,8 +165,6 @@ tests.async.test_click::test_timeout_waiting_for_visbility_hidden_to_be_gone[fir
 tests.async.test_click::test_timeout_waiting_for_visbility_hidden_to_be_gone[firefox]	windows	F178e
 tests.async.test_click::test_timeout_when_click_opens_alert[firefox]	linux	F178f
 tests.async.test_click::test_timeout_when_click_opens_alert[firefox]	windows	F178f
-tests.async.test_click::test_update_modifiers_correctly[firefox]	linux	F178e
-tests.async.test_click::test_update_modifiers_correctly[firefox]	windows	F178e
 tests.async.test_click::test_wait_with_force[firefox]	linux	F178e
 tests.async.test_click::test_wait_with_force[firefox]	windows	F178e
 tests.async.test_console::test_console_should_not_fail_for_window_object[firefox]	linux	F178o
@@ -655,8 +649,6 @@ tests.async.test_page::test_close_event_should_work_with_window_close[firefox]	l
 tests.async.test_page::test_close_event_should_work_with_window_close[firefox]	windows	F178-2
 tests.async.test_page::test_close_should_run_beforeunload_if_asked_for[firefox]	linux	F178d
 tests.async.test_page::test_close_should_run_beforeunload_if_asked_for[firefox]	windows	F178d
-tests.async.test_page::test_expose_binding_should_serialize_cycles[firefox]	linux	F178a
-tests.async.test_page::test_expose_binding_should_serialize_cycles[firefox]	windows	F178a
 tests.async.test_page::test_expose_function_should_throw_exception_in_page_context[firefox]	linux	F178d
 tests.async.test_page::test_expose_function_should_throw_exception_in_page_context[firefox]	windows	F178d
 tests.async.test_page::test_fill_should_throw_if_passed_a_non_string_value[firefox]	linux	F178g
