@@ -97,8 +97,24 @@ def _clicked(browser, case, plans):
     #: The points outside the frame, which its document does not hear (the frame is at the origin: same coordinates).
     seen["outside"] = page.evaluate("window.moves") if case == "in a frame" else []
     seen["plans"] = list(plans)
+    seen["width"] = page.evaluate("window.innerWidth")
     page.context.close()
     return seen
+
+
+def _peak_speed(plans):
+    """The fastest the plans move between two of their points, in px/ms."""
+    speeds = []
+    for origin, evs in plans:
+        points = [(0.0, origin[0], origin[1])] + evs
+        speeds += [math.hypot(b[1] - a[1], b[2] - a[2]) / (b[0] - a[0]) for a, b in zip(points, points[1:]) if b[0] > a[0]]
+    return max(speeds)
+
+
+def _longest_step(peak, ms):
+    """The longest step accepted between two points `ms` apart. STEP_MS: the stamps are on the clock of the input messages, so
+    two points born within one step can carry the same time (_input_clock)."""
+    return peak * (ms + STEP_MS + TIMESTAMP_SLACK_MS) + PIXEL_SLACK
 
 
 def _at_the_speed_of_the_plan(moves, plans, what):
@@ -106,16 +122,10 @@ def _at_the_speed_of_the_plan(moves, plans, what):
 
     The engine gives each event of a stroke the birth its plan has, however late it is sent (`juggler/StrokeBirth.js`), and a sample
     the pacer drops adds its distance and its time to the next: a slow machine stretches times and steps together, a jump does not."""
-    speeds = []
-    for origin, evs in plans:
-        points = [(0.0, origin[0], origin[1])] + evs
-        speeds += [math.hypot(b[1] - a[1], b[2] - a[2]) / (b[0] - a[0]) for a, b in zip(points, points[1:]) if b[0] > a[0]]
-    peak = max(speeds)
+    peak = _peak_speed(plans)
     for a, b in zip(moves, moves[1:]):
         step, ms = math.hypot(b[0] - a[0], b[1] - a[1]), b[3] - a[3]
-        # STEP_MS: the stamps are on the clock of the input messages, so two points born within one step can carry the same time (_input_clock)
-        assert step <= peak * (ms + STEP_MS + TIMESTAMP_SLACK_MS) + PIXEL_SLACK, (
-            "%s: %.0f px in %.1f ms, the plan's peak is %.1f px/ms: %r" % (what, step, ms, peak, moves))
+        assert step <= _longest_step(peak, ms), "%s: %.0f px in %.1f ms, the plan's peak is %.1f px/ms: %r" % (what, step, ms, peak, moves)
 
 
 def _pacer_reach(origin, evs):
@@ -162,12 +172,17 @@ def _walked(seen, what):
     _at_the_speed_of_the_plan(moves, plans, what)
     _every_planned_point_is_near_one_read(moves + seen["outside"], plans, what)
     _no_step_beyond_the_reach(moves, plans, what)
-    #: The judgements are red on a jump: one point 296 px further 8 ms after the last, and one past the reach however late.
+    #: The judgements are red on a jump: one point a pixel past what these plans allow 8 ms after the last, one past the reach
+    #: however late, and, so that a fast plan cannot make them blind, half the window in 8 ms.
     last = moves[-1]
     with pytest.raises(AssertionError):
-        _at_the_speed_of_the_plan(moves + [[last[0] + 296, last[1], last[2], last[3] + 8.0]], plans, what)
+        _at_the_speed_of_the_plan(moves + [[last[0] + _longest_step(_peak_speed(plans), 8.0) + 1.0, last[1], last[2], last[3] + 8.0]], plans, what)
     with pytest.raises(AssertionError):
         _no_step_beyond_the_reach(moves + [[last[0] + _reach(plans) + 50, last[1], last[2], last[3] + 1000.0]], plans, what)
+    half = moves + [[last[0] + seen["width"] / 2, last[1], last[2], last[3] + 8.0]]
+    with pytest.raises(AssertionError):
+        _at_the_speed_of_the_plan(half, plans, what)
+        _no_step_beyond_the_reach(half, plans, what)
     _no_move_at_another_scroll_after_the_wheel(seen, what)
 
 
