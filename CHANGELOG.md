@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   sends to the browser, sent to the project's server when the browser closes. It is tied to your email address and can be used
   to report misuse, including to the police. Playwright started on the patched Firefox by another tool needs the key too. What
   is recorded and for how long: [docs/tracking.md](docs/tracking.md).
+  Known limit: with no network, or behind a DNS filter that blocks the project's server, the key is not renewed and launches
+  stop 7 days after it expires, also where sites still load. A proxy that reaches the server gets round the filter.
 - A function you expose with `expose_function` or `expose_binding` is now a native function of the page, made by the browser:
   its `toString()` is `function name() { [native code] }`, and nothing of this client shows in a stack, in a rejection or in a
   builtin that the page redefined. Before, the page ran a script of the client to make it, and could read it.

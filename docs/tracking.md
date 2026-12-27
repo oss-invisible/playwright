@@ -170,6 +170,9 @@ your records are deleted.
 ## Known limits
 
 - A key needs a GitHub account.
+- With no network, or behind a DNS filter that blocks the project's server, a key is
+  not renewed: launches stop 7 days after it expires, also where the sites you visit
+  still load. A proxy that reaches the server gets round the filter.
 - A network that blocks `*.workers.dev` cannot give or renew a key, except through a
   proxy that reaches it: set `HTTPS_PROXY` for the `key` command. The diaries go by
   the road of the browser, so they need a launch proxy that reaches the server.
