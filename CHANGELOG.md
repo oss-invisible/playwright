@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   a `BigInt` rejected the call. A `BigInt` that is the whole result of your function now reaches the page.
 - A rejection carries the name and the message of your Python error and no `stack`. Playwright's carries the Python traceback,
   with the names of its own files in it.
+- The mouse moves as a hand does: how a reach is paced and corrected, how long it pauses before a press and how often the
+  mouse reports its position come from recordings of people. An input event is as old, when the page reads it, as on a retail
+  Firefox.
+- A click, a hover or another action on an element that is out of view turns the mouse wheel to it, notch by notch, as a person
+  does. A covered point that is in view, a drag and a scaled or nested frame scroll as before.
 
 ### Fixed
 - `context.on("pageload")` now runs once for a popup. It could run twice: once before the `page` event and once after it.
