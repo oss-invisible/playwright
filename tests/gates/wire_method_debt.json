@@ -7,7 +7,7 @@
   {"channel": "WebSocket", "method": "*", "reason": "The server never creates a WebSocket object (no dispatcher with that TYPE) and no refused method is its creator: the page 'websocket' event never fires."},
   {"channel": "Worker", "method": "evaluateExpression", "reason": "The server never creates a Worker object (no dispatcher with that TYPE): worker.evaluate() cannot be reached."},
   {"channel": "Worker", "method": "evaluateExpressionHandle", "reason": "The server never creates a Worker object (no dispatcher with that TYPE): worker.evaluate_handle() cannot be reached."},
-  {"channel": "Worker", "method": "updateSubscription", "reason": "The server never creates a Worker object (no dispatcher with that TYPE): the console subscription of a worker cannot be reached."}
+  {"channel": "Worker", "method": "updateSubscription", "reason": "The server never creates a Worker object (no dispatcher with that TYPE): the console subscription of a worker cannot be reached. The engine therefore starts the agent script of a worker at the first command that names the worker, not because the console of its page is listened to: the day the server creates Worker objects, this subscription has to ask the engine for that script."}
  ],
  "partial": [
   {"channel": "BrowserContext", "method": "createTempFiles", "detail": "two items with one name", "witness": "two files of one upload have the same name", "reason": "A wanted divergence: stock writes both items into one file of the call's folder, so the input would read one of them twice; refused with a clear error instead."},
