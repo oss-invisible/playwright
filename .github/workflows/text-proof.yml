@@ -140,6 +140,15 @@ jobs:
           SEAL_TAG: ${{ needs.plan.outputs.seal_tag }}
           SOURCE: ${{ needs.plan.outputs.source }}
         run: bash harness/scripts/text_proof/setup.sh "$SOURCE"
+      # An engine of this version opens its command channel only with a key: a laboratory one, signed with the organization's secret, which this step alone sees.
+      - name: a laboratory tracking key
+        if: needs.plan.outputs.source != 'published'
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+        run: |
+          python -m pip install --quiet "cryptography>=42"
+          python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking" >> "$GITHUB_ENV"
       - name: read ours
         timeout-minutes: 15
         run: python harness/scripts/text_matrix/capture.py ours "$RUNNER_TEMP/out" --binary "$FF" --scales 1.0,1.5 --seeds 0,7
@@ -208,6 +217,15 @@ jobs:
           SEAL_TAG: ${{ needs.plan.outputs.seal_tag }}
           SOURCE: ${{ needs.plan.outputs.source }}
         run: bash harness/scripts/text_proof/setup.sh "$SOURCE"
+      # An engine of this version opens its command channel only with a key: a laboratory one, signed with the organization's secret, which this step alone sees.
+      - name: a laboratory tracking key
+        if: needs.plan.outputs.source != 'published'
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+        run: |
+          python -m pip install --quiet "cryptography>=42"
+          python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking" >> "$GITHUB_ENV"
       - name: ours with and without the libraries, and the retail on Windows, by turns
         timeout-minutes: 60
         run: |
@@ -274,6 +292,15 @@ jobs:
           SEAL_TAG: ${{ needs.plan.outputs.seal_tag }}
           SOURCE: ${{ needs.plan.outputs.source }}
         run: bash harness/scripts/text_proof/setup.sh "$SOURCE"
+      # An engine of this version opens its command channel only with a key: a laboratory one, signed with the organization's secret, which this step alone sees.
+      - name: a laboratory tracking key
+        if: needs.plan.outputs.source != 'published'
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+        run: |
+          python -m pip install --quiet "cryptography>=42"
+          python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking" >> "$GITHUB_ENV"
       - name: the memory of three pages, ours with and without the libraries and the retail by turns
         timeout-minutes: 80
         run: |
