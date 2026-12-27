@@ -35,7 +35,8 @@ PROFILER = {
 }
 HEAD = ("<script>addEventListener('load', () => setTimeout(() => { const n = performance.getEntriesByType('navigation')[0], t = performance.now();"
         " performance.mark('nav|' + t + '|' + n.responseEnd + '|' + n.domInteractive + '|' + n.requestStart + '|' + n.domContentLoadedEventEnd); window.marked = true; }, 50));</script>")
-PREFS = {"privacy.reduceTimerPrecision": False}       # the mark places the window on the profile's clock: microseconds, on both arms
+# suppressPingsender: the engine sends its shutdown ping from a second process of itself (a background task), which inherits MOZ_PROFILER_SHUTDOWN and overwrites the profile of the browser
+PREFS = {"privacy.reduceTimerPrecision": False, "toolkit.telemetry.testing.suppressPingsender": True}     # precision: the mark places the window on the profile's clock
 
 
 def _written(path: Path, seconds: float = 180.0) -> None:
