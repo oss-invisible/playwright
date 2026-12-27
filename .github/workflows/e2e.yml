@@ -282,6 +282,11 @@ jobs:
         # The root ones are in no row and run in the step below, as root: here, as the runner user, they errored. The sandbox ones are in no row either
         # and run in their own step after them: the first is red on a runner whose AppArmor refuses user namespaces to a normal user.
         run: |
+          # The web fonts of part 2 (tests/test_the_web_fonts_load_as_on_retail_e2e.py): font files only, inside the limit of this step.
+          if [ "${{ matrix.part }}" = "2" ]; then
+            export INVPW_MOZILLA_TEST_FONTS="$RUNNER_TEMP/mozilla-test-fonts"
+            python scripts/ci_mozilla_test_fonts.py --work "$INVPW_MOZILLA_TEST_FONTS"
+          fi
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/e2e_args.txt")
           # Every xvfb-run in the workflows passes -noreset in -s (-s replaces xvfb-run's default "-screen 0 1280x1024x24", so the geometry is repeated). Without it
           # Xvfb regenerates when its last client leaves and also closes a client already accepted that has not finished its connection setup: that browser
@@ -1004,6 +1009,11 @@ jobs:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
         run: |
+          # The web fonts of part 6 (tests/test_the_web_fonts_load_as_on_retail_e2e.py): font files only, inside the limit of this step.
+          if [ "${{ matrix.part }}" = "6" ]; then
+            export INVPW_MOZILLA_TEST_FONTS="$RUNNER_TEMP/mozilla-test-fonts"
+            python scripts/ci_mozilla_test_fonts.py --work "$INVPW_MOZILLA_TEST_FONTS"
+          fi
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/e2e_args.txt")
           python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/run_e2e.py "$FF" "${ARGS[@]}"
       - name: The leg ran with the pinned GeoIP database
