@@ -344,12 +344,17 @@ def autopsy(folder: Path, profile: str, picture: Path) -> None:
 
 
 def maximized_and_quit(browser, port: int) -> None:
-    """Ends the first launch with its window maximized, so that the second one opens the window ours has: the memory of a window grows with its size."""
+    """Ends the first launch with its window maximized, so that the second one opens the window ours has: the memory of a window grows with its size.
+
+    From the second run of a build on, its window is drawn before the profile is read (PreXULSkeletonUI, from values the registry keeps for this
+    firefox.exe) and is maximized already: MaximizeWindow then changes nothing, no size mode is written to the profile, and the launch without Marionette
+    opens the window of a new profile. The window is given a size first, so that maximizing it is a change.
+    """
     client = capture.marionette.Marionette(port, timeout=capture.PAGE_SECONDS)
     try:
         client.command("WebDriver:NewSession", {})
-        print("  window of the first launch: %s" % client.command("WebDriver:GetWindowRect", {}), flush=True)
-        print("  after MaximizeWindow: %s" % client.command("WebDriver:MaximizeWindow", {}), flush=True)
+        client.command("WebDriver:SetWindowRect", {"width": 1000, "height": 700})
+        client.command("WebDriver:MaximizeWindow", {})
         try:
             client.command("Marionette:Quit", {"flags": ["eAttemptQuit"]})
         except OSError:  # the connection closed before the answer: the browser is going
