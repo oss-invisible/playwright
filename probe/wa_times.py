@@ -42,15 +42,44 @@ async function sameTask(kind) {
   const a0 = now(); one.abort(); const a1 = now(); mark("abort-returned");
   queueMicrotask(() => mark("microtask"));
   setTimeout(() => mark("timeout0"), 0);
+  const focusAtSecond = document.hasFocus(); let message = "";
   const b0 = now(); const p2 = request(kind, two.signal); const secondCall = now() - b0;
   let done = null;
-  const second = p2.then(() => { done = "resolved"; mark("second:resolved"); }, (e) => { done = e.name; mark("second:" + e.name); });
+  const second = p2.then(() => { done = "resolved"; mark("second:resolved"); }, (e) => { done = e.name; message = e.message; mark("second:" + e.name); });
   const fetched = ping().then(() => mark("fetch"));
   await Promise.race([second, after(1000)]);
   const outcome = done || "pending";
   two.abort(); await second; await first; await fetched;
   const times = {}; for (const [name, t] of log) times[name] = t - a0;
-  return {focused, createCall, abortCall: a1 - a0, secondCall, outcome, order: log.slice().sort((x, y) => x[1] - y[1]).map((x) => x[0]), times};
+  return {focused, focusAtSecond, message, createCall, abortCall: a1 - a0, secondCall, outcome, order: log.slice().sort((x, y) => x[1] - y[1]).map((x) => x[0]), times};
+}
+
+// one request which waits, then abort(): the blur and focus events of the window and document.hasFocus() in both halves
+async function waits(kind) {
+  const focused = await focus();
+  const events = [];
+  let t0 = now();
+  const note = (name) => events.push([name, now() - t0]);
+  const onBlur = (e) => { if (e.target === window) note("blur"); };
+  const onFocus = (e) => { if (e.target === window) note("focus"); };
+  const onVis = () => note("visibility:" + document.visibilityState);
+  addEventListener("blur", onBlur); addEventListener("focus", onFocus); document.addEventListener("visibilitychange", onVis);
+  const one = new AbortController();
+  const samples = [];
+  let done = null, message = "";
+  t0 = now();
+  const p = request(kind, one.signal).then(() => { done = "resolved"; note("resolved"); }, (e) => { done = e.name; message = e.message; note("rejected:" + e.name); });
+  for (const at of [0, 10, 25, 50, 100, 200, 400, 800, 1600]) {
+    const wait = at - (now() - t0); if (wait > 0) await after(wait);
+    samples.push([String(at), document.hasFocus(), done]);
+  }
+  const aborted = now() - t0; note("abort"); one.abort(); await p;
+  for (const at of [0, 10, 25, 50, 100, 200, 400, 800]) {
+    const wait = aborted + at - (now() - t0); if (wait > 0) await after(wait);
+    samples.push(["+" + at, document.hasFocus()]);
+  }
+  removeEventListener("blur", onBlur); removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onVis);
+  return {focused, outcome: done, message, events, samples};
 }
 
 // abort(), then a fetch right after it (does the parent wait in the cancel?), then a new request which waits, then its own abort
@@ -82,7 +111,7 @@ async function apart(kind) {
     await timedPing(); await after(1000);
     for (let i = 0; i < REPS; i++) {
       for (const kind of ["create", "get"]) {
-        for (const [name, run] of [["sameTask", sameTask], ["apart", apart]]) {
+        for (const [name, run] of [["waits", waits], ["sameTask", sameTask]]) {
           record.rows.push(Object.assign({kind, case: name, rep: i}, await run(kind)));
           await after(500);
         }
@@ -240,7 +269,7 @@ def summarise(record) -> None:
     label = record["label"]
     print(label, record["ua"], "rows", len(record["rows"]), record.get("error", ""))
     for kind in ("create", "get"):
-        for case in ("sameTask", "apart"):
+        for case in ("waits", "sameTask", "apart"):
             rows = [r for r in record["rows"] if r["kind"] == kind and r["case"] == case]
             if not rows:
                 continue
@@ -248,6 +277,24 @@ def summarise(record) -> None:
             for r in rows:
                 count[r["outcome"]] = count.get(r["outcome"], 0) + 1
             print(label, kind, case, "outcome", count, "focused", sum(1 for r in rows if r.get("focused")), "of", len(rows))
+            messages = {}
+            for r in rows:
+                messages[r.get("message", "")] = messages.get(r.get("message", ""), 0) + 1
+            print(label, kind, case, "messages", messages)
+            if case == "waits":
+                sequences = {}
+                for r in rows:
+                    key = ">".join(e[0] for e in r["events"])
+                    sequences[key] = sequences.get(key, 0) + 1
+                for key, n in sorted(sequences.items(), key=lambda kv: -kv[1])[:4]:
+                    print(label, kind, case, "events", n, key)
+                for name in sorted({e[0] for r in rows for e in r["events"]}):
+                    print(label, kind, case, "t(%s)" % name, _spread([e[1] for r in rows for e in r["events"] if e[0] == name]))
+                for at in [x[0] for x in rows[0]["samples"]]:
+                    print(label, kind, case, "hasFocus at", at, "true", sum(1 for r in rows for x in r["samples"] if x[0] == at and x[1]), "of", len(rows))
+                continue
+            if case == "sameTask":
+                print(label, kind, case, "focusAtSecond", sum(1 for r in rows if r.get("focusAtSecond")), "of", len(rows))
             if case == "sameTask":
                 orders = {}
                 for r in rows:
