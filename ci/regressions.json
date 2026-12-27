@@ -6163,7 +6163,7 @@
    "linux",
    "windows"
   ],
-  "defect": "Japanese and Chinese fonts with bitmap strikes, and every font with no smoothing, were positioned in design space: a page on Linux read other widths and line heights than on Windows.",
+  "defect": "Japanese and Chinese fonts with bitmap strikes, and every font with no smoothing, were positioned in design space: a page on Linux read other widths and line heights than on Windows. Only Linux differed: on Windows the test is green without the fix.",
   "fix": "oss-invisible/playwright@5215bb0eb33aba142b56b2ac6a8e7ddb2b814181",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
@@ -8698,6 +8698,17 @@
   ],
   "defect": "The served road (the one of InvisiblePlaywright) started the engine without the languages of the session (LANG, LC_ALL, LANGUAGE), which the direct road hands it: a text in a script of another language was as wide as the host's locale made it, so a page could tell which road had started the browser.",
   "fix": "oss-invisible/playwright@6d8e56d872a8fb28078164a926a0f533fd6410de",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_page_evaluate_formats_as_the_page_and_the_retail_of_the_language_e2e.py::test_page_evaluate_formats_as_the_page_and_the_retail_of_the_language",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "With a language that names no country, page.evaluate formatted dates, numbers and currencies with the default format of the language, where retail Firefox takes the regional format of the Windows user.",
+  "fix": "oss-invisible/playwright@9fcf67157b28c164ec66a93e5b57ce693215f4e7",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
  }
