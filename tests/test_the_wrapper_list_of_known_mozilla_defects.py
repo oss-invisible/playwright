@@ -48,9 +48,9 @@ def test_the_list_is_a_list_the_matchers_check_accepts_for_the_engines_it_holds_
     assert matcher.problems(rows, "163.0"), "the port that moves the engine re-justifies the row or drops it"
 
 
-def test_the_list_holds_four_rows_and_none_of_the_file_broker_of_a_background_task(matcher):
+def test_the_list_holds_five_rows_and_none_of_the_file_broker_of_a_background_task(matcher):
     rows = matcher.load(ROOT / "ci" / "mozilla-defects.json")
-    assert [row["id"] for row in rows] == ["D45", "D77", "D82", "D83"]
+    assert [row["id"] for row in rows] == ["D45", "D77", "D82", "D83", "D84"]
     assert not [row for row in rows if (row.get("signature") or {}).get("thread") == "FSBroker"]
 
 
@@ -124,3 +124,15 @@ def test_d77_is_the_getenv_of_the_d_bus_thread_at_startup_and_no_other_crash(mat
     for change in ({"frames": another_path}, {"frames": top[:-1]}, {"thread": "Socket Thread"}, {"process": "tab"}, {"phase": "exit"}):
         assert matcher.match(rows, "159.0", dict(seen, **change)) is None, change
     assert matcher.match(rows, "163.0", seen) is None
+
+
+def test_d84_is_the_count_of_the_retail_browser_and_excuses_nothing(matcher):
+    """D84: retail Firefox itself lists one script twice in the resource timing entries of some loads, 11 of 50000 on 159.0 (run 52000800915) and 7 of 720 on 162.0.2
+    (run 52000292256). The series withdraws its row of the difference on these counts; no test of ours is excused by them."""
+    rows = {row["id"]: row for row in matcher.load(ROOT / "ci" / "mozilla-defects.json")}
+    row = rows["D84"]
+    assert (row["bug"], row["firefox"]) == ("", {"from": "159.0", "to": "162.*"})
+    assert [(count["times"], count["of"], count["run"].rsplit("/", 1)[1]) for count in row["counted"]["retail"]] == [(11, 50000, "52000800915"), (7, 720, "52000292256")]
+    assert "signature" not in row and "reading" not in row
+    assert matcher.match([row], "159.0", the_crash()) is None
+    assert matcher.problems([row], "159.0") == [] and matcher.problems([row], "162.0.2") == [] and matcher.problems([row], "163.0")

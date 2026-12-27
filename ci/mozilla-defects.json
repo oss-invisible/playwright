@@ -117,5 +117,30 @@
     },
     "seen": "oss-invisible/playwright/actions/runs/51981675463/job/160719622494",
     "why": "a new popup window on about:blank with nothing else to repaint gets no MozAfterPaint after its MozLayerTreeReady, so browser-init.js (_setupFirstContentWindowPaintPromise) never resolves the first content paint and _setInitialFocus never focuses its browser: the popup never hears focus, and a key let go then may reach nobody; on stock 162.0.2 under load 159 of 1005 popups (159.0: 11 of 1320)"
+  },
+  {
+    "id": "D84",
+    "bug": "",
+    "firefox": {
+      "from": "159.0",
+      "to": "162.*"
+    },
+    "counted": {
+      "leaf": "performance.getEntriesByType(\"resource\") lists one script twice",
+      "retail": [
+        {
+          "times": 11,
+          "of": 50000,
+          "run": "oss-invisible/playwright/actions/runs/52000800915"
+        },
+        {
+          "times": 7,
+          "of": 720,
+          "run": "oss-invisible/playwright/actions/runs/52000292256"
+        }
+      ]
+    },
+    "seen": "oss-invisible/playwright/actions/runs/52000800915",
+    "why": "the retail Firefox itself lists one script twice in the resource timing entries of some loads, on 159.0 and on 162.0.2"
   }
 ]
