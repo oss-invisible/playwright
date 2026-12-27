@@ -84,8 +84,25 @@ def _walk(where: str, evaluate: Callable[[str, str], Any], click: Callable, posi
 
         assert wait_until(same, _DEADLINE_S, lambda: [pump() for _ in range(4)]), "the events never stopped (%s): %r" % (where, read())
 
+    def arrive(x: float, y: float) -> None:
+        """The pointer comes over the element before the press, and its document hears it. A frame of another process that is not on the screen yet does not get a move, the document above it does: the
+        pointer comes again, one pixel away, until the document hears it. Nothing is measured here."""
+        before = len(_moves(read()))
+        again = [0]
+
+        def come() -> None:
+            pump()
+            if len(_moves(read())) == before:
+                again[0] += 1
+                move_to(x + again[0] % 2, y)
+
+        move_to(x, y)
+        assert wait_until(lambda: len(_moves(read())) > before, _DEADLINE_S, come), "the pointer never arrived at (%s, %s) (%s); the top document heard %r" % (x, y, where, evaluate("top", READ))
+        if again[0]:
+            print("ARRIVE|%s|%d more moves; the top document heard %r" % (where, again[0], evaluate("top", READ)[-300:]), flush=True)
+
     target = (ORIGIN_OF[where][0] + CLICK[0], ORIGIN_OF[where][1] + CLICK[1])
-    move(target[0] - STEP[0], target[1] - STEP[1])      # the pointer arrives over the element, and its document hears it, before the press
+    arrive(target[0] - STEP[0], target[1] - STEP[1])
     move(*target)
     click(*target)
     assert wait_until(lambda: evaluate(where, LOCKED), _DEADLINE_S, pump), "the page never got the pointer lock (%s), it heard %r" % (where, evaluate(where, HEARD))
