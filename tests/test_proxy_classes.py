@@ -978,7 +978,7 @@ def test_the_classes_of_the_declared_list_are_exactly_the_declared_ones_and_each
     found = pc.declared_list_problems(classes=elsewhere)
     assert len(found) == 1 and "no-such-entry" in found[0] and "does not have" in found[0], "an entry the list does not have"
     import _proxy_requests_beyond_stock as listed
-    without = [dict(e, cells=[c for c in e["cells"] if c != "socks5-reply4-every-name-but-the-document-names-only"]) for e in listed.load_declared()]
+    without = [dict(e, cells=[c for c in e["cells"] if c != "socks5-reply4-every-name-but-the-document-names-only"]) if "cells" in e else e for e in listed.load_declared()]
     found = pc.declared_list_problems(entries=without)
     assert len(found) == 1 and "engine-doh-tunnel" in found[0] and "does not name the cells" in found[0], "an entry of the list that does not name the cell of the class"
     no_cell = [c for c in m.cells_catalogue() if c.road is None or c.road.klass != variant]

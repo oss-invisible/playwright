@@ -139,6 +139,11 @@ def _quiet_time_is_over(folder):
         handle.write("%d\n" % (time.time() - QUIET_S - 1))
 
 
+def the_diary_did_not_come_direct(server):
+    """Nothing reached the server of a launch whose proxy holds the diary back."""
+    assert server.diaries == [] and server.refused == [], "the diary was sent without the proxy"
+
+
 def _addresses(diary):
     """Every address the diary wrote: one is written on the entry that first brought a page to it, command or event."""
     return [entry["u"] for entry in diary.entries if "u" in entry]
@@ -260,7 +265,7 @@ def test_a_proxy_against_the_diary_costs_the_session_nothing_and_the_diary_waits
                 assert not gateway.gave_up, "the close waited for the proxy"
                 assert ("127.0.0.1", port) in gateway.connects, (
                     "the control: the diary never reached the proxy of the launch: %r" % gateway.connects)
-                assert server.diaries == [] and server.refused == [], "the diary was sent without the proxy"
+                the_diary_did_not_come_direct(server)
                 assert len(_waiting(folder)) == 1, os.listdir(folder)
             finally:
                 gateway.let_go.set()

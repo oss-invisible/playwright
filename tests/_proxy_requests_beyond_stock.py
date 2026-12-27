@@ -20,7 +20,7 @@ retail's own cache of credentials makes its later requests preemptive too, which
 
 THE DECLARED FILE (``load_declared``). ``rule`` (a sentence) and ``entries``: ``id`` (kebab-case, unique), ``what`` (the records it matches), ``source`` (where the product sends it: a line of the core at its branch, ``core src/...``, of the wrapper at its main, ``invisible_playwright src/...``, or of the series at
 its main, ``firefox_antidetect_patch ...``, or of Mozilla's tree at the tag of the series, ``firefox ...`` (the codec chain and the remote settings of the browser, read from the binary under test by ``lab_tokens``), and nothing else), ``why`` (one sentence), ``decided_by`` (required, never null or empty: the reference of the decision that allows the request, written where the decision is; a request nobody has decided is
-not declared, it is stopped) and ``cells`` (the ids of the matrix cells that prove the product still loads where retail loads when a proxy refuses, holds or drops the request; each is a cell of the catalogue). THE MATCH IS GLOBAL, except for the entries
+not declared, it is stopped) and ONE of ``cells`` and ``tests``, never neither: what proves that the product still loads where retail loads when a proxy refuses, holds or drops the request. ``cells`` are the ids of matrix cells, each a cell of the catalogue. ``tests`` are the end-to-end tests that prove it where no cell can: ``tests/test_x.py::test_name`` (with ``[case]`` for one case of a parametrize written with literal strings) is checked at the file, the test exists and its file is run by a suite of ``ci/required-suites.json`` that runs against the stock Firefox (``stock_firefox``: true); ``core tests/test_x.py::test_name`` is checked for its form only, and its existence is held by the core: that test has its row in the core's ``ci/regressions.json``, and the core's gate refuses a row whose test is not collected. THE MATCH IS GLOBAL, except for the entries
 that say ``only_in_cells``: an entry declares its request in every cell judged on the outcome, not only in the cells it names, and an entry with ``only_in_cells`` declares it ONLY in the check whose ``cell_id`` is one of those cells (a
 non-empty list with no cell twice, each a cell of the catalogue of the matrix or a cell of the fake web, ``known_cells``): in every other check the entry is ignored (it is taken out before the tokens are resolved and before the comparison), so
 the same request in another cell stays undeclared and red. Optional: ``must_appear`` (only ``true``, and only with ``only_in_cells``: in the check of one of its cells, the entry is satisfied only when EVERY value its ``ports`` stand for (each port of the visit, one for each site) has at least one request of ours beyond the control that the entry matches
@@ -34,7 +34,7 @@ may hold null (the proxy asked no credentials, or SOCKS) next to ``preemptive`` 
 
 THE TOKENS (``lab_tokens``). Every value a declared target stands for is a formula from its source, never a copy: a target or a port that starts with a dollar sign is a name that ``lab_tokens`` resolves at run time, a value or a list of values. The echoes
 of the core (``$ECHO_NAMES_V4``, ``$ECHO_NAMES_V6``, ``$ECHO_LITERALS_V4``, ``$ECHO_LITERALS_V6``: ``_geo._NAME_ECHOES`` and ``_LITERAL_ECHOES`` by their question, through ``_dualstack_services.echo_hosts``), the STUN servers of the core
-(``$CORE_STUN4``, ``$CORE_STUN6``, ``$CORE_STUN_PORTS``: ``_udp_exit.DEFAULT_STUN_SERVERS``, through ``_dualstack_services.core_stun``), the servers of the lab (``$DOH_HOST``, ``$DOH_BOOTSTRAP``, ``$STUN4``, ``$STUN6``) and the address of the launch counter
+(``$CORE_STUN4``, ``$CORE_STUN6``, ``$CORE_STUN_PORTS``: ``_udp_exit.DEFAULT_STUN_SERVERS``, through ``_dualstack_services.core_stun``), the host of the tracking server (``$TRACKING_HOST``: ``tracking.DEFAULT_SERVER`` of the core), the servers of the lab (``$DOH_HOST``, ``$DOH_BOOTSTRAP``, ``$STUN4``, ``$STUN6``) and the address of the launch counter
 (``$COUNTER_HOST``: the constant of the binary under test, ``_launch_counter_address``) and the hosts of the codec chain and of the remote settings of Mozilla (``$FIREFOX_CODEC_AND_SETTINGS_HOSTS``: the prefs named ``media.gmp-manager.*``, the codec sources and the remote settings server of the binary under test, ``_firefox_background_hosts``), the other background services that a capture of retail shows (``$FIREFOX_MEASURED_BACKGROUND_HOSTS``: the hosts of the named prefs of ``_firefox_background_hosts.MEASURED_PREFS``) and the captive portal detection (``$FIREFOX_PORTAL_DETECTION_HOST``: the host of ``captivedetect.canonicalURL``). ``$STUN_PORT`` is the port the lab picks every run (``LAB_PICKED_PORTS``) and matches any port. A token that a check was not given is a mistake of the
 caller and raises, naming the entry and the token; a token the file uses that ``TOKEN_NAMES`` lacks is refused at load. A token the file uses that ``lab_tokens`` resolves to an EMPTY value (an empty list, an empty text, None) raises too, naming the entry and the token (``_unresolved``): an
 entry that stands for no host or no port would cover nothing and say nothing; take the token out of the entry (and the entry, when the token is its only target).
@@ -62,6 +62,7 @@ Pure: no clock, no network; the only reads are the declared file and, when the t
 """
 from __future__ import annotations
 
+import ast
 import ipaddress
 import json
 import os
@@ -77,8 +78,13 @@ DECLARED_PATH = HERE / "gates" / "proxy_requests_beyond_stock.json"
 #: The column of the difference the check writes (``Difference.column``).
 COLUMN = "requests.beyond_stock"
 
-ENTRY_KEYS = ("id", "what", "source", "why", "decided_by", "cells")
+ENTRY_KEYS = ("id", "what", "source", "why", "decided_by")
+#: What proves an entry, one of the two and never neither.
+PROOF_KEYS = ("cells", "tests")
 OPTIONAL_KEYS = ("at_most_at_birth", "feeds", "without", "only_in_cells", "must_appear")
+#: A name in ``tests``: ``tests/test_x.py::test_name[case]`` of this repository (the case is optional), or the same after ``core `` for a test of the core.
+TEST_NAME = re.compile(r"^(?P<core>core )?(?P<file>tests/[A-Za-z0-9_/]+\.py)::(?P<test>test_[A-Za-z0-9_]+)(?:\[(?P<case>[^\[\]]+)\])?$")
+REQUIRED_SUITES = HERE.parent / "ci" / "required-suites.json"
 #: Where a ``source`` points: the core at its branch, the wrapper and the series at their main, Mozilla's tree at the tag of the series (``firefox ``), and nothing else.
 SOURCE_PREFIXES = ("core src/", "invisible_playwright src/", "firefox_antidetect_patch ", "firefox ")
 #: The command of the record a proxy double writes for ``MARK <name>``, and the name of the mark that ends the birth of ours.
@@ -95,7 +101,7 @@ TARGET_KINDS = ("name", "lit4", "lit6")
 KEBAB = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 #: The tokens ``lab_tokens`` defines (a target or a port of the declared file that starts with a dollar sign is one of these or of ``LAB_PICKED_PORTS``). ``$COUNTER_HOST``, ``$FIREFOX_CODEC_AND_SETTINGS_HOSTS``, ``$FIREFOX_MEASURED_BACKGROUND_HOSTS`` and ``$FIREFOX_PORTAL_DETECTION_HOST`` need the binary under test. ``$VISITED_SITE_ADDRESSES`` and ``$VISITED_SITE_PORTS`` are given by the CELL (``visit_tokens``), not by ``lab_tokens``.
 TOKEN_NAMES = ("$DOH_HOST", "$DOH_BOOTSTRAP", "$STUN4", "$STUN6", "$ECHO_NAMES_V4", "$ECHO_NAMES_V6", "$ECHO_LITERALS_V4", "$ECHO_LITERALS_V6", "$CORE_STUN4", "$CORE_STUN6", "$CORE_STUN_PORTS", "$COUNTER_HOST", "$FIREFOX_CODEC_AND_SETTINGS_HOSTS", "$FIREFOX_MEASURED_BACKGROUND_HOSTS", "$FIREFOX_PORTAL_DETECTION_HOST",
-               "$VISITED_SITE_ADDRESSES", "$VISITED_SITE_PORTS")
+               "$VISITED_SITE_ADDRESSES", "$VISITED_SITE_PORTS", "$TRACKING_HOST")
 #: The ports the lab picks at run time: a declared port of this name matches any port.
 LAB_PICKED_PORTS = ("$STUN_PORT",)
 #: The questions the echoes of the core are asked as (``_geo._NAME_ECHOES`` and ``_LITERAL_ECHOES`` are keyed by them: ``v4`` is asked of the echoes that answer over IPv4 only, ``v6`` over IPv6 only).
@@ -180,7 +186,7 @@ def _validate(name: str, entry: Any) -> None:
     missing = [key for key in ENTRY_KEYS if key not in entry]
     if missing:
         raise ValueError("entry %s: lacks the keys %s: add them (decided_by is required)" % (name, missing))
-    extra = sorted(set(entry) - set(ENTRY_KEYS) - set(OPTIONAL_KEYS))
+    extra = sorted(set(entry) - set(ENTRY_KEYS) - set(PROOF_KEYS) - set(OPTIONAL_KEYS))
     if extra:
         raise ValueError("entry %s: has the keys %s that the check does not read" % (name, extra))
     if not isinstance(entry["id"], str) or not KEBAB.match(entry["id"]):
@@ -198,9 +204,15 @@ def _validate(name: str, entry: Any) -> None:
     limit = entry.get("at_most_at_birth")
     if "at_most_at_birth" in entry and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 1):
         raise ValueError("entry %s: 'at_most_at_birth' is a whole number of at least 1" % name)
-    cells = entry["cells"]
-    if not isinstance(cells, list) or not cells or not all(isinstance(c, str) and c for c in cells):
-        raise ValueError("entry %s: 'cells' is a non-empty list of cell ids" % name)
+    if ("cells" in entry) == ("tests" in entry):
+        raise ValueError("entry %s: has %s: what proves that the product still loads where retail loads when a proxy refuses, holds or drops the request is 'cells' (cells of the matrix) or 'tests' (end-to-end tests), one of the two and never neither"
+                         % (name, "both 'cells' and 'tests'" if "cells" in entry else "neither 'cells' nor 'tests'"))
+    if "cells" in entry:
+        cells = entry["cells"]
+        if not isinstance(cells, list) or not cells or not all(isinstance(c, str) and c for c in cells):
+            raise ValueError("entry %s: 'cells' is a non-empty list of cell ids" % name)
+    else:
+        _validate_tests(name, entry["tests"])
     if "only_in_cells" in entry:
         only = entry["only_in_cells"]
         if not isinstance(only, list) or not only or not all(isinstance(c, str) and c for c in only):
@@ -244,6 +256,41 @@ def _validate(name: str, entry: Any) -> None:
         raise ValueError("entry %s: 'what' uses the tokens %s, which lab_tokens does not define (it defines %s, and %s for a port): use one of them or define the token there" % (name, unknown_tokens, list(TOKEN_NAMES), list(LAB_PICKED_PORTS)))
 
 
+def _validate_tests(name: str, tests: Any) -> None:
+    """``tests`` of an entry: each a test of this repository that exists and that a suite runs against the stock Firefox, or a test of the core, checked for its form only."""
+    if not isinstance(tests, list) or not tests or not all(isinstance(t, str) and t for t in tests):
+        raise ValueError("entry %s: 'tests' is a non-empty list of test names" % name)
+    for test in tests:
+        parts = TEST_NAME.match(test)
+        if not parts:
+            raise ValueError("entry %s: 'tests' has %r, which is neither tests/test_x.py::test_name[case] nor core tests/test_x.py::test_name[case]" % (name, test))
+        if parts.group("core"):
+            continue  # the core holds it: its row in the core's ci/regressions.json
+        _test_is_there(name, test, parts.group("file"), parts.group("test"), parts.group("case"))
+        rows = json.loads(REQUIRED_SUITES.read_text(encoding="utf-8"))
+        against_stock = {listed for row in rows if row.get("stock_firefox") is True for listed in row.get("tests", [])}
+        if parts.group("file") not in against_stock and "%s::%s" % (parts.group("file"), parts.group("test")) not in against_stock:
+            raise ValueError("entry %s: 'tests' has %r, and no suite of ci/required-suites.json that runs against the stock Firefox (stock_firefox: true) runs it" % (name, test))
+
+
+def _test_is_there(name: str, test: str, file: str, function: str, case: Optional[str]) -> None:
+    """The file of this repository defines the function at its top level and, when a case is named, its one parametrize written with literal strings has it."""
+    path = HERE.parent / file
+    source = ast.parse(path.read_text(encoding="utf-8")) if path.is_file() else None
+    found = [node for node in (source.body if source else []) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == function]
+    if not found:
+        raise ValueError("entry %s: 'tests' has %r, a test that does not exist" % (name, test))
+    if case is None:
+        return
+    marks = [d for d in found[0].decorator_list if isinstance(d, ast.Call) and getattr(d.func, "attr", None) == "parametrize" and len(d.args) >= 2]
+    cases: List[Any] = []
+    if len(marks) == 1:
+        values = next((k.value for k in marks[0].keywords if k.arg == "ids"), marks[0].args[1])
+        cases = [getattr(value, "value", None) for value in getattr(values, "elts", [])]
+    if case not in cases:
+        raise ValueError("entry %s: 'tests' has %r, a case that does not exist (the cases of a test are read from its one parametrize, written with literal strings)" % (name, test))
+
+
 def _empty(value: Any) -> bool:
     """Whether a field of ``what`` or the value of a token is empty: None, a blank text, a list with no item, or a list with a blank text in it."""
     if value is None:
@@ -264,8 +311,8 @@ def _as_list(value: Any) -> List[Any]:
 def lab_tokens(firefox_binary: Optional[Any] = None, core: Any = None) -> Dict[str, Any]:
     """The values the tokens of the declared file stand for (``TOKEN_NAMES``), each a formula from its source and none typed here: ``$DOH_HOST`` and ``$DOH_BOOTSTRAP`` (the DoH server of the tests), ``$STUN4`` and ``$STUN6`` (the lab's STUN),
     ``$ECHO_NAMES_V4``, ``$ECHO_NAMES_V6``, ``$ECHO_LITERALS_V4`` and ``$ECHO_LITERALS_V6`` (the hosts of ``_NAME_ECHOES`` and ``_LITERAL_ECHOES`` of the core, by the question that keys them), ``$CORE_STUN4``, ``$CORE_STUN6`` and
-    ``$CORE_STUN_PORTS`` (the literals and the ports of ``_udp_exit.DEFAULT_STUN_SERVERS``) and, when ``firefox_binary`` is given, ``$COUNTER_HOST`` (the host of the one address ``_launch_counter_address.counter_address`` reads from the binary) ``$FIREFOX_CODEC_AND_SETTINGS_HOSTS`` (the hosts ``_firefox_background_hosts.codec_and_settings_hosts`` reads from the binary), ``$FIREFOX_MEASURED_BACKGROUND_HOSTS`` (``measured_background_hosts``) and ``$FIREFOX_PORTAL_DETECTION_HOST`` (the host of ``portal_detection_hosts``).
-    ``core`` is the object whose ``_NAME_ECHOES``, ``_LITERAL_ECHOES`` and ``DEFAULT_STUN_SERVERS`` are read (None: the installed core). The lab refuses an echo host it has no family for (``UnknownEchoHost``), as it does when it starts."""
+    ``$CORE_STUN_PORTS`` (the literals and the ports of ``_udp_exit.DEFAULT_STUN_SERVERS``), ``$TRACKING_HOST`` (the host of ``tracking.DEFAULT_SERVER``) and, when ``firefox_binary`` is given, ``$COUNTER_HOST`` (the host of the one address ``_launch_counter_address.counter_address`` reads from the binary) ``$FIREFOX_CODEC_AND_SETTINGS_HOSTS`` (the hosts ``_firefox_background_hosts.codec_and_settings_hosts`` reads from the binary), ``$FIREFOX_MEASURED_BACKGROUND_HOSTS`` (``measured_background_hosts``) and ``$FIREFOX_PORTAL_DETECTION_HOST`` (the host of ``portal_detection_hosts``).
+    ``core`` is the object whose ``_NAME_ECHOES``, ``_LITERAL_ECHOES``, ``DEFAULT_STUN_SERVERS`` and ``DEFAULT_SERVER`` are read (None: the installed core). The lab refuses an echo host it has no family for (``UnknownEchoHost``), as it does when it starts."""
     import _dualstack_services as services
     from _doh_servers import DOH_BOOTSTRAP, DOH_HOST
 
@@ -282,6 +329,12 @@ def lab_tokens(firefox_binary: Optional[Any] = None, core: Any = None) -> Dict[s
     tokens["$CORE_STUN4"] = [address for family, address, _port in literals if family == 4]
     tokens["$CORE_STUN6"] = [address for family, address, _port in literals if family == 6]
     tokens["$CORE_STUN_PORTS"] = sorted({port for _family, _address, port in literals})
+    tracking = core
+    if tracking is None:
+        from invisible_core import tracking
+    if not hasattr(tracking, "DEFAULT_SERVER"):
+        raise AttributeError("the core has no DEFAULT_SERVER of the tracking: the host of the tracking server cannot be read (the core changed; update lab_tokens in tests/_proxy_requests_beyond_stock.py)")
+    tokens["$TRACKING_HOST"] = urlsplit(tracking.DEFAULT_SERVER).hostname
     if firefox_binary is not None:
         import _launch_counter_address as counter
 
