@@ -11,6 +11,7 @@ of the tracking (the diary, the cleaning of an address, the sending):
 - a slow server: the close is within the library's 3 seconds of the close of a session that sends nothing, and the diary
   goes with the next session, the oldest first;
 - a server that is off: the diary waits and goes at a later close;
+- the diary is a request of the browser: it leaves by the proxy of the launch, never by the proxy of a context;
 - a session that is killed: the next one seals its diary with ``clean: false`` and sends it;
 - a ``paid`` key records nothing, writes nothing and sends nothing.
 """
@@ -21,13 +22,16 @@ import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler
+from urllib.parse import urlsplit
 
 import pytest
 from invisible_core import tracking
 from invisible_core.testing.tracking import lab_key
 
 from _servers import LocalServer
+from _socks_servers import EXIT, coherent
 from _tracking_server import ZEROS, TrackingServer, closed_address
+from _udp_line import measure_servers
 
 pytestmark = pytest.mark.e2e
 
@@ -41,6 +45,10 @@ SEND_BUDGET_S = 3.0
 CLOSE_NOISE_S = 2.0
 #: How long the slow server waits before it answers: far past the budget, so a close that waited for the answer shows.
 SLOW_S = 30.0
+
+#: A tracking server on 127.0.0.1 reached through a proxy, as a server away from this machine is: Firefox never proxies loopback by itself, and a
+#: laboratory key sends only to loopback.
+LOOPBACK_BY_PROXY = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": ""}
 
 PAGE = b"""<!doctype html><meta charset=utf-8><title>form</title><link rel=icon href="data:,">
 <input id=field><button id=go>go</button>"""
@@ -83,10 +91,10 @@ def key_for(tmp_path, monkeypatch):
     return write
 
 
-def _session(firefox_binary):
+def _session(firefox_binary, **options):
     from invisible_playwright import InvisiblePlaywright
 
-    return InvisiblePlaywright(seed=8001, binary_path=firefox_binary, humanize=False, headless=True)
+    return InvisiblePlaywright(seed=8001, binary_path=firefox_binary, humanize=False, headless=True, **options)
 
 
 def _visit(browser, site):
@@ -186,6 +194,32 @@ def test_a_diary_waits_while_the_server_is_off(firefox_binary, engine_at_least, 
     assert first.header["started"] < second.header["started"], "the oldest diary goes first"
     assert first.header["clean"] is True and second.header["clean"] is True
     assert second.headers["x-prev-sha256"] == first.sha256
+
+
+def test_the_diary_leaves_by_the_proxy_of_the_launch(firefox_binary, engine_at_least, site, key_for):
+    engine_at_least(ENGINE)
+    with TrackingServer() as server, coherent(exit_ip=EXIT) as gateway:
+        key_for(server.url)
+        with _session(firefox_binary, proxy=gateway.proxy, udp_stun_servers=measure_servers(gateway),
+                      extra_prefs=LOOPBACK_BY_PROXY) as browser:
+            _visit(browser, site)
+        assert server.refused == [] and len(server.diaries) == 1, (server.refused, len(server.diaries))
+        assert ("127.0.0.1", urlsplit(server.url).port) in gateway.connects, (
+            "the diary did not go through the proxy of the launch: %r" % gateway.connects)
+
+
+def test_the_diary_never_leaves_by_the_proxy_of_a_context(firefox_binary, engine_at_least, site, key_for):
+    engine_at_least(ENGINE)
+    with TrackingServer() as server, coherent(exit_ip=EXIT) as gateway:
+        key_for(server.url)
+        with _session(firefox_binary, udp_stun_servers=measure_servers(gateway), extra_prefs=LOOPBACK_BY_PROXY) as browser:
+            # The context stays open while the session closes: its proxy is still there when the diary leaves.
+            _visit(browser.new_context(proxy=gateway.proxy), site)
+        assert server.refused == [] and len(server.diaries) == 1, (server.refused, len(server.diaries))
+        assert ("127.0.0.1", urlsplit(site).port) in gateway.connects, (
+            "the control: the context did not use its proxy, so the diary proves nothing: %r" % gateway.connects)
+        assert ("127.0.0.1", urlsplit(server.url).port) not in gateway.connects, (
+            "the diary went through the proxy of a context: %r" % gateway.connects)
 
 
 def test_the_diary_of_a_killed_session_goes_with_the_next_one_and_says_so(firefox_binary, engine_at_least, site, key_for):
