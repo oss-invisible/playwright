@@ -7,6 +7,7 @@ import math
 import shutil
 from pathlib import Path
 
+import _hundred_scripts
 import pytest
 import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as twin
 import test_the_times_of_a_long_page_e2e as reading
@@ -212,7 +213,8 @@ def test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_system
     assert judge.check_config(WHOLE) == []
     assert set(WHOLE["cases"]) == {"%s/%s" % (system, page) for system in ("linux", "windows") for page in ("new-page", "same-page")}
     for case, readings in WHOLE["cases"].items():
-        assert set(readings) == set(twin.TIMES), case
+        second_page = _hundred_scripts.READINGS if case.endswith("/new-page") else ()      # the page of a hundred scripts is read on a new window alone
+        assert set(readings) == set(twin.TIMES) | set(second_page), case
         assert all(set(references) == set(judge.REFERENCES) for references in readings.values()), case
 
 
@@ -239,7 +241,32 @@ def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch
     published = (of_retail["fixed"] + of_retail["share"] * retail) / against_published
     arms = {"candidate": {name: 100.0}, "retail": {name: retail}, "published": {name: published}}
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == (change != "as-declared")
-    assert ("%s %s against retail: red" % (case, name) in capsys.readouterr().out) == (change != "as-declared")
+    out = capsys.readouterr().out
+    # where nothing is netted, a published package that stands elsewhere says nothing of the candidate against retail
+    of_retail_red = change != "as-declared" and not (change == "slower-than-published" and name in judge.NOT_NETTED)
+    assert ("%s %s against retail: red" % (case, name) in out) == of_retail_red
+    # the published package stands where it was declared to, so a candidate that grew against retail grew against it too
+    assert ("%s %s against published: red" % (case, name) in out) == (change in ("grown", "slower-than-published"))
+
+
+def _published_stands_apart(case, name):
+    """A candidate and a retail that read alike beside a published package a half slower than both, which is what the client of 79.67.0 reads on the page of a hundred scripts."""
+    return declared(case, name), {"candidate": {name: 100.0}, "retail": {name: 100.0}, "published": {name: 150.0}}
+
+
+@pytest.mark.parametrize("name", judge.NOT_NETTED)
+def test_the_page_of_a_hundred_scripts_is_judged_against_retail_as_it_reads(tmp_path, monkeypatch, capsys, name):
+    """Netted, a candidate that reads as retail does would be red beside a published package that does not, and one that reads as the published package does would be green."""
+    cfg, arms = _published_stands_apart("windows/new-page", name)
+    assert not red_of(tmp_path / "as-retail", monkeypatch, cfg, lambda machine: arms)
+    out = capsys.readouterr().out
+    assert "windows/new-page %s against retail: equal" % name in out
+    assert "published package 1.0.0" not in out
+    arms["candidate"] = arms["published"]
+    assert red_of(tmp_path / "as-published", monkeypatch, cfg, lambda machine: arms)
+    out = capsys.readouterr().out
+    assert "windows/new-page %s against retail: red" % name in out
+    assert "+50.0% from the expected value on 13 machines, beyond the limit of" in out
 
 
 @pytest.mark.parametrize("retail_ms", [10.0, 100.0], ids=["a-fast-machine", "a-slow-machine"])
@@ -255,8 +282,8 @@ def test_a_time_with_a_part_that_does_not_grow_with_the_machine_is_judged_alike_
                                                         "40.0 ms, declared 39.3 ms: a candidate at the time of retail would stand +1.9% from it, within the limit of 5.0%)"])],
                          ids=["as-measured", "a-slow-machine"])
 def test_a_round_that_cannot_see_a_declared_difference_disappear_says_so_and_stays_green(tmp_path, monkeypatch, capsys, retail_ms, told):
-    """The entry of the repo with a part that does not grow: at 26.5 ms of retail its difference is beyond the margin, on a slow machine it is not."""
-    cfg = declared("linux/new-page", "dom_content_loaded")
+    """An entry with a part that does not grow: at 26.5 ms of retail its difference is beyond the margin, on a slow machine it is not."""
+    cfg = config({"linux/new-page": {READ: {"published": entry(1.0, 0.033, 0.05), "retail": entry(0.772, 0.033, 0.05, fixed=8.39)}}})
     value = cfg["cases"]["linux/new-page"]["dom_content_loaded"]["retail"]
     expected = value["fixed"] + value["share"] * retail_ms
     arms = {"retail": {READ: retail_ms}, "published": {READ: expected}, "candidate": {READ: expected}}

@@ -56,7 +56,7 @@ jobs:
     name: look (${{ matrix.os }}, ${{ matrix.case }}, ${{ matrix.machine }})
     needs: deps
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -102,7 +102,7 @@ jobs:
       - name: The judge and its numbers, those of main
         uses: ./.github/actions/two-looks-judge
       - name: Read the page on the three browsers
-        timeout-minutes: 20
+        timeout-minutes: 30
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
@@ -159,7 +159,7 @@ jobs:
     needs: [deps, first]
     if: needs.first.outputs.more != '' && needs.first.outputs.more != '[]'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -203,7 +203,7 @@ jobs:
       - name: The judge and its numbers, those of main
         uses: ./.github/actions/two-looks-judge
       - name: Read the page on the three browsers and the published one twice
-        timeout-minutes: 20
+        timeout-minutes: 30
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
