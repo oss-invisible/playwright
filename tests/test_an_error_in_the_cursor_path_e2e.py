@@ -3,7 +3,7 @@
 Until invisible-playwright 0.53.1 the pointer ended in ``except Exception``: an ``AttributeError`` or a ``TypeError`` of our
 own was swallowed with one warning and the click went out with no path before it. The known-bad: with that ``except`` the
 first test sees no error and the page hears the click. The second test makes the engine itself refuse the path (a
-``modifiers`` that is not a number, refused by the protocol's own check), which the action survives.
+``buttons`` that is not a number, refused by the protocol's own check), which the action survives.
 """
 from __future__ import annotations
 
