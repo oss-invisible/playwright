@@ -48,6 +48,7 @@ const actions = {
   blank: () => window.open('about:blank'),
   write: () => written(window.open('', '_blank')),
   writego: () => { const w = window.open('', '_blank'); written(w); w.location = '/doc?k=writego'; },
+  early: () => { const w = window.open('/doc?k=early'); w.marker = 'from-the-opener'; },
   noisy: () => window.open('/noisy'),
   file: () => window.open('/file'),
   nocontent: () => window.open('/nocontent'),
@@ -316,11 +317,20 @@ def test_what_the_opener_writes_before_navigating_a_popup(context, page, site):
         "url at the context page event": ["about:blank"],
         "url": "/doc?k=writego",
         "global through evaluate": None,
-        # The new document does not hold the opener's global. Recorded on the engine as it is, not compared with a stock or retail Firefox.
+        # Firefox gives the new document the same window only when the initial about:blank has not committed
+        # (nsGlobalWindowOuter::WouldReuseInnerWindow), and window.open('') commits it at once.
         "global the new document read": "undefined",
         "written node": False,
         "console, and whether it is the popup's": [("in-popup", True), ("sentinel", True)],
     }, seen
+
+
+def test_what_the_opener_writes_before_the_first_document_of_a_popup_commits(context, page, site):
+    # The initial about:blank has not committed yet, so Firefox gives the document of the URL the same window.
+    popup = _popup(page, "early")
+    popup.wait_for_url(site.url("/doc?k=early"), timeout=30000)
+    popup.wait_for_load_state("load", timeout=30000)
+    assert popup.evaluate("document.documentElement.getAttribute('data-marker')") == "from-the-opener"
 
 
 # 4. The console and the errors of a popup with a URL.
