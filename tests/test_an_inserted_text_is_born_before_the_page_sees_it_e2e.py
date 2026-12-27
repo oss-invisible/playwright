@@ -9,12 +9,14 @@ from __future__ import annotations
 import statistics
 
 import pytest
+from _input_clock import STEP_MS
 
 pytestmark = pytest.mark.e2e
 
-#: The latency the core declares for an input event (invisible_core.juggler._behaviour.InputLatency.draw keeps it
-#: between these), and the precision of the page's timer.
-LATENCY_MIN_MS, LATENCY_MAX_MS = 2.0, 30.0
+#: How old an input event is when the page's handler reads it: the delivery latency the core declares
+#: (invisible_core.juggler._behaviour.InputLatency) plus the wait for the next tick of the engine's input clock. The typical event is at
+#: least the first of these old and one handled without delay is within the second, to the precision of the page's timer.
+AGE_MIN_MS, AGE_MAX_MS = 2.0, 30.0
 TIMER_PRECISION_MS = 1.0
 
 EVENTS = ("compositionstart", "compositionupdate", "compositionend")
@@ -50,7 +52,8 @@ def test_every_composition_event_of_an_inserted_text_is_born_before_its_handler_
         ages = [r[1] for r in rows]
         # An order, not a duration: a handler that runs late only makes the age more negative.
         assert all(age < 0.0 for age in ages), (kind, rows)
-        # Not born at its delivery: the typical event is at least the least declared latency old.
-        assert statistics.median(ages) <= -(LATENCY_MIN_MS - TIMER_PRECISION_MS), (kind, rows)
+        # The typical event is at least the lower age old (the declared latency and the engine's clock). An event born at its delivery is judged by the
+        # far latency of test_input_is_born_before_the_page_sees_it_e2e.py: the step of the clock of the stamps is larger than this age.
+        assert statistics.median(ages) <= -(AGE_MIN_MS - TIMER_PRECISION_MS), (kind, rows)
         # Not backdated beyond the declared latency: one event handled without delay proves it.
-        assert max(ages) >= -(LATENCY_MAX_MS + TIMER_PRECISION_MS), (kind, rows)
+        assert max(ages) >= -(AGE_MAX_MS + TIMER_PRECISION_MS + STEP_MS), (kind, rows)

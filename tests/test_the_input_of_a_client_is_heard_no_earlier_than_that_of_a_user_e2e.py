@@ -5,9 +5,10 @@ Firefox takes no input of the user in the first moments of a document: its refre
 site is a document of another process, with first moments of its own. A page reads the rule as the age of the first key, move, press and wheel it receives, counted from
 the response of its own document, so the input of a client follows it too.
 
-The age judged here is that of the ``timeStamp`` of the event: the input of a client is born after the document takes input, so its birth, and with it its receipt, are
-at least that long after the response. An input of the system can be born before and wait in the queue of a busy document; the time a page receives it is what the two
-have in common, and it is compared in the other file.
+The input of a client is born after the document takes input, so both its birth and its receipt are at least that long after the response, and both are judged here.
+The receipt is ``performance.now()`` at the listener, held to the age exactly. The birth is the ``timeStamp`` of the event, which is the tick of the clock of the input
+messages at or before the instant, as in retail Firefox on Windows (``_input_clock``): it is held one step short of the age. An input of the system can be born before
+and wait in the queue of a busy document; the time a page receives it is what the two have in common, and it is compared in the other file.
 
 THE SOURCE OF THE EXPECTATION is retail Firefox 162 in the same run. The preference is read from its chrome scope; it counts from the beginning of a document, which is
 never before the response, so a user is heard no earlier than that long after the response. What a page of retail receives from the input of the system is compared in
@@ -26,7 +27,7 @@ import json
 import pytest
 
 from _fission_frames import launch, new_page
-from _input_of_a_client import CELLS, input_sites, run_loads, too_early
+from _input_of_a_client import CELLS, heard_too_early, input_sites, run_loads
 from _retail_input_floor import retail_floor_ms
 
 pytestmark = pytest.mark.e2e
@@ -46,10 +47,10 @@ def test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be(firefox_bi
     with input_sites() as sites:
         with launch(firefox_binary) as browser:
             _context, page = new_page(browser)
-            ages = [(kind, born) for kind, born, _received in run_loads(page, sites, place, command, _LOADS, 0, [None])]
-    record_property("first_ages_ms", json.dumps(sorted(round(age) for _kind, age in ages)))
-    early = too_early(ages, floor_ms)
-    assert not early, "a page heard the input of the client %r ms after its response; a user is heard no earlier than %d ms" % (early, floor_ms)
+            events = run_loads(page, sites, place, command, _LOADS, 0, [None])
+    record_property("first_ages_ms", json.dumps(sorted((round(born), round(received)) for _kind, born, received in events)))
+    early = heard_too_early(events, floor_ms)
+    assert not early, "a page heard the input of the client (received, stamped, event) %r ms after its response; a user is heard no earlier than %d ms" % (early, floor_ms)
 
 
 @pytest.mark.parametrize("place,command", _HUMANIZED_CELLS, ids=["%s-%s" % cell for cell in _HUMANIZED_CELLS])
@@ -57,7 +58,7 @@ def test_a_humanized_gesture_is_heard_no_earlier_than_a_user_could_be(firefox_bi
     with input_sites() as sites:
         with launch(firefox_binary, humanize=True) as browser:
             _context, page = new_page(browser)
-            ages = [(kind, born) for kind, born, _received in run_loads(page, sites, place, command, _HUMANIZED_LOADS, 0, [None])]
-    record_property("first_ages_ms", json.dumps(sorted(round(age) for _kind, age in ages)))
-    early = too_early(ages, floor_ms)
-    assert not early, "a page heard the gesture of the client %r ms after its response; a user is heard no earlier than %d ms" % (early, floor_ms)
+            events = run_loads(page, sites, place, command, _HUMANIZED_LOADS, 0, [None])
+    record_property("first_ages_ms", json.dumps(sorted((round(born), round(received)) for _kind, born, received in events)))
+    early = heard_too_early(events, floor_ms)
+    assert not early, "a page heard the gesture of the client (received, stamped, event) %r ms after its response; a user is heard no earlier than %d ms" % (early, floor_ms)

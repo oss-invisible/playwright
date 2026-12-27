@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 
 from _fission_frames import Sites, wait_frame
+from _input_clock import instant_read
 from _waits import wait_until
 
 DEADLINE_S = 30.0
@@ -138,6 +139,13 @@ def run_loads(page, sites, place: str, command: str, loads: int, first: int, poi
             assert count is None or got[kind][0] == count, "%s heard %d times for one command (%s, %s, load %d)" % (kind, got[kind][0], place, command, run)
             ages.append((kind, got[kind][1], got[kind][2]))
     return ages
+
+
+def heard_too_early(events: list, floor: float) -> list:
+    """Of ``[(event, age at birth, age at receipt)]`` of input born from the client, the ten earliest that come before a user could be heard: received before
+    ``floor``, or stamped before ``floor`` by more than the step of the clock of the stamps (``_input_clock``)."""
+    earliest_stamp = instant_read(floor)[0]
+    return sorted((round(received, 1), round(born, 1), kind) for kind, born, received in events if received < floor or born < earliest_stamp)[:10]
 
 
 def too_early(ages: list, floor: float) -> list:

@@ -53,6 +53,7 @@ from pathlib import Path
 import pytest
 
 from _focus_evidence import focus_evidence
+from _input_clock import interval_read
 from _servers import LocalServer
 from _waits import wait_until
 
@@ -66,7 +67,7 @@ WAIT_S = 15.0
 #: (popup, hold in ms)
 CASES = [(popup, hold) for popup in ("window", "tab") for hold in (0, 30, 100, 400)]
 FEATURES = {"window": "width=300,height=200", "tab": ""}
-#: How much shorter than the hold asked the page may read keyup-keydown.
+#: How much shorter than the hold asked the page may read keyup-keydown, beside the step of the clock of their stamps (``_input_clock``).
 SLACK_MS = 20
 NOW = "performance.timeOrigin + performance.now()"
 
@@ -321,7 +322,7 @@ def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, 
                             walk.wrong.append("%s: %s" % (case, problem))
                         # Never shorter than asked, and the release is born within the command that made it.
                         read_hold = up[0][2] - down[0][2]
-                        if read_hold < hold - SLACK_MS or read_hold > returned - before:
+                        if read_hold < interval_read(hold - SLACK_MS)[0] or read_hold > interval_read(returned - before)[1]:
                             walk.wrong.append("%s: keyup-keydown %.1f ms, the command took %.1f ms" % (case, read_hold, returned - before))
                     if symptoms:
                         held.append(("%s: %s: %r" % (case, " and ".join(symptoms), keys), focused, popup_windows()))

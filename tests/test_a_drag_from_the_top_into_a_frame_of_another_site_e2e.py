@@ -39,6 +39,7 @@ import pytest
 import sys
 from _drag_record import RECORDER_JS, read_events, read_record, recorded, verdict
 from _fission_frames import Sites, wait_frame
+from _input_clock import instant_read
 from _stock_twin import Chrome, run_twin
 from _window_origin import CASES, DEADLINE_S, launch_case, wait_for
 
@@ -151,5 +152,6 @@ def test_a_drag_made_right_after_a_load_is_heard_once_the_document_takes_input(f
             times = page.evaluate("() => window.__times")
     heard = {t[0] for t in times}
     assert {"mousedown", "dragstart", "dragenter", "drop"} <= heard, "the drag made right after the load was not heard whole: %r" % times
-    early = [t for t in times if min(t[1], t[2]) < INPUT_GATE_MS]
+    # the stamp is on the clock of the input messages (_input_clock): one step short of the instant; the time the page heard the event is not on it
+    early = [t for t in times if t[1] < instant_read(INPUT_GATE_MS)[0] or t[2] < INPUT_GATE_MS]
     assert not early, "events of a user the page heard, or reads as stamped, before the document takes input: %r" % early
