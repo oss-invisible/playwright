@@ -27,12 +27,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [linux-x86_64, win-x86_64]
-        machine: [1, 2, 3, 4, 5, 6]
+        system: [linux-x86_64]
+        machine: [1, 2]
         include:
           # The engine with the tap: the round 52080538493 (series 397ddca5419a).
           - { system: linux-x86_64, os: ubuntu-24.04, tap_id: 17965124855, tap_sha: "82dccb905a435744cefcdccfe5476b58ca69b618164ac62cb41b414903061d4a" }
-          - { system: win-x86_64, os: windows-latest, tap_id: 17965639813, tap_sha: "3ad25f5aca23cb5810b1ea82d61e9e1fd2bd5225ff7e3885d44601d0020f3cd8" }
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -103,7 +102,7 @@ jobs:
           RUN=(python -u probe/observer/run.py "$WORK/arms.json" "$OUT" ${{ matrix.machine }})
           # What the Linux runner holds while the arms run: the jobs of 52096770577 ended on a SIGTERM four minutes in.
           if [ "$RUNNER_OS" = Linux ]; then
-            ( while true; do echo "SAMPLE $(date +%T) mem=$(free -m | awk '/^Mem:/{print $3"/"$2}') swap=$(free -m | awk '/^Swap:/{print $3}') tmp=$(df -m /tmp | awk 'NR==2{print $3"/"$2}') firefox=$(pgrep -c -f firefox || true)"; sleep 5; done ) &
+            python probe/observer/mem.py &
             SAMPLER=$!
             trap 'kill $SAMPLER 2>/dev/null || true' EXIT
           fi

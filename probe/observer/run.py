@@ -83,6 +83,7 @@ class Arm:
         env = dict(os.environ, PYTHONPATH=str(ROOT / "tests"))
         env.pop("INVISIBLE_SEAL_FILE", None)
         env.pop("PROBE_CLIENT", None)
+        env["PROBE_ARM"] = name
         if name in CLIENT:
             env["PROBE_CLIENT"] = CLIENT[name]
         engine = arms[("ours" if name == "d-repack" else "published") if name in WINDOW else CONTAINERS[name][1] if name in CONTAINERS else ENGINE.get(name, name)]
