@@ -46,7 +46,8 @@ from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
 from _windows_culture import FORMAT_OF, windows_regional_format
 
-pytestmark = pytest.mark.e2e
+#: On Windows the retail reading sets the regional format of the user, which every browser started on the machine reads: the file has the machine alone there.
+pytestmark = [pytest.mark.e2e] + ([pytest.mark.wall_clock] if sys.platform == "win32" else [])
 
 CASE = "1920x1080-dpr1.0"
 LANGUAGES = ("de", "ja", "ar", "pt-BR", "zh-CN")
