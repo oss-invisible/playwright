@@ -93,6 +93,7 @@ def _ours(firefox_binary, wait):
 
 @pytest.mark.parametrize("wait", ["at-once", "8s", "after-update"])
 @pytest.mark.parametrize("who", ["retail", "ours"])
-def test_probe_sheet_cache(firefox_binary, who, wait):
+def test_probe_sheet_cache(monkeypatch, firefox_binary, who, wait):
+    monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads of ours
     record = _retail(wait) if who == "retail" else _ours(firefox_binary, wait)
     assert False, "PROBELINE " + json.dumps({"who": who, "wait": wait, **record})
