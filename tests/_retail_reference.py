@@ -11,6 +11,9 @@ The legs of the rows ``wrapper.e2e.stock_twin.select`` and ``wrapper.e2e.stock_t
 --version 162.0.2 --work DIR`` (it downloads ``Firefox Setup 162.0.2.exe`` and SHA256SUMS and SHA256SUMS.asc from archive.mozilla.org, checks the signature against the release key committed in
 ``captures/runner/``, checks the installer's sha256 against SHA256SUMS, extracts it with 7z and writes DIR/build.json with the path of firefox.exe).
 
+THE LOCALIZED BUILDS. A test of the text of a page compares with Mozilla's own build of a language (``fetch --locale de``, never a language pack): the variable ``INVPW_RETAIL_LOCALIZED`` names a folder that holds one such work folder
+per language (``localized_executable``). The action ``.github/actions/retail-firefox`` fetches them when its ``locales`` input names them.
+
 HOW IT IS LAUNCHED (what ``scripts/retail/window_geometry/run_scale.py`` does for the captures): ``firefox -no-remote -profile <empty directory> -marionette``, with ``-remote-allow-system-access`` for the
 chrome scope; the profile holds only ``user.js`` with ``marionette.port`` 0 (a free port, written to ``MarionetteActivePort``) and ``layout.css.devPixelsPerPx`` (the display scale of the case, the pref
 ours and stock are launched with), and the prefs that stop the first-run pages. No policy file. The browser is closed with its whole tree when the block ends.
@@ -34,6 +37,7 @@ from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
 
 ENV_VARIABLE = "INVPW_RETAIL_FIREFOX"
+LOCALIZED_VARIABLE = "INVPW_RETAIL_LOCALIZED"
 
 #: What the profile of the retail browser holds besides the two prefs of the case: the first-run pages and the updater are off, nothing else.
 PROFILE_PREFS = {
@@ -65,6 +69,18 @@ def retail_executable() -> str:
         raise MissingReference("MISSING REFERENCE, no finding about ours: %s names no retail Firefox 162.0.2 (%r). The leg of the rows wrapper.e2e.stock_twin.select, wrapper.e2e.stock_twin.tooltip, wrapper.e2e.stock_twin.bodies and wrapper.e2e.stock_twin.translations installs it with "
                                "oss-invisible/core scripts/retail/firefox_build.py fetch --version 162.0.2 and sets the variable to the path of firefox.exe" % (ENV_VARIABLE, path))
     return path
+
+
+def localized_executable(language: str) -> str:
+    """``firefox.exe`` of the official retail Firefox 162.0.2 BUILT in ``language``: ``<INVPW_RETAIL_LOCALIZED>/<language>`` is the work folder that ``firefox_build.py fetch --locale <language>`` wrote."""
+    retail_executable()  # the action that fetches the localized builds fetches this one first: a job with no retail at all is told that
+    root = os.environ.get(LOCALIZED_VARIABLE, "")
+    build = Path(root) / language / "build.json"
+    path = build.parent / json.loads(build.read_text(encoding="utf-8"))["binary"] if root and build.is_file() else None
+    if path is None or not path.is_file():
+        raise MissingReference("MISSING REFERENCE, no finding about ours: %s/%s holds no localized retail Firefox 162.0.2 (%r). The action .github/actions/retail-firefox fetches it when its `locales` input names %s, with "
+                               "oss-invisible/core scripts/retail/firefox_build.py fetch --version 162.0.2 --locale %s" % (LOCALIZED_VARIABLE, language, root, language, language))
+    return str(path)
 
 
 def _user_js(prefs: Dict[str, Any]) -> str:

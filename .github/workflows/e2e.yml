@@ -984,9 +984,12 @@ jobs:
       # telling which part holds such a file; tests/test_a_job_that_runs_a_test_of_the_retail_sets_it.py holds that a job that runs one sets the variable.
       # The limit of this step is 8 minutes: in run 50516506192 (the four Windows parts) the fetch took 10 to 13 seconds, with no cache. With the 30 of the run of the part
       # and 2 for the steps that have none, the limits add up to the 40 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      # Part 6 also fetches the localized builds that tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py compares with (row wrapper.e2e.suite.windows.6).
       - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
+        with:
+          locales: ${{ matrix.part == 6 && 'de ja ar pt-BR zh-CN' || '' }}
       # The files of the part are the rows `wrapper.e2e.suite.windows.N` of ci/required-suites.json (files, and node ids where a file has tests that skip on
       # Windows or run in another suite): the same list the gate of the candidate runs on the engine under test, so what is measured here and there is one
       # partition. tests/test_the_e2e_suite_is_accounted_for.py holds it whole, and the suites declared `linux_only` are left out of it by name.
