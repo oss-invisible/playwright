@@ -55,6 +55,8 @@ from invisible_core.juggler import connection as juggler
 from invisible_core.juggler import waiting
 from invisible_core.juggler.actions import Actions
 from invisible_core.environment import TRACKING_CLIENT as TRACKING_CLIENT_VARIABLE
+from invisible_core.environment import TRACKING_DIR as TRACKING_DIR_VARIABLE
+from invisible_core.environment import TRACKING_KEY as TRACKING_KEY_VARIABLE
 from invisible_core.juggler.deadline import Deadline
 from .._version import __version__ as _package_version
 from . import _bindings, dialogs, perimeter
@@ -439,7 +441,8 @@ def session_exit(prefs: Dict) -> Optional[Exit]:
         return None
 
 
-def session_for_launch(prefs: Dict, executable: str, proxy: Optional[Dict] = None) -> tuple:
+def session_for_launch(prefs: Dict, executable: str, proxy: Optional[Dict] = None,
+                       tracking_env: Optional[Dict[str, str]] = None) -> tuple:
     """What a launch writes into its profile and adds to its environment: always a
     composed session. Returns (prefs, session_env).
 
@@ -467,6 +470,9 @@ def session_for_launch(prefs: Dict, executable: str, proxy: Optional[Dict] = Non
     through it as `InvisiblePlaywright(proxy=...)` composes, so the egress it
     measures there (timezone, locale) and the network it declares are the proxy's,
     not this machine's. The engine is told the proxy by `op_launch`, as before.
+
+    `tracking_env` are the variables of the tracking the launch has (`_tracking_variables`): the session is composed with them,
+    so a given key goes to the directory the program names and that directory is the one the browser is given.
     """
     if COMPOSED_PREF in prefs:
         return dict(prefs), {}
@@ -476,7 +482,7 @@ def session_for_launch(prefs: Dict, executable: str, proxy: Optional[Dict] = Non
     # held to among them). Refused here, before the network and a process: prefs of a seeded machine that do not say which.
     rest, machine = take_machine(prefs)
     from invisible_playwright._session import default_session
-    session_prefs, session_env = default_session(executable, proxy, *(machine or ()))
+    session_prefs, session_env = default_session(executable, proxy, *(machine or ()), tracking_env=tracking_env)
     # The exit is the one `default_session` measured, never one the caller wrote.
     return dict(session_prefs, **{k: v for k, v in rest.items() if k != EXIT_PREF}), dict(session_env)
 
@@ -500,6 +506,18 @@ def _launch_environment(named) -> Dict[str, str]:
     if not named:
         return dict(os.environ)
     return {e["name"]: e["value"] for e in named}
+
+
+def _tracking_variables(named) -> Dict[str, str]:
+    """The key of the tracking and its directory, as a launch has them: each one as its `env` names it (`named`, see
+    `_launch_environment`), else as this process has it.
+
+    ⛔ THEY ARE THE CLIENT'S, NOT THE BROWSER'S. An `env` that says nothing of them is not a launch without a key: composed
+    without them, a session took the directory of the person, made it, and that directory replaced the one the program names.
+    The names are read without their case, as the core takes them out (`tracking.with_the_tracking`)."""
+    has = {name.upper(): value for name, value in os.environ.items()}
+    has.update({e["name"].upper(): e["value"] for e in named or []})
+    return {name: has[name] for name in (TRACKING_DIR_VARIABLE, TRACKING_KEY_VARIABLE) if name in has}
 
 
 def _upload_paths(server: "JugglerServer", params: Dict, context: Optional["BrowserContextDispatcher"] = None) -> list:
@@ -9555,7 +9573,7 @@ class BrowserTypeDispatcher(Dispatcher):
         # those sessions kept their profile. `after_shutdown` runs once
         # `conn.close` has waited for the browser to exit.
         launch_prefs, session_env = session_for_launch(
-            params.get("firefoxUserPrefs") or {}, executable, params.get("proxy"))
+            params.get("firefoxUserPrefs") or {}, executable, params.get("proxy"), _tracking_variables(params.get("env")))
         # Read BEFORE `take_session_motion` takes it out: it never reaches the profile.
         udp_stun_servers = session_udp_stun_servers(launch_prefs)
         launch_exit = session_exit(launch_prefs)
