@@ -1,5 +1,6 @@
-# Temporary probe, never merged: Gecko profile of the long page between responseEnd and domInteractive (F372), retail Firefox 162.0.2 and the engine of
-# the open candidate (series run 52114180458) alternated on one machine.
+# Temporary probe, never merged: load times (F372) of the long page and of a page with sub-resources, retail Firefox 162.0.2 and the engine named in
+# probe/engine.env alternated on one machine, our browser driven from its own process; three machines per system. "profile" adds the Gecko profile, for
+# the engines of the public series only (the names inside a closed engine are not published).
 name: probe-profile
 
 on:
@@ -11,9 +12,7 @@ permissions:
   actions: read
 
 env:
-  GITHUB_TOKEN: ${{ github.token }}
   PYTHONUNBUFFERED: "1"
-  CORE_REF: ee40e0640ca8ea8faf54926834306282cfae0de7
 
 jobs:
   deps:
@@ -23,8 +22,8 @@ jobs:
       packages: xvfb xdotool openbox libnss3-tools libavcodec60 pulseaudio pulseaudio-utils
       playwright_wrapper_ref: ${{ github.sha }}
 
-  profile:
-    name: profile ${{ matrix.os }} ${{ matrix.case }} ${{ matrix.machine }}
+  load:
+    name: ${{ matrix.kind }} ${{ matrix.os }} ${{ matrix.case }} ${{ matrix.page }} ${{ matrix.machine }}
     needs: deps
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -33,18 +32,31 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-24.04]
         case: [same, new]
-        machine: [1]
+        page: [long, real]
+        kind: [times, profile]
+        machine: [1, 2, 3]
+        exclude:
+          - { kind: profile, machine: 2 }
+          - { kind: profile, machine: 3 }
     env:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       PYTHONIOENCODING: utf-8
+      CASE: ${{ matrix.case }}
+      PAGE: ${{ matrix.page }}
+      KIND: ${{ matrix.kind }}
+      MACHINE: ${{ matrix.machine }}
+      GITHUB_TOKEN: ${{ github.token }}
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1, persist-credentials: false }
+      - name: The engine under study
+        run: cat probe/engine.env >> "$GITHUB_ENV"
       - name: The screen of the Windows runner
         if: env.SYSTEM == 'windows'
         shell: pwsh
@@ -67,7 +79,7 @@ jobs:
           sudo apt-get -q $APT update
           sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
           sudo apt-get -q $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt) > /tmp/apt.log || { tail -20 /tmp/apt.log; exit 1; }
-      - name: The core of the candidate and the wrapper of this tree
+      - name: The core and the wrapper of this tree
         run: |
           python -m pip install -q --upgrade pip
           python -m pip install -q "invisible_core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
@@ -76,39 +88,68 @@ jobs:
         run: |
           python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
           python scripts/ci_lab_geoip.py build
-      - name: The engine of the candidate
+      - name: The token of a closed engine
+        id: closed
+        if: env.REPO == 'oss-invisible/engine'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
+      - name: The engine
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.closed.outputs.token || github.token }}
         run: bash probe/candidate_engine.sh
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 6
-      - name: The profiles
+      - name: The loads
+        if: matrix.kind == 'times' || env.REPO == 'oss-invisible/firefox_antidetect_patch'
         timeout-minutes: 30
-        env:
-          CASE: ${{ matrix.case }}
         run: |
           set -euo pipefail
-          if [ "$CASE" = same ]; then ARGS="same 5 20"; else ARGS="new 5 10"; fi
-          RUN=(python -u probe/profile_window.py run profiles $ARGS)
+          if [ "$KIND" = times ]; then N="3 30"; else N="3 12"; fi
+          RUN=(python -u probe/profile_window.py run out "$CASE" "$PAGE" $N "$KIND")
           if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
-      - name: The symbols of the candidate
+      - name: The symbols of the engine
+        if: matrix.kind == 'profile' && env.REPO == 'oss-invisible/firefox_antidetect_patch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ "$SYSTEM" = windows ]; then ID=17979169193; else ID=17979173110; fi
-          gh api "repos/oss-invisible/firefox_antidetect_patch/actions/artifacts/$ID/zip" > symbols.zip
+          if [ "$SYSTEM" = windows ]; then SYS=win-x86_64; else SYS=linux-x86_64; fi
+          ID="$(gh api "repos/$REPO/actions/runs/$RUN/artifacts?name=symbols-$SYS" --jq '.artifacts[0].id' | tr -d '\r')"
+          gh api "repos/$REPO/actions/artifacts/$ID/zip" > symbols.zip
           python -m zipfile -e symbols.zip candidate-symbols
           rm symbols.zip
-          ls -l candidate-symbols
-      - name: The time inside responseEnd..domInteractive
+      - name: The time inside the windows of the load
+        if: matrix.kind == 'profile' && env.REPO == 'oss-invisible/firefox_antidetect_patch'
         timeout-minutes: 15
-        run: python -u probe/profile_window.py analyze profiles candidate-symbols
+        run: python -u probe/profile_window.py analyze out candidate-symbols
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: profiles-${{ matrix.os }}-${{ matrix.case }}-${{ matrix.machine }}
+          name: ${{ matrix.kind }}-${{ matrix.os }}-${{ matrix.case }}-${{ matrix.page }}-${{ matrix.machine }}
           path: |
-            profiles/*.json
+            out/rows.jsonl
+            out/*.json
           retention-days: 5
           compression-level: 6
+          if-no-files-found: ignore
+
+  report:
+    needs: load
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: times-*
+          path: rows
+      - name: Retail and ours, all machines
+        run: python3 probe/profile_window.py report rows
