@@ -83,5 +83,20 @@ def take_the_front(window: int, pump=lambda: time.sleep(0.005), seconds: float =
     return user32.GetForegroundWindow() == window
 
 
+def browser_window() -> int:
+    """The first visible window of a Firefox on this desktop, or None: a test that has the desktop to itself holds one browser at a time, so it is that one's."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.FindWindowExW.restype = wintypes.HWND
+    user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    window = user32.FindWindowExW(None, None, "MozillaWindowClass", None)
+    while window and not user32.IsWindowVisible(window):
+        window = user32.FindWindowExW(None, window, "MozillaWindowClass", None)
+    return window
+
+
 if __name__ == "__main__":
     _serve()

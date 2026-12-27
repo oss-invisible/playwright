@@ -15,7 +15,7 @@ import sys
 
 import pytest
 
-from _foreign_window import foreign_window, take_the_front
+from _foreign_window import browser_window, foreign_window, take_the_front
 from _waits import wait_until
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock,
@@ -44,21 +44,6 @@ def _desktop():
     return (clip.left, clip.top, clip.right, clip.bottom), (cursor.x, cursor.y)
 
 
-def _browser_window():
-    """The window of the browser: this test has the desktop to itself, so it is the only visible one of its class."""
-    import ctypes
-    from ctypes import wintypes
-
-    user32 = ctypes.WinDLL("user32", use_last_error=True)
-    user32.FindWindowExW.restype = wintypes.HWND
-    user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
-    user32.IsWindowVisible.argtypes = [wintypes.HWND]
-    window = user32.FindWindowExW(None, None, "MozillaWindowClass", None)
-    while window and not user32.IsWindowVisible(window):
-        window = user32.FindWindowExW(None, window, "MozillaWindowClass", None)
-    return window
-
-
 @pytest.mark.parametrize("where", ["on-a-hidden-desktop", "behind-another-window", "in-front"])
 def test_a_pointer_lock_confines_the_cursor_only_in_front(firefox_binary, where):
     from invisible_playwright import InvisiblePlaywright
@@ -68,7 +53,7 @@ def test_a_pointer_lock_confines_the_cursor_only_in_front(firefox_binary, where)
         page = browser.new_page()
         page.set_content(PAGE)
         if where == "in-front":
-            window = _browser_window()
+            window = browser_window()
             assert window and take_the_front(window), "the window of the browser did not get the front of the desktop"
         else:
             other_application.front()
