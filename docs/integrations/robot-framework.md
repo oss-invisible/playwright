@@ -123,49 +123,9 @@ the wrong trade if the suite is pointed at something that scores behaviour.
 
 ## The other Robot library: SeleniumLibrary
 
-If your suite is on `SeleniumLibrary` and not `Browser`, both halves are still
-reachable, through two different string-format arguments instead of one keyword:
-
-```robotframework
-*** Test Cases ***
-Open the patched Firefox
-    Open Browser    about:blank    Firefox
-    ...    options=binary_location=r"/absolute/path/from/invisible-playwright fetch"
-    ...    ff_profile_dir=set_preference("privacy.resistFingerprinting", False)
-```
-
-`options=` maps onto Selenium's `FirefoxOptions`, so `binary_location` points at the
-engine. `ff_profile_dir=` accepts a chain of `set_preference("key", "value")` calls,
-which is where the profile goes.
-
-The awkward part is real: there are several hundred preferences in a generated
-profile and this argument takes them as a semicolon-separated string of calls, so
-generate it rather than typing it. The engine also reads the environment of the launch
-plan (`plan.env`) when it starts, so start `robot` with it:
-
-```python
-# with_engine.py
-import subprocess
-
-from invisible_core import build_launch_plan
-from invisible_playwright import ensure_binary, get_default_stealth_prefs
-
-plan = build_launch_plan(
-    1,
-    profile_dir="invisible-profile",
-    binary_path=str(ensure_binary()),
-    timezone="Asia/Tokyo",
-    locale="ja-JP",
-)
-prefs = get_default_stealth_prefs(seed=1, timezone="Asia/Tokyo", locale="ja-JP", humanize=True)
-print(';'.join(f'set_preference("{k}", {v!r})' for k, v in prefs.items()))
-
-subprocess.run(["robot", "tests/"], env=plan.env, check=True)
-```
-
-`Browser` is the better library for this and for most things. This section exists
-because a suite that already uses SeleniumLibrary is not going to be rewritten for a
-browser engine, and it should still be able to use one.
+From version 80, `SeleniumLibrary` cannot drive this browser: it goes through geckodriver,
+and the browser answers only to clients that keep a diary of commands
+([tracking](../tracking.md)). Use `Browser`, as above. Versions up to 79 are not affected.
 
 ## Checking it worked
 
@@ -196,9 +156,8 @@ opens.
 **Do I need to say `firefox`?** Yes, as `browser=firefox`. The keyword defaults to
 Chromium.
 
-**Can I do this with SeleniumLibrary instead?** Yes, through `options=binary_location`
-and `ff_profile_dir=set_preference(...)`. Generate that string rather than typing it: a
-profile carries several hundred preferences.
+**Can I do this with SeleniumLibrary instead?** No, not from version 80: the browser does
+not answer to geckodriver. Use `Browser`.
 
 **Why should I not set `timezoneId`?** Because it then has to agree with the address you
 are leaving from. Setting it to your own machine's zone is the classic way to break a
