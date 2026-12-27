@@ -9966,7 +9966,7 @@
    "linux",
    "windows"
   ],
-  "defect": "the first request of a page opened by window.open, by a link with target=_blank or as a new tab reaches the server later than on retail Firefox 162: a site reads it from the time of the request, the duration of window.open and the timing of the popup. Open: the commit of the fix field is the correction under test, and the defect is closed only when this test reads it within the margin",
+  "defect": "the first request of a page opened by window.open, by a link with target=_blank or as a new tab reaches the server later than on retail Firefox 162: a site reads it from the time of the request, the duration of window.open and the timing of the popup. Open: the commit of the fix field is a partial correction, this test still reads the request late on a machine of four processors, and the commit that closes the defect takes that field",
   "fix": "oss-invisible/engine@e4db82cd3968410e9ac98989c7e6f646f2ae0f38",
   "pr": "oss-invisible/engine#0",
   "added": "2026-12-27"
