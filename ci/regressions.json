@@ -9866,5 +9866,49 @@
   "fix": "oss-invisible/playwright@155341823759ee2b200b5bb075de8a7cad0a24ed",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_cursor_node_is_built_at_the_first_movement_e2e.py::test_a_window_holds_no_cursor_node_before_the_pointer_moves",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with show_cursor on, the default, every window built the node and the stylesheet of the drawn pointer when it was made, before any pointer was in it: a window a page opens paid for them on the way to its first request",
+  "fix": "oss-invisible/firefox_antidetect_patch@8414f372f964202d326418839540fe3a409311f3",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_cursor_node_is_built_at_the_first_movement_e2e.py::test_the_first_movement_does_not_build_the_node_inside_its_event",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the node of the drawn pointer was there while the first mousemove of a window was being dispatched: the event of the page waited behind the restyle of the chrome document",
+  "fix": "oss-invisible/firefox_antidetect_patch@8414f372f964202d326418839540fe3a409311f3",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_drawn_cursor_changes_nothing_a_page_reads_e2e.py::test_a_click_lays_the_window_out_as_often_with_the_pointer_drawn_as_without",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with show_cursor on, the default, every press added a node to the window document and took it away again: the window was laid out after each click, and Firefox then sent the content a synthesized mouse move, which in the middle of a scroll raised the boundary events early",
+  "fix": "oss-invisible/firefox_antidetect_patch@9335621140d0bd3f55f06f341328eb876155cbb7",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_drawn_cursor_changes_nothing_a_page_reads_e2e.py::test_a_wheel_right_after_a_click_reads_the_same_with_the_pointer_drawn_and_not",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with show_cursor on, the default, a wheel shortly after a click raised pointerout on the element under the pointer before the scroll had ended, and the page read the scroll unfinished: the ring of the press was taken out of the window document while the page scrolled",
+  "fix": "oss-invisible/firefox_antidetect_patch@9335621140d0bd3f55f06f341328eb876155cbb7",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
  }
 ]

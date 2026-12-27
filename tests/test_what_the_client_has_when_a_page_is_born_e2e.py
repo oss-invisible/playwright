@@ -357,8 +357,9 @@ def test_the_console_and_the_error_of_a_popup_reach_the_client(context, page, si
     }
     assert seen == {
         "console of the context": ["popup-log", "sentinel"],
-        # The message keeps the name in front, as this client gives it today.
-        "weberror of the context": ["Error: popup-boom"],
+        # The name is apart from the message, as stock Playwright splits an error (`_page_error`, held by
+        # test_a_page_error_carries_the_name_message_and_stack_stock_gives.py).
+        "weberror of the context": ["popup-boom"],
         # A listener added on the page at its context "page" event does not hear what the document said while loading.
         "console of the page": ["sentinel"],
         "pageerror of the page": [],
