@@ -40,7 +40,7 @@ runs:
       run: |
         python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
         python scripts/ci_lab_geoip.py build
-    - name: The engine of the round (probe: the candidate 52114180458 of the series)
+    - name: The engine of the round, the candidate 52114180458 of the series (probe)
       shell: bash
       run: bash probe/candidate_engine.sh
     # The newest release on the index with the engine it is sealed to, in an environment of its own: nothing of this round reaches it.
