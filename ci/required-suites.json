@@ -493,11 +493,12 @@
   "exact": true,
   "tests": [
    "tests/test_a_window_opens_only_after_a_gesture_as_on_retail_e2e.py",
-   "tests/test_a_goto_over_a_navigation_in_flight_ends_the_page_as_on_retail_e2e.py"
+   "tests/test_a_goto_over_a_navigation_in_flight_ends_the_page_as_on_retail_e2e.py",
+   "tests/test_a_notification_bar_reaches_the_page_in_the_steps_of_retail_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "Two files, one leg. The second: what a page hears when a goto arrives while it navigates by itself, on retail and on ours. The first is the twin of the popup blocker: which window.open answers a window with no gesture of the user (onload, setTimeout, a script of the client with and without noopener, a script's click on a target=_blank link) and after real key presses on its buttons (at once, a second one, in a later task, after the activation expired), measured against RETAIL Firefox 159 driven by Marionette alone (the leg sets INVPW_RETAIL_FIREFOX), ours first; the verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py). The file is in no whole-suite row: the reference is installed only for this row's legs."
+  "note": "Three files, one leg. The third: the frames a page reads while the bar of the popup blocker arrives, while the window is sized with it up, and while it leaves, on retail and on ours in a window of the same content area (tests/test_a_notification_bar_reaches_the_page_in_the_steps_of_retail_e2e.py). The second: what a page hears when a goto arrives while it navigates by itself, on retail and on ours. The first is the twin of the popup blocker: which window.open answers a window with no gesture of the user (onload, setTimeout, a script of the client with and without noopener, a script's click on a target=_blank link) and after real key presses on its buttons (at once, a second one, in a later task, after the activation expired), measured against RETAIL Firefox 159 driven by Marionette alone (the leg sets INVPW_RETAIL_FIREFOX), ours first; the verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py). The file is in no whole-suite row: the reference is installed only for this row's legs."
  },
  {
   "id": "wrapper.e2e.stock_twin.ice",
@@ -2321,6 +2322,7 @@
    "tests/test_a_key_of_a_window_just_brought_forward_goes_to_its_focused_frame_e2e.py",
    "tests/test_a_microtask_runs_between_two_listeners_of_an_input_event_e2e.py",
    "tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py",
+   "tests/test_a_notification_bar_takes_its_height_from_the_page_e2e.py",
    "tests/test_a_page_covered_by_other_tabs_is_brought_forward_before_it_is_waited_on_e2e.py",
    "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py",
    "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py",
@@ -2356,6 +2358,7 @@
    "tests/test_text_with_no_lang_takes_the_language_of_its_context_e2e.py",
    "tests/test_the_association_is_ready_when_the_peerconnection_is_born_e2e.py",
    "tests/test_the_browser_starts_with_a_home_it_cannot_write_linux_e2e.py",
+   "tests/test_the_chrome_above_the_page_is_the_declared_one_e2e.py",
    "tests/test_the_first_gesture_after_a_navigation_reaches_the_new_page_e2e.py",
    "tests/test_the_font_names_are_those_of_retail_e2e.py",
    "tests/test_the_interpolators_of_a_shader_carry_the_seed_e2e.py",
@@ -2784,6 +2787,7 @@
    "tests/test_a_key_of_a_window_just_brought_forward_goes_to_its_focused_frame_e2e.py",
    "tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py",
    "tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py",
+   "tests/test_a_notification_bar_takes_its_height_from_the_page_e2e.py",
    "tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py",
    "tests/test_a_tagged_image_reads_as_on_retail_e2e.py",
    "tests/test_a_turn_name_over_tcp_goes_through_the_proxy_of_the_context_e2e.py",
@@ -2808,6 +2812,7 @@
    "tests/test_set_content_waits_for_the_new_document_e2e.py",
    "tests/test_software_compositing_is_declared_e2e.py",
    "tests/test_the_ab_realm_canvases_are_those_of_retail_e2e.py",
+   "tests/test_the_chrome_above_the_page_is_the_declared_one_e2e.py",
    "tests/test_the_editing_keys_move_as_on_retail_windows_e2e.py",
    "tests/test_the_first_gesture_after_a_navigation_reaches_the_new_page_e2e.py",
    "tests/test_the_font_list_is_the_bundle_e2e.py",
