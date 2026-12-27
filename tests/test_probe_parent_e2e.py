@@ -1,7 +1,8 @@
 """A measure on a branch of its own, never merged: what the parent process draws inside a load of the long page, and where the time of a load goes, arm by arm.
 
 Arms: ``retail`` (Firefox 162.0.2 through Marionette), ``plain`` (the browser of the run through Marionette), ``plain60`` (plain with ``layout.frame_rate`` 60),
-``ours`` (the browser of the run through the client), ``oursnoframe`` (ours with ``layout.frame_rate`` -1). The load is the second load of the same tab, as before.
+``ours`` (the browser of the run through the client), ``oursnoframe`` (ours with ``layout.frame_rate`` -1). All of them stand on a hidden desktop of their own, as ours does;
+``retailjob`` is retail on the desktop of the job, to say what that position weighs. The load is the second load of the same tab, as before.
 
 ``PROBE_PART=marks``: first one browser at a time, the finest resolution of the system timer while it loads; then every browser open and alternated, profiled with
 markers only (sampler at 20 ms, which does not raise the resolution of the timer): per load the phases, the refresh ticks of the parent and of the page inside it, and
@@ -29,13 +30,14 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import pytest
 
+import _probe_desktop as desk
 import test_probe_vsync_e2e as vp
 
 pytestmark = pytest.mark.e2e
 
 TESTS = Path(__file__).resolve().parent
 PART = os.environ.get("PROBE_PART", "marks")
-ARMS = ("retail", "plain", "plain60", "ours", "oursnoframe")
+ARMS = ("retail", "retailjob", "plain", "plain60", "ours", "oursnoframe")
 THREADS = "GeckoMain,Vsync,Compositor,Renderer,SwComposite,RenderBackend,SceneBuilder,WRWorker,HTML5"
 MARKS = dict(vp.PROFILER, MOZ_PROFILER_STARTUP_FEATURES="ipcmessages,nostacksampling,nomarkerstacks", MOZ_PROFILER_STARTUP_INTERVAL="20",
              MOZ_PROFILER_STARTUP_FILTERS=THREADS)
@@ -375,8 +377,48 @@ def _launch(arm: str, binary: str, env: Dict[str, str], away: Path) -> Any:
             env = dict(env, PROBE_PREFS=json.dumps(vp.EXTRA[arm]))
         one = _Mine(binary, env, away)
         print("%s: layout.frame_rate %s" % (arm, one.ready["frame_rate"]))
-        return one
-    return vp._Twin(retail_executable() if arm == "retail" else binary, vp.EXTRA.get(arm, {}), env)
+    elif arm == "retailjob":
+        one = vp._Twin(retail_executable(), {}, env)
+    else:
+        one = _HiddenTwin(retail_executable() if arm == "retail" else binary, vp.EXTRA.get(arm, {}), env)
+    return one
+
+
+def _where(arm: str, one: Any, before: int) -> None:
+    """The proof of the position: how many windows of a browser the launch added to the desktop of the job, and how many its own desktop holds."""
+    display = getattr(one, "display", None)
+    print("%s: windows added to the desktop of the job %d, on its own desktop %s" % (
+        arm, desk.browser_windows() - before, desk.browser_windows(display._handle) if display is not None else "-"))
+
+
+class _HiddenTwin(vp._Twin):
+    """``vp._Twin``, its browser on a hidden desktop of its own, as ours is."""
+
+    def __init__(self, executable: str, extra: Dict[str, Any], env: Dict[str, str]) -> None:
+        from _retail_reference import RetailDriver
+        from _stock_twin import RETAIL_FOCUS_PREFS
+        from _window_origin import CASES
+        from test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e import CASE
+
+        self.display = desk.own_desktop()
+        patch = pytest.MonkeyPatch()
+        try:
+            for name, value in env.items():
+                patch.setenv(name, value)
+            self.session = desk.hidden_session(executable, CASES[CASE][0], {**vp.PREFS, **extra, **RETAIL_FOCUS_PREFS}, self.display.name)
+            self.session.__enter__()
+        except BaseException:
+            self.display.stop()
+            raise
+        finally:
+            patch.undo()
+        self.driver = RetailDriver(self.session)
+
+    def close(self, profile: Optional[Path] = None) -> None:
+        try:
+            super().close(profile)
+        finally:
+            self.display.stop()
 
 
 class _Mine(vp._Ours):
@@ -417,6 +459,7 @@ def test_probe_the_parent_inside_the_load(firefox_binary, monkeypatch):
             with _Site(head=vp.MARK + FRAMES) as site:
                 for arm in names:
                     try:
+                        before = desk.browser_windows()
                         one = _launch(arm, firefox_binary, {}, Path(away))
                         try:
                             seen: List[float] = []
@@ -432,6 +475,7 @@ def test_probe_the_parent_inside_the_load(firefox_binary, monkeypatch):
                             try:
                                 for _ in range(3):
                                     one.ask("load", site.url("/page"))
+                                _where(arm, one, before)
                             finally:
                                 done.set()
                                 watcher.join(5)
