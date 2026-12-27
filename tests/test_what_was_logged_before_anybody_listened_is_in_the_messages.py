@@ -16,6 +16,7 @@ from invisible_core.juggler import connection as juggler
 from invisible_playwright._juggler.server import (BrowserDispatcher, BrowserTypeDispatcher, JugglerServer, LocalUtilsDispatcher,
                                                   PageDispatcher)
 from invisible_playwright._pw._impl._helper import parse_error
+from _waits import wait_until
 from test_a_closed_context_leaves_nothing_in_the_registry import ScriptedJuggler
 
 
@@ -127,7 +128,9 @@ def test_no_listener_is_told_of_what_is_past(opened):
 def test_what_was_said_before_a_clear_does_not_come_back(opened, read, event, clear):
     engine, server, page = opened
     server.handle({"guid": page.guid, "method": clear, "params": {}})
-    time.sleep(0.05)        # more than a tick of the coarsest monotonic clock: what follows is said after the clear
+    # What follows is said after the clear: the coarsest monotonic clock ticks every 16 ms, so wait until it has moved.
+    cleared = time.monotonic()
+    assert wait_until(lambda: time.monotonic() > cleared, 30, lambda: time.sleep(0.001))
     engine.held = [event("before the clear", age=60_000), event("after the clear", age=0)]
     assert read(server, page) == ["after the clear"]
 

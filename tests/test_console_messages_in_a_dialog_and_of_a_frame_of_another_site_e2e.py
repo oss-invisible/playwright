@@ -41,6 +41,7 @@ FRAME_PAGE = ("<!doctype html><body><script>console.log('b-wrote');</script>"
               "<script>parent.postMessage('b-done', '*');</script>")
 
 
+@pytest.mark.wall_clock     # its verdict reads how long a call took
 def test_console_messages_answers_while_a_dialog_is_open(firefox_binary):
     with FailureEvidence("console-messages-while-a-dialog-is-open") as evidence:
         evidence.arm()
