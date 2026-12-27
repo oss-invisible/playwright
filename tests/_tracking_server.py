@@ -9,6 +9,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import re
 import socket
 import threading
 import time
@@ -132,6 +133,9 @@ class TrackingServer:
                 session = header["session"]
             except (OSError, ValueError, IndexError, KeyError) as exc:
                 why = "not gzip of NDJSON with a header: %r" % exc
+            else:
+                if "key" in header or not re.fullmatch("[0-9a-f]{64}", str(header.get("key_sha256"))):
+                    why = "the header does not name the key by its sha256 alone"
         if why is not None:
             self.refused.append(why)
             return 400, {"error": "bad_body"}

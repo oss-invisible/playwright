@@ -622,7 +622,7 @@
    "linux",
    "windows"
   ],
-  "min_tests": 7,
+  "min_tests": 8,
   "stock_firefox": true,
   "exact": true,
   "tests": [

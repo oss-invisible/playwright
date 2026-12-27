@@ -72,13 +72,15 @@ def test_the_cli_offers_exactly_three_commands():
 
 @pytest.mark.unit
 def test_key_signs_in_through_the_core_and_exits_zero(monkeypatch):
-    """The text, the sign-in and the storing are the core's (`invisible_core.tracking.get_key`, tested there): this command runs it."""
+    """The text, the sign-in and the storing are the core's (`invisible_core.tracking.get_key`, tested there): this command runs
+    it, and names this package for its requests, as a launch does."""
     from invisible_core import tracking
+    from invisible_playwright._version import __version__
 
     called = []
     monkeypatch.setattr(tracking, "get_key", lambda *a, **k: called.append((a, k)))
     assert cli.main(["key"]) == 0
-    assert called == [((), {})]
+    assert called == [((), {"client": "invisible-playwright/%s" % __version__})]
 
 
 @pytest.mark.unit

@@ -138,11 +138,14 @@ def _cmd_version(_args: argparse.Namespace) -> int:
 
 
 def _cmd_key(_args: argparse.Namespace) -> int:
-    """Get the tracking key. The text, the sign-in and the storing are the core's; only the exit code is this command's."""
+    """Get the tracking key. The text, the sign-in and the storing are the core's; the exit code is this command's, and
+    the name its requests carry is this package's, as a launch's."""
     from invisible_core import tracking
 
+    from ._juggler.server import TRACKING_CLIENT
+
     try:
-        tracking.get_key()
+        tracking.get_key(client=TRACKING_CLIENT)
     except (tracking.TrackingError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

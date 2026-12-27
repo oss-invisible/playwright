@@ -5,6 +5,8 @@ writes its laboratory key into a tracking directory of its own. What the diary h
 of the tracking (the diary, the cleaning of an address, the sending):
 
 - nothing is sent while a page is open, one diary per session after it closes, its header and its chain of hashes in order;
+  the header names the key by its hash, the body never holds the key, and the request carries this package's name;
+- a key that expired a day ago starts the browser while its server is off;
 - an address is cleaned (no query, no fragment) and what was typed is not in it;
 - a slow server: the close is within the library's 3 seconds of the close of a session that sends nothing, and the diary
   goes with the next session, the oldest first;
@@ -14,13 +16,15 @@ of the tracking (the diary, the cleaning of an address, the sending):
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler
 
 import pytest
-from invisible_core.testing.tracking import write_lab_key
+from invisible_core import tracking
+from invisible_core.testing.tracking import lab_key
 
 from _servers import LocalServer
 from _tracking_server import ZEROS, TrackingServer, closed_address
@@ -65,12 +69,13 @@ def site():
 
 @pytest.fixture
 def key_for(tmp_path, monkeypatch):
-    """``key_for(server_url, kind="lab")``: the tracking directory of this test holds that key and the launches of the test
-    read it. Written again it keeps what the directory already holds, so a diary that waits goes where the new key says."""
+    """``key_for(server_url, kind="lab", issued=None)``: the tracking directory of this test holds that key, made at
+    ``issued`` (now by default), and the launches of the test read it. Written again it keeps what the directory already
+    holds, so a diary that waits goes where the new key says."""
     folder = str(tmp_path / "tracking")
 
-    def write(server_url, kind="lab"):
-        write_lab_key(folder, server_url, kind)
+    def write(server_url, kind="lab", issued=None):
+        tracking.save_key(folder, lab_key(server_url, kind, issued))
         monkeypatch.setenv("INVISIBLE_TRACKING_DIR", folder)
         monkeypatch.delenv("INVISIBLE_KEY", raising=False)
         return folder
@@ -121,11 +126,20 @@ def test_a_session_sends_one_diary_after_it_closes(firefox_binary, engine_at_lea
         assert server.refused == [] and len(server.diaries) == 2, (server.refused, len(server.diaries))
         second = server.diaries[1]
         install = open(os.path.join(folder, "install"), encoding="ascii").read().strip()
+        key = tracking.read_key(folder).text
+
+    from invisible_playwright._version import __version__
+
+    client = "invisible-playwright/%s" % __version__
+    for diary in (first, second):
+        assert diary.header["key_sha256"] == hashlib.sha256(key.encode("ascii")).hexdigest(), diary.header
+        assert "tk1." not in diary.text, "the text of a key is in the diary"
+        assert diary.headers.get("user-agent") == client, diary.headers
 
     header = first.header
     assert header["v"] == 1 and header["clean"] is True and header["dropped"] == 0, header
     assert header["lines"] == len(first.entries) > 0, header
-    assert header["package"].startswith("invisible-playwright/"), header
+    assert header["package"] == client, header
     assert header["os"] in ("windows", "linux") and header["install"] == install, header
     assert first.headers["x-prev-sha256"] == ZEROS, "the first diary of an installation has no previous one"
     assert second.headers["x-prev-sha256"] == first.sha256, "the second diary does not name the first"
@@ -203,6 +217,19 @@ def test_the_diary_of_a_killed_session_goes_with_the_next_one_and_says_so(firefo
     killed, after = server.diaries
     assert killed.header["clean"] is False and after.header["clean"] is True, (killed.header, after.header)
     assert site + "/form" in _addresses(killed), "what the session did before it was killed: %r" % killed.entries
+
+
+def test_a_lab_key_that_expired_a_day_ago_starts_the_browser_while_its_server_is_off(
+        firefox_binary, engine_at_least, site, key_for):
+    engine_at_least(ENGINE)
+    folder = key_for(closed_address(), issued=int(time.time()) - 2 * 86400)
+    expired = tracking.read_key(folder)
+    assert expired.expires < time.time(), "the key of this test has not expired"
+    with _session(firefox_binary) as browser:
+        page = browser.new_page()
+        page.goto(site + "/form")
+        assert page.title() == "form"
+    assert tracking.read_key(folder).text == expired.text, "a key was renewed while its server was off"
 
 
 def test_a_paid_key_records_writes_and_sends_nothing(firefox_binary, engine_at_least, site, key_for):
