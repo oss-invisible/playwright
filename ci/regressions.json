@@ -5905,6 +5905,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_the_widths_of_spaces_and_text_inputs_are_those_of_retail_e2e.py::test_the_widths_of_spaces_and_text_inputs_are_those_of_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F519: at some font sizes a run of spaces and a text input were one app unit off the width retail Firefox gives them, which a page reads with getBoundingClientRect and measureText",
+  "fix": "oss-invisible/engine@e4db82cd3968410e9ac98989c7e6f646f2ae0f38",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_real_sites_runner_imports_its_own_package.py::test_ours_is_launched_with_the_viewport_its_context_asks_for",
   "os": [
    "linux",
@@ -7226,6 +7237,17 @@
   "defect": "the picture Firefox takes of a visited page of a context went direct, with the browser's user agent and language instead of the context's, and left while the context was offline",
   "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_what_the_client_does_takes_no_number_from_the_page_e2e.py::test_what_the_client_does_takes_no_number_the_page_can_count",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F515: the client's own code took the numbers of requestAnimationFrame, setTimeout and requestIdleCallback of the page's document, so a page counted every hover, click, fill and scroll from the gaps in the numbers it was given",
+  "fix": "oss-invisible/engine@e4db82cd3968410e9ac98989c7e6f646f2ae0f38",
+  "pr": "oss-invisible/engine#0",
   "added": "2026-12-27"
  },
  {
