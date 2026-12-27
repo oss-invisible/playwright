@@ -41,9 +41,9 @@ ROADS = {"http": ("http", False, False), "https": ("https", False, False), "http
 #: Visits of one browser behind an HTTPS proxy, each with new names: how many connections Firefox opens for six requests made at once is a race of its own, and one visit could pass with a difference still there.
 HTTPS_VISITS = 5
 #: Visits behind an HTTPS proxy that speaks HTTP/2. Each visit is a new top-level site, so a new session with the proxy, and the browser reports that session under the site
-#: it was opened for: a browser that took it for a connection to the site does so only when the address of the name is known before the handshake with the proxy ends. Both
-#: happen inside the browser, and all it sends after it has the address goes over that session, so the lab cannot order them. A browser that took it so was seen on 2 of 5
-#: visits: 5 visits would miss it about 8 times in 100, 15 about 5 times in 10000.
+#: it was opened for: a browser that took it for a connection to the site does so only on some visits, by the order of two things that happen inside the browser. So many
+#: visits make a miss rare and do not exclude it; the case that shows it on every run is
+#: :func:`test_a_session_with_the_proxy_opened_again_is_not_taken_for_a_connection_to_the_site`.
 H2_PROXY_VISITS = 15
 
 
@@ -275,6 +275,30 @@ def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road,
         assert spoken == ["h2" if h2 else "connect"], "the control: the CONNECTs of the %s road are of the form %s" % (road, spoken)
     differing = _unlike_retail(visits, retail_visit)
     assert not differing, "behind the %s proxy the site does not have the connections retail direct gives it, on %d of %d visits: ours %s, retail %s" % (road, len(differing), len(visits), differing, retail_visit)
+
+def test_a_session_with_the_proxy_opened_again_is_not_taken_for_a_connection_to_the_site(lab, site, trust_model, tmp_path, monkeypatch):
+    """A browser remembers, for a site it has connected to, what recognises a second connection to it, and keeps it when the connections close. The proxy ends its
+    connections, and the next request of the page opens a new session with it, for that site, with all of that already known: the session with the proxy is still not a
+    connection to the site, so two requests one after the other come on one connection, asked of the proxy once, as retail connected directly serves them."""
+    _the_proxy_answers_for_the_site_too(lab, monkeypatch, "https")
+    name = _names(lab, site, 1)[0]
+    with ours_tab(lab, "https", trust_model, tmp_path, h2=True) as (evaluate, pause, goto, proxy):
+        goto(_top(lab, site))
+        before = _fetch(evaluate, pause, [_url(site, name)])[0]
+        ended = proxy.end_clients()
+        if not wait_until(ended, FETCH_DEADLINE_S, pause):
+            pytest.fail("LAB FAILURE: the browser did not close its connections with the proxy within %s s" % FETCH_DEADLINE_S, pytrace=False)
+        begun = len(lab.proxy_log)
+        reads = [_fetch(evaluate, pause, [_url(site, name, number)])[0] for number in (1, 2)]
+        asked = [r for r in lab.proxy_log[begun:] if r.get("port") == site.port]
+    assert "error" not in before, "LAB FAILURE or a fetch that failed before the proxy ended its connections: %s" % before
+    errors = [r["error"] for r in reads if "error" in r]
+    conns = [s["conn"] for s in site.streams_of(name) if s["path"] in ("/x?1", "/x?2")]
+    print("after the proxy ended its connections: the proxy was asked %s, the site served %s, errors %s" % ([(r.get("command"), r.get("outcome")) for r in asked], conns, errors))
+    assert not errors and len(conns) == 2 and conns[0] == conns[1] and [r.get("command") for r in asked] == ["CONNECT"], (
+        "two requests one after the other, after the proxy ended its connections, did not come on one connection asked of the proxy once: connections %s, the proxy was asked %s, errors %s"
+        % (conns, [(r.get("command"), r.get("outcome")) for r in asked], errors))
+
 
 
 @pytest.mark.parametrize("road", sorted(ROADS))
