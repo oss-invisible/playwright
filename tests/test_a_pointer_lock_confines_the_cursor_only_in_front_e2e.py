@@ -5,6 +5,8 @@ take the pointer lock. What the lock asks of Windows (``ClipCursor``, ``SetCurso
 whoever is working in the other window. On retail only the window in front holds the lock, so the engine asks only while its window is that
 one. The page keeps the lock and the moves of the client either way, and in front the cursor is confined as on retail.
 
+The warp of the cursor comes with an input of the mouse injected into the session (``SendInput``), which Windows takes as an input of its user (``GetLastInputInfo``): the engine injects it only in front too.
+
 Red, in the two cases that are not in front, on the engine that asks wherever the window is: the clip of the desktop became the client area of
 the browser and the cursor moved into it. Windows only: the clip and the foreground window of a desktop are Windows'. ``wall_clock``: a
 desktop has one cursor and one window in front.
@@ -76,3 +78,60 @@ def test_a_pointer_lock_confines_the_cursor_only_in_front(firefox_binary, where)
         page.evaluate("document.exitPointerLock()")
         assert wait_until(lambda: _desktop()[0] == clip, WAIT_S, lambda: page.wait_for_timeout(50)), \
             "the clip stayed after the lock: %r" % (_desktop(),)
+
+
+def _last_input() -> int:
+    """The tick of the last input of the session, from a device or injected (``GetLastInputInfo``)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class LASTINPUTINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+    info = LASTINPUTINFO(ctypes.sizeof(LASTINPUTINFO), 0)
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    assert user32.GetLastInputInfo(ctypes.byref(info)), ctypes.WinError(ctypes.get_last_error())
+    return info.dwTime
+
+
+@pytest.mark.parametrize("where", ["behind-another-window", "in-front"])
+def test_a_pointer_lock_injects_input_into_the_session_only_in_front(firefox_binary, where):
+    """The whole life of a lock, taken, moved under and left: behind another application no input is added to the session of whoever works in it. In front it is, which shows the reading sees it."""
+    import ctypes
+    from ctypes import wintypes
+
+    from invisible_playwright import InvisiblePlaywright
+
+    tick = ctypes.WinDLL("kernel32").GetTickCount
+    tick.restype = wintypes.DWORD
+
+    with foreign_window() as other_application, InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, headless=False) as browser:
+        page = browser.new_page()
+        page.set_content(PAGE)
+        if where == "in-front":
+            window = browser_window()
+            assert window and take_the_front(window), "the window of the browser did not get the front of the desktop"
+        else:
+            other_application.front()
+        before = _last_input()
+        # An input from here on has a later tick than `before`: the clock of the ticks moves in steps of about 16 ms.
+        assert wait_until(lambda: (tick() - before) & 0xFFFFFFFF > 200, WAIT_S, lambda: page.wait_for_timeout(50))
+
+        page.mouse.click(200, 200)
+        assert wait_until(lambda: page.evaluate("document.pointerLockElement !== null"), WAIT_S,
+                          lambda: page.wait_for_timeout(50)), "the page did not get the pointer lock"
+        for step in range(1, 6):
+            page.mouse.move(200 + 20 * step, 200 + 10 * step)
+        assert wait_until(lambda: page.evaluate("window.moved > 0"), WAIT_S,
+                          lambda: page.wait_for_timeout(50)), "the locked page heard no movement"
+        page.evaluate("document.exitPointerLock()")
+        assert wait_until(lambda: page.evaluate("document.pointerLockElement === null"), WAIT_S,
+                          lambda: page.wait_for_timeout(50)), "the pointer lock never ended"
+        page.wait_for_timeout(500)  # nothing tells when an input that must not come would have come
+        after = _last_input()
+        print("RECORD|%s|last input %d, after the lock %d" % (where, before, after), flush=True)
+
+        if where == "in-front":
+            assert after != before, "BROKEN CONTROL: the lock of the window in front added no input that GetLastInputInfo sees"
+        else:
+            assert after == before, "a lock behind another application added an input to the session, %d ms after the last one" % ((after - before) & 0xFFFFFFFF)

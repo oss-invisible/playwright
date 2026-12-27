@@ -10,7 +10,10 @@ proves on retail.
 
 Our client has no cursor for Firefox to put back: its points go on from where the last one was, and the twenty growing moves take them far past the right and bottom edges of the viewport. Under the
 lock the mouse is a movement, which has no edge: every one of those moves reaches the page with its step, and the press reaches it where the lock found the cursor. Without the lock a point outside the
-viewport never reaches the page (the second test).
+viewport never reaches the page (the last test).
+
+THE LOCK TAKEN AGAIN. A page ends its lock and takes it again in one press, with no input of the mouse in between. Firefox puts the cursor on the centre again, so the first move under the second lock
+has the movement of that move and nothing of where the pointer was under the first one. The second test compares it with retail.
 
 THE WHEEL UNDER THE LOCK. Firefox gives it to the element that holds the lock and reads ``clientX``/``clientY``/``screenX``/``screenY`` from the point before the lock, so where the wheel
 is born cannot be read by a page. The third test compares it with retail: one notch, the pointer of our client past the edges of the viewport, retail's where Firefox holds it.
@@ -54,7 +57,12 @@ ORIGIN_OF = {"top": (0, 0), "frame": (300, 20)}
 # The records are the text of an element: both drivers read it the same way (Marionette sees no expando of the page).
 LOCKER = """<div id=l style='position:absolute;left:0;top:0;width:200px;height:150px;background:#888'>l</div>
 <pre id=log hidden></pre><pre id=heard hidden></pre><script>
-document.getElementById('l').addEventListener('click', e => e.currentTarget.requestPointerLock());
+document.getElementById('l').addEventListener('click', e => {
+  // Armed by a test: this press ends the lock and takes it again, with no input of the mouse in between.
+  if (e.currentTarget.dataset.again) { delete e.currentTarget.dataset.again; document.exitPointerLock(); }
+  e.currentTarget.requestPointerLock();
+});
+document.addEventListener('pointerlockchange', () => { document.getElementById('heard').textContent += document.pointerLockElement ? 'taken ' : 'left '; });
 for (const type of ['mousedown', 'click', 'pointerlockerror'])
   document.addEventListener(type, e => { document.getElementById('heard').textContent += e.type + ' '; }, true);
 const record = row => { document.getElementById('log').textContent += JSON.stringify(row) + '\\n'; };
@@ -75,6 +83,7 @@ CLEAR = "(document.getElementById('log').textContent = '')"
 LOCKED = "!!document.pointerLockElement"
 HEARD = "document.getElementById('heard').textContent"
 UNLOCK = "(document.exitPointerLock(), true)"
+ARM = "(document.getElementById('l').dataset.again = '1', true)"
 
 
 def _moves(text: str, kind: str = "mousemove") -> List[List[Any]]:
@@ -169,6 +178,28 @@ def _walk(browser: _Browser) -> Dict[str, str]:
     return {"locked": locked, "after": browser.read()}
 
 
+def _retake(browser: _Browser) -> Dict[str, str]:
+    """The lock taken, the pointer moved off the centre under it, then the page ends the lock and takes it again in one press: the first move under the second lock, and the first one after it."""
+    target = browser.lock()
+    for _ in range(2):
+        x, y = browser.position()
+        browser.move(x + 60, y + 40)
+    browser.evaluate(browser.where, ARM)
+    browser.press()
+    assert wait_until(lambda: browser.evaluate(browser.where, HEARD).split().count("taken") == 2, _DEADLINE_S, browser.pump), "the page never took the lock again (%s), it heard %r" % (
+        browser.where, browser.evaluate(browser.where, HEARD))
+    browser.settled("locked")
+    browser.quiet()
+    browser.clear()
+    x, y = browser.position()
+    browser.move(x + STEP[0], y + STEP[1])
+    browser.quiet()
+    locked = browser.read()
+    browser.unlock()
+    browser.move(target[0] + STEP[0], target[1] + STEP[1])  # Firefox put the cursor back where the lock found it
+    return {"locked": locked, "after": browser.read()}
+
+
 def _turn(browser: _Browser) -> Dict[str, str]:
     """The lock taken, our client's point sent out of the viewport, and one notch of the wheel towards the user."""
     browser.lock()
@@ -203,10 +234,24 @@ def _wrong(walk: Dict[str, str]) -> List[str]:
     pressed = [row for kind in ("mousedown", "mouseup") for row in _moves(walk["locked"], kind)]
     if len(pressed) != 2 or any(abs(row[2] - CLICK[0]) > 1 or abs(row[3] - CLICK[1]) > 1 for row in pressed):
         wrong.append("the press under the lock gave %r, a real mouse gives one mousedown and one mouseup at %r" % (pressed, CLICK))
+    return wrong + _wrong_after(after)
+
+
+def _wrong_after(after: List[List[Any]]) -> List[str]:
+    """The first ``mousemove`` after the lock has the movement and the point of a move by :data:`STEP` from where the lock was taken."""
     expected = [STEP[0], STEP[1], CLICK[0] + STEP[0], CLICK[1] + STEP[1]]
     if not after or any(abs(a - b) > 1 for a, b in zip(after[0], expected)):
-        wrong.append("the first move of %r after the lock is %r, a real mouse gives %r" % (STEP, after[:1], expected))
-    return wrong
+        return ["the first move of %r after the lock is %r, a real mouse gives %r" % (STEP, after[:1], expected)]
+    return []
+
+
+def _wrong_retake(walk: Dict[str, str]) -> List[str]:
+    """What breaks the rule of a real mouse once the lock is taken again: one ``mousemove`` for the first move, with the movement of that move; then the first move after the lock as for any lock."""
+    rows = _moves(walk["locked"])
+    wrong = []
+    if len(rows) != 1 or abs(rows[0][0] - STEP[0]) > 1 or abs(rows[0][1] - STEP[1]) > 1:
+        wrong.append("the first move of %r under the lock taken again gave %r, a real mouse gives one mousemove with that movement" % (STEP, rows))
+    return wrong + _wrong_after(_moves(walk["after"]))
 
 
 def _differs(retail: Dict[str, str], ours: Dict[str, str]) -> List[str]:
@@ -364,6 +409,11 @@ def _against_retail(firefox_binary: str, monkeypatch, where: str, story: Callabl
 @pytest.mark.parametrize("where", ["top", "frame"])
 def test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse(firefox_binary, monkeypatch, where):
     _against_retail(firefox_binary, monkeypatch, where, _walk, _wrong, _differs)
+
+
+@pytest.mark.parametrize("where", ["top", "frame"])
+def test_a_lock_taken_again_by_the_page_has_the_movement_of_a_real_mouse(firefox_binary, monkeypatch, where):
+    _against_retail(firefox_binary, monkeypatch, where, _retake, _wrong_retake, _differs)
 
 
 @pytest.mark.parametrize("where", ["top", "frame"])
