@@ -71,10 +71,12 @@ def test_a_pointer_lock_confines_the_cursor_only_in_front(firefox_binary, where)
                           lambda: page.wait_for_timeout(50)), "the locked page heard no movement"
 
         locked_clip, locked_cursor = _desktop()
+        reached = []  # what a lock that is not in front did to the desktop: every claim is made, so a failure names all of them
         if where == "in-front":
             assert locked_clip != clip, "the lock of the window in front did not confine the cursor: %r" % (locked_clip,)
-        else:
-            assert (locked_clip, locked_cursor) == (clip, cursor), "the lock reached the cursor of the desktop"
+        elif (locked_clip, locked_cursor) != (clip, cursor):
+            reached.append("the lock reached the cursor of the desktop: clip and cursor %r, before the lock %r" % (
+                (locked_clip, locked_cursor), (clip, cursor)))
 
         if where != "on-a-hidden-desktop":  # the desktop of its own has no mouse of a user
             # The mouse of the system over a part of the window that shows: the lock of the window in front takes the cursor back to the centre, as
@@ -89,8 +91,9 @@ def test_a_pointer_lock_confines_the_cursor_only_in_front(firefox_binary, where)
             else:
                 page.wait_for_timeout(500)  # nothing tells when a warp that must not come would have come
                 kept = _desktop()[1]
-                assert abs(kept[0] - put[0]) <= 1 and abs(kept[1] - put[1]) <= 1, \
-                    "the lock behind another application moved the cursor of its user from %r to %r" % (put, kept)
+                if abs(kept[0] - put[0]) > 1 or abs(kept[1] - put[1]) > 1:
+                    reached.append("the lock behind another application moved the cursor of its user from %r to %r" % (put, kept))
+        assert not reached, "; ".join(reached)
 
         page.evaluate("document.exitPointerLock()")
         assert wait_until(lambda: _desktop()[0] == clip, WAIT_S, lambda: page.wait_for_timeout(50)), \
