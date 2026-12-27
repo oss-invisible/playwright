@@ -318,9 +318,11 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.coherence.3: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
     "tests/test_every_road_reads_one_value_seeds_4_e2e.py":
         (_BOTH, "wrapper.e2e.coherence.4: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
+    "tests/test_the_first_layout_of_a_new_content_process_finds_its_font_faces_e2e.py":
+        (("linux",), "skips on Linux: the faces a spare process creates ahead are the DirectWrite faces of the Windows path; the engine creates none ahead on Linux"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 131
+EXCLUDED_COUNT = 132
 
 
 @functools.lru_cache(maxsize=None)
