@@ -24,7 +24,7 @@ runs:
       uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       with:
         repository: oss-invisible/core
-        ref: main
+        ref: fc360b4d82187471e1fb58375e505c3ead57461f
         path: core
         fetch-depth: 1
         persist-credentials: false

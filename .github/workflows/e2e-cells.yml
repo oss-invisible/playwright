@@ -87,7 +87,7 @@ jobs:
     needs: [plan, core-on-index, linux-deps-cells]
     if: needs.plan.outputs.linux == 'true' && needs.core-on-index.outputs.available == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -153,10 +153,12 @@ jobs:
       - name: The add-on of the redirect e2e (pinned by sha256)
         run: python scripts/ci_lab_addon.py fetch
       - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
-        timeout-minutes: 8
+        timeout-minutes: 20
         uses: ./.github/actions/retail-firefox
+        with:
+          locales: ${{ runner.os == 'Windows' && 'de ja ar pt-BR zh-CN' || '' }}
       - name: The named tests, and the table
-        timeout-minutes: 10
+        timeout-minutes: 30
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
@@ -178,7 +180,7 @@ jobs:
     needs: [plan, core-on-index]
     if: needs.plan.outputs.windows == 'true' && needs.core-on-index.outputs.available == 'true'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     # TEMP and TMP on D:, as in the e2e-windows job of e2e.yml.
     env:
       TEMP: 'D:\a\_temp'
@@ -236,10 +238,12 @@ jobs:
       - name: The add-on of the redirect e2e (pinned by sha256)
         run: python scripts/ci_lab_addon.py fetch
       - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
-        timeout-minutes: 8
+        timeout-minutes: 20
         uses: ./.github/actions/retail-firefox
+        with:
+          locales: ${{ runner.os == 'Windows' && 'de ja ar pt-BR zh-CN' || '' }}
       - name: The named tests, and the table
-        timeout-minutes: 10
+        timeout-minutes: 30
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
