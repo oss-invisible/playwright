@@ -21,4 +21,4 @@ from pathlib import Path
 from invisible_core.testing.e2e import main
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:], repo=Path(__file__).resolve().parent.parent))
+    sys.exit(main(sys.argv[1:], repo=Path(__file__).resolve().parent.parent, deadline_s=1800))

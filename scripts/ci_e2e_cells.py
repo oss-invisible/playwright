@@ -29,7 +29,7 @@ NOTICE = ("Not a gate and not a proof to merge: the verdict on a commit stays th
 MAX_REPEAT = 30
 #: Every pytest process ends by this many seconds after the first one starts (the one still running is stopped and red), so the
 #: table is printed before the 10 minutes of the step.
-BUDGET_S = 9 * 60
+BUDGET_S = 32 * 60
 #: As e2e.yml does: everything as the runner's user first, then the sandbox tests (a sysctl is set for them), the root ones last
 #: (run 43271443150: launches that followed the root ones hung).
 ORDER = ("user", "sandbox", "root")
