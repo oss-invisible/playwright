@@ -88,11 +88,16 @@ def _load(page, sites, place: str, run: int, rested):
     path = "/page" + _query(run, rested)
     if place == "frame":
         page.goto(sites.url("A", "/outer") + _query(run, rested))
-        return wait_frame(page, sites.origin["B"], path, seconds=DEADLINE_S)
-    page.goto(sites.url("A", path))
-    page.wait_for_function("() => performance.now() - performance.getEntriesByType('navigation')[0].responseStart > 500")
-    page.evaluate(APPEND_JS, [sites.url("B", path), FRAME_STYLE])
+    else:
+        page.goto(sites.url("A", path))
+        page.wait_for_function("() => performance.now() - performance.getEntriesByType('navigation')[0].responseStart > 500")
+        page.evaluate(APPEND_JS, [sites.url("B", path), FRAME_STYLE])
     frame = wait_frame(page, sites.origin["B"], path, seconds=DEADLINE_S)
+    # A frame of another site is under the pointer only once it has painted and the document of the tab has composited it: until then a move over it goes to the
+    # document of the tab or is dropped, and the frame never hears it, on retail as here. So the frame paints first, then the document of the tab.
+    # Source, on retail Firefox 162: a move made before the frame had painted reached the outer document 14 times of 24, nobody 9 times and the frame once, and
+    # after the paint always the frame (run 52099416303); with these two waits 31,703 moves of 31,703 reached the frame (run 52100074717).
+    # Cost: for "frame" the command of the client leaves about 4 frames later.
     frame.evaluate(PAINTED_JS)
     page.evaluate(PAINTED_JS)
     return frame
