@@ -46,6 +46,9 @@ not read. In 2 the root answers as a window manager, ``NoWindowManager()`` is fa
 THE HOST'S DESKTOP. ``test_a_desktop_named_by_the_host_leaves_the_declared_frame_in_the_real_window`` is the launch of 1 with ``XDG_CURRENT_DESKTOP=GNOME`` in the
 environment of the host. On a desktop the engine draws client-side decorations and takes their margins from the host's GTK theme, at places of Firefox 162 that the
 declared frame does not pass through; the core keeps the host's desktop out of the engine's environment (core 06), so the launch reads as the one of 1.
+``test_a_desktop_named_by_the_host_leaves_a_fullscreen_page_the_size_of_its_screen`` is the same host read by a page: a fullscreen page's viewport is its screen
+(``innerWidth == screen.width`` and ``innerHeight == screen.height``). With the desktop's name in the engine's environment those margins stay in a fullscreen window
+and the page reads 1930x1090 on a screen of 1920x1080 (run 52038648494, candidate 52022507474; with no desktop named, 1920x1080).
 
 NOT HERE: the client offset of the gtest ``AGtkWindowsClientOffsetIsItsOwnNotTheDeclaredMargin`` (``GetScreenBounds().TopLeft() + GetClientOffset() == WidgetToScreenOffset()``
 and a client offset of (0, 0)). ``BrowserParent`` places a page-opened popup from ``GetClientOffset()``, so it is held on a real launch by the select dropdown and the tooltip
@@ -75,6 +78,12 @@ DEADLINE_S = 30
 POPUP_TITLE = "declared-frame-probe"
 MAIN = ("<!doctype html><title>main</title><button id='open' onclick=\"window.open('%s', 'p', 'width=500,height=400')\">open</button>")
 POPUP = "<!doctype html><title>%s</title>" % POPUP_TITLE
+#: A page that asks for the whole screen from a click and notes that the change was told to it.
+FULL = ("<!doctype html><title>full</title><button id='full' onclick='document.documentElement.requestFullscreen()'>full</button>"
+        "<script>addEventListener('fullscreenchange', () => { window.__changed = true; });</script>")
+#: What the fullscreen page reads two frames after it was told: its viewport, its screen and whether it is fullscreen.
+READ_FULL = ("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done("
+             "{inner: [innerWidth, innerHeight], screen: [screen.width, screen.height], full: document.fullscreenElement !== null}))))")
 
 
 def _real_width_less_inner_width(binary, headless, display_of, answer_as_a_window_manager, expected):
@@ -156,6 +165,23 @@ def test_a_desktop_named_by_the_host_leaves_the_declared_frame_in_the_real_windo
     reading = _real_width_less_inner_width(firefox_binary, True, _the_core_displays(monkeypatch), False, declared)
     assert reading["x_width"] is not None and reading["x_width"] - reading["inner_width"] == declared, _verdict(
         reading, declared, "with XDG_CURRENT_DESKTOP=GNOME in the host's environment, the declared frame is not in the real window")
+
+
+def test_a_desktop_named_by_the_host_leaves_a_fullscreen_page_the_size_of_its_screen(firefox_binary, monkeypatch):
+    from invisible_playwright import InvisiblePlaywright
+
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "GNOME")
+    with Sites() as sites:
+        sites.route("A", "/full", FULL)
+        with InvisiblePlaywright(seed=42, pin=PIN, binary_path=firefox_binary, headless=True, humanize=False, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
+            page = browser.new_page()
+            page.goto(sites.url("A", "/full"), wait_until="load", timeout=30000)
+            page.click("#full", timeout=30000)
+            page.wait_for_function("() => window.__changed === true", timeout=30000)
+            reading = page.evaluate(READ_FULL)
+    assert reading["full"] and reading["inner"] == reading["screen"], (
+        "with XDG_CURRENT_DESKTOP=GNOME in the host's environment, a fullscreen page reads a viewport of %r on a screen of %r (fullscreen: %r)"
+        % (reading["inner"], reading["screen"], reading["full"]))
 
 
 def test_a_display_the_core_does_not_own_with_a_window_manager_gives_a_popup_no_declared_frame(firefox_binary, monkeypatch):
