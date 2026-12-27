@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import yaml
+from test_the_round_of_the_merge_queue_runs_the_jobs_of_a_pull_request import read
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 STALL = {"GIT_HTTP_LOW_SPEED_LIMIT": "1000", "GIT_HTTP_LOW_SPEED_TIME": "60"}
@@ -21,7 +21,7 @@ def unbounded(docs: dict) -> list:
 
 
 def test_every_workflow_that_checks_out_ends_a_stalled_fetch():
-    docs = {path.name: yaml.safe_load(path.read_text(encoding="utf-8")) for path in WORKFLOWS.glob("*.yml")}
+    docs = {path.name: read(path.read_text(encoding="utf-8")) for path in WORKFLOWS.glob("*.yml")}
     checking_out = sorted(name for name, doc in docs.items() if "actions/checkout@" in str(doc))
     assert "publish.yml" in checking_out, checking_out
     assert unbounded(docs) == []
