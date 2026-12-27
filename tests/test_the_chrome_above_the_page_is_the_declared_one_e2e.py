@@ -11,7 +11,8 @@ import pytest
 
 from invisible_playwright import InvisiblePlaywright
 
-from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, Chrome
+import _marionette
+from _stock_twin import PRODUCT_FOCUS_PREFS, Chrome
 from _window_origin import DEADLINE_S, settled, wait_for
 
 pytestmark = pytest.mark.e2e
@@ -69,7 +70,7 @@ def test_the_chrome_above_the_page_is_the_declared_one(scale, panel, headless, n
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     pin = {"screen.width": panel[0], "screen.height": panel[1], "screen.dpr": scale}
     with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox_binary, headless=headless, humanize=False,
-                             extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0}) as browser:
+                             **_marionette.launch(PRODUCT_FOCUS_PREFS)) as browser:
         page = browser.new_page()       # first: the window Marionette waits for
         chrome = Chrome(page)
         try:
