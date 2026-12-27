@@ -12,6 +12,9 @@ page could count what was done to it. The engine now gives the client's worlds c
 **The control of the instrument** is its first step: ``evaluate`` calls a function of the page, ``numbers()``, which takes one number of each counter
 with the page's own functions, so the page's loop does see them as taken by somebody else.
 
+**Two things that stay as they were** for a page that mixes with client code in one document, because the client's numbers are larger than any of its
+own: a frame the page cancels stays cancelled, and an idle callback of the page runs after one of the client.
+
 **Not held here:** frames and workers. The page of this file is a single document.
 """
 from __future__ import annotations
@@ -46,6 +49,11 @@ function numbers() {
   const idle = requestIdleCallback(nothing); cancelIdleCallback(idle);
   return {raf: frame, timer: timer, idle: idle};
 }
+var late = [];
+var idled = false;
+function askAFrame() { requestAnimationFrame(nothing); }
+function askAFrameAndCancelIt() { const n = requestAnimationFrame(() => late.push("cancelled")); cancelAnimationFrame(n); return n; }
+function askAnIdleCallback() { return requestIdleCallback(() => { idled = true; }); }
 function tick() {
   const own = numbers();
   for (const kind in own) read(kind, own[kind]);
@@ -136,3 +144,42 @@ def test_what_the_client_does_takes_no_number_the_page_can_count(firefox_binary,
     assert typed == "helloab"
     # One timer per release is Firefox's own; nothing else moves.
     assert moved == {name: {"raf": 0, "timer": len(expected), "idle": 0} for name, _, expected in ACTIONS}
+
+
+@pytest.mark.e2e
+def test_a_frame_the_page_cancels_stays_cancelled_after_frames_of_the_client(firefox_binary, site):
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=4242, binary_path=firefox_binary, headless=True) as browser:
+        page = browser.new_page()
+        page.goto(site)
+        # In one task, so no frame runs in between: a frame of the page, sixteen of the client, one of the page that the page cancels.
+        mine, theirs = page.evaluate("""() => {
+            askAFrame();
+            const mine = [];
+            for (let i = 0; i < 16; i++) mine.push(requestAnimationFrame(() => {}));
+            return [mine, askAFrameAndCancelIt()];
+        }""")
+        _wait_for_two_frames(page)
+        ran = page.evaluate("late.slice()")
+
+    assert ran == []
+    # The control of the instrument: the client's frames, asked first, have larger numbers than the page's, asked after them.
+    assert min(mine) > theirs
+
+
+@pytest.mark.e2e
+def test_an_idle_callback_of_the_page_runs_after_one_of_the_client(firefox_binary, site):
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=4242, binary_path=firefox_binary, headless=True) as browser:
+        page = browser.new_page()
+        page.goto(site)
+        mine, theirs = page.evaluate("""() => {
+            const mine = requestIdleCallback(() => {});
+            return [mine, askAnIdleCallback()];
+        }""")
+        page.wait_for_function("() => idled")
+
+    # The control of the instrument: the client's callback, asked first, has a larger number than the page's.
+    assert mine > theirs
