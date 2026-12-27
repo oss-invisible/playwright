@@ -21,10 +21,6 @@ from typing import Any, Dict, Tuple, Union
 import webfont_probe
 from _servers import LocalServer
 
-#: What the launch of a browser whose chrome scope is read through Marionette is given (the env var MOZ_REMOTE_ALLOW_SYSTEM_ACCESS
-#: is set by the test with ``monkeypatch``).
-MARIONETTE_ARGS = ["-marionette", "-remote-allow-system-access"]
-
 Route = Union[bytes, Tuple[bytes, str], Tuple[bytes, str, Dict[str, str]]]
 
 

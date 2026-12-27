@@ -64,7 +64,7 @@ This replaces ci_font_gate.py, which checked one surface (the font list) of
 the same rule.
 
     python ci_host_gate.py dump <firefox> --leg linux-x86_64 --out dumps/
-    python ci_host_gate.py compare dumps/          (reference: host_gate/reference/firefox-159)
+    python ci_host_gate.py compare dumps/          (reference: host_gate/reference/firefox-162)
     python ci_host_gate.py compare dumps/ --junit gate-junit/host-gate.xml
 
 --junit writes the verdict as a junit (xunit2) file, one testcase per invariant
@@ -96,7 +96,7 @@ import ci_crash_evidence as crash  # noqa: E402  (how each launch's parent ended
 HERE = Path(__file__).resolve().parent / "host_gate"
 PAGE = HERE / "host_gate_page.html"
 EXCEPTIONS = HERE / "exceptions.json"
-REFERENCE = HERE / "reference" / "firefox-159"
+REFERENCE = HERE / "reference" / "firefox-162"
 FORMAT = "host-gate/1"
 
 #: DPRs the reference is recorded at, and the seeds visited at each. Three seeds
@@ -167,9 +167,9 @@ STATES = ("normal", "fullscreen", "after_fullscreen")
 STATE_TIMEOUT_MS = 5000
 
 #: Retail equality for these namespaces waits for the reference to record them.
-#: The firefox-159 reference was taken before the dump drove any state, so it has
-#: no state.* key; until it has, a state.* value is held to host-independence and
-#: to INVARIANTS only, and compare() notes it. The session that produces the
+#: A reference taken before the dump drove any state has no state.* key; until it
+#: has, a state.* value is held to host-independence and to INVARIANTS only, and
+#: compare() notes it. The session that produces the
 #: reference adds, to the items of each dpr<x>.json.gz, the three items
 #: state.normal, state.fullscreen and state.after_fullscreen, shaped exactly as
 #: drive_states returns them, by running drive_states on retail Firefox for

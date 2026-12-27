@@ -32,7 +32,7 @@ The cases, each for an HTTP, an HTTPS and a SOCKS5 proxy of the lab (``_proxy_la
 * ``test_a_direct_context_opens_no_doh_connection``: ours launched with NO proxy, the URI of the DoH provider pointing at the FakeDoh and the mode of the resolver left as the core derives it for a launch without a proxy
   (the native resolver: ``network.trr.mode`` is not given, ``Lab.provider_prefs`` does not give it either). A context with a page (the point at which a context behind a proxy would warm its DoH connection) navigates to the TLS
   site of the lab by its literal address, which asks no name, until ``load``. The FakeDoh accepted no connection since the context was made.
-* ``test_retail_behind_the_same_proxy_finds_its_doh_connection_open``: retail Firefox 159 behind a proxy of the same kind (given as a user's proxy settings write it, ``_dualstack_cells.retail_road_prefs``),
+* ``test_retail_behind_the_same_proxy_finds_its_doh_connection_open``: retail Firefox 162 behind a proxy of the same kind (given as a user's proxy settings write it, ``_dualstack_cells.retail_road_prefs``),
   DoH to the FakeDoh, no navigation until a DoH tunnel is on the proxy; then the page navigates. The reference the model claims.
 * ``test_retail_with_the_start_of_a_home_firefox_behind_the_same_proxy_finds_its_doh_connection_open``: the same, with the connectivity check and the captive portal check restored, as a home Firefox starts.
 
@@ -46,7 +46,7 @@ Outcomes are judged, never seconds. A timestamp only says whether a tunnel was r
 ``GUARD_S``, the deadline of "a DoH tunnel exists on that proxy since the context was made": a deadline on an event, not a pause. When it passes the cell navigates anyway and judges what it finds; a red that comes
 after an expired guard is named NOT WARMED WITHIN THE GUARD.
 
-The reference. Retail Firefox 159 here has TRR in mode 3 (DoH only, to the provider of the lab) behind the same double, so the cell is a test of the mechanism (where the DoH connection of a road is born), not of the default settings of a retail user. Behind the https proxy this reference starts with ``network.trr.high_priority_events`` false (``_dualstack_cells.RETAIL_HTTPS_PROXY_PREF``): Firefox 159 hangs there by Mozilla bug 2096698, which our engine does not have.
+The reference. Retail Firefox 162 here has TRR in mode 3 (DoH only, to the provider of the lab) behind the same double, so the cell is a test of the mechanism (where the DoH connection of a road is born), not of the default settings of a retail user. Behind the https proxy this reference starts with ``network.trr.high_priority_events`` false (``_dualstack_cells.RETAIL_HTTPS_PROXY_PREF``): Firefox 162 hangs there by Mozilla bug 2096698, which our engine does not have.
 
 The exit. Ours is given no zone and no language: the core discovers where it leaves from through the proxy, as in production. The proxies of ours end the CONNECT of an echo name or literal the core asks (``echo_hosts`` of the
 dual-stack services) at the echoes of the lab on loopback, which answer the public address the lab declares (``_lab_egress.LAB_EGRESS_IP``, mapped to New York and en-US by the lab's GeoIP database); the core is given the authorities
@@ -385,7 +385,7 @@ def _retail_behind_a_proxy(kind: str, lab: Lab, monkeypatch, request, tmp_path: 
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_retail_behind_the_same_proxy_finds_its_doh_connection_open(kind, lab, tmp_path, monkeypatch, request):
-    """Retail Firefox 159 behind a lab proxy of ``kind``, resolving by DoH (TRR mode 3) to the FakeDoh, started with the lab's retail preferences (the checks of the connectivity and of the captive portal off)."""
+    """Retail Firefox 162 behind a lab proxy of ``kind``, resolving by DoH (TRR mode 3) to the FakeDoh, started with the lab's retail preferences (the checks of the connectivity and of the captive portal off)."""
     _retail_behind_a_proxy(kind, lab, monkeypatch, request, tmp_path, "retail", {})
 
 

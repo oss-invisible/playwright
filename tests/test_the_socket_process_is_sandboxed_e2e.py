@@ -1,14 +1,17 @@
 """The browser of the suite ``wrapper.e2e.udp.sandbox`` runs with its sandbox ON, as it does for a user whose system allows user namespaces.
 
 Why this file exists (run 43188313516, diagnosis of the root legs): on the Ubuntu 24.04 runner a normal user is refused user namespaces by
-AppArmor (``kernel.apparmor_restrict_unprivileged_userns``), so the browser starts WITHOUT the sandbox of its socket and content processes and
+AppArmor (``kernel.apparmor_restrict_unprivileged_userns``), so the browser starts WITHOUT the sandbox of its content processes and
 every non-root suite passed on a browser that no user with a sandbox runs; as root the namespace is allowed, the sandbox is on, and the gather
 of a PeerConnection came back empty. The suite of this file is the non-root leg that turns the restriction off (``sysctl``, in the gate), so
 the browser has its sandbox like on any Linux that allows it, and this test is what makes the leg mean something: it FAILS when the sandbox
 is not on, because a green run of WebRTC on an unsandboxed browser proves nothing about the sandboxed one.
 
-It reads the kernel's word: ``Seccomp: 2`` (a filter is installed) in ``/proc/<pid>/status`` of the socket process and of a tab process.
-Linux only (the suite is listed for Linux only).
+It reads the kernel's word: ``Seccomp: 2`` (a filter is installed) in ``/proc/<pid>/status`` of a tab process, which is the one that runs the
+page's PeerConnection. Linux only (the suite is listed for Linux only).
+
+Firefox 162 has no socket process (Mozilla bug 2077172: the parent owns the sockets), so the browser has none here either, and the test says so:
+a retail Firefox 162 on Windows has none. The file keeps the name the suite list and the workflow give it.
 """
 from __future__ import annotations
 
@@ -41,8 +44,8 @@ def _children_of(binary: str):
     """(pid, kind) of every child process of ``binary``; the kind is ``socket`` or ``tab`` (other kinds are named by their last word).
 
     A process that the fork server makes (every tab) has NO ``tab`` at the end of its command line: it is forked, not exec'ed, so its argv is the
-    one of the fork server, and the browser then overwrites it with a single string (``<binary> -contentproc``) that has no NUL in it. Only the
-    socket process, which is exec'ed, keeps the full argument list. So the kind of a process comes from its last argument when that is one of the
+    one of the fork server, and the browser then overwrites it with a single string (``<binary> -contentproc``) that has no NUL in it. Only a
+    process that is exec'ed keeps the full argument list. So the kind of a process comes from its last argument when that is one of the
     known words, and from the name the browser gave it (``Web Content``, ``Socket Process``) otherwise.
     """
     target = os.path.realpath(binary)
@@ -93,28 +96,27 @@ def _kernel_says() -> str:
     return ", ".join(out) + ", uid=%d" % os.getuid()
 
 
-def test_the_socket_process_and_a_tab_process_have_a_seccomp_filter(firefox_binary):
+def test_a_tab_process_has_a_seccomp_filter_and_there_is_no_socket_process(firefox_binary):
     with InvisiblePlaywright(headless=True, binary_path=firefox_binary) as browser:
         page = browser.new_page()
-        # A PeerConnection makes the socket process do what the UDP line is about.
+        # A PeerConnection makes the content process and the parent do what the UDP line is about.
         page.evaluate("""async () => {
           const pc = new RTCPeerConnection();
           pc.createDataChannel('x');
           await pc.setLocalDescription(await pc.createOffer());
           await new Promise(r => setTimeout(r, 1500));
         }""")
-        sockets, tabs = [], []
+        tabs = []
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
-            kids = _children_of(firefox_binary)
-            sockets = [pid for pid, kind in kids if kind == "socket"]
-            tabs = [pid for pid, kind in kids if kind == "tab"]
-            if sockets and tabs:
+            tabs = [pid for pid, kind in _children_of(firefox_binary) if kind == "tab"]
+            if tabs:
                 break
             time.sleep(0.5)
-        say = _settled_seccomp(sockets + tabs)
+        say = _settled_seccomp(tabs)
+        sockets = [pid for pid, kind in _children_of(firefox_binary) if kind == "socket"]
         known = "socket %s, tab %s; %s" % (sockets, tabs, _kernel_says())
-        assert sockets, "the browser has no socket process after a PeerConnection (%s)" % known
+        assert sockets == [], "Firefox 162 has no socket process, and this browser has one (%s)" % known
         assert tabs, "the browser has no tab process (%s)" % known
         unsandboxed = {pid: s for pid, s in say.items() if s != "2"}
         assert unsandboxed == {}, (

@@ -165,7 +165,7 @@ jobs:
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
           python -m playwright install firefox
       # The reference of a row of a suite with needs_retail (tests/_retail_reference.py), as e2e.yml installs it.
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         if: env.NEEDS_RETAIL == 'true'
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox

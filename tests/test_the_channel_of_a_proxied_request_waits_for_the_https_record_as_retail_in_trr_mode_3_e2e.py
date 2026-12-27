@@ -1,4 +1,4 @@
-"""E2E: the channel of a request behind a SOCKS5 proxy connects to its origin without waiting for the HTTPS record, as retail Firefox 159 in TRR mode 3 does with Happy Eyeballs on, the value the core declares (the cell "record lento").
+"""E2E: the channel of a request behind a SOCKS5 proxy connects to its origin without waiting for the HTTPS record, as retail Firefox 162 in TRR mode 3 does with Happy Eyeballs on, the value the core declares (the cell "record lento").
 
 What it proves. The reference is the user at home: retail Firefox with the rollouts the core declares, ``network.http.happy_eyeballs_enabled`` true among them. The engine runs Happy Eyeballs behind the SOCKS5 proxy of the session
 (netwerk/protocol/http/StealthConnectTarget.cpp, ``StealthProxyTurnsHappyEyeballsOff``), where Mozilla turns it off for a channel with a proxy, so the order of the connection and of the answer is the one of that user. Why the
@@ -14,7 +14,7 @@ The page of the lab then makes one fetch of ``https://<name>:<port of the h2 sit
 The reading, per arm, on the lab's one monotonic clock (``time.perf_counter``): whether the h2 site accepted the FIRST connection for the name BEFORE the FakeDoh sent the answer of the type 65 question of the name
 (``H2SiteServer.first_accepted_after``, ``FakeDoh.sent_at``), ``before``, or after, ``after``.
 
-The arms. Retail Firefox 159 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip), directly connected, resolving by DoH to the FakeDoh (``_proxy_lab.RETAIL_PREFS`` plus ``network.trr.mode`` 3 and the provider
+The arms. Retail Firefox 162 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip), directly connected, resolving by DoH to the FakeDoh (``_proxy_lab.RETAIL_PREFS`` plus ``network.trr.mode`` 3 and the provider
 of the lab, and the two checks of the network restored to the value of a retail user's Firefox, ``_trr_columns.RETAIL_USER_PREFS``, because the connectivity check decides whether a channel asks the HTTPS record of its origin),
 on a profile that already trusts the lab CA:
 * ``retail, HE off``: ``network.http.happy_eyeballs_enabled`` false (the default of a release build, modules/libpref/init/StaticPrefList.yaml:17339);
@@ -90,7 +90,7 @@ def test_the_channel_of_a_proxied_request_connects_as_retail_with_happy_eyeballs
         listing = "; ".join(_line(label, readings[label]) for label in ("retail, HE off", "retail, HE on"))
         expected = {"retail, HE off": "after", "retail, HE on": "before"}
         if any(readings[label]["order"] != order or not readings[label]["asked"] or readings[label]["page"] != "loaded" for label, order in expected.items()):
-            raise BrokenControl("retail Firefox 159 in TRR mode 3 did not connect after the HTTPS record with Happy Eyeballs off and before it with Happy Eyeballs on (both loaded, with the question received), "
+            raise BrokenControl("retail Firefox 162 in TRR mode 3 did not connect after the HTTPS record with Happy Eyeballs off and before it with Happy Eyeballs on (both loaded, with the question received), "
                                 "so the lab or the reference is broken and this says nothing about ours. %s" % listing)
         with ours_page(lab, "socks5", lab.trust_model(), tmp_path) as (evaluate, pause, _proxy):
             readings["ours"] = _arm(lab, evaluate, pause)

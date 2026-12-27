@@ -1,7 +1,7 @@
 """The browsers that test 3 of tests/test_software_compositing_is_declared_e2e.py launches on Windows to read the host keys of the probe
-(tests/_page_bytes.py, HOST_KEYS): stock Firefox 159.0 and our engine, in the same job, on the same local page, one browser at a time.
+(tests/_page_bytes.py, HOST_KEYS): stock Firefox 162.0.2 and our engine, in the same job, on the same local page, one browser at a time.
 
-* `stock_launch`: stock Firefox 159.0 driven by Marionette alone (tests/_retail_reference.py), headed, with the pref `webgl.force-enabled` true in its profile: on
+* `stock_launch`: stock Firefox 162.0.2 driven by Marionette alone (tests/_retail_reference.py), headed, with the pref `webgl.force-enabled` true in its profile: on
   the virtual machine of a runner stock blocklists WebGL and, without the pref, gives no WebGL byte at all; and with `gfx.font_rendering.fallback.async` false, so
   that the text it draws is the settled state of the fallback of the fonts (see RETAIL_PREFS). It evaluates tests/page_bytes_probe.js on the page.
 * `stock_launches`: one launch whose result is thrown away (the first browser of a runner draws text with a cold cache of the system fonts), then the launches
@@ -41,7 +41,7 @@ def _profile_prefs(extra: Dict[str, Any]):
 
 
 def stock_launch(retail: str, probe: str, url: str) -> Dict[str, Any]:
-    """The values of the probe (tests/page_bytes_probe.js) read by one launch of stock Firefox 159.0 on `url`."""
+    """The values of the probe (tests/page_bytes_probe.js) read by one launch of stock Firefox 162.0.2 on `url`."""
     session = rr.RetailSession(retail, 1.0)
     with _profile_prefs(RETAIL_PREFS):
         session.__enter__()

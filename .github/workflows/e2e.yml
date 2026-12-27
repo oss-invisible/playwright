@@ -238,15 +238,15 @@ jobs:
 
       # A test of parts 3, 5 and 6 compares with retail Firefox (their rows declare needs_retail). One step per part: the guard of the step limits counts a step held to one part
       # in that part only.
-      - name: The retail Firefox 159.0 for part 3 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 for part 3 (fetched, signature and sha256 verified, never installed)
         if: matrix.part == 3
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
-      - name: The retail Firefox 159.0 for part 5 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 for part 5 (fetched, signature and sha256 verified, never installed)
         if: matrix.part == 5
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
-      - name: The retail Firefox 159.0 for part 6 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 for part 6 (fetched, signature and sha256 verified, never installed)
         if: matrix.part == 6
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
@@ -317,7 +317,7 @@ jobs:
           # stays as it was, with the trap live and after a SIGKILL. It is two tests of a few seconds each, so the limit of the step stays.
           ROOT_FILES: tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py tests/test_the_private_resolver_hides_the_trap_from_the_machine_linux_e2e.py tests/test_a_proxy_reached_over_ipv6_behind_an_exit_without_ipv6_e2e.py
           ROOT_NODES: tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_before_the_tick
-          ROOT_TESTS: "10"
+          ROOT_TESTS: "12"
           # The tests of this suite's rows that ask for the resolver trap (the `trap` fixture, ResolverTrap, _trap_policy), by node id, run AGAIN here as root. The trap is a counting
           # resolver that /etc/resolv.conf is pointed at, which only root can do: in the rows of the parts, run as the runner user, it is missing and the assertions on the machine's
           # resolver are skipped in silence. The rows keep these tests (a test cannot leave a row of main); here INVPW_REQUIRE_TRAP=1 makes a trap that cannot run a failure.
@@ -380,7 +380,7 @@ jobs:
           PY
       # THE SANDBOX E2E (wrapper.e2e.udp.sandbox), as the gate runs it: the browser WITH its sandbox, run by the runner user. On this runner AppArmor
       # refuses user namespaces to a normal user (kernel.apparmor_restrict_unprivileged_userns=1), so the browser of every other step starts WITHOUT the sandbox
-      # of its socket and content processes, and tests/test_the_socket_process_is_sandboxed_e2e.py (which fails unless both have a seccomp filter) can only
+      # of its content processes, and tests/test_the_socket_process_is_sandboxed_e2e.py (which fails unless a tab process has a seccomp filter) can only
       # be green after the restriction is turned off. No row of the parts holds the tests of the suite (SANDBOX_FILES / SANDBOX_NODES are its list: the file
       # and the three situations of the UDP line, which the rows leave to this suite), so the first cannot fail on a runner without the sysctl, and they run
       # here, in part 1 only, after the run and the root step (whatever the sysctl changes cannot reach a launch of the run), as the runner user. Nothing
@@ -849,7 +849,7 @@ jobs:
         with:
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The files of the row wrapper.e2e.stock_twin.fonts
@@ -981,12 +981,12 @@ jobs:
       - name: The add-on of the redirect e2e (pinned by sha256)
         shell: bash
         run: python scripts/ci_lab_addon.py fetch
-      # The tests of the rows of the parts that ask for the retail Firefox 159.0 on Windows (tests/test_software_compositing_is_declared_e2e.py, in
+      # The tests of the rows of the parts that ask for the retail Firefox 162.0.2 on Windows (tests/test_software_compositing_is_declared_e2e.py, in
       # a row of the Windows suite) read it from INVPW_RETAIL_FIREFOX (tests/_retail_reference.py): a missing reference is red. Every part fetches it, which is simpler than
       # telling which part holds such a file; tests/test_a_job_that_runs_a_test_of_the_retail_sets_it.py holds that a job that runs one sets the variable.
       # The limit of this step is 8 minutes: in run 50516506192 (the four Windows parts) the fetch took 10 to 13 seconds, with no cache. With the 30 of the run of the part
       # and 2 for the steps that have none, the limits add up to the 40 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       # The files of the part are the rows `wrapper.e2e.suite.windows.N` of ci/required-suites.json (files, and node ids where a file has tests that skip on
@@ -1139,10 +1139,10 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of ci/ab-network-expected.json about the HTTPS question of a channel: retail Firefox 159 and ours ask the same HTTPS record when a page of an origin opens, on the oracle's lab.
+      # The source of the entry of ci/ab-network-expected.json about the HTTPS question of a channel: retail Firefox 162 and ours ask the same HTTPS record when a page of an origin opens, on the oracle's lab.
       # The test is a file of the row wrapper.e2e.doh, which no job of this file runs: it runs here, with the retail build the dual-stack jobs fetch (the core's script, signature and sha256 verified,
       # never installed). It needs gpg (the Linux archive is read with tarfile, no 7z), which this runner image has, as the runner of the dual-stack jobs does. About 5 minutes expected (three launches of each browser, two trust models), 15 at the most (the test's own guard).
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         if: success() || failure()
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
@@ -1179,7 +1179,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # THE CELLS OF THE NETWORK, Linux: the tests that compare ours with retail Firefox 159 behind a lab proxy, each in a part of its own (part 1: the CONNECTs to a proxy that asks for credentials, part 2: the DoH questions of a visit
+  # THE CELLS OF THE NETWORK, Linux: the tests that compare ours with retail Firefox 162 behind a lab proxy, each in a part of its own (part 1: the CONNECTs to a proxy that asks for credentials, part 2: the DoH questions of a visit
   # behind a proxy, part 3: the slow DoH against the user at home, part 4: speak() of an utterance, part 5: an http page in a CONNECT to its origin that has an HTTPS record, part 6: the lookup that only a new connection waits for, part 7: a page behind a proxy whose DoH does not answer), with the same setup as the network oracle's job (the security state, the engine, the GeoIP database made by the repository, the retail build) and without its A/A, so that the oracle's job holds the oracle and the
   # channel's HTTPS question only.
   e2e-network-cells:
@@ -1250,11 +1250,11 @@ jobs:
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       # The source of the entry of the CONNECTs to a proxy that asks for credentials (the row wrapper.e2e.doh, one file, two cases: an HTTP proxy and an HTTPS proxy): behind a lab proxy that answers a CONNECT with no Proxy-Authorization
-      # with a 407, in every part of a visit of four new sites ours sends no more CONNECTs without the credentials than retail Firefox 159 does behind the same double (a few at the start, none after), has a tunnel served in every part, and
+      # with a 407, in every part of a visit of four new sites ours sends no more CONNECTs without the credentials than retail Firefox 162 does behind the same double (a few at the start, none after), has a tunnel served in every part, and
       # discovers its exit through the double. The retail build is the one fetched above. Part 1 of this job. The step took 20 seconds on Linux and 25 seconds on Windows in run 50554311024, and 18 seconds on Linux and 21 seconds on Windows in
       # run 50555952004.
       - name: Run the CONNECTs to a proxy that asks for credentials, retail and ours
@@ -1273,7 +1273,7 @@ jobs:
           sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of the DoH questions of a visit behind a proxy (the row wrapper.e2e.doh, one file, four cases: an HTTP proxy and a SOCKS5 proxy, each with names that have only an A record and with names that have an A and an AAAA record): in a visit of four new sites each with a fetch of a new third-party name, for every host and
-      # every type (HTTPS, A, AAAA) ours asks the DoH of the lab no more questions than retail Firefox 159 connected directly asks for the same shape of names (the count of the retail run of the same test, one run for each shape), counted from the FakeDoh once the browser ended and the FakeDoh has no connection in service, and where retail
+      # every type (HTTPS, A, AAAA) ours asks the DoH of the lab no more questions than retail Firefox 162 connected directly asks for the same shape of names (the count of the retail run of the same test, one run for each shape), counted from the FakeDoh once the browser ended and the FakeDoh has no connection in service, and where retail
       # with its default prefs behind the same proxy loads, ours loads. The retail build is the one fetched above. Part 2 of this job. The step took 51 seconds on Linux and 64 seconds on Windows in run 50549935938.
       - name: Run the DoH questions of a visit, retail connected directly and ours behind a proxy
         if: matrix.part == 2
@@ -1291,7 +1291,7 @@ jobs:
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of the slow DoH against the user at home (the row wrapper.e2e.doh, one test, four cases: the address road and the name road of a SOCKS5 proxy, the HTTP proxy and the HTTPS proxy): a fetch of a new name whose DoH answer the FakeDoh holds 5 seconds, from a page of ours behind the lab proxy,
-      # against retail Firefox 159 connected directly in TRR mode 3 to the same FakeDoh, both with Happy Eyeballs on (read back in each) and the default timeouts. It compares the outcome of the load, the DNS phase (one of the three forms of retail, and on the name road a fourth) and the first
+      # against retail Firefox 162 connected directly in TRR mode 3 to the same FakeDoh, both with Happy Eyeballs on (read back in each) and the default timeouts. It compares the outcome of the load, the DNS phase (one of the three forms of retail, and on the name road a fourth) and the first
       # byte (at the floor of the held time and at most 1.5 times the first byte of retail in the same run) and the start of the connection (connectStart - domainLookupEnd, in the window that three fetches of retail in the same run give). The retail build is the one fetched above. Part 3 of this job, on the published engine. The limit of the step is 12 minutes, five times the ESTIMATED duration of the four cases (135 s): the two cases took 61.0 s on Linux and 60.1 s on Windows
       # (run 50596823482, jobs 156122942790 and 156122843509), about 30 s a case, and two more fetches of home; the first run of the four cases replaces the estimate with its measure. The name road declares no exit (its proxy refuses the echoes), as in the test.
       - name: Run the slow DoH in TRR mode 3, retail connected directly and ours behind a proxy
@@ -1309,7 +1309,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of speak() against retail (the row wrapper.e2e.doh, one test): one utterance of two words at volume 0, on ours and on retail Firefox 159 on the same runner, the events in the order they come (start, boundary with its name, end or error). The decision of 20/12 is that speak()
+      # The source of the entry of speak() against retail (the row wrapper.e2e.doh, one test): one utterance of two words at volume 0, on ours and on retail Firefox 162 on the same runner, the events in the order they come (start, boundary with its name, end or error). The decision of 20/12 is that speak()
       # stays as it is, forwarded to the speech service of the host, so on Windows ours gives retail's sequence and on Linux, where the runner has no speech engine of retail's kind, ours ends with the one error: what each system gives is read in the test (OS_NAME), red if either of them changes. The retail build is the one fetched above. Part 4 of this job, on the published engine.
       - name: Run speak() of an utterance, retail and ours
         if: matrix.part == 4
@@ -1326,7 +1326,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job.
+      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 162 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job.
       - name: Run a proxy that opens only an allow list, retail and ours
         if: matrix.part == 4
         timeout-minutes: 10
@@ -1342,7 +1342,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, one test): retail Firefox 159 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy. Part 1 of this job.
+      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, one test): retail Firefox 162 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy. Part 1 of this job.
       - name: Run a proxy that asks for a password, retail with a saved login and ours
         if: matrix.part == 1
         timeout-minutes: 10
@@ -1358,7 +1358,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of an http page in a CONNECT to its origin (the row wrapper.e2e.doh, one file, one test): a page of an http origin that has an HTTPS record, loaded behind an HTTP lab proxy that accepts a CONNECT to the origin's port, reads what retail Firefox 159
+      # The source of the entry of an http page in a CONNECT to its origin (the row wrapper.e2e.doh, one file, one test): a page of an http origin that has an HTTPS record, loaded behind an HTTP lab proxy that accepts a CONNECT to the origin's port, reads what retail Firefox 162
       # reads when it sends the same request to the same proxy in the absolute form (location.protocol and the servers that answered), with retail connected directly in TRR mode 3 as the control of the lab. The retail build is the one fetched above. Part 5 of this job.
       - name: Run an http page in a CONNECT to its origin, retail in the absolute form and ours behind an HTTP proxy
         if: matrix.part == 5
@@ -1375,7 +1375,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, six tests): retail Firefox 159 connected directly to the FakeDoh is the control. Part 6 of this job.
+      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, six tests): retail Firefox 162 connected directly to the FakeDoh is the control. Part 6 of this job.
       # The limit of the step, 10 minutes, is the least a step that runs tests has; to be checked against its first measured run (at least five times the duration).
       - name: Run the wait for the lookup of a name, retail connected directly and ours behind a proxy
         if: matrix.part == 6
@@ -1409,7 +1409,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of a page behind a proxy whose DoH does not answer (the row wrapper.e2e.doh, one file, eight cases): retail Firefox 159 behind the same proxy and provider is the control of every case. Part 7 of this job.
+      # The source of the entry of a page behind a proxy whose DoH does not answer (the row wrapper.e2e.doh, one file, eight cases): retail Firefox 162 behind the same proxy and provider is the control of every case. Part 7 of this job.
       # The limit of the step, 10 minutes, is the least a step that runs tests has; to be checked against its first measured run (at least five times the duration).
       - name: Run a page behind a proxy whose DoH does not answer, retail and ours
         if: matrix.part == 7
@@ -1427,7 +1427,7 @@ jobs:
           sys.exit(0 if counts == {"tests": 8, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of the connections to the telemetry host (the row wrapper.e2e.doh, one file, one test): behind a lab proxy that asks for a password, HTTP and SOCKS5, no process of ours connects straight to the telemetry host after the close,
-      # and retail Firefox 159 does (the calibration of the probe). The host is pointed at the loopback in the hosts file and a sink of the test listens on port 443. Part 8 of this job.
+      # and retail Firefox 162 does (the calibration of the probe). The host is pointed at the loopback in the hosts file and a sink of the test listens on port 443. Part 8 of this job.
       # The limit of the step, 10 minutes, is the least a step that runs tests has; to be checked against its first measured run (at least five times the duration).
       - name: Run the connections to the telemetry host after a close behind a proxy with a password, retail and ours
         if: matrix.part == 8
@@ -1571,10 +1571,10 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of ci/ab-network-expected.json about the HTTPS question of a channel: retail Firefox 159 and ours ask the same HTTPS record when a page of an origin opens, on the oracle's lab.
+      # The source of the entry of ci/ab-network-expected.json about the HTTPS question of a channel: retail Firefox 162 and ours ask the same HTTPS record when a page of an origin opens, on the oracle's lab.
       # The test is a file of the row wrapper.e2e.doh, which no job of this file runs: it runs here, with the retail build the dual-stack jobs fetch (the core's script, signature and sha256 verified,
       # never installed). It needs Git's gpg and 7-Zip, which this runner image has, as the runner of the dual-stack jobs does. About 5 minutes expected (three launches of each browser, two trust models), 15 at the most (the test's own guard).
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         if: success() || failure()
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
@@ -1620,7 +1620,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # THE CELLS OF THE NETWORK, Windows: the tests that compare ours with retail Firefox 159 behind a lab proxy, each in a part of its own (part 1: the CONNECTs to a proxy that asks for credentials, part 2: the DoH questions of a visit
+  # THE CELLS OF THE NETWORK, Windows: the tests that compare ours with retail Firefox 162 behind a lab proxy, each in a part of its own (part 1: the CONNECTs to a proxy that asks for credentials, part 2: the DoH questions of a visit
   # behind a proxy, part 3: the slow DoH against the user at home, part 4: speak() of an utterance, part 5: an http page in a CONNECT to its origin that has an HTTPS record, part 6: the lookup that only a new connection waits for, part 7: a page behind a proxy whose DoH does not answer), with the same setup as the network oracle's job (the security state, the engine, the GeoIP database made by the repository, the retail build) and without its A/A, so that the oracle's job holds the oracle and the
   # channel's HTTPS question only.
   e2e-network-cells-windows:
@@ -1703,11 +1703,11 @@ jobs:
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       # The source of the entry of the CONNECTs to a proxy that asks for credentials (the row wrapper.e2e.doh, one file, two cases: an HTTP proxy and an HTTPS proxy): behind a lab proxy that answers a CONNECT with no Proxy-Authorization
-      # with a 407, in every part of a visit of four new sites ours sends no more CONNECTs without the credentials than retail Firefox 159 does behind the same double (a few at the start, none after), has a tunnel served in every part, and
+      # with a 407, in every part of a visit of four new sites ours sends no more CONNECTs without the credentials than retail Firefox 162 does behind the same double (a few at the start, none after), has a tunnel served in every part, and
       # discovers its exit through the double. The retail build is the one fetched above. Part 1 of this job. The step took 20 seconds on Linux and 25 seconds on Windows in run 50554311024, and 18 seconds on Linux and 21 seconds on Windows in
       # run 50555952004.
       - name: Run the CONNECTs to a proxy that asks for credentials, retail and ours
@@ -1726,7 +1726,7 @@ jobs:
           sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of the DoH questions of a visit behind a proxy (the row wrapper.e2e.doh, one file, four cases: an HTTP proxy and a SOCKS5 proxy, each with names that have only an A record and with names that have an A and an AAAA record): in a visit of four new sites each with a fetch of a new third-party name, for every host and
-      # every type (HTTPS, A, AAAA) ours asks the DoH of the lab no more questions than retail Firefox 159 connected directly asks for the same shape of names (the count of the retail run of the same test, one run for each shape), counted from the FakeDoh once the browser ended and the FakeDoh has no connection in service, and where retail
+      # every type (HTTPS, A, AAAA) ours asks the DoH of the lab no more questions than retail Firefox 162 connected directly asks for the same shape of names (the count of the retail run of the same test, one run for each shape), counted from the FakeDoh once the browser ended and the FakeDoh has no connection in service, and where retail
       # with its default prefs behind the same proxy loads, ours loads. The retail build is the one fetched above. Part 2 of this job. The step took 51 seconds on Linux and 64 seconds on Windows in run 50549935938.
       - name: Run the DoH questions of a visit, retail connected directly and ours behind a proxy
         if: matrix.part == 2
@@ -1744,7 +1744,7 @@ jobs:
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of the slow DoH against the user at home (the row wrapper.e2e.doh, one test, four cases: the address road and the name road of a SOCKS5 proxy, the HTTP proxy and the HTTPS proxy): a fetch of a new name whose DoH answer the FakeDoh holds 5 seconds, from a page of ours behind the lab proxy,
-      # against retail Firefox 159 connected directly in TRR mode 3 to the same FakeDoh, both with Happy Eyeballs on (read back in each) and the default timeouts. It compares the outcome of the load, the DNS phase (one of the three forms of retail, and on the name road a fourth) and the first
+      # against retail Firefox 162 connected directly in TRR mode 3 to the same FakeDoh, both with Happy Eyeballs on (read back in each) and the default timeouts. It compares the outcome of the load, the DNS phase (one of the three forms of retail, and on the name road a fourth) and the first
       # byte (at the floor of the held time and at most 1.5 times the first byte of retail in the same run) and the start of the connection (connectStart - domainLookupEnd, in the window that three fetches of retail in the same run give). The retail build is the one fetched above. Part 3 of this job, on the published engine. The limit of the step is 12 minutes, five times the ESTIMATED duration of the four cases (135 s): the two cases took 61.0 s on Linux and 60.1 s on Windows
       # (run 50596823482, jobs 156122942790 and 156122843509), about 30 s a case, and two more fetches of home; the first run of the four cases replaces the estimate with its measure. The name road declares no exit (its proxy refuses the echoes), as in the test.
       - name: Run the slow DoH in TRR mode 3, retail connected directly and ours behind a proxy
@@ -1762,7 +1762,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of speak() against retail (the row wrapper.e2e.doh, one test): one utterance of two words at volume 0, on ours and on retail Firefox 159 on the same runner, the events in the order they come (start, boundary with its name, end or error). The decision of 20/12 is that speak()
+      # The source of the entry of speak() against retail (the row wrapper.e2e.doh, one test): one utterance of two words at volume 0, on ours and on retail Firefox 162 on the same runner, the events in the order they come (start, boundary with its name, end or error). The decision of 20/12 is that speak()
       # stays as it is, forwarded to the speech service of the host, so on Windows ours gives retail's sequence and on Linux, where the runner has no speech engine of retail's kind, ours ends with the one error: what each system gives is read in the test (OS_NAME), red if either of them changes. The retail build is the one fetched above. Part 4 of this job, on the published engine.
       - name: Run speak() of an utterance, retail and ours
         if: matrix.part == 4
@@ -1779,7 +1779,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job.
+      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 162 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job.
       - name: Run a proxy that opens only an allow list, retail and ours
         if: matrix.part == 4
         timeout-minutes: 10
@@ -1795,7 +1795,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, one test): retail Firefox 159 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy. Part 1 of this job.
+      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, one test): retail Firefox 162 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy. Part 1 of this job.
       - name: Run a proxy that asks for a password, retail with a saved login and ours
         if: matrix.part == 1
         timeout-minutes: 10
@@ -1811,7 +1811,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of an http page in a CONNECT to its origin (the row wrapper.e2e.doh, one file, one test): a page of an http origin that has an HTTPS record, loaded behind an HTTP lab proxy that accepts a CONNECT to the origin's port, reads what retail Firefox 159
+      # The source of the entry of an http page in a CONNECT to its origin (the row wrapper.e2e.doh, one file, one test): a page of an http origin that has an HTTPS record, loaded behind an HTTP lab proxy that accepts a CONNECT to the origin's port, reads what retail Firefox 162
       # reads when it sends the same request to the same proxy in the absolute form (location.protocol and the servers that answered), with retail connected directly in TRR mode 3 as the control of the lab. The retail build is the one fetched above. Part 5 of this job.
       - name: Run an http page in a CONNECT to its origin, retail in the absolute form and ours behind an HTTP proxy
         if: matrix.part == 5
@@ -1828,7 +1828,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, six tests): retail Firefox 159 connected directly to the FakeDoh is the control. Part 6 of this job.
+      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, six tests): retail Firefox 162 connected directly to the FakeDoh is the control. Part 6 of this job.
       # The limit of the step, 10 minutes, is the least a step that runs tests has; to be checked against its first measured run (at least five times the duration).
       - name: Run the wait for the lookup of a name, retail connected directly and ours behind a proxy
         if: matrix.part == 6
@@ -1845,7 +1845,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 6, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of a page behind a proxy whose DoH does not answer (the row wrapper.e2e.doh, one file, eight cases): retail Firefox 159 behind the same proxy and provider is the control of every case. Part 7 of this job.
+      # The source of the entry of a page behind a proxy whose DoH does not answer (the row wrapper.e2e.doh, one file, eight cases): retail Firefox 162 behind the same proxy and provider is the control of every case. Part 7 of this job.
       # The limit of the step, 10 minutes, is the least a step that runs tests has; to be checked against its first measured run (at least five times the duration).
       - name: Run a page behind a proxy whose DoH does not answer, retail and ours
         if: matrix.part == 7
@@ -1863,7 +1863,7 @@ jobs:
           sys.exit(0 if counts == {"tests": 8, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of the connections to the telemetry host (the row wrapper.e2e.doh, one file, one test): behind a lab proxy that asks for a password, HTTP and SOCKS5, no process of ours connects straight to the telemetry host after the close,
-      # and retail Firefox 159 does (the calibration of the probe). The host is pointed at the loopback in the hosts file and a sink of the test listens on port 443. Part 8 of this job.
+      # and retail Firefox 162 does (the calibration of the probe). The host is pointed at the loopback in the hosts file and a sink of the test listens on port 443. Part 8 of this job.
       # The limit of the step, 10 minutes, is the least a step that runs tests has; to be checked against its first measured run (at least five times the duration).
       - name: Run the connections to the telemetry host after a close behind a proxy with a password, retail and ours
         if: matrix.part == 8
@@ -1944,6 +1944,7 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.orb, part: 1, of: 1, display: true }
           - { suite: wrapper.e2e.stock_twin.translations, part: 1, of: 1, display: true }
           - { suite: wrapper.e2e.stock_twin.worker_canvas, part: 1, of: 1, display: true }
+          - { suite: wrapper.e2e.stock_twin.press_again, part: 1, of: 1 }
           - { suite: wrapper.e2e.distributions.linux.1, part: 1, of: 1 }
           - { suite: wrapper.e2e.distributions.linux.2, part: 1, of: 1 }
           - { suite: wrapper.e2e.distributions.linux.3, part: 1, of: 1 }
@@ -1998,7 +1999,7 @@ jobs:
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       - name: The add-on of the redirect e2e (pinned by sha256, as the gate)
@@ -2099,6 +2100,7 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.orb, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.translations, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.worker_canvas, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.press_again, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.ice, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.host_floor, part: 1, of: 1, runner: windows-2022 }
           - { suite: wrapper.e2e.coherence.1, part: 1, of: 1, runner: windows-latest }
@@ -2144,7 +2146,7 @@ jobs:
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       - name: The runner's screen is 1920x1080, as the gate
@@ -3519,7 +3521,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # ``The network matrix of the dual-stack lab``: tests/test_dualstack_matrix_e2e.py, our browser and RETAIL Firefox 159 reading the same cells in the same lab (tests/_dualstack_lab.py),
+  # ``The network matrix of the dual-stack lab``: tests/test_dualstack_matrix_e2e.py, our browser and RETAIL Firefox 162 reading the same cells in the same lab (tests/_dualstack_lab.py),
   # the verdict "the same outcome as retail" or a difference declared in tests/gates/dualstack_known_differences.json. The file is split by DUALSTACK_PART (i/n) in the rows
   # `wrapper.e2e.dualstack.linux.1` to `.7` and `wrapper.e2e.dualstack.windows.1` to `.7` of ci/required-suites.json, of 15 minutes at most (the cells share the machine with no other
   # browser, no xdist, no rerun; a cell that lacks one of its declared differences is read three more times inside the test, tests/_dualstack_matrix.py MORE_LOOKS); the shared e2e jobs leave the file out (the exclusion of tests/test_the_e2e_suite_is_accounted_for.py). Windows runs one part in a job, as an administrator,
@@ -3533,7 +3535,7 @@ jobs:
   # `extras-b` (the second, 8 minutes) and `extras-c` (the fourth, 3 minutes) of the matrix of the job: three jobs of their own that run none of the parts. With them in the job of pair 1 that job took the matrix of its two parts and 450 s of those steps, more than the
   # 12 minutes the pairs are held to, and each entry is held to the same limit with the limits of its steps (tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py). The pairs are the rows of the registry and the entries
   # `extras-*` are no row: the four files are counted by the row `wrapper.e2e.doh`, each step counts its own tests, and the job is one check of the run whatever its entries are.
-  # The retail build is the official Firefox 159.0, fetched and verified by the core's scripts/retail/firefox_build.py (signature and sha256), never installed;
+  # The retail build is the official Firefox 162.0.2, fetched and verified by the core's scripts/retail/firefox_build.py (signature and sha256), never installed;
   # scripts/dualstack_probe.py retail-env writes where it is. The file of known differences may only shorten against main: origin/main is fetched, and a copy of main's file named by
   # DUALSTACK_MAIN_KNOWN, and the slots main does not judge on each cell (computed from main's own code, a new entry on such a column is allowed) in a copy named by DUALSTACK_MAIN_UNJUDGED (a root run has no business reading the runner's checkout through git). The report of each part (JSON and Markdown, DUALSTACK_REPORT_DIR) is uploaded.
   # The number of parts is written in no job: a step counts the rows of its system in ci/required-suites.json (DUALSTACK_PARTS: the rows, times the parts a job runs), and
@@ -3701,11 +3703,11 @@ jobs:
             scripts/retail/
             captures/runner/
           sparse-checkout-cone-mode: false
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed; in /opt/retail, where root reads it)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed; in /opt/retail, where root reads it)
         run: |
           sudo mkdir -p /opt/retail
           sudo chown "$(id -u):$(id -g)" /opt/retail
-          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work /opt/retail
+          python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work /opt/retail
           chmod -R go+rX /opt/retail
           python scripts/dualstack_probe.py retail-env --work /opt/retail >> "$GITHUB_ENV"
       - name: Mozilla unreachable from the runner (the dispatch asked for it, its addresses blocked before the lab is built and the block proved by a connection that fails)
@@ -3790,7 +3792,7 @@ jobs:
           PY
           exit "$STATUS"
       # The page behind a proxy that takes the name, once for the system (the entry `extras-a`): tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py, a file of the row
-      # wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours behind the same class of proxy, on loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the
+      # wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 162 and ours behind the same class of proxy, on loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the
       # matrix above launches both (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here; the retail session makes its own display, ours is headless), on the engine the core of the lab seals (the input
       # `core_ref` of a dispatch names another core, and with it another engine). Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the parts apart.
       # Limit 10 minutes: the step took 10 s on Linux pair 1 (run 50546103076, job 155964817525) and pytest alone 13 s (run 50545659466, job 155963489551, 2 failed in 12.57 s), and 72 s in job extras-a of run 50655410959 (failed, not cut by the limit), so five times that is 6 minutes: the limit is the 10 every step that runs tests has at least.
@@ -3817,7 +3819,7 @@ jobs:
           PY
       # A new context behind a proxy finds its DoH connection open, once for the system (the entry `extras-b`): tests/test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py, a file of the row
       # wrapper.e2e.doh, which no other job of this file runs. Four cases for each of an HTTP, an HTTPS and a SOCKS5 proxy of the lab: ours in a context with a proxy of its own, ours in a context under the launch proxy,
-      # retail Firefox 159 behind the same kind of proxy, and the same retail with the start of a home Firefox; each is judged on the outcome (the DoH tunnel open before the first navigation and none opened by it), never on a time. Two negative edges: a context made without a page opens no DoH tunnel (each proxy), and a direct context opens no DoH connection.
+      # retail Firefox 162 behind the same kind of proxy, and the same retail with the start of a home Firefox; each is judged on the outcome (the DoH tunnel open before the first navigation and none opened by it), never on a time. Two negative edges: a context made without a page opens no DoH tunnel (each proxy), and a direct context opens no DoH connection.
       # On loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the matrix above launches both (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here; the retail session makes its own display, ours is headless), on the engine the core of the lab seals. Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the parts apart.
       # The Firefox log of the case is written only when the dispatch asks for it (DUALSTACK_MOZLOG), into the folder DOH_WARM_REPORT_DIR of the report, and is deleted when it carries a proxy login.
       # Limit 28 minutes: the step took 74 s on Linux pair 1 (run 50546103076) and pytest alone 131 s (run 50545659466, job 155963489551, 6 failed, 10 passed in 130.88 s), and 327 s (5.5 minutes) in job extras-b of run 50655410959 (failed, not cut by the limit); five times that is 27.25 minutes.
@@ -3872,7 +3874,7 @@ jobs:
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The proxy sees one request without credentials for the captive portal, once for the system (the entry `extras-c`): tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py, a file of the row
-      # wrapper.e2e.doh, which no other job of this file runs. Four cases: ours and retail Firefox 159, each behind an HTTP and an HTTPS lab proxy that asks for credentials (407), the captive portal check on; ours sends the portal ONE request
+      # wrapper.e2e.doh, which no other job of this file runs. Four cases: ours and retail Firefox 162, each behind an HTTP and an HTTPS lab proxy that asks for credentials (407), the captive portal check on; ours sends the portal ONE request
       # without credentials and the first page none, retail is the model. It runs on the engine the core of the lab seals (the input `core_ref` of a dispatch names another core, and with it another engine) and NOT in the jobs
       # `e2e-network-cells*`, where the engine is the published one: it does not hold the contract the cell asks for, and the cell would be red by construction.
       # On loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the steps above launch both (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here).
@@ -3899,7 +3901,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 162 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
       # Limit 10 minutes, over five times its longest measured duration (48 s).
       - name: A refused HTTP/3 address behind a proxy leaves nothing alive, retail and ours (extras-c)
         if: (success() || failure()) && matrix.pair == 'extras-c'
@@ -3922,7 +3924,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 162 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
       # Limit 10 minutes, over five times its longest measured duration (20 s).
       - name: A refused preconnect to an HTTP/3 address, retail and ours (extras-c)
         if: (success() || failure()) && matrix.pair == 'extras-c'
@@ -3945,7 +3947,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 162 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
       # Limit 10 minutes: four browsers in one test, not measured yet.
       - name: A preconnect to a local address, retail and ours (extras-c)
         if: (success() || failure()) && matrix.pair == 'extras-c'
@@ -4016,7 +4018,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # F94: the connections a site counts behind a SOCKS5 proxy at a distance, against retail Firefox 159 at the same distance (tests/test_f94_tunnel_cost_e2e.py), in the dual-stack lab with netem.
+  # F94: the connections a site counts behind a SOCKS5 proxy at a distance, against retail Firefox 162 at the same distance (tests/test_f94_tunnel_cost_e2e.py), in the dual-stack lab with netem.
   # Its verdict is its own step: three tests, none failed, none skipped.
   e2e-f94-linux:
     name: e2e (tunnel cost, linux)
@@ -4118,11 +4120,11 @@ jobs:
             scripts/retail/
             captures/runner/
           sparse-checkout-cone-mode: false
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed; in /opt/retail, where root reads it)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed; in /opt/retail, where root reads it)
         run: |
           sudo mkdir -p /opt/retail
           sudo chown "$(id -u):$(id -g)" /opt/retail
-          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work /opt/retail
+          python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work /opt/retail
           chmod -R go+rX /opt/retail
           python scripts/dualstack_probe.py retail-env --work /opt/retail >> "$GITHUB_ENV"
       - name: netem, the module of the delayed legs
@@ -4325,7 +4327,7 @@ jobs:
           fi
           (cd tests && python -c "import json, sys, _dualstack_matrix as m; status, table = m.main_unjudged_slots(); assert status != 'unknown', 'origin/main cannot be read'; json.dump(table, open(sys.argv[1], 'w'))" "$RUNNER_TEMP/unjudged-main.json")
           echo "DUALSTACK_MAIN_UNJUDGED=$RUNNER_TEMP/unjudged-main.json" >> "$GITHUB_ENV"
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         uses: ./.github/actions/retail-firefox
       - name: Mozilla unreachable from the runner (the dispatch asked for it, its addresses blocked before the lab is built and the block proved by a connection that fails)
         if: inputs.mozilla_unreachable
@@ -4349,7 +4351,7 @@ jobs:
         if: always()
         run: python scripts/runner_renewals.py
       # The page behind a proxy that takes the name, once for the system (the first part): tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py, a file of the row
-      # wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours behind the same class of proxy, on loopback, on the engine the core of the lab seals (the input `core_ref` of a dispatch names
+      # wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 162 and ours behind the same class of proxy, on loopback, on the engine the core of the lab seals (the input `core_ref` of a dispatch names
       # another core, and with it another engine). Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
       - name: The page behind a proxy that takes the name, retail and ours (first part)
         if: (success() || failure()) && matrix.part == 1
@@ -4368,7 +4370,7 @@ jobs:
           PY
       # A new context behind a proxy finds its DoH connection open, once for the system (second part): tests/test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py, a file of the row
       # wrapper.e2e.doh, which no other job of this file runs. Four cases for each of an HTTP, an HTTPS and a SOCKS5 proxy of the lab: ours in a context with a proxy of its own, ours in a context under the launch proxy,
-      # retail Firefox 159 behind the same kind of proxy, and the same retail with the start of a home Firefox; each is judged on the outcome (the DoH tunnel open before the first navigation and none opened by it), never on a time. Two negative edges: a context made without a page opens no DoH tunnel (each proxy), and a direct context opens no DoH connection.
+      # retail Firefox 162 behind the same kind of proxy, and the same retail with the start of a home Firefox; each is judged on the outcome (the DoH tunnel open before the first navigation and none opened by it), never on a time. Two negative edges: a context made without a page opens no DoH tunnel (each proxy), and a direct context opens no DoH connection.
       # On loopback, as the runner's user (no namespace), on the engine the core of the lab seals. Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
       # The Firefox log of the case is written only when the dispatch asks for it (DUALSTACK_MOZLOG), into the folder DOH_WARM_REPORT_DIR of the report, and is deleted when it carries a proxy login.
       # Limit 13 minutes: the step took 80 s on Windows part 2 (run 50546103076, job 155964736081, 22:23:05-22:24:25) and 146 s on the published engine (run 50549807773, job 155976348148, 22:54:13-22:56:39, pytest 6 failed, 10 passed in 145.42s), and five times the longest is 12.2 minutes.
@@ -4411,7 +4413,7 @@ jobs:
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The proxy sees one request without credentials for the captive portal, once for the system (third part): tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py, a file of the row
-      # wrapper.e2e.doh, which no other job of this file runs. Four cases: ours and retail Firefox 159, each behind an HTTP and an HTTPS lab proxy that asks for credentials (407), the captive portal check on; ours sends the portal ONE request
+      # wrapper.e2e.doh, which no other job of this file runs. Four cases: ours and retail Firefox 162, each behind an HTTP and an HTTPS lab proxy that asks for credentials (407), the captive portal check on; ours sends the portal ONE request
       # without credentials and the first page none, retail is the model. It runs on the engine the core of the lab seals (the input `core_ref` of a dispatch names another core, and with it another engine) and NOT in the jobs
       # `e2e-network-cells*`, where the engine is the published one: it does not hold the contract the cell asks for, and the cell would be red by construction.
       # On loopback, as the runner's user (no namespace).
@@ -4432,7 +4434,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 162 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
       # Limit 10 minutes, over five times its longest measured duration (48 s).
       - name: A refused HTTP/3 address behind a proxy leaves nothing alive, retail and ours (part 4)
         if: (success() || failure()) && matrix.part == 4
@@ -4449,7 +4451,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 162 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
       # Limit 10 minutes, over five times its longest measured duration (20 s).
       - name: A refused preconnect to an HTTP/3 address, retail and ours (part 5)
         if: (success() || failure()) && matrix.part == 5
@@ -4466,7 +4468,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 162 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
       # Limit 10 minutes: four browsers in one test, not measured yet.
       - name: A preconnect to a local address, retail and ours (part 5)
         if: (success() || failure()) && matrix.part == 5

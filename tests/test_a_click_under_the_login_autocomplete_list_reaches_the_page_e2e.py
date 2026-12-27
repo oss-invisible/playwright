@@ -19,7 +19,8 @@ from typing import Any, Iterator, List, Tuple
 
 import pytest
 from _fission_frames import Sites
-from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, BrokenControl, Chrome
+import _marionette
+from _stock_twin import PRODUCT_FOCUS_PREFS, BrokenControl, Chrome
 from _window_origin import CASES, DEADLINE_S, launch_case, observe, wait_for
 
 pytestmark = pytest.mark.e2e
@@ -48,10 +49,6 @@ window.__read = () => ({events: window.__events.slice(), active: document.active
 window.__reset = () => { window.__events.length = 0; };
 </script>"""
 
-#: The prefs of the launch. ``-marionette`` applies Marionette's recommended preferences, which set ``signon.rememberSignons`` to false on the default branch, and a real user's Firefox has it true (the default):
-#: the user branch, which wins over the default one, gets it back, so the login manager marks the field and the list opens.
-EXTRA_PREFS = {**PRODUCT_FOCUS_PREFS, "marionette.port": 0, "signon.rememberSignons": True}
-
 #: The state of the autocomplete list, read in the chrome (``absent`` where the element is not there).
 STATE_JS = """
 const win = Services.wm.getMostRecentWindow("navigator:browser");
@@ -75,7 +72,7 @@ return JSON.stringify({});
 def _session(firefox_binary: str, monkeypatch, case: str) -> Iterator[Tuple[Any, Any, Chrome, Sites]]:
     """Our browser on ``case`` with the login page served: ``(page, context, chrome, sites)``. The first page is kept open (the window the chrome session waits for)."""
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
-    with Sites() as sites, launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs=EXTRA_PREFS) as browser:
+    with Sites() as sites, launch_case(firefox_binary, case, **_marionette.launch(PRODUCT_FOCUS_PREFS)) as browser:
         sites.route("A", "/login", PAGE)
         holder = browser.new_page()
         chrome = Chrome(holder)

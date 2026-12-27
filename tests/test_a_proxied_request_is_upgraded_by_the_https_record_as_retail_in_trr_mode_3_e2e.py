@@ -1,4 +1,4 @@
-"""E2E: a page of an http origin that has an HTTPS record is loaded over https behind a SOCKS5 proxy, as retail Firefox 159 in TRR mode 3 loads it.
+"""E2E: a page of an http origin that has an HTTPS record is loaded over https behind a SOCKS5 proxy, as retail Firefox 162 in TRR mode 3 loads it.
 
 What it proves. Our channel behind a proxy runs the same TRR mechanism as Mozilla's TRR channel for the upgrade by the HTTPS record (``nsHttpChannel::MaybeUseHTTPSRRForUpgrade`` and ``OnHTTPSRRAvailable``): given the record, the navigation to the http origin is made over https. Why the reference is retail in TRR mode 3 and not default retail: default retail has no DoH in its profile and resolves through the system or the proxy, so mode 3 with the lab's DoH provider is the only way to make retail use the same resolver as ours.
 It is NOT the parity of a page with the user at home. That parity is given by the dual-stack matrix, ``tests/_dualstack_matrix.py``: the column ``https_rr.<dest>`` (``https_rr.h3hint``, the one destination of the standard workload, :373, whose name has an HTTPS record, :130) reads whether the browser asks the HTTPS record of the name (``https_rr_readings``, :1560) in the proxy cells (``_proxy_cells``, :514-531) against the user at home on the road of the proxy (``road_references``, :405; ``ref_family``, :216). No cell of the matrix compares the upgrade itself (``location.protocol`` of the page after the navigation) with the user at home yet.
@@ -12,7 +12,7 @@ channel with a proxy).
 
 The arms. One lab (``_proxy_lab.Lab``: a FakeDoh, the CA, the plain page, the TLS site, the lab proxies; loopback only), one fresh browser per arm and a new name of the zone for each, because a browser caches the HTTPS record after its first lookup:
 
-* ``retail, record``: retail Firefox 159 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip), directly connected, resolving by DoH to the FakeDoh (``network.trr.mode`` 3, ``_proxy_lab.RETAIL_PREFS`` plus the
+* ``retail, record``: retail Firefox 162 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip), directly connected, resolving by DoH to the FakeDoh (``network.trr.mode`` 3, ``_proxy_lab.RETAIL_PREFS`` plus the
   provider of the lab), on a profile that already trusts the lab CA; the name has an HTTPS record;
 * ``retail, no record``: the same browser and the same name of the zone, with no HTTPS record under ``_<port>._https.<name>`` (the name exists, NOERROR with no data);
 * ``ours, record``: ours behind the SOCKS5 lab proxy, launched as the product launches it (the proxy goes to the core, the provider is the FakeDoh's), the name with the same record.
@@ -103,7 +103,7 @@ def test_a_navigation_to_an_http_origin_with_an_https_record_is_upgraded_behind_
         listing = "; ".join(_line(label, readings[label]) for label in ("retail, record", "retail, no record"))
         with_record, without = readings["retail, record"], readings["retail, no record"]
         if _secured(with_record) != ("https:", ["https"]) or without != {"protocol": "http:", "served": [("http", lab.page_port)]}:
-            raise BrokenControl("retail Firefox 159 in TRR mode 3 did not read https: from the page whose origin has the HTTPS record (served over TLS) and http: from the page whose origin has none (served by the plain page), "
+            raise BrokenControl("retail Firefox 162 in TRR mode 3 did not read https: from the page whose origin has the HTTPS record (served over TLS) and http: from the page whose origin has none (served by the plain page), "
                                 "so the lab or the reference is broken and this says nothing about ours. %s. TLS handshakes the servers of the lab saw fail: %s; certificate of the TLS site: %s\n  %s"
                                 % (listing, lab.tls_errors or "none", lab.site_certificate[0], timeline(lab.doh, [])))
         with ours_tab(lab, "socks5", lab.trust_model(), tmp_path) as (evaluate, _pause, goto, proxy):

@@ -438,16 +438,14 @@ _RELAY_PROBE_JS = r"""async (stun) => {
 }"""
 
 
-# The two prefs that decide where ICE runs are LOCKED to the retail value by the engine (toolkit/xre/nsAppRunner.cpp, after the user
-# prefs are loaded): a caller that asks for the ICE in the process of the page, or for no socket process, gets the socket process all the
-# same, and the srflx is born through the relay. Both rows below are such callers; the first is the default.
+# Firefox 162 has no socket process (Mozilla bug 2077172): the sockets of ICE are the parent's, and neither pref below exists any more. The rows
+# are callers that set a name nothing reads; they give the srflx through the relay as the default does.
 _ICE_PREFS = [
-    {},                                                          # the engine's default: ICE in the socket process
-    {"media.peerconnection.mtransport_process": False},          # a caller asks for the ICE in the process of the page: locked
-    {"network.process.enabled": False},                          # a caller asks for no socket process: locked
+    {},                                                          # the engine's default
+    {"media.peerconnection.mtransport_process": False},          # a caller of the pref that chose where ICE ran
+    {"network.process.enabled": False},                          # a caller of the pref that turned the socket process off
 ]
-_ICE_IDS = ["ice_in_the_socket_process", "the_caller_asks_for_ice_in_the_content_process_and_the_lock_wins",
-            "the_caller_asks_for_no_socket_process_and_the_lock_wins"]
+_ICE_IDS = ["the_default", "a_caller_names_the_ice_process_pref", "a_caller_names_the_socket_process_pref"]
 
 
 # What a failed gather leaves for a reader (tests/_evidence_on_failure.py): where the page's STUN request went. Nothing here changes an
@@ -936,9 +934,8 @@ def test_a_gateway_with_coherent_udp_gives_the_page_a_srflx_born_through_its_rel
     """The default engine, a SOCKS5 gateway that relays UDP and whose UDP exit is its TCP exit: the page's STUN request
     goes THROUGH the relay and the srflx it gets is the gateway's exit.
 
-    ICE runs in the socket process (the sockets are NrSocket's, where the layer is attached) whatever the caller asks:
-    `media.peerconnection.mtransport_process` and `network.process.enabled` are locked to their retail value by the engine,
-    so a caller who sets either to false (rows 2 and 3) gets the same srflx through the relay as the default. Each with a
+    The sockets of ICE are the parent's (the layer is attached there) whatever the caller asks: a caller who sets one of the two
+    prefs that 162 no longer has (rows 2 and 3) gets the same srflx through the relay as the default. Each with a
     gateway that wants no credentials and with one that does. A request that does not take the relay ends in an ICE
     error 701 and no srflx; the failure message says what the gateway saw.
 

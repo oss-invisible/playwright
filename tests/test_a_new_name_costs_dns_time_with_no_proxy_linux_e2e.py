@@ -1,7 +1,7 @@
 """E2E (Linux): with no proxy, the time a browser spends resolving a name it has never seen is DNS time for the page, ours as retail, both resolving with the resolver of the machine.
 
 The sibling file ``test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py`` judges the same two numbers (``gap``, ``dns``) behind an HTTP, an HTTPS and a SOCKS5 proxy, where the lookups are DoH lookups to the
-lab's FakeDoh, which holds each answer. This is its fifth arm, ours launched as the product launches it with NO proxy, judged visit by visit against retail Firefox 159 connected directly in the same conditions.
+lab's FakeDoh, which holds each answer. This is its fifth arm, ours launched as the product launches it with NO proxy, judged visit by visit against retail Firefox 162 connected directly in the same conditions.
 
 Why a different resolver. With no proxy a browser has no DoH to the lab: ours resolves every lookup with the resolver of the machine whatever the global TRR mode (``netwerk/dns/StealthSessionResolver.h:26,35``:
 "the context has none: TRR disabled, the native resolver, as in retail"; a ``network.trr.mode`` of 3 given in ``extra_prefs`` is cleared by the engine, ``juggler/TrrPrefs.js:219-223``), and retail resolves the same
@@ -88,7 +88,7 @@ def _watcher(*extra: str) -> Watcher:
 
 @pytest.fixture(scope="module")
 def retail_direct_arm(lab, native_resolver):
-    """Retail Firefox 159, directly connected, given no TRR pref, resolving with the resolver of the machine (the trap): the arm ours is judged by. Its numbers are read once per module.
+    """Retail Firefox 162, directly connected, given no TRR pref, resolving with the resolver of the machine (the trap): the arm ours is judged by. Its numbers are read once per module.
 
     The type 65 question is required of no visit of the control (it is what the control shows), and what the lab saw of a DoH request while it ran is kept with it (``doh``)."""
     tripwire = DohTripwire(lab, native_resolver)
@@ -112,10 +112,10 @@ def test_a_new_name_costs_dns_time_with_no_proxy(lab, native_resolver, retail_di
     ours moves their time out of the DNS phase."""
     reference = retail_direct_arm
     if reference["doh"]:
-        pytest.fail("LAB FAILURE, no finding about ours: retail Firefox 159, connected directly and given no TRR pref, made a DoH request (%s):%s"
+        pytest.fail("LAB FAILURE, no finding about ours: retail Firefox 162, connected directly and given no TRR pref, made a DoH request (%s):%s"
                     % ("; ".join(reference["doh"]), sibling._report(lab, reference=RETAIL_DIRECT)), pytrace=False)
     if not reference["ok"] or not reference["lab_ok"]:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours, lab failure: retail Firefox 159, connected directly and resolving with a resolver that holds each answer %d ms, does not give in every visit "
+        raise BrokenControl("BROKEN CONTROL, no finding about ours, lab failure: retail Firefox 162, connected directly and resolving with a resolver that holds each answer %d ms, does not give in every visit "
                             "the prefetch's times or the connection's times of nsHttpChannel.cpp:10426-10434 or the times of a lookup that started late, with at least one visit that gives the prefetch's times, or the lab did not see what it needs in one: %s%s"
                             % (sibling.DELAY_MS, " | ".join(sibling._problems(reference)), sibling._report(lab, reference=RETAIL_DIRECT)))
     tripwire = DohTripwire(lab, native_resolver)

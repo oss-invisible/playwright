@@ -152,7 +152,7 @@ jobs:
         run: python scripts/ci_lab_geoip.py build
       - name: The add-on of the redirect e2e (pinned by sha256)
         run: python scripts/ci_lab_addon.py fetch
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The named tests, and the table
@@ -235,7 +235,7 @@ jobs:
         run: python scripts/ci_lab_geoip.py build
       - name: The add-on of the redirect e2e (pinned by sha256)
         run: python scripts/ci_lab_addon.py fetch
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The named tests, and the table

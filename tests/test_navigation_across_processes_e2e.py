@@ -159,7 +159,7 @@ def test_a_goto_to_another_site_stopped_by_the_page_it_leaves_raises_aborted(fir
 def test_a_second_goto_that_starts_while_the_first_changes_process_ends_both_gotos_and_one_of_them_lands(
         firefox_binary, sites):
     # The contract: each goto returns, with a commit or with an error the engine tells, and the page lands on the address of the
-    # one that won. Which of the two wins is not the contract (stock Firefox 159 with Fission gives the first the win in most runs,
+    # one that won. Which of the two wins is not the contract (measured on Firefox 159.0: stock with Fission gives the first the win in most runs,
     # the second in the others); a goto that ends only at its timeout is the defect. The verdicts are in _second_goto_verdicts.
     async def scenario(page):
         await page.goto(sites["at"]("a.test", "/plain"))

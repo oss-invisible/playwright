@@ -115,3 +115,18 @@ def test_a_published_version_that_leaves_the_mdns_group_on_the_loopback_runs_aft
     assert sorted(order) == sorted((number, side) for number in passes for side in ("retail", "ours", "published"))
     after = [side for _, side in order[order.index((0, "published")):]]
     assert (set(after) == {"published"}) is last
+
+
+def test_retail_opens_every_page_in_the_same_kind_of_thing_as_ours(monkeypatch):
+    """The other sides open a page with context.new_page(), which is a window: retail asks for a window too. A page can tell a window
+    from a tab, so with one of each the round compares the two kinds and not the two browsers."""
+    asked = []
+
+    def call(self, context, command, parameters):
+        asked.append((command, parameters))
+        return {"handle": "next"}
+
+    monkeypatch.setattr(run.Retail, "call", call)
+    run.Retail.go(run.Retail.__new__(run.Retail), "https://web-platform.test:8443/a.html")
+
+    assert ("WebDriver:NewWindow", {"type": "window", "focus": True}) in asked

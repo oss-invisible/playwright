@@ -43,6 +43,13 @@ RED ON THE ENGINE OF ROUND 6 (series 6716db9bfedb, before the client offset and 
 not read. In 2 the root answers as a window manager, ``NoWindowManager()`` is false, the popup's client area is Mozilla's and X width less ``innerWidth`` is 0, not
 ``2 * border``. In 1 round 6 is green: it is the measure's control.
 
+THE HOST'S DESKTOP. ``test_a_desktop_named_by_the_host_leaves_a_fullscreen_page_the_size_of_its_screen`` is a launch with ``XDG_CURRENT_DESKTOP`` naming a desktop
+(GNOME, KDE) in the environment of the host, read by a page: a fullscreen page's viewport is its screen (``innerWidth == screen.width`` and ``innerHeight ==
+screen.height``). On a desktop the engine draws client-side decorations and takes their margins from the host's GTK theme, at places of Firefox 162 that the declared
+frame does not pass through: with the desktop's name in the engine's environment those margins stay in a fullscreen window and the page reads 1930x1090 on a screen of
+1920x1080 (run 52038648494, candidate 52022507474, both desktops; with no desktop named, 1920x1080). The core keeps the host's desktop out of the engine's environment
+(core 06).
+
 NOT HERE: the client offset of the gtest ``AGtkWindowsClientOffsetIsItsOwnNotTheDeclaredMargin`` (``GetScreenBounds().TopLeft() + GetClientOffset() == WidgetToScreenOffset()``
 and a client offset of (0, 0)). ``BrowserParent`` places a page-opened popup from ``GetClientOffset()``, so it is held on a real launch by the select dropdown and the tooltip
 twins (``test_a_select_dropdown_opens_at_its_element_e2e.py``, ``test_a_tooltip_opens_at_the_pointer_e2e.py``: popup against the element's real screen rectangle, equal to retail
@@ -71,6 +78,14 @@ DEADLINE_S = 30
 POPUP_TITLE = "declared-frame-probe"
 MAIN = ("<!doctype html><title>main</title><button id='open' onclick=\"window.open('%s', 'p', 'width=500,height=400')\">open</button>")
 POPUP = "<!doctype html><title>%s</title>" % POPUP_TITLE
+
+
+#: A page that asks for the whole screen from a click and notes that the change was told to it.
+FULL = ("<!doctype html><title>full</title><button id='full' onclick='document.documentElement.requestFullscreen()'>full</button>"
+        "<script>addEventListener('fullscreenchange', () => { window.__changed = true; });</script>")
+#: What the fullscreen page reads two frames after it was told: its viewport, its screen and whether it is fullscreen.
+READ_FULL = ("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done("
+             "{inner: [innerWidth, innerHeight], screen: [screen.width, screen.height], full: document.fullscreenElement !== null}))))")
 
 
 def _real_width_less_inner_width(binary, headless, display_of, answer_as_a_window_manager, expected):
@@ -144,6 +159,24 @@ def test_a_display_that_answers_as_a_window_manager_still_gives_the_declared_fra
     reading = _real_width_less_inner_width(firefox_binary, True, _the_core_displays(monkeypatch), True, declared)
     assert reading["x_width"] is not None and reading["x_width"] - reading["inner_width"] == declared, _verdict(
         reading, declared, "on the display the core started, with the root answering as a window manager, the declared frame is not in the real window")
+
+
+@pytest.mark.parametrize("desktop", ["GNOME", "KDE"])
+def test_a_desktop_named_by_the_host_leaves_a_fullscreen_page_the_size_of_its_screen(firefox_binary, monkeypatch, desktop):
+    from invisible_playwright import InvisiblePlaywright
+
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", desktop)
+    with Sites() as sites:
+        sites.route("A", "/full", FULL)
+        with InvisiblePlaywright(seed=42, pin=PIN, binary_path=firefox_binary, headless=True, humanize=False, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
+            page = browser.new_page()
+            page.goto(sites.url("A", "/full"), wait_until="load", timeout=30000)
+            page.click("#full", timeout=30000)
+            page.wait_for_function("() => window.__changed === true", timeout=30000)
+            reading = page.evaluate(READ_FULL)
+    assert reading["full"] and reading["inner"] == reading["screen"], (
+        "with XDG_CURRENT_DESKTOP=%s in the host's environment, a fullscreen page reads a viewport of %r on a screen of %r (fullscreen: %r)"
+        % (desktop, reading["inner"], reading["screen"], reading["full"]))
 
 
 def test_a_display_the_core_does_not_own_with_a_window_manager_gives_a_popup_no_declared_frame(firefox_binary, monkeypatch):

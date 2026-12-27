@@ -28,6 +28,8 @@ the scales of each browser (page and chrome ``devicePixelRatio``, and the real s
 
 The engine that answers these values is not released yet: with the real chrome offset in the points the drop target or ``dragend`` is off, so this test is RED on the engine of the pin
 where they differ, on purpose. It enters the suite with the engine release.
+
+A last test makes the delay before a document takes the input of a user long and drags right after a load: the drag waits for it and drops.
 """
 from __future__ import annotations
 
@@ -38,7 +40,7 @@ import sys
 from _drag_record import RECORDER_JS, read_events, read_record, recorded, verdict
 from _fission_frames import Sites, wait_frame
 from _stock_twin import Chrome, run_twin
-from _window_origin import CASES, DEADLINE_S, wait_for
+from _window_origin import CASES, DEADLINE_S, launch_case, wait_for
 
 # wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
 pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
@@ -123,3 +125,31 @@ def test_a_drag_from_the_top_into_a_frame_of_another_site_ends_as_on_stock(firef
         record_property("recorded_differences_%s" % kind, "\n".join(recorded(stock["measured"][kind], ours["measured"][kind], kind, "%s drop" % kind)))
         message = verdict(case, kind, stock["measured"][kind], ours["measured"][kind])
         assert not message, message
+
+
+#: Longer than the load of these local pages: a drag made right after the load starts while the document still takes no input of a user.
+INPUT_GATE_MS = 5000
+#: What the top document notes of each event of a user it hears: its type, its time stamp and the time at which the page heard it, both from the start of the navigation.
+TIMES_JS = """window.__times = [];
+for (const type of ['mousemove', 'mousedown', 'dragstart', 'dragenter', 'drop'])
+  document.addEventListener(type, e => window.__times.push([type, e.timeStamp, performance.now()]), true);"""
+
+
+@pytest.mark.timeout(180)
+def test_a_drag_made_right_after_a_load_is_heard_once_the_document_takes_input(firefox_binary):
+    """A drag made right after a load waits until the document takes the input of a user and then drops: the page hears no event of it, and reads no time stamp of it, before that."""
+    with Sites() as sites:
+        sites.route("A", "/page", lambda handler: TOP % sites.url("B", "/drop") + "<script>%s</script>" % TIMES_JS)
+        sites.route("B", "/drop", FRAME)
+        with launch_case(firefox_binary, "1920x1080-dpr1.25", extra_prefs={"dom.input_events.security.minTimeElapsedInMS": INPUT_GATE_MS}) as browser:
+            page = browser.new_page()
+            page.goto(sites.url("A", "/page"), wait_until="load", timeout=30000)
+            frame = wait_frame(page, sites.origin["B"], "/drop", seconds=DEADLINE_S)
+            wait_for(page, lambda: frame.evaluate("() => document.readyState") == "complete")
+            _drag(page, DROPS["top"])
+            wait_for(page, lambda: any(t[0] == "drop" for t in page.evaluate("() => window.__times")), 10)
+            times = page.evaluate("() => window.__times")
+    heard = {t[0] for t in times}
+    assert {"mousedown", "dragstart", "dragenter", "drop"} <= heard, "the drag made right after the load was not heard whole: %r" % times
+    early = [t for t in times if min(t[1], t[2]) < INPUT_GATE_MS]
+    assert not early, "events of a user the page heard, or reads as stamped, before the document takes input: %r" % early

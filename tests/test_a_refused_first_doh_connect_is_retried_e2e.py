@@ -123,7 +123,7 @@ def _doh_attempts(lab: Lab, records: List[Dict[str, Any]]) -> str:
 
 @pytest.fixture(scope="module")
 def retail_loaded(lab):
-    """Retail Firefox 159, directly connected, fetches a new name after its DoH connections were closed: what it read."""
+    """Retail Firefox 162, directly connected, fetches a new name after its DoH connections were closed: what it read."""
     with retail_page(lab) as (evaluate, pause):
         return visit(lab, evaluate, pause, before=lab.doh.drop)
 
@@ -136,7 +136,7 @@ def test_a_refused_first_doh_connect_is_retried(kind, lab, retail_loaded, trust_
     the last request, or has no retry, does not retry: the page fails. That is [http] and [https]; [socks5] loads with or without the fix (the module's docstring)."""
     engine_at_least("firefox-74")
     if "error" in retail_loaded:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159, connected directly with DNS over HTTPS to the FakeDoh, did not load the page: %s (%s)"
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162, connected directly with DNS over HTTPS to the FakeDoh, did not load the page: %s (%s)"
                             % (retail_loaded["error"], _phases(retail_loaded)))
     with ours_page_in_a_context_of_its_own(lab, kind, trust_model, tmp_path) as (evaluate, pause, page_proxy, launch_proxy):
         since = len(page_proxy.records)
@@ -168,7 +168,7 @@ def _doh_record_timed(lab: Lab, records: List[Dict[str, Any]], origin: float) ->
 
 @pytest.fixture(scope="module")
 def retail_loaded_after_one_exchange(lab):
-    """Retail Firefox 159, connected directly, fetches a new name (its first DoH exchange), its DoH connections are closed, then it fetches another new name: what it read of each."""
+    """Retail Firefox 162, connected directly, fetches a new name (its first DoH exchange), its DoH connections are closed, then it fetches another new name: what it read of each."""
     with retail_page(lab) as (evaluate, pause):
         first = visit(lab, evaluate, pause)
         second = visit(lab, evaluate, pause, before=lab.doh.drop)
@@ -185,7 +185,7 @@ def test_two_refused_doh_connects_after_the_first_exchange_are_retried(kind, lab
     engine_at_least("firefox-74")
     for which, reading in zip(("first", "second"), retail_loaded_after_one_exchange):
         if "error" in reading:
-            raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159, connected directly with DNS over HTTPS to the FakeDoh, did not load the %s new name of the visit "
+            raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162, connected directly with DNS over HTTPS to the FakeDoh, did not load the %s new name of the visit "
                                 "(the second after its DoH connections were closed): %s (%s)" % (which, reading["error"], _phases(reading)))
     with ours_page_in_a_context_of_its_own(lab, kind, trust_model, tmp_path) as (evaluate, pause, page_proxy, launch_proxy):
         launch = len(page_proxy.records)
@@ -242,7 +242,7 @@ def _top_level(goto: Any, url: str) -> Dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def retail_loaded_top_level(lab):
-    """Retail Firefox 159, directly connected, loads the https page of a new name as a top-level navigation: what it read."""
+    """Retail Firefox 162, directly connected, loads the https page of a new name as a top-level navigation: what it read."""
     with retail_tab(lab) as (_evaluate, _pause, goto):
         return _top_level(goto, lab.new_url())
 
@@ -269,7 +269,7 @@ def test_a_burst_of_refused_doh_connects_on_a_slow_proxy_is_retried(kind, lab, r
     name needs no lookup: a LAB FAILURE); the page loaded; and the lookup went on a new tunnel (a DoH CONNECT arrived after the first answer, was served, and the FakeDoh received the A question of the name)."""
     engine_at_least("firefox-74")
     if "error" in retail_loaded_top_level:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159, connected directly with DNS over HTTPS to the FakeDoh, did not load the https page of a new name: %s (after %d ms)"
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162, connected directly with DNS over HTTPS to the FakeDoh, did not load the https page of a new name: %s (after %d ms)"
                             % (retail_loaded_top_level["error"], retail_loaded_top_level["ms"]))
     with ours_tab_in_a_context_of_its_own(lab, kind, trust_model, tmp_path) as (_evaluate, pause, page_proxy, launch_proxy, goto):
         closed_by_the_drop = page_proxy.open_ids(lab.doh.port)
@@ -333,7 +333,7 @@ def test_a_doh_that_answers_late_at_the_birth_of_a_context_is_asked_again_at_a_n
     alone behind P2."""
     engine_at_least("firefox-78")
     if "error" in retail_loaded_top_level:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159, connected directly with DNS over HTTPS to the FakeDoh, did not load the https page of a new name: %s (after %d ms)"
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162, connected directly with DNS over HTTPS to the FakeDoh, did not load the https page of a new name: %s (after %d ms)"
                             % (retail_loaded_top_level["error"], retail_loaded_top_level["ms"]))
 
     def hold_the_doh_at_the_birth(page_proxy: LabProxy) -> None:

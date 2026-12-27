@@ -45,9 +45,10 @@ from . import perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
 from .slow_mo_commands import SLOW_MO_COMMANDS
-from .way_out import ANSWERING, Answer, Lanes, WayOut, leave_the_place
+from .way_out import ANSWERING, ENDS, Answer, Lanes, WayOut, leave_the_place
 # One class for a target that is gone, raised here for a disposed object and
 # by the connection for a closed pipe. Defined there, the lower layer.
+from invisible_core.juggler import waiting
 from invisible_core.juggler.connection import ProtocolError, TargetClosedError  # noqa: F401 - re-exported on purpose
 
 
@@ -220,6 +221,7 @@ class HeldForSlowMo(Deferred):
             return
 
         def wait() -> Any:
+            waiting.about_to_wait(False)
             time.sleep(self._seconds)
             if failure is not None:
                 raise failure
@@ -506,9 +508,10 @@ class Announcements:
 
     def wait_for(self, last: int, over: Callable[[], bool]) -> None:
         """Until every event up to `last` is said, or `over()`: nothing more will be said."""
+        sleeping = waiting.Sleeps(self._said)
         with self._said:
             while any(number <= last for number in self._pending) and not over():
-                self._said.wait(0.05)
+                sleeping.sleep(0.05)
 
 
 class Dispatcher:
@@ -668,9 +671,11 @@ class Dispatcher:
     #: command that must leave on the worker that takes it, without waiting for a thread of the pool, which may get the processor late.
     SENT_AT_ONCE: Dict[str, str] = {}
 
-    #: The methods of `METHODS` whose reply is the answer of the last command they write: it reaches the client where the engine gave
-    #: that answer, before what the engine said after it (`way_out.Answer`). Named one by one: a method that waits for something else
-    #: after its command (an event, a time, another message) is not one of them.
+    #: The methods of `METHODS` whose reply the engine decides, and what the engine said, each with its place: the reply reaches the client
+    #: there, before what the engine said after it (`way_out.Answer`). Either the answer of the last command they write decides it, or the
+    #: message that ends what they wait for (a load, a page that closed, a request's end), which whoever waits tells the answer
+    #: (`way_out.keeping_the_place`). Named one by one: a method that waits for something no message of the engine decides (a time, a
+    #: file, another call of the client) is not one of them.
     IN_ENGINE_ORDER: FrozenSet[str] = frozenset()
 
     def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
@@ -763,6 +768,9 @@ class Server:
         self.gc_limits = gc_limits_from_env()
         self.gc_min_age = GC_MIN_AGE_S
         self._lock = threading.Lock()
+        #: The one condition of the artifacts (downloads) of this server: what each keeps is a flag and a count of its readers, so a download costs no
+        #: lock of the operating system of its own. Held for that bookkeeping only, never while a file is copied or opened.
+        self.artifacts_changed = threading.Condition()
         #: ⛔ THE LOCK OF THE GUID TREE. `announce` (the check of the parent, the registration, the `__create__`), `emit` (the check of the
         #: object and of every channel of its params, and the event), `answer` (the check and the reply) and `dispose` / `dispose_many`
         #: (the flag, the `__dispose__`, the marking of the subtree) hold it. Under it only leaf locks are taken (`self._lock`; a
@@ -852,6 +860,7 @@ class Server:
         with self._starter_lock:
             self._is_shut_down = True
             pending = list(self._deferred)
+        waiting.about_to_wait(False)
         for deferred in pending:
             deferred.finished.wait(max(0.0, deadline - time.monotonic()))
 
@@ -907,7 +916,7 @@ class Server:
         if STRANGER in named:
             self.strangers += 1
             return None
-        return self._merge(named, message["guid"] if message.get("method") in ("close", "__dispose__") else None)
+        return self._merge(named, message["guid"] if message.get("method") in ENDS else None)
 
     @staticmethod
     def _merge(named: list, ended: Optional[str] = None) -> Lanes:

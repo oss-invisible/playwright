@@ -1,4 +1,4 @@
-"""E2E: when a page of an origin opens, our browser asks the HTTPS record of that origin under the same name, and with the same type, as retail Firefox 159 does.
+"""E2E: when a page of an origin opens, our browser asks the HTTPS record of that origin under the same name, and with the same type, as retail Firefox 162 does.
 
 What a site can read. The authoritative DNS of a site, or the DoH it resolves with, sees every question the browser asks. When a page of ``http://<name>:<port>/`` opens, the channel of the navigation
 asks the HTTPS record (DNS type 65) of its origin under ``_<port>._https.<name>`` before it connects (netwerk/protocol/http/nsHttpChannel.cpp:1133-1152, the channel waits for the record, and
@@ -8,7 +8,7 @@ retail by that question alone.
 The arms. Both run in the network oracle's lab (``scripts/ci_ab_network.py``: its fake DoH, which answers the questions of the connectivity check as a real network does, its page server for
 ``page.lab.test``, its lab CA), one fresh lab and one fresh browser per run, because a browser caches the HTTPS record after its first lookup.
 
-* ``retail``: retail Firefox 159 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip), directly connected, no policies.json, driven by Marionette
+* ``retail``: retail Firefox 162 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip), directly connected, no policies.json, driven by Marionette
   (``_retail_reference.RetailDriver``), started on a profile that already trusts the lab CA (``_dualstack_cells.prepare_trust_model``, made once, in the profile before the start, never imported after).
   The prefs it is given, and why:
   - ``_proxy_lab.RETAIL_PREFS`` (``network.proxy.type`` 0 so it is directly connected, and the first-run pages, the updater, telemetry, remote settings, OCSP and the other services of the browser off,
@@ -128,7 +128,7 @@ def test_the_channel_asks_the_https_record_of_its_origin_as_retail_does(firefox_
         print("ours run %d: types asked for the HTTPS record name of the origin: %s" % (i, runs[-1][2]))
     listing = "; ".join("%s %d: %s" % run for run in runs)
     if any(reading != EXPECTED for arm, _i, reading in runs if arm == "retail"):
-        raise BrokenControl("retail Firefox 159 did not ask exactly %s under _<port>._https.%s in every run, so the lab or the reference is broken and this says nothing about ours. Runs: %s"
+        raise BrokenControl("retail Firefox 162 did not ask exactly %s under _<port>._https.%s in every run, so the lab or the reference is broken and this says nothing about ours. Runs: %s"
                             % (EXPECTED, oracle.PAGE_NAME, listing))
     assert all(reading == EXPECTED for arm, _i, reading in runs if arm == "ours"), (
         "ours asks another question than retail under _<port>._https.%s when a page of its origin opens (retail asks %s in every run). Runs: %s" % (oracle.PAGE_NAME, EXPECTED, listing))

@@ -50,4 +50,7 @@ Everything else is left out: `scales`, `startup_work`, `statistics` (the test co
                         "cache_hit": {s: [{k: h[k] for k in ("transferSize", "encodedBodySize", "decodedBodySize", "zero_phases", "duration")} for h in b["cache_hit"][s]] for s in ("before", "after")},
                         "rounds": [{kind: {f: r[kind][f] for f in ("load", "count", "sizes", "durations")} for kind in ("small", "big")} for r in b["rounds"]]}
 
+The test reads the time from the request to the response of each hit (`requestToResponse`) as a number, which these records do not have: every hit of every fixture has
+`requestToResponse` among its `zero_phases` (Firefox 159 read 0 on each), and the unit test checks that and writes 0 when it loads a record. The files are unchanged.
+
 Checked: `x` and `y` computed from the rounds of each gate fixture are the `statistics` of its origin file, for both browsers.

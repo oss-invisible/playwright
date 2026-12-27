@@ -24,6 +24,7 @@ class _Request:
     """A request whose response ends later than any time limit: only a wait with none sees its end."""
 
     request_id = "17"
+    navigation_id = None
 
     def __init__(self):
         self.ended = False

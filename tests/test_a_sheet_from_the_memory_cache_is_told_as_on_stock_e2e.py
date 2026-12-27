@@ -24,6 +24,9 @@ PAGE = b"""<!doctype html><link rel=icon href=data:,><link rel=stylesheet href=/
 SHEET = b"#t { color: rgb(0, 128, 0) }"
 APPLIED = "rgb(0, 128, 0)"
 EVENTS = ("request", "response", "requestfinished", "requestfailed")
+#: A browser of a new profile updates Mozilla's Safe Browsing lists seconds after it starts, and when that update ends between the two
+#: documents, the second one asks the sheet again, in retail Firefox for Windows as here. No browser of the case updates them.
+NO_LIST_UPDATE = {"browser.safebrowsing.provider.mozilla.updateURL": ""}
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -83,14 +86,14 @@ def test_a_sheet_from_the_memory_cache_is_told_as_on_stock(firefox_binary):
 
     def on_stock():
         with stock_client()() as p, OwnDisplay() as display:
-            browser = p.firefox.launch(headless=False, env=display.environ())
+            browser = p.firefox.launch(headless=False, env=display.environ(), firefox_user_prefs=NO_LIST_UPDATE)
             try:
                 return _told(browser)
             finally:
                 browser.close()
 
     stock = in_a_thread_of_its_own(on_stock)
-    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True) as browser:
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, extra_prefs=NO_LIST_UPDATE) as browser:
         ours = _told(browser)
     # The controls: without them two browsers that never used the memory cache, or that tell nothing at all, would agree.
     for who, record in (("stock", stock), ("ours", ours)):

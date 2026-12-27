@@ -88,10 +88,11 @@ def test_every_test_that_asserts_consecutive_ports_runs_in_the_serial_group():
     assert unserial(FILE.read_text(encoding="utf-8")) == []
 
 
-def test_the_two_known_tests_are_found():
+def test_the_known_port_pair_tests_are_found():
     tree = ast.parse(FILE.read_text(encoding="utf-8"))
     found = sorted(n.name for n in tree.body if isinstance(n, ast.FunctionDef) and _asserts_a_consecutive_pair(n))
-    assert found == ["test_the_host_ports_are_those_of_a_windows_machine", "test_two_connections_on_one_page_get_their_own_port_pair"], found
+    assert found == ["test_the_host_ports_are_those_of_a_windows_machine", "test_the_ports_of_a_candidate_pool_are_those_of_a_windows_machine",
+                     "test_two_connections_on_one_page_get_their_own_port_pair"], found
 
 
 def test_a_consecutive_port_test_without_the_marker_is_refused():

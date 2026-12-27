@@ -70,8 +70,9 @@ def _page(handled):
     page._held_dropped = 0
     page._detach_listeners = lambda: None
     page._hear_lifecycle = lambda: None
+    page.lifecycle = types.SimpleNamespace(judge=lambda: None)
     page.context = types.SimpleNamespace(browser=types.SimpleNamespace(
-        _page_over=lambda _page: None))
+        _page_over=lambda _page: None, conn=types.SimpleNamespace(_closed=False)))
     page._on_juggler_event = lambda method, params: handled.append(method)
     return page
 

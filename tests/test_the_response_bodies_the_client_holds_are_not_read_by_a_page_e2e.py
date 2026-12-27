@@ -1,8 +1,8 @@
-"""What a page reads while the client holds the bodies of its responses is what it reads on retail Firefox 159: its storage, the hit of its cache, and the time its load takes.
+"""What a page reads while the client holds the bodies of its responses is what it reads on retail Firefox 162: its storage, the hit of its cache, and the time its load takes.
 
 WHY. The engine's Juggler keeps the body of every response for the client (``response.body()``) in files of the local profile (``<local profile>/juggler-bodies/<page>/``) and not as strings in
 the memory of the main process. Nothing of that is for a page to see: a page reads what the browser exposes to it, and a Firefox that is used by a person keeps no body for anyone. So the
-readings that a body kept on disk could move are measured, with the bodies held and without them, on ours and on retail Firefox 159 (the reference of ``tests/_retail_reference.py``: the official
+readings that a body kept on disk could move are measured, with the bodies held and without them, on ours and on retail Firefox 162 (the reference of ``tests/_retail_reference.py``: the official
 build, driven by Marionette alone, no Playwright), one browser at a time, the reference first and ours second, on the pages of one local server (never a host of the world).
 
 WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the client):
@@ -18,7 +18,15 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
 
     * in each browser ``estimate()`` after is ``estimate()`` before (``usage`` and ``quota``);
     * ``usage`` of ours is ``usage`` of retail, before and after (``quota`` comes from the free space of the disk and is not compared between two browsers);
-    * every hit, before and after, reads ``transferSize``, ``encodedBodySize``, ``decodedBodySize`` and the phases of zero length as retail reads them (no clock in these);
+    * every hit, before and after, reads ``transferSize``, ``encodedBodySize``, ``decodedBodySize`` and which of the redirect, the domain lookup and the connect last zero as retail reads them (no
+      clock in these);
+    * the time from the request to the response of a hit (``responseStart - requestStart``) is judged as the duration of a hit is (the next bullet): the mean of the lowest 90% of the 200 readings
+      of ours is less than the same mean of retail plus one tick of the page's clock, separately before and after the bodies. It is a time of the clock and not a length that is zero by the nature
+      of a hit: a cache hit of Firefox 162 has a ``responseStart`` of its own, because ``nsHttpChannel::ReadFromCache`` sets ``mCacheReadStart = TimeStamp::Now()`` after it starts the read
+      (netwerk/protocol/http/nsHttpChannel.cpp:6152-6153). Firefox 159.0 set none in the parent process, so ``PerformanceTimingData::ResponseStartHighRes`` took ``requestStart`` in its place
+      (dom/performance/PerformanceTiming.cpp:768-775) and every hit read 0. With a time of its own, a hit reads 0 only when both ends fall in one tick, and retail against itself reads it on
+      some hits and not on others: retail Firefox 162.0.2 read exactly 0 on 21 and 57 of 200 hits (before, after) on Windows and on 107 and 129 on Linux (run 52026988764). How many of the 200
+      read exactly 0, retail and ours, is told in the message and in the record, and is not judged;
     * the time of a hit: the mean of the lowest 90% of the 200 durations of ours (``_low_mean``: the longest tenth, where a pause of the machine falls, is left out) is less than the same mean of
       retail plus ONE TICK of the page's clock, separately before and after the bodies. The clock of a page reads in steps of 1 ms (``privacy.resistFingerprinting.reduceTimerPrecision.microseconds``
       is 1000, modules/libpref/init/StaticPrefList.yaml:18372-18374, and ``nsRFPService::TimerResolution`` returns it for a page that does not resist fingerprinting,
@@ -28,13 +36,14 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
 
     The size, the phases of zero length and the one request are judged on every one of the 200 hits of each stage.
 
-    Known difference, closes in 76: the work per request of the engine's network observer on the main thread of the parent makes a cache hit longer than retail's by less than one tick of the page's clock.
-    It is the expected outcome of the verdict on the time of a hit: the limit above lets it pass and no more, a hit that is one tick longer or more is red, and the record keeps the two means and
-    their difference (``known_difference`` in the record of the run).
+    Known difference, open defect F419: the work per request of the engine's network observer on the main thread of the parent makes a cache hit longer than retail's by less than one tick of the page's
+    clock, between the request and the response too. It is what the verdict on the two times of a hit lets pass and no more: a time that is one tick longer or more is red, and the record keeps the
+    means of both browsers and their difference (``known_difference`` in the record of the run).
     stock-test: tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py::test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail
 
 (b) The time of a load with 100 bodies of 1 MiB. A LARGE page has 100 ``<script src>`` of 1 MiB each (the body is a JavaScript comment, ``no-store``) and a SMALL control page has 100 of 1 KiB with
-    the same headers and the same number of requests. ``ROUNDS`` rounds on each browser, each round SMALL then LARGE, each load in a page of its own (a new tab). For each load the page reads
+    the same headers and the same number of requests. ``ROUNDS`` rounds on each browser, each round SMALL then LARGE, every load in one window that both browsers keep for all the rounds, opened as ``new_page`` of the client opens it; the
+    window's first load, a LARGE one, is not read. In a window of its own per load, each browser's start of that window was timed along with the load. For each load the page reads
     ``loadEventStart`` of its navigation entry and, for each script, ``responseEnd - responseStart``. Per browser and per round, three readings (``READINGS``):
 
     * ``load_SMALL``, the load of the SMALL page: what 100 requests cost;
@@ -62,7 +71,7 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
     * ``x`` is recorded, never judged: it does not tell ours from retail on any machine. Between two launches of the same retail on the desktop its median moves by -40, +59 and -74 ms
       (A/A p 0.92, 0.005 and 0.88); the gate p are 0.24, 0.009, 0.23 and 0.48 on Windows and 0.85, 0.25, 0.39 and 0.05 on Linux.
 
-    Known difference, closes in 76: the engine's network observer works on the main thread of the parent for every request and for every chunk of a response body, so a page of 100
+    Known difference, open defect F419: the engine's network observer works on the main thread of the parent for every request and for every chunk of a response body, so a page of 100
     small scripts loads more slowly than on retail (``load_SMALL``, judged on Linux and Windows) and the body of a script of 1 MiB arrives more slowly (``y``, judged on Linux). It is
     the expected outcome of the verdict on the judged readings.
     stock-test: tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py::test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail
@@ -74,7 +83,7 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
     and the same bytes sent, ``x`` of retail went from 387 to 99 ms, and ``y`` of ours read 11 against 4 ms of retail (medians, in either order of the two
     browsers; the published firefox-73: 13 against 4).
 
-WHEN THE HITS BEFORE THE BODIES ARE READ. Both browsers start on a new profile, and in its first seconds Firefox 159 does start-up work on the main thread of the parent process: the startup
+WHEN THE HITS BEFORE THE BODIES ARE READ. Both browsers start on a new profile, and in its first seconds Firefox does (measured on Firefox 159.0) start-up work on the main thread of the parent process: the startup
 bundle of Remote Settings, the sync of each collection that a new profile has empty and that is not in the bundle, and the first update of Nimbus' recipes. The main thread of the parent is the
 one that answers a cache hit (``nsHttpChannel::OnStopRequest`` sets the end of the cache read, nsHttpChannel.cpp:10269), so a hit that falls inside that work waits for it, in whichever browser
 happens to take it. Read during it, the hits compared two states that differ by chance, not ours with retail. So the hits before the bodies are read after the promises of that work have
@@ -102,7 +111,8 @@ entries), is BROKEN CONTROL: red, and the message says it is no finding about ou
 ``$RUNNER_TEMP/invpw-evidence/<name of the test>.json`` (the folder every e2e job uploads), whatever the result: they are what decides the question of the time of the main process.
 
 No fixed pause is in the file: the waits are conditions with a deadline (``tests/_waits.py``) on the promise of a fetch, on the ``load`` event of a page and on the promises of the start-up
-work of the profile. The browser windows are not sized to one another: nothing here depends on layout.
+work of the profile. Every window of retail is given the content area of the window of ours (``size_by_content``, read back and compared before anything is read in it): a window of ours is as wide as the
+declared screen, and the window Firefox opens on retail is 1280 CSS pixels wide, so two windows as they open are not one measure.
 """
 from __future__ import annotations
 
@@ -121,9 +131,10 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 import pytest
-from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
+from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable, size_by_content
 from _servers import LocalServer
-from _stock_twin import MARIONETTE_ARGS, BrokenControl, Chrome, both
+import _marionette
+from _stock_twin import BrokenControl, Chrome, both
 from _waits import wait_until, watch
 from _watchdog_log import EVIDENCE_FOLDER
 from _window_origin import CASES, DEADLINE_S, launch_case
@@ -136,7 +147,7 @@ HOST = "127.0.0.1"
 MIB = 1 << 20
 #: How many responses of 1 MiB the page takes, and how many ``<script src>`` the two pages of (b) have.
 BODIES = 100
-#: The rounds of (b) on each browser: SMALL then LARGE, each in a page of its own. With the bodies made before the browsers a round is short, and the medians of the readings over 18 rounds are steadier;
+#: The rounds of (b) on each browser: SMALL then LARGE, in the one window of the rounds. With the bodies made before the browsers a round is short, and the medians of the readings over 18 rounds are steadier;
 #: the verdict ranks the ``ROUNDS`` values of each browser (``_rank_sum_p``), and with 18 each the smallest p is 1/C(36, 18) = 1/9075135300, and it stays at most ``ALPHA`` with three rounds of retail above every round of ours.
 ROUNDS = 18
 CACHED = "/cached.bin"
@@ -152,11 +163,11 @@ LOW_PERCENT = 90
 TICK_MS = 1.0
 #: The sentence of the module docstring, kept in the record of the run.
 #: stock-test: tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py::test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail
-KNOWN_DIFFERENCE = ("known difference, closes in 76: the work per request of the engine's network observer on the main thread of the parent makes a cache hit longer than retail's "
+KNOWN_DIFFERENCE = ("known difference, open defect F419: the work per request of the engine's network observer on the main thread of the parent makes a cache hit longer than retail's "
                     "by less than one tick of the page's clock")
 #: The sentence of the module docstring on the time of a load (``load_SMALL``) and of a body (``y``), kept in the record of the run.
 #: stock-test: tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py::test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail
-KNOWN_LOAD_DIFFERENCE = ("known difference, closes in 76: the engine's network observer works on the main thread of the parent for every request and for every chunk of a response body, so a page of "
+KNOWN_LOAD_DIFFERENCE = ("known difference, open defect F419: the engine's network observer works on the main thread of the parent for every request and for every chunk of a response body, so a page of "
                          "100 small scripts loads more slowly than on retail (load_SMALL, judged on Linux and Windows) and the body of a script of 1 MiB arrives more slowly (y, judged on Linux; "
                          "on the GitHub Windows runner a body's time does not separate two browsers, so there it is recorded only); x, what 100 MiB of bodies add to a load, moves as much between "
                          "two launches of retail and is recorded only; the published firefox-73 has the same difference")
@@ -182,6 +193,11 @@ SEED = 74000
 HTML = "text/html; charset=utf-8"
 #: The fields of the Resource Timing entry of a cache hit that the verdict compares, and the phases whose zero length is part of it.
 HIT_FIELDS = ("transferSize", "encodedBodySize", "decodedBodySize", "zero_phases")
+#: The phase of a hit that is a time of the clock: its zero length is not compared hit by hit, its mean is judged (module docstring).
+TIMED_PHASE = "requestToResponse"
+#: The two times of a cache hit that the verdict judges, each by its mean of the lowest ``LOW_PERCENT`` against retail's plus ``TICK_MS``: the key of the mean in the statistics of a record, and
+#: what the time is.
+HIT_TIMES = (("hit", "the duration (responseEnd - startTime)"), ("hit_to_response", "the time from the request to the response (responseStart - requestStart)"))
 STAGES = ("before", "after")
 
 #: The first page: no subresource. ``window.probe`` is what the driver asks of it (standard APIs only).
@@ -190,7 +206,7 @@ PAGE_A = """<!doctype html><meta charset=utf-8><title>bodies</title>
 <script>
 const phases = e => ({redirect: e.redirectEnd - e.redirectStart, domainLookup: e.domainLookupEnd - e.domainLookupStart, connect: e.connectEnd - e.connectStart,
                       requestToResponse: e.responseStart - e.requestStart, response: e.responseEnd - e.responseStart});
-// the phases whose length is zero for a hit by the nature of a hit; the time to read the body (response) is not one of them
+// the phases whose zero length each hit records; the time to read the body (response) is not one of them
 const STRUCTURAL = ['redirect', 'domainLookup', 'connect', 'requestToResponse'];
 window.probe = {
   estimate: async () => { const e = await navigator.storage.estimate(); return {usage: e.usage, quota: e.quota}; },
@@ -205,7 +221,7 @@ window.probe = {
   entries: (path) => performance.getEntriesByName(new URL(path, location.href).href).map(e => {
     const p = phases(e);
     return {transferSize: e.transferSize, encodedBodySize: e.encodedBodySize, decodedBodySize: e.decodedBodySize, phases: p,
-            zero_phases: STRUCTURAL.filter(name => p[name] === 0), duration: e.responseEnd - e.startTime};
+            zero_phases: STRUCTURAL.filter(name => p[name] === 0), requestToResponse: p.requestToResponse, duration: e.responseEnd - e.startTime};
   }),
 };
 </script>"""
@@ -228,7 +244,7 @@ LOAD_JS = """(() => {
           durations: res.map(e => e.responseEnd - e.responseStart), doubled: doubled};
 })()"""
 
-#: (a): the collections of Remote Settings that a new profile of Firefox 159 has empty and that a consumer of the browser reads at start-up with ``get()`` and no options (module docstring,
+#: (a): the collections of Remote Settings that a new profile has empty (measured on Firefox 159.0) and that a consumer of the browser reads at start-up with ``get()`` and no options (module docstring,
 #: WHEN THE HITS BEFORE THE BODIES ARE READ). ``mfcdm-origins-list`` is added in chrome scope when the build has ``AppConstants.MOZ_WMF_CDM`` (its consumer exists only there).
 STARTUP_COLLECTIONS = ("crash-reports-ondemand", "fxmonitor-breaches", "ms-action-allowlists")
 
@@ -385,9 +401,18 @@ def _handles(answer: Any) -> List[str]:
     return answer if isinstance(answer, list) else answer["value"]
 
 
+def _size_as_ours(driver: Driver) -> None:
+    """Retail only: gives the current window the content area of the window of ours (``driver.content``, read from ours first), whatever its frame is. BROKEN CONTROL when it does not take it."""
+    asked, got = size_by_content(driver.session, driver.content)        # type: ignore[attr-defined]
+    if got.get("inner") != driver.content:                              # type: ignore[attr-defined]
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail window was asked the outer size %r for the content area %r of ours and answers inner %r"
+                            % (asked, driver.content, got.get("inner")))        # type: ignore[attr-defined]
+
+
 @contextlib.contextmanager
 def _fresh_page(driver: Driver) -> Iterator[Driver]:
-    """A page of its own for the steps of the block, closed at its end: a new page of the client on ours, a new tab (selected) of the same Marionette session on retail."""
+    """A page of its own for the steps of the block, closed at its end: a new page of the client on ours, which is a window, and on retail a new window of the same Marionette session with the
+    content area of ours."""
     if driver.kind == "ours":
         page = driver.page.context.new_page()       # type: ignore[attr-defined]
         try:
@@ -396,9 +421,10 @@ def _fresh_page(driver: Driver) -> Iterator[Driver]:
             page.close()
         return
     session = driver.session                        # type: ignore[attr-defined]
-    opened = session.call("content", "WebDriver:NewWindow", {"type": "tab", "focus": True})["handle"]
+    opened = session.call("content", "WebDriver:NewWindow", {"type": "window", "focus": True})["handle"]
     session.call("content", "WebDriver:SwitchToWindow", {"handle": opened, "name": opened, "focus": True})
     try:
+        _size_as_ours(driver)
         yield driver
     finally:
         left = _handles(session.call("content", "WebDriver:CloseWindow", {}))
@@ -447,7 +473,7 @@ def _held(site: _Site, driver: Driver) -> Dict[str, Any]:
 
 
 def _load(site: _Site, driver: Driver, kind: str) -> Dict[str, Any]:
-    """(b): one load of the page with 100 scripts of ``kind`` (``small`` or ``big``) in a page of its own: the load event and the entry of each script, as the page reads them."""
+    """(b): one load of the page with 100 scripts of ``kind`` (``small`` or ``big``) in the window of ``driver``: the load event and the entry of each script, as the page reads them."""
     marker = json.dumps("/script-%s/" % kind)
     before = site.asked()
     driver.goto(site.url("/page-%s" % kind))
@@ -469,44 +495,42 @@ def _low_mean(values: List[float]) -> float:
 
 
 def _statistics(rounds: List[Dict[str, Any]], cache_hit: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
-    """``load_SMALL``, ``y`` and ``x`` of the module docstring (the median over the rounds of each), and the mean of the lowest 90% of the durations of the hits of each stage (``_low_mean``), with what they come from. A load with no script (it is a problem of the record, named by
+    """``load_SMALL``, ``y`` and ``x`` of the module docstring (the median over the rounds of each), and the mean of the lowest 90% of the two times of the hits of each stage (``_low_mean``: the duration and the time from the request to the response), with what they come from. A load with no script (it is a problem of the record, named by
     ``_own_problems``) has no median: nan."""
     small_loads = [row["small"]["load"] for row in rounds]
     load_diffs = [row["big"]["load"] - row["small"]["load"] for row in rounds]
     y_by_round = [statistics.median(row["big"]["durations"]) if row["big"]["durations"] else float("nan") for row in rounds]
     hit_durations = {stage: [hit["duration"] for hit in cache_hit[stage]] for stage in STAGES}
+    to_response = {stage: [hit[TIMED_PHASE] for hit in cache_hit[stage]] for stage in STAGES}
     return {"small_loads": small_loads, "load_SMALL": statistics.median(small_loads), "load_diffs": load_diffs, "x": statistics.median(load_diffs), "y_by_round": y_by_round,
-            "y": statistics.median(y_by_round), "hit_durations": hit_durations, "hit": {stage: _low_mean(values) for stage, values in hit_durations.items()}}
+            "y": statistics.median(y_by_round), "hit_durations": hit_durations, "hit": {stage: _low_mean(values) for stage, values in hit_durations.items()},
+            "hit_to_response": {stage: _low_mean(values) for stage, values in to_response.items()},
+            "hit_to_response_zero": {stage: sum(1 for value in values if value == 0) for stage, values in to_response.items()}}
 
 
 def _measure(site: _Site, driver: Driver) -> Dict[str, Any]:
-    """Everything one browser is asked: the scales (as every twin records them), (a) in a page of its own, and the rounds of (b), each load in a page of its own."""
+    """Everything one browser is asked: the scales (as every twin records them), (a) in a page of its own, and the rounds of (b), every load of them in one window."""
     record: Dict[str, Any] = {"scales": driver.scales()}
     with _fresh_page(driver) as page:
         record.update(_held(site, page))
     rounds: List[Dict[str, Any]] = []
-    for _ in range(ROUNDS):
-        row: Dict[str, Any] = {}
-        for kind in ("small", "big"):               # the control first
-            with _fresh_page(driver) as page:
+    with _fresh_page(driver) as page:           # one window for every load of (b), on both browsers (module docstring, (b))
+        _load(site, page, "big")                # the load of a window just opened: not read
+        for _ in range(ROUNDS):
+            row: Dict[str, Any] = {}
+            for kind in ("small", "big"):       # the control first
                 row[kind] = _load(site, page, kind)
-        rounds.append(row)
+            rounds.append(row)
     record["rounds"] = rounds
     record["statistics"] = _statistics(rounds, record["cache_hit"])
     return record
 
 
 def _twin(firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """``(retail's record, ours)``: retail Firefox 159 first, closed with its whole tree, then ours. A retail that cannot be driven is BROKEN CONTROL, not a finding about ours."""
+    """``(retail's record, ours)``: ours first, for the content area of its window, then retail Firefox 162 in windows of that content area, each browser closed with its whole tree. A retail
+    that cannot be driven is BROKEN CONTROL, not a finding about ours."""
     executable = retail_executable()
-    try:
-        with RetailSession(executable, CASES[CASE][0]) as session:
-            retail = measure(RetailDriver(session))
-    except BrokenControl:
-        raise
-    except Exception as exc:        # noqa: BLE001  whatever stops the reference stops no finding about ours
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 could not be driven through the steps of %s: %s: %s" % (CASE, type(exc).__name__, exc)) from exc
-    with launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+    with launch_case(firefox_binary, CASE, **_marionette.launch()) as browser:
         context = browser.new_context()     # the pages of the steps come from a context of browser.new_context(): the context of browser.new_page() refuses more pages, as on stock
         page = context.new_page()       # first: the window the chrome session below waits for
         chrome = Chrome(page)
@@ -514,6 +538,16 @@ def _twin(firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> T
             ours = measure(PlaywrightDriver(page, chrome))
         finally:
             chrome.close()
+    try:
+        with RetailSession(executable, CASES[CASE][0]) as session:
+            driver = RetailDriver(session)
+            driver.content = ours["scales"]["chrome_inner"]        # type: ignore[attr-defined]
+            _size_as_ours(driver)
+            retail = measure(driver)
+    except BrokenControl:
+        raise
+    except Exception as exc:        # noqa: BLE001  whatever stops the reference stops no finding about ours
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 could not be driven through the steps of %s: %s: %s" % (CASE, type(exc).__name__, exc)) from exc
     return retail, ours
 
 
@@ -554,6 +588,25 @@ def _hit_difference(retail: Dict[str, Any], ours: Dict[str, Any]) -> Dict[str, D
     """The two means of the durations of the hits of each stage and what ours is longer by: what the record keeps of the declared difference (``KNOWN_DIFFERENCE``)."""
     return {stage: {"retail_ms": retail["statistics"]["hit"][stage], "ours_ms": ours["statistics"]["hit"][stage],
                     "difference_ms": ours["statistics"]["hit"][stage] - retail["statistics"]["hit"][stage]} for stage in STAGES}
+
+
+def _to_response_difference(retail: Dict[str, Any], ours: Dict[str, Any]) -> Dict[str, Dict[str, float]]:
+    """The two means of the time from the request to the response of the hits of each stage, what ours is longer by, and how many hits of each browser read exactly 0 (not judged)."""
+    return {stage: {"retail_ms": retail["statistics"]["hit_to_response"][stage], "ours_ms": ours["statistics"]["hit_to_response"][stage],
+                    "difference_ms": ours["statistics"]["hit_to_response"][stage] - retail["statistics"]["hit_to_response"][stage],
+                    "retail_zero": retail["statistics"]["hit_to_response_zero"][stage], "ours_zero": ours["statistics"]["hit_to_response_zero"][stage]} for stage in STAGES}
+
+
+def _zero_hits(retail: Dict[str, Any], ours: Dict[str, Any]) -> str:
+    """How many hits of each stage read a time from the request to the response of exactly 0, ours and retail: told, not judged."""
+    return "hits whose time from the request to the response reads exactly 0 (not judged): " + "; ".join(
+        "%s the bodies ours %d of %d, retail %d of %d" % (stage, ours["statistics"]["hit_to_response_zero"][stage], len(ours["cache_hit"][stage]),
+                                                         retail["statistics"]["hit_to_response_zero"][stage], len(retail["cache_hit"][stage])) for stage in STAGES)
+
+
+def _field(hit: Dict[str, Any], field: str) -> Any:
+    """What the verdict compares of a field of a hit: of the phases of zero length, all but ``TIMED_PHASE``."""
+    return [name for name in hit[field] if name != TIMED_PHASE] if field == "zero_phases" else hit[field]
 
 
 def _rank_sum_p(retail: List[float], ours: List[float]) -> float:
@@ -601,12 +654,12 @@ def _load_difference(retail: Dict[str, Any], ours: Dict[str, Any]) -> Dict[str, 
 
 def _known_difference(retail: Dict[str, Any], ours: Dict[str, Any]) -> Dict[str, Any]:
     """The ``known_difference`` of the record of the run: both declarations, with the readings that show each."""
-    return {"text": KNOWN_DIFFERENCE, "cache_hit_mean": _hit_difference(retail, ours), "load_text": KNOWN_LOAD_DIFFERENCE, "load_median": _load_difference(retail, ours),
-            "system": SYSTEM, "alpha": ALPHA}
+    return {"text": KNOWN_DIFFERENCE, "cache_hit_mean": _hit_difference(retail, ours), "cache_hit_request_to_response": _to_response_difference(retail, ours), "load_text": KNOWN_LOAD_DIFFERENCE,
+            "load_median": _load_difference(retail, ours), "system": SYSTEM, "alpha": ALPHA}
 
 
 def _compare(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
-    """Ours against retail: the readings that must be the same, the time of a hit (less than one tick of the page's clock longer), then each reading of (b) that ``JUDGED`` names for the system of
+    """Ours against retail: the readings that must be the same, the two times of a hit (each less than one tick of the page's clock longer), then each reading of (b) that ``JUDGED`` names for the system of
     the run (``SYSTEM``), which must be longer on ours than on retail, as ``KNOWN_LOAD_DIFFERENCE`` declares: by an exact one-sided rank-sum p of at most ``ALPHA`` over the ``ROUNDS`` values of each
     browser. A judged reading with a p above it is a line of its own that says the difference is closed (``CLOSED``)."""
     out: List[str] = []
@@ -616,13 +669,14 @@ def _compare(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
             out.append("storage.estimate().usage %s the bodies: ours %r, retail %r" % (stage, usage_ours, usage_retail))
         for number, (entry_retail, entry_ours) in enumerate(zip(retail["cache_hit"][stage], ours["cache_hit"][stage]), 1):
             for field in HIT_FIELDS:
-                if entry_ours[field] != entry_retail[field]:
-                    out.append("hit %d of %s %s the bodies reads %s %r on ours and %r on retail" % (number, CACHED, stage, field, entry_ours[field], entry_retail[field]))
-        hit_retail, hit_ours = retail["statistics"]["hit"][stage], ours["statistics"]["hit"][stage]
-        if hit_ours >= hit_retail + TICK_MS:
-            out.append("the duration (responseEnd - startTime) of a cache hit of %s %s the bodies, the mean of the lowest %d%% of %d hits: ours %.3f ms, retail %.3f ms, ours is %.3f ms longer; "
-                       "ours must be less than one tick of the page's clock (%.1f ms) longer, so under %.3f ms"
-                       % (CACHED, stage, LOW_PERCENT, CACHE_HITS, hit_ours, hit_retail, hit_ours - hit_retail, TICK_MS, hit_retail + TICK_MS))
+                if _field(entry_ours, field) != _field(entry_retail, field):
+                    out.append("hit %d of %s %s the bodies reads %s %r on ours and %r on retail" % (number, CACHED, stage, field, _field(entry_ours, field), _field(entry_retail, field)))
+        for key, what in HIT_TIMES:
+            time_retail, time_ours = retail["statistics"][key][stage], ours["statistics"][key][stage]
+            if time_ours >= time_retail + TICK_MS:
+                out.append("%s of a cache hit of %s %s the bodies, the mean of the lowest %d%% of %d hits: ours %.3f ms, retail %.3f ms, ours is %.3f ms longer; "
+                           "ours must be less than one tick of the page's clock (%.1f ms) longer, so under %.3f ms"
+                           % (what, CACHED, stage, LOW_PERCENT, CACHE_HITS, time_ours, time_retail, time_ours - time_retail, TICK_MS, time_retail + TICK_MS))
     for name in JUDGED[SYSTEM]:
         if _rank_sum_p(_rounds_of(retail, name), _rounds_of(ours, name)) > ALPHA:
             out.append("%s: ours is not longer than retail (p above ALPHA, %g), and it is declared longer on %s: %s" % (_reading(retail, ours, name), ALPHA, SYSTEM, CLOSED))
@@ -633,7 +687,7 @@ def _verdict(case: str, retail: Dict[str, Any], ours: Dict[str, Any]) -> str:
     """The message of a twin that is red, or empty. BrokenControl when the reference itself does not give the readings the comparison needs."""
     control = _own_problems(retail)
     if control:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 does not give what a reference of this twin must give:\n  %s%s"
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 does not give what a reference of this twin must give:\n  %s%s"
                             % ("\n  ".join(control), both(case, retail, ours, "retail")))
     problems = ["ours: " + problem for problem in _own_problems(ours)] + _compare(retail, ours)
     if not problems:
@@ -642,7 +696,8 @@ def _verdict(case: str, retail: Dict[str, Any], ours: Dict[str, Any]) -> str:
         problems.append("the load, every reading of (b), ours against retail: " + _load_readings(retail, ours))
     else:
         problems.append("the load, ours against retail (not a finding): " + _load_readings(retail, ours))
-    return ("%s: what a page reads while the client holds the bodies of its responses is not what retail Firefox 159 reads:\n  %s%s"
+    problems.append(_zero_hits(retail, ours))
+    return ("%s: what a page reads while the client holds the bodies of its responses is not what retail Firefox 162 reads:\n  %s%s"
             % (case, "\n  ".join(problems), both(case, retail, ours, "retail")))
 
 
@@ -666,5 +721,6 @@ def test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail(firefo
     with _Site() as site:
         retail, ours = _twin(firefox_binary, lambda driver: _measure(site, driver))
     _keep(request.node.name, {"case": CASE, "retail": retail, "ours": ours, "known_difference": _known_difference(retail, ours)})
+    print(_zero_hits(retail, ours))
     message = _verdict(CASE, retail, ours)
     assert not message, message

@@ -4,7 +4,7 @@ Marionette sets ``focusmanager.testmode`` (``remote/shared/RecommendedPreference
 (``dom/base/nsFocusManager.cpp:3269``): a test then measures a browser no user runs. A call with ``extra_args`` that name Marionette, in a helper (its readers are elsewhere) or in a file that reads
 focus or input, passes ``PRODUCT_FOCUS_PREFS`` (``_stock_twin.py``) in ``extra_prefs``, or turns all of Marionette's prefs off (``remote.prefs.recommended``). A test that needs no Marionette
 starts none. A reference (retail or stock), launched with ``args=`` or by hand, has the recommended prefs of Marionette off (``RETAIL_FOCUS_PREFS``, or the pref written out), in the call or in the
-functions of its module that build the prefs; no file that reads focus or input asks a session to keep them (``marionette_recommended=True``). The shared references (``SHARED``) turn them off only for
+functions of its module that build the prefs, or takes its keywords from ``_marionette.stock_launch``, which turns them off (``test_a_launch_with_marionette_is_born_in_one_place.py``); no file that reads focus or input asks a session to keep them (``marionette_recommended=True``). The shared references (``SHARED``) turn them off only for
 a test that says it reads focus: a file that reads focus or input and uses one passes ``reads_focus=True``. A file that passes ``reads_focus=True``
 also runs alone (``wall_clock`` on the module): a desktop has one foreground window. A test that does not read focus keeps the references as they are (with those prefs off, the
 translations panel of retail opens on a page in another language).
@@ -85,6 +85,8 @@ def _reference_offenders(name: str, source: str) -> list[int]:
                 continue
             called = getattr(call.func, "attr", None) or getattr(call.func, "id", None)
             if called == "launch":
+                if any(k.arg is None and ast.unparse(k.value).startswith("_marionette.stock_launch(") for k in call.keywords):
+                    continue
                 prefs = keywords.get("firefox_user_prefs")
                 text = "" if prefs is None else closure(prefs)
             elif called == "Popen":
@@ -143,6 +145,9 @@ def test_the_check_sees_a_reference_that_keeps_the_recommended_prefs():
     stock = 'def on_stock(p):\n    p.firefox.launch(args=MARIONETTE_ARGS, firefox_user_prefs=prefs())\n'
     assert _reference_offenders("_s.py", 'def prefs():\n    return {"marionette.port": 0}\n' + stock) == [4]
     assert _reference_offenders("_s.py", 'def prefs():\n    return {"remote.prefs.recommended": False}\n' + stock) == []
+    born = 'def on_stock(p):\n    p.firefox.launch(headless=False, **_marionette.stock_launch(prefs()))\n'
+    assert _reference_offenders("_s.py", born) == []
+    assert _reference_offenders("_s.py", born.replace("_marionette.stock_launch", "marionette_by_hand")) == [2]
     kept = 'def test_x(page):\n    Session(exe, marionette_recommended=True)\n    page.keyboard.press("Enter")\n'
     assert _reference_offenders("test_x.py", kept) == [2]
     assert _reference_offenders("test_x.py", kept.replace("keyboard.press", "goto")) == []

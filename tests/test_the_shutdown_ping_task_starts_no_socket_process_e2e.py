@@ -5,13 +5,17 @@ What it fixes. The task's first request initialises the HTTP handler, and Mozill
 thread that ends while the task exits crashes it: the task runs its static destructors on exit. The crash is rare, so the test does not wait for one:
 it counts the processes.
 
+Firefox 162 has no socket process (Mozilla bug 2077172), so neither the task nor the browser has one: the two counts stay, and a socket process
+that came back would show here.
+
 What it does. A session (seed 42, no proxy) with the telemetry server pref at a fake endpoint on 127.0.0.1 is opened and closed. The endpoint holds its
 answer until it has read the sender (`HoldingEndpoint`): the process that holds the connection of the request, which is the task, outlives the
 browser that started it and so is not looked for among the descendants of the test. Its command line has `--backgroundtask`, `pingsender` and the
 address of this endpoint. Its children are read from the task itself: at least once before the answer, then for the whole hold, then by the
 `Reader` for as long as the task lives and the session is being watched. What it asserts:
 * the request reached the endpoint, and the task was read alive while the endpoint held it (without that there is nothing to measure);
-* the same reader, on the browser, sees the browser's own socket process: it can tell one, and the browser keeps it;
+* the same reader, on the browser, sees no socket process: Firefox 162 has none (that the reader can tell one is held by
+  tests/test_the_sender_of_a_held_ping_is_read_from_its_connection.py);
 * no process started by the task is a socket process.
 
 ⛔ THE KNOWN-BAD INPUT: the sender used to be looked for by a thread that sampled the whole process table while the endpoint slept a fixed time.
@@ -165,7 +169,7 @@ def test_the_task_that_sends_the_shutdown_ping_starts_no_socket_process(firefox_
         assert endpoint.tasks, ("the task was never read alive while the endpoint held its request: there is nothing to measure (%s)"
                                 % (endpoint.not_read,))
         of_the_browser = reader.of_the_browser - endpoint.of_the_tasks
-        assert of_the_browser, "the reader saw no socket process of the browser: it cannot tell one, or the browser lost its own"
+        assert not of_the_browser, "Firefox 162 has no socket process, and the browser has: %s" % sorted(of_the_browser)
         assert not endpoint.of_the_tasks, "the task started socket processes: %s" % sorted(endpoint.of_the_tasks)
     finally:
         endpoint.close()

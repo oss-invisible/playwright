@@ -1,0 +1,542 @@
+{
+ "captured": {
+  "buildid": "20261218144139",
+  "script": "scripts/capture_retail_speech.py",
+  "sha256": {
+   "firefox.exe": "7ed19f3f8f3a35b52e849b16db172f15a2bae0b858cff7511db2143b0bf3122e",
+   "xul.dll": "94c816c39078945e0f93bb82dfb9c861f929cd6f1a2709fb6bf0533c3a1f73b2"
+  },
+  "version": "162.0.2",
+  "windows": "10.0.26100"
+ },
+ "variants": {
+  "default": {
+   "asked": [
+    [
+     "HEAD",
+     "/speech-recognition/parakeet/main/nemotron-3.5-asr-streaming-0.6b-q5_k.gguf?download=true"
+    ],
+    [
+     "HEAD",
+     "/speech-recognition/parakeet/main/realtime_eou_120m-v1-q5_k.gguf?download=true"
+    ]
+   ],
+   "install": {
+    "active": true,
+    "state": "waiting"
+   },
+   "page": {
+    "activation": {
+     "active": false,
+     "been": false
+    },
+    "availability": {
+     "en-US": {
+      "value": "downloadable"
+     },
+     "en-US and it-IT": {
+      "value": "downloadable"
+     },
+     "en-US, not on the device": {
+      "value": "unavailable"
+     },
+     "is-IS": {
+      "value": "unavailable"
+     },
+     "it-IT": {
+      "value": "downloadable"
+     },
+     "no language": {
+      "value": "unavailable"
+     },
+     "not a tag": {
+      "error": {
+       "message": "SpeechRecognition.available: Invalid BCP47 language tag",
+       "name": "SyntaxError"
+      }
+     }
+    },
+    "installWithoutGesture": {
+     "en-US": {
+      "error": {
+       "message": "SpeechRecognition.install: install() requires transient user activation",
+       "name": "NotAllowedError"
+      }
+     },
+     "is-IS": {
+      "error": {
+       "message": "SpeechRecognition.install: install() requires transient user activation",
+       "name": "NotAllowedError"
+      }
+     }
+    },
+    "start": {
+     "english": {
+      "after": [
+       [
+        "end",
+        "Event",
+        null,
+        null
+       ]
+      ],
+      "before": [],
+      "ended": true,
+      "first": {
+       "value": null
+      },
+      "second": {
+       "error": {
+        "message": "SpeechRecognition.start: Recognition has already been started",
+        "name": "InvalidStateError"
+       }
+      }
+     },
+     "outsideTheCatalogue": {
+      "errored": true,
+      "events": [
+       [
+        "error",
+        "SpeechRecognitionErrorEvent",
+        "service-not-allowed",
+        "No on-device model recognizes this language"
+       ]
+      ],
+      "first": {
+       "value": null
+      }
+     },
+     "untouched": {
+      "after": [
+       [
+        "end",
+        "Event",
+        null,
+        null
+       ]
+      ],
+      "before": [],
+      "ended": true,
+      "first": {
+       "value": null
+      },
+      "second": {
+       "error": {
+        "message": "SpeechRecognition.start: Recognition has already been started",
+        "name": "InvalidStateError"
+       }
+      }
+     }
+    },
+    "surface": {
+     "defaults": {
+      "continuous": false,
+      "interimResults": false,
+      "lang": "",
+      "maxAlternatives": 1,
+      "processLocally": false,
+      "unspokenPunctuation": false
+     },
+     "handlers": [
+      [
+       "onaudioend",
+       null
+      ],
+      [
+       "onaudiostart",
+       null
+      ],
+      [
+       "onend",
+       null
+      ],
+      [
+       "onerror",
+       null
+      ],
+      [
+       "onnomatch",
+       null
+      ],
+      [
+       "onresult",
+       null
+      ],
+      [
+       "onsoundend",
+       null
+      ],
+      [
+       "onsoundstart",
+       null
+      ],
+      [
+       "onspeechend",
+       null
+      ],
+      [
+       "onspeechstart",
+       null
+      ],
+      [
+       "onstart",
+       null
+      ]
+     ],
+     "lists": {
+      "grammars": "[object SpeechGrammarList]",
+      "phrases": "[object Array]",
+      "phrasesLength": 0
+     },
+     "name": "SpeechRecognition",
+     "prototype": [
+      "abort",
+      "constructor",
+      "continuous",
+      "grammars",
+      "interimResults",
+      "lang",
+      "maxAlternatives",
+      "onaudioend",
+      "onaudiostart",
+      "onend",
+      "onerror",
+      "onnomatch",
+      "onresult",
+      "onsoundend",
+      "onsoundstart",
+      "onspeechend",
+      "onspeechstart",
+      "onstart",
+      "phrases",
+      "processLocally",
+      "start",
+      "stop",
+      "unspokenPunctuation"
+     ],
+     "recognition": "function",
+     "related": [
+      [
+       "SpeechRecognitionEvent",
+       "function"
+      ],
+      [
+       "SpeechRecognitionErrorEvent",
+       "function"
+      ],
+      [
+       "SpeechGrammar",
+       "function"
+      ],
+      [
+       "SpeechGrammarList",
+       "function"
+      ],
+      [
+       "webkitSpeechGrammar",
+       "function"
+      ],
+      [
+       "webkitSpeechGrammarList",
+       "function"
+      ],
+      [
+       "SpeechRecognitionPhrase",
+       "function"
+      ],
+      [
+       "SpeechRecognitionResult",
+       "function"
+      ],
+      [
+       "SpeechRecognitionAlternative",
+       "function"
+      ],
+      [
+       "SpeechRecognitionResultList",
+       "function"
+      ]
+     ],
+     "same": false,
+     "statics": [
+      "available",
+      "install",
+      "length",
+      "name",
+      "prototype"
+     ],
+     "text": [
+      "function available() {\n    [native code]\n}",
+      "function install() {\n    [native code]\n}",
+      "function start() {\n    [native code]\n}"
+     ],
+     "webkit": "function"
+    }
+   }
+  },
+  "microphone_blocked": {
+   "asked": [
+    [
+     "HEAD",
+     "/speech-recognition/parakeet/main/nemotron-3.5-asr-streaming-0.6b-q5_k.gguf?download=true"
+    ],
+    [
+     "HEAD",
+     "/speech-recognition/parakeet/main/realtime_eou_120m-v1-q5_k.gguf?download=true"
+    ]
+   ],
+   "install": {
+    "active": true,
+    "state": "waiting"
+   },
+   "page": {
+    "activation": {
+     "active": false,
+     "been": false
+    },
+    "availability": {
+     "en-US": {
+      "value": "downloadable"
+     },
+     "en-US and it-IT": {
+      "value": "downloadable"
+     },
+     "en-US, not on the device": {
+      "value": "unavailable"
+     },
+     "is-IS": {
+      "value": "unavailable"
+     },
+     "it-IT": {
+      "value": "downloadable"
+     },
+     "no language": {
+      "value": "unavailable"
+     },
+     "not a tag": {
+      "error": {
+       "message": "SpeechRecognition.available: Invalid BCP47 language tag",
+       "name": "SyntaxError"
+      }
+     }
+    },
+    "installWithoutGesture": {
+     "en-US": {
+      "error": {
+       "message": "SpeechRecognition.install: install() requires transient user activation",
+       "name": "NotAllowedError"
+      }
+     },
+     "is-IS": {
+      "error": {
+       "message": "SpeechRecognition.install: install() requires transient user activation",
+       "name": "NotAllowedError"
+      }
+     }
+    },
+    "start": {
+     "english": {
+      "after": [
+       [
+        "end",
+        "Event",
+        null,
+        null
+       ]
+      ],
+      "before": [],
+      "ended": true,
+      "first": {
+       "value": null
+      },
+      "second": {
+       "error": {
+        "message": "SpeechRecognition.start: Recognition has already been started",
+        "name": "InvalidStateError"
+       }
+      }
+     },
+     "outsideTheCatalogue": {
+      "errored": true,
+      "events": [
+       [
+        "error",
+        "SpeechRecognitionErrorEvent",
+        "service-not-allowed",
+        "No on-device model recognizes this language"
+       ]
+      ],
+      "first": {
+       "value": null
+      }
+     },
+     "untouched": {
+      "after": [
+       [
+        "end",
+        "Event",
+        null,
+        null
+       ]
+      ],
+      "before": [],
+      "ended": true,
+      "first": {
+       "value": null
+      },
+      "second": {
+       "error": {
+        "message": "SpeechRecognition.start: Recognition has already been started",
+        "name": "InvalidStateError"
+       }
+      }
+     }
+    },
+    "surface": {
+     "defaults": {
+      "continuous": false,
+      "interimResults": false,
+      "lang": "",
+      "maxAlternatives": 1,
+      "processLocally": false,
+      "unspokenPunctuation": false
+     },
+     "handlers": [
+      [
+       "onaudioend",
+       null
+      ],
+      [
+       "onaudiostart",
+       null
+      ],
+      [
+       "onend",
+       null
+      ],
+      [
+       "onerror",
+       null
+      ],
+      [
+       "onnomatch",
+       null
+      ],
+      [
+       "onresult",
+       null
+      ],
+      [
+       "onsoundend",
+       null
+      ],
+      [
+       "onsoundstart",
+       null
+      ],
+      [
+       "onspeechend",
+       null
+      ],
+      [
+       "onspeechstart",
+       null
+      ],
+      [
+       "onstart",
+       null
+      ]
+     ],
+     "lists": {
+      "grammars": "[object SpeechGrammarList]",
+      "phrases": "[object Array]",
+      "phrasesLength": 0
+     },
+     "name": "SpeechRecognition",
+     "prototype": [
+      "abort",
+      "constructor",
+      "continuous",
+      "grammars",
+      "interimResults",
+      "lang",
+      "maxAlternatives",
+      "onaudioend",
+      "onaudiostart",
+      "onend",
+      "onerror",
+      "onnomatch",
+      "onresult",
+      "onsoundend",
+      "onsoundstart",
+      "onspeechend",
+      "onspeechstart",
+      "onstart",
+      "phrases",
+      "processLocally",
+      "start",
+      "stop",
+      "unspokenPunctuation"
+     ],
+     "recognition": "function",
+     "related": [
+      [
+       "SpeechRecognitionEvent",
+       "function"
+      ],
+      [
+       "SpeechRecognitionErrorEvent",
+       "function"
+      ],
+      [
+       "SpeechGrammar",
+       "function"
+      ],
+      [
+       "SpeechGrammarList",
+       "function"
+      ],
+      [
+       "webkitSpeechGrammar",
+       "function"
+      ],
+      [
+       "webkitSpeechGrammarList",
+       "function"
+      ],
+      [
+       "SpeechRecognitionPhrase",
+       "function"
+      ],
+      [
+       "SpeechRecognitionResult",
+       "function"
+      ],
+      [
+       "SpeechRecognitionAlternative",
+       "function"
+      ],
+      [
+       "SpeechRecognitionResultList",
+       "function"
+      ]
+     ],
+     "same": false,
+     "statics": [
+      "available",
+      "install",
+      "length",
+      "name",
+      "prototype"
+     ],
+     "text": [
+      "function available() {\n    [native code]\n}",
+      "function install() {\n    [native code]\n}",
+      "function start() {\n    [native code]\n}"
+     ],
+     "webkit": "function"
+    }
+   }
+  }
+ }
+}

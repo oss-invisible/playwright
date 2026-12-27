@@ -6,6 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- A function you expose with `expose_function` or `expose_binding` is now a native function of the page, made by the browser:
+  its `toString()` is `function name() { [native code] }`, and nothing of this client shows in a stack, in a rejection or in a
+  builtin that the page redefined. Before, the page ran a script of the client to make it, and could read it.
+- The arguments of such a call are read as Playwright reads them: a `Date` arrives as a `datetime`, and `NaN`, `-0`, `Infinity`
+  and a `BigInt` keep their values. Before, they crossed as JSON: `NaN` and `Infinity` arrived as `None`, a date as a string, and
+  a `BigInt` rejected the call. A `BigInt` that is the whole result of your function now reaches the page.
+- A rejection carries the name and the message of your Python error and no `stack`. Playwright's carries the Python traceback,
+  with the names of its own files in it.
+
+### Fixed
+- `context.on("pageload")` now runs once for a popup. It could run twice: once before the `page` event and once after it.
+
+## [80.71.0] - 2026-12-26
+
+### Added
+- `select_option(element=)` is served: the options named by element handles are chosen.
+- `hover(modifiers=)` is served: the pointer moves onto the element with those modifiers held.
+- `steps=` above 1 is served on `click`, `dblclick` and `drag_and_drop`: the pointer goes in that many moves, on the straight
+  line the caller asks for, as with `mouse.move(steps=)`; the point on the element is still chosen as before.
+
+### Changed
+- Pins invisible-core 80.94.0 on the engine firefox-80 (Firefox 162.0.2).
+
+### Fixed
+- `modifiers=` of `click`, `dblclick` and `hover` now presses the keys, as Playwright does: the page hears `keydown` before the
+  mouse events and `keyup` after them. It heard mouse events with `ctrlKey` set and no key.
+- `dblclick(delay=)` and `click(click_count=, delay=)` now also wait `delay` between the clicks, not only between press and release.
+
 ## [79.70.0] - 2026-12-26
 
 ### Changed
@@ -82,6 +111,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `select_option(element=)`, `hover(modifiers=)`, and `steps=` above 1 on `click`, `dblclick` and
   `drag_and_drop`. A client of a newer Playwright that sends a parameter the
   protocol of 1.61 and 1.62 does not have gets an error that says which versions are served.
+- `add_script_tag(content=)` and `add_style_tag(content=)` now raise when the page's Content Security Policy refuses the inline
+  script or style, as in Playwright. They returned the element as if it had run. The message is in English and names the directive
+  and the policy; a `Content-Security-Policy-Report-Only` policy does not raise, because the script ran or the style applies.
+- A `pageerror` now carries the error's name, message and stack as Playwright gives them. The name was always `Error`, the real
+  type was inside the message, and the stack did not have the message line and the `at f (url:1:2)` form.
+- `page.pause()` with a visible window now raises and says that Playwright's Inspector is not part of this package (stop the
+  script with `input()` or `breakpoint()`). It did nothing, in silence. With `headless=True` it still does nothing.
 
 ## [79.67.0] - 2026-12-25
 

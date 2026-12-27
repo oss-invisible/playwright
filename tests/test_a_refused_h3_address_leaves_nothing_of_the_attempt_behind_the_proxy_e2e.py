@@ -4,7 +4,7 @@ What it proves. The engine refuses the UDP socket of an HTTP/3 connection to an 
 session) a connection attempt whose ``Start()`` returns false keeps its callbacks for ever (Mozilla's ``ConnectionEstablisher``), so the attempt and its establisher stay in memory until the browser ends.
 The refusal now reaches the attempt as a failed connection on the next turn of the socket thread. A site cannot read memory; what is at stake is a browser that grows with every page on such a road.
 
-What a page reads, against retail. A ``fetch`` of the same URL, from a page of the lab: retail Firefox 159 on a host with no IPv6 route (the runners have none: the send to the address fails with ``ENETUNREACH``) is the user at home whose road has no IPv6,
+What a page reads, against retail. A ``fetch`` of the same URL, from a page of the lab: retail Firefox 162 on a host with no IPv6 route (the runners have none: the send to the address fails with ``ENETUNREACH``) is the user at home whose road has no IPv6,
 and ours must read what it reads. That is measured here, not declared.
 
 Both browsers run with Happy Eyeballs on (the pref of the rollout of a release Firefox): without it there is no connection attempt that can leak.
@@ -236,7 +236,7 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
             retail = _in_the_page(evaluate, _pause, FETCH % url)
         assert lab.doh.queries_for(name), "retail never asked the FakeDoh for %s" % name
         if not retail.startswith("TypeError: "):
-            raise BrokenControl("retail Firefox 159 did not fail the fetch of an address it cannot reach as a network error: %s" % retail)
+            raise BrokenControl("retail Firefox 162 did not fail the fetch of an address it cannot reach as a network error: %s" % retail)
 
         # The environment is set after the retail browser ended: only ours writes the log.
         monkeypatch.setenv("MOZ_LOG", MOZ_LOG)
@@ -392,9 +392,9 @@ def test_a_page_reads_of_a_refused_ipv6_address_what_retail_reads_on_a_road_with
                     retail[site].append(_in_the_page(evaluate, _pause, "(%s)()" % (READINGS % urls[site])))
             retail_navigation = _failed_navigation(goto, evaluate, _pause, loads[-1]["only6"])
         if not all(reading["fetch"].startswith("TypeError: ") for reading in retail["only6"]):
-            raise BrokenControl("retail Firefox 159 did not fail the fetch of an address it cannot reach as a network error: %s" % retail["only6"])
+            raise BrokenControl("retail Firefox 162 did not fail the fetch of an address it cannot reach as a network error: %s" % retail["only6"])
         if not retail_navigation[1]:
-            raise BrokenControl("retail Firefox 159 did not end the navigation to the refused address on a page of the error: %s" % retail_navigation)
+            raise BrokenControl("retail Firefox 162 did not end the navigation to the refused address on a page of the error: %s" % retail_navigation)
 
         ours: Dict[str, List[Dict[str, Any]]] = {site: [] for site in SITES}
         with ours_tab(lab, "socks5", lab.trust_model(), tmp_path, extra_prefs=prefs, udp_stun_servers=["%s:%d" % stun.address]) as (evaluate, pause, goto, _proxy):

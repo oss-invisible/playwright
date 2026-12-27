@@ -68,7 +68,7 @@ NO_END: Dict[str, Any] = {"state": "no end of ICE before the guard", "candidates
 
 def _retail(executable: str, url: str) -> Dict[str, Any]:
     """One retail Firefox, a fresh profile, closed when the page has said how ICE ended."""
-    with RetailSession(executable, CASES[CASE][0], prefs={"remote.prefs.recommended": False}) as session:
+    with RetailSession(executable, CASES[CASE][0]) as session:
         driver = RetailDriver(session)
         driver.goto(url)
         wait_for(driver, lambda: driver.eval(RESULT_JS) is not None, DEADLINE_S)

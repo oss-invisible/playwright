@@ -172,6 +172,35 @@ def test_the_zone_and_the_position_are_decided_by_the_function_that_decides_them
     assert follows and all(exit == TOKYO_EXIT for exit, _zone, _language in follows), "the core was asked about %r after the exit changed" % (follows,)
 
 
+def test_the_place_of_the_reply_is_left_before_the_road_of_the_new_exit_is_measured(world, monkeypatch):
+    """The commands of the follow are its own: none of them is the one the reply of the running call answers. The engine answering one takes the place of that reply
+    (``way_out.Answer.answered``), and what comes next, the road of the new exit, is measured on the network: a place is never held across a wait (F429)."""
+    from invisible_playwright._juggler.way_out import ANSWERING, Answer, Lanes, WayOut
+
+    first, = _born_in_rome_then_the_exit_changes(world, contexts=1)
+    answer = Answer(WayOut(lambda message, about: None), lambda: Lanes(frozenset({"page@1"})))
+    send = world.conn.send
+
+    def told(method, params=None, session=None, timeout=30):
+        number = answer.writing()           # what a served connection tells the answer of the running call: the command written, and its reply
+        result = send(method, params, session, timeout)
+        answer.answered(number)
+        return result
+
+    held = []
+    monkeypatch.setattr(world.conn, "send", told)
+    monkeypatch.setattr(_session, "road_to_follow", lambda *args, **kwargs: held.append(answer.place))
+    mark = world.mark()
+    token = ANSWERING.set(answer)
+    try:
+        world.browser.exit_follow.check_context(first.context_id)
+    finally:
+        ANSWERING.reset(token)
+        answer.leave()
+    assert world.moved(mark, first) == ([TOKYO], [POINT_TOKYO]), "the follow sent nothing, so nothing took a place: %r" % (world.conn.sent[mark:],)
+    assert held == [None], "the road was measured %s times, with the place of the reply held: %r" % (len(held), held)
+
+
 # (b) what the caller wrote stays -------------------------------------------------------------------------------------
 def test_a_context_with_its_zone_written_is_sent_only_the_position(world):
     (written,) = _born_in_rome_then_the_exit_changes(world, contexts=1, timezoneId="Europe/Paris")

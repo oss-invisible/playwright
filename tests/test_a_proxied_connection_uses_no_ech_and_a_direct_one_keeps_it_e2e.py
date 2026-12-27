@@ -14,7 +14,7 @@ One browser, two contexts, both behind a lab proxy of the same kind: the context
 * ``launch context, direct name``: the same name, left out of the proxy of this context, so a direct connection; the ClientHello carries the outer name, as before (the control that the record's ECH is one the browser uses);
 * ``launch context, other name``: through the proxy of the launch; as the first.
 
-The reference for the ECH extension of the proxied ClientHellos is retail Firefox 159 with no configuration (a name of the same length with no HTTPS record): the same extensions, and a GREASE ECH of the same length.
+The reference for the ECH extension of the proxied ClientHellos is retail Firefox 162 with no configuration (a name of the same length with no HTTPS record): the same extensions, and a GREASE ECH of the same length.
 """
 from __future__ import annotations
 
@@ -137,7 +137,7 @@ def test_behind_a_proxy_no_ech_is_sent_and_a_direct_connection_of_the_same_brows
             mark = len(door.hellos)
             goto("https://%s:%d/" % (plain, door.port))
             retail = [hello for _proxied, hello in door.hellos[mark:] if hello["extensions"].get("server_name") == plain]
-        assert retail and _shape(retail[0])[1], "control: retail Firefox 159 with no ECH configuration sent no GREASE ECH to the server of the lab"
+        assert retail and _shape(retail[0])[1], "control: retail Firefox 162 with no ECH configuration sent no GREASE ECH to the server of the lab"
 
         model = lab.trust_model()
         for label, udp in (("launch", None), ("context", lab_of.dsp.UDP_NONE)):

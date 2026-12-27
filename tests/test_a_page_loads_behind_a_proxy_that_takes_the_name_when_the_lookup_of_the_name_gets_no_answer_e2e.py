@@ -12,7 +12,7 @@ The page is ``a-name-only-the-proxy-knows.example``: a name that no resolver kno
 the name to the proxy and loads it; it does no lookup of its own behind a proxy that takes the name. A browser that looks the name up first, with its own DNS-over-HTTPS client through the proxy, and fails the page when that lookup
 gets no answer, never sends the name, and the page is not loaded.
 
-The cells. Each runs retail Firefox 159 first, then ours, behind a proxy of its own of the same class, on the same servers of the lab:
+The cells. Each runs retail Firefox 162 first, then ours, behind a proxy of its own of the same class, on the same servers of the lab:
 
 * SOCKS5, a page of ``http`` on port 80: ours is launched as the product launches it, with the proxy and its username and password given and no zone and no language, and the core measures the road and discovers the exit through the
   proxy: its echo questions go to the proxy by name and end at the echoes of the lab (``EchoServer`` of ``_dualstack_services``: HTTPS under an authority of the lab that the core is given, the answer a public address of the lab's
@@ -196,7 +196,7 @@ def _echoes(directory: Path) -> Iterator[Echoes]:
 
 @contextlib.contextmanager
 def _retail_page(prefs: Dict[str, Any], trust_model: Optional[Path]) -> Iterator[Tuple[Callable[[str], Any], Callable[[str], Any]]]:
-    """Retail Firefox 159 given the proxy by its preferences, as a user's settings write them: ``(goto, evaluate)``."""
+    """Retail Firefox 162 given the proxy by its preferences, as a user's settings write them: ``(goto, evaluate)``."""
     given = dict(RETAIL_PREFS, **prefs)
     with cells.CellRetailSession(retail.retail_executable(), given, {}, trust_model=trust_model, marionette_recommended=True) as session:
         driver = retail.RetailDriver(session)
@@ -231,9 +231,9 @@ def _ours_page(proxy: Dict[str, str], trust_model: Optional[Path], directory: Pa
 def _judge(road: str, retail_arm: Dict[str, Any], ours_arm: Dict[str, Any], proxy: dsp.NameTunnelProxy, echoes: Echoes) -> None:
     """The control, then the four assertions of the cell."""
     if not _loaded(retail_arm):
-        raise BrokenControl("BROKEN CONTROL, no finding about ours, lab failure: retail Firefox 159 behind the %s proxy that takes the name does not load %s: %s" % (road, HOST, _said(retail_arm)))
+        raise BrokenControl("BROKEN CONTROL, no finding about ours, lab failure: retail Firefox 162 behind the %s proxy that takes the name does not load %s: %s" % (road, HOST, _said(retail_arm)))
     carried = proxy.names_carried()
-    assert _loaded(ours_arm), ("ours behind the %s proxy that takes the name does not load the page as retail Firefox 159 behind the same proxy does: retail: %s; ours: %s; the proxy tunnelled the names %s and was refused "
+    assert _loaded(ours_arm), ("ours behind the %s proxy that takes the name does not load the page as retail Firefox 162 behind the same proxy does: retail: %s; ours: %s; the proxy tunnelled the names %s and was refused "
                                "or closed the rest (records: %s)" % (road, _said(retail_arm), _said(ours_arm), carried, [(r.get("command"), r.get("target_kind"), r.get("target"), r.get("port"), r.get("outcome")) for r in proxy.records if r.get("command")]))
     discovered = sorted(set(carried) & echoes.hosts)
     assert discovered and echoes.records, ("ours behind the %s proxy that takes the name did not discover its exit through the proxy: the proxy tunnelled the names %s, of which the echo names of the core are %s, and the echoes of the lab "
@@ -362,14 +362,14 @@ def _run_http(tmp_path: Path, mute_lookup: bool, record_property: Callable[[str,
 
 
 def test_behind_a_socks5_proxy_that_takes_the_name_the_page_loads_when_the_lookup_of_the_name_gets_no_answer(tmp_path: Path, record_property: Callable[[str, Any], None], capsys: Any) -> None:
-    """The page ``http://a-name-only-the-proxy-knows.example/`` behind the SOCKS5 proxy that carries names only: retail Firefox 159 loads it, and so must ours, whose own lookup of the name goes to a DNS-over-HTTPS host whose
+    """The page ``http://a-name-only-the-proxy-knows.example/`` behind the SOCKS5 proxy that carries names only: retail Firefox 162 loads it, and so must ours, whose own lookup of the name goes to a DNS-over-HTTPS host whose
     CONNECT ends at a server that does not answer. Ours is given the username and password and the proxy offers it the method 2 only; retail runs behind a proxy of the same class that offers it the method 0. The cell reads the
     timings of both arms and the order of the CONNECTs each proxy was sent (the module's docstring, «The measure»)."""
     _run_socks5(tmp_path, False, record_property, capsys)
 
 
 def test_behind_an_http_proxy_that_takes_the_name_the_page_loads_when_the_lookup_of_the_name_gets_no_answer(tmp_path: Path, record_property: Callable[[str, Any], None], capsys: Any) -> None:
-    """The page ``https://a-name-only-the-proxy-knows.example/`` behind the HTTP proxy that carries names only and asks Basic credentials: retail Firefox 159 loads it, and so must ours, whose own lookup of the name goes to a
+    """The page ``https://a-name-only-the-proxy-knows.example/`` behind the HTTP proxy that carries names only and asks Basic credentials: retail Firefox 162 loads it, and so must ours, whose own lookup of the name goes to a
     DNS-over-HTTPS host whose CONNECT ends at a server that does not speak TLS. The name of the page ends at a TLS server with a certificate of the lab's authority, which both browsers' profiles trust; every other name ends
     at a server of plain HTTP. Ours is given the username and password; retail runs behind a proxy of the same class that does not demand them. The cell reads the timings of both arms and the order of the CONNECTs each proxy
     was sent (the module's docstring, «The measure»)."""

@@ -5,7 +5,7 @@
 
 They run in the server namespace (``ds-srv``) on Linux and on the host on Windows, at the addresses the lab assigns (``addresses_to_hold()``: the lab adds them to its dummy interface or its
 adapter), and none of them reaches the internet: every answer is made here, and a name the zone does not know is not asked elsewhere. The matrix they serve is "our browser against retail
-Firefox 159": the family of the address (A, AAAA), HTTP/3 (the Alt-Svc of the TCP answer, the HTTPS record of ``h3hint.test``), DoH, WebRTC (STUN by name and by number) and the question of the
+Firefox 162": the family of the address (A, AAAA), HTTP/3 (the Alt-Svc of the TCP answer, the HTTPS record of ``h3hint.test``), DoH, WebRTC (STUN by name and by number) and the question of the
 exit of the core.
 
 * THE AUTHORITY (:class:`LabAuthority`): one CA of the lab, and a leaf for each service (SAN: the names and the addresses it answers at). ``DIR/lab-ca.pem`` is the bundle of the CA, the file

@@ -431,6 +431,22 @@ def test_drive_states_records_a_failure_instead_of_raising():
     assert failed == {("measured", "fullscreen"), ("measured", "after_fullscreen")}
 
 
+def test_every_audio_type_the_page_asks_media_capabilities_is_one_the_api_takes():
+    # MediaCapabilitiesValidation.cpp of Firefox 159: a container type (kContainerTypes, below) without its one `codecs` parameter is a TypeError, so the leaf reads the same error on
+    # every browser and measures nothing, as mp3 did with a bare audio/mpeg. audio/flac is in no list of the validation: the type names its one codec itself.
+    containers = {"video/mkv", "video/mp4", "video/webm", "video/mpeg", "audio/ogg", "audio/mp4", "audio/webm", "audio/mpeg"}
+    page = gate.PAGE.read_text(encoding="utf-8")
+    asked = page.split("decodingInfo({type: 'file', audio:")[0].rsplit("Object.entries({", 1)[1]
+    types = dict(re.findall(r"(\w+): '([^']+)'", asked))
+    assert set(types) == {"aac", "opus", "flac", "mp3"}
+    for name, content_type in types.items():
+        mime, _, parameters = content_type.partition(";")
+        if mime in containers:
+            assert re.fullmatch(r' codecs="[^",]+"', parameters), (name, content_type)
+        else:
+            assert content_type == "audio/flac", (name, content_type)
+
+
 def test_every_page_call_the_driver_makes_exists_in_the_page():
     source = Path(gate.__file__).read_text(encoding="utf-8")
     api = gate.PAGE.read_text(encoding="utf-8").split("window.__hostGateStates = ")[1]

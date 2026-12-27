@@ -563,41 +563,48 @@ def test_wait_for_function_takes_a_handle_argument(page, engine):
 
 def _binding(engine):
     call = object.__new__(BindingCallDispatcher)
-    call.page = SimpleNamespace(_binding_ends={("ctx", "native"): "end-1"}, injected=engine)
-    call.context_id, call.native, call.seq = "ctx", "native", 3
+    call.page = SimpleNamespace(injected=engine, send=lambda method, params, timeout=None: engine.log.append(("send", method, params)))
+    call.context_id, call.seq = "ctx", 3
     call.dispose = lambda: None
     return call
 
 
 def _delivered(engine):
-    [entry] = [e for e in engine.calls() if e[2] == server._bindings.DELIVER]
-    return entry
+    """What the one delivery of the answer carried besides the context and the number of the call."""
+    [entry] = [e for e in engine.log if e[0] == "send"]
+    assert entry[1] == "Runtime.deliverBindingResult" and (entry[2]["executionContextId"], entry[2]["seq"]) == ("ctx", 3)
+    return {name: value for name, value in entry[2].items() if name not in ("executionContextId", "seq")}
 
 
-def test_the_result_of_an_exposed_function_is_decoded_in_the_context_that_answers(engine):
-    """Stock hands a binding's result to the page through the same `parseEvaluationResultValue`: a Date comes back as a Date."""
+def test_the_result_of_an_exposed_function_goes_to_the_engine_as_it_builds_it_in_the_page(engine):
+    """Stock hands a binding's result to the page through `parseEvaluationResultValue`: a Date comes back as a Date. The engine builds it from the
+    same shape, in the page, with no decoder to run there."""
     _binding(engine).op_resolve({"result": arg(DATE)})
-    assert engine.decoders()[0][1] == "ctx" and the_spec(engine)[0] == DATE_SPEC
-    assert _delivered(engine)[3] == [{"objectId": "end-1"}, {"value": 3}, {"value": True}, {"objectId": "decoded"}]
-    assert ("release", "ctx", "decoded") in engine.log
-
-
-def test_the_plain_result_of_an_exposed_function_goes_as_it_always_went(engine):
-    _binding(engine).op_resolve({"result": arg({"o": [{"k": "a", "v": {"n": 1}}], "id": 1})})
-    assert _delivered(engine)[3] == [{"objectId": "end-1"}, {"value": 3}, {"value": True}, {"value": {"a": 1}}]
+    assert _delivered(engine) == {"result": DATE_SPEC}
     assert not engine.decoders()
+
+
+def test_the_plain_result_of_an_exposed_function_goes_as_its_shape(engine):
+    _binding(engine).op_resolve({"result": arg({"o": [{"k": "a", "v": {"n": 1}}], "id": 1})})
+    assert _delivered(engine) == {"result": {"o": [{"k": "a", "v": 1}], "id": 1}}
 
 
 def test_a_special_number_as_the_result_of_an_exposed_function_is_not_a_bare_nan(engine):
     _binding(engine).op_resolve({"result": arg({"v": "NaN"})})
-    assert _delivered(engine)[3][3] == {"unserializableValue": "NaN"}
+    assert _delivered(engine) == {"result": {"v": "NaN"}}
 
 
 def test_a_handle_in_the_result_of_an_exposed_function_rejects_the_page_s_promise_with_the_reason(engine):
     """Its object lives in the caller's world and the answer is delivered into the page's own: said to the page, not delivered as `null`."""
     _binding(engine).op_resolve({"result": arg({"h": 0}, "elementhandle@1")})
-    delivered = _delivered(engine)[3]
-    assert delivered[2] == {"value": False} and "JSHandle" in delivered[3]["value"], delivered
+    delivered = _delivered(engine)
+    assert list(delivered) == ["error"] and "JSHandle" in delivered["error"]["message"], delivered
+
+
+def test_the_rejection_of_an_exposed_function_is_the_name_and_message_of_the_callers_and_no_stack(engine):
+    """An empty message stays empty, as Playwright's, and the caller's traceback, which Playwright gives the page as the error's `stack`, is not sent."""
+    _binding(engine).op_reject({"error": {"error": {"name": "Error", "message": "", "stack": "  File 'driver.py', line 1\n"}}})
+    assert _delivered(engine) == {"error": {"name": "Error", "message": ""}}
 
 
 # --- what this server cannot give the page is said, not sent as null ----------------------------------------------------------
@@ -759,10 +766,9 @@ def test_a_bigint_as_the_whole_argument_is_refused_with_the_exact_text(page, eng
 def test_a_handle_in_the_result_of_an_exposed_function_rejects_the_promise_with_the_exact_reason(engine):
     """(4) The reason the page's promise is rejected with, word for word."""
     _binding(engine).op_resolve({"result": arg({"h": 0}, "elementhandle@1")})
-    assert _delivered(engine)[3][2:] == [
-        {"value": False},
-        {"value": "result carries a JSHandle, which cannot be delivered here: its object lives in the caller's world, and this answer is read in the "
-                  "page's own"}]
+    assert _delivered(engine) == {"error": {"name": "Error", "message": (
+        "result carries a JSHandle, which cannot be delivered here: its object lives in the caller's world, and this answer is read in the "
+        "page's own")}}
     assert not engine.decoders()
 
 
@@ -813,17 +819,11 @@ def test_the_decoder_runs_in_the_callers_world_and_leaves_no_global(page, entry)
     assert ("release", THE_CALLERS_WORLD, "decoded") in engine.log
 
 
-def test_a_plain_result_of_an_exposed_function_is_one_call_the_delivery_and_nothing_else(engine):
-    """(b) Plain JSON goes as `{"value": ...}` in the very call that delivers it: no decoder, no other command."""
+@pytest.mark.parametrize("result", [{"o": [{"k": "a", "v": {"n": 1}}, {"k": "l", "v": {"a": [{"s": "x"}], "id": 2}}], "id": 1}, DATE, {"bi": "12"}],
+                         ids=["plain", "a date", "a bigint"])
+def test_a_result_of_an_exposed_function_is_one_command_the_delivery_and_nothing_else(engine, result):
+    """(b) The engine builds the answer in the page itself: whatever the value, no decoder, no release, no other command."""
     engine.__class__ = _OnlyTheCallersWorld
-    _binding(engine).op_resolve({"result": arg({"o": [{"k": "a", "v": {"n": 1}}, {"k": "l", "v": {"a": [{"s": "x"}], "id": 2}}], "id": 1})})
-    assert [e[:3] for e in engine.log] == [("call", "ctx", server._bindings.DELIVER)]
-    assert engine.log[0][3] == [{"objectId": "end-1"}, {"value": 3}, {"value": True}, {"value": {"a": 1, "l": ["x"]}}]
-
-
-def test_a_result_that_is_not_plain_is_decoded_in_the_binding_s_context_then_delivered_there_then_released(engine):
-    """(b) Only a value that is not plain JSON asks the decoder, in the context of the binding (the page's), before the delivery in the same one."""
-    engine.__class__ = _OnlyTheCallersWorld
-    _binding(engine).op_resolve({"result": arg(DATE)})
-    assert [e[:3] if e[0] == "call" else e for e in engine.log] == [
-        ("call", "ctx", engine.decoders()[0][2]), ("call", "ctx", server._bindings.DELIVER), ("release", "ctx", "decoded")]
+    _binding(engine).op_resolve({"result": arg(result)})
+    assert [entry[:2] for entry in engine.log] == [("send", "Runtime.deliverBindingResult")]
+    assert list(_delivered(engine)) == ["result"]
