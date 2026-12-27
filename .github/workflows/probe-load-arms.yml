@@ -1,5 +1,4 @@
-# Temporary, never merged: what the software vsync (layout.frame_rate) costs, in the same window and in a new one, with the frame intervals a page sees,
-# and the new-window loads under the Gecko profiler.
+# Temporary, never merged: the first page of a browser just launched (preallocated process or not, and the cost of the font families it asks for).
 name: window arms (probe)
 
 on:
@@ -22,8 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest]
-        mode: [same]
-        machine: [1, 2]
+        mode: [first]
+        machine: [1]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -63,34 +62,29 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - name: Read the page on the arms
-        if: false
-        timeout-minutes: 90
+      - name: The first page of a new browser, with the process log
+        timeout-minutes: 20
         env:
           PYTHONUNBUFFERED: "1"
-          MODE: ${{ matrix.mode }}
-          ROUNDS: "44"
-          INNER: "[1920, 947]"
-          ARMS: ${{ matrix.mode == 'same' && 'a b0 b m_frame m_scheme q_frame' || 'a es e esfr efr b1' }}
+          MODE: log
+          LAUNCHES: "20"
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP"
           if command -v cygpath > /dev/null 2>&1; then OUT="$(cygpath -m "$RUNNER_TEMP")"; fi
           mkdir -p "$OUT/arms"
-          RUN=(python -u probe/arms/run.py "$OUT/arms/loads.jsonl")
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
-      - name: The same loads under the Gecko profiler
+          env -u GITHUB_TOKEN -u GH_TOKEN python -u probe/arms/first.py "$OUT/arms"
+      - name: The same first page under the Gecko profiler
         timeout-minutes: 20
         env:
           PYTHONUNBUFFERED: "1"
-          PROF_SAME: "1"
-          PROF_ARMS: a b m_frame
+          MODE: prof
+          LAUNCHES: "16"
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP"
           if command -v cygpath > /dev/null 2>&1; then OUT="$(cygpath -m "$RUNNER_TEMP")"; fi
-          mkdir -p "$OUT/arms/prof"
-          env -u GITHUB_TOKEN -u GH_TOKEN python -u probe/arms/prof.py "$OUT/arms/prof"
+          env -u GITHUB_TOKEN -u GH_TOKEN python -u probe/arms/first.py "$OUT/arms"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
