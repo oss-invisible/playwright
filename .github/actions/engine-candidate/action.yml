@@ -43,7 +43,7 @@ runs:
         client-id: ${{ inputs.client-id }}
         private-key: ${{ inputs.private-key }}
     - id: core
-      uses: oss-invisible/core/.github/actions/engine-candidate@66cb65080154ebf399509193b32ed6e692c6dc4c
+      uses: oss-invisible/core/.github/actions/engine-candidate@50a384d6a2a5483c6f5cb897b8610b6870ff2ecf
       with:
         wrapper: ${{ inputs.wrapper }}
         token: ${{ steps.series.outputs.token }}
