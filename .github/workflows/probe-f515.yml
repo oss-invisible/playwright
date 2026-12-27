@@ -32,10 +32,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        os: [ubuntu-24.04, windows-latest]
         arm: [candidate]
-        include:
-          - { os: ubuntu-24.04, arm: retail }
     env:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -84,27 +82,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash probe/candidate_engine.sh
-      - name: The published package with its engine
-        if: matrix.arm == 'published'
-        env:
-          PIP_NO_CACHE_DIR: '1'
-        run: bash probe/published_arm.sh
-      - uses: ./.github/actions/retail-firefox
-        if: matrix.arm == 'retail'
-        timeout-minutes: 6
-      - name: The numbers a page reads while ${{ matrix.arm }} is driven
+      - name: The e2e of F515 on the engine of the candidate 52114180458
         timeout-minutes: 10
         env:
-          ARM: ${{ matrix.arm }}
+          INVISIBLE_CORE_PIN: allow
+          INVISIBLE_CORE_AUTOFIX: 'off'
         run: |
           set -euo pipefail
-          PY=python
-          MODE=ours
-          if [ "$ARM" = published ]; then PY="$PUBLISHED_PYTHON"; export INVPW_BINARY_PATH="$PUBLISHED_FF"; fi
-          if [ "$ARM" = retail ]; then MODE=retail; fi
-          SCRIPT="$GITHUB_WORKSPACE/probe/counters.py"
-          if command -v cygpath > /dev/null 2>&1; then SCRIPT="$(cygpath -m "$SCRIPT")"; fi
-          cd "$RUNNER_TEMP"
-          if [ "$ARM" != retail ]; then "$PY" -c "from importlib.metadata import version as v; import invisible_playwright as p; print(v('invisible-playwright'), v('invisible-core'), p.__file__)"; fi
-          RUN=("$PY" -u "$SCRIPT" "$MODE")
+          RUN=(python -m pytest tests/test_what_the_client_does_takes_no_number_from_the_page_e2e.py -m e2e -v -p no:cacheprovider)
           if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
