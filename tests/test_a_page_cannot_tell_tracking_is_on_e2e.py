@@ -3,17 +3,20 @@
 The same engine runs twice, with a ``paid`` key (records and sends nothing) and with a laboratory key that tracks, against
 a server of pages on 127.0.0.1; stock Firefox with stock Playwright runs the same steps first. The page and the server of
 the page see the same: the events and their order, the requests, their headers (the two runs of ours), what the page can
-list of itself, and how long its loads take (within 5%, the margin under which two load times are the same). The test
-also proves that the tracking was on: the tracked run leaves one diary at its tracking server, the other none, and none
+list of itself, and how long its loads take (the tenth percentile of many loads: within 5%, or less than a step of the
+page's clock apart, the margins under which two load times are the same). The test also proves that the tracking was
+on: the tracked run leaves one diary at its tracking server, the other none, and none
 before the browser closes.
 """
 from __future__ import annotations
 
 import asyncio
 import statistics
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler
+from pathlib import Path
 
 import pytest
 
@@ -24,13 +27,19 @@ from _stock_twin import OwnDisplay, differences, stock_client
 from _tracking_server import TrackingServer
 import _reference_profile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from ci_two_looks import told_apart  # noqa: E402
+
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 ENGINE = "firefox-80"
-#: Two load times of the same build within this ratio are the same.
+#: Two load times of the same build within this ratio are the same, as are two less than a step of the page's clock apart (told_apart, scripts/ci_two_looks.py).
 LOAD_MARGIN = 0.05
-#: Pairs of loads in each of the two rounds, one with the tracking and one without, and how many of the first are the warm-up.
-PAIRS, WARM_UP = 30, 4
+#: Pairs of loads in each of the two rounds, one with the tracking and one without, and how many of the first are the warm-up. How many it takes is read
+#: from the loads of runs 52185689850 and 52185696539 (the engine of the line on a Linux runner): a load of the document takes 55 ms in the middle and
+#: 148 ms at the 95th percentile. Resampling them, the tenth percentile of 160 pairs tells apart two sides that are the same in 1 run of 100, and two
+#: sides 10% apart in 99 of 100. With the median of the ratios of the pairs in its place those are 14 and 91.
+PAIRS, WARM_UP = 164, 4
 #: The wait for the page's chain of requests gives up after this long: only so that a page that never ends it cannot hang.
 LOAD_GUARD_S = 60.0
 
@@ -216,6 +225,12 @@ async def _timed(browser, url):
         await page.close()
 
 
+def _tenth(values):
+    """The tenth percentile. A machine only ever adds time to a load, so the low end of many loads is the load itself and the noise of the runner is in the
+    rest; a cost the tracking puts on every load is in it."""
+    return sorted(values)[len(values) // 10]
+
+
 def test_the_loads_of_a_page_take_as_long_with_the_tracking_as_without(firefox_binary, engine_at_least, keys):
     engine_at_least(ENGINE)
     from invisible_playwright.async_api import InvisiblePlaywright
@@ -247,11 +262,14 @@ def test_the_loads_of_a_page_take_as_long_with_the_tracking_as_without(firefox_b
             pairs, left_while_open = in_a_thread_of_its_own(
                 lambda order=order: asyncio.run(run(site.url, server.url, order)), timeout=600)
             assert left_while_open == 0, "a diary left while a page was open"
-            assert server.refused == [] and len(server.diaries) == number, "the tracking was not on: %r" % server.refused
+            # A long session sends its diary in pieces, and each names the first.
+            tracked = {diary.header["first"] for diary in server.diaries}
+            assert server.refused == [] and len(tracked) == number, "the tracking was not on: %r" % server.refused
             rounds.append(pairs)
 
     for index, what in enumerate(("navigation", "chain of requests")):
-        ratio = statistics.geometric_mean(
-            [statistics.median(pair["on"][index] / pair["off"][index] for pair in pairs) for pairs in rounds])
-        assert 1 - LOAD_MARGIN <= ratio <= 1 + LOAD_MARGIN, (
-            "the %s takes %.3f times as long with the tracking: %r" % (what, ratio, rounds))
+        sides = [{name: _tenth([pair[name][index] for pair in pairs]) for name in ("on", "off")} for pairs in rounds]
+        ratio = statistics.geometric_mean([side["on"] / side["off"] for side in sides])
+        apart_ms = statistics.mean(side["on"] - side["off"] for side in sides)
+        assert 1 - LOAD_MARGIN <= ratio <= 1 + LOAD_MARGIN or not told_apart(apart_ms), (
+            "the %s takes %.3f times as long with the tracking, %+.2f ms: %r" % (what, ratio, apart_ms, sides))
