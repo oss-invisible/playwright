@@ -4,7 +4,7 @@ A page that holds the pointer lock reads the mouse through ``movementX``/``movem
 point of the page; that point, handed to Firefox as it was, was read against the centre of the window the lock had put the cursor on, so a move of twenty pixels carried a movement of hundreds.
 
 THE SOURCE OF THE EXPECTATION is retail Firefox 162 driven by the real mouse of the system (``SendInput``), measured in the same run on Windows: five moves of the system cursor by (20, 10)
-from where the lock left it, and one more after the lock, from where the lock found the cursor (Firefox puts it back there). On Linux there is no retail build and no system mouse, so ours is held
+from where the lock left it, then four long ones that take it out of the middle half of the window, where Firefox puts it back on the centre, and one more after the lock, from where the lock found the cursor (Firefox puts it back there). On Linux there is no retail build and no system mouse, so ours is held
 to the rule alone, which the Windows leg proves on retail.
 
 The lock is taken by the top document and by a frame of another site. Ours runs on the hidden desktop and, on Windows, also with its window on the screen and in front: only there does Firefox
@@ -31,7 +31,8 @@ pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 _DEADLINE_S = 30.0
 STEP = (20, 10)
-MOVES = 5
+#: The moves under the lock, each from where the pointer is: five small ones, then four long ones that cross the edge of the middle half of the window, where Firefox puts the cursor back on the centre.
+TRAVEL = [STEP] * 5 + [(130, 80)] * 4
 #: Where the lock is taken, in CSS pixels of the document that takes it, and where that document starts in the top one.
 CLICK = (100, 75)
 ORIGIN_OF = {"top": (0, 0), "frame": (300, 20)}
@@ -64,7 +65,7 @@ def _moves(text: str, kind: str = "mousemove") -> List[List[int]]:
 
 
 def _walk(where: str, evaluate: Callable[[str, str], Any], click: Callable, position: Callable, move_to: Callable, pump: Callable, settled: Callable) -> Dict[str, str]:
-    """The lock taken in the document ``where``, :data:`MOVES` moves by :data:`STEP` under it, the lock ended and one more move by :data:`STEP` from where the lock was taken: the events of the moves
+    """The lock taken in the document ``where``, the moves of :data:`TRAVEL` under it, the lock ended and one more move by :data:`STEP` from where the lock was taken: the events of the moves
     under the lock and after it.
 
     ``position`` and ``move_to`` speak of the pointer in CSS pixels of the top document: the cursor of the system for retail, the point the client last asked for ours."""
@@ -111,9 +112,9 @@ def _walk(where: str, evaluate: Callable[[str, str], Any], click: Callable, posi
     settled("locked")
     quiet()
     evaluate(where, CLEAR)
-    start = position()
-    for k in range(1, MOVES + 1):
-        move(start[0] + k * STEP[0], start[1] + k * STEP[1])
+    for dx, dy in TRAVEL:
+        x, y = position()                               # retail: the cursor of the system, wherever Firefox put it; ours: the last point asked
+        move(x + dx, y + dy)
     locked = read()
     evaluate(where, UNLOCK)
     assert wait_until(lambda: not evaluate(where, LOCKED), _DEADLINE_S, pump), "the pointer lock never ended (%s)" % where
@@ -129,14 +130,15 @@ def _wrong(walk: Dict[str, str]) -> List[str]:
     where the lock found them; the first ``mousemove`` after the lock with the movement and the point of a move from there."""
     wrong = []
     locked, after = _moves(walk["locked"]), _moves(walk["after"])
-    if len(locked) != MOVES:
-        wrong.append("%d mousemove for %d moves under the lock" % (len(locked), MOVES))
-    for x, y, _, _ in locked:
-        if abs(x - STEP[0]) > 1 or abs(y - STEP[1]) > 1:
-            wrong.append("a move of %r under the lock carried the movement (%d, %d)" % (STEP, x, y))
+    if len(locked) != len(TRAVEL):
+        wrong.append("%d mousemove for %d moves under the lock" % (len(locked), len(TRAVEL)))
+    for (x, y, _, _), step in zip(locked, TRAVEL):
+        if abs(x - step[0]) > 1 or abs(y - step[1]) > 1:
+            wrong.append("a move of %r under the lock carried the movement (%d, %d)" % (step, x, y))
     total = (sum(row[0] for row in locked), sum(row[1] for row in locked))
-    if abs(total[0] - MOVES * STEP[0]) > 1 or abs(total[1] - MOVES * STEP[1]) > 1:
-        wrong.append("the movements under the lock add up to %r, the pointer travelled %r" % (total, (MOVES * STEP[0], MOVES * STEP[1])))
+    travelled = (sum(dx for dx, _ in TRAVEL), sum(dy for _, dy in TRAVEL))
+    if abs(total[0] - travelled[0]) > 1 or abs(total[1] - travelled[1]) > 1:
+        wrong.append("the movements under the lock add up to %r, the pointer travelled %r" % (total, travelled))
     frozen = sorted({(row[2], row[3]) for row in locked})
     if len(frozen) != 1 or abs(frozen[0][0] - CLICK[0]) > 1 or abs(frozen[0][1] - CLICK[1]) > 1:
         wrong.append("clientX/clientY under the lock are %r, the lock was taken at %r" % (frozen, CLICK))
