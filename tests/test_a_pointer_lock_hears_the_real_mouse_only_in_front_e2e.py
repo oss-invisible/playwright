@@ -87,6 +87,15 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
             driver.wait_for_timeout(50)
 
         mouse.move((origin["x"] + PRESS[0]) * origin["dpr"], (origin["y"] + PRESS[1]) * origin["dpr"])
+
+        def takes_the_mouse() -> bool:
+            mouse.shift(4, 0)
+            mouse.shift(-4, 0)
+            return driver.eval(HEARD) > 0
+
+        # Retail drops the input of the user in the first moments of a document (PresShell::CanHandleUserInputEvents) and a press sent then is lost for good:
+        # the press waits for the page to hear the mouse.
+        assert wait_until(takes_the_mouse, _DEADLINE_S, pump), "BROKEN CONTROL: the page of retail never heard the mouse of the system over it"
         mouse.button(("down", "left"))
         mouse.button(("up", "left"))
         _locked(driver.eval, pump)
