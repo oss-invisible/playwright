@@ -3,7 +3,7 @@
 ``tests/test_the_times_of_a_long_page_e2e.py`` reads the same page on three or four browsers in turn. Two of them are Playwright's and need a driver each, and the published package needs an
 environment of its own, so each browser of ours runs in a process: ``python _two_looks_arm.py <firefox>``, with ``-`` for the engine of the package the process imports.
 
-A line of stdin is ``{"url": ..., "same_page": ...}``; the answer is a line of stdout that starts with ``ARM `` and holds ``{"times": {...}, "snapshots": n}``. The first ``ARM `` line says
+A line of stdin is ``{"url": ..., "same_page": ...}``; the answer is a line of stdout that starts with ``ARM `` and holds ``{"times": {...}, "snapshots": n, "inner": [w, h]}``. The first ``ARM `` line says
 the browser is up, with the versions, the place of the package and the size of its page. The load is ``_load`` of the long page, the same gesture as on the other browsers: a page of its own, closed
 at its end. A line ``{"scripts": url, "listening": ...}`` is one load of the page of a hundred scripts (``tests/_hundred_scripts.py``), answered with what that load read, and a line
 ``{"nodes": url}`` one load of its page of a thousand nodes.
@@ -123,7 +123,7 @@ def main(firefox: str) -> None:
                     _answer(_hundred_scripts.load_nodes(driver, ask["nodes"]))
                     continue
                 load = _load(_Address(ask["url"]), driver, ask["same_page"], False)
-                _answer({"times": load["times"], "snapshots": len(load["snapshots"])})
+                _answer({"times": load["times"], "snapshots": len(load["snapshots"]), "inner": load["inner"]})
     finally:
         patch.undo()
 

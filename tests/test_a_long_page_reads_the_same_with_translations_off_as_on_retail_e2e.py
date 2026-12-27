@@ -36,7 +36,7 @@ import functools
 import threading
 import time
 from http.server import BaseHTTPRequestHandler
-from typing import Any, Callable, Dict, Iterator, List, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 import pytest
 from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
@@ -153,9 +153,13 @@ def _new_window(driver: Driver) -> Iterator[Driver]:
         session.call("content", "WebDriver:SwitchToWindow", {"handle": left[0], "name": left[0], "focus": True})
 
 
-def _load(site: _Site, driver: Driver, same_page: bool, document: bool) -> Dict[str, Any]:
-    """One judged load of the page in a window of its own: its first load, or with ``same_page`` the second ``goto`` of the page already open."""
+def _load(site: _Site, driver: Driver, same_page: bool, document: bool, size: Optional[Sequence[float]] = None) -> Dict[str, Any]:
+    """One judged load of the page in a window of its own: its first load, or with ``same_page`` the second ``goto`` of the page already open. ``size`` is given to retail alone, where the times are
+    read: the size of the page of ours, which its new window is sized to. ``inner`` in what it returns is the size the page had."""
+    from _hundred_scripts import PAGE_SIZE, size_as_page      # that module imports ``_new_window`` of this one
     with _new_window(driver) as page:
+        if size is not None and page.kind != "ours":
+            size_as_page(page, size)
         page.goto(site.url("/page"))
         if page.kind == "ours":
             page.move(960, 540)  # retail's pointer already rests over its window: see the load in the background above
@@ -164,7 +168,7 @@ def _load(site: _Site, driver: Driver, same_page: bool, document: bool) -> Dict[
             page.goto(site.url("/page"))
         ready = "window.probe.done" if document else "window.probe.snapshots.length >= 2"
         wait_until(lambda: page.eval(ready), DEADLINE_S, lambda: page.wait_for_timeout(100))
-        return page.eval(READ_JS)
+        return dict(page.eval(READ_JS), inner=page.eval(PAGE_SIZE))
 
 
 def _reference(step: Callable[[], Any]) -> Any:
