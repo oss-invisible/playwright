@@ -300,9 +300,10 @@ def test_windows_virtual_display_with_socks_proxy(monkeypatch):
     )
 
     assert pw_proxy is not None      # a single path, here too
-    # virtual_display writes no security.sandbox.* pref: the levels are Firefox 159's own defaults (content 9, browser/app/profile/firefox.js:1701; GPU 2 on Windows,
-    # modules/libpref/init/StaticPrefList.yaml:18839-18847), which the core does not write.
-    assert [k for k in prefs if k.startswith("security.sandbox.")] == []
+    # virtual_display writes no sandbox pref: the levels are Firefox 159's own defaults (content 9, browser/app/profile/firefox.js:1701; GPU 2 on Windows,
+    # modules/libpref/init/StaticPrefList.yaml:18839-18847), which the core does not write. The one security.sandbox.* key of a session turns off a notice
+    # bar that only Linux has (F508, security/sandbox/common/SandboxUtils.sys.mjs, its only reader) and sets no level.
+    assert {k: v for k, v in prefs.items() if k.startswith("security.sandbox.")} == {"security.sandbox.warn_unprivileged_namespaces": False}
     assert pw_proxy is not None                      # a single path
     assert "network.proxy.type" not in prefs
     # Windows exposes a validated persona renderer (calibrated clean bucket),
