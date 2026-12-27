@@ -40,7 +40,10 @@ def test_the_version_of_the_round_on_a_built_package_is_the_one_of_the_build():
     assert '"${BUILT_WHEEL:-invisible-playwright==$VERSION}"' in _code(_jobs()["round"]), "the round installs the built wheel"
 
 
-TOKEN = re.compile(r"GITHUB_TOKEN|GH_TOKEN|github\.token|secrets\.")
+# A token of GitHub, or a secret; the one secret that is not a token has its own test and its one place.
+TOKEN = re.compile(r"GITHUB_TOKEN|GH_TOKEN|github\.token|secrets\.(?!TRACKING_LAB_KEY\b)")
+# The laboratory secret signs the tracking key of the run (a browser starts only with one). It writes nothing on GitHub.
+LAB_KEY = "TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}"
 # The fetch of the engine of a line reads the repository of the engine with its read key: a step of its own, which opens no page.
 THE_ENGINE_OF_THE_LINE = "name: The engine of the line, where fetch looks (a line round)"
 STEPS_WITH_THE_TOKEN = ["id: plan", THE_ENGINE_OF_THE_LINE, "name: The two clean venvs",
@@ -69,6 +72,28 @@ def test_the_token_is_in_exactly_three_named_steps_and_in_none_that_opens_real_s
         if re.search(r"\bgh (api|run) ", _code(step)):
             assert "GH_TOKEN: ${{ github.token }}" in step
     assert "GH_TOKEN: ${{ github.token }}" in install
+
+
+def _the_laboratory_secret_is_in_its_one_place(text):
+    code = _code(text)
+    assert len(re.findall(r"secrets\b[^}\n]*TRACKING_LAB_KEY", code)) == 1, "the laboratory secret is read once"
+    opens = re.split(r"(?m)^  (?=[a-z-]+:\s*$)", code.split("\njobs:\n", 1)[1])
+    job = next(j for j in opens if j.startswith("round:"))
+    assert "\n      %s\n" % LAB_KEY in job.split("    steps:", 1)[0], "it is in the env of the job that opens the browsers"
+
+
+def test_the_laboratory_secret_is_read_once_by_the_job_that_opens_the_browsers():
+    _the_laboratory_secret_is_in_its_one_place(TEXT)
+
+
+@pytest.mark.parametrize("keeps_the_first", [False, True], ids=["moved", "added"])
+def test_the_laboratory_secret_in_another_step_is_red(keeps_the_first):
+    step, line = "      - name: The two clean venvs\n", "      %s\n" % LAB_KEY
+    assert TEXT.count(step) == 1 and TEXT.count(line) == 1
+    text = TEXT if keeps_the_first else TEXT.replace(line, "")
+    text = text.replace(step, step + "        env:\n          %s\n" % LAB_KEY)
+    with pytest.raises(AssertionError):
+        _the_laboratory_secret_is_in_its_one_place(text)
 
 
 def test_a_pull_request_that_touches_the_list_runs_the_admission_and_the_round():
