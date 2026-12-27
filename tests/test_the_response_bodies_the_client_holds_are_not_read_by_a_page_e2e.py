@@ -82,7 +82,7 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
     and the same bytes sent, ``x`` of retail went from 387 to 99 ms, and ``y`` of ours read 11 against 4 ms of retail (medians, in either order of the two
     browsers; the published firefox-73: 13 against 4).
 
-WHEN THE HITS BEFORE THE BODIES ARE READ. Both browsers start on a new profile, and in its first seconds Firefox 159 does start-up work on the main thread of the parent process: the startup
+WHEN THE HITS BEFORE THE BODIES ARE READ. Both browsers start on a new profile, and in its first seconds Firefox does (measured on Firefox 159.0) start-up work on the main thread of the parent process: the startup
 bundle of Remote Settings, the sync of each collection that a new profile has empty and that is not in the bundle, and the first update of Nimbus' recipes. The main thread of the parent is the
 one that answers a cache hit (``nsHttpChannel::OnStopRequest`` sets the end of the cache read, nsHttpChannel.cpp:10269), so a hit that falls inside that work waits for it, in whichever browser
 happens to take it. Read during it, the hits compared two states that differ by chance, not ours with retail. So the hits before the bodies are read after the promises of that work have
@@ -241,7 +241,7 @@ LOAD_JS = """(() => {
           durations: res.map(e => e.responseEnd - e.responseStart), doubled: doubled};
 })()"""
 
-#: (a): the collections of Remote Settings that a new profile of Firefox 159 has empty and that a consumer of the browser reads at start-up with ``get()`` and no options (module docstring,
+#: (a): the collections of Remote Settings that a new profile has empty (measured on Firefox 159.0) and that a consumer of the browser reads at start-up with ``get()`` and no options (module docstring,
 #: WHEN THE HITS BEFORE THE BODIES ARE READ). ``mfcdm-origins-list`` is added in chrome scope when the build has ``AppConstants.MOZ_WMF_CDM`` (its consumer exists only there).
 STARTUP_COLLECTIONS = ("crash-reports-ondemand", "fxmonitor-breaches", "ms-action-allowlists")
 
