@@ -24,7 +24,7 @@ import threading
 import pytest
 
 from _bfcache_evidence import HOST_HELD_STILL, leave_by_its_own_navigation, wait_cacheable
-from _waits import wait_until
+from _waits import awatch, wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -407,9 +407,7 @@ def test_an_answer_for_a_document_that_is_gone_says_nothing(firefox_binary, url)
             await page.evaluate("() => { slow(1); const f = document.getElementById('f'); f.contentWindow.slow(2); f.remove(); }")
             await page.goto(url + "?again", wait_until="load")
             release.set()
-            end = asyncio.get_running_loop().time() + 30
-            while len(answered) < 2 and asyncio.get_running_loop().time() < end:
-                await asyncio.sleep(0.05)
+            await awatch(lambda: len(answered), lambda n: n >= 2, 30, lambda: page.evaluate("0"))
             assert sorted(answered) == [1, 2], answered
             assert await page.evaluate("slow(3)") == {"n": 3}
             assert said == [], said

@@ -14,10 +14,10 @@ from typing import Any, Dict
 import pytest
 
 from _fission_frames import Sites
-from _waits import wait_until
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
 from _window_origin import DEADLINE_S
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 #: The calls that ask for what the window already has are calls too: each is made on a popup and on the main window.
 CALLS = ("moveTo", "moveBy", "resizeTo", "resizeBy", "resizeToSame", "resizeByNothing", "moveToSame", "moveByNothing")
@@ -170,7 +170,7 @@ def _records(driver, url: str, stored=None) -> Dict[str, Any]:
 def _retail(url: str) -> Dict[str, Any]:
     from _retail_reference import RetailChrome, RetailDriver, RetailSession, retail_executable
 
-    with RetailSession(retail_executable(), 1.0) as session:
+    with RetailSession(retail_executable(), 1.0, prefs=GESTURE_NEVER_EXPIRES, reads_focus=True) as session:
         driver = RetailDriver(session)
         driver.goto(url)
         session.call("content", "WebDriver:MaximizeWindow", {})
@@ -182,7 +182,8 @@ def _launch(binary: str, screen):
     from invisible_playwright import InvisiblePlaywright
 
     pin = {"screen.width": screen[0], "screen.height": screen[1], "screen.dpr": 1.0}
-    return InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, humanize=False)
+    return InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, humanize=False,
+                               extra_prefs=GESTURE_NEVER_EXPIRES)
 
 
 def _ours(binary: str, url: str, screen) -> Dict[str, Any]:

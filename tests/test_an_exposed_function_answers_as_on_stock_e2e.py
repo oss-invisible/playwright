@@ -13,6 +13,7 @@ THE DECLARED DIFFERENCES, each asserted on both sides so that it is red when it 
 * the function is a function of the browser: `name` is the exposed name (stock: ``""``) and `toString` says native code;
 * a call returns a promise of the page's original `Promise` (stock: of whatever the page put on `window.Promise`);
 * the error a call rejects with has no `stack` of the driver's (stock: the Python traceback).
+stock-test: tests/test_an_exposed_function_answers_as_on_stock_e2e.py::test_the_function_differs_from_stock_only_as_declared
 
 Known-bad input: a serializer that reads a property stock does not read, or in another order, or that builds a Date, a RegExp or an
 Error differently -> the two records differ.
@@ -117,7 +118,7 @@ console.log('done'); }, 0);
 
 def _canon(value, seen=None):
     """A value Python received, as something two clients can be compared by: kind, content, and the places a cycle closes."""
-    seen = {} if seen is None else seen
+    seen = [] if seen is None else seen
     if isinstance(value, float):
         return ("float", "nan" if math.isnan(value) else repr(value))
     if value is None or isinstance(value, (bool, int, str)):
@@ -129,9 +130,10 @@ def _canon(value, seen=None):
     if isinstance(value, Exception):
         return ("error", getattr(value, "name", None), getattr(value, "message", str(value)),
                 str(getattr(value, "stack", "")).split("\n")[0])
-    if id(value) in seen:
-        return ("seen", seen[id(value)])
-    seen[id(value)] = len(seen)
+    for n, known in enumerate(seen):
+        if known is value:
+            return ("seen", n)
+    seen.append(value)
     if isinstance(value, dict):
         return ("dict", [(k, _canon(v, seen)) for k, v in value.items()])
     if isinstance(value, (list, tuple)):
