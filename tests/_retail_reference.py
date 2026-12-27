@@ -356,6 +356,12 @@ def keep_the_retail_crash(executable: str, code: Optional[int], since: float) ->
 _OPEN_PROFILES: Set[str] = set()
 
 
+#: The profile of a hidden session: Windows' occlusion tracking off, as ours, which the core always launches without it (``B149``). With it on, a window of a desktop nobody sees could be
+#: judged covered and the browser set aside (its page hidden, its timers slowed), and a comparison of times would read the retail as slow. The covered window that differs from retail is
+#: declared and measured elsewhere. stock-test: tests/test_window_occlusion_e2e.py::test_a_covered_window_stays_visible_unless_occlusion_tracking_is_enabled
+HIDDEN_PREFS = {"widget.windows.window_occlusion_tracking.enabled": False}
+
+
 class RetailSession:
     """Retail Firefox 162 with Marionette, headed, one profile; closed with its whole tree."""
 
@@ -363,7 +369,7 @@ class RetailSession:
                  reads_focus: bool = False, hidden: bool = False) -> None:
         """``prefs``: what this case needs of the profile besides :data:`PROFILE_PREFS`.
 
-        ``hidden``: on Windows the browser stands on a desktop of its own, as ours with ``headless=True`` does. For a test that compares the times of the two: on the desktop of
+        ``hidden``: on Windows the browser stands on a desktop of its own with occlusion tracking off (:data:`HIDDEN_PREFS`), as ours with ``headless=True`` does. For a test that compares the times of the two: on the desktop of
         the job one window lies over the other. On Linux nothing changes, the display of a session is already its own. A hidden desktop has no foreground window, so a session
         that reads the focus cannot be hidden."""
         if hidden and reads_focus:
@@ -425,6 +431,8 @@ class RetailSession:
         import webfont_probe
 
         prefs = dict(PROFILE_PREFS, **(RETAIL_FOCUS_PREFS if self.reads_focus else {}))
+        if self._desktop is not None:
+            prefs.update(HIDDEN_PREFS)
         prefs.update(self.prefs)
         prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
         self.font_loader_ran = False      # a new process has not run its font loader

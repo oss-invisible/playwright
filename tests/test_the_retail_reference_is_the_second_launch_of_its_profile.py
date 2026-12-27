@@ -269,22 +269,38 @@ def _desktops(monkeypatch, platform):
     return made, started
 
 
+def _profiles(monkeypatch):
+    """The prefs of every launch of the sessions, as the command of Marionette takes them."""
+    written, command = [], _retail_reference._marionette.command
+
+    def recorded(executable, profile, prefs, *extra):
+        written.append(prefs)
+        return command(executable, profile, prefs, *extra)
+
+    monkeypatch.setattr(_retail_reference._marionette, "command", recorded)
+    return written
+
+
 def test_a_hidden_session_starts_every_launch_on_a_desktop_of_its_own_on_windows(world, monkeypatch):
     made, started = _desktops(monkeypatch, "win32")
+    written = _profiles(monkeypatch)
     session = _retail_reference.RetailSession("retail", 1.0, hidden=True)
     session.warm = True
     with session:
         assert [desktop.open for desktop in made] == [True]
     assert started == ["invpw_desktop"] * 2 and len(world.launches) == 2, "both launches of the profile are on the desktop"
+    assert [prefs["widget.windows.window_occlusion_tracking.enabled"] for prefs in written] == [False, False], "as ours, which runs without occlusion tracking"
     assert [desktop.open for desktop in made] == [False]
 
 
 @pytest.mark.parametrize("platform, hidden", [("linux", True), ("win32", False)])
 def test_only_a_hidden_session_on_windows_makes_a_desktop(world, monkeypatch, platform, hidden):
     made, started = _desktops(monkeypatch, platform)
+    written = _profiles(monkeypatch)
     with _retail_reference.RetailSession("retail", 1.0, hidden=hidden):
         pass
     assert not made and not started and len(world.launches) == 1
+    assert "widget.windows.window_occlusion_tracking.enabled" not in written[0], "a session on the desktop of the job keeps the tracker of its profile"
 
 
 def test_a_session_that_reads_the_focus_cannot_be_hidden():
