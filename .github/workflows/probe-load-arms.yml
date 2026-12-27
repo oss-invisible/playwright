@@ -1,5 +1,5 @@
-# Temporary, never merged: the e2e of the faces made ahead by the spare process, run on the engine of a build that has no such change.
-name: faces red-on-old (probe)
+# Temporary, never merged: the first layout and the first use of N families in a new content process, retail against ours, without a profiler.
+name: first layout and N families (probe)
 
 on:
   push:
@@ -20,8 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
-        mode: [first]
+        os: [windows-latest, ubuntu-latest]
+        mode: [point9]
         machine: [1]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -62,16 +62,24 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - name: The spare-process faces test on the engine without the change (red expected)
-        timeout-minutes: 20
+      - name: The libraries of the browser and a virtual X
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb xauth
+          python -m playwright install-deps firefox
+      - name: First layout and first use of N families in a new process
+        timeout-minutes: 45
         env:
           PYTHONUNBUFFERED: "1"
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP"
-          if command -v cygpath > /dev/null 2>&1; then OUT="$(cygpath -m "$RUNNER_TEMP")"; fi
+          RUN=(python -u probe/arms/point9.py)
+          if command -v cygpath > /dev/null 2>&1; then OUT="$(cygpath -m "$RUNNER_TEMP")"; else RUN=(xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"); fi
           mkdir -p "$OUT/arms"
-          env -u GITHUB_TOKEN -u GH_TOKEN python -m pytest tests/test_the_first_layout_of_a_new_content_process_finds_its_font_faces_e2e.py -m e2e -p no:cacheprovider -rA --junitxml="$OUT/arms/junit.xml" 2>&1 | tee "$OUT/arms/pytest.log"
+          env -u GITHUB_TOKEN -u GH_TOKEN "${RUN[@]}" "$OUT/arms" 2>&1 | tee "$OUT/arms/point9.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
