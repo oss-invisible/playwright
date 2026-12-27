@@ -11,6 +11,8 @@ holds the pointer lock.
 from __future__ import annotations
 
 import collections
+import math
+import statistics
 
 import pytest
 from _fission_frames import Sites, assert_other_process, launch, new_page, wait_for
@@ -19,8 +21,14 @@ pytestmark = pytest.mark.e2e
 
 #: The step of the system timer of Windows, in ms.
 TICK_MS = 15.625
-#: A timeStamp is an instant of the timer read to the millisecond: two of them are a whole number of steps apart within this.
-GRID_SLACK_MS = 1.5
+#: A page reads a timeStamp rounded to 1 ms, with jitter, so it is near the grid and not on it. Retail Firefox 162 on Windows, 125 reports a
+#: second, the three places below (run 52042103957): the distance from the grid that fits best has median 0.37-0.53 ms and 90th percentile
+#: 0.92-1.38 ms. The engine that does not put the time of an input on the grid, in the same run: 3.4-3.9 and 6.5-7.2 ms.
+GRID_MEDIAN_MS = 1.5
+GRID_NINTH_DECILE_MS = 3.0
+#: One ``pointermove`` a frame, but not without exception: under pointer lock retail had two in 1 frame of 136 (same run), and the engine that
+#: does not wait for the refresh tick had two or more in 28 to 60 frames of 131 to 141. One frame in this many is allowed more than one.
+FRAMES_FOR_ONE_EXCEPTION = 50
 #: Where the hand goes, one walk after the other, from the point it rests on.
 REST = (100, 100)
 TARGETS = [(620, 420), (140, 380), (560, 120), (320, 300)]
@@ -56,6 +64,14 @@ def _heard(page, document):
     return document.evaluate("({moves: window.moves, raw: window.raw})")
 
 
+def _off_the_grid(stamps):
+    """The distance of each stamp from the 15.625 ms grid whose phase fits them all best (the circular mean), sorted."""
+    turns = [2 * math.pi * (stamp % TICK_MS) / TICK_MS for stamp in stamps]
+    phase = math.atan2(sum(map(math.sin, turns)), sum(map(math.cos, turns))) * TICK_MS / (2 * math.pi)
+    offs = [(stamp - phase) % TICK_MS for stamp in stamps]
+    return sorted(min(rest, TICK_MS - rest) for rest in offs)
+
+
 @pytest.mark.parametrize("where", ["document", "frame-of-another-site", "pointer-lock"])
 def test_a_moving_mouse_reaches_the_page_once_a_frame_with_all_its_points(firefox_binary, where):
     with Sites() as sites:
@@ -84,12 +100,14 @@ def test_a_moving_mouse_reaches_the_page_once_a_frame_with_all_its_points(firefo
     assert len(moves) > len(TARGETS), "the hand walked: %d pointermove" % len(moves)
     assert {move["type"] for move in moves} == {"mouse"}
     per_frame = collections.Counter(move["frame"] for move in moves)
-    assert max(per_frame.values()) == 1, "pointermove in one frame: %s" % sorted(per_frame.values(), reverse=True)[:5]
+    crowded = sum(count > 1 for count in per_frame.values())
+    assert crowded <= len(per_frame) // FRAMES_FOR_ONE_EXCEPTION, "more than one pointermove in %d frames of %d" % (crowded, len(per_frame))
     assert max(len(move["points"]) for move in moves) >= 2, "no move holds more than one point: %d moves" % len(moves)
     assert seen["raw"] == len(points), "pointerrawupdate %d, points of the moves %d" % (seen["raw"], len(points))
     if where != "pointer-lock":
         assert all(move["points"][-1][:2] == move["at"] for move in moves)
         assert moves[-1]["at"] == list(TARGETS[-1])
-    off = [(stamp - points[0][2]) % TICK_MS for _x, _y, stamp in points]
-    off = [min(rest, TICK_MS - rest) for rest in off]
-    assert max(off) <= GRID_SLACK_MS, "timeStamps off the %s ms grid by up to %.2f ms over %d points" % (TICK_MS, max(off), len(off))
+    off = _off_the_grid([stamp for _x, _y, stamp in points])
+    median, ninth_decile = statistics.median(off), off[len(off) * 9 // 10]
+    assert median <= GRID_MEDIAN_MS and ninth_decile <= GRID_NINTH_DECILE_MS, (
+        "timeStamps off the %s ms grid: median %.2f ms, 90th percentile %.2f ms, %d points" % (TICK_MS, median, ninth_decile, len(off)))
