@@ -184,7 +184,7 @@ def test_a_context_closed_while_the_main_frame_of_its_popup_is_awaited_ends_the_
 
 
 def test_a_page_the_caller_asked_for_keeps_the_bound_of_its_commands(rig, monkeypatch):
-    """The construction of a page asks the page nothing: the two worlds are declared on its context, so there is no command to its session
+    """The construction of a page asks the page nothing: no world is made at its birth, so there is no command to its session
     left that could wait. What bounds a page the caller asked for are its waits: 20 s for its ready and 20 s for its main frame, and it
     fails loudly, where a popup waits as long as the engine takes (the tests above)."""
     sent, ready_bounds, frame_slices = [], [], []
