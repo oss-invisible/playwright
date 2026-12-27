@@ -8635,5 +8635,16 @@
   "fix": "oss-invisible/playwright@07a754651e32abc5367d96c492bdb2c5ed194ea5",
   "pr": "oss-invisible/playwright#829",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_the_gathering_of_retail_that_cannot_start_is_the_one_of_its_version",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The retail control of a WebRTC gathering that cannot start expected gathering `new` from every retail: from Firefox 161 retail completes a gathering that fails to start, so a sound reference run was read as broken.",
+  "fix": "oss-invisible/playwright@6834741e3b9bef50a636d2a1ea4b32ef0a18c63e",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]
