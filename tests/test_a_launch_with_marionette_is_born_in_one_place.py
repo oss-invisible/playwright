@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import ast
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import _marionette
@@ -107,3 +110,12 @@ def test_a_launch_born_there_has_the_recommended_prefs_off(tmp_path):
     assert (tmp_path / "user.js").read_text(encoding="utf-8") == "".join("user_pref(%s, %s);\n" % (json.dumps(name), json.dumps(value)) for name, value in written)
     _marionette.command("firefox", tmp_path, asked, recommended=True)
     assert 'user_pref("remote.prefs.recommended", true);\n' in (tmp_path / "user.js").read_text(encoding="utf-8")
+
+
+def test_a_launch_born_there_may_read_the_chrome():
+    """Without the variable the first script of the chrome is refused ("System access is required"), whatever the arguments of the launch say. Asked in a process
+    that does not have it, so the answer is of this module and not of the runner."""
+    env = {name: value for name, value in os.environ.items() if name != "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"}
+    asked = "import os, _marionette; print(os.environ.get('MOZ_REMOTE_ALLOW_SYSTEM_ACCESS'))"
+    done = subprocess.run([sys.executable, "-c", asked], cwd=str(HERE.parent), env=env, capture_output=True, text=True, timeout=60)
+    assert done.stdout.split() == ["1"], done.stdout + done.stderr
