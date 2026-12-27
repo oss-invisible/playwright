@@ -41,12 +41,12 @@ jobs:
       - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
-      - name: Retail, abort() before the dialog
+      - name: Retail, abort() before the dialog of a request that is not the first
         timeout-minutes: 25
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           OUT="$(cygpath -m "$RUNNER_TEMP/out")"
-          python -u probe/wa_times.py --arm retail --label win-retail --reps 12 --out "$OUT/win-retail.json" || echo "retail arm failed"
+          python -u probe/wa_early2.py --label win-retail --sessions 16 --out "$OUT/win-retail.json" || echo "retail arm failed"
           ls "$OUT"
           [ "$(ls "$OUT" | wc -l)" -eq 1 ]
       - name: Upload what the probe saved
