@@ -214,6 +214,17 @@
   "added": "2026-12-10"
  },
  {
+  "test": "tests/test_every_scope_of_a_context_says_the_online_state_of_the_context_e2e.py::test_every_scope_of_a_context_says_the_online_state_of_the_context",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A scope of an offline context did not say the online state of the context (F476)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_every_xvfb_run_keeps_its_server_when_the_last_client_leaves.py::test_every_xvfb_run_of_the_workflows_has_noreset_in_its_server_arguments",
   "os": [
    "linux",
@@ -628,6 +639,17 @@
   ],
   "defect": "A node the page removed from under the pointer was kept alive by the driver, which a page reads with a WeakRef.",
   "fix": "oss-invisible/firefox_antidetect_patch@aca6fa7d27e629779104811acd0e078d18d4d4df",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_notification_bar_reaches_the_page_in_the_steps_of_retail_e2e.py::test_a_notification_bar_reaches_the_page_in_the_steps_of_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page read window.outerHeight move by a pixel while the bar of a notification slid, which retail Firefox does not (F500)",
+  "fix": "oss-invisible/firefox_antidetect_patch@aff19e1dd38c04a318cfd27cfcc70220d82844f6",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-27"
  },
@@ -4143,6 +4165,28 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_a_pointer_lock_confines_the_cursor_only_in_front_e2e.py::test_a_pointer_lock_confines_the_cursor_only_in_front[behind-another-window]",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the cursor clip and the foreground window of a desktop are those of Windows, and the test skips elsewhere",
+  "defect": "A pointer lock of a window that was not the one in front confined the cursor of the desktop of the user (F501)",
+  "fix": "oss-invisible/engine@48d1d6dee0ca50cd1a438be5e60e89c3d46d4da8",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_pointer_lock_confines_the_cursor_only_in_front_e2e.py::test_a_pointer_lock_confines_the_cursor_only_in_front[on-a-hidden-desktop]",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the cursor clip and the foreground window of a desktop are those of Windows, and the test skips elsewhere",
+  "defect": "A pointer lock of a window that was not the one in front confined the cursor of the desktop of the user (F501)",
+  "fix": "oss-invisible/engine@48d1d6dee0ca50cd1a438be5e60e89c3d46d4da8",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_launcher_config.py::test_a_persistent_launch_writes_the_zone_the_language_and_the_position_only_when_the_user_wrote_them",
   "os": [
    "linux",
@@ -4537,6 +4581,17 @@
   "fix": "oss-invisible/playwright@bdcf6a1f8421e3f8344dcf33590a97fdc4304482",
   "pr": "oss-invisible/playwright#718",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_picture_of_a_much_visited_page_is_taken_by_the_context_that_visited_it_last_e2e.py::test_each_picture_leaves_by_the_context_that_visited_the_page_last",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The picture Firefox takes on its own of a much visited page loaded the page again outside the context of the visit: not by the proxy of that context, and without what the context declares. (F468)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_ab_oracle.py::test_the_gpu_of_the_candidate_is_compared_with_the_gpu_of_a_published_core_by_the_three_prefs_its_engine_reads",
@@ -5619,6 +5674,28 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_context_user_agent_is_on_every_request_of_the_context_e2e.py::test_a_context_user_agent_is_said_and_sent_everywhere",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "With a user agent of its own, a context did not say and send it everywhere: parts of the context kept the one of the profile (F475)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_context_user_agent_is_on_every_request_of_the_context_e2e.py::test_a_user_agent_the_page_empties_is_sent_as_a_context_with_none_of_its_own_sends_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A User-Agent the page empties on its request was not sent as a context with no user agent of its own sends it (F477)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_a_page_whose_tab_closes_sends_only_what_firefox_carries_out.py::test_the_wait_of_the_closed_tab_is_not_ended_by_a_request_another_page_sends_late",
   "os": [
    "linux",
@@ -6254,6 +6331,116 @@
   "defect": "Dates, numbers and currencies of a page were formatted with the default format of its language, where retail Firefox takes the regional format of the Windows user.",
   "fix": "oss-invisible/playwright@2267d67d3c99197a508310d28a36a70aac3d969e",
   "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py::test_the_texts_of_a_page_are_those_of_the_localized_retail[ar]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The texts of the browser a page reads (validation messages, labels of controls, parse errors) were not those of the Firefox built in the language of the session (F464)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py::test_the_texts_of_a_page_are_those_of_the_localized_retail[de]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The texts of the browser a page reads (validation messages, labels of controls, parse errors) were not those of the Firefox built in the language of the session (F464)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py::test_the_texts_of_a_page_are_those_of_the_localized_retail[ja]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The texts of the browser a page reads (validation messages, labels of controls, parse errors) were not those of the Firefox built in the language of the session (F464)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py::test_the_texts_of_a_page_are_those_of_the_localized_retail[pt-BR]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The texts of the browser a page reads (validation messages, labels of controls, parse errors) were not those of the Firefox built in the language of the session (F464)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py::test_the_texts_of_a_page_are_those_of_the_localized_retail[zh-CN]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The texts of the browser a page reads (validation messages, labels of controls, parse errors) were not those of the Firefox built in the language of the session (F464)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py::test_a_context_with_a_language_of_its_own_reads_it_beside_the_texts_of_the_session[de-pt-BR]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A context with a language of its own did not choose by it the text of an SVG switch, beside the texts of the session (F473)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py::test_a_context_with_a_language_of_its_own_reads_it_beside_the_texts_of_the_session[pt-BR-de]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A context with a language of its own did not choose by it the text of an SVG switch, beside the texts of the session (F473)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py::test_the_formats_of_a_page_are_those_of_the_localized_retail_in_every_global[ar]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The formats and widths a page of a localized session reads were not those of the Firefox built in that language under its regional format (F503)",
+  "fix": "oss-invisible/engine@48d1d6dee0ca50cd1a438be5e60e89c3d46d4da8",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py::test_the_formats_of_a_page_are_those_of_the_localized_retail_in_every_global[de]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The formats and widths a page of a localized session reads were not those of the Firefox built in that language under its regional format (F503)",
+  "fix": "oss-invisible/engine@48d1d6dee0ca50cd1a438be5e60e89c3d46d4da8",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py::test_the_formats_of_a_page_are_those_of_the_localized_retail_in_every_global[ja]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The formats and widths a page of a localized session reads were not those of the Firefox built in that language under its regional format (F503)",
+  "fix": "oss-invisible/engine@48d1d6dee0ca50cd1a438be5e60e89c3d46d4da8",
+  "pr": "oss-invisible/engine#0",
   "added": "2026-12-27"
  },
  {
@@ -8021,6 +8208,61 @@
   "added": "2026-12-26"
  },
  {
+  "test": "tests/test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse_e2e.py::test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse[top]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Under the pointer lock the page did not get the input of the client as from a real mouse: a wrong movement of a move, a press the page never heard (F506)",
+  "fix": "oss-invisible/engine@48d1d6dee0ca50cd1a438be5e60e89c3d46d4da8",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse_e2e.py::test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse[frame]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Under the pointer lock the page did not get the input of the client as from a real mouse: a wrong movement of a move, a press the page never heard (F506)",
+  "fix": "oss-invisible/engine@48d1d6dee0ca50cd1a438be5e60e89c3d46d4da8",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_moving_mouse_reaches_the_page_as_on_windows_e2e.py::test_a_moving_mouse_reaches_the_page_once_a_frame_with_all_its_points[document]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A moving mouse reached the page as one event per point: getCoalescedEvents() always one point long, more than one pointermove in a frame, timeStamps off the 15.625 ms steps of Windows (F380)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_moving_mouse_reaches_the_page_as_on_windows_e2e.py::test_a_moving_mouse_reaches_the_page_once_a_frame_with_all_its_points[frame-of-another-site]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A moving mouse reached the page as one event per point: getCoalescedEvents() always one point long, more than one pointermove in a frame, timeStamps off the 15.625 ms steps of Windows (F380)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_moving_mouse_reaches_the_page_as_on_windows_e2e.py::test_a_moving_mouse_reaches_the_page_once_a_frame_with_all_its_points[pointer-lock]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A moving mouse reached the page as one event per point: getCoalescedEvents() always one point long, more than one pointermove in a frame, timeStamps off the 15.625 ms steps of Windows (F380)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_a_multipart_document_loads_as_on_firefox_e2e.py::test_a_multipart_document_loads_its_last_part",
   "os": [
    "linux",
@@ -8239,6 +8481,17 @@
   "fix": "oss-invisible/firefox_antidetect_patch@e429b79a68ab1df26dc15d05c0ad669c13cfa0f8",
   "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_first_layout_of_a_new_content_process_finds_its_font_faces_e2e.py::test_the_page_of_a_new_process_creates_only_the_faces_of_its_own_fonts",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the faces are created by DirectWrite from the bundled files on Windows only, and the test skips elsewhere",
+  "defect": "The page of a new content process created at its first layout the font faces a retail browser has ready, and read it in the time of that layout (F504)",
+  "fix": "oss-invisible/firefox_antidetect_patch@aff19e1dd38c04a318cfd27cfcc70220d82844f6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_the_font_names_are_those_of_retail_e2e.py::test_the_font_names_are_those_of_retail",
@@ -8481,6 +8734,28 @@
   "fix": "oss-invisible/playwright@410c18e137477f7af04ff9188c6e079a1793e311",
   "pr": "oss-invisible/playwright#828",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_link_preview_and_a_related_origin_check_leave_by_the_context_of_their_page_e2e.py::test_the_picture_of_a_link_preview_leaves_by_the_context_of_the_page_as_retail_sends_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The picture of a link preview left outside the context of the page: not by the proxy of that context and without what the context declares (F471)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_link_preview_and_a_related_origin_check_leave_by_the_context_of_their_page_e2e.py::test_the_related_origins_list_is_asked_in_the_context_of_the_page_as_retail_asks_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The list of related origins of a passkey was asked outside the context of the page: not by the proxy of that context and without what the context declares (F472)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_the_install_lab_installs_the_package_so_a_round_without_a_pointer_has_the_core_of_the_pin",
@@ -8810,6 +9085,17 @@
   "fix": "oss-invisible/firefox_antidetect_patch@c19b78c937f0051f458c7f4df9845fe2666e8fa0",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_screenshot_is_the_viewport_the_client_knows.py::test_the_picture_is_the_viewport_of_the_client_where_the_page_is_scrolled",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.screenshot() of a scrolled page was not the viewport the client knows (F507)",
+  "fix": "oss-invisible/playwright@c0fcf1f53173b857f813b101994d01dc6de0b3e1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py::test_a_click_walks_and_lands_off_the_centre_whether_it_scrolls_waits_or_is_in_a_frame",
