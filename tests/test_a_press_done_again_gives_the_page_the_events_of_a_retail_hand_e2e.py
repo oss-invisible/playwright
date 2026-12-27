@@ -10,6 +10,12 @@ THE HAND holds the button down and waits between two presses for as long as ours
 same thing at the same pace: ``detail`` and ``dblclick`` follow the time between two presses. How many times it presses is what the person does, and not
 what ours did. Ours goes first, retail second, one browser at a time.
 
+One wait is longer on retail. A person's Firefox on Windows counts a second click when the second press comes within the double-click time of the system
+of the first press (``widget/windows/nsWindow.cpp:4405``, ``GetDoubleClickTime``, 500 ms unless the person changes it). The reference hand has its own
+count: Marionette counts it when the press comes within ``CLICK_INTERVAL``, 640 ms, of the release (``remote/shared/webdriver/Actions.sys.mjs:44``). When
+ours waited longer than the system's time, a person's second press there is a first click, so the reference hand waits longer than Marionette's interval
+and counts it the same way.
+
 The hold is a person's (``HOLD_MS``). A press held for no time is done before the page draws, so it is not judged: what ours does then is printed.
 """
 from __future__ import annotations
@@ -29,6 +35,10 @@ pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 HOLD_MS = 90
 #: What the hand waits between two presses when ours pressed once and so left no pause to read: the records differ then in any case.
 PAUSE_OF_A_PERSON_MS = 1000
+#: The double-click time of Windows as the system ships (``nsWindow.cpp:4405``).
+DOUBLE_CLICK_TIME_MS = 500
+#: A wait the reference hand's own count takes as two first clicks: beyond its ``CLICK_INTERVAL`` of 640 ms (``Actions.sys.mjs:44``).
+PAUSE_BEYOND_THE_REFERENCE_COUNT_MS = 700
 #: The middle of the button, in the viewport.
 AT = (200, 130)
 
@@ -161,7 +171,10 @@ def test_a_button_drawn_again_gives_the_page_the_events_of_a_retail_hand(firefox
     assert raised is None, "ours raised %r; the page saw %r" % (raised, ours)
     assert _drawn_again_while_held(ours), "broken control: on ours the button was not drawn again while it was held: %r" % (ours,)
     holds, pauses = _rhythm(ours)
-    retail = _retail(base + path, presses, holds[0], pauses[0] if pauses else PAUSE_OF_A_PERSON_MS)
+    pause = pauses[0] if pauses else PAUSE_OF_A_PERSON_MS
+    if pause > DOUBLE_CLICK_TIME_MS:
+        pause = max(pause, PAUSE_BEYOND_THE_REFERENCE_COUNT_MS)
+    retail = _retail(base + path, presses, holds[0], pause)
     assert _drawn_again_while_held(retail), "broken control: on retail the button was not drawn again while it was held: %r" % (retail,)
     with capsys.disabled():
         print("\n[measure] %s: held and paused for %r ms on ours, %r ms on retail" % (path, (holds, pauses), _rhythm(retail)))
