@@ -146,8 +146,21 @@ return JSON.stringify({uc: null});
 """
 
 
-#: Chrome scope: the parent process has run what was queued for its idle time when this answers.
-IDLE_JS = """return new Promise(resolve => ChromeUtils.idleDispatch(() => resolve(JSON.stringify({idle: true})), {timeout: 10000}));"""
+#: Chrome scope: answers when the pool of preallocated content processes is full again (a new window takes one, and Firefox launches the next dom.ipc.processPrelaunch.delayMs
+#: later), or after 15 s with what there was.
+POOL_JS = """return new Promise(resolve => {
+  const started = Date.now();
+  const want = Services.prefs.getIntPref("dom.ipc.processPrelaunch.fission.number");
+  const look = () => {
+    const ready = ChromeUtils.getAllDOMProcesses().filter(p => p.remoteType === "prealloc" && p.canSend).length;
+    if (ready >= want || Date.now() - started > 15000) {
+      resolve(JSON.stringify({ready, want, ms: Date.now() - started}));
+    } else {
+      setTimeout(look, 20);
+    }
+  };
+  look();
+});"""
 
 
 @contextlib.contextmanager
@@ -299,7 +312,8 @@ class Pin:
 @contextlib.contextmanager
 def settled(opening, driver):
     with opening as page:
-        driver.chrome.script(IDLE_JS)
+        state = driver.chrome.script(POOL_JS)
+        print("WAIT " + json.dumps(dict(state, kind=driver.kind)), file=sys.stderr, flush=True)
         yield page
 
 
@@ -311,7 +325,7 @@ def serve(driver, bodies_site, anchor=None):
     container = driver.chrome.script(CONTAINER_JS)["uc"] if anchor is not None else None
     def fresh():
         """The page of a unit, the same on every arm. With ``own_window`` (phase tap) retail opens it as the client's ``new_page`` does: a window, in a container of its own, and
-        every arm then waits for the parent process to be idle before its first load: sizing the window of one arm takes a while, and a new window that had that while loads faster."""
+        every arm then waits for a full pool of content processes before its first load: sizing the window of one arm takes a while, and a new window that had that while loads faster."""
         nonlocal container
         if not ask.get("own_window"):
             return bodies._fresh_page(driver)
