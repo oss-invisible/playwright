@@ -116,7 +116,7 @@ class TrackingServer:
         self._server.server_close()
 
     def _key(self) -> str:
-        from invisible_core.testing.tracking import lab_key
+        from _lab_signer import lab_key
 
         return lab_key(self.url).text
 

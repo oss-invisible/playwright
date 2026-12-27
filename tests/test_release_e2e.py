@@ -322,7 +322,7 @@ def tracking_env(clean_venv: Path, workspace: Path, isolated_cache_env: dict) ->
     asked = _run([str(clean_venv), "-c",
                   "import importlib.util as u; print('KEYED', u.find_spec('invisible_core.testing.tracking') is not None)"], timeout=60)
     if "KEYED True" in asked.stdout:
-        from invisible_core.testing.tracking import write_lab_key
+        from _lab_signer import write_lab_key
 
         env["INVISIBLE_TRACKING_DIR"] = write_lab_key(str(workspace / "tracking-key"))
     return env

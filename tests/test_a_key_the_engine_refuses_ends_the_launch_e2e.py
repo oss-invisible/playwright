@@ -17,7 +17,9 @@ import time
 
 import pytest
 from invisible_core import tracking
-from invisible_core.testing.tracking import SECRET, lab_key
+from invisible_core.testing.tracking import SECRET, Signer
+
+from _lab_signer import lab_key
 
 pytestmark = pytest.mark.e2e
 
@@ -50,9 +52,9 @@ def _assert_the_engine_refused(said, why):
 
 def test_a_key_signed_by_another_pair_closes_the_command_channel(firefox_binary, engine_at_least, tmp_path, monkeypatch):
     engine_at_least(ENGINE)
-    # a pair made here and used once: a good signature, of a key the engine does not carry
+    # a pair made here and used once, by a signer of its own: a good signature, of a key the engine does not carry
     monkeypatch.setenv(SECRET, base64.urlsafe_b64encode(os.urandom(32)).decode("ascii").rstrip("="))
-    _the_key_of_the_launch(str(tmp_path / "key"), monkeypatch, lab_key())
+    _the_key_of_the_launch(str(tmp_path / "key"), monkeypatch, Signer().lab_key())
     _assert_the_engine_refused(_what_a_launch_raises(firefox_binary), "not signed by this engine's key")
 
 

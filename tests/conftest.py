@@ -326,14 +326,15 @@ def _the_lab_declares_the_exit(request, tmp_path_factory):
 def _the_key_of_the_tests(tmp_path_factory):
     """A browser starts only with a tracking key: the run has a laboratory one of its own, never the person's.
 
-    It is made here (``invisible_core.testing.tracking``), signed with ``TRACKING_LAB_KEY`` when the run has that secret; an engine that tracks
+    It is made by the one signer of the run (``_lab_signer.py``), signed with ``TRACKING_LAB_KEY`` when the run has that secret; an engine that tracks
     refuses an unsigned one. It is named in the environment for the whole session, so a browser a fixture of a module starts and a process a test
     starts have it too."""
     if _IMPORT_ERROR is not None:
         yield None
         return
     from invisible_core import environment
-    from invisible_core.testing.tracking import write_lab_key
+
+    from _lab_signer import write_lab_key
 
     folder = write_lab_key(str(tmp_path_factory.mktemp("tracking")))
     with pytest.MonkeyPatch.context() as patch:

@@ -11,7 +11,8 @@ import time
 
 import pytest
 from invisible_core import tracking
-from invisible_core.testing.tracking import lab_key
+
+from _lab_signer import lab_key
 
 pytestmark = pytest.mark.e2e
 

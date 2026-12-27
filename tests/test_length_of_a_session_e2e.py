@@ -93,9 +93,9 @@ def diary_server(firefox_binary, monkeypatch, tmp_path):
     this test send theirs to a server of the tests, which holds only the last one, so that what it takes is not counted as held by the client;
     one launch first makes what the directory keeps for good, before anything is counted."""
     from invisible_core import environment
-    from invisible_core.testing.tracking import write_lab_key
     from invisible_playwright import InvisiblePlaywright
 
+    from _lab_signer import write_lab_key
     from _tracking_server import TrackingServer
 
     with TrackingServer() as server:

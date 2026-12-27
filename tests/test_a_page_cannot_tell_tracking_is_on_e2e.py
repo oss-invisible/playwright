@@ -16,8 +16,8 @@ import time
 from http.server import BaseHTTPRequestHandler
 
 import pytest
-from invisible_core.testing.tracking import write_lab_key
 
+from _lab_signer import write_lab_key
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
 from _stock_twin import OwnDisplay, differences, stock_client

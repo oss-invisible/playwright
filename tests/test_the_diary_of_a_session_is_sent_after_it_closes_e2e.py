@@ -27,8 +27,8 @@ from urllib.parse import urlsplit
 
 import pytest
 from invisible_core import tracking
-from invisible_core.testing.tracking import lab_key
 
+from _lab_signer import lab_key
 from _servers import LocalServer
 from _socks_servers import EXIT, Gateway, coherent
 from _tracking_server import ZEROS, TrackingServer, closed_address
