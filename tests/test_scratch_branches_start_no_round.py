@@ -16,6 +16,8 @@ WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 SCRATCH = ("probe", "proof", "study", "caccia", "tmp", "retail", "e[0-9]+")
 NO_ROUND = ("probe/x", "proof/x", "study/x/y", "caccia/x", "tmp/x", "retail/x", "e78/x", "e80/wrapper-162", "e100/x")
 A_ROUND = ("r80/x", "fix/x", "feat/e80", "e80x/y", "ex/80", "e80")
+#: What a pull request into a release line is refused for, as the shell reads it: nothing more and nothing less.
+REFUSED = ["probe/*", "proof/*", "study/*", "caccia/*", "tmp/*", "retail/*", "e[0-9]/*", "e[0-9][0-9]/*", "e[0-9][0-9][0-9]/*"]
 
 
 def _text(name: str) -> str:
@@ -51,7 +53,7 @@ def refuses_the_scratch_branches(text: str) -> bool:
     case = re.search(r"^ +(\S+)\)\n +echo .*\n +exit 1$", text, re.MULTILINE)
     globs = case.group(1).split("|") if case else []
     # the `*` of a shell pattern takes a slash too, as the one of fnmatch
-    return bool(on and case) and all(any(fnmatch.fnmatchcase(name, glob) for glob in globs) for name in NO_ROUND) \
+    return bool(on and case) and globs == REFUSED and all(any(fnmatch.fnmatchcase(name, glob) for glob in globs) for name in NO_ROUND) \
         and not any(fnmatch.fnmatchcase(name, glob) for name in A_ROUND for glob in globs)
 
 
