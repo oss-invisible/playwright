@@ -20,7 +20,10 @@ driven, whose translation pref is not true, or that sends no load in the backgro
 
 THE LOAD IN THE BACKGROUND (F383). At the tick of five minutes of a session (``browser/extensions/newtab/lib/SystemTickFeed.sys.mjs``, ``SYSTEM_TICK_INTERVAL``) Firefox asks again for the pages its new tab
 shows as most visited, to keep a picture of each (``TopSitesFeed``, ``BackgroundPageThumbs``). The recommended prefs of Marionette turn that off (``browser.pagethumbnails.capturing_disabled``), so both browsers
-are started without them. Once the loads are done the two are held until each has sent the load or is ``BACKGROUND_SLACK_S`` past its first tick. Red: ours sends none where retail sends it; either sends more than
+are started without them. The tick is skipped when the user has given no sign of activity for five minutes (``idleTime``). Retail runs here on a display of its own, where the X server's pointer rests over its
+window, and Firefox counts the pointer event it makes there as activity of the user (``EventStateManager::PreHandleEvent``, ``dom/events/EventStateManager.cpp:997`` of Firefox 162.0.2). Ours takes no pointer
+from the machine, so after its ``goto`` its client moves the mouse to the middle of that display, as a user's mouse would be there; a retail whose pointer is outside its window does not send the load either.
+Once the loads are done the two are held until each has sent the load or is ``BACKGROUND_SLACK_S`` past its first tick. Red: ours sends none where retail sends it; either sends more than
 one for each tick of its session; ours is not made as retail makes it (the same headers in the same order, with the same values but for those of ``IDENTITY``); those are not the ones of the pages of the session.
 The context it goes out by is judged by ``tests/test_the_picture_of_a_much_visited_page_is_taken_by_the_context_that_visited_it_last_e2e.py``.
 
@@ -154,6 +157,8 @@ def _load(site: _Site, driver: Driver, same_page: bool, document: bool) -> Dict[
     """One judged load of the page in a window of its own: its first load, or with ``same_page`` the second ``goto`` of the page already open."""
     with _new_window(driver) as page:
         page.goto(site.url("/page"))
+        if page.kind == "ours":
+            page.move(960, 540)  # retail's pointer already rests over its window: see the load in the background above
         if same_page:
             wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
             page.goto(site.url("/page"))
