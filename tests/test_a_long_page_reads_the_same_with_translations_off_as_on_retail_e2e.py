@@ -36,7 +36,7 @@ from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable, Dict, Iterator, List, Tuple
 
 import pytest
-from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
+from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable, size_by_content
 from _servers import LocalServer
 from _stock_twin import MARIONETTE_ARGS, RETAIL_FOCUS_PREFS, BrokenControl, Chrome
 from _waits import wait_until
@@ -138,6 +138,11 @@ def _new_window(driver: Driver) -> Iterator[Driver]:
     session = driver.session                        # type: ignore[attr-defined]
     opened = session.call("content", "WebDriver:NewWindow", {"type": "window", "focus": True})["handle"]
     session.call("content", "WebDriver:SwitchToWindow", {"handle": opened, "name": opened, "focus": True})
+    inner = getattr(driver, "window_inner", None)
+    if inner is not None:          # a twin that times: the page is laid out and painted in the content area ours has, not in the one retail opens a window with
+        got = size_by_content(session, inner)[1]
+        if got.get("inner") != inner:
+            raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail window has the content area %r, ours %r" % (got.get("inner"), inner))
     try:
         yield driver
     finally:

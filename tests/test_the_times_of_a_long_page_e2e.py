@@ -8,6 +8,7 @@ THE BROWSERS, their loads in turn in one job, one load each in a round: retail F
 candidate, the package of this tree on the engine of this round; and on the second look the published package once more, the identical copy, which says how far two equal browsers stand on this
 machine. The order of the rounds is a Williams square of the browsers, so in it each one takes each place of a round, and follows each other one, as often as any other; the rounds are the
 number the judge asks, rounded up to a whole number of squares. The browsers of ours start in an order that turns with the machine.
+Every window a load is read in has the same content area, ours' (the maximized window of the declared screen): retail opens its windows narrower, and a page is laid out and painted in the width it is given.
 
 DECLARED DIFFERENCE (F372), what is left of it: ours is longer than retail from ``responseEnd`` to ``domContentLoadedEventEnd`` and to ``loadEventEnd``, and in the longest gap of the timer chain (on
 a new page under Windows and Linux, on the same page under Windows). Juggler's modules are imported at the birth of a content process, not at its first document; without that, ours is later still.
@@ -108,6 +109,10 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
                     arms[name] = Arm(name, published_python if published else sys.executable, None if published else str(firefox_binary), _env(published), Path(away))
                 for name, arm in arms.items():
                     print("%s: %r" % (name, arm.ready), flush=True)
+                inner = arms["candidate"].ready["inner"]
+                if any(arm.ready["inner"] != inner for arm in arms.values()):
+                    raise BrokenControl("BROKEN CONTROL, no finding about ours: our windows differ in content area: %r" % {name: arm.ready["inner"] for name, arm in arms.items()})
+                retail.window_inner = inner        # every window of retail gets the content area of ours (_new_window)
                 for round_ in range(rounds):
                     for name in orders[round_ % len(orders)]:
                         if name == "retail":

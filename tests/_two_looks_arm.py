@@ -100,7 +100,8 @@ def main(firefox: str) -> None:
     try:
         with launch_case(None if firefox == "-" else firefox, CASE) as browser:
             driver = PlaywrightDriver(browser.new_context().new_page(), None)
-            _answer({"ready": True, "wrapper": version("invisible-playwright"), "core": version("invisible-core"), "package": str(Path(invisible_playwright.__file__).parent)})
+            _answer({"ready": True, "wrapper": version("invisible-playwright"), "core": version("invisible-core"), "package": str(Path(invisible_playwright.__file__).parent),
+                     "inner": driver.eval("[innerWidth, innerHeight]")})     # the content area of our window: the test gives retail the same
             for line in sys.stdin:
                 ask = json.loads(line)
                 load = _load(_Address(ask["url"]), driver, ask["same_page"], False)
