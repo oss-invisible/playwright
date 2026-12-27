@@ -7186,6 +7186,230 @@
       "cause": "Firefox 162 alpha rounding",
       "test": "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_text_leaves_are_those_of_retail",
       "reason": "Firefox 162 rounds to the nearest value where 159 truncated when it takes the alpha off a canvas pixel (gfx/2d/Swizzle.cpp:590-592 and gfx/2d/SwizzleGeneric.h:321-323 at FIREFOX_162_0_2_RELEASE): the candidate is the reading of the published engine with that rounding applied, byte for byte (run 52100022670). At the scales the record holds it equals retail 162.0.2 (tests/data/text_leaves_retail_162.json)."
+    },
+    {
+      "id": "linux-ab.context.bfcache.offscreen.measure",
+      "os": "linux",
+      "leaf": "ab.context.bfcache.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "b272353e88e2ecb07f507ee910154be2db33d665f8e21b57b3b44cd2007f8e74",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "linux-ab.context.iframe_cross.offscreen.measure",
+      "os": "linux",
+      "leaf": "ab.context.iframe_cross.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "c329b2001168c45077aa1347d28d49cfc2cebd6323b530f32bb7701b66e536e5",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "linux-ab.context.iframe_srcdoc.offscreen.measure",
+      "os": "linux",
+      "leaf": "ab.context.iframe_srcdoc.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "47e1d8c524052183b914126d5e3a61558f2e2aaad65a299aab12c4c6c6b5d595",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "linux-ab.context.service_worker.offscreen.measure",
+      "os": "linux",
+      "leaf": "ab.context.service_worker.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "867434e7452b9b49ce43de383749135ab23759f6893a052896c9bb4929fb6d76",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "linux-ab.context.shared_worker.offscreen.measure",
+      "os": "linux",
+      "leaf": "ab.context.shared_worker.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "fcf1e4e27a63c00541edb3b3e1d7552b336a74124a9309d520b6e9acd92976e6",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "linux-ab.context.top.offscreen.measure",
+      "os": "linux",
+      "leaf": "ab.context.top.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "d7ef3b365d2f60279fd5a6e1c99e6d13e069bb9804e4a5216f5fe466d0eff99d",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "linux-ab.context.worker.offscreen.measure",
+      "os": "linux",
+      "leaf": "ab.context.worker.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "7a39153515218125ea7e4c8af9dc19982a46a887887d34357d79411fb8421b7d",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "windows-ab.context.bfcache.offscreen.measure",
+      "os": "windows",
+      "leaf": "ab.context.bfcache.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "b272353e88e2ecb07f507ee910154be2db33d665f8e21b57b3b44cd2007f8e74",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "windows-ab.context.iframe_cross.offscreen.measure",
+      "os": "windows",
+      "leaf": "ab.context.iframe_cross.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "c329b2001168c45077aa1347d28d49cfc2cebd6323b530f32bb7701b66e536e5",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "windows-ab.context.iframe_srcdoc.offscreen.measure",
+      "os": "windows",
+      "leaf": "ab.context.iframe_srcdoc.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "47e1d8c524052183b914126d5e3a61558f2e2aaad65a299aab12c4c6c6b5d595",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "windows-ab.context.service_worker.offscreen.measure",
+      "os": "windows",
+      "leaf": "ab.context.service_worker.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "867434e7452b9b49ce43de383749135ab23759f6893a052896c9bb4929fb6d76",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "windows-ab.context.shared_worker.offscreen.measure",
+      "os": "windows",
+      "leaf": "ab.context.shared_worker.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "fcf1e4e27a63c00541edb3b3e1d7552b336a74124a9309d520b6e9acd92976e6",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "windows-ab.context.top.offscreen.measure",
+      "os": "windows",
+      "leaf": "ab.context.top.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "d7ef3b365d2f60279fd5a6e1c99e6d13e069bb9804e4a5216f5fe466d0eff99d",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
+    },
+    {
+      "id": "windows-ab.context.worker.offscreen.measure",
+      "os": "windows",
+      "leaf": "ab.context.worker.offscreen.measure",
+      "visits": [
+        [
+          1.0,
+          0
+        ]
+      ],
+      "count": 1,
+      "sha256": "7a39153515218125ea7e4c8af9dc19982a46a887887d34357d79411fb8421b7d",
+      "cause": "F509",
+      "test": "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py::test_an_offscreen_canvas_draws_as_the_canvas_of_the_window_in_every_realm",
+      "reason": "An OffscreenCanvas takes the language of its context (F509), as its <canvas> does; the published 79 measured it with the browser's language (ja). The candidate reads the widths of retail 162.0.2 with German pages: tests/data/offscreen_language_retail_162_de.json, and the same page on retail 162.0.2 (BuildID 20261218144139) reads [185, 171.23333740234375, 202.39999389648438, 185] in every realm."
     }
   ]
 }
