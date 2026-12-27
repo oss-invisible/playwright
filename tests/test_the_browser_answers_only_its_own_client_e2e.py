@@ -37,6 +37,7 @@ def _marionette_port(profile):
 
 @pytest.mark.parametrize("kind, listens", [("lab", True), ("paid", False)], ids=["control", "session"])
 def test_marionette_listens_only_for_the_laboratory_key(firefox_binary, engine_at_least, tmp_path, monkeypatch, kind, listens):
+    import _marionette
     import webfont_probe
     from invisible_playwright import InvisiblePlaywright
 
@@ -47,7 +48,7 @@ def test_marionette_listens_only_for_the_laboratory_key(firefox_binary, engine_a
     monkeypatch.delenv("INVISIBLE_KEY", raising=False)
 
     with InvisiblePlaywright(seed=8001, binary_path=firefox_binary, humanize=False, headless=True,
-                             extra_args=["-marionette"], extra_prefs={"marionette.port": 0}) as browser:
+                             **_marionette.launch()) as browser:
         page = browser.new_page()
         page.goto("data:text/html,<title>driven</title>")
         assert page.title() == "driven"

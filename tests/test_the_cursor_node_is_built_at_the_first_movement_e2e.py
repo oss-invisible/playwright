@@ -15,8 +15,9 @@ from typing import Any
 
 import pytest
 
+import _marionette
 from _servers import LocalServer
-from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, Chrome
+from _stock_twin import PRODUCT_FOCUS_PREFS, Chrome
 from _waits import wait_until
 
 pytestmark = pytest.mark.e2e
@@ -74,7 +75,7 @@ def window(firefox_binary, url, monkeypatch):
 
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False, show_cursor=True,
-                             extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0}) as browser:
+                             **_marionette.launch(PRODUCT_FOCUS_PREFS)) as browser:
         page = browser.new_page()
         page.goto(url, wait_until="load", timeout=30000)
         chrome = Chrome(page)
