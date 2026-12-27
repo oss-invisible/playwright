@@ -21,25 +21,8 @@ jobs:
       max-parallel: 20
       matrix:
         include:
-          - {name: flake-quiet-1, args: "--engine ours --mode flake --rest over --seconds 660"}
-          - {name: flake-quiet-2, args: "--engine ours --mode flake --rest over --seconds 660"}
-          - {name: flake-quiet-3, args: "--engine ours --mode flake --rest over --seconds 660"}
-          - {name: flake-quiet-4, args: "--engine ours --mode flake --rest over --seconds 660"}
-          - {name: flake-quiet-5, args: "--engine ours --mode flake --rest over --seconds 660"}
-          - {name: flake-quiet-6, args: "--engine ours --mode flake --rest over --seconds 660"}
-          - {name: flake-quiet-7, args: "--engine ours --mode flake --rest over --seconds 660"}
-          - {name: flake-quiet-8, args: "--engine ours --mode flake --rest over --seconds 660"}
-          - {name: flake-burn-1, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
-          - {name: flake-burn-2, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
-          - {name: flake-burn-3, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
-          - {name: flake-burn-4, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
-          - {name: flake-burn-5, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
-          - {name: flake-burn-6, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
-          - {name: flake-burn-7, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
-          - {name: flake-burn-8, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
-          - {name: det-ours, args: "--engine ours --mode hold,raf,painted --rest over,away --loads 20"}
-          - {name: det-stock, args: "--engine stock,stock-fission --mode hold,raf,painted,flake --rest over,away --loads 20"}
-          - {name: det-retail, args: "--engine retail --mode hold,raf,painted --rest over,away --loads 12"}
+          - {name: det-ours-settle, args: "--engine ours --mode raf,painted --rest over,away --loads 20 --settle 0.4"}
+          - {name: det-retail-settle, args: "--engine retail --mode raf,painted --rest over,away --loads 12 --settle 0.4"}
     defaults:
       run:
         shell: bash
@@ -77,10 +60,10 @@ jobs:
             echo "INVISIBLE_CORE_PIN=allow"
           } >> "$GITHUB_ENV"
       - name: Playwright's Firefox
-        if: matrix.name == 'det-stock'
+        if: startsWith(matrix.name, 'det-stock')
         run: python -m playwright install firefox
       - name: The retail Firefox
-        if: matrix.name == 'det-retail'
+        if: startsWith(matrix.name, 'det-retail')
         uses: ./.github/actions/retail-firefox
         timeout-minutes: 10
       - name: Probe

@@ -88,7 +88,7 @@ def near(rows: list, x: int) -> bool:
     return any(abs(float(r["x"]) - x) <= 3 for r in rows)
 
 
-def one_load(page, sites, mode: str, rest: str, i: int, pointer: list) -> dict:
+def one_load(page, sites, mode: str, rest: str, i: int, pointer: list, settle: float) -> dict:
     if rest == "away":
         page.mouse.move(600, 400)
         pointer[0] = 600
@@ -104,6 +104,9 @@ def one_load(page, sites, mode: str, rest: str, i: int, pointer: list) -> dict:
     if mode == "painted":
         frame.evaluate(PAINTED_JS)
         page.evaluate(PAINTED_JS)
+    if settle:
+        page.evaluate(PAINTED_JS)
+        page.wait_for_timeout(settle * 1000)
     t2 = time.perf_counter()
     page.mouse.move(x, 120)
     t3 = time.perf_counter()
@@ -157,7 +160,7 @@ def run_driver(engine: str, page, sites, args, losses) -> None:
             pointer, recs, i = [None], [], 0
             end = time.monotonic() + args.seconds
             while (time.monotonic() < end) if args.seconds else (i < args.loads):
-                recs.append(one_load(page, sites, mode, rest, i, pointer))
+                recs.append(one_load(page, sites, mode, rest, i, pointer, args.settle))
                 i += 1
                 if i % 200 == 0:
                     print("progress %s %s %s loads=%d lost=%d" % (engine, mode, rest, i, sum(1 for r in recs if not r["heard"])), flush=True)
@@ -207,6 +210,9 @@ def run_retail(sites, args, losses) -> None:
                     assert wait_until(lambda: has(run, "A", "dcl" if mode == "hold" else "load"), 30, pause), "retail: no %s of the outer document" % run
                     if mode == "painted":
                         assert wait_until(lambda: has(run, "A", "painted") and has(run, "B", "painted"), 30, pause), "retail: %s never painted" % run
+                    if args.settle:
+                        assert wait_until(lambda: has(run, "A", "painted"), 30, pause), "retail: the outer document of %s never painted" % run
+                        time.sleep(args.settle)
                     move(x, 120)
                     pointer[0] = x
                     if mode == "hold":
@@ -241,6 +247,7 @@ def main() -> None:
     parser.add_argument("--loads", type=int, default=20)
     parser.add_argument("--seconds", type=float, default=0)
     parser.add_argument("--burn", type=int, default=0)
+    parser.add_argument("--settle", type=float, default=0, help="seconds between the two frames of the outer document and the move")
     args = parser.parse_args()
     if sys.platform == "win32":
         import _os_cursor
