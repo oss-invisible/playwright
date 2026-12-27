@@ -9041,5 +9041,71 @@
   "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_server_says_what_the_client_listens_for.py::test_a_page_says_the_whole_set_it_listens_for_to_the_core",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the server did not tell the engine what a page listens for: an engine that reports a sub-resource only to a page somebody listens to gave page.on(\"request\"), page.on(\"response\") and the waits for them nothing",
+  "fix": "oss-invisible/playwright@815e23c0634eca6d9bb5d412a4169d737d49f3a1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_server_says_what_the_client_listens_for.py::test_a_context_tells_the_engine_and_the_core_of_each_of_its_pages",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the server did not tell the browser and the pages of a context what the context listens for: the context's request and response listeners saw nothing",
+  "fix": "oss-invisible/playwright@815e23c0634eca6d9bb5d412a4169d737d49f3a1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_server_says_what_the_client_listens_for.py::test_a_served_page_observes_network_idle_from_its_birth_and_an_in_process_one_does_not",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a client of launch_server does not say that it waits for networkidle, and the served pages were not observed for it",
+  "fix": "oss-invisible/playwright@815e23c0634eca6d9bb5d412a4169d737d49f3a1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_server_says_what_the_client_listens_for.py::test_what_came_before_a_listener_is_kept_and_told_to_nobody[False]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a request that went out before anybody listened, handed over late by the engine, was announced to the client as if it had just happened",
+  "fix": "oss-invisible/playwright@815e23c0634eca6d9bb5d412a4169d737d49f3a1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_server_says_what_the_client_listens_for.py::test_the_requests_of_a_page_are_asked_of_the_engine_and_listed_in_the_order_they_went_out",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.requests() did not ask the engine for the requests it held for a page nobody listened to, so they were missing, and it listed requests in the order they were told",
+  "fix": "oss-invisible/playwright@815e23c0634eca6d9bb5d412a4169d737d49f3a1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_server_says_what_the_client_listens_for.py::test_the_client_says_it_waits_for_network_idle_once_while_any_wait_lasts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the client did not say that a wait for networkidle was in progress, so a page nobody listened to was not observed while it waited",
+  "fix": "oss-invisible/playwright@815e23c0634eca6d9bb5d412a4169d737d49f3a1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]
