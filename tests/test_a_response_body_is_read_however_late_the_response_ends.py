@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from invisible_playwright._juggler.dispatcher import Deferred, ProtocolException, Server, TargetClosedError, may_answer_later
-from invisible_playwright._juggler.server import FrameDispatcher, PageDispatcher, ResponseDispatcher
+from invisible_playwright._juggler.server import FrameDispatcher, PageDispatcher, ResponseDispatcher, _pack_headers
 from invisible_playwright._juggler.web_sockets import PageWebSockets
 
 
@@ -39,6 +39,30 @@ def test_the_body_of_a_response_that_ends_late_is_read():
     response = ResponseDispatcher.__new__(ResponseDispatcher)
     response.request = _Request()
     assert response.op_body({}) == {"binary": "bGF0ZQ=="}
+
+
+def _response_of(content_type, navigation_id):
+    response = ResponseDispatcher.__new__(ResponseDispatcher)
+    response.request = _Request()
+    response.request.navigation_id = navigation_id
+    response._headers = _pack_headers([{"name": "Content-Type", "value": content_type}])
+    return response
+
+
+def test_the_body_of_a_multipart_document_is_refused_and_says_what_to_read():
+    response = _response_of("multipart/x-mixed-replace; boundary=b", "nav-1")
+    with pytest.raises(ProtocolException) as raised:
+        response.op_body({})
+    assert str(raised.value) == (
+        "response.body() is not available for a multipart/x-mixed-replace document: the engine does not keep its parts. When the "
+        "parts are HTML, the page on show is the last one: read it with page.content(), or frame.content() in a frame.")
+    assert not response.request.ended          # refused at once: the end of such a response may never come
+
+
+@pytest.mark.parametrize("content_type, navigation_id", [("multipart/x-mixed-replace; boundary=b", None), ("text/html", "nav-1")],
+                         ids=["a-multipart-that-is-no-document", "a-plain-document"])
+def test_the_body_of_any_other_response_is_read(content_type, navigation_id):
+    assert _response_of(content_type, navigation_id).op_body({}) == {"binary": "bGF0ZQ=="}
 
 
 # `request.response()` asked before the response arrived: it waits, as Playwright's server does. Known-bad: answering at once with what the

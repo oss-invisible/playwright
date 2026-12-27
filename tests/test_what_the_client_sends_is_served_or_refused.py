@@ -276,6 +276,23 @@ def test_a_launch_gives_its_browser_the_slow_mo_it_was_asked_for(monkeypatch, gi
         switch.shutdown()
 
 
+def test_a_websocket_route_is_refused_and_says_what_still_reports_the_frames():
+    engine, server = ScriptedJuggler(), JugglerServer()
+    try:
+        browser_type = BrowserTypeDispatcher(server)
+        LocalUtilsDispatcher(server)
+        browser = BrowserDispatcher(server, browser_type, engine, "firefox/1")
+        context = server.handle({"guid": browser.guid, "method": "newContext", "params": {}})["context"]["guid"]
+        with pytest.raises(ProtocolException) as raised:
+            server.handle({"guid": context, "method": "setWebSocketInterceptionPatterns", "params": {"patterns": [{"glob": "**"}]}})
+        assert str(raised.value) == (
+            "WebSocket routing is not implemented: Juggler reports websocket frames but has no command to hold or rewrite one, "
+            "so a route that appeared to work would silently pass everything through. Remove the route_web_socket() call: "
+            "page.on(\"websocket\") still gives each socket and its frames.")
+    finally:
+        server.shutdown()
+
+
 _CLOSED = "Target page, context or browser has been closed"
 
 

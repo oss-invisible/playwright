@@ -181,6 +181,15 @@ def test_artifact_failure_ends_with_its_target_instead_of_waiting_for_ever():
         "Artifact.failure of a gone target ended with %r" % (outcome,)
 
 
+@pytest.mark.parametrize("command", ["op_path_after_finished", "op_save_as", "op_save_as_stream"])
+def test_a_download_that_failed_raises_its_error_where_its_file_is_asked_for(command, tmp_path):
+    artifact = _bare_artifact()
+    artifact.report_finished("canceled")
+    with pytest.raises(ProtocolException) as raised:
+        getattr(artifact, command)({"path": str(tmp_path / "file")})
+    assert str(raised.value) == "canceled"
+
+
 def test_artifact_failure_still_answers_the_error_of_a_download_that_failed():
     """The failure of a download is an ANSWER of `failure`, not an error of it: the other waits raise it, this one returns it."""
     artifact = _bare_artifact()
