@@ -35,7 +35,9 @@ from _waits import wait_until
 
 pytestmark = pytest.mark.e2e
 
-SEED = 43
+#: A machine that has another GPU of the pool to change to live: the core refuses one whose device does not decode AV1 as its own does, and the
+#: machine of seed 43 (a card without AV1) had none of another vendor.
+SEED = 44
 
 #: The values the file may name, in the order they are tried: the first two that are not the ones the launch wrote are used (``other_than_born``).
 LISTS = (("it-IT", "it", "en-US", "en"), ("fr-FR", "fr", "en-US", "en"), ("de-DE", "de", "en-US", "en"), ("es-ES", "es", "en-US", "en"))
