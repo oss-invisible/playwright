@@ -1,0 +1,170 @@
+name: text-memory-candidate
+
+# A measurement on a branch of its own, gates nothing: what the text of a page costs in memory (scripts/text_memory/memory.py) with the Windows package of a
+# candidate of the engine as "ours", with the libraries on and off, and the retail 162.0.2 by turns. It starts with text-order-candidate, on the push of
+# scripts/text_order/candidate.json, and when the measurement itself changes.
+on:
+  push:
+    branches: [probe/80-text-matrix]
+    paths:
+      - scripts/text_order/candidate.json
+      - scripts/text_memory/**
+      - .github/workflows/text-memory-candidate.yml
+
+permissions:
+  contents: read
+
+jobs:
+  wait:
+    name: the candidate's Windows package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    outputs:
+      run: ${{ steps.read.outputs.run }}
+      wrapper_ref: ${{ steps.read.outputs.wrapper_ref }}
+      core_ref: ${{ steps.read.outputs.core_ref }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - id: read
+        run: |
+          python3 - <<'EOF' | tee -a "$GITHUB_OUTPUT"
+          import json, re
+          data = json.load(open("scripts/text_order/candidate.json"))
+          assert re.fullmatch(r"[0-9]+", str(data["run"])), "run"
+          for key in ("wrapper_ref", "core_ref"):
+              assert re.fullmatch(r"[0-9a-f]{40}", data[key]), key
+          for key in ("run", "wrapper_ref", "core_ref"):
+              print(f"{key}={data[key]}")
+          EOF
+      - name: wait for the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ steps.read.outputs.run }}
+          ENGINE: oss-invisible/firefox_antidetect_patch
+        run: |
+          while true; do
+            found=$(gh api "repos/$ENGINE/actions/runs/$RUN/artifacts?name=asset-win-x86_64" --jq .total_count) || found=0
+            [ "$found" != "0" ] && exit 0
+            status=$(gh api "repos/$ENGINE/actions/runs/$RUN" --jq .status) || status=unknown
+            if [ "$status" = completed ]; then echo "the run ended without a Windows package"; exit 1; fi
+            sleep 300
+          done
+
+  memory:
+    name: the memory of a page of text (${{ matrix.os }})
+    needs: wait
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: a temp folder with no short name
+        run: |
+          echo "TEMP=$(cygpath -w "$RUNNER_TEMP")" >> "$GITHUB_ENV"
+          echo "TMP=$(cygpath -w "$RUNNER_TEMP")" >> "$GITHUB_ENV"
+      - name: The runner's screen is 1920x1080, larger than the browser window is tall (read back)
+        shell: pwsh
+        run: |
+          if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1920 -Height 1080 -Force }
+          else {
+            # windows-11-arm is a client Windows, without the Server module of Set-DisplayResolution (run 51363261009): the same mode through user32.
+            Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class Mode {
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct DEVMODE {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+              public ushort dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public uint dmFields;
+              public int x, y; public uint orientation, fixedOutput; public short color, duplex, yResolution, ttOption, collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+              public ushort logPixels; public uint bitsPerPel, pelsWidth, pelsHeight, displayFlags, frequency, icmMethod, icmIntent, mediaType, ditherType, reserved1, reserved2, panningWidth, panningHeight;
+            }
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string device, int mode, ref DEVMODE devmode);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettingsW(ref DEVMODE devmode, int flags);
+          }
+          '@
+            $m = New-Object Mode+DEVMODE
+            $m.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf([type][Mode+DEVMODE])
+            [void][Mode]::EnumDisplaySettingsW([NullString]::Value, -1, [ref]$m)
+            $m.pelsWidth = 1920; $m.pelsHeight = 1080; $m.dmFields = 0x180000
+            "ChangeDisplaySettings returned $([Mode]::ChangeDisplaySettingsW([ref]$m, 0))"
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
+          if ($b.Width -lt 1920 -or $b.Height -lt 1080) { Write-Error "the runner's screen is $($b.Width)x$($b.Height), not 1920x1080: the OS cursor could not be parked outside the browser window"; exit 1 }
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: the core's retail scripts (firefox_build.py and the release key)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - name: the candidate's wrapper
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/playwright
+          ref: ${{ needs.wait.outputs.wrapper_ref }}
+          path: cand-wrapper
+          fetch-depth: 1
+          persist-credentials: false
+      - name: the candidate's core
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: ${{ needs.wait.outputs.core_ref }}
+          path: cand-core
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: the official build, fetched and verified
+        timeout-minutes: 12
+        run: python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11', architecture: x64 }
+      - name: the candidate's core and wrapper, and the Playwright they drive the browser with
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ./cand-core ./cand-wrapper
+          python -m pip install "playwright==$(cat cand-wrapper/scripts/playwright_pin.txt)" psutil
+      - name: the candidate's engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.wait.outputs.run }}
+        run: |
+          gh run download "$RUN" -R oss-invisible/firefox_antidetect_patch -n asset-win-x86_64 -D "$RUNNER_TEMP/asset"
+          7z x -y -o"$RUNNER_TEMP/ours" "$RUNNER_TEMP"/asset/*.zip > /dev/null
+          FF=$(find "$RUNNER_TEMP/ours" -name firefox.exe | head -1)
+          [ -n "$FF" ] || { echo "no firefox.exe in the package"; exit 1; }
+          echo "FF=$(cygpath -m "$FF")" >> "$GITHUB_ENV"
+          # As the gate seals the binary under test: a local seal with the tag of the candidate, or the core refuses a build it is not sealed to.
+          TAG="firefox-$(python -c 'import invisible_core; print(invisible_core.__version__.split(".")[0])')"
+          SEAL="$(cygpath -m "$RUNNER_TEMP")/engine.seal.json"
+          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$(cygpath -m "$FF")" --tag "$TAG" -o "$SEAL"
+          echo "INVISIBLE_SEAL_FILE=$SEAL" >> "$GITHUB_ENV"
+          cd cand-wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: the memory of the page, ours with and without the libraries and the retail by turns
+        timeout-minutes: 35
+        run: python -u scripts/text_memory/memory.py "$RUNNER_TEMP/retail/extracted/core" "$FF" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: probe-text-memory-${{ matrix.os }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 90
