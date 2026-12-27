@@ -860,16 +860,19 @@ def addresses(count, under="/page"):
     return [{"url": f"{under}{n}.html", "timeout": None} for n in range(count)]
 
 
-PER_JOB = int(judge.PART_S / judge.ADDRESS_S)  # addresses that answer a job of the first round takes
+def per_job():
+    """Addresses that answer a job of the first round takes. Read inside the tests, never at import: a tree without these two names has to import
+    this file and fail on the test that needs them (scripts/ci_regressions_prove.py)."""
+    return int(judge.PART_S / judge.ADDRESS_S)
 
 
 def test_the_parts_of_the_first_round_grow_with_the_addresses():
     the_lists = dict(lists(), frequency=set())
     for system in judge.SYSTEMS:
         assert judge.parts(the_lists, addresses(1), system, True) == 1
-        assert judge.parts(the_lists, addresses(PER_JOB), system, True) == 1
-        assert judge.parts(the_lists, addresses(PER_JOB + 1), system, True) == 2
-        assert judge.parts(the_lists, addresses(10 * PER_JOB), system, True) == 10
+        assert judge.parts(the_lists, addresses(per_job()), system, True) == 1
+        assert judge.parts(the_lists, addresses(per_job() + 1), system, True) == 2
+        assert judge.parts(the_lists, addresses(10 * per_job()), system, True) == 10
     assert judge.parts(dict(lists(), frequency={test["url"] for test in addresses(1000)}), addresses(1000), "linux", True) == 1
 
 
@@ -895,7 +898,7 @@ def test_the_matrix_of_a_round_excludes_the_jobs_a_system_does_not_have():
 
 def test_a_first_round_that_one_matrix_cannot_hold_is_red():
     with pytest.raises(SystemExit, match="one matrix holds"):
-        judge.first_round(dict(lists(), frequency=set()), addresses(150 * PER_JOB), True)
+        judge.first_round(dict(lists(), frequency=set()), addresses(150 * per_job()), True)
 
 
 def test_the_command_writes_the_jobs_and_the_matrix_of_the_first_round(tmp_path, monkeypatch):
@@ -906,7 +909,7 @@ def test_the_command_writes_the_jobs_and_the_matrix_of_the_first_round(tmp_path,
     node = tree
     for name in folders.run_folders()[0].split("/"):
         node = node.setdefault(name, {})
-    node.update({f"p{n}.html": ["hash", [None, {}]] for n in range(PER_JOB + 1)})
+    node.update({f"p{n}.html": ["hash", [None, {}]] for n in range(per_job() + 1)})
     (tmp_path / "MANIFEST.json").write_text(json.dumps({"items": {"testharness": tree}}), encoding="utf-8")
     (tmp_path / "application.ini").write_text("[App]\nVersion=1.0\n", encoding="utf-8")
     monkeypatch.setenv("INVPW_RETAIL_FIREFOX", str(tmp_path / "firefox"))
