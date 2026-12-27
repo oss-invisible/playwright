@@ -1083,7 +1083,7 @@
   "added": "2026-12-27"
  },
  {
-  "test": "tests/test_the_bodies_twin_verdicts_see_the_defects.py::test_the_records_of_a_published_gate_run_are_green_on_their_system[49629372938-windows]",
+  "test": "tests/test_the_bodies_twin_verdicts_see_the_defects.py::test_a_published_gate_run_of_the_observer_in_javascript_is_red_on_the_judged_readings_only[49629372938-windows]",
   "os": [
    "linux",
    "windows"
@@ -1091,7 +1091,12 @@
   "defect": "the verdict of part (b) of the bodies twin was green when x or y of ours was longer than retail's (two medians of 9 rounds); on the GitHub Windows runner y ties at 2 or 3 ms on both browsers and x does not tell ours from retail on any machine, so published-gate run 49629372938 (R‴, wrapper.e2e.stock_twin.bodies on windows-latest) was red 'the difference is closed' with x 350 against 352 ms and y 3 against 3 ms, while load_SMALL of ours was longer at p 0.00002",
   "fix": "oss-invisible/playwright@814ca16b5306d2e74eea3e83e7d363658ce68745",
   "pr": "oss-invisible/playwright#687",
-  "added": "2026-12-15"
+  "added": "2026-12-15",
+  "replaced": {
+   "old": "tests/test_the_bodies_twin_verdicts_see_the_defects.py::test_the_records_of_a_published_gate_run_are_green_on_their_system[49629372938-windows]",
+   "why": "the difference of the load is no longer declared: those records, with a longer load_SMALL on ours, are now red, and x and y still do not decide on Windows",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_the_oracle_lab_answers_the_connectivity_check_as_a_real_network.py::test_the_profile_of_a_launch_gets_the_trust_database_once_and_the_doh_serves_a_leaf_of_that_ca",
