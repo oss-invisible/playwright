@@ -1,10 +1,11 @@
 """The engine's repository is private. Its key is read only by code that somebody with write permission put in this repository.
 
 A push, a run by hand, a round of a merge queue and a pull request from a branch of this repository are such code. No scheduled round of this
-repository reads the engine: the one that calls a reader does it under a guard that only a branch ``follow/`` passes, and a schedule runs on the default
-branch. A pull request from a fork is not, and neither is anything started by ``pull_request_target`` or ``workflow_run``. The condition is in one
+repository reads the engine, since a schedule runs on the default branch: a workflow that calls a reader does it under a guard that only a branch
+``follow/`` passes, and one that is itself on a timer takes the key only where an engine line passes. A pull request from a fork is not, and neither is anything started by ``pull_request_target`` or ``workflow_run``. The condition is in one
 place, ``.github/actions/engine-token``, which every read goes through; this repository has no merge queue that would run a skipped check later, so
 there a pull request from a fork is red. The logs of this repository are public, so what is read from the engine prints verdicts only.
+The core's engine-candidate action is called from one place, at one commit: ``.github/actions/engine-candidate``.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -39,7 +41,9 @@ REFUSED = ("github.event_name != 'push' && github.event_name != 'workflow_dispat
 SENTENCE = "a pull request from a fork cannot read it. A maintainer pushes your commit to a branch of this repository, where the check runs."
 ONLY_A_FOLLOW_BRANCH = "startsWith(github.ref_name,'follow/')"
 #: the actions that take the key; each one hands it on to the next, and only engine-token makes a token with it
-TAKERS = ("./.github/actions/engine", "./.github/actions/two-looks-arms", "./.github/actions/engine-token")
+ONLY_A_LINE = "startsWith(github.ref,'refs/heads/engine/')"
+TAKERS = ("./.github/actions/engine", "./.github/actions/two-looks-arms", "./.github/actions/line-engine", "./.github/actions/engine-candidate",
+          "./.github/actions/engine-token")
 
 
 def _flat(text) -> str:
@@ -77,6 +81,13 @@ def _started_by(name: str, seen=()) -> set:
     return events
 
 
+def _a_timer_reaches_a_read(name: str) -> bool:
+    """A schedule runs on the default branch: a step, or its job, that only an engine line passes is never reached by it."""
+    return any(SECRET in str(step) and _flat(step.get("if", "")) != ONLY_A_LINE
+               for job in FILES[name]["jobs"].values() if _flat(job.get("if", "")) != ONLY_A_LINE
+               for step in job.get("steps", []))
+
+
 def test_the_key_is_read_somewhere():
     assert {"e2e.yml", "publish.yml", "web-tests.yml", "linux-images.yml"} <= set(READERS), READERS
 
@@ -84,6 +95,8 @@ def test_the_key_is_read_somewhere():
 @pytest.mark.parametrize("name", READERS)
 def test_only_an_event_of_trusted_code_starts_a_workflow_that_reads_the_key(name):
     events = _started_by(name)
+    if not _a_timer_reaches_a_read(name):
+        events -= {"schedule"}
     assert events and events <= ALLOWED, "%s reads the key of the engine and can be started by %s" % (name, sorted(events - ALLOWED))
 
 
@@ -223,3 +236,49 @@ def test_what_is_read_from_the_engine_prints_a_verdict_only(name, job_name, step
     assert lines, run
     for line in lines:
         assert re.search(r">\s*/dev/null 2>&1", line), "%s prints what the engine's files say: %s" % (name, line)
+
+
+# the core's action: one place, one commit, and a token only when there is something to read
+
+CORE_ACTION = re.compile(r"oss-invisible/core/\.github/actions/engine-candidate@(\S+)")
+PLACE = ACTIONS / "engine-candidate" / "action.yml"
+
+
+def test_the_core_s_engine_action_is_called_from_one_place_at_one_commit():
+    found = [(path.relative_to(ROOT).as_posix(), ref) for path in sorted(GITHUB.rglob("*.yml"))
+             for ref in CORE_ACTION.findall(path.read_text(encoding="utf-8"))]
+    assert [where for where, _ in found] == [PLACE.relative_to(ROOT).as_posix()], found
+    assert re.fullmatch(r"[0-9a-f]{40}", found[0][1]), found
+
+
+def test_the_core_s_action_is_handed_a_token_only_when_a_candidate_is_named(tmp_path):
+    steps = {s["id"]: s for s in _load(PLACE)["runs"]["steps"]}
+    for pointer, answer in ((False, "present=no"), (True, "present=yes")):
+        tree = tmp_path / answer
+        (tree / "ci").mkdir(parents=True)
+        if pointer:
+            (tree / "ci" / "engine-candidate.json").write_text("{}", encoding="utf-8")
+        out = tree / "out"
+        out.write_text("", encoding="utf-8")
+        done = subprocess.run([_bash(), "-c", steps["pointer"]["run"]], cwd=tree, env={**os.environ, "GITHUB_OUTPUT": out.as_posix()},
+                              capture_output=True, text=True, timeout=60)
+        assert done.returncode == 0 and out.read_text(encoding="utf-8").strip() == answer, done.stdout + done.stderr
+    assert steps["series"]["if"] == "steps.pointer.outputs.present == 'yes'" and steps["series"]["uses"] == "./.github/actions/engine-token"
+    assert steps["core"]["with"]["token"] == "${{ steps.series.outputs.token }}"
+
+
+def test_the_script_writes_the_commit_in_that_place_and_nothing_else(tmp_path):
+    script = tmp_path / "scripts" / "pin_engine_candidate.py"
+    place = tmp_path / PLACE.relative_to(ROOT)
+    script.parent.mkdir(parents=True)
+    place.parent.mkdir(parents=True)
+    shutil.copy(SCRIPTS / script.name, script)
+    shutil.copy(PLACE, place)
+    before = place.read_bytes()
+    old = CORE_ACTION.findall(before.decode("utf-8"))[0]
+    for wrong in ((), ("main",), ("b" * 39,), ("b" * 40, "c" * 40)):
+        done = subprocess.run([sys.executable, str(script), *wrong], capture_output=True, text=True, timeout=60)
+        assert done.returncode != 0 and place.read_bytes() == before, (wrong, done.stdout)
+    done = subprocess.run([sys.executable, str(script), "b" * 40], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert place.read_bytes() == before.replace(old.encode("utf-8"), b"b" * 40)

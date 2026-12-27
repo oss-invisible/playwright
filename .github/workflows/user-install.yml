@@ -51,6 +51,9 @@ on:
       TRACKING_LAB_KEY:
         description: The laboratory key; the browsers this workflow starts need it.
         required: false
+      ENGINE_READ_APP_KEY:
+        description: The key of the engine's repository; a line round runs on the engine of the train.
+        required: false
     inputs:
       digests:
         description: "sha256 of the built package (publish.yml, release-pr.yml); empty: the index or git"
@@ -143,6 +146,9 @@ jobs:
       - name: The engine of the line, where fetch looks (a line round)
         if: startsWith(github.ref, 'refs/heads/engine/')
         uses: ./.github/actions/line-engine
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
 
       # ⛔ THE VERSION OF A LEDGER PULL REQUEST IS THE ONE IT ADDS TO PUBLISHED.json, NOT THE ONE THE TREE DECLARES.
       # The ledger PR of a release is merged after this job is green, and the next release's tree can already be on main: ledger #534 recorded

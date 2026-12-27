@@ -784,6 +784,7 @@ jobs:
       artifact: ${{ needs.core-on-index.outputs.artifact }}
     secrets:
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
 
   # `gate` is the ONLY context main requires, so a check this job does not wait
   # for is a check the branch protection cannot see. It waited for three of the
@@ -897,6 +898,7 @@ jobs:
       version: ${{ needs.build.outputs.version }}
     secrets:
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
 
   launch-matrix:
     needs: build
@@ -924,6 +926,7 @@ jobs:
       digests: ${{ needs.build.outputs.digests }}
     secrets:
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
 
   real-geoip-database:
     if: startsWith(github.ref, 'refs/heads/engine/')
@@ -936,6 +939,9 @@ jobs:
           python-version: "3.12"
       - name: The engine of the line, where fetch looks
         uses: ./.github/actions/line-engine
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
       - name: Install the wrapper (its core is the wheel of the line)
         run: python -m pip install -e . maxminddb
       - name: The real GeoIP database - the product's road, the lab database against it, every zone known
@@ -1113,7 +1119,10 @@ jobs:
           python-version: "3.12"
       - name: the engine and the core wheel of the line
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/')
-        uses: oss-invisible/core/.github/actions/engine-candidate@66cb65080154ebf399509193b32ed6e692c6dc4c # core r79, the engine-candidate action
+        uses: ./.github/actions/engine-candidate
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
       - name: the built package of this run
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/')
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
