@@ -1,10 +1,10 @@
-name: probe-f430-6a
+name: probe-f430t-6a
 
 # A measure on a branch of its own, never merged: the time from the gesture to the first request of a new page, with the browser of the run of
 # probe/run.json, on the public runners, against retail.
 on:
   push:
-    branches: [probe/80-f430-6a]
+    branches: [probe/80-f430t-6a]
 
 permissions:
   contents: read
@@ -14,8 +14,8 @@ env:
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
-  popup:
-    name: popup (${{ matrix.os }}, ${{ matrix.machine }})
+  timeline:
+    name: timeline (${{ matrix.os }}, ${{ matrix.machine }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -80,7 +80,7 @@ jobs:
       - name: A tracking key for the browsers of this job
         shell: bash
         run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
-      - name: The first request of a new tab and of a popup
+      - name: The events on the way to the first request
         timeout-minutes: 20
         shell: bash
         env:
@@ -89,5 +89,5 @@ jobs:
           set -euo pipefail
           if [ "$SYSTEM" = linux ]; then MODEL="$(lscpu | sed -n 's/^Model name: *//p')"; else MODEL="${PROCESSOR_IDENTIFIER:-}"; fi
           printf 'system=%s processors=%s model=%s\n' "$SYSTEM" "$(nproc)" "$MODEL"
-          RUN=(python -u -m pytest tests/test_a_new_tab_and_a_popup_send_their_first_request_as_soon_as_on_retail_e2e.py -m e2e -p no:cacheprovider -p no:rerunfailures -rfE -q -s)
+          RUN=(python -u -m pytest tests/test_probe_f430_timeline_e2e.py -m e2e -p no:cacheprovider -p no:rerunfailures -rfE -q -s)
           if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
