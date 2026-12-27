@@ -652,6 +652,30 @@ def test_intl_in_the_page_realm_follows_the_language_and_zone_of_its_context(fir
         probe.stop(srv)
 
 
+@pytest.mark.e2e
+def test_intl_in_the_clients_own_realm_says_what_the_page_says_for_an_arabic_context(firefox_binary):
+    """``page.evaluate`` runs in a realm of the client's own, born with the language of its context: it must say the default ``Intl``
+    locale a script of the page says. A context holds the language LIST of its locale and a realm takes one tag of it; a realm given the
+    list itself can read no locale in it and answers with another one.
+
+    An it-IT session and a context with ``locale="ar-SA"``, which shares neither language nor region with the session: both say ar-SA.
+    """
+    from invisible_playwright import InvisiblePlaywright
+
+    srv, base = probe.serve(SITE)
+    try:
+        with InvisiblePlaywright(seed=5150, binary_path=firefox_binary, headless=True, locale="it-IT",
+                                 timezone="Europe/Rome") as browser:
+            page = browser.new_context(locale="ar-SA").new_page()
+            page.goto("%s/page?ar" % base, wait_until="load", timeout=30_000)
+            of_the_page = probe.read_in_page_realm(page, INTL_JS)["locale"]
+            of_the_client = page.evaluate("Intl.DateTimeFormat().resolvedOptions().locale")
+        assert of_the_page == "ar-SA", "the page's own script"
+        assert of_the_client == of_the_page, "the client's realm and the page's realm of the same window"
+    finally:
+        probe.stop(srv)
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------
 # A popup read at once by the page that opened it, the worker made from it, and the first navigation of a popup.
 # ---------------------------------------------------------------------------------------------------------------------------------
