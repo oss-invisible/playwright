@@ -117,6 +117,18 @@ return JSON.stringify({x: outer.left + (item.x - client.x) + item.width / 2 - or
 """
 
 
+#: True once the document is 500 ms past its response and has drawn two frames since.
+TAKES_INPUT_JS = """(() => {
+    if (performance.now() - performance.getEntriesByType('navigation')[0].responseStart <= 500) return false;
+    const root = document.documentElement;
+    if (!root.dataset.asked) {
+        root.dataset.asked = '1';
+        requestAnimationFrame(() => requestAnimationFrame(() => { root.dataset.painted = '1'; }));
+    }
+    return root.dataset.painted === '1';
+})()"""
+
+
 def _retail(url: str, upload: str) -> Record:
     from _retail_reference import RetailDriver, RetailSession, retail_executable
 
@@ -208,6 +220,13 @@ def _retail(url: str, upload: str) -> Record:
 
             dialog("c", 0.5, bool, red)
 
+        def takes_input() -> bool:
+            return driver.eval(TAKES_INPUT_JS)
+
+        # Retail takes no input of the user in the first moments of a document (dom.input_events.security.minNumTicks and minTimeElapsedInMS, on in this
+        # reference: _retail_input_floor), and a press sent then is lost for good. The first gesture waits for what tests/_input_of_a_client.py waits for
+        # in a document made late: 500 ms of the page's own clock since the response, and two frames drawn.
+        wait_for("the document never began to take input", takes_input)
         return _perform(lambda expression: driver.eval(expression), {
             "focus": lambda: click("t"),
             "fill": lambda: typed("ab"),
