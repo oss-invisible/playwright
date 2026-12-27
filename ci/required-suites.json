@@ -2862,7 +2862,8 @@
    "ja",
    "ar",
    "pt-BR",
-   "zh-CN"
+   "zh-CN",
+   "it"
   ],
   "exact": true,
   "tests": [
