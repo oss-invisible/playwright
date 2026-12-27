@@ -1,12 +1,13 @@
 """A node the page removes from the document while the pointer is on it is let go, as on stock Firefox (F457).
 
-The browser remembers which element a press was made on and which element the pointer was last over. Those records held the nodes of the page, so a button
-the page removed on ``mousedown``, or an element it removed under the pointer, stayed alive for as long as the next press or move did not replace the record.
-A page reads that with a ``WeakRef`` after a collection; in stock Firefox both nodes are gone.
+The browser remembers which element a press was made on, which element the pointer was last over and which element a click of the client was aimed at. Those
+records held the nodes of the page, so a button the page removed on ``mousedown`` stayed alive until the next press replaced the record, and a button
+``page.click()`` was aimed at until eight more clicks. A page reads that with a ``WeakRef`` after a collection; in stock Firefox both buttons are gone.
 
-The reading is the page's own: two ``page.request_gc()`` and then ``deref()`` on a ``WeakRef`` taken before the events. A third element, removed and kept by
-the page, reads as alive on both browsers, so the reading does see a node that something holds. No input of the system is needed: what is read is what the
-browser holds, not how the input was made.
+The reading is the page's own: two ``page.request_gc()`` and then ``deref()`` on a ``WeakRef`` taken before the events. Another element, removed and kept by
+the page, reads as alive on both browsers, so the reading does see a node that something holds. The element removed under the pointer is read too, and
+only compared: stock Firefox holds that one itself for as long as no other move comes. No input of the system is needed: what is read is what the browser
+holds, not how the input was made.
 """
 from __future__ import annotations
 
@@ -30,12 +31,14 @@ window.seen = {};
   function add(tag, top, name) {
     const node = document.createElement(tag);
     node.className = "spot";
+    node.id = name;
     node.style.top = top + "px";
     node.textContent = name;
     document.body.appendChild(node);
     window.refs[name] = new WeakRef(node);
     return node;
   }
+  add("button", 400, "aimed").addEventListener("click", function () { window.seen.aimed = true; this.remove(); });
   add("button", 100, "press").addEventListener("mousedown", function () { window.seen.press = true; this.remove(); });
   add("div", 200, "hover").addEventListener("mousemove", function () { window.seen.hover = true; this.remove(); });
   const held = add("div", 300, "held");
@@ -66,6 +69,7 @@ def _reading(browser, base):
     try:
         page = context.new_page()
         page.goto(base)
+        page.click("#aimed")
         page.mouse.click(200, 130)
         page.mouse.move(200, 230)
         page.request_gc()
@@ -96,6 +100,7 @@ def test_a_node_the_page_removes_under_the_pointer_is_let_go_as_on_stock(firefox
     finally:
         server.shutdown()
         server.server_close()
-    let_go = {"seen": {"press": True, "hover": True}, "alive": {"press": False, "hover": False, "held": True}}
-    assert stock == let_go, "broken control: stock read %r" % (stock,)
+    assert stock["seen"] == {"aimed": True, "press": True, "hover": True}, "broken control: stock saw %r" % (stock,)
+    let_go = {name: stock["alive"][name] for name in ("aimed", "press", "held")}
+    assert let_go == {"aimed": False, "press": False, "held": True}, "broken control: stock read %r" % (stock,)
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
