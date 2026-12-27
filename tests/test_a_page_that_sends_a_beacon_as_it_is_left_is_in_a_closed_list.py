@@ -29,6 +29,8 @@ LISTED = {
                                                                         "(the query is not kept), which the beacon every page sends on load satisfies"),
     "test_nothing_of_a_context_leaves_the_windows_and_the_ocsp_e2e.py": (1, "the test waits for the keepalive POST of the same pagehide; the name of the beacon may never "
                                                                             "be asked"),
+    "test_the_ordinary_loads_of_a_page_are_not_held_back_e2e.py": (1, "the test owes the beacon of a page left by a navigation within one site, which keeps its process; "
+                                                                     "of a closed tab it owes the keepalive POST alone"),
     "test_the_beacon_of_a_closing_tab_arrives_e2e.py": (1, "the test owes one beacon over ten closed tabs, not the beacon of a given tab"),
 }
 

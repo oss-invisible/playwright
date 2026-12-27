@@ -334,6 +334,25 @@ def _no_test_asks_the_world_where_it_leaves_from():
         pytest.fail("the question of the exit went toward the internet: " + "; ".join(asked), pytrace=False)
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _the_browser_log_of_a_module_holds_no_line_that_fails_it(request):
+    """A browser a module-scoped fixture starts is running before the per-test reader below is in place, so the same reader (``tests/_browser_log.py``) is put
+    around the whole module: its lines fail the module when its last test is over, with every browser of the module closed."""
+    import _post_publication
+
+    if request.node.path.name in _post_publication.FILES or not any(
+            getattr(item, "module", None) is request.module and item.get_closest_marker("e2e") is not None for item in request.session.items):
+        yield
+        return
+    import _browser_log
+
+    sink = _browser_log.Sink()
+    with pytest.MonkeyPatch.context() as patch:
+        _browser_log.install(patch, sink)
+        yield
+    sink.fail_if_any()
+
+
 @pytest.fixture(autouse=True)
 def _the_browser_log_holds_no_line_that_fails_the_test(request, monkeypatch):
     """An e2e test fails when a browser it launched wrote a line that fails it (``tests/_browser_log.py``: the engine's expired wait for ``popupshown`` among them), and the failure names the line.
