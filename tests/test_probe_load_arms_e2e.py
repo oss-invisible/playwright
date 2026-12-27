@@ -59,7 +59,11 @@ def _family(name: str) -> str:
     return "g8"
 READ = """(() => { const n = performance.getEntriesByType('navigation')[0];
   return {v: [n.fetchStart, n.requestStart, n.responseStart, n.responseEnd, n.domInteractive, n.domContentLoadedEventEnd, n.loadEventEnd],
-          gap: window.probe.gap, hover: document.documentElement.matches(':hover'), inner: [window.innerWidth, window.innerHeight]}; })()"""
+          frames: window.frames_ms.slice(2), gap: window.probe.gap, hover: document.documentElement.matches(':hover'), inner: [window.innerWidth, window.innerHeight]}; })()"""
+
+
+FRAMES = ("<script>window.frames_ms=[];addEventListener('load',()=>setTimeout(()=>{(function f(x){window.frames_ms.push(x);"
+          "if(window.frames_ms.length<26)requestAnimationFrame(f)})(0)},0))</script>")
 
 
 def _point(driver: Any) -> None:
@@ -76,13 +80,16 @@ def _load(driver: Any, url: str, gesture: str, pointer: bool, size: Any = None) 
     from test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e import _new_window
 
     with _new_window(driver) as page:
+        if size and gesture == "new":
+            from _hundred_scripts import size_as_page
+            size_as_page(page, size)
         page.goto(url)
         if pointer:
             if page.kind == "ours":
                 page.move(960, 540)
             else:
                 _point(page)
-        if size:
+        if size and gesture != "new":
             from _hundred_scripts import size_as_page
             wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
             size_as_page(page, size)
@@ -91,6 +98,7 @@ def _load(driver: Any, url: str, gesture: str, pointer: bool, size: Any = None) 
             wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
             page.goto(url)
         wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
+        wait_until(lambda: page.eval("window.frames_ms.length >= 26"), DEADLINE_S, lambda: page.wait_for_timeout(100))
         return page.eval(READ)
 
 
@@ -107,7 +115,7 @@ def _arm(binary: str, gesture: str) -> None:
     dpr, panel = CASES[CASE]
     pin = {"screen.width": panel[0], "screen.height": panel[1], "screen.dpr": dpr}
     try:
-        launcher = InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, humanize=False)
+        launcher = InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, humanize=False, extra_prefs=json.loads(os.environ.get("PROBE_PREFS") or "null"))
         with launcher as browser:
             asked = os.environ.get("PROBE_VIEWPORT")
             context = browser.new_context(viewport=dict(zip(("width", "height"), map(int, asked.split("x"))))) if asked else browser.new_context()
@@ -176,8 +184,9 @@ def _report(label: str, loads: Dict[str, List[Dict[str, Any]]]) -> None:
             continue
         parts = [_intervals(one["v"]) for one in read]
         print("%-13s n=%d " % (arm, len(read)) + " | ".join("%s %.1f/%.1f" % (key, statistics.median([p[key] for p in parts]), _trim([p[key] for p in parts])) for key in parts[0])
-              + " | gap %.1f | pointer over the page %d/%d, content %dx%d" % (statistics.median([one["gap"] for one in read]), sum(one["hover"] for one in read), len(read),
-                                                                              read[0]["inner"][0], read[0]["inner"][1]))
+              + " | gap %.1f | pointer over the page %d/%d, content %dx%d | raf %.2f" % (statistics.median([one["gap"] for one in read]), sum(one["hover"] for one in read), len(read),
+                                                                              read[0]["inner"][0], read[0]["inner"][1],
+                                                                              statistics.median([(one["frames"][-1] - one["frames"][0]) / (len(one["frames"]) - 1) for one in read])))
 
 
 def _launch_that_says_why(monkeypatch) -> None:
@@ -224,7 +233,7 @@ def test_probe_the_load_with_what_the_launch_gives_taken_apart(firefox_binary, m
     loads: Dict[str, List[Dict[str, Any]]] = {name: [] for name in names}
     orders = [names[turn:] + names[:turn] for turn in range(len(names))]
     orders += [tuple(reversed(order)) for order in orders]
-    sites = {name: _Site() for name in names}
+    sites = {name: _Site(head=FRAMES) for name in names}
     for site in sites.values():
         site.__enter__()
     arms: Dict[str, Any] = {}
@@ -286,6 +295,9 @@ def test_probe_the_load_with_what_the_launch_gives_taken_apart(firefox_binary, m
                         twin(one, firefox_binary, chosen, env_set, env_removed)
                 if "oursnarrow" in names:
                     arms["oursnarrow"] = _Ours(firefox_binary, gesture, {"PROBE_VIEWPORT": "1280x843"}, Path(away))
+                if "oursnoframe" in names:
+                    arms["oursnoframe"] = _Ours(firefox_binary, gesture, {"PROBE_PREFS": json.dumps({"layout.frame_rate": -1})}, Path(away))
+                    print("layout.frame_rate: ours %s, oursnoframe %s" % (prefs.get("layout.frame_rate"), arms["oursnoframe"].ready["prefs"].get("layout.frame_rate")))
                 if "oursnomove" in names:
                     arms["oursnomove"] = _Ours(firefox_binary, gesture, {"PROBE_NOMOVE": "1"}, Path(away))
                 for turn in range(ROUNDS):
