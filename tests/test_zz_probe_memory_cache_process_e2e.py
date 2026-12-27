@@ -43,9 +43,8 @@ def _told(browser, wait_ms):
     return case._told(_Browser())
 
 
-@pytest.mark.parametrize("who,wait_ms,prefs", [
-    ("ours", 0, {}), ("ours", 8000, {}), ("ours", 8000, NO_UPDATE), ("stock", 8000, {}), ("stock", 8000, NO_UPDATE),
-], ids=["ours-at-once", "ours-8s", "ours-8s-no-update", "stock-8s", "stock-8s-no-update"])
+@pytest.mark.parametrize("who,wait_ms,prefs", [("ours", 8000, {}), ("ours", 0, {}), ("stock", 8000, {})],
+                         ids=["ours-8s", "ours-at-once", "stock-8s"])
 def test_probe_memory_cache_update(firefox_binary, who, wait_ms, prefs):
     from invisible_playwright import InvisiblePlaywright
 
@@ -62,4 +61,4 @@ def test_probe_memory_cache_update(firefox_binary, who, wait_ms, prefs):
                     browser.close()
 
         record = in_a_thread_of_its_own(on_stock)
-    assert "/sheet.css" not in record["/two"]["told"], "PROBELINE %r" % record["/two"]["told"]
+    assert False, "PROBELINE %r" % record
