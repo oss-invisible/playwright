@@ -7587,7 +7587,7 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_telemetry_of_the_parent_may_be_named_only_on_the_road_of_the_launch",
+  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_telemetry_of_the_parent_is_a_name_like_any_other_on_a_road_that_accepts_addresses",
   "os": [
    "linux",
    "windows"
@@ -7595,7 +7595,12 @@
   "defect": "the telemetry of the browser's parent, named in a CONNECT on the road of the launch, made a browser test red each time a ping left at a moment of its own",
   "fix": "oss-invisible/playwright@07ccfa86463d400591f30e7ec4122e0a7bb43e0a",
   "pr": "oss-invisible/playwright#824",
-  "added": "2026-12-24"
+  "added": "2026-12-24",
+  "replaced": {
+   "old": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_telemetry_of_the_parent_may_be_named_only_on_the_road_of_the_launch",
+   "why": "the lab excuses no name on a road that accepts addresses: a DoH confirmation that the close cancels writes nothing any more, so the road of a launch stays accepted to its end and the telemetry is not named; the test holds the stricter rule, that such a CONNECT is red like the name of a page",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_ab_network.py::test_the_telemetry_connects_of_the_browsers_parent_are_counted_in_the_evidence_and_are_no_leaf_whatever_their_number_and_another_opener_is_red",
@@ -8126,7 +8131,7 @@
   "added": "2026-12-26"
  },
  {
-  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_a_background_host_may_be_named_only_after_the_close_of_the_launch_began",
+  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_a_background_host_named_after_the_close_of_the_launch_began_is_red_like_any_other_name",
   "os": [
    "linux",
    "windows"
@@ -8134,7 +8139,12 @@
   "defect": "The lab had no rule for a background service of Firefox named on the road of a launch after its close began (F369: the road is written doh-none at the close), so a run was red on ads.mozilla.org when the new tab page preloaded at the close asked it (run 51870536723)",
   "fix": "oss-invisible/playwright@9333638c916bdf7da516b8eaa776be4a070cb742",
   "pr": "oss-invisible/playwright#828",
-  "added": "2026-12-26"
+  "added": "2026-12-26",
+  "replaced": {
+   "old": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_a_background_host_may_be_named_only_after_the_close_of_the_launch_began",
+   "why": "the lab excuses no name on a road that accepts addresses: a DoH confirmation that the close cancels writes nothing any more, so the road of a launch stays accepted to its end; the test holds the stricter rule, that a background host named after the close began is red like any other name",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_a_long_session_judge_is_red_on_a_leak.py::test_a_session_over_on_a_noisy_round_is_judged_again_on_both_rounds",
@@ -8204,7 +8214,7 @@
   "replaced": {
    "old": "tests/test_the_open_difference_behind_an_https_proxy_is_read_on_several_visits.py::test_one_visit_with_a_single_connection_for_the_six_leaves_the_difference_there",
    "why": "F431 is closed behind an HTTPS proxy too, so the judge of the case left open gave way to the judge of every visit against retail Firefox connected directly, still red when one visit alone reads unlike it",
-   "pr": "oss-invisible/playwright#PR_DEL_PACCHETTO"
+   "pr": "oss-invisible/playwright#0"
   }
  },
  {

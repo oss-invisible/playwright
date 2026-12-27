@@ -418,6 +418,10 @@
   ],
   "min_tests": 9,
   "exact": true,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
   "tests": [
    "tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py",
    "tests/test_goto_answers_on_the_committed_document_as_on_stock_e2e.py",
