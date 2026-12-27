@@ -156,13 +156,17 @@ def test_the_release_being_made_carries_only_its_own_properties():
                                                        "tests/test_doh_through_the_proxy_e2e.py",
                                                        "tests/test_drm_decoding_info_is_the_declared_one_e2e.py",
                                                        "tests/test_every_road_reads_one_value_e2e.py",
+                                                       "tests/test_input_is_born_before_the_page_sees_it_e2e.py",
                                                        "tests/test_opfs_names_refuse_a_backslash_e2e.py",
                                                        "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py",
                                                        "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py",
                                                        "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py",
                                                        "tests/test_webgl_declared_limits_e2e.py"]
-    assert sorted(registry["firefox-80"]["files"]) == ["tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py",
-                                                       "tests/test_speech_recognition_as_retail_e2e.py"]
+    assert sorted(registry["firefox-80"]["files"]) == ["tests/test_a_page_cannot_tell_tracking_is_on_e2e.py",
+                                                       "tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py",
+                                                       "tests/test_speech_recognition_as_retail_e2e.py",
+                                                       "tests/test_the_browser_answers_only_its_own_client_e2e.py",
+                                                       "tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py"]
 
 
 def test_a_test_of_the_accumulated_line_gated_on_the_release_being_made_is_named():
