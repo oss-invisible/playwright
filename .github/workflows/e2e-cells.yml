@@ -83,11 +83,15 @@ jobs:
       playwright_wrapper_ref: ${{ github.sha }}
 
   linux:
-    name: cells (linux, not a gate)
+    name: cells (linux ${{ matrix.cell }}, not a gate)
     needs: [plan, core-on-index, linux-deps-cells]
     if: needs.plan.outputs.linux == 'true' && needs.core-on-index.outputs.available == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        cell: [u4, pu, old]
     defaults:
       run:
         shell: bash
@@ -137,6 +141,8 @@ jobs:
         run: |
           FF="$(python -m invisible_playwright fetch | tail -1)"
           echo "FF=$FF" >> "$GITHUB_ENV"
+      - name: The engine of this cell
+        run: cp "ci/probe/${{ matrix.cell }}.json" ci/engine-candidate.json
       - name: The engine of the candidate
         id: candidate
         if: inputs.engine == 'candidate'
@@ -156,16 +162,16 @@ jobs:
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The named tests, and the table
-        timeout-minutes: 10
+        timeout-minutes: 45
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
-        run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/ci_e2e_cells.py run --ff "$FF"
+        run: CELLS_TESTS="$(cat ci/probe/${{ matrix.cell }}.tests)" python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/ci_e2e_cells.py run --ff "$FF"
       - name: Upload what the tests saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-cells-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-cells-linux-${{ matrix.cell }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/cells
             ${{ runner.temp }}/invpw-evidence
@@ -174,11 +180,15 @@ jobs:
           retention-days: 7
 
   windows:
-    name: cells (windows, not a gate)
+    name: cells (windows ${{ matrix.cell }}, not a gate)
     needs: [plan, core-on-index]
     if: needs.plan.outputs.windows == 'true' && needs.core-on-index.outputs.available == 'true'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        cell: [u4, pu, old]
     # TEMP and TMP on D:, as in the e2e-windows job of e2e.yml.
     env:
       TEMP: 'D:\a\_temp'
@@ -220,6 +230,8 @@ jobs:
           cd "$RUNNER_TEMP"
           FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
           echo "FF=$FF" >> "$GITHUB_ENV"
+      - name: The engine of this cell
+        run: cp "ci/probe/${{ matrix.cell }}.json" ci/engine-candidate.json
       - name: The engine of the candidate
         id: candidate
         if: inputs.engine == 'candidate'
@@ -239,16 +251,16 @@ jobs:
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The named tests, and the table
-        timeout-minutes: 10
+        timeout-minutes: 45
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
-        run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/ci_e2e_cells.py run --ff "$FF"
+        run: CELLS_TESTS="$(cat ci/probe/${{ matrix.cell }}.tests)" python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/ci_e2e_cells.py run --ff "$FF"
       - name: Upload what the tests saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-cells-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-cells-windows-${{ matrix.cell }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/cells
             ${{ runner.temp }}/invpw-evidence
