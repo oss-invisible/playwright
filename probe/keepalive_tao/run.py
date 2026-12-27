@@ -33,7 +33,7 @@ CLIENT = {"ours": "ours", "off": "off", "off-a": "off-a", "off-d": "off-d"}
 MARIONETTE = {"m2": ("off", "tab", False, False), "m2-win": ("off", "win", False, False), "m2-win-a": ("off-a", "win", False, False), "m2-win-b": ("off-b", "win", False, False),
               "m2-win-c": ("off-c", "win", False, False), "m2-win-d": ("off-d", "win", False, False), "m2-win-e": ("off-e", "win", False, False),
               "m3-win": ("off-m3", "win", False, False), "m2-cont": ("off", "win", True, False), "n-cont": ("off-n", "win", True, True)}
-ARMS = ("retail", "retail-win", "m2-win", "off", "off-evalnav", "off-newctx", "off-novp", "off-plain")  # the client's path split in its two parts: the context's options and the goto
+ARMS = ("retail-win", "m2-win", "off", "cli-mar", "mar-cli")  # who opens the window crossed with who drives it
 
 IMG = "/content-security-policy/img-src/img-src-none-blocks-css-background-image.html"
 KEEPALIVE = "/fetch/api/redirect/redirect-keepalive.https.any.html"
@@ -276,6 +276,67 @@ def marionette_side(arm: dict, shape: str, own_container: bool, no_agents: bool,
 
 
 @contextlib.contextmanager
+def crossed_side(arm: dict, opener: str, trust_model: Path, dpr: float):
+    """Who opens the window and who drives it, crossed: the client opens and Marionette navigates, or the script of the Marionette arm opens and the client navigates."""
+    os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
+    with session_of(arm, trust_model, extra_args=list(bank.MARIONETTE_ARGS), extra_prefs={"marionette.port": 0}) as (session, context, profile):
+        open_page = context.pages[0] if context.pages else context.new_page()
+        marionette = bank.webfont_probe._Marionette(bank.webfont_probe.marionette_active_port(profile, timeout=120))
+        try:
+            marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {"pageLoadStrategy": "none"}}})
+            driver = Session(marionette)
+
+            def new_of(before_handles):
+                deadline = time.monotonic() + 30
+                while True:
+                    new = [handle for handle in handles(driver) if handle not in before_handles]
+                    if new and chrome_value(driver, STARTED_JS)["ready"]:
+                        return new[0]
+                    if time.monotonic() > deadline:
+                        raise AssertionError("no new window within 30 s")
+                    time.sleep(0.02)
+
+            def go(url):
+                nonlocal open_page
+                context.clear_cookies()
+                before = set(handles(driver))
+                if opener == "client":
+                    page = context.new_page()
+                    handle = None
+                    open_page.close()
+                    deadline = time.monotonic() + 30
+                    while handle is None:
+                        left = [h for h in handles(driver) if h not in before]
+                        handle = left[0] if left else None
+                        if time.monotonic() > deadline:
+                            raise AssertionError("the window of new_page is not seen by Marionette")
+                        time.sleep(0.02)
+                    open_page = page
+                    driver.call("content", "WebDriver:SwitchToWindow", {"handle": handle, "focus": True})
+                    driver.call("content", "WebDriver:Navigate", {"url": url})
+                else:
+                    pages = list(context.pages)
+                    chrome_value(driver, OPEN_WINDOW_JS, (0,))
+                    handle = new_of(before)
+                    driver.call("content", "WebDriver:SwitchToWindow", {"handle": handle, "focus": True})
+                    deadline = time.monotonic() + 30
+                    while True:
+                        fresh = [p for p in context.pages if p not in pages]
+                        if fresh:
+                            break
+                        if time.monotonic() > deadline:
+                            raise AssertionError("the client does not see the window Marionette opened")
+                        time.sleep(0.02)
+                    open_page.close()
+                    open_page = fresh[0]
+                    open_page.goto(url, wait_until="commit", timeout=30000)
+
+            yield go
+        finally:
+            marionette.close()
+
+
+@contextlib.contextmanager
 def bare_side(arm: dict, keep_options: bool, smoke: bool, trust_model: Path, dpr: float):
     """The client in a context of its own with no viewport: with the other context options of the product, or with none."""
     with session_of(arm, trust_model) as (session, context, _):
@@ -333,7 +394,9 @@ def sides(arms: dict, declared: dict, smoke: bool) -> dict:
            "off-newctx": lambda trust_model, dpr: new_context_side(arms["off"], trust_model, dpr),
            "off-novp": lambda trust_model, dpr: bare_side(arms["off"], True, smoke, trust_model, dpr),
            "off-plain": lambda trust_model, dpr: bare_side(arms["off"], False, smoke, trust_model, dpr),
-           "off-evalnav": lambda trust_model, dpr: evalnav_side(arms["off"], trust_model, dpr)}
+           "off-evalnav": lambda trust_model, dpr: evalnav_side(arms["off"], trust_model, dpr),
+           "cli-mar": lambda trust_model, dpr: crossed_side(arms["off"], "client", trust_model, dpr),
+           "mar-cli": lambda trust_model, dpr: crossed_side(arms["off"], "marionette", trust_model, dpr)}
     for name, engine in CLIENT.items():
         out[name] = lambda trust_model, dpr, engine=engine: product(arms[engine], trust_model, dpr)
     for name, (engine, shape, own, none) in MARIONETTE.items():
