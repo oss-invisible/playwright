@@ -1,0 +1,19 @@
+{
+  "line": "r80-red-before",
+  "run_id": 52106591841,
+  "series_sha": "791ee11320963a2935518ee6ae4009e4fc5544de",
+  "core_sha": "2c852f4a0ce4f2b82a543a0df8385f16d9dac486",
+  "seal_tag": "firefox-80",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "5da4186b07f19d0f2ddc920b44a480fe7725d5d92eb8fb417b842e37795a238f"
+    },
+    "win-x86_64": {
+      "artifact": "asset-win-x86_64",
+      "sha256": "cda49a9927819b96ca731d04eca2fec47d5c40534bd090f8eded3eb42a3a812e"
+    }
+  },
+  "core_run": 52083680198,
+  "core_commit": "2c852f4a0ce4f2b82a543a0df8385f16d9dac486"
+}
