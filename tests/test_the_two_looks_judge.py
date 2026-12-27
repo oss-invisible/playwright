@@ -133,6 +133,23 @@ def test_a_browser_that_is_missing_on_a_machine_is_red(tmp_path, capsys, browser
     assert "%s is missing on %s" % (READ, browser) in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("retail_ms, ours_ms, red", [(7.0, 7.9, False), (7.0, 8.1, True), (30.0, 30.9, False), (33.0, 35.0, True), (100.0, 104.0, False), (100.0, 106.0, True)],
+                         ids=["0.9ms-on-7", "1.1ms-on-7", "0.9ms-on-30", "2ms-and-6-percent", "4ms-and-4-percent", "6ms-and-6-percent"])
+def test_two_times_are_equal_within_the_margin_or_under_a_step_of_the_clock(tmp_path, monkeypatch, retail_ms, ours_ms, red):
+    """The margin of 5% and the step of 1 ms of the clock a page reads, one case on each side of each (``told_apart``)."""
+    cfg = config({CASE: {READ: {"retail": entry(1.0, 0.001, 0.05)}}})
+    arms = {"retail": {READ: retail_ms}, "published": {READ: retail_ms}, "candidate": {READ: ours_ms}}
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
+
+
+@pytest.mark.parametrize("ours_ms, red", [(1.41, False), (2.0, True)], ids=["within-the-margin", "over-the-margin-under-1-ms"])
+def test_the_isolated_page_of_a_thousand_nodes_is_told_apart_by_its_own_finer_clock(tmp_path, monkeypatch, ours_ms, red):
+    """1.4 ms to make the nodes, read in steps of 20 microseconds: a step of 1 ms would call a third more the same time."""
+    cfg = config({"windows/new-page": {"nodes_made": {"retail": entry(1.0, 0.001, 0.05)}}})
+    arms = {"retail": {"nodes_made": 1.4}, "published": {"nodes_made": 1.4}, "candidate": {"nodes_made": ours_ms}}
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
+
+
 def test_two_copies_of_the_published_package_apart_by_more_than_the_margin_break_the_bench(tmp_path, capsys):
     _first_look(tmp_path, SLOW)
     _second_look(tmp_path, copy={READ: 13.0})
