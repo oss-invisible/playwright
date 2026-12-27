@@ -123,6 +123,8 @@ if (shape === "tab") {
 }
 return "{}";
 """
+# What the chrome window's inner size has over the content area a page reads: the toolbars.
+TOOLBARS_JS = 'const win = Services.wm.getMostRecentWindow("navigator:browser"); const box = win.gBrowser.selectedBrowser.getBoundingClientRect(); return JSON.stringify({over: [win.innerWidth - box.width, win.innerHeight - box.height]});'
 STARTED_JS = 'return JSON.stringify({ready: [...Services.wm.getEnumerator("navigator:browser")].every(w => w.gBrowserInit && w.gBrowserInit.delayedStartupFinished)});'
 NEW_CONTAINER_JS = """
 const {ContextualIdentityService} = ChromeUtils.importESModule("moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs");
@@ -165,7 +167,8 @@ def opened_page(bodies, driver, shape, uc, size=None):
     session.call("content", "WebDriver:SwitchToWindow", {"handle": new[0], "name": new[0], "focus": True})
     try:
         if size:
-            session.set_inner_size((size[0], size[1]))
+            over = driver.chrome.script(TOOLBARS_JS)["over"]
+            session.set_inner_size((size[0] + over[0], size[1] + over[1]))
         yield driver
     finally:
         left = bodies._handles(session.call("content", "WebDriver:CloseWindow", {}))
