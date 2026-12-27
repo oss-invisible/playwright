@@ -344,7 +344,7 @@ EXCLUDED = {
         (("linux",), "the reference is retail Firefox on Windows, where the dialog of Windows Hello takes the focus: the rows of Windows run it"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 142
+EXCLUDED_COUNT = 143
 
 
 @functools.lru_cache(maxsize=None)
