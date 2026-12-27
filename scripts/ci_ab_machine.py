@@ -9,7 +9,9 @@ InvisiblePlaywright. The published core and wrapper are not touched, and neither
   common  (the published set's python)   the pins both sides are launched with (FROM_PUBLISHED): the published core's own value, which the
                                      candidate accepts and the published core would refuse the other way round. machine-common.json is a machine file: the candidate's dump takes it.
   export  (the candidate's python)   for each seed, on a profile with the common pins: the pin keys and their values, the prefs of the machine, with the language and the zone of scripts/persona_cover.py, and the
-                                     keys the seed decides over VARIES_SEEDS seeds.
+                                     keys the seed decides over VARIES_SEEDS seeds. With --for-engine (the published engine's binary) also `said_to_published`: the prefs the candidate's core says
+                                     to that engine in other words. An engine refuses the launch on a graphics feature it does not have, and the candidate's core leaves such a row out for an older
+                                     engine when it writes user.js (say_the_features_as_the_engine_reads_them); the published side does not go through that writer.
   bridge  (the published set's python)   fixes to the candidate's value every key that the seed decides in ONE of the two cores and that the published core can pin
                                      (`pin_keys()` when it has it, else `_PIN_GROUPS` and `_PIN_TOP`). A key that is a constant in both cores is not fixed: a release that changes a
                                      constant stays visible. A key the seed decides and the published core cannot pin goes by OVERLAY, a pref of extra_prefs: no row today.
@@ -20,7 +22,7 @@ InvisiblePlaywright. The published core and wrapper are not touched, and neither
                                      be equal on both sides, or it exits 2, "non è la stessa macchina", with the prefs and the values. It writes machine.json.
 
     python ci_ab_machine.py common --out DIR --seed N [--seed N ...]                              (DIR/machine-common.json)
-    python ci_ab_machine.py export --out DIR --seed N [--seed N ...] [--common FILE] [--varies-seeds 2000]   (DIR/machine-export.json)
+    python ci_ab_machine.py export --out DIR --seed N [--seed N ...] [--common FILE] [--varies-seeds 2000] [--for-engine BINARY]   (DIR/machine-export.json)
     python ci_ab_machine.py bridge --export FILE --out DIR [--varies-seeds 2000]                  (DIR/machine.json)
 
 `scripts/ci_host_gate.py dump --machine DIR/machine.json` launches each seed with the `pin` and the `extra_prefs` of its entry. Exit codes: 0 done, 1 an OVERLAY row that is stale (the published
@@ -204,8 +206,18 @@ def _refusal(fp, seed: int, pin: dict, error: Exception) -> str:
     return "seed %d: the core refuses the pin %s (refused: %s): %s" % (seed, json.dumps(pin, sort_keys=True), ", ".join(refused_keys(fp, seed, pin)) or "none alone", str(error)[:300])
 
 
-def export(seeds, varies_seeds: int = VARIES_SEEDS, shared: dict | None = None) -> dict:
-    """The candidate's machine for each of `seeds`, with the pins of `shared` (the file of `common`) for its seed."""
+def said_to_engine(prefs: dict, engine) -> dict:
+    """The prefs that the candidate's core says to the engine at `engine` in other words than `prefs`, with those words: its filter of the graphics features, which it
+    applies when it writes user.js, applied here to a copy, for the side that does not go through that writer. Nothing for an engine that reads them all."""
+    from invisible_core._webgl_personas import say_the_features_as_the_engine_reads_them
+
+    said = dict(prefs)
+    say_the_features_as_the_engine_reads_them(said, engine)
+    return {k: v for k, v in said.items() if prefs[k] != v}
+
+
+def export(seeds, varies_seeds: int = VARIES_SEEDS, shared: dict | None = None, for_engine=None) -> dict:
+    """The candidate's machine for each of `seeds`, with the pins of `shared` (the file of `common`) for its seed; `for_engine` is the published engine's binary (`said_to_engine`)."""
     fp = _fpforge()
     keys = pinnable(fp)
     doc = {"format": EXPORT_FORMAT, "core": core_version(), "locale": personas.LOCALE, "zone": personas.ZONE, "keys": list(keys),
@@ -222,7 +234,8 @@ def export(seeds, varies_seeds: int = VARIES_SEEDS, shared: dict | None = None) 
             value = read_key(profile, k)
             if value is not _NO:
                 pin[k] = _plain(value)
-        doc["seeds"][str(seed)] = {"pin": pin, "prefs": machine_prefs(profile, names=names)}
+        prefs = machine_prefs(profile, names=names)
+        doc["seeds"][str(seed)] = {"pin": pin, "prefs": prefs, "said_to_published": said_to_engine(prefs, for_engine) if for_engine else {}}
     doc["names"] = sorted(names)
     return doc
 
@@ -259,8 +272,10 @@ def bridge(exported: dict, varies_seeds: int | None = None, overlay: dict | None
     for seed_text, body in exported["seeds"].items():
         seed = int(seed_text)
         pin = {k: body["pin"][k] for k in pinned if k in body["pin"]}
-        given = list(carried.values()) + (list(REFORMULATED) if other_core else [])
-        extra = {pref: body["prefs"][pref] for pref in given if pref in body["prefs"]}
+        said = body.get("said_to_published", {}) if other_core else {}
+        want = {**body["prefs"], **said}  # what the published side is to read: the candidate's prefs, in the words its core says them to the published engine
+        given = list(carried.values()) + ([*REFORMULATED, *said] if other_core else [])
+        extra = {pref: want[pref] for pref in given if pref in want}
         own = fp.generate_profile(seed)
         try:
             own_prefs = machine_prefs(own)
@@ -279,7 +294,7 @@ def bridge(exported: dict, varies_seeds: int | None = None, overlay: dict | None
             problems.append(f"seed {seed}: the core refuses the machine of the pin {json.dumps(pin, sort_keys=True)}: {str(e)[:300]}")
             continue
         emitted_here.update(got)
-        compared.append((seed_text, seed, pin, extra, moved, got, body["prefs"]))
+        compared.append((seed_text, seed, pin, extra, moved, got, want))
     for seed_text, seed, pin, extra, moved, got, want in compared:
         derived = {pref: {"published": ABSENT, "candidate": want[pref], "why": NEW_IN_CANDIDATE} for pref in want if other_core and pref not in emitted_here}
         for pref in sorted(set(got) | set(want)):
@@ -306,6 +321,7 @@ def main(argv=None) -> int:
     e.add_argument("--seed", type=int, action="append", required=True)
     e.add_argument("--varies-seeds", type=int, default=VARIES_SEEDS)
     e.add_argument("--common", type=Path, help="the file of `common`: the pins the candidate's machine is read with")
+    e.add_argument("--for-engine", type=Path, help="the published engine's binary: what the candidate's core says to it in other words is exported as `said_to_published`")
     c = sub.add_parser("common")
     c.add_argument("--out", type=Path, required=True, help="the folder that gets %s" % COMMON_FILE)
     c.add_argument("--seed", type=int, action="append", required=True)
@@ -324,7 +340,7 @@ def main(argv=None) -> int:
     if args.cmd == "export":
         shared = json.loads(args.common.read_text(encoding="utf-8")) if args.common else None
         try:
-            doc = export(sorted(set(args.seed)), args.varies_seeds, shared)
+            doc = export(sorted(set(args.seed)), args.varies_seeds, shared, args.for_engine)
         except NotTheSameMachine as e:
             print("MACHINE: %s" % e)
             return 2
