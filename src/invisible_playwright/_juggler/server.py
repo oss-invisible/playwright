@@ -2458,12 +2458,10 @@ class FrameDispatcher(Dispatcher):
                         if not opened.is_set():
                             raise
                     except juggler.ReplyTimeout:
-                        raise TimeoutError("the content set did not reach '%s' in %.0fs"
-                                           % (state, deadline.seconds))
+                        raise _content_not_set(state, deadline.seconds)
                     while not opened.is_set():
                         if deadline.passed():
-                            raise TimeoutError("the content set did not reach '%s' in %.0fs"
-                                               % (state, deadline.seconds))
+                            raise _content_not_set(state, deadline.seconds)
                         self.page.wait_while_open(deadline.slice(0.05))
                     wait.look()
                     wait.result()
@@ -3144,8 +3142,9 @@ class FrameDispatcher(Dispatcher):
         if refused:
             raise ProtocolException(
                 "add_%s_tag: the page's Content-Security-Policy refused the inline %s (directive %s of the policy \"%s\"). "
-                "The element is in the page and %s." % (tag, tag, refused["directive"], refused["policy"],
-                                                        "did not run" if tag == "script" else "does not apply"))
+                "The element is in the page and %s. Pass url= with an address that the policy allows, or create the context with "
+                "bypass_csp=True." % (tag, tag, refused["directive"], refused["policy"],
+                                      "did not run" if tag == "script" else "does not apply"))
         handle = ElementHandleDispatcher(self.server, self, adopted)
         return {"element": handle.channel}
 
@@ -3493,6 +3492,13 @@ def _sleep_until(deadline: float) -> None:
 def _what_the_engine_answered(reply: Any) -> None:
     """The end of a command the client is told about: None, or what `Connection.send` raises for that reply."""
     reply.wait(0)
+
+
+def _content_not_set(state: str, seconds: float) -> TimeoutError:
+    """`set_content` reached its deadline before the document it wrote was at `state`."""
+    return TimeoutError(
+        "Timeout %dms exceeded: the content set did not reach '%s'. Pass set_content a longer timeout=, or an earlier "
+        "wait_until= (commit, domcontentloaded)." % (round(seconds * 1000), state))
 
 
 def _pack_headers(entries: List[Dict[str, str]]) -> tuple:
@@ -4000,7 +4006,8 @@ class ResponseDispatcher(_OnDemand):
                 for h in self.raw_headers):
             raise ProtocolException(
                 "response.body() is not available for a multipart/x-mixed-replace document: the engine does not keep "
-                "its parts")
+                "its parts. When the parts are HTML, the page on show is the last one: read it with page.content(), or "
+                "frame.content() in a frame.")
 
         # ⛔ THE ENGINE ONLY HAS THE BODY ONCE THE REQUEST HAS FINISHED, and
         # `response.body()` upstream does not wait, so calling it from a
@@ -7459,7 +7466,9 @@ class BrowserContextDispatcher(Dispatcher):
         raise ProtocolException(
             "WebSocket routing is not implemented: Juggler reports websocket "
             "frames but has no command to hold or rewrite one, so a route that "
-            "appeared to work would silently pass everything through")
+            "appeared to work would silently pass everything through. Remove the "
+            "route_web_socket() call: page.on(\"websocket\") still gives each socket "
+            "and its frames.")
 
     def op_noop(self, params: Dict) -> Any:
         return None
