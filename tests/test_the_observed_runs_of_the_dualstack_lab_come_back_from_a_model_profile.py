@@ -192,9 +192,9 @@ def _parts() -> List[Tuple[int, int]]:
 
 def test_the_cells_that_come_back_are_those_the_control_observes_less_the_remote_one() -> None:
     observed = [c for c in _matrix().cells_catalogue() if _matrix().observed_by_the_control(c.executor, c.road, c.workload)]
-    assert len(observed) == 10, "the control observes ten cells of ours"
+    assert len(observed) == 11, "the control observes eleven cells of ours"
     coming = [c.id for c in observed if _e2e().returns_cell(c)]
-    assert len(coming) == 9 and "remote-cli46" not in coming and {c.side for c in observed if c.id not in coming} == {"ours-remote"}, \
+    assert len(coming) == 10 and "remote-cli46" not in coming and {c.side for c in observed if c.id not in coming} == {"ours-remote"}, \
         "ours-remote (launch_server) serves no persistent profile, so it cannot come back from a model: it is not given one"
 
 
@@ -210,7 +210,7 @@ def stood_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Dict[str, Any]:
         folder = tmp_path / ("model-" + side)
         return _e2e().Model(side, folder, {"name": PREF, "branch": "default", "value": True})
 
-    def execute(world: _e2e().World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: str = "A", aaaa_first: bool = False, probe_udp: bool = False, probe_relay_of: Any = None, doh_aaaa_first: bool = False, tls_after_ipv6: bool = False, https_after_addresses: bool = False, https_after_answers: Any = ()) -> Any:
+    def execute(world: _e2e().World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: str = "A", aaaa_first: bool = False, probe_udp: bool = False, probe_relay_of: Any = None, doh_aaaa_first: bool = False, tls_after_ipv6: bool = False, https_after_addresses: bool = False, https_after_answers: Any = (), https_first: bool = False) -> Any:
         seen["events"].append(("run", run_id))
         seen["runs"][run_id] = {"case": case, "side": side, "observed": observed, "net": net}
         return _matrix().RunData(record={"launch": {"ok": True}, "errors": []})
@@ -253,7 +253,7 @@ def test_only_the_runs_the_control_observes_get_a_model_and_the_others_are_as_th
         assert not models_at or max(models_at) < min(runs_at), "the models are made before any run, the references included"
         assert measured.model_problems == [] and set(measured.models) == set(sides)
         assert plan.cells == tuple(measured.selected)
-    assert total == 9, "the nine cells of ours that come back are all in the parts, once"
+    assert total == 10, "the ten cells of ours that come back are all in the parts, once"
 
 
 def test_a_model_that_was_not_made_is_a_line_of_the_controls_and_its_observed_runs_are_not_launched(stood_in: Dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
