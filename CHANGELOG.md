@@ -24,10 +24,10 @@ Read "Changed" before you upgrade: the browser needs a key, and some calls that 
   (you need a GitHub account); servers and CI pass it in `INVISIBLE_KEY`. Tracking is a diary of the commands your script
   sends to the browser, sent to the project's server when the browser closes. It is tied to your email address and can be used
   to report misuse, including to the police. Playwright started on the patched Firefox by another tool needs the key too. What
-  is recorded and for how long: [docs/tracking.md](docs/tracking.md).
+  is recorded and for how long: [docs/tracking.md](https://github.com/oss-invisible/playwright/blob/main/docs/tracking.md).
 - **Marionette, WebDriver BiDi and the developer tools port are closed.** Cypress, WebdriverIO, Nightwatch, Robot Framework's
   `SeleniumLibrary` and other tools that go through geckodriver cannot drive the browser any more. See
-  [test runners](docs/integrations/test-runners.md).
+  [test runners](https://github.com/oss-invisible/playwright/blob/main/docs/integrations/test-runners.md).
 - Pins invisible-core 80.94.0 on the engine firefox-80 (Firefox 162.0.2).
 - With the same seed, about six seeds in ten now declare a disk of another size than in 79, because sizes now follow the C:
   drives of Windows computers.
@@ -153,6 +153,7 @@ Memory and resources:
   uses what is in its profile.
 - On Linux, the bold of a font family that has no bold face has slightly different text metrics than on Windows.
 - On Linux, text drawn on a canvas has other bytes than on Windows.
+- `context.clear_cookies()` with a filter cannot remove one by one a cookie partitioned by the top-level site; the call says so.
 - The tracking needs a way to `api.tracking-web.workers.dev`. Where there is none (no internet, or a DNS filter or proxy
   that blocks that name) the browser starts until 7 days after the key expires, then no longer. A first key also needs
   github.com.
@@ -160,90 +161,6 @@ Memory and resources:
   It does not read a proxy script (PAC) and cannot sign in to a proxy with your Windows account: set `HTTPS_PROXY` there.
 - On a computer whose clock is 37 days or more ahead, the browser does not start, even with a new key: the error says how
   many days ahead the clock is. Set it right.
-
-## [79.70.0] - 2026-12-26
-
-### Changed
-- `record_video_dir` is now refused with an error in `new_context`, `new_page` and `launch_persistent_context`. It was accepted
-  and no video was written.
-- `device_scale_factor=` of a context is now refused when it is not the display scale of the seed: it changed
-  `devicePixelRatio` while the window stayed at the seed's scale. The seed's own scale is accepted; to change the scale, pin
-  `screen.width`, `screen.height` and `screen.dpr` at launch.
-
-### Fixed
-- `page.on("websocket")` now fires, for the page and its frames, with the frames each socket sends and receives, its errors
-  and its close. The event never arrived.
-- `page.goto(url, referer=...)` now sends that `Referer`. The argument was ignored.
-- `page.goto()` now adds `http://` to an address typed without a scheme that starts with `localhost` or `127.0.0.1`, as
-  Playwright does.
-- `route.fulfill()` of a request made to another origin now adds `access-control-allow-origin`,
-  `access-control-allow-credentials` and `vary: Origin` when your response has no `access-control-allow-origin`, as Playwright
-  does, so the page can read the answer you mocked.
-- The reply of a read or of a script (`evaluate`, `query_selector`, `text_content`, `is_visible`, `cookies`, `screenshot` and the
-  others) now reaches your program where the browser answered, among the events of the same page and context. A console line, a dialog
-  or a request that the page produced after the answer could run its handler before the call had returned.
-- A call of a function you exposed with `expose_function` or `expose_binding` now reaches your program before a dialog that the page
-  opens right after making it.
-- `browser.on("disconnected")` now runs after the `close` events of the pages and contexts, also while a reply is still on its way.
-- The answer to `route.continue_()`, `route.abort()` and `route.fulfill()` (and to a redirect) now reaches your program in the order
-  of the browser's messages. It could arrive after the next event of the page, so a handler that changes state after
-  `await route.continue_()` could be called for the next request before that line had run, and the error of a handler that raised
-  after it could be raised one call late.
-- The answer to `dialog.accept()` and `dialog.dismiss()` now reaches your program before what the page does next. The handler of
-  the next dialog, console line or request could run before `await dialog.accept()` had returned, and read the state the first
-  handler had not set yet.
-- A long session with a route no longer keeps the call stack of every request. Each routed request stored `inspect.stack(0)`, whose
-  entries hold live frames and everything in them, message bodies included; the stack is now kept as plain data
-  (backport of microsoft/playwright-python#3147).
-- On Python 3.14.0 to 3.14.6, finished tasks are released while the browser is open. `asyncio.wait` in those versions keeps every task
-  that waited on a future still pending (CPython gh-152569, fixed in 3.14.7), and every call to the browser waits on one.
-- Of two actions with nothing between them, the second no longer starts with an idle movement of the pointer. The idle gap was
-  counted from the end of the walk, so the pause before the press and the hold of the button counted as a hand at rest.
-- `context.clear_cookies()` with a `name`, `domain` or `path` filter, a string or a regular expression, removes the cookies it
-  names and no other, as Playwright does. A regular expression cleared every cookie of the context, and a string was refused. A
-  cookie partitioned by the top-level site that the filter names cannot be removed one by one, and the call says so.
-- `new_context(http_credentials={..., "send": ...})` opens the context. `send` belongs to Playwright's request client; it was passed
-  to the browser, which refused it.
-- `scroll_into_view_if_needed(timeout=...)` waits until the element is still and has a box, up to the timeout. It failed at once on
-  an element that was not laid out yet, and did not read the timeout.
-- `launch(slow_mo=...)` slows the browser down. It was ignored: after each action and each navigation the call now returns that
-  many milliseconds later, on an error too, as in Playwright.
-- `close(reason=...)` of a browser, a context and a page is served: the calls still in flight when it closes fail with that
-  reason as their message, as in Playwright, instead of "Target page, context or browser has been closed". It was ignored.
-- `strict_selectors=True` of a context is served: a selector that matches several elements is an error in every call that does not
-  say `strict` itself. It was ignored.
-- `contrast` of `new_context()`, `new_page()` and `launch_persistent_context()` is passed to the engine as `reduced_motion`
-  and `forced_colors` are: `"no-preference"` is accepted, and `"more"`, `"less"` and `"custom"` are refused. It was ignored.
-- `page.mouse.click(delay=)` and `page.mouse.dblclick(delay=)` hold the button for that many milliseconds, as `click(delay=)`
-  on an element does. It was ignored.
-- `page.console_messages()` and `page.page_errors()` answer what came since the last navigation of the page, as in
-  Playwright, and `filter="all"` answers everything the page still keeps. They answered everything, whatever the filter.
-- `page.page_errors()` answers the uncaught errors of the page. It raised `KeyError: 'message'` as soon as there was one.
-- `locator.aria_snapshot()` of a selector that matches several elements is an error, as in Playwright; it answered for the
-  first. `depth` and `boxes` are served; they were ignored.
-- `aria_snapshot(mode="ai")` holds the tree of every iframe under its line, and `page.locator("aria-ref=f1e2")` finds the
-  element of a ref inside a frame. The frames were left empty.
-- `expect(locator).to_have_css(..., pseudo="before")` reads the style of that pseudo-element, as in Playwright; the style
-  of the element itself was read.
-- `downloads_path` at launch is served: downloads are saved there under their own ids, as in Playwright, and go when their
-  context closes; the folder and anything else in it stay. `artifacts_dir` is taken for them when there is no
-  `downloads_path`. Both were ignored.
-- `page.on("worker")` and `context.on("serviceworker")`, which never fire, now warn once that they do not.
-- `expect` is exported by `invisible_playwright.sync_api` and `invisible_playwright.async_api`. The `expect` of an installed
-  `playwright` does not take this package's pages and locators.
-- A parameter of a Playwright call that this package does not serve is refused with an error that names it. The call used to run
-  without it and say nothing: `channel` and
-  `ignore_default_args` at launch; `is_mobile=True`, `client_certificates`,
-  `select_option(element=)`, `hover(modifiers=)`, and `steps=` above 1 on `click`, `dblclick` and
-  `drag_and_drop`. A client of a newer Playwright that sends a parameter the
-  protocol of 1.61 and 1.62 does not have gets an error that says which versions are served.
-- `add_script_tag(content=)` and `add_style_tag(content=)` now raise when the page's Content Security Policy refuses the inline
-  script or style, as in Playwright. They returned the element as if it had run. The message is in English and names the directive
-  and the policy; a `Content-Security-Policy-Report-Only` policy does not raise, because the script ran or the style applies.
-- A `pageerror` now carries the error's name, message and stack as Playwright gives them. The name was always `Error`, the real
-  type was inside the message, and the stack did not have the message line and the `at f (url:1:2)` form.
-- `page.pause()` with a visible window now raises and says that Playwright's Inspector is not part of this package (stop the
-  script with `input()` or `breakpoint()`). It did nothing, in silence. With `headless=True` it still does nothing.
 
 ## [79.67.0] - 2026-12-25
 
