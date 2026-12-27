@@ -33,8 +33,12 @@ PROFILER = {
     "MOZ_PROFILER_STARTUP_FEATURES": "js,stackwalk,cpu,ipcmessages",
     "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain,HTML5 Parser,StyleThread,Socket Thread",
 }
+# TWICE: a window of the same-tab case loads the page twice, as the test of the times does, and only its second load is measured (the first is marked 'warm')
 HEAD = ("<script>addEventListener('load', () => setTimeout(() => { const n = performance.getEntriesByType('navigation')[0], t = performance.now();"
-        " performance.mark('nav|' + t + '|' + n.responseEnd + '|' + n.domInteractive + '|' + n.requestStart + '|' + n.domContentLoadedEventEnd); window.marked = true; }, 50));</script>")
+        " const kind = !TWICE || sessionStorage.seen ? 'nav' : 'warm'; sessionStorage.seen = '1';"
+        " performance.mark(kind + '|' + t + '|' + n.responseEnd + '|' + n.domInteractive + '|' + n.requestStart + '|' + n.domContentLoadedEventEnd); window.marked = true; }, 50));</script>")
+SETTLE = 60.0     # seconds a browser sits after its first page: retail does its own start-up work (experiments, remote settings) there, which slows its loads
+
 # suppressPingsender: the engine sends its shutdown ping from a second process of itself (a background task), which inherits MOZ_PROFILER_SHUTDOWN and overwrites the profile of the browser
 PREFS = {"privacy.reduceTimerPrecision": False, "toolkit.telemetry.testing.suppressPingsender": True}     # precision: the mark places the window on the profile's clock
 
@@ -75,20 +79,19 @@ def run(out: Path, mode: str, rounds: int, loads: int) -> None:
         def marked(page):
             assert wait_until(lambda: page.eval("window.marked === true"), DEADLINE_S, lambda: page.wait_for_timeout(100)), "no mark"
 
-        if mode == "same":
+        with _new_window(driver) as page:
+            page.goto(url)
+            marked(page)
+        time.sleep(SETTLE)
+        for _ in range(loads):
             with _new_window(driver) as page:
                 page.goto(url)
                 marked(page)
-                for _ in range(loads):
-                    page.goto(url)
-                    marked(page)
-        else:
-            for _ in range(loads):
-                with _new_window(driver) as page:
+                if mode == "same":
                     page.goto(url)
                     marked(page)
 
-    with _Site(HEAD) as site:
+    with _Site(HEAD.replace("TWICE", "true" if mode == "same" else "false")) as site:
         url = site.url("/page")
         for round_ in range(rounds):
             for arm in (("retail", "candidate") if round_ % 2 == 0 else ("candidate", "retail")):

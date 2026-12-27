@@ -83,7 +83,7 @@ jobs:
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 6
       - name: The profiles
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           CASE: ${{ matrix.case }}
         run: |
