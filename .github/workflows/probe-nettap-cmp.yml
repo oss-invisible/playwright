@@ -1,0 +1,111 @@
+name: probe-nettap-cmp
+
+# Probe branch only: what the observation of the network costs with juggler/nettap/ beside the same engine without it. Both engines are the packages of their candidate
+# rounds of oss-invisible/firefox_antidetect_patch (the same compile options, PGO), as published; the client of the product is the same on both (probe/observer/run.py, phase
+# tap, PROBE_TAP=notap,tap): the load of 100 scripts of 1 KiB and the hit of the cache, the two engines taken in turn. Four standard runners per system. Red only when the
+# times would not hold (tap_problems): the arms not one size or one motion, a client that heard nothing, the tap service not where it is expected.
+on:
+  push:
+    branches: [probe/80-nettap-cmp]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+  SEAL_TAG: firefox-80-candidate
+  INVISIBLE_CORE_AUTOFIX: "off"
+  INVISIBLE_CORE_PIN: allow
+
+jobs:
+  measure:
+    name: measure (${{ matrix.os }}, ${{ matrix.machine }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        machine: [1, 2, 3, 4]
+        include:
+          # Without the tap: the candidate 52036423928 (series aca6fa7d27e6). With the tap: the round 52080538493 (series 397ddca5419a).
+          - { os: ubuntu-24.04, system: linux-x86_64, notap_id: 17948054447, notap_sha: "b076c3f31ac22ac1141d93774d2a287fa84a74f8bce172b9cc8e829a6a1a79a7", tap_id: 17965124855, tap_sha: "82dccb905a435744cefcdccfe5476b58ca69b618164ac62cb41b414903061d4a" }
+          - { os: windows-latest, system: win-x86_64, notap_id: 17949386049, notap_sha: "4e97d8b6fcefd05757af13df24138ecdd93a700ced9dd4d9ebfd70f9da70ab1d", tap_id: 17965639813, tap_sha: "3ad25f5aca23cb5810b1ea82d61e9e1fd2bd5225ff7e3885d44601d0020f3cd8" }
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: The runner's screen is 1920x1080, as the gate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - name: The package of this tree
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          # The core the engine of this round is built and judged with (release.yml core_ref): its version is the pin of this tree, not yet on the index.
+          python -m pip install "invisible_core @ git+https://github.com/oss-invisible/core@5a5e67174bb55a1c13c47d2ec79ee2ca0d57c08f"
+          python -m pip install ".[dev]" psutil
+      - name: The system animations are on before any browser starts
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python tests/_runner_animations.py
+      - name: The desktop switches of the runner, as the browsers will read them
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./probe/observer/desktop.ps1
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libnss3-tools libavcodec60 openbox
+          sudo "$(which python)" -m playwright install-deps firefox
+      - name: The security state and the GeoIP database
+        shell: bash
+        run: |
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          python scripts/ci_lab_geoip.py build
+      - name: The two engines, with and without the tap
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TEMP_DIR="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+          mkdir -p "$TEMP_DIR/arms"
+          declare -A FF
+          for arm in notap tap; do
+            if [ "$arm" = notap ]; then id=${{ matrix.notap_id }}; sha=${{ matrix.notap_sha }}; else id=${{ matrix.tap_id }}; sha=${{ matrix.tap_sha }}; fi
+            printf '{"system":"%s","artifact_id":%s,"artifact":"asset-%s","sha256":"%s"}' "${{ matrix.system }}" "$id" "${{ matrix.system }}" "$sha" > "$TEMP_DIR/engine-plan-$arm.json"
+            FF[$arm]="$(python scripts/ci_engine_candidate.py download --plan "$TEMP_DIR/engine-plan-$arm.json" --dest "$TEMP_DIR/engine-$arm" | tail -n 1 | tr -d '\r')"
+            [ -f "${FF[$arm]}" ] || { echo "FAIL the download of $arm printed no browser (got '${FF[$arm]}')"; exit 1; }
+            python -m invisible_core seal --binary "${FF[$arm]}" --tag "$SEAL_TAG" -o "$TEMP_DIR/arms/seal-$arm.json"
+          done
+          python -c 'import json, sys; a = sys.argv; json.dump({n: {"binary": b, "seal": s} for n, b, s in (("notap", a[2], a[3]), ("tap", a[4], a[5]))}, open(a[1], "w"))' \
+            "$TEMP_DIR/arms/arms.json" "${FF[notap]}" "$TEMP_DIR/arms/seal-notap.json" "${FF[tap]}" "$TEMP_DIR/arms/seal-tap.json"
+          echo "WORK=$TEMP_DIR/arms" >> "$GITHUB_ENV"
+          echo "OUT=$TEMP_DIR/observer" >> "$GITHUB_ENV"
+      - name: Measure
+        timeout-minutes: 55
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+          PROBE_PHASE: tap
+          PROBE_TAP: notap,tap
+          PROBE_ROUNDS: "60"
+        run: |
+          set -euo pipefail
+          RUN=(python -u probe/observer/run.py "$WORK/arms.json" "$OUT" ${{ matrix.machine }})
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: nettap-cmp-${{ runner.os }}-${{ matrix.machine }}
+          path: ${{ runner.temp }}/observer
+          retention-days: 14
