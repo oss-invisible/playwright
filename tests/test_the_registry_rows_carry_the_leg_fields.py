@@ -33,7 +33,7 @@ EXPECTED = {
     "wrapper.e2e.load": {"stock_firefox": True},
     "wrapper.e2e.first_click": {"timeout_minutes": 50},
     "wrapper.e2e.securitystate": {"core_dumps": "invpw-cores"},
-    "wrapper.e2e.stock_twin.dnd": {"stock_firefox": True, "needs_retail": ["linux", "windows"]},
+    "wrapper.e2e.stock_twin.dnd": {"stock_firefox": True},
     "wrapper.e2e.stock_twin.select": {"stock_firefox": True, "needs_retail": ["linux", "windows"]},
     "wrapper.e2e.stock_twin.tooltip": {"stock_firefox": True, "needs_retail": ["linux", "windows"]},
     "wrapper.e2e.stock_twin.popup_blocker": {"needs_retail": ["linux", "windows"]},
@@ -58,7 +58,7 @@ EXPECTED = {
     # The six parts of the whole e2e suite on Windows take 11 to 25 minutes (24 December 2026: one was cancelled at the old limit of 25, all its tests passed).
     "wrapper.e2e.suite.windows.1": {"timeout_minutes": 45, "run": "suite_run"},
     "wrapper.e2e.suite.windows.2": {"timeout_minutes": 45, "run": "suite_run", "needs_retail": ["windows"]},
-    "wrapper.e2e.suite.windows.3": {"timeout_minutes": 45, "run": "suite_run"},
+    "wrapper.e2e.suite.windows.3": {"timeout_minutes": 45, "run": "suite_run", "needs_retail": ["windows"]},
     "wrapper.e2e.suite.windows.4": {"timeout_minutes": 45, "run": "suite_run"},
     "wrapper.e2e.suite.windows.5": {"timeout_minutes": 45, "run": "suite_run", "needs_retail": ["windows"], "stock_firefox": True},
     "wrapper.e2e.suite.windows.6": {"timeout_minutes": 45, "run": "suite_run", "needs_retail": ["windows"]},
