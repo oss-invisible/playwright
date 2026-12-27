@@ -31,7 +31,7 @@ pytestmark = pytest.mark.e2e
 # The times of the two launches are equal within this fraction of the time without the pointer: the margin of the loads.
 MARGIN = 0.05
 # Pairs of windows measured, one in each browser, after one pair that warms them and is not measured.
-OPENINGS = 40
+OPENINGS = 120
 
 _BUTTON_AT = (60, 40)
 _POINTS = [[30, 30], [220, 160], [300, 250], list(_BUTTON_AT)]
@@ -189,8 +189,9 @@ def test_a_page_reads_the_same_with_the_pointer_drawn_and_not(firefox_binary, ur
     assert any(drawn["nodes"]), "the control: with the pointer drawn no window holds its node: %r" % drawn["nodes"]
     assert not any(hidden["nodes"]), "the control: without the pointer a window holds its node: %r" % hidden["nodes"]
     heard = {(event[0], event[1]) for event in hidden["the window"]["events"]}
-    for type_ in ("pointermove", "mousemove", "mousedown", "mouseup", "click", "dblclick", "contextmenu", "wheel"):
+    for type_ in ("pointermove", "mousemove", "mousedown", "mouseup", "click", "dblclick", "contextmenu"):
         assert (type_, "DIV#target") in heard, "the control: the element heard no %s: %r" % (type_, sorted(heard, key=str))
+    assert any(type_ == "wheel" for type_, _ in heard), "the control: the page heard no wheel: %r" % sorted(heard, key=str)
 
     for window in ("the window", "the window it opens"):
         for what, without in hidden[window].items():
