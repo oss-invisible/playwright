@@ -107,6 +107,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.select: the same steps on a reference (Playwright's own Firefox, or retail Firefox 162 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_retail_connects_over_ice_after_ours_has_run_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.ice: the retail Firefox it asks is installed only for that row's legs, the whole-suite rows have none"),
+    "tests/test_a_new_tab_and_a_popup_send_their_first_request_as_soon_as_on_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.first_request: the times of the first request of an opened page on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have no reference, and their other browsers would be in the times"),
     "tests/test_a_window_opens_only_after_a_gesture_as_on_retail_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.popup_blocker: the same page on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_goto_over_a_navigation_in_flight_ends_the_page_as_on_retail_e2e.py":
@@ -336,7 +338,7 @@ EXCLUDED = {
         (("linux",), "the reference is retail Firefox on Windows, where the dialog of Windows Hello takes the focus: the rows of Windows run it"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 139
+EXCLUDED_COUNT = 140
 
 
 @functools.lru_cache(maxsize=None)
