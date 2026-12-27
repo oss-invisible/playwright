@@ -19,7 +19,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-ARMS = ["a", "a2", "b", "nf0", "nf", "e", "ec", "ei"]
+ARMS = ["a", "a2", "nf", "nw", "e", "ei"]
+SEGMENTS = ["importMs", "init", "tree", "shared", "chan", "agent", "created", "cleared", "scripts", "mainGlobal", "mainContext", "sandboxGlobal", "sandboxContext", "sandboxN", "dbg", "ageAtInit"]
 SETTLE_MS, GAP_MS = 10000, 3000
 
 CHILD = """<!doctype html><meta charset="utf-8"><script>
@@ -28,7 +29,7 @@ const born = performance.timeOrigin + performance.now();
 parent.postMessage({kind: 'born', born}, '*');
 addEventListener('load', () => setTimeout(() => {
   const n = performance.getEntriesByType('navigation')[0];
-  parent.postMessage({kind: 'load', actor: window.__probeActor || null, origin: performance.timeOrigin, born,
+  parent.postMessage({kind: 'load', actor: window.__probeT || null, origin: performance.timeOrigin, born,
                       respStart: n.responseStart, respEnd: n.responseEnd, dcl: n.domContentLoadedEventEnd, loaded: n.loadEventEnd}, '*');
 }, 0));
 </script><p>frame</p>
@@ -108,10 +109,7 @@ def main(out_dir):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     root = tempfile.mkdtemp(prefix="invpw-frame-", dir=os.environ.get("RUNNER_TEMP"))
-    binaries = {name: copies.copy(ff, os.path.join(root, name), name) for name in ("ec", "nf", "nf0", "ei")}
-    import omni
-
-    binaries["b"] = omni.copy_without(ff, os.path.join(root, "noactor"), "noactor")
+    binaries = {name: copies.copy(ff, os.path.join(root, name), name) for name in ("nf", "nw", "ei")}
 
     server = ThreadingHTTPServer(("0.0.0.0", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -137,6 +135,9 @@ def main(out_dir):
                     failed.append("%s-%d" % (name, block))
                     continue
                 record = dict(got, arm=name, block=block, machine=machine)
+                if got["inner"] != [1920, 947]:
+                    print("ARM INNER MISMATCH %s block %d: %s asked %s" % (name, block, got["inner"], got.get("asked")), flush=True)
+                    failed.append("%s-%d-inner" % (name, block))
                 out.write(json.dumps(record) + "\n")
                 out.flush()
                 kept.append(record)
@@ -150,12 +151,14 @@ def main(out_dir):
         samples = [s for r in kept if r["arm"] == name for s in r["samples"]]
         if not samples:
             continue
-        actor = [json.loads(s["cold"]["child"]["actor"]) for s in samples if s["cold"].get("child", {}).get("actor")]
-        print("TOTAL %-3s cold born %s load %s | warm born %s load %s | actor import %s init %s ageAtImport %s ageAtInit %s" % (
+        print("TOTAL %-3s cold born %s load %s | warm born %s load %s" % (
             name, numbers(samples, lambda s: s["cold"].get("born")), numbers(samples, lambda s: s["cold"].get("load")),
-            numbers(samples, lambda s: s["warm"].get("born")), numbers(samples, lambda s: s["warm"].get("load")),
-            numbers(actor, lambda a: a.get("importMs")), numbers(actor, lambda a: a.get("initMs")),
-            numbers(actor, lambda a: a.get("ageAtImport")), numbers(actor, lambda a: a.get("ageAtInit"))), flush=True)
+            numbers(samples, lambda s: s["warm"].get("born")), numbers(samples, lambda s: s["warm"].get("load"))), flush=True)
+        for which in ("cold", "warm"):
+            probes = [json.loads(s[which]["child"]["actor"]) for s in samples if s[which].get("child", {}).get("actor")]
+            if probes:
+                print("SEG %-3s %-4s n %d %s" % (name, which, len(probes), " ".join(
+                    "%s=%.2f" % (key, statistics.median([p.get(key, 0) or 0 for p in probes])) for key in SEGMENTS)), flush=True)
     server.shutdown()
     if failed:
         raise SystemExit("FAIL browsers that did not end: %s" % failed)

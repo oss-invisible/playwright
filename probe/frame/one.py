@@ -18,7 +18,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 
+# the content area of the page is the same on both browsers: retail is sized by the CHROME window, which has 85 px of bars above the page
 INNER = [1920, 947]
+CHROME_INNER = [1920, 1032]
 SITE = re.compile(r"webIsolated=http://127\.0\.[1-9]")
 STAMP = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+) UTC")
 
@@ -73,7 +75,7 @@ def main(arm, firefox, folder, url):
     os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    os.environ["MOZ_LOG"] = "timestamp,Process:4"
+    os.environ["MOZ_LOG"] = "timestamp,sync,Process:4"
     os.environ["MOZ_LOG_FILE"] = str(folder / "moz")
     import pytest
 
@@ -91,29 +93,12 @@ def main(arm, firefox, folder, url):
 
     def retail(executable, prefs):
         with RetailSession(executable, dpr, prefs=prefs) as session:
-            size_by_content(session, INNER)
+            result["asked"] = size_by_content(session, CHROME_INNER)[1].get("inner")
             result["samples"], result["inner"] = read(RetailDriver(session), url, 180)
 
     if arm in ("a", "a2"):
         retail(retail_executable(), dict(RETAIL_FOCUS_PREFS))
-    elif arm == "b":
-        import importlib.util
-        import shutil
-
-        spec = importlib.util.spec_from_file_location("arms_one", str(HERE.parent / "arms" / "one.py"))
-        arms_one = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(arms_one)
-        ours, env, kept = arms_one.declared(os.environ["FF"], page_test.CASE, launch_case)
-        os.environ.update(env)
-        plain_log = webfont_probe.open_launch_log
-
-        def with_declared_files(profile, *rest):
-            shutil.copytree(kept, profile, ignore=shutil.ignore_patterns("user.js"), dirs_exist_ok=True)
-            return plain_log(profile, *rest)
-
-        webfont_probe.open_launch_log = with_declared_files
-        retail(firefox, dict(ours, **RETAIL_FOCUS_PREFS))
-    elif arm in ("e", "ec", "ei", "nf", "nf0"):
+    elif arm in ("e", "ei", "nf", "nw"):
         with launch_case(firefox, page_test.CASE) as browser:
             page = browser.new_context().new_page()
             result["samples"], result["inner"] = read(PlaywrightDriver(page, None), url, 180)

@@ -34,6 +34,8 @@ jobs:
         include:
           - { os: windows-latest, machine: 1 }
           - { os: windows-latest, machine: 2 }
+          - { os: windows-latest, machine: 3 }
+          - { os: windows-latest, machine: 4 }
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -99,7 +101,7 @@ jobs:
           if command -v cygpath > /dev/null 2>&1; then OUT="$(cygpath -m "$RUNNER_TEMP")"; fi
           mkdir -p "$OUT/frame"
           RUN=(python -u probe/frame/run.py "$OUT/frame")
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
