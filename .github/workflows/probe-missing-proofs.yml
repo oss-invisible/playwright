@@ -24,16 +24,16 @@ jobs:
       playwright_wrapper_ref: ${{ github.sha }}
 
 
-  longpage:
-    name: longpage ${{ matrix.os }} ${{ matrix.case }} ${{ matrix.machine }}
+  newwindow:
+    name: newwindow ${{ matrix.os }} ${{ matrix.arm }} ${{ matrix.machine }}
     needs: deps
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest]
-        case: [new-page, same-page]
+        arm: [published, candidate]
         machine: [1, 2, 3]
     env:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
@@ -77,30 +77,29 @@ jobs:
           python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
           python scripts/ci_lab_geoip.py build
       - name: The engine of the candidate
+        if: matrix.arm == 'candidate'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash probe/candidate_engine.sh
       - name: The published package with its engine
+        if: matrix.arm == 'published'
         env:
           PIP_NO_CACHE_DIR: '1'
         run: bash probe/published_arm.sh
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 6
-      - name: The long page on retail 162, the published package and the candidate
-        timeout-minutes: 25
+      - name: The first request of a new window, on retail 162 and ${{ matrix.arm }}
+        timeout-minutes: 15
         env:
-          CASE: ${{ matrix.case }}
-          INVPW_TWO_LOOKS_LOOK: first
-          INVPW_TWO_LOOKS_MACHINE: ${{ matrix.machine }}
+          ARM: ${{ matrix.arm }}
         run: |
           set -euo pipefail
-          TEMP_DIR="$RUNNER_TEMP"
-          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
-          export INVPW_TWO_LOOKS_OUT="$TEMP_DIR/two-looks"
-          RUN=(python -u -m pytest "tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers[$CASE]" -m e2e -p no:cacheprovider -p no:rerunfailures -rfEs -q -s)
+          T=tests/test_a_new_tab_and_a_popup_send_their_first_request_as_soon_as_on_retail_e2e.py
+          PY=python
+          OPTS=()
+          if [ "$ARM" = published ]; then
+            PY="$PUBLISHED_PYTHON"; export INVPW_BINARY_PATH="$PUBLISHED_FF"; OPTS=(-o pythonpath= -o "addopts=--strict-markers")
+          fi
+          "$PY" -c "from importlib.metadata import version as v; print(v('invisible-playwright'), v('invisible-core'))"
+          RUN=("$PY" -u -m pytest "$T" -m e2e "${OPTS[@]}" -p no:cacheprovider -rfE -q -s)
           if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: longpage-${{ env.SYSTEM }}-${{ matrix.case }}-${{ matrix.machine }}
-          path: ${{ runner.temp }}/two-looks
