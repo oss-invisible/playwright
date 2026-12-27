@@ -7218,6 +7218,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_what_firefox_asks_for_a_page_of_a_context_is_written_as_retail_writes_it_e2e.py::test_what_is_asked_for_a_page_of_a_context_is_the_context_s_and_written_as_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the picture Firefox takes of a visited page of a context went direct, with the browser's user agent and language instead of the context's, and left while the context was offline",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_lab_proxies_answer_a_connect_to_a_site_that_resets.py::test_an_http_proxy_answers_200_and_records_it",
   "os": [
    "linux",
