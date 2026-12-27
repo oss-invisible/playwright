@@ -6,10 +6,15 @@ hit test, the DOM, the styles and the sizes, in a window and in the window it op
 request of the new document. That the two launches are not the same launch twice is read from chrome scope: the node is in a
 window after a movement with the pointer drawn, and in no window without it.
 
+The wheel scrolls with the pointer over the empty page: a scroll under a still pointer over the element raises boundary events
+that carry where the page was at that frame, so they differ between two launches with the same setting. The times are compared
+between two browsers alive together, one with the pointer drawn and one without, opening a window each in turn.
+
 Red when the node takes the pointer (its ``pointer-events`` is not ``none``): the page stops hearing the mouse under it.
 """
 from __future__ import annotations
 
+import asyncio
 import statistics
 import threading
 from http.server import BaseHTTPRequestHandler
@@ -25,10 +30,8 @@ pytestmark = pytest.mark.e2e
 
 # The times of the two launches are equal within this fraction of the time without the pointer: the margin of the loads.
 MARGIN = 0.05
-# Drawn, not drawn, not drawn, drawn: a drift of the machine during the test weighs the same on both.
-ROUNDS = (True, False, False, True)
-# Windows opened and measured in each round, after one that warms the launch and is not measured.
-OPENINGS = 15
+# Pairs of windows measured, one in each browser, after one pair that warms them and is not measured.
+OPENINGS = 40
 
 _BUTTON_AT = (60, 40)
 _POINTS = [[30, 30], [220, 160], [300, 250], list(_BUTTON_AT)]
@@ -113,15 +116,15 @@ def url():
         server.server_close()
 
 
-def _launch(firefox_binary: str, drawn: bool) -> Any:
-    from invisible_playwright import InvisiblePlaywright
+def _options(firefox_binary: str, drawn: bool) -> dict:
+    return dict(seed=42, binary_path=firefox_binary, headless=True, humanize=False, show_cursor=drawn)
 
-    return InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False, show_cursor=drawn,
-                               **_marionette.launch(PRODUCT_FOCUS_PREFS))
+
+_TWO_FRAMES = "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
 
 
 def _settle(page: Any) -> None:
-    page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    page.evaluate(_TWO_FRAMES)
 
 
 def _gestures(page: Any) -> None:
@@ -139,6 +142,10 @@ def _gestures(page: Any) -> None:
     page.mouse.down()
     page.mouse.move(300, 250, steps=4)
     page.mouse.up()
+    heard = page.evaluate("() => window.log.filter(e => e[1] === 'DIV#target').map(e => e[0])")
+    assert "click" in heard and "mousemove" in heard, "the control: the element under the pointer heard %r" % heard
+    page.mouse.move(500, 450)                      # the empty page, before and after the scroll
+    _settle(page)
     page.mouse.wheel(0, 200)
     page.evaluate("""() => new Promise(done => { let last = -1; const tick = () => {
         if (scrollY > 0 && scrollY === last) return done(); last = scrollY; setTimeout(tick, 200); }; tick(); })""")
@@ -155,7 +162,9 @@ def _open(page: Any) -> Any:
 
 def _read(firefox_binary: str, url: str, drawn: bool) -> dict:
     """What a window and the window it opens read after the same gestures, and whether chrome holds the node of the pointer."""
-    with _launch(firefox_binary, drawn) as browser:
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(**_options(firefox_binary, drawn), **_marionette.launch(PRODUCT_FOCUS_PREFS)) as browser:
         page = browser.new_page()
         page.goto(url, wait_until="load", timeout=30000)
         _gestures(page)
@@ -194,31 +203,46 @@ def test_a_page_reads_the_same_with_the_pointer_drawn_and_not(firefox_binary, ur
                 assert with_it == without, "%s, %s: drawn %.600r, not drawn %.600r" % (window, what, with_it, without)
 
 
-def test_a_new_window_asks_for_its_document_as_soon_with_the_pointer_drawn_as_without(firefox_binary, url, monkeypatch, capsys):
-    monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
-    times = {True: [], False: []}
-    rounds = []
-    for drawn in ROUNDS:
-        with _launch(firefox_binary, drawn) as browser:
-            page = browser.new_page()
-            page.goto(url, wait_until="load", timeout=30000)
-            page.mouse.move(120, 150)               # the node of the pointer is in the opening window
-            _settle(page)
-            measured = []
-            for _ in range(OPENINGS + 1):
-                child = _open(page)
-                asked = child.evaluate("() => performance.timeOrigin + performance.getEntriesByType('navigation')[0].requestStart")
-                measured.append(asked - page.evaluate("() => window.opened[window.opened.length - 1]"))
-                child.close()
-                page.bring_to_front()
-        measured = measured[1:]
-        assert all(t > 0 for t in measured), "the control: a request before its window.open: %r" % measured
-        times[drawn] += measured
-        rounds.append((drawn, round(statistics.median(measured), 2)))
+async def _time_a_window(page: Any) -> float:
+    """From ``window.open`` in the click of the page to the request of the new document, in milliseconds."""
+    async with page.expect_popup() as born:
+        await page.mouse.click(*_BUTTON_AT)
+    child = await born.value
+    await child.wait_for_load_state("load")
+    asked = await child.evaluate("() => performance.timeOrigin + performance.getEntriesByType('navigation')[0].requestStart")
+    opened = await page.evaluate("() => window.opened[window.opened.length - 1]")
+    await child.close()
+    await page.bring_to_front()
+    return asked - opened
 
-    with_it, without = statistics.median(times[True]), statistics.median(times[False])
-    said = "window.open to the request, ms: drawn %.2f, not drawn %.2f, difference %+.1f%%; rounds %r" % (
-        with_it, without, 100 * (with_it - without) / without, rounds)
+
+def test_a_new_window_asks_for_its_document_as_soon_with_the_pointer_drawn_as_without(firefox_binary, url, capsys):
+    from invisible_playwright.async_api import InvisiblePlaywright
+
+    async def measure() -> dict:
+        times = {True: [], False: []}
+        # No chrome-scope reads here, so no Marionette: two browsers alive together cannot both listen on its port.
+        async with InvisiblePlaywright(extra_prefs=PRODUCT_FOCUS_PREFS, **_options(firefox_binary, True)) as drawn_browser:
+            async with InvisiblePlaywright(extra_prefs=PRODUCT_FOCUS_PREFS,
+                                           **_options(firefox_binary, False)) as hidden_browser:
+                pages = {}
+                for drawn, browser in ((True, drawn_browser), (False, hidden_browser)):
+                    page = pages[drawn] = await browser.new_page()
+                    await page.goto(url, wait_until="load", timeout=30000)
+                    await page.mouse.move(120, 150)        # the node of the pointer is in the opening window
+                    await page.evaluate(_TWO_FRAMES)
+                for pair in range(OPENINGS + 1):
+                    # The order in the pair turns: what a window costs the machine falls on both in the same way.
+                    for drawn in ((True, False) if pair % 2 else (False, True)):
+                        times[drawn].append(await _time_a_window(pages[drawn]))
+        return {drawn: measured[1:] for drawn, measured in times.items()}
+
+    times = asyncio.run(asyncio.wait_for(measure(), 240))
+    assert all(t > 0 for t in times[True] + times[False]), "the control: a request before its window.open: %r" % times
+    difference = statistics.median(one - other for one, other in zip(times[True], times[False]))
+    without = statistics.median(times[False])
+    said = "window.open to the request, ms: drawn %.2f, not drawn %.2f, median of the pairs %+.2f (%+.1f%%)" % (
+        statistics.median(times[True]), without, difference, 100 * difference / without)
     with capsys.disabled():
         print("\nA1| " + said)
-    assert abs(with_it - without) <= MARGIN * without, said
+    assert abs(difference) <= MARGIN * without, said
