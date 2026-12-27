@@ -9140,5 +9140,16 @@
   "fix": "oss-invisible/playwright@c3d2e56eff1e8a84c62ff1d9fd9adfc96898a5da",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_every_workflow_that_checks_out_ends_a_stalled_fetch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a git fetch the server never answers did not fail: actions/checkout tried nothing again and the job stood until its time limit",
+  "fix": "oss-invisible/playwright@b4fa61bf646dd29f4a2acb58c0b134f748f41fa1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]
