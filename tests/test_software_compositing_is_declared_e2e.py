@@ -30,6 +30,7 @@ tests/webfont_probe.py uses (`-marionette -remote-allow-system-access` and MOZ_R
 """
 from __future__ import annotations
 
+import base64
 import http.server
 import json
 import sys
@@ -286,6 +287,35 @@ def test_the_gpu_process_is_idle_on_a_fixed_scene(firefox_binary, capsys):
 
 # ------------------------------------------------------------------------------------------------ 3. what a page reads
 
+def _draw_image_problems(measured):
+    """Where drawImage of the WebGL triangle is not what Firefox 162 computes from the readPixels of the same page.
+
+    The page draws the WebGL canvas into a 2D canvas and reads it with getImageData, which divides each premultiplied channel by alpha:
+    gfx/2d/Swizzle.cpp of FIREFOX_162_0_2_RELEASE, UnpremultiplyChunk_Fallback (:589-592) over sUnpremultiplyTable, 0xFF00FF / alpha (:555),
+    called by getImageData (dom/canvas/CanvasRenderingContext2D.cpp:7013). readPixels gives the bottom row first, getImageData the top row
+    first; the triangle scene is 96 by 96 (page_bytes_probe.js).
+    """
+    side, problems = 96, []
+    for gl in ("gl1", "gl2"):
+        read = base64.b64decode(measured.get(gl + ".triangle.readPixels", {}).get("b64", ""))
+        drawn = base64.b64decode(measured.get(gl + ".triangle.drawImage", {}).get("b64", ""))
+        if len(read) != side * side * 4 or len(drawn) != len(read):
+            problems.append("%s.triangle: %d bytes of readPixels and %d of drawImage, %d of each are needed" % (gl, len(read), len(drawn), side * side * 4))
+            continue
+        expected = bytearray()
+        for row in reversed(range(side)):
+            for at in range(row * side * 4, (row + 1) * side * 4, 4):
+                red, green, blue, alpha = read[at:at + 4]
+                reciprocal = 0xFF00FF // alpha if alpha else 0
+                expected.extend([((c * reciprocal + 0x8000) >> 16) & 255 for c in (red, green, blue)] + [alpha])
+        differing = [at for at in range(len(drawn)) if drawn[at] != expected[at]]
+        if differing:
+            at = differing[0] - differing[0] % 4
+            problems.append("%s.triangle: %d bytes of drawImage are not readPixels unpremultiplied; first at pixel %d: %r, computed %r"
+                            % (gl, len(differing), at // 4, list(drawn[at:at + 4]), list(expected[at:at + 4])))
+    return problems
+
+
 def test_the_bytes_a_page_reads_are_the_reference_of_the_system(firefox_binary):
     import _page_bytes
     from invisible_playwright import InvisiblePlaywright
@@ -312,6 +342,7 @@ def test_the_bytes_a_page_reads_are_the_reference_of_the_system(firefox_binary):
     finally:
         server.shutdown()
 
+    drawn_problems = _draw_image_problems(measured)      # the value in the reference only says it does not change by itself
     reference = _page_bytes.load_reference(OS_NAME)
     if OS_NAME == "windows":      # the host keys were compared with stock above
         reference = _page_bytes.reference_without(reference, _page_bytes.HOST_KEYS)
@@ -322,4 +353,6 @@ def test_the_bytes_a_page_reads_are_the_reference_of_the_system(firefox_binary):
         text.append("%d problem(s) in the host keys, against stock Firefox 162.0.2 launched in this job:\n  %s" % (len(host_problems), "\n  ".join(host_problems)))
     if problems:
         text.append(_page_bytes.message(OS_NAME, problems, record))
+    if drawn_problems:
+        text.append("%d problem(s) in drawImage of a WebGL canvas against its own readPixels:\n  %s" % (len(drawn_problems), "\n  ".join(drawn_problems)))
     assert not text, "\n".join(text)
