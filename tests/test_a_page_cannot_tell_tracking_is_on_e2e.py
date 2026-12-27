@@ -245,7 +245,7 @@ def test_the_loads_of_a_page_take_as_long_with_the_tracking_as_without(firefox_b
         # The browser launched first is not in the same place as the one launched second: a second round swaps them.
         for number, order in enumerate((("off", "on"), ("on", "off")), 1):
             pairs, left_while_open = in_a_thread_of_its_own(
-                lambda: asyncio.run(run(site.url, server.url, order)), timeout=600)
+                lambda order=order: asyncio.run(run(site.url, server.url, order)), timeout=600)
             assert left_while_open == 0, "a diary left while a page was open"
             assert server.refused == [] and len(server.diaries) == number, "the tracking was not on: %r" % server.refused
             rounds.append(pairs)
