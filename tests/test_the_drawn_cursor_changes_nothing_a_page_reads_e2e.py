@@ -25,8 +25,9 @@ from _stock_twin import PRODUCT_FOCUS_PREFS, Chrome
 pytestmark = pytest.mark.e2e
 
 # Visits of each launch with a wheel right after a click, and how unlikely the two launches must be alike to be called different.
+# At 0.001 a round of two systems is not red by chance, and the fault is still red: 12 of 48 against 0 of 48 gives p = 0.0002.
 VISITS = 48
-UNLIKELY = 0.01
+UNLIKELY = 0.001
 # Between the release of the click and the wheel: anything a click draws and takes away a fraction of a second later is then taken
 # away in the middle of the scroll, where a layout of the window is read by the page.
 CLICK_TO_WHEEL_MS = 250
