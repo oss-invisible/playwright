@@ -45,7 +45,9 @@ that before it writes:
 REVISION 3: the core's generator draws a movement as a reach that misses and its corrections, so the `mousemove` of all four
 sessions are drawn again, by the current server. What the old client's walk still says is everything else: which presses, releases,
 taps and wheel notches each session makes, in which order, on which points and with which buttons. The generator checks that before
-it writes, and with a core that draws the paths of before `--from-current` still finds the file of before:
+it writes, and with a core that draws the paths of before `--from-current` still finds the file of before.
+A wheel notch is turned where the hand stands, and between notches it drifts along a drawn path, so the point of a notch is the
+generator's like the `mousemove`: everything else of the notch must be what the file holds.
     PYTHONPATH=<this tree>/src python tests/data/pointer_golden_origin.py --revise-generator
 """
 import asyncio
@@ -446,8 +448,10 @@ def revise_generator(path):
     assert dump_golden(g) == text, \
         "the writer does not reproduce the file: refusing to rewrite it"
 
-    def acts(evs):  # when an act comes depends on how long the walk before it took
-        return [{k: v for k, v in e.items() if k not in ("t", "latency")} for e in evs if e.get("type") != "mousemove"]
+    def acts(evs):  # when an act comes depends on how long the walk before it took, and where a notch turns on the drawn drift
+        drawn = {"Page.dispatchWheelEvent": ("t", "latency", "x", "y")}
+        return [{k: v for k, v in e.items() if k not in drawn.get(e["m"], ("t", "latency"))}
+                for e in evs if e.get("type") != "mousemove"]
 
     for name, sc in g["scenarios"].items():
         new = _server_session(sc["spec"], name)
@@ -457,7 +461,7 @@ def revise_generator(path):
     g["_origin"].setdefault("revisions", []).append({
         "what": "every session: the mousemove are drawn again",
         "why": "the core's generator draws a movement as a reach that misses and its corrections, not as one stroke that lands on its target",
-        "change": "the mousemove, and with them the instants and the latency draws of what follows; every press, release, tap and wheel notch is the one it was, in its order, on its point and with its buttons",
+        "change": "the mousemove, and with them the instants and the latency draws of what follows; every press, release and tap is the one it was, in its order, on its point and with its buttons; every wheel notch is the one it was, in its order and with its turn, at the point the hand has drifted to",
         "generator": "tests/data/pointer_golden_origin.py --revise-generator",
     })
     with open(gp, "w", newline="", encoding="utf-8") as fh:
