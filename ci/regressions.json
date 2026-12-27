@@ -10036,5 +10036,16 @@
   "fix": "oss-invisible/engine@a1de7f7b45a4700fe84a17e0a2d868b206465984",
   "pr": "oss-invisible/engine#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_two_looks_judge.py::test_two_times_are_equal_within_the_margin_or_under_a_step_of_the_clock[0.9ms-on-7]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the judge of the two looks called red a difference smaller than one step of the clock a page reads the time with: 0.9 ms on 7 ms is past the margin of 5%, and a page reads nothing of it",
+  "fix": "oss-invisible/playwright@33a8ea91aa5091e15344764f6d77ca748868551c",
+  "pr": "oss-invisible/playwright#840",
+  "added": "2026-12-27"
  }
 ]
