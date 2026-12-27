@@ -26,7 +26,7 @@ METHOD_OLD = "  _sendMouseEvent(win, ...args) {\n"
 METHOD_NEW = """  _probeChrome(id) {
     try {
       const browser = this._pageTarget.linkedBrowser();
-      const win = browser.ownerGlobal;
+      const win = browser.documentGlobal;
       const doc = win.document;
       const rect = browser.getBoundingClientRect();
       const sent = (this._probeSent && this._probeSent.get(+id)) || {};
