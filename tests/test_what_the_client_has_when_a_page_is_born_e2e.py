@@ -2,7 +2,8 @@
 
 A record of the engine as it is, written ahead of a change in where Juggler's agents of a new window are born: not in the window's
 initial ``about:blank`` but with the first document that commits, with a command of the client, or at the end of a load that commits
-none. Every value below was read on the engine before the change, and the change keeps each one.
+none. The values below were read on the engine before the change, and the change keeps each one but one: a dropped popup has no
+address yet at its context "page" event, which is what stock Playwright reads.
 
 Every test builds one dictionary of what it saw and compares it whole, so a red names every value that moved at once. Order comes
 from events (the server's record of a request, a sentinel message, a second popup opened after the first), never from a pause.
