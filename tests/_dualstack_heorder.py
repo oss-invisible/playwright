@@ -55,6 +55,8 @@ HELD_A, HELD_AAAA = "A", "AAAA"
 ADDRESSES = "addresses"
 #: The same for the HTTPS answer of a network that holds nothing, that goes out behind the address answers it waits for.
 ANSWERS = "answers"
+#: What the A and the AAAA answers of a name of an ``https_first`` network wait for: the HTTPS record of the name sent to the same client (the mirror of ``ANSWERS``).
+HTTPS_SENT = "https-sent"
 HELD_TYPES = (HELD_A, HELD_AAAA)
 OTHER = {HELD_A: HELD_AAAA, HELD_AAAA: HELD_A}
 #: The preference a Happy Eyeballs attempt was created with (``CreateHappyEyeballs ipPref=N``, the enum of ``third_party/rust/happy-eyeballs/src/lib.rs`` ``IpPreference`` of Firefox 159: DualStackPreferV6, DualStackPreferV4, Ipv6Only,
@@ -136,6 +138,7 @@ class Attempt:
     answers: Dict[str, Tuple[float, bool]] = field(default_factory=dict)
     family: Optional[int] = None
     connected: Optional[float] = None
+    udp: Optional[bool] = None
 
 
 _TIME = re.compile(r"^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\.(\d{6}) UTC")
@@ -149,7 +152,9 @@ _ANSWER = re.compile(r"HappyEyeballsConnectionAttempt::On(A|AAAA|HTTPS)Record:? 
 _TIMER = re.compile(r"HappyEyeballsConnectionAttempt::SetupTimer to (\d+)(us|ms) \[this=(\S+)\]")
 #: ``CreateHappyEyeballs ipPref=N`` has no pointer: Firefox writes it in the ``Init`` of the attempt, on the line after its ctor and before the ctor of any other.
 _IPPREF = re.compile(r"CreateHappyEyeballs ipPref=(\d+)")
-_RESULT = re.compile(r"HappyEyeballsConnectionAttempt::HandleConnectionResult (\S+) addr=\S+ family=\[(\d+)\]")
+_RESULT = re.compile(r"HappyEyeballsConnectionAttempt::HandleConnectionResult (\S+) addr=\S+ family=\[(\d+)\](?:.*?isUDP=(\d))?")
+#: The family of a result line as the platform numbers IPv4 and IPv6 (``AF_INET`` 2; ``AF_INET6`` 23 on Windows, 10 on Linux).
+_FAMILY = {"2": 4, "10": 6, "23": 6}
 
 
 def parse_time(line: str) -> Optional[float]:
@@ -209,8 +214,9 @@ def read_attempts(lines: Iterable[str]) -> List[Attempt]:
         found = _RESULT.search(line)
         if found and found.group(1) in live:
             attempt = live[found.group(1)]
-            attempt.connected = attempt.connected if attempt.connected is not None else at
-            attempt.family = attempt.family if attempt.family is not None else (6 if found.group(2) == "23" else 4 if found.group(2) == "2" else None)
+            if attempt.connected is None:
+                attempt.connected, attempt.family = at, _FAMILY.get(found.group(2))
+                attempt.udp = None if found.group(3) is None else found.group(3) == "1"
             continue
         found = _DTOR.search(line)
         if found:
@@ -387,6 +393,29 @@ def same_source_as_retail(hosts: Sequence[str], ours: Dict[str, Optional[str]], 
     return out
 
 
+def first_choice(attempt: Attempt) -> str:
+    """The preference of an attempt and its first connection, in words: ``ipPref=N, IPv6 over UDP``."""
+    family = "IPv%s" % attempt.family if attempt.family is not None else "no family"
+    transport = "UDP" if attempt.udp else "TCP" if attempt.udp is not None else "an unknown transport"
+    return "ipPref=%s, %s over %s" % (attempt.ip_pref, family, transport)
+
+
+def same_choice_as_retail(hosts: Sequence[str], ours: Sequence[Attempt], retail: Sequence[Attempt]) -> List[str]:
+    """The names for which the preference (``ipPref``) or the first connection (family and transport of the first result) of the first attempt of ours is not retail's. For a network whose order alone does not say
+    what the browser must choose (``https_first``). A side with no attempt, no preference or no result for a name is not measured, and is a problem."""
+    out: List[str] = []
+    for host in hosts:
+        sides = [next((a for a in found if a.host == host), None) for found in (ours, retail)]
+        unread = [name for name, a in zip(("ours", "retail"), sides) if a is None or a.ip_pref is None or a.family is None or a.udp is None]
+        if unread:
+            out.append("%s: not measured: the log of %s has no preference and first connection result of Happy Eyeballs for the name" % (host, " and ".join(unread)))
+            continue
+        mine, theirs = first_choice(sides[0]), first_choice(sides[1])
+        if mine != theirs:
+            out.append("%s: the first connection of ours is %s and retail's is %s: ours is not the same as retail" % (host, mine, theirs))
+    return out
+
+
 #: What the problems of the browser part of ``control`` say of the DNS path between the lab's DNS and Happy Eyeballs when the caller names none.
 NO_DNS_PATH = "the DNS path of the client machine (the caller did not name it)"
 
@@ -435,7 +464,9 @@ def blocked_problems(side: str, host: str, lab: Dict[str, Optional[Dict[str, Any
         record = lab.get(kind) or {}
         if record.get("order_guard_expired"):
             out.append("%s %s: blocked: the guard of the lab ran out and the %s answer was sent without the AAAA answer of %s having been sent first to the client %s (%s)" % (side, host, kind, host, record.get("client", "unknown"), inputs))
-        if record.get("released_on") == RELEASED_BY_GUARD:
+        if record.get("released_on") == RELEASED_BY_GUARD and record.get("held_for") == HTTPS_SENT:
+            out.append("%s %s: blocked: the guard of the lab ran out and the %s answer was sent before the HTTPS record of %s had been sent to the client %s (%s)" % (side, host, kind, host, record.get("client", "unknown"), inputs))
+        elif record.get("released_on") == RELEASED_BY_GUARD:
             out.append("%s %s: blocked: the guard of the lab ran out and the held %s answer was sent without the accept of the connection of the other family for the client %s (%s)" % (side, host, kind, record.get("client", "unknown"), inputs))
     return out
 
@@ -486,7 +517,7 @@ def order_problems(side: str, host: str, lab: Dict[str, Optional[Dict[str, Any]]
 
 def control(side: str, held: Optional[str], hosts: Sequence[str], dns_log: Sequence[Dict[str, Any]], mozlog: Optional[Sequence[Path]],
             attempts: Optional[Sequence[Attempt]] = None, *, happy_eyeballs: bool, sockets: Optional[Sequence[Tuple[float, str]]] = None, dns_path: Optional[str] = None, aaaa_first: bool = False,
-            holds_https: bool = True) -> List[str]:
+            holds_https: bool = True, https_first: bool = False) -> List[str]:
     """The problems of one run against the control of this module (empty: the run was given the network the lab says), for each name of ``hosts`` it visited. ``side`` names the run in the messages
     (``ours``, ``retail``), ``held`` is the type its network holds (``A`` or ``AAAA``), or None when it holds nothing, ``dns_log`` the questions the lab's DNS answered during the run, ``mozlog`` the files of its Firefox log (None: the run
     was not observed, nothing is judged; an empty list: observed and no file was written, red), ``attempts`` and ``sockets`` what is already read from those files (read here when None), ``happy_eyeballs`` whether the run has Happy Eyeballs on
@@ -526,6 +557,9 @@ def control(side: str, held: Optional[str], hosts: Sequence[str], dns_log: Seque
                 elif record_held != 0:
                     problems.append("%s %s: the network held the %s answer %.0f ms, and it was to hold nothing (%s)" % (side, host, kind, record_held * 1000.0, inputs))
             problems += order_problems(side, host, lab, aaaa_first, inputs)
+            if https_first:      # the order of this network is the lab's own: each address answer says it went out after the HTTPS record
+                problems += ["%s %s: lab error: the network was to send the HTTPS record first and the lab's record of the %s question does not say that its answer was sent after it (released_on %r) (%s)"
+                             % (side, host, kind, lab[kind].get("released_on"), inputs) for kind in HELD_TYPES if lab[kind].get("released_on") not in (HTTPS_SENT, RELEASED_BY_GUARD)]
         else:
             problems += release_problems(side, host, held, lab, inputs)
         # the browser

@@ -850,14 +850,15 @@ def test_a_cell_and_its_reference_declare_the_order_with_the_one_function():
 def test_the_order_is_declared_only_where_the_a_has_an_aaaa_to_follow_and_the_race_is_not_the_question():
     """The A of a name goes out after its AAAA, so the order is declared only for a browser that asks both and whose resolver is the lab's DNS: a cell that declares IPv6 off, the diagnosis with the pref, a client with IPv6 only, a cell that is the race
     of the families (``Cell.sync``) with its reference, and a cell with a road in a context (the resolver of the fake proxies asks the A and then the AAAA one after the other)."""
-    for cell_id in ("e4-v6off", "e4-sym", "context-a", "direct-cli6"):
+    for cell_id in ("e4-v6off", "e4-sym", "e4-https-first", "context-a", "direct-cli6"):
         assert not m.cell_by_id(cell_id).aaaa_first, cell_id
     assert not m.cell_by_id("e4-sym").ref_family.aaaa_first, "the reference of a cell that is the race is no order either"
     (diagnosis,) = m.DIAGNOSTICS
     assert not diagnosis.aaaa_first and diagnosis.net == "cli46" and m.declared_family(diagnosis) == 4, "IPv6 off in the browser: IPv4, from the pref"
     assert m.declared_family(m.Reference("cli6", "standard", prefs=(("network.dns.disableIPv6", True),))) == 6, "a client with IPv6 only keeps it"
     assert m.cell_by_id("direct-cli46").aaaa_first and m.cell_by_id("direct-cli46").ref_family.aaaa_first, "the plain dual-stack cell keeps the order"
-    assert m.cell_by_id("e4-sym").sync and m.sync_reference_ids() == {"cli46/hint/network.http.happy_eyeballs_enabled=True"}
+    assert m.cell_by_id("e4-sym").sync and m.cell_by_id("e4-https-first").sync, "both are the race of the two families, one in each order of the HTTPS record and the addresses"
+    assert m.sync_reference_ids() == {"cli46/hint/network.http.happy_eyeballs_enabled=True", "cli46/hint/network.http.happy_eyeballs_enabled=True/https-first"}
 
 
 #: The cells of ours that judge a name of ``HE_DESTINATIONS`` against a declared family and have no order of the answers, each with why none is needed.
@@ -2038,7 +2039,7 @@ HTTPS_QUESTION_PROXY_CELLS = tuple("proxy-%s-%s" % (kind, policy) for kind in ("
 HTTPS_QUESTION_PROXY_CELLS_NOT_DECLARED = ("proxy-http-v6first", "proxy-https-v6first")      # the cells of the same family where it is no longer declared: both sides read https_rr.h3hint=yes there (Linux, gate-only runs 50635586900 and 50643700903: status same, rows empty)
 HTTPS_QUESTION_PROXY_CELLS_ON_WINDOWS = ("proxy-http-v4first", "proxy-http-v6first", "proxy-https-v4first", "proxy-https-v6first")      # the cells that run on Windows (proxy-http-v4, proxy-http-v6 and the https ones need the NAT44 home or the IPv6-only network, which the one adapter of Windows lacks)
 PRE_HTTPS_QUESTION_PROXY_CELLS = ("preconnect-http-proxy", "preconnect-https-proxy", "preconnect-http-proxy-plain", "preconnect-https-proxy-plain")
-HTTPS_QUESTION_DIRECT_CELLS_ON_WINDOWS = ("direct-cli46", "remote-cli46", "e4-sym")      # the direct cells where the declared Windows 11 asks the HTTPS question and the retail of Windows Server 2022 (build 20348) does not
+HTTPS_QUESTION_DIRECT_CELLS_ON_WINDOWS = ("direct-cli46", "remote-cli46", "e4-sym", "e4-https-first")      # the direct cells where the declared Windows 11 asks the HTTPS question and the retail of Windows Server 2022 (build 20348) does not
 HTTPS_QUESTION_SOCKS5_CELLS_ON_WINDOWS = (("proxy-socks5-none-v4first", "proxy-socks5-none-v6first", "proxy-socks5-both-v4first", "proxy-socks5-both-v6first", "proxy-socks5-v4-v4first", "proxy-socks5-v4-v6first")
                                           + ("preconnect-socks5-proxy", "preconnect-socks5-proxy-plain"))
 CLOSES_76_WINDOWS = "76: the Windows reference of the matrix runs on a host of build 26100"      # the entries of the HTTPS question that exist because the reference of the matrix runs on a Windows below 22000 close when it runs on build 26100

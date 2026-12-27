@@ -223,6 +223,8 @@ class Reference:
     #: The site holds the TLS handshake of the IPv4 connection until the one of IPv6 completed (``Profile.tls_after_ipv6``): the order in which the two succeed is decided by that event. With ``held`` ``AAAA`` or nothing held
     #: (then for the dual-stack name alone).
     tls_after_ipv6: bool = False
+    #: The A and the AAAA answers of a name with an HTTPS record go out after that record (``Profile.https_first``): the order opposite to the one ``https_after_answers`` declares. Only with nothing held.
+    https_first: bool = False
     #: Retail started on a NEW profile with the command-line flag ``-first-startup`` (``FirstStartup.sys.mjs``: the first window waits for the first Nimbus update). None (the default) is the rule of the core, written once in
     #: ``ours_starts_on_a_new_profile``: the flag goes on the run exactly when the browser of ours it is read against starts on a profile with no ``compatibility.ini``; a value written in the constructor says otherwise
     #: (``remote-cli46``). It is part of the id only where it is not what the rule gives: the run of a reference that could come back from a model and is started on a new profile is a run of its own, never shared with the
@@ -240,6 +242,8 @@ class Reference:
             parts.append("held=%s" % self.held)
         if self.tls_after_ipv6:
             parts.append("tls-after-ipv6")
+        if self.https_first:
+            parts.append("https-first")
         if self.first_startup != ours_starts_on_a_new_profile(self.executor, self.road, self.workload):
             parts.append(FIRST_STARTUP_ID if self.first_startup else "no-" + FIRST_STARTUP_ID)
         return "/".join(parts)
@@ -262,12 +266,12 @@ class Reference:
     @property
     def https_after_addresses(self) -> bool:
         """``https_after_addresses`` of this retail run, written to the lab with ``held``."""
-        return https_after_addresses(self.net, self.road, ipv6_off=ipv6_off_in_the_browser(self.prefs), holds_https=holds_https(self), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
+        return not self.https_first and https_after_addresses(self.net, self.road, ipv6_off=ipv6_off_in_the_browser(self.prefs), holds_https=holds_https(self), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
 
     @property
     def https_after_answers(self) -> Tuple[str, ...]:
         """``https_after_answers`` of this retail run, written to the lab with ``held``."""
-        return https_after_answers(self.net, self.held, self.road, ipv6_off=ipv6_off_in_the_browser(self.prefs), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
+        return () if self.https_first else https_after_answers(self.net, self.held, self.road, ipv6_off=ipv6_off_in_the_browser(self.prefs), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
 
 
 def home_twin(r: Road) -> Road:
@@ -403,6 +407,8 @@ class Cell:
     exit_stun_core: bool = False
     #: The site holds the TLS of the IPv4 connection until the IPv6 one completed (``Reference.tls_after_ipv6``): its references are given the same network.
     tls_after_ipv6: bool = False
+    #: The address answers of a name with an HTTPS record go out after that record (``Reference.https_first``): its references are given the same network, and the preference and the first connection of ours are compared with retail's.
+    https_first: bool = False
     #: The type of answer the network of the cell holds back (``Reference.held``): its references are given the same network. None: nothing is held, and a cell that ``aaaa_first`` says so of (both families at its client, IPv6 on in its browser, no road, no road in a context, not ``sync``) is then given the order ``AAAA_FIRST`` (``Cell.aaaa_first``);
     #: the family ours must read for a name of ``HE_DESTINATIONS`` is the one the condition of its reference declares (``declared_family``), whoever wins the race.
     #: Behind a road (its own or a context's), where nothing is held, the DoH of the lab alone sends the AAAA first (``doh_aaaa_first``).
@@ -436,12 +442,12 @@ class Cell:
     @property
     def https_after_addresses(self) -> bool:
         """``https_after_addresses`` of this cell, written to the lab with ``held``."""
-        return https_after_addresses(self.net, self.road, contexts=self.contexts, ipv6_off=ipv6_off_in_the_browser(self.prefs, self.declaration), holds_https=holds_https(self), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
+        return not self.https_first and https_after_addresses(self.net, self.road, contexts=self.contexts, ipv6_off=ipv6_off_in_the_browser(self.prefs, self.declaration), holds_https=holds_https(self), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
 
     @property
     def https_after_answers(self) -> Tuple[str, ...]:
         """``https_after_answers`` of this cell, written to the lab with ``held``."""
-        return https_after_answers(self.net, self.held, self.road, contexts=self.contexts, ipv6_off=ipv6_off_in_the_browser(self.prefs), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
+        return () if self.https_first else https_after_answers(self.net, self.held, self.road, contexts=self.contexts, ipv6_off=ipv6_off_in_the_browser(self.prefs), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
 
     @property
     def doh_aaaa_first(self) -> bool:
@@ -871,6 +877,9 @@ def _extra_cells() -> List[Cell]:
         Cell("late-aaaa-cli46", "held", "cli46", workload="dual-only", held=heorder.HELD_AAAA, tls_after_ipv6=True, ref_family=Reference("cli46", "dual-only", held=heorder.HELD_AAAA, tls_after_ipv6=True), expect_v6=True,
              checks=("declaration",)),
         Cell("e4-sym", "e4", "cli46", workload="hint", prefs=HE_PREFS, declaration=declaration_text("cli46", True), ref_family=Reference("cli46", "hint", prefs=HE_PREFS), checks=(), sync=True),
+        #: The same visit with the opposite order (``Profile.https_first``): the HTTPS record of the name, with its hints, goes out first and the A and the AAAA answers behind it, the order a Linux resolver gives on its own
+        #: in most runs. Happy Eyeballs of ours must prefer the same family and make the same first connection as retail's.
+        Cell("e4-https-first", "e4", "cli46", workload="hint", prefs=HE_PREFS, declaration=declaration_text("cli46", True), ref_family=Reference("cli46", "hint", prefs=HE_PREFS, https_first=True), checks=(), sync=True, https_first=True),
         Cell("e4-v6off", "e4", "cli46", workload="hint", prefs=HE_PREFS, declaration=declaration_text("cli46", False), ref_family=Reference("cli4", "hint", prefs=HE_PREFS), checks=()),
         Cell("e1-permission", "e1", "cli46", workload="permission", ref_family=Reference("cli46", "permission"), expect_v6=True, checks=("declaration",), exit_stun=True,
              windows_key="a machine whose host addresses are only its own"),
@@ -3737,6 +3746,8 @@ def condition_text(reference: Reference) -> str:
     held = "the lab holds the %s answer back%s" % (reference.held, tls) if reference.held is not None else ("nothing is held, %s" % AAAA_FIRST if reference.aaaa_first else "nothing is held")
     if reference.held is None:
         held += tls
+    if reference.https_first:
+        held += ", and the HTTPS record of a name goes out before its addresses"
     return "network %s with the families %s, %s" % (reference.net, "+".join(str(f) for f in lab.client(reference.net).families), held)
 
 
@@ -3803,24 +3814,29 @@ def he_control(cell: Cell, ours: RunData, family_run: Optional[RunData]) -> Tupl
         return problems, readings[0], readings[1]
     hosts = he_hosts(cell.workload)
     reference = cell.ref_family
-    sides = (("ours", ours, cell.road, cell.held, cell.prefs, cell.aaaa_first, holds_https(cell), cell.tls_after_ipv6),
+    sides = (("ours", ours, cell.road, cell.held, cell.prefs, cell.aaaa_first, holds_https(cell), cell.tls_after_ipv6, cell.https_first),
              ("retail", family_run, reference.road if reference is not None else None, reference.held if reference is not None else None, reference.prefs if reference is not None else (),
-              reference.aaaa_first if reference is not None else False, reference is not None and holds_https(reference), reference is not None and reference.tls_after_ipv6))
+              reference.aaaa_first if reference is not None else False, reference is not None and holds_https(reference), reference is not None and reference.tls_after_ipv6,
+              reference is not None and reference.https_first))
     found_by_side: Dict[str, List[str]] = {}
     sourced: Dict[str, Dict[str, Optional[str]]] = {}
-    for side, run, road, held, prefs, order, https_held, tls_held in sides:
+    attempted: Dict[str, List[heorder.Attempt]] = {}
+    for side, run, road, held, prefs, order, https_held, tls_held, https_first in sides:
         if run is not None and road is not None and tls_held:
             # Behind a road only a held handshake that no IPv6 one released is a problem: whether the browser opens its IPv4 connection at all is its own race, not the lab's condition.
             problems += ["he.control %s" % p for p in heorder.tls_hold_problems(side, destination_host("dual"), run.site_log) if ": blocked: " in p]
         if run is None or run.mozlog is None or road is not None or not hosts:
             continue
         attempts = heorder.read_files(run.mozlog) if run.mozlog else []
-        found_by_side[side] = heorder.control(side, held, hosts, run.dns_log, run.mozlog, attempts, happy_eyeballs=heorder.happy_eyeballs_on(prefs), dns_path=run.dns_path, aaaa_first=order, holds_https=https_held)
+        found_by_side[side] = heorder.control(side, held, hosts, run.dns_log, run.mozlog, attempts, happy_eyeballs=heorder.happy_eyeballs_on(prefs), dns_path=run.dns_path, aaaa_first=order, holds_https=https_held, https_first=https_first)
         if tls_held:
             found_by_side[side] += [p for host in hosts for p in heorder.tls_hold_problems(side, host, run.site_log)]
         sourced[side] = heorder.sources(hosts, run.dns_log, run.mozlog, attempts, held)
+        attempted[side] = attempts
     if len(sourced) == 2:      # each browser was given the network the lab says; was it given the same facts: the source of the first address is the one of retail
         found_by_side["ours"] += ["ours %s" % p for p in heorder.same_source_as_retail(hosts, sourced["ours"], sourced["retail"])]
+        if cell.https_first:
+            found_by_side["ours"] += ["ours %s" % p for p in heorder.same_choice_as_retail(hosts, attempted["ours"], attempted["retail"])]
     for side, found in found_by_side.items():
         (readings[0] if side == "ours" else readings[1])["he.control"] = "ok" if not found else "red (%d)" % len(found)
         problems += ["he.control %s" % p for p in found]
