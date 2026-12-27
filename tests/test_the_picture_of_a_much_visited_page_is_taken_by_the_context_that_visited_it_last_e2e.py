@@ -24,6 +24,7 @@ import pytest
 
 from _servers import LocalServer
 from _socks_servers import EXIT, Gateway
+from _waits import spare_processes
 
 pytestmark = pytest.mark.e2e
 
@@ -171,6 +172,8 @@ def _stay_quiet(page, seconds: int) -> None:
 
 
 def test_each_picture_leaves_by_the_context_that_visited_the_page_last(firefox_binary):
+    import psutil
+
     from invisible_playwright import InvisiblePlaywright
 
     site = _Site()
@@ -234,9 +237,11 @@ def test_each_picture_leaves_by_the_context_that_visited_the_page_last(firefox_b
             assert not heard, "the client must hear nothing of the pictures: %r" % heard
             # A picture of the first context taken before it closed reports too, but only the second's are all sure to be there.
             _check_what_the_pictures_read(site.reads, expected, of_second)
-            # One process left by each picture would be five more at the least.
-            left = _engine_processes(firefox_binary)
-            assert left <= before + 3, "processes of the pictures are left: %d before, %d after" % (before, left)
+            # One process left by each picture would be five more at the least. Between the two counts Firefox may only have filled its
+            # pool of preallocated processes, empty at worst when the first one was made: at most the size of the pool
+            # (``dom.ipc.processPrelaunch.fission.number``, ``_waits.spare_processes``) more.
+            left, pool = _engine_processes(firefox_binary), spare_processes(psutil.virtual_memory().total)
+            assert left <= before + pool, "processes of the pictures are left: %d before, %d after, a pool of %d" % (before, left, pool)
             second_page.goto(site.url(of_second[0]))
     finally:
         site.close()
