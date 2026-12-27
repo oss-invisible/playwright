@@ -45,6 +45,7 @@ function probe(el, type) {
 }
 for (const el of document.querySelectorAll('input,select'))
   for (const type of ['focus', 'blur', 'focusin', 'focusout', 'input', 'change']) probe(el, type);
+document.addEventListener('mousedown', () => { document.documentElement.dataset.pressed = '1'; });
 </script>"""
 
 READ = "document.getElementById('log').textContent"
@@ -208,6 +209,13 @@ def _retail(url: str, upload: str) -> Record:
 
             dialog("c", 0.5, bool, red)
 
+        def takes_a_press() -> bool:
+            at(600, 450)        # nothing is there
+            return driver.eval("document.documentElement.dataset.pressed === '1'")
+
+        # Retail takes no input of the user in the first moments of a document (dom.input_events.security.minNumTicks and minTimeElapsedInMS, on in this
+        # reference: _retail_input_floor), and a press sent then is lost for good. A press on nothing is made until the page hears one.
+        wait_for("the page never heard a press of the system", takes_a_press)
         return _perform(lambda expression: driver.eval(expression), {
             "focus": lambda: click("t"),
             "fill": lambda: typed("ab"),
