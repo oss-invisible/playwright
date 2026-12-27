@@ -5,7 +5,7 @@ between the two listeners; an event born inside JavaScript that is already runni
 ``fill()``, ``select_text()``, ``press()``, ``blur()``, a range, a color and ``set_input_files()`` gave the page ``False`` where a user gives it ``True``.
 
 THE SOURCE OF THE EXPECTATION is retail Firefox 162 driven by the mouse and the keyboard of the system (``SendInput``), measured in the same run on Windows: for each call the gesture a user
-would make for it, a click, keys, a choice in the open dropdown, the dialog of the system for a file and for a color. Retail is held to :data:`EXPECTED` first, so a change of Mozilla
+would make for it, a click, keys, a choice in the open dropdown, the dialog of the system for a file and for a color (filled in and closed by messages to the dialog, which no page hears). Retail is held to :data:`EXPECTED` first, so a change of Mozilla
 is told by this test and not absorbed. ``input`` of typed text, and ``input``/``change`` of a select and of a date, read ``False`` there: retail makes them from script (the editor's key
 listener, ``SelectChild``, ``datetimebox.js``), and ours keep that. On Linux there is no retail build and no system input in this leg, so ours is held to the table, which the Windows leg
 proves on retail.
@@ -18,7 +18,7 @@ import json
 import sys
 import time
 from functools import partial
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Tuple
 
 import pytest
 
@@ -29,6 +29,9 @@ from _waits import wait_until
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 _DEADLINE_S = 30.0
+
+#: The fields of red, green and blue of the colour dialog of the system, by their ids (dlgs.h, COLOR_RED to COLOR_BLUE).
+_COLOR_FIELDS = (706, 707, 708)
 
 # The records are the text of an element: both drivers read it the same way (Marionette sees no expando of the page).
 PAGE = """<!doctype html><meta charset=utf-8><title>t</title><body style='margin:0;height:600px'>
@@ -184,17 +187,26 @@ def _retail(url: str, upload: str) -> Record:
             click("d", 0.05)        # the first field of the box, the month of the US order of the runners' locale
             typed("03042026")
 
-        def dialog(element: str, across: float, ready: Callable[[str], bool], fill_in: Callable[[], None]) -> None:
-            """The dialog of the system a click on ``element`` opens, filled in and closed."""
+        def dialog(element: str, across: float, ready: Callable[[str], bool], fill_in: Callable[[Any], None], items: Tuple[int, ...] = ()) -> None:
+            """The dialog of the system a click on ``element`` opens, with the controls ``items``, filled in and closed with OK."""
             click(element, across)
-            wait_for("the dialog of the system never opened on #%s" % element, lambda: (lambda front: front[0] == "#32770" and ready(front[1]))(system.foreground()))
-            fill_in()
+            found: List[Any] = [None]
+
+            def opened() -> bool:
+                found[0] = system.dialog_in_front(*items)
+                return found[0] is not None and ready(system.foreground()[1])
+
+            wait_for("the dialog of the system never opened on #%s" % element, opened)
+            fill_in(found[0])
+            # OK by the command of its button, posted once, and not by Enter: the listeners hear the dialog closing with OK, however it was closed. Enter goes to
+            # whatever has the focus, and on the runner the colour dialog was left open, the focus still on the grid of its basic colours, after the keys sent for it.
+            system.press_ok(found[0])
             wait_for("the dialog of the system on #%s never closed" % element, lambda: system.foreground()[0] != "#32770")
 
         def files() -> None:
-            def name() -> None:
-                # Put in at once, not typed, and held there before Enter: the listeners hear the dialog closing with a file, however
-                # its name box was filled, and on the runner the box was found empty after Enter, with the dialog still open.
+            def name(window: Any) -> None:
+                # Put in at once, not typed, and held there before OK: the listeners hear the dialog closing with a file, however
+                # its name box was filled, and on the runner the box was found empty afterwards, with the dialog still open.
                 held: List[str] = []          # what the box held each time the path was put in
                 since = [0.0]
 
@@ -208,17 +220,16 @@ def _retail(url: str, upload: str) -> Record:
 
                 wait_for("the name box of the dialog on #f does not keep the path", stays)
                 print("the name box of the dialog on #f held %r each time the path was put in" % held)     # shown with a failure
-                system.key("enter")
 
             dialog("f", 0.08, lambda control: control == "Edit", name)
 
         def color() -> None:
-            def red() -> None:
-                system.key("r", "alt")      # the "&Red:" field of the fully open color dialog; green and blue are 0 already
-                typed("255")
-                system.key("enter")
+            def red(window: Any) -> None:
+                # Put in at once, as the name of the file is, in each field by its id: no control has to have the focus.
+                for item, value in zip(_COLOR_FIELDS, ("255", "0", "0")):
+                    system.set_item_text(window, item, value)
 
-            dialog("c", 0.5, bool, red)
+            dialog("c", 0.5, lambda control: True, red, _COLOR_FIELDS)
 
         def takes_input() -> bool:
             return driver.eval(TAKES_INPUT_JS)

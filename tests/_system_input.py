@@ -16,6 +16,7 @@ class SystemInput:
     BUTTONS = {("down", "left"): 0x0002, ("up", "left"): 0x0004, ("down", "right"): 0x0008, ("up", "right"): 0x0010}
     KEYUP = 0x0002
     WM_SETTEXT, WM_GETTEXT = 0x000C, 0x000D
+    WM_COMMAND, IDOK = 0x0111, 1
 
     def __init__(self) -> None:
         from ctypes import wintypes
@@ -46,6 +47,10 @@ class SystemInput:
         self._user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
         self._user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.c_void_p]
         self._user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, ctypes.c_void_p]
+        self._user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, ctypes.c_void_p]
+        self._user32.GetDlgItem.argtypes = [wintypes.HWND, ctypes.c_int]
+        self._user32.GetDlgItem.restype = wintypes.HWND
+        self._user32.IsWindowEnabled.argtypes = [wintypes.HWND]
         self._user32.SetProcessDPIAware()
 
     def _send(self, event) -> None:
@@ -104,3 +109,22 @@ class SystemInput:
         focused = self._front()[1]
         assert focused, "no control of the system has the focus"
         self._user32.SendMessageW(focused, self.WM_SETTEXT, 0, ctypes.create_unicode_buffer(characters))
+
+    def dialog_in_front(self, *items: int):
+        """The dialog of the system in front, once it has its OK button, enabled, and the controls ``items``; None until then."""
+        window = self._front()[0]
+        if self._class_of(window) != "#32770":
+            return None
+        button = self._user32.GetDlgItem(window, self.IDOK)
+        if not button or not self._user32.IsWindowEnabled(button) or not all(self._user32.GetDlgItem(window, item) for item in items):
+            return None
+        return window
+
+    def set_item_text(self, window, item: int, characters: str) -> None:
+        """Puts ``characters`` in the control ``item`` of the dialog ``window`` at once (``WM_SETTEXT``), whichever control has the focus."""
+        self._user32.SendMessageW(self._user32.GetDlgItem(window, item), self.WM_SETTEXT, 0, ctypes.create_unicode_buffer(characters))
+
+    def press_ok(self, window) -> None:
+        """The command of the OK button of the dialog ``window``, posted to it: whichever control has the focus, and with no key and no click of the system."""
+        posted = self._user32.PostMessageW(window, self.WM_COMMAND, self.IDOK, self._user32.GetDlgItem(window, self.IDOK))
+        assert posted, "PostMessage refused the command: error %d" % ctypes.get_last_error()
