@@ -201,7 +201,7 @@ def test_the_time_of_an_answer_without_the_catalogue_is_the_time_of_the_session_
 
         # The session's road: no context of the browser has a road of its own, so Firefox's own code sends the HEAD.
         def on_the_session_s_road():
-            del catalogue.requests[:]
+            catalogue.forget()
             catalogue.slow(FIRST_MS, LATER_MS)
             with _launch(firefox_binary, None, prefs) as browser:
                 context, page = _page_in(browser)
@@ -211,7 +211,7 @@ def test_the_time_of_an_answer_without_the_catalogue_is_the_time_of_the_session_
             return times
 
         def with_a_road_of_its_own(first, later):
-            del catalogue.requests[:]
+            catalogue.forget()
             with _launch(firefox_binary, None, dict(prefs, **{FIRST_PREF: first, LATER_PREF: later})) as browser:
                 context, page = _page_in(browser, own.proxy)
                 times = _timed(page, blank.url, 5)

@@ -9,7 +9,10 @@ hosts. It listens on both loopback families, on one port, because ``localhost`` 
 from __future__ import annotations
 
 import http.server
+import json
 import socket
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -68,13 +71,13 @@ class _LocalServer6(LocalServer):
     address_family = socket.AF_INET6
 
 
-class Catalogue:
-    """The stand-in of the model catalogue: it says yes to every HEAD and GET and records ``(method, path)`` in :attr:`requests`."""
+class _CatalogueServers:
+    """The two servers of the catalogue's stand-in, in the catalogue's own process (:func:`main`): the record of what was asked and the waits before an answer."""
 
     def __init__(self) -> None:
         requests: List[Tuple[str, str]] = []
         self.requests = requests
-        delays = self._delays = []
+        delays = self.delays = []
         lock = threading.Lock()
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -114,17 +117,72 @@ class Catalogue:
         for server in self._servers:
             _serve(server)
         self.port = first.server_port
+
+    def close(self) -> None:
+        for server in self._servers:
+            server.shutdown()
+            server.server_close()
+
+
+def main() -> None:
+    """The catalogue's process: both servers, their port on a line, then for each order read from stdin the record as it stands, until stdin closes."""
+    servers = _CatalogueServers()
+    print(servers.port, flush=True)
+    for line in sys.stdin:
+        order, arguments = json.loads(line)
+        if order == "slow":
+            servers.delays[:] = arguments
+        elif order == "forget":
+            del servers.requests[:]
+        print(json.dumps(servers.requests), flush=True)
+    servers.close()
+
+
+class Catalogue:
+    """The stand-in of the model catalogue: it says yes to every HEAD and GET and records ``(method, path)`` in :attr:`requests`.
+
+    It answers from a process of its own. In the test's process its threads stood still whenever that process did: on Windows that happened during the first call of
+    every browser measured, for up to 857 ms, and the test counted the wait as the browser's time."""
+
+    def __init__(self) -> None:
+        self._process = subprocess.Popen([sys.executable, str(Path(__file__).resolve())], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        line = self._process.stdout.readline()
+        if not line:
+            raise RuntimeError("the catalogue's process ended before it listened")
+        self.port = int(line)
         self.url = catalogue_url(self.port)
+
+    def _order(self, order: str, *arguments: int) -> List[Tuple[str, str]]:
+        self._process.stdin.write(json.dumps([order, arguments]) + "\n")
+        self._process.stdin.flush()
+        return [(method, path) for method, path in json.loads(self._process.stdout.readline())]
+
+    @property
+    def requests(self) -> List[Tuple[str, str]]:
+        """What was asked of the catalogue so far, in the order of arrival."""
+        return self._order("requests")
+
+    def forget(self) -> None:
+        """Empties :attr:`requests`."""
+        self._order("forget")
 
     def slow(self, first_ms: int, later_ms: int) -> None:
         """From now on the first request for a model is answered after ``first_ms``, each later one after ``later_ms``: the time a far catalogue takes."""
-        self._delays[:] = [first_ms, later_ms]
+        self._order("slow", first_ms, later_ms)
 
     def asked(self) -> List[List[str]]:
         """What the browser asked of the catalogue, as a set in order: ``[method, path]``, without the test's own paths."""
         return sorted([method, path] for method, path in set(self.requests) if not path.startswith(OWN_PATHS))
 
     def close(self) -> None:
-        for server in self._servers:
-            server.shutdown()
-            server.server_close()
+        self._process.stdin.close()
+        try:
+            self._process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            self._process.kill()
+            self._process.wait()
+        self._process.stdout.close()
+
+
+if __name__ == "__main__":
+    main()
