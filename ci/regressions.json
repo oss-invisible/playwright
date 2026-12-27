@@ -6158,6 +6158,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_a_font_with_cjk_bitmap_strikes_measures_as_on_windows_e2e.py::test_a_font_with_cjk_bitmap_strikes_measures_as_on_windows",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Japanese and Chinese fonts with bitmap strikes, and every font with no smoothing, were positioned in design space: a page on Linux read other widths and line heights than on Windows.",
+  "fix": "oss-invisible/playwright@5215bb0eb33aba142b56b2ac6a8e7ddb2b814181",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_pointer_server.py::test_an_element_that_comes_late_is_walked_to_like_one_that_was_there",
   "os": [
    "linux",
