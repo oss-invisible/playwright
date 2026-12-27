@@ -16,11 +16,10 @@ import statistics
 
 import pytest
 from _fission_frames import Sites, assert_other_process, launch, new_page, wait_for
+from _input_clock import TICK_MS
 
 pytestmark = pytest.mark.e2e
 
-#: The step of the system timer of Windows, in ms.
-TICK_MS = 15.625
 #: A page reads a timeStamp rounded to 1 ms, with jitter, so it is near the grid and not on it. Retail Firefox 162 on Windows, 125 reports a
 #: second, the three places below (run 52042103957): the distance from the grid that fits best has median 0.37-0.53 ms and 90th percentile
 #: 0.92-1.38 ms. The engine that does not put the time of an input on the grid, in the same run: 3.4-3.9 and 6.5-7.2 ms.

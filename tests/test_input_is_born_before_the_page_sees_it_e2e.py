@@ -16,12 +16,14 @@ from __future__ import annotations
 import statistics
 
 import pytest
+from _input_clock import STEP_MS
 
 pytestmark = pytest.mark.e2e
 
 #: How old an input event is when the page's handler reads it: the delivery latency the core declares
-#: (invisible_core.juggler._behaviour.InputLatency) plus the wait for the next tick of the engine's input clock. The typical event is at
-#: least the first of these old and one handled without delay is within the second, to the precision of the page's timer.
+#: (invisible_core.juggler._behaviour.InputLatency), plus up to one step of the clock of its stamp (``_input_clock``, STEP_MS). One handled
+#: without delay is within the second of these, plus that step, to the precision of the page's timer. The step is larger than the first, so
+#: the median of a stream no longer tells an event born at its dispatch: the test of the far latency below does.
 AGE_MIN_MS, AGE_MAX_MS = 2.0, 30.0
 TIMER_PRECISION_MS = 1.0
 
@@ -65,8 +67,7 @@ def test_every_key_and_move_is_born_before_its_handler_runs(firefox_binary):
         # so no load of the machine can turn it: a handler that runs late only makes the age more negative.
         ages = [r[1] for r in rows]
         assert all(age < 0.0 for age in ages), (kind, rows)
-        # Not born at its dispatch: the TYPICAL event (the median of the stream) is at least the lower age old (the page's timer has a
-        # precision of 1 ms).
+        # The TYPICAL event (the median of the stream) is at least the lower age old (the page's timer has a precision of 1 ms).
         # The load of the machine can only move this median away from zero, never towards it.
         assert statistics.median(ages) <= -(AGE_MIN_MS - TIMER_PRECISION_MS), (kind, statistics.median(ages), rows)
         # Not born further in the past than declared: AT LEAST ONE event of the stream is within the upper age.
@@ -74,16 +75,16 @@ def test_every_key_and_move_is_born_before_its_handler_runs(firefox_binary):
         # bound on each event nor one on the median is the product's; one event handled without delay proves the birth is not
         # backdated beyond the declared latency, and the load would have to delay every handler of the run to turn it red.
         youngest = max(ages)
-        assert youngest >= -(AGE_MAX_MS + TIMER_PRECISION_MS), (kind, youngest, rows)
+        assert youngest >= -(AGE_MAX_MS + TIMER_PRECISION_MS + STEP_MS), (kind, youngest, rows)
 
 
 #: A latency no dispatch or load of the machine can be mistaken for: the age of an event born with it is this much, whatever the machine does.
 FAR_LATENCY_MS = 2000.0
 
-FAR_PAGE = """<!doctype html><body>
+FAR_PAGE = """<!doctype html><body><input id=q>
 <script>
 window.L = [];
-for (const t of ['mousedown', 'mouseup', 'wheel']) document.addEventListener(t, e => {
+for (const t of ['mousedown', 'mouseup', 'wheel', 'keydown', 'keyup', 'mousemove', 'compositionstart', 'compositionend']) document.addEventListener(t, e => {
   L.push([t, e.timeStamp - performance.now()]);
 }, {capture: true, passive: true});
 </script>"""
@@ -111,6 +112,37 @@ def test_a_press_a_release_and_a_wheel_are_born_the_latency_the_client_declares_
         ages = [r[1] for r in log if r[0] == kind]
         assert ages, (kind, log)
         # half of the latency: the page reads the age after the event was born, so a slow machine only makes it older
+        assert all(age <= -FAR_LATENCY_MS / 2 for age in ages), (kind, ages, log)
+
+
+def test_a_key_a_move_and_an_inserted_text_are_born_the_latency_the_client_declares_before_the_page_sees_them(
+        firefox_binary, monkeypatch, engine_reaches):
+    """The same for the keys, the moves and the composition of an inserted text. The latency of the product is shorter than the step of the clock of
+    the stamps (``_input_clock``), so no age under it says whether an event was born at its dispatch; a latency of FAR_LATENCY_MS does: born at its
+    dispatch, an event is within one step of age."""
+    from invisible_core.juggler._behaviour import InputLatency
+    from invisible_playwright import InvisiblePlaywright
+
+    monkeypatch.setattr(InputLatency, "draw", lambda self, nonce: FAR_LATENCY_MS)
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
+                             headless=True) as browser:
+        page = browser.new_page()
+        page.set_content(FAR_PAGE)
+        page.focus("#q")
+        page.wait_for_function("age => performance.now() > age", arg=FAR_LATENCY_MS + 500)
+        page.keyboard.press("a")
+        page.keyboard.insert_text("ab")
+        # the pointer moves last: what the text changed on the screen is behind it
+        page.mouse.move(300, 200)
+        page.wait_for_function("() => L.some(r => r[0] === 'mousemove')")
+        log = page.evaluate("window.L")
+    kinds = ["keydown", "keyup", "mousemove"]
+    # before firefox-78 the composition of an inserted text was born at its delivery
+    if engine_reaches("firefox-78"):
+        kinds += ["compositionstart", "compositionend"]
+    for kind in kinds:
+        ages = [r[1] for r in log if r[0] == kind]
+        assert ages, (kind, log)
         assert all(age <= -FAR_LATENCY_MS / 2 for age in ages), (kind, ages, log)
 
 

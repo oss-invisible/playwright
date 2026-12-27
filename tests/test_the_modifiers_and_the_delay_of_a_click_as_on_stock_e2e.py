@@ -7,7 +7,7 @@ clicks, so a page reads both.
 ⛔ THE VERDICT IS "THE SAME AS STOCK" (``_stock_twin``): Playwright's own Firefox, driven by the stock Playwright client, runs the steps first, and ours
 must read the same events with the same fields. Three records: stock; ours with no humanizing, equal to stock event by event; ours with the hand, which
 walks the pointer to the element, so its moves are more than stock's: they are left out of the comparison and held by what every record must hold, that
-an event says a modifier is down only between the ``keydown`` and the ``keyup`` of its key. Times are read only as "at least ``delay``".
+an event says a modifier is down only between the ``keydown`` and the ``keyup`` of its key. Times are read only as "at least ``delay``": ours on the clock of the input messages of Windows (``_input_clock``), stock's on its own.
 
 Two presses of the script that are not meant as a pair are more than the double click rectangle apart: the stock client sends every click with a
 count of 1, while here close presses count up as on Windows (``test_close_clicks_count_as_on_windows_e2e.py``), and a script runs faster than the
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import pytest
 
+from _input_clock import interval_read
 from _stock_twin import both, run_twin
 from _window_origin import CASES
 
@@ -132,8 +133,11 @@ def _without_moves_of(log, step):
     return kept
 
 
-def _without_their_delay(record):
-    """The steps of ``record`` whose two presses and two releases are not each ``DELAY`` after the one before."""
+def _without_their_delay(record, stepped=False):
+    """The steps of ``record`` whose two presses and two releases are not each ``DELAY`` after the one before. ``stepped``: the stamps are on the clock of
+    the input messages (ours, not stock's), so each interval and the span of the three are read one step short at most."""
+    shortest = interval_read(DELAY)[0] if stepped else DELAY * (1 - MARGIN)
+    shortest_in_all = interval_read(3 * DELAY)[0] if stepped else 0
     short, step, stamps = [], "", {}
     for event, at in zip(record["log"], record["times"]):
         if event[0] == "step":
@@ -142,7 +146,7 @@ def _without_their_delay(record):
             stamps.setdefault(step, []).append(at)
     for name, ats in stamps.items():
         gaps = [round(later - earlier, 1) for earlier, later in zip(ats, ats[1:])]
-        if len(gaps) != 3 or min(gaps) < DELAY * (1 - MARGIN):
+        if len(gaps) != 3 or min(gaps) < shortest or ats[-1] - ats[0] < shortest_in_all:
             short.append((name, gaps))
     assert len(stamps) == 4, "BROKEN CONTROL: the delayed steps were not heard: %r" % sorted(stamps)
     return short
@@ -163,5 +167,5 @@ def test_the_modifiers_of_an_action_are_keys_as_on_stock(records):
 
 def test_the_delay_of_two_clicks_is_waited_between_them_as_on_stock(records):
     assert _without_their_delay(records["stock"]) == [], "BROKEN CONTROL: %r" % _without_their_delay(records["stock"])
-    assert _without_their_delay(records["ours"]) == [], _without_their_delay(records["ours"])
-    assert _without_their_delay(records["hand"]) == [], _without_their_delay(records["hand"])
+    assert _without_their_delay(records["ours"], stepped=True) == [], _without_their_delay(records["ours"], stepped=True)
+    assert _without_their_delay(records["hand"], stepped=True) == [], _without_their_delay(records["hand"], stepped=True)
