@@ -168,3 +168,19 @@ def test_a_request_made_while_the_parent_is_stopped_waits_only_behind_the_fetch(
                 process.resume()
         read = page.evaluate("() => window.asked")
     assert read == [["AbortError", second]], read
+
+
+def test_a_request_waits_when_the_platform_authenticator_was_asked_first(firefox_binary, fixture_server):
+    """The two WebAuthn services are chosen once, when the service is created, and the first call of a session can be
+    ``isUserVerifyingPlatformAuthenticatorAvailable()``, which the parent process answers on a background thread
+    (``WebAuthnTransactionParent::RecvRequestIsUVPAA``). The ``create()`` made after it waits like any other. Known-bad: a
+    service that gets its choice only when it is created on the main thread, so a page that asks this first has a
+    ``create()`` that ends by itself in a headless session."""
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, locale="en-US", timezone="America/New_York") as browser:
+        page = browser.new_page()
+        page.goto(fixture_server.replace("127.0.0.1", "localhost") + PAGE, timeout=60_000)
+        page.evaluate("() => PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()")
+        read = page.evaluate(ABORT_AND_ASK_AGAIN, {"kind": "create", "sameTask": False, "times": 1, "before": 1000, "barrier": True})
+    assert read == [["AbortError", "pending"]], read
