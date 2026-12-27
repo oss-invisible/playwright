@@ -602,6 +602,25 @@ jobs:
       - name: The 71 seeds, Linux against the retail Firefox of Windows (a seed with no reading is a failure)
         run: python scripts/coherence_judge.py "$RUNNER_TEMP/seed-readings" --all-values
 
+  # The start of a video (tests/test_the_start_of_a_video_e2e.py): one machine does not tell retail from retail at the margin of a load, so the rows
+  # wrapper.e2e.video_start.<n> only keep their raw times, each on its own machine, and the median over them is judged here, one system at a time.
+  # A record that is missing or short is red (scripts/ci_video_start_judge.py).
+  video-start:
+    name: e2e (the start of a video, over its machines)
+    needs: [core-on-index, e2e-rows, e2e-rows-windows]
+    if: always() && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: invpw-evidence-rows-{linux,windows}-wrapper.e2e.video_start.*-${{ github.run_id }}-[0-9]${{ inputs.copy }}
+          path: ${{ runner.temp }}/video-start
+      - name: Ours starts a video in the time retail takes, over the machines of this round
+        run: python scripts/ci_video_start_judge.py "$RUNNER_TEMP/video-start" --required ci/required-suites.json
+
   # ``Control+A`` selects all in a field, on the PUBLISHED engine and the core this package pins, on Windows, where the keyboard of a real
   # user is: the shortcut letter used to reach the browser as Control+Shift+A (invisible-core 63.66.0 fixes it). The e2e is red on the
   # keyboard that held Shift for the capital A (tests/test_control_a_selects_all_in_a_field_e2e.py: 5 ways to press it x an <input> and a
@@ -2055,6 +2074,13 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.tooltip, part: 1, of: 1 }
           - { suite: wrapper.e2e.stock_twin.intersection, part: 1, of: 1 }
           - { suite: wrapper.e2e.stock_twin.bodies, part: 1, of: 1 }
+          - { suite: wrapper.e2e.video_start.1, part: 1, of: 1 }
+          - { suite: wrapper.e2e.video_start.2, part: 1, of: 1 }
+          - { suite: wrapper.e2e.video_start.3, part: 1, of: 1 }
+          - { suite: wrapper.e2e.video_start.4, part: 1, of: 1 }
+          - { suite: wrapper.e2e.video_start.5, part: 1, of: 1 }
+          - { suite: wrapper.e2e.video_start.6, part: 1, of: 1 }
+          - { suite: wrapper.e2e.video_start.7, part: 1, of: 1 }
           - { suite: wrapper.e2e.stock_twin.popup_blocker, part: 1, of: 1 }
           - { suite: wrapper.e2e.stock_twin.first_request, part: 1, of: 1 }
           - { suite: wrapper.e2e.stock_twin.frame_start, part: 1, of: 1, display: true }
@@ -2226,6 +2252,13 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.tooltip, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.intersection, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.bodies, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.video_start.1, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.video_start.2, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.video_start.3, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.video_start.4, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.video_start.5, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.video_start.6, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.video_start.7, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.popup_blocker, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.first_request, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.frame_start, part: 1, of: 1, runner: windows-latest }

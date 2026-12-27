@@ -162,7 +162,7 @@ EXCLUDED = {
     "tests/test_a_frame_of_another_site_starts_as_on_retail_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.frame_start: the same frame of another site on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_start_of_a_video_e2e.py":
-        (_BOTH, "wrapper.e2e.stock_twin.bodies (second file): the times of the start of a video on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+        (_BOTH, "wrapper.e2e.video_start.<n>: the times of the start of a video on retail Firefox 162 and on ours, one machine a row, which only the legs of those rows install; the whole-suite rows have no reference"),
     "tests/test_a_press_done_again_gives_the_page_the_events_of_a_retail_hand_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.press_again: the same button drawn again while it is pressed, on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py":

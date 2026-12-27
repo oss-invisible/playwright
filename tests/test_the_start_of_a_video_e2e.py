@@ -11,15 +11,20 @@ hidden desktop of its own, as ours does with ``headless=True``: on the desktop o
 ``visibilityState`` hidden, with times up to 39% apart between two retail browsers (ten machines, the run 52173853592 of the engine repository; on two hidden desktops
 they stand within 0.25 ms).
 
-THE VERDICT. The page's clock moves in steps of 1 ms and these times are a few steps long, so one visit says little: the visits of each browser are added in groups
-of ``GROUP`` and the median of the sums of ours must be within ``MARGIN`` of the median of the sums of retail, both ways, for each of the two phases and each of the
-two times; two times of a visit under a step of the page's clock apart are the same whatever their share (``told_apart``, scripts/ci_two_looks.py).
-``VISITS`` is what the margin needs: retail against retail, over 40 visits a browser, differs by more than 5% about one time in five."""
+THE VERDICT IS NOT HERE. One run of this file is one machine: it keeps every raw time in the folder the e2e jobs upload and judges none. A job of the round reads the
+records of all the machines, one for each row ``wrapper.e2e.video_start.<n>`` of ci/required-suites.json, and judges the median across them of the differences
+between ours and retail (scripts/ci_video_start_judge.py): the margin of a load, and two times a step of the page's clock apart at least.
+
+WHY SEVERAL MACHINES. A machine alone does not tell retail from retail at that margin:
+- the run 52173853592 of the engine repository, retail against retail on two hidden desktops, 600 visits a browser, ten Windows machines: a machine alone is past the
+  margin on 3 of the 10; drawn again from those records, the median over 1, 3, 5 and 7 machines is past it 30%, 8.4%, 2.6% and 0.8% of the times;
+- the run 52178189658, on each of ten machines three pairs of launches of 200 visits and the median of the three: past the margin on 9 of the 10 (the two browsers of
+  a pair read the same side of each other in every pair), so more launches on one machine do not take the place of more machines.
+``VISITS`` is what one machine reads."""
 from __future__ import annotations
 
 import json
 import os
-import statistics
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler
@@ -35,24 +40,17 @@ from _watchdog_log import EVIDENCE_FOLDER
 from _window_origin import CASES, DEADLINE_S, launch_case
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from ci_two_looks import told_apart  # noqa: E402
+from ci_video_start_reading import BROWSERS, RECORD, of_a_machine  # noqa: E402
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]     # the verdict reads durations: the e2e run gives such a test the machine alone
 
 CASE = "1920x1080-dpr1.0"
 VIDEO = Path(__file__).parent / "data" / "declared_codecs" / "vp8.webm"
 
-#: The visits of each browser that are read, after ``WARM_UP`` that are not; ``GROUP`` consecutive ones are added before the median. Source: retail against retail, drawn
-#: again from the visits of the run 51796143201 (Windows): with 600 visits a browser a reading of the four is past the margin about one time in a hundred.
+#: The visits of each browser that are read, after ``WARM_UP`` that are not.
 VISITS = 600
 WARM_UP = 10
-GROUP = 10
-#: The margin of a time of a load: under it two times are the same.
-MARGIN = 0.05
-
-PHASES = ("parse", "loaded")
-TIMES = ("metadata", "data")
-BROWSERS = ("ours", "retail")
+SYSTEM = "windows" if sys.platform == "win32" else "linux"
 
 PAGE = b"""<!doctype html><meta charset="utf-8"><title>the start of a video</title>
 <video id="parsed" muted preload="auto"></video>
@@ -142,21 +140,14 @@ class _Site(LocalServer):
         return times
 
 
-def _median_of_sums(values: List[float]) -> float:
-    return statistics.median(sum(values[at:at + GROUP]) for at in range(0, len(values) - GROUP + 1, GROUP))
-
-
-def _keep(record: Dict[str, Any]) -> None:
-    """Every raw time, in the folder the e2e jobs upload; nothing off a runner. A failed write never replaces the verdict."""
+def _keep(visits: Dict[str, List[Dict[str, float]]]) -> None:
+    """Every raw time, in the folder the e2e jobs upload, for the job that judges; nothing off a runner."""
     runner = os.environ.get("RUNNER_TEMP")
     if not runner:
         return
-    path = Path(runner) / EVIDENCE_FOLDER / "the-start-of-a-video.json"
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(record) + "\n", encoding="utf-8")
-    except OSError:
-        pass
+    path = Path(runner) / EVIDENCE_FOLDER / RECORD
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"system": SYSTEM, "visits_wanted": VISITS, "visits": visits}) + "\n", encoding="utf-8")
 
 
 def test_the_start_of_a_video_takes_the_time_of_retail(firefox_binary):
@@ -180,17 +171,8 @@ def test_the_start_of_a_video_takes_the_time_of_retail(firefox_binary):
     finally:
         site.shutdown()
         site.server_close()
-        _keep(visits)
 
-    readings, red = [], []
-    for phase in PHASES:
-        for time_name in TIMES:
-            key = "%s_%s" % (phase, time_name)
-            ours, retail = (_median_of_sums([times[key] for times in visits[name]]) for name in BROWSERS)
-            line = "%s, loadstart to loaded%s: ours %.1f ms, retail %.1f ms (%+.1f%%)" % (phase, time_name, ours / GROUP, retail / GROUP, 100.0 * (ours - retail) / retail)
-            readings.append(line)
-            if abs(ours - retail) > MARGIN * retail and told_apart((ours - retail) / GROUP):
-                red.append(line)
-    print("\n".join(readings))
-    assert not red, ("the start of a video is past %d%% and a step of the page's clock from retail Firefox 162 (median of the sums of %d visits, %d visits a browser):\n  %s"
-                     % (round(100 * MARGIN), GROUP, VISITS, "\n  ".join(readings)))
+    _keep(visits)
+    assert all(len(visits[name]) == VISITS for name in BROWSERS), {name: len(visits[name]) for name in BROWSERS}
+    for key, (ours, retail) in of_a_machine(visits).items():
+        print("%s, this machine alone: ours %.2f ms, retail %.2f ms" % (key, ours, retail))

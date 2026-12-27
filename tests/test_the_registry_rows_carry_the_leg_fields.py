@@ -100,6 +100,8 @@ def _load():
 
 
 verdict = _load()
+# the machines of the start of a video: one row each, as many as the list has, every one with the retail Firefox on both systems
+EXPECTED.update({row["id"]: {"needs_retail": ["linux", "windows"]} for row in verdict.effective_rows(REQUIRED) if row["id"].startswith("wrapper.e2e.video_start.")})
 
 
 def _row(**over):
