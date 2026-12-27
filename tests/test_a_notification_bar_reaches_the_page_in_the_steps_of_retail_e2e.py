@@ -4,8 +4,10 @@ The bar is the popup blocker's, for a ``window.open`` with no gesture (``_notifi
 page reads the change of its height in several frames, never in one jump, with a ``resize`` for each. Three windows: the maximized one of the default viewport,
 one of a viewport the client chose at birth, and one of a viewport of the client that it sets again while the bar is up (the window is the one of the command,
 and the bar takes from the content whoever chose it). The retail window has the content area of ours and the toolbars of its system, so what is compared with it everywhere is how
-the readings of the page move; on Windows, where the retail is the one of the declared system, the heights too. Marionette's recommended prefs turn the blocker
-off, so both browsers run without them, and with animations on (a Windows runner may ask the system for reduced motion).
+the readings of the page move, the window of the page included (how many heights it has while the bar slides, and while it is sized); on Windows, where the retail
+is the one of the declared system, the heights of the page too. Both scales are read: at 1.25 the height of a bar is not a whole number of CSS pixels, where a
+window measured apart from its content moves by one. Marionette's recommended prefs turn the blocker off, so both browsers run without them, and with animations
+on (a Windows runner may ask the system for reduced motion).
 """
 from __future__ import annotations
 
@@ -22,7 +24,7 @@ from _window_origin import DEADLINE_S, wait_for
 
 pytestmark = pytest.mark.e2e
 
-CASE = "1920x1080-dpr1.0"
+CASES = ["1920x1080-dpr1.0", "1920x1080-dpr1.25"]
 AT_BIRTH = {"width": 1280, "height": 720}
 WITH_THE_BAR_UP = {"width": 1000, "height": 600}
 
@@ -93,6 +95,11 @@ def _moved(phase: Dict[str, Any]) -> float:
     return phase["steps"][-1][1] - phase["steps"][0][1]
 
 
+def _window_heights(phase: Dict[str, Any]) -> int:
+    """How many heights the window of the page had over the phase: one when the window stays where it is."""
+    return len({step[2] for step in phase["steps"]})
+
+
 def _assert_bar(record: Dict[str, Any], who: str, window: str) -> None:
     for name, way in (("arrival", 1), ("leaving", -1)):
         phase = record[name]
@@ -111,23 +118,26 @@ def _assert_bar(record: Dict[str, Any], who: str, window: str) -> None:
 
 
 @pytest.mark.parametrize("window", ["default", "chosen-at-birth", "set-with-the-bar-up"])
-def test_a_notification_bar_reaches_the_page_in_the_steps_of_retail(window, firefox_binary, monkeypatch):
+@pytest.mark.parametrize("case", CASES)
+def test_a_notification_bar_reaches_the_page_in_the_steps_of_retail(case, window, firefox_binary, monkeypatch):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
     sized: Dict[str, Any] = {}
     with Sites() as sites:
         sites.route("A", "/page", PAGE)
         sites.route("A", "/opened", "<!doctype html><title>opened</title>")
-        retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(sites, window, sized, driver),
+        retail, ours = run_retail_twin(case, firefox_binary, lambda driver: _measure(sites, window, sized, driver),
                                        prefs={"remote.prefs.recommended": False, "ui.prefersReducedMotion": 0})
-    print("%s: retail %r\n%s: ours %r" % (window, retail, window, ours))
+    print("%s %s: retail %r\n%s %s: ours %r" % (case, window, retail, case, window, ours))
     # the control of the reference: without the blocker, or with a retail that does not slide, the two records would say nothing
     try:
         assert retail["scales"]["blocker"] is True, "the retail runs with the popup blocker off"
         _assert_bar(retail, "retail", window)
     except AssertionError as error:
         raise AssertionError("BROKEN CONTROL, no finding about ours: %s" % error) from error
-    said = both(CASE, retail, ours, "retail")
+    said = both(case, retail, ours, "retail")
     assert ours["scales"]["blocker"] is True, "ours runs with the popup blocker off%s" % said
+    for name in [key for key in ("arrival", "resize", "leaving") if key in ours]:
+        assert _window_heights(ours[name]) == _window_heights(retail[name]), "%s: the window of ours does not move as the retail's: %r, retail %r%s" % (name, ours[name], retail[name], said)
     _assert_bar(ours, "ours", window)
     for name in ("arrival", "leaving"):
         fact = "one resize for each height"
