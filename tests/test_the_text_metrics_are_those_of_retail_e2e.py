@@ -102,7 +102,11 @@ def test_the_text_metrics_are_those_of_retail(firefox_binary, monkeypatch, page_
 
     assert len(retail["metrics"]) == len(FAMILIES) * len(STYLES), "retail answered %d of %d" % (len(retail["metrics"]), len(FAMILIES) * len(STYLES))
     # Known-bad control: the set holds families with no bold face, or the synthesized bold is not read at all.
-    assert synthetic_bold_families(bundle_manifest(), FAMILIES), "no family of the set is without a bold face: no synthesized bold is read"
+    manifest = bundle_manifest()
+    # A page asks these two names and they are no family of the manifest: a variable font is listed by its named instances, as DirectWrite does (F357).
+    outside = [f for f in FAMILIES if f not in manifest.faces]
+    assert outside == ["Segoe UI Variable", "Sitka"], "the names asked and the families of the manifest moved apart: %r" % (outside,)
+    assert synthetic_bold_families(manifest, [f for f in FAMILIES if f in manifest.faces]), "no family of the set is without a bold face: no synthesized bold is read"
     differing = {k: (v, ours["metrics"].get(k)) for k, v in retail["metrics"].items() if v != ours["metrics"].get(k)}
     assert not differing, ("%d of %d family/style metrics differ from retail ([width, actual ascent, actual descent, actual left, actual right, font ascent, font descent] retail, ours): %r"
                            % (len(differing), len(retail["metrics"]), differing))
