@@ -7,8 +7,9 @@ THE SOURCE OF THE EXPECTATION is retail Firefox 162 driven by the real mouse of 
 from where the lock left it, and one more after the lock, from where the lock found the cursor (Firefox puts it back there). On Linux there is no retail build and no system mouse, so ours is held
 to the rule alone, which the Windows leg proves on retail.
 
-The lock is taken by the top document and by a frame of another site. Ours runs on the hidden desktop and, on Windows, also with its window on the screen: only there does Firefox put the
-cursor of the system on the centre of the window.
+The lock is taken by the top document and by a frame of another site. Ours runs on the hidden desktop and, on Windows, also with its window on the screen and in front: only there does Firefox
+put the cursor of the system on the centre of the window. A window opened by a process of a test does not get the front of the desktop by itself, so retail's and ours are asked for it: otherwise
+the mouse of the system would go to whatever window covers that point of the screen.
 
 It carries ``wall_clock``: the system cursor and the window in front are one per desktop.
 """
@@ -22,6 +23,7 @@ from typing import Any, Callable, Dict, List, Tuple
 import pytest
 
 from _fission_frames import Sites
+from _foreign_window import browser_window, take_the_front
 from _system_input import SystemInput
 from _waits import wait_until
 
@@ -171,6 +173,8 @@ win.focus();
 const b = win.gBrowser.selectedBrowser.getBoundingClientRect();
 return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY + b.top, dpr: win.devicePixelRatio});
 """)
+        window = browser_window()
+        assert window and take_the_front(window), "BROKEN CONTROL: the window of retail did not get the front of the desktop"
         mouse = SystemInput()
 
         def position() -> Tuple[float, float]:
@@ -217,6 +221,8 @@ def _ours(firefox_binary: str, url: str, where: str, headless: bool) -> Dict[str
         assert wait_until(lambda: len(page.frames) == 2 and frame().evaluate("() => !!document.getElementById('log')"), _DEADLINE_S, lambda: page.wait_for_timeout(100))
         if not headless:
             page.bring_to_front()
+            window = browser_window()
+            assert window and take_the_front(window), "the window of the browser did not get the front of the desktop"
         asked = [0.0, 0.0]
 
         def move_to(x: float, y: float) -> None:
