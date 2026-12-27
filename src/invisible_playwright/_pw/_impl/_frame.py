@@ -306,29 +306,38 @@ class Frame(ChannelOwner):
             raise Error(
                 "state: expected one of (load|domcontentloaded|networkidle|commit)"
             )
-        waiter = self._setup_navigation_waiter("wait_for_load_state", timeout)
+        # MODIFIED by invisible_playwright: the engine sends the requests of a page only while somebody listens for them, so the server
+        # is told that this wait counts them, for as long as it lasts.
+        page = self._page if state == "networkidle" and state not in self._load_states else None
+        if page:
+            page._count_network_idle_wait(1)
+        try:
+            waiter = self._setup_navigation_waiter("wait_for_load_state", timeout)
 
-        if state in self._load_states:
-            waiter.log(f'  not waiting, "{state}" event already fired')
-            # TODO: align with upstream
-            waiter._fulfill(None)
-        elif self._detached:
-            # FORK: a detach delivered in the same turn as the end of the
-            # navigation came before this wait was armed, and no event is left
-            # to reject it (F230).
-            waiter._reject(Error("Navigating frame was detached!"))
-        else:
+            if state in self._load_states:
+                waiter.log(f'  not waiting, "{state}" event already fired')
+                # TODO: align with upstream
+                waiter._fulfill(None)
+            elif self._detached:
+                # FORK: a detach delivered in the same turn as the end of the
+                # navigation came before this wait was armed, and no event is left
+                # to reject it (F230).
+                waiter._reject(Error("Navigating frame was detached!"))
+            else:
 
-            def handle_load_state_event(actual_state: str) -> bool:
-                waiter.log(f'"{actual_state}" event fired')
-                return actual_state == state
+                def handle_load_state_event(actual_state: str) -> bool:
+                    waiter.log(f'"{actual_state}" event fired')
+                    return actual_state == state
 
-            waiter.wait_for_event(
-                self._event_emitter,
-                "loadstate",
-                handle_load_state_event,
-            )
-        await waiter.result()
+                waiter.wait_for_event(
+                    self._event_emitter,
+                    "loadstate",
+                    handle_load_state_event,
+                )
+            await waiter.result()
+        finally:
+            if page:
+                page._count_network_idle_wait(-1)
 
     def _timeout(self, timeout: Optional[float]) -> float:
         timeout_settings = (

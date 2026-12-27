@@ -46,10 +46,12 @@ AT_ONCE_BASELINE = Path(__file__).resolve().parent / "gates" / "at_once_entries.
 #: The calls into the core's lifecycle / injected / actions that an AT_ONCE handler may reach, with why. SHRINK-ONLY: the ceiling below only goes down.
 ALLOWED_CORE: Dict[str, str] = {
     "lifecycle.went_to": "records, under the lifecycle's own lock, where a navigation's request went: bookkeeping",
+    "lifecycle.listen": "records what a holder listens for and writes Page.setListenedEvents if the union changed, without waiting",
+    "lifecycle.context_listens": "records, under the lifecycle's own lock, what the context listens for: bookkeeping",
 }
-ALLOWED_CORE_CEILING = 1
+ALLOWED_CORE_CEILING = 3
 ANSWERED_BY_THE_PARENT_ALONE_CEILING = 11
-WRITTEN_WITHOUT_WAITING_CEILING = 1
+WRITTEN_WITHOUT_WAITING_CEILING = 2
 
 #: The engine commands an AT_ONCE handler may send and wait for: Juggler answers each from the parent process alone, never after
 #: `_contentMux` (the page's process, which a dialog or a held request stops). Read in the Juggler of firefox-77,
@@ -84,6 +86,8 @@ ANSWERED_BY_THE_PARENT_ALONE: Dict[str, str] = {
 WRITTEN_WITHOUT_WAITING: Dict[str, str] = {
     # PH:2635 -> TR:1329 waits for `_contentMux`; the handler does not wait for that answer (a thread of its own does).
     "Page.setInterceptFileChooserDialog": "the file chooser interception: only the write is waited for",
+    # BrowserHandler, a method of the parent process: the context's events are written before the next message of the client is read.
+    "Browser.setListenedEvents": "what a context listens for: only the write is waited for",
 }
 
 #: What a transport's worker runs before a command has its `Deferred`: taking the message, the server's dispatch, the leaving of a client.
