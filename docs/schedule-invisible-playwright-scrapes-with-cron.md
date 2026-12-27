@@ -193,7 +193,7 @@ set any variables the engine needs explicitly:
 0 */2 * * *  scraper  sleep $(( RANDOM \% 2400 )); INVISIBLE_PLAYWRIGHT_CACHE_DIR=/var/cache/engines /opt/venv/bin/python /srv/scrape_job.py >> /var/log/scraper.log 2>&1
 ```
 
-The browser starts only with a [tracking](tracking.md) key, kept per user. Run
+The browser takes commands only with a [tracking](tracking.md) key, kept per user. Run
 `invisible-playwright key` once as the user of the job, here `scraper`.
 
 In a container, cache the engine on a volume so it is downloaded once rather than on

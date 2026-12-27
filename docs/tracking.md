@@ -1,13 +1,13 @@
 ---
 title: "Tracking"
-description: "invisible_playwright starts only with a free personal key, and a key turns tracking on: how to get one, what is recorded, when it is sent, how long it is kept, and how to run it on a server."
+description: "The browser takes commands only with a free personal key, and a key turns tracking on: how to get one, what is recorded, when it is sent, how long it is kept, and how to run it on a server."
 parent: "Documentation"
 nav_order: 7
 ---
 
 # Tracking
 
-invisible_playwright starts only with a personal key, and a key turns tracking on.
+The browser takes commands only with a personal key, and a key turns tracking on.
 Tracking is a diary of the commands your script sends to the browser. It is kept on
 your disk and sent to the project's server when the browser closes. The key is tied
 to your email address, and the diaries can be used to report misuse, including to
@@ -86,7 +86,7 @@ also send your key there to renew it.
 ## The key over time
 
 The key lasts 30 days and is renewed by itself. If your diaries stop reaching the
-server, it is no longer renewed and the browser no longer starts.
+server, it is no longer renewed and launches stop.
 
 - The renewal happens before a launch, once the key has expired. It goes through the
   proxy of the launch, or through the proxy of your environment when the launch has
@@ -154,7 +154,7 @@ address in
 The diaries can be used to report misuse, including to the police.
 
 Diaries are stored in the European Union, on Cloudflare, for 12 months, then removed. To
-have your records deleted, write to that address. Removed records can remain in the
+have your records deleted, write to that address from the email of your GitHub account. Removed records can remain in the
 database backup for up to 30 days.
 
 ## Your email and your IP address

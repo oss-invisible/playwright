@@ -180,8 +180,8 @@ CMD ["python", "monitor.py"]
 ```
 
 `invisible.env` holds one line, `INVISIBLE_KEY=` followed by your
-[tracking](tracking.md) key; only you should be able to read it. The browser starts
-only with a key.
+[tracking](tracking.md) key; only you should be able to read it. The browser takes
+commands only with a key.
 
 ## The honest caveat: a stable fingerprint is not a stable session
 

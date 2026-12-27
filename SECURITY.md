@@ -29,7 +29,7 @@ Include:
 ## Tracking records
 
 The same address is the contact for [tracking](docs/tracking.md). To have your
-records deleted, write there.
+records deleted, write there from the email of your GitHub account.
 
 ## Scope
 
