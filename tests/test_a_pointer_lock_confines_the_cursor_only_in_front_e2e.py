@@ -3,7 +3,7 @@
 A driven browser takes the input of its client also when it is behind another application or on a desktop of its own, so a page there can
 take the pointer lock. What the lock asks of Windows (``ClipCursor``, ``SetCursorPos``) acts on the one cursor of the session: that of
 whoever is working in the other window. On retail only the window in front holds the lock, so the engine asks only while its window is that
-one. The page keeps the lock and the moves of the client either way, and in front the cursor is confined as on retail.
+one. The page keeps the lock and the moves of the client either way, and in front the cursor is confined as on retail. The mouse of the user over a part of the window that shows is taken back to the centre only in front.
 
 The warp of the cursor comes with an input of the mouse injected into the session (``SendInput``), which Windows takes as an input of its user (``GetLastInputInfo``): the engine injects it only in front too.
 
