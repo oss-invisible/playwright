@@ -1,12 +1,16 @@
-"""A measure on a branch of its own, never merged: the load of the long page on retail and on ours with one piece taken out at a time.
+"""A measure on a branch of its own, never merged: the load of the long page on retail and on ours, with what the launch gives the browser taken apart.
 
-Arms, alternated on one machine:
+Arms, alternated on one machine (``PROBE_ARMS``, a comma list):
   retail      Firefox 162.0.2 driven by Marionette
-  ours        the browser of the run, as it is
-  nocopy      a copy of it that keeps no copy of any response body
-  nolistener  a copy of it that puts no listener of the automation on the channel of a document
-  plain       the browser of the run driven by Marionette, with no automation of ours in it
-  plainprefs  the same with the prefs the launcher gives ours
+  ours        the browser of the run, as it is, driven by the client
+  plain       the browser of the run driven by Marionette, with no pref and no environment of ours
+  plainprefs  the same with every pref and the environment the launcher gives ours
+  prefsonly   every pref, the environment of the job
+  envonly     the environment of the launch, no pref
+  zoomprefs   the environment of the launch and the ``zoom.stealth.*`` prefs
+  restprefs   the environment of the launch and every other pref
+  oursnomove  ours without the ``page.move`` the client makes after the first ``goto``
+  retailpointer, plainpointer  retail and plain with the pointer brought to the same point after the first ``goto``, by the chrome, as the Marionette driver moves it
 
 ``PROBE_GESTURE`` is ``same`` (the second ``goto`` of the page already open) or ``new`` (the first load of a new window).
 Each browser of ours driven by the client runs in a process of its own: ``python <this file> <firefox> <gesture>``.
@@ -15,14 +19,12 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import statistics
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-import zipfile
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -34,27 +36,29 @@ TESTS = Path(__file__).resolve().parent
 ROUNDS = 16
 READ = """(() => { const n = performance.getEntriesByType('navigation')[0];
   return {v: [n.fetchStart, n.requestStart, n.responseStart, n.responseEnd, n.domInteractive, n.domContentLoadedEventEnd, n.loadEventEnd],
-          gap: window.probe.gap}; })()"""
-FILE = "modules/juggler/NetworkObserver.js"
-MARK = ("{ try { const f = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile); f.initWithPath(%s); if (!f.exists()) f.create(0, 420); }"
-        " catch (e) { Cu.reportError(e); } }")
-EDITS = {
-    "nocopy": ("  _keepBody() {\n",
-               "  _keepBody() {\n    if (!this.probeMarked) { this.probeMarked = 1; @MARK@ }\n    return null;\n"),
-    "nolistener": ("this._originalListener = httpChannel.setNewListener(this);",
-                   "if (httpChannel.isMainDocumentChannel) @MARK@\n    else this._originalListener = httpChannel.setNewListener(this);"),
-}
+          gap: window.probe.gap, hover: document.documentElement.matches(':hover'), inner: [window.innerWidth, window.innerHeight]}; })()"""
 
 
-def _load(driver: Any, url: str, gesture: str) -> Dict[str, Any]:
+def _point(driver: Any) -> None:
+    """The pointer comes to the point ``page.move`` of ours takes it to, clamped inside the content area: two moves, so the last one is a move whatever the driver remembers."""
+    width, height = driver.eval("[window.innerWidth, window.innerHeight]")
+    x, y = min(960, width - 20), min(540, height - 20)
+    driver.move(x - 3, y - 3)
+    driver.move(x, y)
+
+
+def _load(driver: Any, url: str, gesture: str, pointer: bool) -> Dict[str, Any]:
     from _waits import wait_until
     from _window_origin import DEADLINE_S
     from test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e import _new_window
 
     with _new_window(driver) as page:
         page.goto(url)
-        if page.kind == "ours":
-            page.move(960, 540)
+        if pointer:
+            if page.kind == "ours":
+                page.move(960, 540)
+            else:
+                _point(page)
         if gesture == "same":
             wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
             page.goto(url)
@@ -78,9 +82,12 @@ def _arm(binary: str, gesture: str) -> None:
         launcher = InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, humanize=False)
         with launcher as browser:
             driver = PlaywrightDriver(browser.new_context().new_page(), None)
-            print("ARM " + json.dumps({"ready": True, "prefs": launcher._build_prefs()}), flush=True)
+            prefs = launcher._build_prefs()
+            env = launcher._build_env(dict(prefs))
+            print("ARM " + json.dumps({"ready": True, "prefs": prefs, "env_set": {k: v for k, v in env.items() if os.environ.get(k) != v},
+                                       "env_removed": [k for k in os.environ if k not in env]}), flush=True)
             for line in sys.stdin:
-                print("ARM " + json.dumps(_load(driver, json.loads(line)["url"], gesture)), flush=True)
+                print("ARM " + json.dumps(_load(driver, json.loads(line)["url"], gesture, os.environ.get("PROBE_NOMOVE") != "1")), flush=True)
     finally:
         patch.undo()
 
@@ -120,46 +127,6 @@ class _Ours:
                 self.process.kill()
 
 
-def _variant(binary: Path, arm: str, away: Path) -> Dict[str, Any]:
-    """A copy of the browser with one edit of the automation, sealed as the original is, and the folder where its edit says it ran."""
-    root = away / arm
-    shutil.copytree(binary.parent, root, symlinks=True)
-    old, new = EDITS[arm]
-    omni = root / "omni.ja"
-    if omni.exists():
-        from invisible_core.jar import open_jar
-
-        jar = open_jar(omni)
-        names = sorted(jar.names())
-        source = jar.read(FILE).decode("utf-8")
-    else:
-        source = (root / FILE).read_text(encoding="utf-8")
-    count = source.count(old)
-    if count != 1:
-        raise RuntimeError("the text the arm %s replaces appears %d times" % (arm, count))
-    mark = away / ("mark-%s" % arm)
-    mark.mkdir()
-    edited = source.replace(old, new.replace("@MARK@", MARK % json.dumps(str(mark / arm))))
-    print("variant %s: omni.ja %s, in it %s, precompiled %d, loose file %s" % (
-        arm, omni.exists(), [n for n in names if "NetworkObserver" in n] if omni.exists() else None,
-        sum(n.startswith(("jsloader", "jssubloader")) for n in names) if omni.exists() else 0, (root / FILE).exists()))
-    if omni.exists():
-        with zipfile.ZipFile(root / "omni.new", "w", zipfile.ZIP_STORED) as out:
-            for name in names:
-                if name == FILE:
-                    out.writestr(name, edited.encode("utf-8"))
-                elif "NetworkObserver" not in name:
-                    out.writestr(name, jar.read(name))
-        os.replace(root / "omni.new", omni)
-    else:
-        (root / FILE).write_text(edited, encoding="utf-8", newline="\n")
-    program = root / binary.name
-    seal = away / ("seal-%s.json" % arm)
-    plan = json.loads((TESTS.parent / "probe" / "run.json").read_text(encoding="utf-8"))
-    subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", str(program), "--tag", plan["tag"], "-o", str(seal)], check=True, stdout=subprocess.DEVNULL)
-    return {"binary": str(program), "env": {"INVISIBLE_SEAL_FILE": str(seal), "INVPW_BINARY_PATH": str(program)}, "mark": mark / arm}
-
-
 def _trim(values: List[float]) -> float:
     ordered = sorted(values)
     cut = len(ordered) // 10
@@ -178,11 +145,42 @@ def _report(label: str, loads: Dict[str, List[Dict[str, Any]]]) -> None:
         if not read:
             continue
         parts = [_intervals(one["v"]) for one in read]
-        print("%-10s n=%d " % (arm, len(read)) + " | ".join("%s %.1f/%.1f" % (key, statistics.median([p[key] for p in parts]), _trim([p[key] for p in parts])) for key in parts[0])
-              + " | gap %.1f" % statistics.median([one["gap"] for one in read]))
+        print("%-13s n=%d " % (arm, len(read)) + " | ".join("%s %.1f/%.1f" % (key, statistics.median([p[key] for p in parts]), _trim([p[key] for p in parts])) for key in parts[0])
+              + " | gap %.1f | pointer over the page %d/%d, content %dx%d" % (statistics.median([one["gap"] for one in read]), sum(one["hover"] for one in read), len(read),
+                                                                              read[0]["inner"][0], read[0]["inner"][1]))
 
 
-def test_probe_the_load_with_one_piece_taken_out(firefox_binary, monkeypatch):
+def _launch_that_says_why(monkeypatch) -> None:
+    """A browser of the Marionette arms that does not come up: its exit code and the crash lines of its launch log, printed before the profile goes."""
+    from _retail_reference import RetailSession
+    from webfont_probe import launch_log_path
+
+    real = RetailSession._launch
+
+    def launch(self, env, extra=()):
+        try:
+            real(self, env, extra)
+        except BaseException as error:
+            code = None
+            if self._process is not None:
+                try:
+                    code = self._process.wait(15)
+                except subprocess.TimeoutExpired:
+                    code = "still running"
+            try:
+                lines = launch_log_path(self._profile).read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                lines = []
+            signs = ("MOZ_CRASH", "Assertion failure", "###!!!", "MOZ_RELEASE_ASSERT", "ABORT", "Marionette", "Crash")
+            print("launch failed: %s: %s | exit code %s | %d lines in the launch log" % (type(error).__name__, str(error)[:160], code, len(lines)))
+            for line in [one.strip()[:160] for one in lines if any(sign in one for sign in signs) and "track" not in one.lower()][:10]:
+                print("  log: " + line)
+            raise
+
+    monkeypatch.setattr(RetailSession, "_launch", launch)
+
+
+def test_probe_the_load_with_what_the_launch_gives_taken_apart(firefox_binary, monkeypatch):
     from _retail_reference import RetailDriver, RetailSession, retail_executable
     from _stock_twin import RETAIL_FOCUS_PREFS
     from _window_origin import CASES
@@ -191,7 +189,8 @@ def test_probe_the_load_with_one_piece_taken_out(firefox_binary, monkeypatch):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     gesture = os.environ.get("PROBE_GESTURE", "same")
     machine = os.environ.get("PROBE_MACHINE", "0")
-    names = ("retail", "ours", "plainprefs", "nocopy", "nolistener", "plain")
+    names = tuple(os.environ.get("PROBE_ARMS", "retail,ours,plain,plainprefs").split(","))
+    _launch_that_says_why(monkeypatch)
     loads: Dict[str, List[Dict[str, Any]]] = {name: [] for name in names}
     orders = [names[turn:] + names[:turn] for turn in range(len(names))]
     orders += [tuple(reversed(order)) for order in orders]
@@ -200,48 +199,64 @@ def test_probe_the_load_with_one_piece_taken_out(firefox_binary, monkeypatch):
         site.__enter__()
     arms: Dict[str, Any] = {}
     sessions: Dict[str, Any] = {}
-    marks: Dict[str, Path] = {}
     started = time.monotonic()
     try:
         with tempfile.TemporaryDirectory(prefix="invpw-arms-", ignore_cleanup_errors=True) as away:
             try:
-                def twin(arm: str, executable: str, extra: Dict[str, Any]) -> None:
+                def twin(arm: str, executable: str, extra: Dict[str, Any], env_set: Dict[str, str], env_removed: List[str]) -> None:
+                    patch = pytest.MonkeyPatch()
                     try:
+                        for name, value in env_set.items():
+                            patch.setenv(name, value)
+                        for name in env_removed:
+                            if name != "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS":
+                                patch.delenv(name, raising=False)
                         session = RetailSession(executable, CASES[CASE][0], prefs=dict(extra, **RETAIL_FOCUS_PREFS))
                         session.__enter__()
                         sessions[arm] = session
                         arms[arm] = RetailDriver(session)
                     except Exception as error:      # noqa: BLE001
-                        print("arm %s not started: %s" % (arm, type(error).__name__))
+                        print("arm %s not started: %s %s" % (arm, type(error).__name__, str(error)[:160]))
+                    finally:
+                        patch.undo()
 
-                twin("retail", retail_executable(), {})
-                twin("plain", firefox_binary, {})
-                for arm in ("ours", "nocopy", "nolistener"):
-                    try:
-                        if arm == "ours":
-                            arms[arm] = _Ours(firefox_binary, gesture, {}, Path(away))
-                        else:
-                            variant = _variant(Path(firefox_binary), arm, Path(away))
-                            arms[arm] = _Ours(variant["binary"], gesture, variant["env"], Path(away))
-                            marks[arm] = variant["mark"]
-                    except Exception as error:      # noqa: BLE001
-                        print("arm %s not started: %s %s" % (arm, type(error).__name__, str(error)[:200]))
-                if "ours" in arms:
-                    twin("plainprefs", firefox_binary, arms["ours"].ready["prefs"])
+                if "retail" in names:
+                    twin("retail", retail_executable(), {}, {}, [])
+                if "plain" in names:
+                    twin("plain", firefox_binary, {}, {}, [])
+                if "retailpointer" in names:
+                    twin("retailpointer", retail_executable(), {}, {}, [])
+                if "plainpointer" in names:
+                    twin("plainpointer", firefox_binary, {}, {}, [])
+                ours = _Ours(firefox_binary, gesture, {}, Path(away))
+                arms["ours"] = ours
+                prefs, env_set, env_removed = ours.ready["prefs"], ours.ready["env_set"], ours.ready["env_removed"]
+                zoom = {k: v for k, v in prefs.items() if k.startswith("zoom.stealth.")}
+                rest = {k: v for k, v in prefs.items() if k not in zoom}
+                print("the launch gives %d prefs (%d zoom.stealth.*, %d others), sets %s and removes %s in the environment" % (
+                    len(prefs), len(zoom), len(rest), sorted(env_set), sorted(env_removed)))
+                print("the other prefs: %s" % " ".join(sorted(rest)))
+                for arm, extra, given in (("plainprefs", prefs, True), ("prefsonly", prefs, False), ("envonly", {}, True),
+                                          ("zoomprefs", zoom, True), ("restprefs", rest, True)):
+                    if arm in names:
+                        twin(arm, firefox_binary, extra, env_set if given else {}, env_removed if given else [])
+                if "oursnomove" in names:
+                    arms["oursnomove"] = _Ours(firefox_binary, gesture, {"PROBE_NOMOVE": "1"}, Path(away))
                 for turn in range(ROUNDS):
                     for name in orders[turn % len(orders)]:
                         if name not in arms:
                             continue
                         url = sites[name].url("/page")
                         try:
-                            read = arms[name].load(url) if name in ("ours", "nocopy", "nolistener") else _load(arms[name], url, gesture)
+                            read = arms[name].load(url) if isinstance(arms[name], _Ours) else _load(arms[name], url, gesture, name.endswith("pointer"))
                             loads[name].append(read)
                         except Exception as error:      # noqa: BLE001
-                            print("arm %s failed a load: %s" % (name, type(error).__name__))
+                            session = sessions.get(name)
+                            code = session._process.poll() if session is not None and session._process is not None else None
+                            print("arm %s failed a load: %s %s | exit code %s" % (name, type(error).__name__, str(error)[:160], code))
                             arms.pop(name)
                     if turn % 4 == 3:
-                        _report("gesture %s machine %s after %d rounds, %.0f s, edits ran: %s" % (
-                            gesture, machine, turn + 1, time.monotonic() - started, {arm: mark.exists() for arm, mark in marks.items()}), loads)
+                        _report("gesture %s machine %s after %d rounds, %.0f s" % (gesture, machine, turn + 1, time.monotonic() - started), loads)
             finally:
                 for arm in arms.values():
                     if isinstance(arm, _Ours):
@@ -254,7 +269,7 @@ def test_probe_the_load_with_one_piece_taken_out(firefox_binary, monkeypatch):
     out = Path(os.environ.get("PROBE_OUT", tempfile.mkdtemp()))
     out.mkdir(parents=True, exist_ok=True)
     (out / ("arms-%s-%s.json" % (gesture, machine))).write_text(json.dumps(loads), encoding="utf-8")
-    assert loads["retail"] and loads["ours"], "no load was read on retail or on ours"
+    assert loads.get("retail") and loads.get("ours"), "no load was read on retail or on ours"
 
 
 if __name__ == "__main__":

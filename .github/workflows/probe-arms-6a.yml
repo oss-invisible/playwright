@@ -1,7 +1,8 @@
 name: probe-arms-6a
 
-# A measure on a branch of its own, never merged: the load of the long page on retail and on ours with one piece taken out at a time, the second load of the
-# same tab on Windows and the first load of a new window on Linux, with the browser of the run of probe/run.json.
+# A measure on a branch of its own, never merged: the second load of the same tab on Windows, on three machines per set. four: retail, ours, the browser of the
+# run driven by Marionette with nothing of ours, and with every pref and the environment the launcher gives ours. split: the same with the launch taken
+# apart. pointer: ours with and without the client's move, retail and plain with the pointer on the page. phases: the table of where the load spends its time in the two processes; no profile leaves the job.
 on:
   push:
     branches: [probe/80-arms-6a]
@@ -15,13 +16,14 @@ env:
 
 jobs:
   arms:
-    name: arms (${{ matrix.os }}, ${{ matrix.machine }})
+    name: arms (${{ matrix.set }}, ${{ matrix.machine }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04]
+        os: [windows-latest]
+        set: [pointer, four, split, phases]
         machine: [1, 2, 3]
     env:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
@@ -80,23 +82,35 @@ jobs:
       - name: A tracking key for the browsers of this job
         shell: bash
         run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
-      - name: The load with one piece taken out at a time
-        timeout-minutes: 25
+      - name: The load, arm by arm
+        if: matrix.set != 'phases'
+        timeout-minutes: 30
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
           PROBE_MACHINE: ${{ matrix.machine }}
-          PROBE_GESTURE: ${{ startsWith(matrix.os, 'windows') && 'same' || 'new' }}
+          PROBE_GESTURE: same
+          PROBE_ARMS: ${{ matrix.set == 'pointer' && 'retail,ours,oursnomove,retailpointer,plainpointer' || matrix.set == 'four' && 'retail,ours,plain,plainprefs' || 'retail,ours,plain,prefsonly,envonly,zoomprefs,restprefs' }}
         run: |
           set -euo pipefail
-          printf 'system=%s processors=%s gesture=%s\n' "$SYSTEM" "$(nproc)" "$PROBE_GESTURE"
+          printf 'system=%s processors=%s arms=%s\n' "$SYSTEM" "$(nproc)" "$PROBE_ARMS"
           export PROBE_OUT="$RUNNER_TEMP/arms"
-          RUN=(python -u -m pytest tests/test_probe_load_arms_e2e.py -m e2e -p no:cacheprovider -p no:rerunfailures -rfE -q -s --tb=line)
-          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+          python -u -m pytest tests/test_probe_load_arms_e2e.py -m e2e -p no:cacheprovider -p no:rerunfailures -rfE -q -s --tb=line
+      - name: The phases of the load
+        if: matrix.set == 'phases'
+        timeout-minutes: 40
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+          PROBE_MACHINE: ${{ matrix.machine }}
+        run: |
+          set -euo pipefail
+          printf 'system=%s processors=%s\n' "$SYSTEM" "$(nproc)"
+          python -u -m pytest tests/test_probe_load_phases_e2e.py -m e2e -p no:cacheprovider -p no:rerunfailures -rfE -q -s --tb=line
       - name: The loads
-        if: always()
+        if: always() && matrix.set != 'phases'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: arms-${{ matrix.os }}-${{ matrix.machine }}
+          name: arms-${{ matrix.set }}-${{ matrix.machine }}
           path: ${{ runner.temp }}/arms
           if-no-files-found: ignore
