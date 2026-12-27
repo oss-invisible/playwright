@@ -112,3 +112,27 @@ def test_probe_popup(firefox_binary, tmp_path):
             print("PROBE error", str(error))
             pytest.fail("the press did not reach the page")
         print("PROBE after", page.evaluate(read), "clicked", page.evaluate("window.__c"))
+
+
+@pytest.mark.e2e
+def test_probe_popup_blocked(firefox_binary):
+    """What a page reads after the popup blocker's bar appears: its height, its place and a press at its bottom."""
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary) as browser:
+        page = browser.new_page()
+        page.goto("data:text/html,<body style='margin:0'>"
+                  "<div style='position:fixed;left:0;bottom:0;width:200px;height:30px;background:red'></div>"
+                  "<script>window.__r=[];window.__e=[];window.__o='unset';"
+                  "addEventListener('resize',()=>__r.push(innerHeight));"
+                  "addEventListener('mousedown',e=>__e.push([e.clientY,e.screenY,mozInnerScreenY]));"
+                  "setTimeout(()=>{window.__o=String(window.open('about:blank'))},1000)</script>")
+        read = "() => ({inner: [innerWidth, innerHeight], inScreen: mozInnerScreenY, resizes: __r, open: __o, down: __e})"
+        print("PROBE blocked before", page.evaluate(read))
+        page.wait_for_timeout(5000)
+        height = page.evaluate("innerHeight")
+        for y in (100, height - 15):
+            try:
+                page.mouse.click(100, y)
+            except Exception as error:
+                print("PROBE blocked error", y, str(error)[:300])
+        page.wait_for_timeout(500)
+        print("PROBE blocked after", page.evaluate(read))
