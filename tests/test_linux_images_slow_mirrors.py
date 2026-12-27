@@ -1,4 +1,5 @@
-"""A Linux image of the census is built at test time and its packages come from public mirrors: dnf leaves a slow mirror, and what the build printed
+"""A Linux image of the census is built at test time and its packages come from public mirrors: dnf leaves a slow mirror, apt asks
+again for a file whose connection was dropped, and what the build printed
 stays on disk when the step that runs it is cut."""
 from __future__ import annotations
 
@@ -24,7 +25,17 @@ def test_dnf_leaves_a_slow_mirror_before_it_installs_anything():
     # dnf's own floor is 1000 bytes a second
     assert int(re.search(r"minrate=(\d+)", first).group(1)) >= 100_000
     assert 1 <= int(re.search(r"timeout=(\d+)", first).group(1)) <= 30
-    assert runs[1:3] == ['RUN eval "$SETUP"', 'RUN eval "$DEPS"']
+    assert runs[2:4] == ['RUN eval "$SETUP"', 'RUN eval "$DEPS"']
+
+
+def test_apt_asks_again_for_a_file_whose_connection_was_dropped():
+    text = (HERE / "Dockerfile").read_text(encoding="utf-8")
+    second = [line for line in text.splitlines() if line.startswith("RUN ")][1]
+    assert second.startswith("RUN if [ -d /etc/apt/apt.conf.d ]; then "), second
+    assert "> /etc/apt/apt.conf.d/" in second
+    # the apt of Debian 11 asks once: one dropped connection ends the whole install
+    assert int(re.search(r'Acquire::Retries "(\d+)"', second).group(1)) >= 3
+    assert 1 <= int(re.search(r'Acquire::http::Timeout "(\d+)"', second).group(1)) <= 60
 
 
 def test_the_build_log_is_in_the_folder_the_e2e_jobs_upload(monkeypatch, tmp_path):
