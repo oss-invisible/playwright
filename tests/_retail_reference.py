@@ -17,6 +17,7 @@ ours and stock are launched with), and the prefs that stop the first-run pages. 
 """
 from __future__ import annotations
 
+import configparser
 import json
 import os
 import shutil
@@ -66,6 +67,13 @@ def retail_executable() -> str:
         raise MissingReference("MISSING REFERENCE, no finding about ours: %s names no retail Firefox 162.0.2 (%r). The leg of the rows wrapper.e2e.stock_twin.select, wrapper.e2e.stock_twin.tooltip, wrapper.e2e.stock_twin.bodies and wrapper.e2e.stock_twin.translations installs it with "
                                "oss-invisible/core scripts/retail/firefox_build.py fetch --version 162.0.2 and sets the variable to the path of firefox.exe" % (ENV_VARIABLE, path))
     return path
+
+
+def retail_version(executable: str) -> Optional[str]:
+    """The ``Version`` of ``[App]`` in the ``application.ini`` next to a retail ``executable``: which Firefox the run was; None when it cannot be read."""
+    application = configparser.ConfigParser(interpolation=None)
+    application.read(Path(executable).parent / "application.ini", encoding="utf-8")
+    return application.get("App", "Version", fallback=None)
 
 
 class Driver:

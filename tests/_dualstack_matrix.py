@@ -24,7 +24,7 @@ today, only the outcome and the family: Firefox 159 without TRR and without Happ
 nsHttpTransaction.cpp:3816 ``if (mActivated)`` discards a record that arrives later; its protocol is the reading ``protocol.<dest>``, reported on both sides and never judged), ``https_rr.<dest>`` (``yes``: an HTTPS question for the name; ``no``: the name is in the log with A or AAAA and no HTTPS; not measured, never an agreement: the name is nowhere in the log although the first visit is ok; read from the lab's DNS where the browser resolves (ours direct, and every retail run), from the DoH of the core
 of ours behind any proxy (http, https, socks: Juggler sets ALWAYS_TUNNEL_VIA_PROXY on the http and https proxy of the session, the browser resolves every name by the DoH of the core and the CONNECT names the address, ``network/doh/FEATURE.md`` of the series), against the reference of the families; ``n/a`` on both sides where either first visit failed; judged behind an HTTP or an HTTPS proxy too: the channel asks no record for a CONNECT in the engines before the 75 (nsHttpChannel.cpp:8334-8344, ``httpsRRAllowed`` needs ``!UsingConnect()``), declared there with ``until_engine``, and the engine 75 asks it inside the tunnel as retail does without a proxy), ``h3.<dest>`` (the family QUIC arrived by, or none), and, for the cell of the question of HTTP/3 by the families (``Cell.sync``), reported and never judged: ``won.<dest>`` and ``sync.<dest>`` (the family that won the first visit, a race between the families), ``attempt.first.<dest>`` and ``attempt.families.<dest>`` (the family of the first connection attempt that reached the site for the name and the families attempted, read from the order of the server's record; see ``ATTEMPT_FIRST``), ``webrtc.host``
 and ``webrtc.reflexive`` (candidate tokens ``type/protocol/family/role``; the role is what a page can tell: ``mdns``, ``private``, ``public``), ``webrtc.relation.host`` (the host address against the public address
-of each family, read against the reference of the families) and ``webrtc.relation.srflx`` (whether a server-reflexive candidate exists, read against the reference of the UDP), and the checks beside them: ``declaration.v6``, ``atyp.family``, ``doh.types`` (each name of the page that has an A record asked for A and AAAA, ``RESOLVED_TYPES``, whatever the exit), ``doh.home`` (where the exit has no IPv4, the resolver of the machine of the browser is never asked the name of the DoH: the trap of the lab, Linux),
+of each family, read against the reference of the families), ``webrtc.relation.srflx`` (whether a server-reflexive candidate exists, read against the reference of the UDP) and ``webrtc.events`` (the order of the gathering states, the null candidate and the ICE states, against the reference of the families), and the checks beside them: ``declaration.v6``, ``atyp.family``, ``doh.types`` (each name of the page that has an A record asked for A and AAAA, ``RESOLVED_TYPES``, whatever the exit), ``doh.home`` (where the exit has no IPv4, the resolver of the machine of the browser is never asked the name of the DoH: the trap of the lab, Linux),
 ``machine.questions`` (the questions the processes of each run put to the resolver of the machine, a proxy at the launch, judged by name: a destination or an unknown name that ours asks and retail through the same proxy does not, and the name of the proxy by count (``ours <= retail + the lookups of the measures of the exit``), the services of the background of Firefox only shown; the destinations that the road of the launch says ours does not ask (behind a SOCKS4 proxy all of them, behind an HTTP or an HTTPS proxy the STUN server) are expected from the road, never from a list, and red in both directions: when ours asks them or when retail does not; read by process on Windows from the event log of the DNS client and by client on Linux from the log of the resolver of the network; ``_dualstack_machine_resolver``), ``zone.timezone``, ``order.atyp``, ``leak.site`` (a direct IPv6 connection of the home), ``zone.context``, ``connect.target`` (the preconnect cell: the target of the CONNECT is an address, not a name), ``h2.authority.<dest>`` (the diagnosis: the raw ``:authority`` is ``[address]:port`` for the IPv6 literal and for a name that resolves only to IPv6). An outcome is a class (``ok`` with its family, or ``error``: Firefox's own error page codes differ between a refused proxy and a missing
 address, a page cannot tell and neither does this). A value that was not measured is a failure, never an agreement.
 
@@ -83,6 +83,8 @@ RESOLVER = "resolver"
 #: The WebRTC columns that are read against the reference of the UDP: the server-reflexive candidates and whether one exists need a road that carries UDP, so a road with none is read against the network that
 #: has none; the host candidates and where they stand (``webrtc.relation.host``) are the machine's and are read against the reference of the families.
 UDP_WEBRTC_COLUMNS = ("webrtc.reflexive", "webrtc.relation.srflx")
+#: The events of a gathering as the page heard them, joined in that order: read against the reference of the families (retail direct, the user at home), as one text and not as a set of tokens.
+EVENTS_COLUMN = "webrtc.events"
 #: The slot of the column ``preconnect.peer`` (the address a connection reached the site from, against the exit of the proxy): a system where the connection of the browser to a proxy and the connection of the
 #: proxy to the site leave from the same address cannot read it (``PEER_WHY``).
 PEER = "peer"
@@ -1920,13 +1922,13 @@ def host_is_public_at(webrtc: Dict[str, Any], road: Optional["Road"]) -> Dict[st
 
 
 def webrtc_columns(webrtc: Any, road: Optional["Road"] = None) -> Dict[str, str]:
-    """``webrtc.host``, ``webrtc.reflexive``, ``webrtc.relation.host`` and ``webrtc.relation.srflx`` of the record's WebRTC: the sorted tokens of the candidates (``type/protocol/family/role``) and of their
+    """``webrtc.host``, ``webrtc.reflexive``, ``webrtc.relation.host``, ``webrtc.relation.srflx`` and ``webrtc.events`` (the gathering states, the null candidate and the ICE states, in the order the page heard them) of the record's WebRTC: the sorted tokens of the candidates (``type/protocol/family/role``) and of their
     relations, joined with ``|``; the two relation columns are ``relation_reading`` (the host address against the public address of the family, which the role cannot tell); unmeasured when the gathering did
     not complete; nothing when the case did not ask for WebRTC."""
     if not isinstance(webrtc, dict):
         return {}
     if webrtc.get("gathering") != "complete":
-        return {"webrtc.host": UNMEASURED, "webrtc.reflexive": UNMEASURED, "webrtc.relation.host": UNMEASURED, "webrtc.relation.srflx": UNMEASURED}
+        return {"webrtc.host": UNMEASURED, "webrtc.reflexive": UNMEASURED, "webrtc.relation.host": UNMEASURED, "webrtc.relation.srflx": UNMEASURED, EVENTS_COLUMN: UNMEASURED}
     host: List[str] = []
     reflexive: List[str] = []
     for candidate in webrtc.get("candidates") or []:
@@ -1938,7 +1940,8 @@ def webrtc_columns(webrtc: Any, road: Optional["Road"] = None) -> Dict[str, str]
     host.append("rel:ports_consecutive=%s" % relations.get("host_udp_ports_consecutive"))
     for item in relations.get("srflx_matches_host") or []:
         reflexive.append("rel:srflx/%s/%s/matches_host=%s" % (item.get("family"), item.get("protocol"), item.get("matches_host")))
-    return {"webrtc.host": "|".join(sorted(host)), "webrtc.reflexive": "|".join(sorted(reflexive)) or "none", **relation_reading(relations)}
+    return {"webrtc.host": "|".join(sorted(host)), "webrtc.reflexive": "|".join(sorted(reflexive)) or "none", **relation_reading(relations),
+            EVENTS_COLUMN: "|".join(webrtc.get("events") or []) or UNMEASURED}
 
 
 #: The reading of the host UDP ports of the two families (``rel:ports_consecutive=<True|False|None>``), a token of the column ``webrtc.host``.
@@ -2084,7 +2087,8 @@ def token_diff(ours: str, retail: str) -> List[str]:
 
 
 def difference_of(column: str, ours: str, retail: str) -> Difference:
-    if column.split("/")[-1].startswith("webrtc."):
+    name = column.split("/")[-1]
+    if name.startswith("webrtc.") and name != EVENTS_COLUMN:      # an order is not a set of tokens
         return Difference(column, "%s %s" % (column, " ".join(token_diff(ours, retail))))
     return Difference(column, "%s ours=%s retail=%s" % (column, ours, retail))
 
@@ -4480,8 +4484,18 @@ def retail_gathering_cannot_start(ref: Reference, system: str) -> bool:
     return system == "windows" and webrtc is not None and not webrtc["permission"] and socks_proxy_resolves_names(ref)
 
 
+#: The first major of retail Firefox that completes an ICE gathering that fails to start: Mozilla bug 2087632, "Complete ICE gathering when it fails to start, so end-of-candidates is still signaled" (``NrIceCtx::StartGathering`` of
+#: dom/media/webrtc/transport/nricectx.cpp calls ``GatheringFailed`` on every stream before ``SignalAllStreamsFailed``; FIREFOX_161_0_RELEASE has it, FIREFOX_160_0_RELEASE does not).
+FIRST_MAJOR_THAT_COMPLETES_A_FAILED_GATHERING = 161
+
+
+def state_of_a_gathering_that_cannot_start(version: str) -> str:
+    """The ``iceGatheringState`` that retail Firefox of ``version`` (the ``Version`` of its ``application.ini``) has when the ICE gathering cannot start."""
+    return "complete" if int(version.split(".")[0]) >= FIRST_MAJOR_THAT_COMPLETES_A_FAILED_GATHERING else "new"
+
+
 def no_gathering_problems(ref: Reference, record: Dict[str, Any]) -> List[str]:
-    """What is wrong with the WebRTC of a retail run whose ICE gathering cannot start (``retail_gathering_cannot_start``): nothing when it was read, its gathering is ``new``, it has no candidate, its ICE connection or its connection is ``failed`` and
+    """What is wrong with the WebRTC of a retail run whose ICE gathering cannot start (``retail_gathering_cannot_start``): nothing when it was read, its gathering is the one of its version (``state_of_a_gathering_that_cannot_start``), it has no candidate, its ICE connection or its connection is ``failed`` and
     the page reported no error of the deadline. A run that waited for the deadline of the gathering is blocked, never a retail that does not start: the failure is a state the page reads at once.
 
     Retail 159 on Windows, through a SOCKS proxy that resolves the names and with no permission of capture, does not start the ICE gathering: its state stays ``new``, it has no candidate and its ICE connection goes to ``failed`` at once (run 50541882455, the retail
@@ -4490,19 +4504,25 @@ def no_gathering_problems(ref: Reference, record: Dict[str, Any]) -> List[str]:
     PeerConnectionImpl.cpp:4752-4777 hands it to nICEr as the target of the search for the default address; nICEr connects a UDP socket to that target (dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp:582-626); Windows refuses a UDP connect to 0.0.0.0
     (WSAEADDRNOTAVAIL, 10049; measured with a socket of a script, not inside the browser), so there is no default address and the gathering stops (ice_ctx.cpp:784-786, ABORT(R_FAILED)). On Linux the connect to 0.0.0.0 succeeds and the gathering of the same run completes.
     Measured on retail 159 on Windows, one page and one variable: with the name resolved by the proxy (SOCKS4 and SOCKS5) the state stays ``new``, there is no candidate and the browser's log says "ICE FAILED: Couldn't gather ICE candidates"; with the name resolved by the browser, through the same proxy, and with no proxy, the gathering completes.
+    Retail 162 (bug 2087632, ``FIRST_MAJOR_THAT_COMPLETES_A_FAILED_GATHERING``) fails at the same place and then completes the gathering: run 52043218156, windows part 3, the retail runs behind SOCKS5: ``gathering`` complete, no candidate,
+    ``ice_connection`` and ``connection`` failed.
     Ours gathers as the home user does, which is what the reference of a reading behind a proxy is: this is a declared difference of the retail reference on Windows behind SOCKS. The proof is the comparison of the columns of ours behind the proxy with the retail run direct, as the home user, on the same runner (``road_references`` and ``judge_cell``).
     stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"""
     rtc = record.get("webrtc")
     state = rtc.get("gathering") if isinstance(rtc, dict) else None
     if state is None or state == UNMEASURED:
         return ["the retail run %s: the state of its ICE gathering was not read" % ref.id]
+    version = record.get("retail_version")
+    if not version:
+        return ["the retail run %s: its version was not recorded, so what its browser does with a gathering that cannot start is not known" % ref.id]
+    expected = state_of_a_gathering_that_cannot_start(version)
     problems: List[str] = []
-    if state != "new" or rtc.get("candidates") != []:
-        problems.append("the retail run %s: its ICE gathering is %s with %d candidates, and through a SOCKS proxy that resolves the names retail on Windows does not start it (new, 0 candidates)"
-                        % (ref.id, state, len(rtc.get("candidates") or [])))
+    if state != expected or rtc.get("candidates") != []:
+        problems.append("the retail run %s: its ICE gathering is %s with %d candidates, and through a SOCKS proxy that resolves the names retail %s on Windows cannot start it (%s, 0 candidates)"
+                        % (ref.id, state, len(rtc.get("candidates") or []), version, expected))
     elif "failed" not in (rtc.get("ice_connection"), rtc.get("connection")):
-        problems.append("the retail run %s: its ICE gathering is new with no candidate but neither its ICE connection (%s) nor its connection (%s) is failed: retail on Windows fails them at once, so this run is blocked, not one that does not start"
-                        % (ref.id, rtc.get("ice_connection"), rtc.get("connection")))
+        problems.append("the retail run %s: its ICE gathering is %s with no candidate but neither its ICE connection (%s) nor its connection (%s) is failed: retail on Windows fails them at once, so this run is blocked, not one that does not start"
+                        % (ref.id, state, rtc.get("ice_connection"), rtc.get("connection")))
     problems += ["the retail run %s: %s%s" % (ref.id, e, " (blocked: a run that does not start fails at once and never waits for the deadline)" if e.startswith("webrtc: the gathering did not reach") else "")
                  for e in record.get("errors") or [] if e.startswith("webrtc:")]
     return problems

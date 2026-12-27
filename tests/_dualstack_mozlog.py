@@ -10,7 +10,7 @@ Why these runs: two hypotheses of the report of run 48691380194 are open and the
   ``nsHostResolver`` and ``TRR`` show the questions and ``nsHttp`` shows what the channel did with them.
 * The race of the first visit to the HTTP/3 hint site (``direct-cli46``, ``remote-cli46`` and the retail reference they share, ``cli46/standard``): what the connection manager had when the first request was made
   (``nsHttp``), and when the answers of the resolver arrived (``nsHostResolver``).
-* The retail browser of ``proxy-socks4-v6`` (``retail-cli46_pxa-socks4-v6_standard``): on Windows it does not start the ICE gathering in that cell (state ``new``, no candidate, the lab's STUN never asked), on Linux it does
+* The retail browser of ``proxy-socks4-v6`` (``retail-cli46_pxa-socks4-v6_standard``): on Windows it cannot start the ICE gathering in that cell (no candidate, the lab's STUN never asked), on Linux it does
   (``complete``). ``signaling:5`` (the PeerConnection and its ICE state) and ``mtransport:5`` (the transport and its gathering) of that run, on both systems, say where the gathering stops. The other four runs keep ``MOZ_LOG``.
 
 The packets of the DNS in the namespace of the home client (``cli46``, ``DnsCapture``): on Linux, with the option on, ``tcpdump`` writes every packet to port 53 that the namespace sends or receives (UDP and TCP, IPv4 and IPv6) from the time the lab is up until the
