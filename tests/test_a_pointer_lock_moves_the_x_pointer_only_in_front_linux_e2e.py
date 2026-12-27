@@ -35,6 +35,9 @@ _REVERT_TO_PARENT = 2
 #: Away from the browser window (its client area is 800x500 near the top left) and from the other application's window.
 PARKED = (1860, 1040)
 
+#: From the centre of the window, inside its middle half (where Firefox does not ask to recentre).
+_OFF_CENTRE = (37, 23)
+
 PAGE = ("data:text/html,<!doctype html><title>lockpage</title><body style='margin:0'><div id=l style='position:absolute;left:0;top:0;width:200px;height:150px;background:%23888'>l</div>"
         "<pre id=seen>0</pre><script>"
         "document.getElementById('l').addEventListener('click', e => e.currentTarget.requestPointerLock());"
@@ -146,7 +149,10 @@ def test_a_pointer_lock_moves_the_x_pointer_only_while_its_window_has_the_focus(
         if case == "behind":
             assert _settled(page, desktop) == PARKED, "a lock in a window without the focus moved the pointer of the user to %r" % (desktop.pointer(),)
             left, top, right, bottom = desktop.client_area("lockpage")
-            target = ((left + right) // 2, (top + bottom) // 2)
+            # Off the centre of the window: under a lock Firefox puts the pointer back on the centre and takes the first move that ends there for the echo of
+            # that warp (EventStateManager::ResetPointerToWindowCenterWhilePointerLocked), which no page hears. A lock from behind warps nothing, so the echo is
+            # still awaited when the hand arrives.
+            target = ((left + right) // 2 + _OFF_CENTRE[0], (top + bottom) // 2 + _OFF_CENTRE[1])
             seen = page.evaluate(SEEN)
             desktop.move(target[0] - PARKED[0], target[1] - PARKED[1])      # the hand moves the mouse over the window of the page
             assert wait_until(lambda: page.evaluate(SEEN) > seen, _DEADLINE_S, lambda: page.wait_for_timeout(50)), "BROKEN CONTROL: the page never heard the pointer over its window"
