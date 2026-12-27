@@ -1,8 +1,8 @@
 """An offline context sends nothing: not from its pages, not from a worker they share, not on the browser's own account for them.
 
-``set_offline(True)`` reaches the engine through the BrowsingContext of the context's pages. A load that has none (a shared worker's, a
-service worker's, the report of a policy violation) went to the network all the same, while ``fetch`` in the page failed: a context that
-is offline in one scope and online in the next.
+``set_offline(True)`` covers every load made for the context. It reaches the engine through the BrowsingContext of the context's pages,
+and a load that has none (a shared worker's, a service worker's, the report of a policy violation) is covered all the same: a context is
+offline, or online, in every scope at once, as a retail Firefox is.
 
 The same page is driven in two contexts of one browser, each with a user agent and a SOCKS5 proxy of its own, and both run at the same
 time. They take turns being offline: the first, then the second, then neither. The one that is online proves that every trigger reaches
@@ -148,7 +148,7 @@ def _wait_for(seen, tag, seconds=60):
 
 
 def test_an_offline_context_sends_nothing_from_any_scope(firefox_binary):
-    """⛔ A SHARED WORKER, A SERVICE WORKER AND A VIOLATION REPORT OF AN OFFLINE CONTEXT STILL REACHED THE SERVER."""
+    """An offline context sends nothing: not its pages, not the workers they share, not the reports of their violations."""
     from invisible_playwright import InvisiblePlaywright
 
     seen = {name: [] for name in CONTEXTS}

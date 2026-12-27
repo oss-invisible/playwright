@@ -258,8 +258,8 @@ def visits(firefox_binary):
 
 
 def test_a_context_requests_go_out_on_the_context_road(visits):
-    """⛔ A REQUEST MADE FOR A PAGE OF A CONTEXT WITH A PROXY LEFT WITHOUT IT. The server of a context behind a proxy got a request from
-    this host's own address, or from the proxy of another context.
+    """Every request of a context goes out on the context's road: the server of a context behind a proxy gets each one from the address
+    of that proxy, and from no other.
     """
     for name, road in ROADS.items():
         sources = visits["sources"][name]
@@ -269,7 +269,7 @@ def test_a_context_requests_go_out_on_the_context_road(visits):
 
 
 def test_a_context_language_is_on_every_request(visits):
-    """⛔ A CONTEXT'S LANGUAGE WAS ONLY ITS PAGES'. A request made for a page without a BrowsingContext said the session's language."""
+    """A context's language is the one every request made for it says, from a page or for one."""
     documents = {}
     for name in ROADS:
         languages = visits["languages"][name]
@@ -284,8 +284,8 @@ def test_a_context_language_is_on_every_request(visits):
 
 
 def test_a_context_user_agent_is_said_and_sent_everywhere(visits):
-    """⛔ A CONTEXT'S USER AGENT WAS ONLY ITS PAGES'. A shared worker, a service worker, the browser's own requests for a page and a
-    violation report said or sent the session's user agent while the window of the same context said the context's.
+    """A context's user agent is the one every scope says: the window, the frames and every kind of worker, and every request made for
+    them, the browser's own for a page and the violation reports too.
     """
     for name, agent in visits["agents"].items():
         said, sent, reports = visits["said"][name], visits["sent"][name], visits["reports"][name]
@@ -303,8 +303,8 @@ def test_a_context_user_agent_is_said_and_sent_everywhere(visits):
 
 
 def test_a_user_agent_the_page_writes_is_the_one_sent(visits):
-    """⛔ A CONTEXT'S USER AGENT COVERED THE PAGE'S OWN HEADER. A retail Firefox sends the ``User-Agent`` a page writes on a ``fetch``
-    or an XHR; with a context user agent the browser sent the context's instead, and the page's server saw it.
+    """A ``User-Agent`` a page writes itself on a ``fetch`` or an XHR is the one sent, as in a retail Firefox, in a context with a user
+    agent of its own too.
     """
     for name in visits["agents"]:
         sent = visits["sent"][name]
@@ -314,9 +314,7 @@ def test_a_user_agent_the_page_writes_is_the_one_sent(visits):
 
 
 def test_a_user_agent_the_page_empties_is_sent_as_a_context_with_none_of_its_own_sends_it(visits):
-    """⛔ A CONTEXT'S USER AGENT COVERED THE HEADER THE PAGE EMPTIED. A ``User-Agent`` a page sets to nothing on a ``fetch`` or an XHR
-    leaves a retail Firefox empty; with a context user agent the browser sent the context's.
-    """
+    """A ``User-Agent`` a page empties on a ``fetch`` or an XHR is sent as a context with no user agent of its own sends it."""
     control = visits["sent"]["plain"]
     assert EMPTIED <= set(control), "the plain context: requests not seen %r" % sorted(EMPTIED - set(control))
     for name in ("other", "own"):
