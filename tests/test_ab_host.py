@@ -151,6 +151,26 @@ def test_a_path_of_ours_on_one_side_only_is_green_because_ours_is_not_compared()
     assert report["ours"]["package"] == "reading its own package is not touching the host"
 
 
+def test_the_diary_folder_the_launch_was_given_is_ours_and_a_diary_file_written_anywhere_else_is_red(monkeypatch, tmp_path):
+    """The product writes the diary of a session on purpose, in the folder the launch names for it: that folder is ours, as the profile is, and the published
+    browser has nothing of it. Only that folder: the same file written anywhere else is a reading of the host."""
+    from invisible_core import environment
+
+    diary = "/srv/lab/pytest-0/tracking0"
+    monkeypatch.setenv(environment.TRACKING_DIR, diary)
+    ctx = host._context("/srv/lab/engines/firefox/firefox", False, tmp_path)
+    inside = [diary] + [diary + "/" + name for name in ("install", "key", "lock", "chain", "silent", "dropped", "0123.meta")]
+    outside = ["/srv/lab/home/.local/share/invisible-playwright/tracking/key", diary + "-elsewhere/key", "/srv/lab/pytest-0/chain"]
+    mine, ours = host.classify_paths(FILES + inside, ctx)
+    assert mine == FILES and ours["diary"] == len(inside)
+    assert judge(footprint(), footprint("candidate", files=mine), a_a=True)["verdict"] == "green"
+    paths, ours = host.classify_paths(FILES + inside + outside, ctx)
+    assert paths == sorted(FILES + outside) and ours["diary"] == len(inside)
+    report = judge(footprint(), footprint("candidate", files=paths), a_a=True)
+    assert report["verdict"] == "red" and {d["leaf"] for d in report["differences"]} == {"file." + p for p in outside}
+    assert host.DIARY_DIR_VARIABLE == environment.TRACKING_DIR
+
+
 def test_how_many_processes_of_a_kind_a_launch_has_is_not_judged_only_whether_a_kind_is_there():
     """The kinds of process follow the rule of the paths (`file_rule`): a kind is red only when it is in all the measured launches of one engine and in none of the other's."""
     report = judge(footprint(), footprint(kinds=dict(KINDS, gpu=2)), a_a=True)

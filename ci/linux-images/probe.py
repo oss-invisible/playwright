@@ -307,23 +307,25 @@ def lock_findings(target):
 
 
 def name_the_tracking_volume():
-    """Name the volume the lab mounted for the tracking directory (PROBE_TRACKING), but only where the directory the product takes by itself could be
-    written too: there the two do the same, and the volume keeps what the product stores on purpose out of what the cell counts as left behind. Where
-    that directory cannot be written the volume is not named, so the cell is judged on what the product does there when it is given only a key."""
+    """Name the volume the lab mounted for the tracking directory (PROBE_TRACKING): what the product stores there on purpose is then not counted as left
+    behind. It is named where the product could write a directory of its own, the one of the user data or the temporary one it falls back to
+    (`invisible_core.tracking.directory`). ⛔ Asked without making either: `directory` makes the first, and the cell counted it as left behind."""
     volume = os.environ.get("PROBE_TRACKING")
     if not volume:
         return
-    from invisible_core.tracking import directory
+    import platformdirs
 
-    folder = os.path.abspath(directory(os.environ))
-    while not os.path.isdir(folder):
-        folder = os.path.dirname(folder)
-    try:
-        with tempfile.TemporaryFile(dir=folder):
-            pass
-    except OSError:
+    for folder in (os.path.join(platformdirs.user_data_dir("invisible-playwright"), "tracking"), tempfile.gettempdir()):
+        folder = os.path.abspath(folder)
+        while not os.path.isdir(folder):
+            folder = os.path.dirname(folder)
+        try:
+            with tempfile.TemporaryFile(dir=folder):
+                pass
+        except OSError:
+            continue
+        os.environ["INVISIBLE_TRACKING_DIR"] = volume
         return
-    os.environ["INVISIBLE_TRACKING_DIR"] = volume
 
 
 def run_ours(url, launch):

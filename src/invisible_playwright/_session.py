@@ -101,13 +101,16 @@ def apply_session_geo(session: Any, geo: Any) -> None:
 def default_session(executable: Optional[str] = None,
                     proxy: Optional[Dict[str, str]] = None,
                     seed: Optional[int] = None, pin: Optional[Dict[str, Any]] = None,
-                    viewport: Optional[Dict[str, int]] = None) -> "tuple[Dict[str, Any], Dict[str, str]]":
+                    viewport: Optional[Dict[str, int]] = None, *,
+                    tracking_env: Optional[Dict[str, str]] = None) -> "tuple[Dict[str, Any], Dict[str, str]]":
     """The session `InvisiblePlaywright()` composes with the server's defaults (the
     machine `seed`, `pin` and `viewport` name, or a new seed, the launch's proxy, locale "auto", humanize off: the default of `launch_server`, the
     other entry that is a server), as (prefs, the variables of its environment).
 
-    The variables are what `build_env` adds to an environment, composed onto an
-    empty one: the font manifest, the WebRTC declaration, the display backend.
+    The variables are what `build_env` adds to an environment, composed onto one
+    that holds only `tracking_env` (the key of the tracking and its directory, as
+    the launch has them; none: the directory of the person): the font manifest, the
+    WebRTC declaration, the display backend, the tracking directory and client.
     What `server.session_for_launch` gives a launch that names no session."""
     from .launcher import InvisiblePlaywright
     session = InvisiblePlaywright(seed, pin=pin, viewport=viewport, binary_path=executable, humanize=False, proxy=proxy or None)
@@ -117,7 +120,7 @@ def default_session(executable: Optional[str] = None,
     prefs = session._build_prefs()
     env = build_env(network_declared=declared_network(session), exit_has_no_ipv4=session._exit.has_no_ipv4,
                     windows_version_declared=windows_version_to_declare(session.seed),
-                    profile=session._profile, executable=executable, base_env={})
+                    profile=session._profile, executable=executable, base_env=dict(tracking_env or {}))
     return prefs, env
 
 

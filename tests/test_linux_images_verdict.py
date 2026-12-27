@@ -183,3 +183,22 @@ def test_only_the_exact_state_directory_is_taken_apart(tmp_path):
     assert (state["dir"], state["directory"], state["uid"]) == (str(own), True, 12345)
     assert state["entries"] == ["geoip/", "geoip/.download.lock"]
     assert probe.own_state({str(near)}, str(tmp_path), 12345) == ({str(near)}, None)
+
+
+def test_naming_the_tracking_volume_makes_no_directory_of_the_product(monkeypatch, tmp_path):
+    """The volume of the lab is named without asking the product for its directory: asking made the default one, empty, and every cell that was
+    given only a key counted it as left behind."""
+    import os
+
+    import platformdirs
+
+    from invisible_core import environment, tracking
+
+    asked = []
+    monkeypatch.setattr(tracking, "directory", lambda env: asked.append(env) or str(tmp_path / "made"))
+    monkeypatch.setattr(platformdirs, "user_data_dir", lambda *_a, **_k: str(tmp_path / "data"))
+    monkeypatch.delenv(environment.TRACKING_DIR, raising=False)
+    monkeypatch.setenv("PROBE_TRACKING", str(tmp_path / "volume"))
+    probe.name_the_tracking_volume()
+    assert os.environ[environment.TRACKING_DIR] == str(tmp_path / "volume")
+    assert not asked and not (tmp_path / "data").exists(), "the probe made a directory of the product"

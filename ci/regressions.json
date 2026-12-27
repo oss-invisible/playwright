@@ -4236,6 +4236,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_a_launch_that_names_no_session_keeps_the_key_of_its_client.py::test_a_launch_with_no_env_has_the_directory_of_its_client",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F527: a launch that named no session (firefox.launch() on the client, with no env or one that did not say it) composed the session onto an empty environment, so the browser made the default diary folder and looked for the key there: the launch had no key although the client named one or a folder that held it",
+  "fix": "oss-invisible/playwright@6ae5195e3f8cb026e1dc1abc2d933422dc0d0d6e",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_persona_file_follows_the_session.py::test_a_change_of_the_exit_with_the_file_is_said_the_same_by_the_file_the_state_and_the_next_look_and_the_engine_is_sent_only_the_two_commands_it_has",
   "os": [
    "linux",
