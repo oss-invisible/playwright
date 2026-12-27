@@ -5933,6 +5933,9 @@ class PageDispatcher(Dispatcher):
         # both are fixed by computing it from the page: where the viewport
         # actually is, or how big the document actually is.
         #
+        # The SIZE of the viewport is the one the client knows, not the height of
+        # the moment: see below.
+        #
         # A clip the CALLER supplied is passed through untouched. Playwright
         # documents it in page coordinates, which is what the engine wants, so
         # there is nothing to translate.
@@ -5946,6 +5949,7 @@ class PageDispatcher(Dispatcher):
                 self.frame.frame_id,
                 "({x: window.scrollX, y: window.scrollY,"
                 " width: window.innerWidth, height: window.innerHeight,"
+                " fullScreen: document.fullscreenElement !== null,"
                 " fullWidth: Math.max(document.documentElement.scrollWidth,"
                 "                     document.body ? document.body.scrollWidth : 0),"
                 " fullHeight: Math.max(document.documentElement.scrollHeight,"
@@ -5960,6 +5964,12 @@ class PageDispatcher(Dispatcher):
                         "screenshot: the page could not be measured and this session declared no viewport to take its size from")
                 box = {"x": 0, "y": 0, "width": size["width"], "height": size["height"],
                        "fullWidth": size["width"], "fullHeight": size["height"]}
+            # Playwright's screenshotter takes the emulated viewport and measures the page only when there is none. A notification
+            # bar takes height from the page while it is up and gives it back when it leaves; it takes no width. A page of another
+            # width shows something else than that viewport (a popup of its own size, a zoom), and full screen releases it here.
+            viewport = self.told_viewport()
+            if viewport and not box.get("fullScreen") and abs(box["width"] - viewport["width"]) <= 1:
+                box = dict(box, width=viewport["width"], height=viewport["height"])
             if params.get("fullPage"):
                 clip = {"x": 0, "y": 0,
                         "width": box["fullWidth"], "height": box["fullHeight"]}
