@@ -28,6 +28,8 @@ on:
       TRACKING_LAB_KEY:
         description: The laboratory key; the browsers this workflow starts need it.
         required: false
+      ENGINE_READ_APP_KEY:
+        required: false
     inputs:
       digests:
         description: "sha256 of the built package (publish.yml, release-pr.yml); empty: the package of the checkout"
@@ -172,6 +174,8 @@ jobs:
         id: engine
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
 

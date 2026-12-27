@@ -10,7 +10,8 @@ What is held here, by the text of the workflows (no YAML library is a dependency
 * no step of e2e.yml runs `invisible_playwright fetch`: the one place that does is the action, in its branch without the pointer;
 * every job of e2e.yml that launches the engine (it reads `$FF`) uses the action, once, AFTER the step that installs the core of the round and the step that installs the package,
   with `core-source` and `core-sha` from the core-on-index job of the round (never a literal: a literal would answer for every round the same);
-* the action asks `ci_engine_candidate.py resolve` first, takes the candidate's engine (download, sha256, seal with the tag of the candidate, the three variables the gate sets)
+* the action reads whether the pointer is there, makes the token of the engine's repository (which is private) only when it is, asks `ci_engine_candidate.py resolve`,
+  takes the candidate's engine (download, sha256, seal with the tag of the candidate, the three variables the gate sets)
   only when the answer is `candidate`, and fetches the published engine only when it is `published`; neither branch is `continue-on-error` or `|| true`;
 * the `walk` legs of fakeweb.yml and the `smoke` cells of firefox-launch-matrix.yml take their engine from the same action, after the core, the package and the security state,
   and the matrix says in its log which engine it ran (the candidate the pointer names, or the published sealed binary);
@@ -93,11 +94,14 @@ def test_the_action_has_a_branch_with_the_pointer_and_a_branch_without():
     action = _action()
     steps = re.split(r"(?m)^    - ", action[action.index("  steps:\n"):])[1:]
     by_id = {re.match(r"id: (\w+)\n", s).group(1): s for s in steps if re.match(r"id: (\w+)\n", s)}
-    assert {"resolve", "published", "candidate"} <= set(by_id), "the action has the steps resolve, published and candidate: %s" % sorted(by_id)
-    assert steps[0].startswith("id: resolve\n"), "the question is asked first"
-    resolve, published, candidate = by_id["resolve"], by_id["published"], by_id["candidate"]
+    assert {"pointer", "series", "resolve", "published", "candidate"} <= set(by_id), "the action has the steps pointer, series, resolve, published and candidate: %s" % sorted(by_id)
+    assert [s.split("\n", 1)[0] for s in steps[:3]] == ["id: pointer", "id: series", "id: resolve"], "the pointer is read, then the token of the engine, then the question is asked"
+    pointer, series, resolve, published, candidate = (by_id[name] for name in ("pointer", "series", "resolve", "published", "candidate"))
+    assert "[ -f ci/engine-candidate.json ]" in pointer and "present=yes" in pointer and "present=no" in pointer
+    assert "if: steps.pointer.outputs.present == 'yes'\n" in series and "uses: ./.github/actions/engine-token\n" in series, "the token is made only when a candidate is named"
+    assert "client-id: ${{ inputs.client-id }}" in series and "private-key: ${{ inputs.private-key }}" in series
     assert 'python scripts/ci_engine_candidate.py resolve --os "$SYSTEM" --core-source "$CORE_SOURCE" --core-sha "$CORE_SHA"' in resolve
-    assert 'GH_TOKEN: ${{ github.token }}' in resolve and "CORE_SOURCE: ${{ inputs.core-source }}" in resolve and "CORE_SHA: ${{ inputs.core-sha }}" in resolve
+    assert 'GH_TOKEN: ${{ steps.series.outputs.token }}' in resolve and 'PACKAGES_TOKEN: ${{ github.token }}' in resolve and "CORE_SOURCE: ${{ inputs.core-source }}" in resolve and "CORE_SHA: ${{ inputs.core-sha }}" in resolve
     assert ">> \"$GITHUB_OUTPUT\"" in resolve
     # the branch without the pointer: the engine the core is sealed to, as it always was
     assert "if: steps.resolve.outputs.mode == 'published'" in published and "python -m invisible_playwright fetch" in published
@@ -106,7 +110,7 @@ def test_the_action_has_a_branch_with_the_pointer_and_a_branch_without():
     # the branch with the pointer: the candidate's engine, checked, sealed, and the variables the gate sets
     assert "if: steps.resolve.outputs.mode == 'candidate'" in candidate and "invisible_playwright fetch" not in candidate, "a round with the pointer never fetches the published engine"
     assert 'python scripts/ci_engine_candidate.py download --plan "$TEMP_DIR/engine-plan.json" --dest "$TEMP_DIR/engine"' in candidate
-    assert "SEAL_TAG: ${{ steps.resolve.outputs.seal_tag }}" in candidate
+    assert "SEAL_TAG: ${{ steps.resolve.outputs.seal_tag }}" in candidate and "GH_TOKEN: ${{ steps.series.outputs.token }}" in candidate
     assert 'INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag "$SEAL_TAG" -o "$SEAL"' in candidate
     for line in ('echo "FF=$FF"', 'echo "INVPW_BINARY_PATH=$FF"', 'echo "INVISIBLE_SEAL_FILE=$SEAL"'):
         assert line in candidate, "the candidate branch does not set %s" % line
@@ -114,7 +118,7 @@ def test_the_action_has_a_branch_with_the_pointer_and_a_branch_without():
     assert "ff:" in action and "steps.published.outputs.ff || steps.candidate.outputs.ff" in action, "the action answers `ff` on both branches"
     for step in steps:
         assert "continue-on-error" not in step and "|| true" not in step, "a step of the action that fails silently is a round on the wrong engine: %s" % step.splitlines()[0]
-        assert "shell: bash" in step
+        assert step == series or "shell: bash" in step, "every step that runs a command runs it in bash: %s" % step.splitlines()[0]
 
 
 def _the_engine_step(job, where):

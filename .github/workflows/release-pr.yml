@@ -81,6 +81,7 @@ jobs:
       digests: ${{ needs.build.outputs.digests }}
     secrets:
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
 
   user-install:
     needs: build

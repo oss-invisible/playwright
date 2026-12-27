@@ -152,10 +152,23 @@ jobs:
         uses: ./.github/actions/core-from-branch
         with:
           artifact: ${{ needs.core-on-index.outputs.artifact }}
+      # ci/linux-images/engine_run.txt names a run of the engine, whose repository is private: the token is made only when the file is there.
+      - id: pinned
+        shell: bash
+        run: |
+          if [ -f ci/linux-images/engine_run.txt ]; then echo "run=yes" >> "$GITHUB_OUTPUT"; else echo "run=no" >> "$GITHUB_OUTPUT"; fi
+      - name: The token of the engine's repository
+        id: series
+        if: steps.pinned.outputs.run == 'yes'
+        uses: ./.github/actions/engine-token
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
       - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
+          ENGINE_TOKEN: ${{ steps.series.outputs.token }}
         run: |
           set -euo pipefail
           python -m pip install -q ".[dev]"
@@ -166,7 +179,7 @@ jobs:
           wheels=("$RUNNER_TEMP"/core-wheel/invisible_core-*.whl)
           [ "${#wheels[@]}" = 0 ] || export INVPW_CORE_WHEEL="${wheels[0]}"
           if [ -f ci/linux-images/engine_run.txt ]; then
-            gh run download "$(tr -d '[:space:]' < ci/linux-images/engine_run.txt)" -R oss-invisible/firefox_antidetect_patch -n asset-linux-x86_64 -D "$RUNNER_TEMP/asset"
+            GH_TOKEN="$ENGINE_TOKEN" gh run download "$(tr -d '[:space:]' < ci/linux-images/engine_run.txt)" -R oss-invisible/engine -n asset-linux-x86_64 -D "$RUNNER_TEMP/asset"
             mkdir "$RUNNER_TEMP/engine"
             archives=("$RUNNER_TEMP"/asset/*.tar.*)
             flag=-z

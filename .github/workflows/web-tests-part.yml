@@ -9,6 +9,8 @@ on:
       TRACKING_LAB_KEY:
         description: The laboratory key; the browsers this workflow starts need it.
         required: false
+      ENGINE_READ_APP_KEY:
+        required: false
     inputs:
       core_artifact:
         type: string
@@ -175,6 +177,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ inputs.core_source }}
           core-sha: ${{ inputs.core_sha }}
       - uses: ./.github/actions/retail-firefox

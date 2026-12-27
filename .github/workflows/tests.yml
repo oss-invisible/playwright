@@ -217,6 +217,7 @@ jobs:
       core_sha: ${{ needs.core-on-index.outputs.core_sha }}
     secrets:
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
 
   # The times of a long page in the published package, this one and retail Firefox, judged over several machines (two-looks.yml). The gate needs it.
   two-looks:
@@ -229,6 +230,7 @@ jobs:
       core_sha: ${{ needs.core-on-index.outputs.core_sha }}
     secrets:
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
 
   # Every commit and tag this change makes public must carry a GitHub noreply
   # email (author, committer, tagger). The judge lives in oss-invisible/core and
@@ -809,6 +811,7 @@ jobs:
       core-sha: ${{ needs.core-on-index.outputs.core_sha }}
     secrets:
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
 
   # The upstream test suite of the client on this wrapper, against stock (official-suite.yml). The gate needs it.
   official:
@@ -821,6 +824,7 @@ jobs:
       core_sha: ${{ needs.core-on-index.outputs.core_sha }}
     secrets:
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
 
   # THE BUILT PACKAGE OF A LINE ROUND, built once: the suites below run these bytes and `gate` signs them; publish.yml uploads them without building.
   build:
@@ -901,6 +905,7 @@ jobs:
       digests: ${{ needs.build.outputs.digests }}
     secrets:
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
 
   # The half of the user's install that exists before the release: the built wheel installed by the README's block and started, the engine already in the store.
   # The download from the public release is publish.yml's.

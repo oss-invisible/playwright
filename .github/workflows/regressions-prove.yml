@@ -10,6 +10,8 @@ on:
       TRACKING_LAB_KEY:
         description: The laboratory key; the browsers this workflow starts need it.
         required: false
+      ENGINE_READ_APP_KEY:
+        required: false
     inputs:
       artifact:
         description: the wheel of the core branch, empty when the pin is on the index
@@ -166,6 +168,8 @@ jobs:
         if: env.NEEDS_ENGINE == 'true'
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ inputs.core-source }}
           core-sha: ${{ inputs.core-sha }}
       # The control of a row of a suite with stock_firefox: Playwright's own Firefox, at the pin, as e2e.yml installs it.
