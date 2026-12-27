@@ -7499,6 +7499,39 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_pointer_server.py::test_a_stroke_near_a_border_does_not_slide_along_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a stroke of the pointer that swung past a border of the page was cut point by point, which is a slide along the border",
+  "fix": "oss-invisible/playwright@7b45dcce87b53f1d61d6d5561d4f3558c17275a2",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_pointer_server.py::test_a_hand_that_holds_a_button_is_steadier",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a stroke with a button of the mouse down was drawn like a free one, where a hand that holds a button is steadier",
+  "fix": "oss-invisible/playwright@7b45dcce87b53f1d61d6d5561d4f3558c17275a2",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_pointer_server.py::test_an_element_below_the_view_is_reached_with_the_wheel",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click on an element out of view scrolled it in with no wheel event, where a person turns the mouse wheel to it",
+  "fix": "oss-invisible/playwright@6f0a91610b4618411aa35731fe23c9f7d2c142ec",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_cursor_wiring.py::test_the_walk_counts_for_the_first_attempt_of_an_action_only",
   "os": [
    "linux",
@@ -8654,39 +8687,6 @@
   ],
   "defect": "The retail control of a WebRTC gathering that cannot start expected gathering `new` from every retail: from Firefox 161 retail completes a gathering that fails to start, so a sound reference run was read as broken.",
   "fix": "oss-invisible/playwright@6834741e3b9bef50a636d2a1ea4b32ef0a18c63e",
-  "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_pointer_server.py::test_a_stroke_near_a_border_does_not_slide_along_it",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a stroke of the pointer that swung past a border of the page was cut point by point, which is a slide along the border",
-  "fix": "oss-invisible/playwright@7b45dcce87b53f1d61d6d5561d4f3558c17275a2",
-  "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_pointer_server.py::test_a_hand_that_holds_a_button_is_steadier",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a stroke with a button of the mouse down was drawn like a free one, where a hand that holds a button is steadier",
-  "fix": "oss-invisible/playwright@7b45dcce87b53f1d61d6d5561d4f3558c17275a2",
-  "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_pointer_server.py::test_an_element_below_the_view_is_reached_with_the_wheel",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a click on an element out of view scrolled it in with no wheel event, where a person turns the mouse wheel to it",
-  "fix": "oss-invisible/playwright@6f0a91610b4618411aa35731fe23c9f7d2c142ec",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
  }
