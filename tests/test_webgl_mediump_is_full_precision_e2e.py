@@ -1,19 +1,20 @@
 """A `mediump` WebGL shader computes at 32 bit, as on Windows.
 
 On Windows the engine draws through ANGLE on Direct3D 11, which has no 16-bit
-float for a shader's `mediump` and `lowp`: both run at full 32-bit precision, so
-a page that reads a value back from a `mediump` shader gets the float32 it would
-get from `highp`. On Linux the engine draws on its own Mesa llvmpipe, which ran
-`mediump` and `lowp` as fp16 (an 11-bit significand, range 65504): an 8-bit
-texel read through a sampler of default precision came back as texel/255 rounded
-to fp16, up to about 0.12 of a step off (visible once the page scales it up),
-and plain arithmetic lost everything past 2048. The result is a different
-answer on the same page, and one a real Windows Firefox does not give.
+float or int for a shader's `mediump` and `lowp`: both run at full 32-bit
+precision, so a page that reads a value back from a `mediump` shader gets what
+it would get from `highp`, and the precision formats it is told say the same
+(float 127/127/23, int 31/30/0). On Linux the engine draws on its own Mesa
+llvmpipe, which offers 16-bit float and int: if a shader's precision qualifiers
+reach it, an 8-bit texel read through a sampler of default precision comes back
+up to about 0.12 of a step off (visible once the page scales it up), plain float
+arithmetic loses everything past 2048 and a `mediump` int wraps at 16 bits,
+none of which a real Windows Firefox does.
 
-The rule, the same on both systems: in a shader with `precision mediump float;`
-every value is a float32.
+The rule, the same on both systems: in a shader of `mediump` or `lowp` every
+float is a float32 and every int is a 32-bit int.
 
-Three shaders, each writing the bits of its floats (`floatBitsToUint`) into an
+Four shaders, each writing its values (`floatBitsToUint` for the floats) into an
 RGBA32UI target so nothing between the shader and the page can round them:
 
 1. a `sampler2D` of default precision (lowp in GLSL ES 3.00) fetches, with
@@ -22,11 +23,12 @@ RGBA32UI target so nothing between the shader and the page can round them:
    unit in the last place, since a driver may multiply by 1/255; fp16 is
    thousands of units off);
 2. the same with `precision mediump sampler2D;` declared;
-3. arithmetic whose exact float32 result fp16 cannot hold: 2049.0 + u (u = 1.0,
-   from a uniform) is 2050 only past 11 bits, 0.1 * u is float32(0.1), 1.0 + u *
-   2^-12 and 32.0 + u * 2^-10 need 13 and 16 bits. Each is one correctly
-   rounded operation, so it is exact in float32 and the answer is the same on
-   every hardware.
+3. float arithmetic whose exact float32 result fp16 cannot hold: 2049.0 + u
+   (u = 1.0, from a uniform) is 2050 only past 11 bits, 0.1 * u is float32(0.1),
+   1.0 + u * 2^-12 and 32.0 + u * 2^-10 need 13 and 16 bits. Each is one
+   correctly rounded operation, so it is exact in float32 and the answer is the
+   same on every hardware;
+4. int arithmetic, `mediump` and `lowp`, whose result does not fit 16 bits.
 """
 from __future__ import annotations
 
@@ -57,6 +59,14 @@ ARITHMETIC = [
     ("a", "32.0 + u * 0.0009765625", 32.0 + 2.0 ** -10, "32 + 2^-10 needs 16 bits"),
 ]
 
+# The integers of the fourth shader, with n = 1 from a uniform: (channel, GLSL, value).
+INTEGERS = [
+    ("r", "mediump int: 32767 + n", 32768),
+    ("g", "mediump int: 30000 * (n + 2)", 90000),
+    ("b", "lowp int: 65535 + n", 65536),
+    ("a", "lowp int: 70000 * n", 70000),
+]
+
 FS_HEAD = "#version 300 es\nprecision mediump float;\n"
 FS_TEXEL = """uniform sampler2D t;
 out highp uvec4 o;
@@ -73,10 +83,21 @@ void main() {
   float a = 32.0 + u * 0.0009765625;
   o = uvec4(floatBitsToUint(r), floatBitsToUint(g), floatBitsToUint(b), floatBitsToUint(a));
 }"""
+FS_INT = """precision mediump int;
+uniform mediump int n;
+out highp uvec4 o;
+void main() {
+  mediump int r = 32767 + n;
+  mediump int g = 30000 * (n + 2);
+  lowp int b = 65535 + n;
+  lowp int a = 70000 * n;
+  o = uvec4(uint(r), uint(g), uint(b), uint(a));
+}"""
 SHADERS = {
     "texelFetch, sampler2D of default precision": FS_HEAD + FS_TEXEL,
     "texelFetch, precision mediump sampler2D": FS_HEAD + "precision mediump sampler2D;\n" + FS_TEXEL,
     "arithmetic": FS_HEAD + FS_ARITH,
+    "integer arithmetic": FS_HEAD + FS_INT,
 }
 
 PAGE = r"""(plan) => {
@@ -110,6 +131,7 @@ PAGE = r"""(plan) => {
     gl.useProgram(p);
     const t = gl.getUniformLocation(p, 't'); if (t) gl.uniform1i(t, 0);
     const u = gl.getUniformLocation(p, 'u'); if (u) gl.uniform1f(u, 1.0);
+    const n = gl.getUniformLocation(p, 'n'); if (n) gl.uniform1i(n, 1);
     gl.clearBufferuiv(gl.COLOR, 0, new Uint32Array([0xdeadbeef, 0xdeadbeef, 0xdeadbeef, 0xdeadbeef]));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const px = new Uint32Array(256 * 4);
@@ -156,6 +178,16 @@ def arithmetic_problems(bits: list) -> list:
     return problems
 
 
+def integer_problems(bits: list) -> list:
+    problems = []
+    for ch, (name, glsl, value) in enumerate(INTEGERS):
+        got_values = {bits[x * 4 + ch] for x in range(256)}
+        if got_values != {value}:
+            got = sorted(got_values)[0]
+            problems.append(f"{glsl} ({name}): got 0x{got:08x}, the 32-bit int is {value} (0x{value:08x})")
+    return problems
+
+
 def test_mediump_computes_at_32_bit(firefox_binary):
     from invisible_playwright import InvisiblePlaywright
 
@@ -169,8 +201,12 @@ def test_mediump_computes_at_32_bit(firefox_binary):
     for name in SHADERS:
         res = got[name]
         assert "bits" in res, f"{name}: {res}"
-        found = (arithmetic_problems(res["bits"]) if name == "arithmetic"
-                 else texel_problems(texels, res["bits"]))
+        if name == "arithmetic":
+            found = arithmetic_problems(res["bits"])
+        elif name == "integer arithmetic":
+            found = integer_problems(res["bits"])
+        else:
+            found = texel_problems(texels, res["bits"])
         if found:
             failed[name] = found
     assert not failed, "mediump is not at 32 bit:\n" + "\n".join(
