@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import itertools
 import json
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -18,6 +20,8 @@ pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 RECORD = Path(__file__).parent / "data" / "webauthn_capabilities_retail_windows.json"
 PAGE = "/from-network"
+#: How long the parent process is stopped around an abort the page makes 1 s after its first request.
+STOPPED_S = 5
 
 
 def test_the_capabilities_are_the_ones_of_retail_windows(firefox_binary, fixture_server):
@@ -80,9 +84,12 @@ def test_the_platform_authenticator_takes_the_time_the_seed_declares(firefox_bin
     assert any(a == b for a, b in itertools.pairwise(slow)), (first, later)
 
 
-# A request of the page, aborted and followed by a new one, five times; the outcome of the two requests of each time.
-# ``sameTask``: the new request is made by the task that aborts, and not 50 ms later.
-ABORT_AND_ASK_AGAIN = """async ({kind, sameTask}) => {
+# A request of the page, aborted after ``before`` ms and followed by a new one, ``times`` times; the outcome of the two requests of each
+# time. ``sameTask``: the new request is made by the task that aborts. Otherwise it is made 50 ms after the parent process has read the
+# cancel: with ``barrier`` a fetch of the page reaches the parent behind the cancel, on the same channel of the content process, and its
+# answer says the cancel was read, however busy the parent is. In the same way the new request is given up as waiting only 1 s after
+# the answer to a fetch made behind it, so the parent has read it.
+ABORT_AND_ASK_AGAIN = """async ({kind, sameTask, times: count, before, barrier}) => {
     const bytes = () => crypto.getRandomValues(new Uint8Array(32));
     const request = (signal) => kind === "create"
         ? navigator.credentials.create({signal, publicKey: {
@@ -91,16 +98,20 @@ ABORT_AND_ASK_AGAIN = """async ({kind, sameTask}) => {
         : navigator.credentials.get({signal, publicKey: {challenge: bytes(), rpId: location.hostname, timeout: 60000}});
     const outcome = (promise) => promise.then(() => "resolved", (error) => error.name);
     const after = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const read = () => fetch(location.href, {cache: "no-store"});
     const times = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < count; i++) {
         const one = new AbortController();
         const first = outcome(request(one.signal));
-        await after(200);
+        await after(before);
         const two = new AbortController();
         one.abort();
-        if (!sameTask) await after(50);
+        if (!sameTask) {
+            if (barrier) await read();
+            await after(50);
+        }
         const second = outcome(request(two.signal));
-        times.push([await first, await Promise.race([second, after(1000).then(() => "pending")])]);
+        times.push([await first, await Promise.race([second, read().then(() => after(1000)).then(() => "pending")])]);
         two.abort();
         await second;
         await after(100);
@@ -115,13 +126,45 @@ def test_a_request_waits_as_in_a_session_with_a_window(kind, same_task, second, 
     """F451: a declared machine that cannot show the dialog of Windows Hello keeps ``create()`` and ``get()`` waiting for a
     person, as retail Firefox does with the dialog open, until the page aborts. In retail Firefox 162.0.2 for Windows, with a
     window, a request made by the task that aborts the one before ends in ``UnknownError``, the cancel of the one before being
-    still under way, and one made 50 ms later waits. Known-bad: a request of a headless session that ends by itself, or a
-    second request of the same task that waits."""
+    still under way, and one made 50 ms after the parent has read the cancel waits. Known-bad: a request of a headless
+    session that ends by itself, or a second request of the same task that waits."""
     from invisible_playwright import InvisiblePlaywright
 
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, locale="en-US", timezone="America/New_York") as browser:
         page = browser.new_page()
         # A relying party id is a name, never an address: the same server, by its name.
         page.goto(fixture_server.replace("127.0.0.1", "localhost") + PAGE, timeout=60_000)
-        read = page.evaluate(ABORT_AND_ASK_AGAIN, {"kind": kind, "sameTask": same_task})
+        read = page.evaluate(ABORT_AND_ASK_AGAIN, {"kind": kind, "sameTask": same_task, "times": 5, "before": 200, "barrier": True})
     assert read == [["AbortError", second]] * 5, read
+
+
+@pytest.mark.parametrize("barrier, second", [(True, "pending"), (False, "UnknownError")])
+@pytest.mark.parametrize("kind", ["create", "get"])
+def test_a_request_made_while_the_parent_is_stopped_waits_only_behind_the_fetch(kind, barrier, second, firefox_binary, fixture_server):
+    """The case above with a parent process as busy as it can be: it is stopped from outside the browser while the page aborts
+    and asks again. The 50 ms run in the content process, which is not stopped. With the fetch the new request leaves after the
+    parent has read the cancel and waits. Without it the new request reaches the parent right behind the cancel and is answered
+    as one of the same task: that is what says the parent was stopped. Known-bad: a case that reads a time of the page as a time
+    the parent has had, which this stop answers with ``UnknownError``."""
+    import psutil
+
+    from _content_processes import engine_snapshot
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, locale="en-US", timezone="America/New_York") as browser:
+        page = browser.new_page()
+        page.goto(fixture_server.replace("127.0.0.1", "localhost") + PAGE, timeout=60_000)
+        parents = [psutil.Process(pid) for pid, (role, _, _) in engine_snapshot(os.getpid()).items() if role == "parent"]
+        assert parents, "no parent process of the browser to stop"
+        # The page has sent its first request by the time this returns, and aborts it 1 s later.
+        page.evaluate("args => { window.asked = (" + ABORT_AND_ASK_AGAIN + ")(args); }",
+                      {"kind": kind, "sameTask": False, "times": 1, "before": 1000, "barrier": barrier})
+        for process in parents:
+            process.suspend()
+        try:
+            time.sleep(STOPPED_S)
+        finally:
+            for process in parents:
+                process.resume()
+        read = page.evaluate("() => window.asked")
+    assert read == [["AbortError", second]], read
