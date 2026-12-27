@@ -73,7 +73,7 @@ class Recorder:
         self.pid = int(self.run(INSTALL))
 
     def run(self, script):
-        return self.m.call("WebDriver:ExecuteScript", {"script": script, "args": [], "newSandbox": False})["value"]
+        return self.m.call("WebDriver:ExecuteScript", {"script": script, "args": [], "sandbox": "f430t", "newSandbox": False})["value"]
 
     def drain(self):
         return json.loads(self.run(DRAIN))
