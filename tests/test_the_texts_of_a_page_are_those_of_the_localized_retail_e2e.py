@@ -15,6 +15,11 @@ Windows reads retail live and writes what it read into the evidence of the job (
 Windows: it compares ours with that record, kept in ``tests/data``, and a missing record is red.
 
 A retail browser that answers in another language than its build, or in English, is no reference: BROKEN CONTROL, no finding about ours.
+
+A CONTEXT WITH A LANGUAGE OF ITS OWN (``new_context(locale=...)``) holds pages of another language in the browser of the session: ``navigator.language``,
+``navigator.languages``, the locale of ``Intl`` and the choice of an SVG ``<switch>`` (in the page, and in an SVG shown as an image, which no window holds) are the
+context's; every text of Firefox's own stays the session's, as in a Firefox whose interface is in one language and whose pages ask for another. No official build reads
+that by itself: the expected readings are the record of the session, with those four from the record of the context.
 """
 from __future__ import annotations
 
@@ -42,6 +47,27 @@ LANGUAGES = ("de", "ja", "ar", "pt-BR", "zh-CN")
 READINGS = 32
 ENGLISH_REQUIRED = "Please fill out this field."
 READ = "document.getElementById('readings').textContent"
+#: (the session, the context): two languages written in Latin letters, so that no width of the page depends on which of the two it speaks.
+MIXED = (("de", "pt-BR"), ("pt-BR", "de"))
+#: The readings that are the context's in a context with a language of its own; every other one is the session's.
+OF_THE_CONTEXT = ("navigator.language", "navigator.languages", "Intl locale", "svg switch")
+#: Red for German, blue for Portuguese, black for neither.
+SWITCH_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><switch><rect width="10" height="10" fill="#f00" systemLanguage="de"/>'
+              '<rect width="10" height="10" fill="#00f" systemLanguage="pt"/><rect width="10" height="10" fill="#000"/></switch></svg>')
+#: Which of them the image draws, read from a canvas by the channel that dominates (the canvas of a session is noised by a few units).
+IMAGE_SWITCH = """() => new Promise((done, fail) => {
+  const image = new Image();
+  image.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 10;
+    const pen = canvas.getContext('2d');
+    pen.drawImage(image, 0, 0);
+    const [red, , blue] = pen.getImageData(5, 5, 1, 1).data;
+    done(red > 128 ? 'de' : blue > 128 ? 'pt' : 'neither');
+  };
+  image.onerror = () => fail(new Error('the SVG image did not load'));
+  image.src = '/switch.svg';
+})"""
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>texts</title><body><pre id="readings" hidden></pre>
 <script>
@@ -142,7 +168,7 @@ function widths() {
 SCRIPT_READINGS = 24
 
 ANSWERS = {"/": (PAGE.encode("utf-8"), "text/html; charset=utf-8"), "/img.png": (_png(), "image/png"), "/bad.xml": (b"<a><b></a>", "application/xml"),
-           "/scripts": (SCRIPTS_PAGE.encode("utf-8"), "text/html; charset=utf-8")}
+           "/scripts": (SCRIPTS_PAGE.encode("utf-8"), "text/html; charset=utf-8"), "/switch.svg": (SWITCH_SVG.encode("utf-8"), "image/svg+xml")}
 
 
 class _Site(http.server.BaseHTTPRequestHandler):
@@ -210,11 +236,7 @@ def test_the_texts_of_a_page_are_those_of_the_localized_retail(firefox_binary, s
         _check_the_reference(language, retail)
         keep_reading(record, {}, retail, executable)        # before ours is read: a red run leaves the record in its evidence too
     else:
-        stored = kept(record)
-        if stored is None:
-            raise BrokenControl("BROKEN CONTROL, no finding about ours: tests/data/%s.json is not there; a Windows leg of this test writes it in its evidence" % record)
-        retail = stored["reading"]
-        _check_the_reference(language, retail)
+        retail = _kept_retail(language)
 
     ours = _ours_reads(firefox_binary, language, site)
 
@@ -224,6 +246,32 @@ def test_the_texts_of_a_page_are_those_of_the_localized_retail(firefox_binary, s
     if sys.platform == "win32":
         stale = kept(record)
         assert stale is None or stale["reading"] == retail, "tests/data/%s.json is not what retail reads here: take the file of this run's evidence" % record
+
+
+def _kept_retail(language: str) -> Dict[str, Any]:
+    record = "page_texts_retail_162_" + language
+    stored = kept(record)
+    if stored is None:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: tests/data/%s.json is not there; a Windows leg of this test writes it in its evidence" % record)
+    _check_the_reference(language, stored["reading"])
+    return stored["reading"]
+
+
+@pytest.mark.parametrize("session, context", MIXED)
+def test_a_context_with_a_language_of_its_own_reads_it_beside_the_texts_of_the_session(firefox_binary, site, session, context):
+    of_the_context = _kept_retail(context)
+    expected = dict(_kept_retail(session), **{name: of_the_context[name] for name in OF_THE_CONTEXT})
+
+    with launch_case(firefox_binary, CASE, locale=session) as browser:
+        page = browser.new_context(locale=context).new_page()
+        page.goto(site)
+        page.wait_for_function(READ, timeout=DEADLINE_S * 1000)
+        ours = json.loads(page.evaluate(READ))
+        image = page.evaluate(IMAGE_SWITCH)
+
+    differing = ["%s: expected %r, ours %r" % (name, expected.get(name), ours.get(name)) for name in sorted(set(expected) | set(ours)) if expected.get(name) != ours.get(name)]
+    assert not differing, "%d of the %d readings of a %s context in a %s session are not those expected:\n%s" % (len(differing), READINGS, context, session, "\n".join(differing))
+    assert image == context.split("-")[0], "an SVG shown as an image in a %s context of a %s session draws %r" % (context, session, image)
 
 
 def _widths(goto: Callable[[str], Any], site: str) -> Dict[str, float]:
