@@ -1,0 +1,19 @@
+{
+  "line": "r80-probe-f414",
+  "run_id": 52114594250,
+  "series_sha": "f1d06159cfcfb71c91c1e99222faa316e9c5f68b",
+  "core_sha": "ee40e0640ca8ea8faf54926834306282cfae0de7",
+  "seal_tag": "firefox-80",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "e1914907f32661c288a743daa98441e6f4d73ef4c970f773b519bca84c32578e"
+    },
+    "win-x86_64": {
+      "artifact": "asset-win-x86_64",
+      "sha256": "d88585f3a3dfbf73e87d8328905f49e61ec009dd9fa94694ccffc8e76729e70a"
+    }
+  },
+  "core_run": 52114181585,
+  "core_commit": "ee40e0640ca8ea8faf54926834306282cfae0de7"
+}
