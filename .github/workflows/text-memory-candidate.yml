@@ -160,7 +160,7 @@ jobs:
           cd cand-wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: the memory of the page, ours with and without the libraries and the retail by turns
         timeout-minutes: 35
-        run: python -u scripts/text_memory/memory.py "$RUNNER_TEMP/retail/extracted/core" "$FF" "$RUNNER_TEMP/out"
+        run: python -u scripts/text_memory/memory.py "$RUNNER_TEMP/retail/extracted/core" "$FF" "$RUNNER_TEMP/out" --only retail --runs 6
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
