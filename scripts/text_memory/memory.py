@@ -11,10 +11,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import statistics
 import struct
-import subprocess
 import sys
 import threading
 import time
@@ -33,8 +31,10 @@ MB = 1024 * 1024
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>text memory</title><body><p id="one">one line</p><div id="text"></div><script>
 const LATIN = ["Arial", "Times New Roman", "Segoe UI", "Courier New", "Calibri", "Cambria", "Consolas", "Georgia", "Verdana", "Tahoma"];
+// Ideographs and Hangul syllables only: 600 code points from the kana run into bopomofo and jamo, and at U+312E the retail x64 on windows-11-arm stops for
+// good in the system's DirectWrite (fail-fast in the global font fallback, run 52105499714).
 const CJK = [["Microsoft YaHei", 0x4E00], ["SimSun", 0x5200], ["NSimSun", 0x5600], ["Microsoft JhengHei", 0x5A00], ["MingLiU", 0x5E00],
-             ["MS Gothic", 0x3041], ["Yu Gothic", 0x6200], ["Meiryo", 0x6600], ["Malgun Gothic", 0xAC00], ["DengXian", 0x6A00]];
+             ["MS Gothic", 0x6D00], ["Yu Gothic", 0x6200], ["Meiryo", 0x6600], ["Malgun Gothic", 0xAC00], ["DengXian", 0x6A00]];
 const run = (first, count) => Array.from({length: count}, (_, i) => String.fromCodePoint(first + i)).join("");
 const frames = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
 const tell = body => fetch("/ready", {method: "POST", body: JSON.stringify(body)});
@@ -42,8 +42,6 @@ addEventListener("error", event => tell({phase: "error", error: String(event.mes
 addEventListener("unhandledrejection", event => tell({phase: "error", error: String(event.reason)}));
 // Each step says whether the window was visible: a hidden one gets no animation frame, and the step after it never comes.
 const note = step => tell({phase: step, visibility: document.visibilityState});
-// Each step of the writing is told before it starts, and the next one waits for the answer: when the page stops, the last one told is where it stopped.
-const step = name => { const r = new XMLHttpRequest(); r.open("POST", "/step", false); r.send(name); };
 addEventListener("visibilitychange", () => note("became " + document.visibilityState));
 
 function present(name) {
@@ -70,21 +68,18 @@ function write() {
   let row = 0;
   all.forEach(([name, chars], n) => {
     for (const size of [16, 32]) {
-      step("dom " + name + " " + size);
       const p = document.createElement("p");
       p.style.font = size + "px \\"" + name + "\\"";
       p.style.wordBreak = "break-all";
       p.textContent = chars;
       box.appendChild(p);
       c.font = size + "px \\"" + name + "\\"";
-      step("canvas " + name + " " + size);
       for (let i = 0; i < chars.length; i += 80) {
         const y = 20 + (row++ % 40) * 39;
         c.fillText(chars.slice(i, i + 40), 0, y);
         c.strokeText(chars.slice(i + 40, i + 80), 0, y);
       }
     }
-    step("svg " + name);
     const t = document.createElementNS(svg.namespaceURI, "text");
     t.setAttribute("x", "0");
     t.setAttribute("y", String(20 + n * 39));
@@ -93,18 +88,15 @@ function write() {
     t.textContent = chars.slice(0, 40);
     svg.appendChild(t);
   });
-  step("prepend");
   box.prepend(canvas, svg);
-  step("getImageData");
   c.getImageData(0, 0, 1, 1);
-  return all.map(([name]) => name).filter(name => (step("present " + name), present(name)));
+  return all.map(([name]) => name).filter(present);
 }
 
 addEventListener("load", async () => {
   await frames();
   await tell({phase: "idle", inner: [innerWidth, innerHeight], dpr: devicePixelRatio, visibility: document.visibilityState});
   await fetch("/go");
-  step("go answered");
   const found = write();
   await note("written");
   await document.fonts.ready;
@@ -120,7 +112,6 @@ class Served:
 
     def __init__(self):
         self.said: dict = {}
-        self.steps: list = []
         self.ready = {"idle": threading.Event(), "text": threading.Event()}
         self.go = threading.Event()
         served = self
@@ -149,12 +140,7 @@ class Served:
                     self.answer(404)
 
             def do_POST(self):
-                body = self.rfile.read(int(self.headers["Content-Length"]))
-                if self.path == "/step":
-                    served.steps.append(body.decode("utf-8"))
-                    self.answer(204)
-                    return
-                said = json.loads(body)
+                said = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 served.said[said["phase"]] = said
                 for phase, event in served.ready.items():
                     if said["phase"] in (phase, "error"):
@@ -169,8 +155,7 @@ class Served:
     def wait(self, phase: str) -> dict:
         if not self.ready[phase].wait(PHASE_SECONDS):
             steps = ", ".join("%s (%s)" % (step, said.get("visibility")) for step, said in self.said.items())
-            raise RuntimeError("the page did not reach the phase %s in %d s; it said: %s; %d steps, the last: %s" % (
-                phase, PHASE_SECONDS, steps, len(self.steps), self.steps[-1:] or "none"))
+            raise RuntimeError("the page did not reach the phase %s in %d s; it said: %s" % (phase, PHASE_SECONDS, steps))
         if "error" in self.said:
             raise RuntimeError("the page failed: %s" % self.said["error"]["error"])
         return self.said[phase]
@@ -295,54 +280,6 @@ def ours(binary: Path, libraries: bool) -> dict:
         served.close()
 
 
-def skeleton(firefox: Path) -> dict:
-    """What the registry holds for the window Firefox draws before it has read a profile (PreXULSkeletonUI), for this firefox.exe."""
-    import winreg
-
-    found = {}
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Mozilla\Firefox\PreXULSkeletonUISettings") as key:
-            for n in range(winreg.QueryInfoKey(key)[1]):
-                name, value, _ = winreg.EnumValue(key, n)
-                path, _, what = name.rpartition("|")
-                if os.path.normcase(path) == os.path.normcase(str(firefox)) and what != "CssToDevPixelScaling":
-                    found[what] = value if isinstance(value, int) else "%d bytes" % len(value)
-    except OSError as error:
-        return {"unread": type(error).__name__}
-    return found
-
-
-def window_store(profile: str) -> str:
-    """The main window's entry of the profile's xulstore.json, which the next launch of the profile opens its window from."""
-    file = Path(profile, "xulstore.json")
-    if not file.is_file():
-        return "no xulstore.json"
-    return json.dumps(json.loads(file.read_text(encoding="utf-8")).get("chrome://browser/content/browser.xhtml", {}).get("main-window"))
-
-
-def autopsy(folder: Path, profile: str, picture: Path) -> None:
-    """What is left of a browser whose page stopped: its processes and whether they still run code, its crash dumps, Windows' error events, the desktop."""
-    used = {p.pid: sum(p.cpu_times()[:2]) for p in browsers(folder)}
-    time.sleep(5)
-    for p in read(folder):
-        try:
-            cpu = sum(psutil.Process(p["pid"]).cpu_times()[:2])
-        except psutil.NoSuchProcess:
-            continue
-        print("  alive: %s pid %d, %.1f s of CPU, %.1f in the last 5 s, %d MB" % (p["kind"], p["pid"], cpu, cpu - used.get(p["pid"], cpu), p["rss"] // MB))
-    for root in (Path(profile, "minidumps"), Path(profile, "crashes"), Path(os.environ["APPDATA"], "Mozilla", "Firefox", "Crash Reports")):
-        for file in sorted(root.rglob("*")) if root.is_dir() else []:
-            if file.is_file():
-                print("  crash file: %s, %d bytes" % (file, file.stat().st_size))
-    script = ("Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000,1001,1002; StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue"
-              " | ForEach-Object { 'event ' + $_.Id + ': ' + ($_.Message -replace '\\s+', ' ').Substring(0, 300) };"
-              " Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
-              " $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.X,$b.Y,0,0,$i.Size);"
-              " $i.Save('%s')") % picture
-    done = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True, errors="replace", timeout=60)
-    print("  " + (done.stdout + done.stderr).strip()[:3000], flush=True)
-
-
 def maximized_and_quit(browser, port: int) -> None:
     """Ends the first launch with its window maximized, so that the second one opens the window ours has: the memory of a window grows with its size.
 
@@ -364,13 +301,12 @@ def maximized_and_quit(browser, port: int) -> None:
     browser.wait(60)
 
 
-def retail(folder: Path, out: Path) -> dict:
+def retail(folder: Path) -> dict:
     firefox = folder / "firefox.exe"
     # Occlusion tracking off: a window the runner's desktop covers stops drawing, and there would be no text to weigh.
     prefs = {**capture.PREFS, **capture.BRANCHES["product"], "layout.css.devPixelsPerPx": "1.0",
              "widget.windows.window_occlusion_tracking.enabled": False}
     port = capture.free_port()
-    print("  registry before the first launch: %s" % skeleton(firefox), flush=True)
     first = Served()
     browser, profile = capture.start(firefox, {**prefs, "marionette.port": port, "remote.prefs.recommended": False}, ["-marionette", first.url])
     try:
@@ -381,14 +317,10 @@ def retail(folder: Path, out: Path) -> dict:
         raise
     finally:
         first.close()
-    print("  xulstore after the first launch: %s; registry: %s" % (window_store(profile), skeleton(firefox)), flush=True)
     served = Served()
     browser, _ = capture.start(firefox, prefs, [served.url], profile=profile)
     try:
         return measure(folder, served)
-    except Exception:
-        autopsy(folder, profile, out / ("retail-stopped-%d.png" % time.time()))
-        raise
     finally:
         capture.stop(browser, profile)
         served.close()
@@ -441,14 +373,12 @@ def main() -> None:
     parser.add_argument("binary", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--runs", type=int, default=3)
-    parser.add_argument("--only")
     args = parser.parse_args()
     retail_folder, binary = args.retail.resolve(), args.binary.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
     meta = {"host": capture.host(), "retail": {**capture.application(retail_folder), "machine": machine(retail_folder / "firefox.exe")},
             "ours": {**capture.application(binary.parent), "machine": machine(binary)}}
-    readers = {"ours-libraries": lambda: ours(binary, True), "ours-without": lambda: ours(binary, False), "retail": lambda: retail(retail_folder, args.out)}
-    readers = {who: reader for who, reader in readers.items() if args.only in (None, who)}
+    readers = {"ours-libraries": lambda: ours(binary, True), "ours-without": lambda: ours(binary, False), "retail": lambda: retail(retail_folder)}
     results: dict = {who: [] for who in readers}
     failed = []
     for n in range(1, args.runs + 1):

@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-11-arm]
+        os: [windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -160,7 +160,7 @@ jobs:
           cd cand-wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: the memory of the page, ours with and without the libraries and the retail by turns
         timeout-minutes: 35
-        run: python -u scripts/text_memory/probe_hang.py "$RUNNER_TEMP/retail/extracted/core" "$RUNNER_TEMP/out"
+        run: python -u scripts/text_memory/memory.py "$RUNNER_TEMP/retail/extracted/core" "$FF" "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
