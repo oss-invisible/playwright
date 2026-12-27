@@ -26,9 +26,13 @@ const now = () => performance.now();
 const after = (ms) => new Promise((r) => setTimeout(r, ms));
 const ping = () => fetch("/ping", {cache: "no-store"}).then((r) => r.text());
 const timedPing = async () => { const t = now(); await ping(); return now() - t; };
+// the window of the browser in front again (the dialog of Windows Hello took it), and the page focused
+const focus = async () => { await fetch("/focus", {cache: "no-store"}); const t = now();
+  while (!document.hasFocus() && now() - t < 3000) await after(50); await after(300); return document.hasFocus(); };
 
 // abort() and a new request in the same task: the order of what follows and the time of each, from the abort
 async function sameTask(kind) {
+  const focused = await focus();
   const log = [], mark = (name) => log.push([name, now()]);
   const one = new AbortController(), two = new AbortController();
   const c0 = now(); const p1 = request(kind, one.signal); const createCall = now() - c0;
@@ -46,15 +50,18 @@ async function sameTask(kind) {
   const outcome = done || "pending";
   two.abort(); await second; await first; await fetched;
   const times = {}; for (const [name, t] of log) times[name] = t - a0;
-  return {createCall, abortCall: a1 - a0, secondCall, outcome, order: log.slice().sort((x, y) => x[1] - y[1]).map((x) => x[0]), times};
+  return {focused, createCall, abortCall: a1 - a0, secondCall, outcome, order: log.slice().sort((x, y) => x[1] - y[1]).map((x) => x[0]), times};
 }
 
 // abort(), then a fetch right after it (does the parent wait in the cancel?), then a new request which waits, then its own abort
 async function apart(kind) {
+  const focused = await focus();
   const one = new AbortController(), two = new AbortController();
   const first = request(kind, one.signal).then(() => "resolved", (e) => e.name);
   await after(200);
   const fetchBase = await timedPing();
+  await after(20);
+  const fetchControl = await timedPing();  // a second fetch with no abort(): what the connection alone costs
   await after(20);
   const a0 = now(); one.abort(); const abortCall = now() - a0;
   const fetchAfter = await timedPing();
@@ -66,7 +73,7 @@ async function apart(kind) {
   const outcome = done || "pending";
   const b0 = now(); two.abort(); const secondAbortCall = now() - b0;
   await second;
-  return {abortCall, fetchBase, fetchAfter, first: firstName, outcome, rejectedAfterAbort: at - b0, secondAbortCall, secondName: done};
+  return {focused, abortCall, fetchBase, fetchControl, fetchAfter, first: firstName, outcome, rejectedAfterAbort: at - b0, secondAbortCall, secondName: done};
 }
 
 (async () => {
@@ -91,6 +98,7 @@ class Box:
     def __init__(self) -> None:
         self.done = threading.Event()
         self.record = None
+        self.want_focus, self.focused = threading.Event(), threading.Event()
 
 
 def serve(box: Box, reps: int) -> ThreadingHTTPServer:
@@ -98,6 +106,8 @@ def serve(box: Box, reps: int) -> ThreadingHTTPServer:
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        disable_nagle_algorithm = True   # headers and body are two writes: Nagle and a delayed ACK would add 40 ms of their own
+        wbufsize = 65536
 
         def _send(self, body: bytes, kind: str) -> None:
             self.send_response(200)
@@ -108,7 +118,12 @@ def serve(box: Box, reps: int) -> ThreadingHTTPServer:
             self.wfile.write(body)
 
         def do_GET(self) -> None:
-            if self.path.startswith("/ping"):
+            if self.path == "/focus":
+                box.focused.clear()
+                box.want_focus.set()
+                box.focused.wait(10)
+                self._send(b"ok", "text/plain")
+            elif self.path.startswith("/ping"):
                 self._send(b"ok", "text/plain")
             elif self.path == "/":
                 self._send(page, "text/html; charset=utf-8")
@@ -145,7 +160,7 @@ def main() -> int:
 
         with retail.RetailSession(retail.retail_executable(), 1.0, reads_focus=True) as session:
             retail.RetailDriver(session).goto(url)
-            box.done.wait(600)
+            pump(box, lambda: time.sleep(0.05))
     else:
         from invisible_playwright import InvisiblePlaywright
 
@@ -153,9 +168,7 @@ def main() -> int:
                                  timezone="America/New_York") as browser:
             page = browser.new_page()
             page.goto(url, timeout=60_000)
-            deadline = time.time() + 600
-            while not box.done.is_set() and time.time() < deadline:
-                page.wait_for_timeout(1000)
+            pump(box, lambda: page.wait_for_timeout(50))
     server.shutdown()
     if box.record is None:
         print(args.label, "NO RECORD after %.0f s" % (time.time() - started))
@@ -164,6 +177,56 @@ def main() -> int:
     Path(args.out).write_text(json.dumps(box.record), encoding="utf-8")
     summarise(box.record)
     return 0
+
+
+FRONT = {}
+
+
+def bring_to_front() -> None:
+    """The browser window in front of the runner's desktop again: what a person does by closing the dialog."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    u32 = ctypes.windll.user32
+    u32.GetForegroundWindow.restype = wintypes.HWND
+
+    def cls(handle) -> str:
+        buffer = ctypes.create_unicode_buffer(256)
+        u32.GetClassNameW(wintypes.HWND(handle), buffer, 256)
+        return buffer.value
+
+    front = u32.GetForegroundWindow()
+    name = cls(front) if front else "none"
+    FRONT[name] = FRONT.get(name, 0) + 1
+    if name == "MozillaWindowClass":
+        return
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(handle, _):
+        if u32.IsWindowVisible(wintypes.HWND(handle)) and cls(handle) == "MozillaWindowClass":
+            found.append(handle)
+        return True
+
+    u32.EnumWindows(each, 0)
+    for handle in found[:1]:
+        u32.keybd_event(0x12, 0, 0, 0)   # an ALT press lets SetForegroundWindow through
+        u32.keybd_event(0x12, 0, 2, 0)
+        u32.ShowWindow(wintypes.HWND(handle), 9)
+        u32.SetForegroundWindow(wintypes.HWND(handle))
+
+
+def pump(box, wait) -> None:
+    deadline = time.time() + 900
+    while not box.done.is_set() and time.time() < deadline:
+        if box.want_focus.is_set():
+            box.want_focus.clear()
+            bring_to_front()
+            box.focused.set()
+        wait()
+    print("foreground window before each measurement", FRONT)
 
 
 def _spread(values) -> str:
@@ -184,7 +247,7 @@ def summarise(record) -> None:
             count = {}
             for r in rows:
                 count[r["outcome"]] = count.get(r["outcome"], 0) + 1
-            print(label, kind, case, "outcome", count)
+            print(label, kind, case, "outcome", count, "focused", sum(1 for r in rows if r.get("focused")), "of", len(rows))
             if case == "sameTask":
                 orders = {}
                 for r in rows:
@@ -198,7 +261,7 @@ def summarise(record) -> None:
                 for name in names:
                     print(label, kind, case, "t(%s)" % name, _spread([r["times"][name] for r in rows if name in r["times"]]))
             else:
-                for name in ("abortCall", "fetchBase", "fetchAfter", "secondAbortCall", "rejectedAfterAbort"):
+                for name in ("abortCall", "fetchBase", "fetchControl", "fetchAfter", "secondAbortCall", "rejectedAfterAbort"):
                     print(label, kind, case, name, _spread([r[name] for r in rows]))
                 print(label, kind, case, "fetchAfter-fetchBase", _spread([r["fetchAfter"] - r["fetchBase"] for r in rows]))
 

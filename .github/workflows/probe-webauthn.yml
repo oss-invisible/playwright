@@ -45,8 +45,6 @@ jobs:
         run: python scripts/ci_lab_geoip.py build
       - name: The security state of the leg
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: The engine before e46559661113 (run 52036423928)
-        run: bash probe/fetch_engine.sh before 17949386049
       - name: The engine after e46559661113 (run 52086118731)
         run: bash probe/fetch_engine.sh after 17969491720
       - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
@@ -58,10 +56,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           OUT="$(cygpath -m "$RUNNER_TEMP/out")"
           python -u probe/wa_times.py --arm retail --label win-retail --out "$OUT/win-retail.json" || echo "retail arm failed"
-          INVPW_BINARY_PATH="$FF_BEFORE" INVISIBLE_SEAL_FILE="$SEAL_BEFORE" python -u probe/wa_times.py --arm ours --label win-before --out "$OUT/win-before.json" || echo "before arm failed"
           INVPW_BINARY_PATH="$FF_AFTER" INVISIBLE_SEAL_FILE="$SEAL_AFTER" python -u probe/wa_times.py --arm ours --label win-after --out "$OUT/win-after.json" || echo "after arm failed"
           ls "$OUT"
-          [ "$(ls "$OUT" | wc -l)" -eq 3 ]
+          [ "$(ls "$OUT" | wc -l)" -eq 2 ]
       - name: Upload what the probe saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
