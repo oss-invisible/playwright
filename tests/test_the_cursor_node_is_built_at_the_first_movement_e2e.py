@@ -1,9 +1,8 @@
 """With ``show_cursor`` on, the node of the drawn pointer is built by the pointer's first movement in a window, and not inside its event.
 
-A TEST OF A CHANGE, RED ON THE ENGINE AS IT IS: ``juggler/StealthCursor.js`` builds the node when the window is made, before the
-pointer has moved, so the first two tests below are red (the node is there before any movement, and it is there while the first
-``mousemove`` is being dispatched). The last two hold on the engine as it is and keep holding: the node is there after a movement,
-and a screenshot of the page never shows it.
+Red on an engine whose ``juggler/StealthCursor.js`` builds the node when the window is made: the first two tests below (the node is
+there before any movement, and it is there while the first ``mousemove`` is being dispatched). The last two hold either way: the node
+is there after a movement, and a screenshot of the page never shows it.
 
 The node lives in the chrome document of the window, which no page reaches, so it is read through Marionette in chrome scope.
 """

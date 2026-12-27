@@ -9800,5 +9800,27 @@
   "fix": "oss-invisible/playwright@155341823759ee2b200b5bb075de8a7cad0a24ed",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_cursor_node_is_built_at_the_first_movement_e2e.py::test_a_window_holds_no_cursor_node_before_the_pointer_moves",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with show_cursor on, the default, every window built the node and the stylesheet of the drawn pointer when it was made, before any pointer was in it: a window a page opens paid for them on the way to its first request",
+  "fix": "oss-invisible/firefox_antidetect_patch@8414f372f964202d326418839540fe3a409311f3",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_cursor_node_is_built_at_the_first_movement_e2e.py::test_the_first_movement_does_not_build_the_node_inside_its_event",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the node of the drawn pointer was there while the first mousemove of a window was being dispatched: the event of the page waited behind the restyle of the chrome document",
+  "fix": "oss-invisible/firefox_antidetect_patch@8414f372f964202d326418839540fe3a409311f3",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
  }
 ]
