@@ -35,6 +35,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 from zoneinfo import ZoneInfo
 
 from _doh_servers import DOH_TARGETS, DohGateway, is_loopback, relay
+from _retail_record import kept
 from _servers import LocalServer
 from _socks_servers import EVIDENCE_FOLDER, WEB_NAME, WHOAMI4, WHOAMI6
 from test_webrtc_realness import candidates, host_candidates, is_mdns, srflx_candidates
@@ -467,6 +468,26 @@ def _tags(header: str) -> List[str]:
     return [part.split(";")[0].strip() for part in header.split(",") if part.strip()]
 
 
+def retail_intl_locale(language: str) -> Optional[str]:
+    """The locale the ``Intl`` of the official Firefox of ``language`` has under the Windows format of the language: the
+    regional locale of the language, which is not the language itself for one with no region (``de`` reads ``de-DE``, ``ja``
+    reads ``ja-JP``) or with a script (``zh-CN`` reads ``zh-Hans-CN``).
+
+    It is read from the records of retail 162.0.2 (BuildID 20261218144139) in ``tests/data``, ``page_formats_retail_162_*``
+    and ``page_texts_retail_162_*``, taken by run 52116644529 (job 161151680223) of oss-invisible/firefox_antidetect_patch.
+    The Windows format gives its region only when it is in the language of the browser (run 52109173861, job 161127907760:
+    the ``ja`` build reads ``ja-JP`` under ja-JP, and ``ja`` under it-IT and en-US), and the machine behind an exit has the
+    format of its language there. A language with its region and no record reads itself; one with no region and no record is
+    not known until retail is read."""
+    formats = kept("page_formats_retail_162_" + language)
+    if formats is not None:
+        return formats["reading"]["page"]["DateTimeFormat locale"]
+    texts = kept("page_texts_retail_162_" + language)
+    if texts is not None:
+        return texts["reading"]["Intl locale"]
+    return language if "-" in language else None
+
+
 def language_problems(reads: Dict[str, Dict[str, Any]], headers: Dict[str, Optional[str]], country: Optional[str]) -> List[str]:
     """The language of a session as everything a site can read says it: ``reads`` (page, worker), the Accept-Language of the
     requests (``headers``, by path), and the plausibility of the primary language for ``country``."""
@@ -478,9 +499,12 @@ def language_problems(reads: Dict[str, Dict[str, Any]], headers: Dict[str, Optio
     primary = languages[0]
     if page.get("language") != primary:
         problems.append("navigator.language is %r, navigator.languages starts with %r" % (page.get("language"), primary))
+    regional = retail_intl_locale(primary)
+    if regional is None:
+        problems.append("no retail reading says the Intl locale of %r: read it from the official build (tests/data)" % primary)
     for scope, read in reads.items():
-        if read.get("intl") != primary:
-            problems.append("%s: the Intl locale is %r, the language is %r" % (scope, read.get("intl"), primary))
+        if regional is not None and read.get("intl") != regional:
+            problems.append("%s: the Intl locale is %r, retail in %r reads %r" % (scope, read.get("intl"), primary, regional))
         if scope != "page":
             for key in ("language", "languages"):
                 if read.get(key) != page.get(key):

@@ -69,7 +69,7 @@ def test_the_offsets_of_a_zone_at_the_two_instants_follow_its_daylight_saving():
 
 def _read(zone, **override):
     read = {"zone": zone, "offsets_by_date": rs.expected_offsets(zone), "offsets_by_intl": rs.expected_offsets(zone),
-            "language": "de", "languages": ["de", "en-US", "en"], "intl": "de"}
+            "language": "de", "languages": ["de", "en-US", "en"], "intl": "de-DE"}
     read.update(override)
     return read
 
@@ -138,9 +138,31 @@ def test_a_read_that_disagrees_with_the_others_is_named(change, fragment):
     assert any(fragment in p for p in problems), problems
 
 
+@pytest.mark.parametrize("intl", ["en-US", "de"], ids=["the_intl_of_another_language", "the_language_without_its_region"])
+def test_a_page_and_a_worker_that_agree_on_an_intl_retail_does_not_read_are_named(intl):
+    reads = {"page": _read("Europe/Berlin", intl=intl), "worker": _read("Europe/Berlin", intl=intl)}
+    problems = rs.language_problems(reads, HEADERS, "DE")
+    assert problems == ["%s: the Intl locale is %r, retail in 'de' reads 'de-DE'" % (scope, intl) for scope in reads]
+
+
+@pytest.mark.parametrize("language, regional", [
+    ("de", "de-DE"), ("ja", "ja-JP"), ("ar", "ar-SA"), ("pt-BR", "pt-BR"), ("zh-CN", "zh-Hans-CN"), ("it-IT", "it-IT"),
+    ("en-US", "en-US"), ("en-IN", "en-IN"),
+])
+def test_the_intl_of_a_language_is_the_one_retail_reads(language, regional):
+    assert rs.retail_intl_locale(language) == regional
+
+
+def test_a_language_with_no_region_that_retail_was_not_read_in_is_named():
+    reads = {"page": _read("Europe/Paris", language="fr", languages=["fr", "en"], intl="fr-FR")}
+    headers = {path: "fr,en;q=0.5" for path in HEADERS}
+    problems = rs.language_problems(reads, headers, "FR")
+    assert problems == ["no retail reading says the Intl locale of 'fr': read it from the official build (tests/data)"]
+
+
 def test_a_language_the_country_does_not_speak_is_named():
-    reads = {"page": _read("Asia/Tokyo", language="ru", languages=["ru", "en"], intl="ru"),
-             "worker": _read("Asia/Tokyo", language="ru", languages=["ru", "en"], intl="ru")}
+    reads = {"page": _read("Asia/Tokyo", language="ru", languages=["ru", "en"], intl="ru-JP"),
+             "worker": _read("Asia/Tokyo", language="ru", languages=["ru", "en"], intl="ru-JP")}
     headers = {path: "ru,en;q=0.5" for path in HEADERS}
     problems = rs.language_problems(reads, headers, "JP")
     assert any("not plausible for JP" in p for p in problems), problems
