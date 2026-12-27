@@ -186,12 +186,15 @@ class OcspResponder:
         outer = self
         self.address = address
         self.requests: List[OcspRequest] = []
+        #: ``(method, path, [(header, value), ...])`` of every request, as it arrived: the order and the names of the headers.
+        self.heard: List[tuple] = []
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def _answer(self):
                 length = int(self.headers.get("Content-Length") or 0)
                 if length:
                     self.rfile.read(length)
+                outer.heard.append((self.command, self.path[:80], list(self.headers.items())))
                 outer.requests.append(OcspRequest(self.command, self.path[:80], self.headers.get("Content-Type", ""), length))
                 self.send_response(503)
                 self.send_header("Content-Length", "0")
