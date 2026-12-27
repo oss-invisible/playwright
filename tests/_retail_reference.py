@@ -32,8 +32,11 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
+from invisible_core import make_virtual_display
+
 import _crash_cores
 from _desktop_front import FrontRecord, neighbours
+from _hidden_desktop import popen_on
 import _marionette
 from _stock_twin import PRODUCT_FOCUS_PREFS, RETAIL_FOCUS_PREFS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
 from _waits import wait_until
@@ -357,8 +360,16 @@ class RetailSession:
     """Retail Firefox 162 with Marionette, headed, one profile; closed with its whole tree."""
 
     def __init__(self, executable: str, dpr: float, prefs: Optional[Dict[str, Any]] = None,
-                 reads_focus: bool = False) -> None:
-        """``prefs``: what this case needs of the profile besides :data:`PROFILE_PREFS`."""
+                 reads_focus: bool = False, hidden: bool = False) -> None:
+        """``prefs``: what this case needs of the profile besides :data:`PROFILE_PREFS`.
+
+        ``hidden``: on Windows the browser stands on a desktop of its own, as ours with ``headless=True`` does. For a test that compares the times of the two: on the desktop of
+        the job one window lies over the other. On Linux nothing changes, the display of a session is already its own. A hidden desktop has no foreground window, so a session
+        that reads the focus cannot be hidden."""
+        if hidden and reads_focus:
+            raise ValueError("a session that reads the focus stays on the desktop of the job: a hidden desktop has no foreground window")
+        self.hidden = hidden
+        self._desktop: Optional[Any] = None
         self.executable, self.dpr, self.reads_focus = executable, dpr, reads_focus
         self.prefs: Dict[str, Any] = dict(prefs or {})       # of the profile, on top of PROFILE_PREFS
         #: True: the session is the SECOND launch of its profile. A retail browser draws some texts on its first launch as it does not on the later ones, so a reference of what a page draws is never a first launch.
@@ -391,6 +402,9 @@ class RetailSession:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
             _OPEN_PROFILES.add(self._profile)
             self._display = OwnDisplay().__enter__()
+            if self.hidden and sys.platform == "win32":
+                self._desktop = make_virtual_display()
+                self._desktop.start()
             env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
             if self.reads_focus and sys.platform == "win32":
                 found = neighbours(_OPEN_PROFILES)
@@ -416,7 +430,10 @@ class RetailSession:
         self.font_loader_ran = False      # a new process has not run its font loader
         log = webfont_probe.open_launch_log(self._profile, self.executable, env)
         try:
-            self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs, *extra), env=env, stdout=log, stderr=log)
+            if self._desktop is not None:
+                self._process = popen_on(self._desktop.name, _marionette.command(self.executable, self._profile, prefs, *extra), env, log)
+            else:
+                self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs, *extra), env=env, stdout=log, stderr=log)
         finally:
             log.close()
         port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
@@ -531,6 +548,9 @@ class RetailSession:
         if self._display is not None:
             self._display.__exit__(None, None, None)
             self._display = None
+        if self._desktop is not None:
+            self._desktop.stop()
+            self._desktop = None
         if self._profile is not None:
             shutil.rmtree(self._profile, ignore_errors=True)
             _OPEN_PROFILES.discard(self._profile)

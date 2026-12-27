@@ -37,7 +37,7 @@ NEW_SESSION = "WebDriver:NewSession"
 #: The names that open a Marionette connection; a function that calls one is a session helper or a launcher with a session, and the names it carries join the set.
 PRIMITIVES = {"_Marionette", "marionette_active_port"}
 #: What starts a browser: a function that calls one of these is a launcher, and every session it asks for needs a window before it.
-LAUNCHERS = {"InvisiblePlaywright", "launch_case", "launch", "Popen"}
+LAUNCHERS = {"InvisiblePlaywright", "launch_case", "launch", "Popen", "popen_on"}
 
 
 def _name(call: ast.Call) -> Optional[str]:
@@ -74,8 +74,9 @@ def _is_the_lab_that_opens_its_page(node: ast.AST) -> bool:
 def _opens_a_window(call: ast.Call) -> bool:
     if _name(call) == "new_page" or _is_the_lab_that_opens_its_page(call):
         return True
-    if _name(call) == "Popen":
-        if call.args and _is_the_command_of_marionette(call.args[0]):
+    if _name(call) in ("Popen", "popen_on"):
+        argv = call.args[1:2] if _name(call) == "popen_on" else call.args[:1]      # popen_on names the desktop first
+        if argv and _is_the_command_of_marionette(argv[0]):
             return True
         return any(isinstance(x, ast.Constant) and x.value == "about:blank" for arg in call.args for x in ast.walk(arg))
     return False
@@ -199,6 +200,17 @@ def retail_born_in_the_one_place():
     process = subprocess.Popen(_marionette.command(exe, profile, prefs, "-headless"), env=env)
     m = _Marionette(marionette_active_port())
     m.call("WebDriver:NewSession", {})
+
+def retail_on_a_desktop_of_its_own():
+    process = popen_on(desktop, _marionette.command(exe, profile, prefs), env, log)
+    m = _Marionette(marionette_active_port())
+    m.call("WebDriver:NewSession", {})
+"""
+OLD_ORDER_ANOTHER_COMMAND_ON_A_DESKTOP = """
+def retail():
+    process = popen_on(desktop, build.command(exe), env, log)
+    m = _Marionette(marionette_active_port())
+    m.call("WebDriver:NewSession", {})
 """
 OLD_ORDER_ANOTHER_COMMAND = """
 def retail():
@@ -208,7 +220,8 @@ def retail():
 """
 
 
-@pytest.mark.parametrize("source", [OLD_ORDER, OLD_ORDER_THROUGH_A_HELPER, OLD_ORDER_RAW, OLD_ORDER_ANOTHER_COMMAND], ids=["class", "helper", "raw", "another-command"])
+@pytest.mark.parametrize("source", [OLD_ORDER, OLD_ORDER_THROUGH_A_HELPER, OLD_ORDER_RAW, OLD_ORDER_ANOTHER_COMMAND, OLD_ORDER_ANOTHER_COMMAND_ON_A_DESKTOP],
+                         ids=["class", "helper", "raw", "another-command", "another-command-on-a-desktop"])
 def test_the_scan_sees_the_old_order(source):
     sources = {"synthetic.py": source + "\nclass Chrome:\n    def __init__(self):\n        self._m = _Marionette(marionette_active_port())\n"}
     assert sessions_before_a_window(sources), "the scan does not see a session asked for before the first page:\n" + source

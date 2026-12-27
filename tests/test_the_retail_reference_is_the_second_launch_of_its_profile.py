@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import types
 from pathlib import Path
 
 import pytest
@@ -239,3 +240,53 @@ def test_a_launch_that_never_shows_its_loader_is_a_broken_control_at_each_call(w
         for _ in range(2):
             with pytest.raises(BrokenControl, match="did not change"):
                 _font_loader.load_fonts(loader.driver(session))
+
+
+def _desktops(monkeypatch, platform):
+    """The system the session reads, and the desktops and processes it asks of it."""
+    made, started = [], []
+
+    class Desktop:
+        name = "invpw_desktop"
+
+        def __init__(self):
+            made.append(self)
+            self.open = False
+
+        def start(self):
+            self.open = True
+
+        def stop(self):
+            self.open = False
+
+    def popen_on(desktop, argv, env, log):
+        started.append(desktop)
+        return _retail_reference.subprocess.Popen(argv, env=env, stdout=log, stderr=log)
+
+    monkeypatch.setattr(_retail_reference, "sys", types.SimpleNamespace(platform=platform))
+    monkeypatch.setattr(_retail_reference, "make_virtual_display", Desktop)
+    monkeypatch.setattr(_retail_reference, "popen_on", popen_on)
+    return made, started
+
+
+def test_a_hidden_session_starts_every_launch_on_a_desktop_of_its_own_on_windows(world, monkeypatch):
+    made, started = _desktops(monkeypatch, "win32")
+    session = _retail_reference.RetailSession("retail", 1.0, hidden=True)
+    session.warm = True
+    with session:
+        assert [desktop.open for desktop in made] == [True]
+    assert started == ["invpw_desktop"] * 2 and len(world.launches) == 2, "both launches of the profile are on the desktop"
+    assert [desktop.open for desktop in made] == [False]
+
+
+@pytest.mark.parametrize("platform, hidden", [("linux", True), ("win32", False)])
+def test_only_a_hidden_session_on_windows_makes_a_desktop(world, monkeypatch, platform, hidden):
+    made, started = _desktops(monkeypatch, platform)
+    with _retail_reference.RetailSession("retail", 1.0, hidden=hidden):
+        pass
+    assert not made and not started and len(world.launches) == 1
+
+
+def test_a_session_that_reads_the_focus_cannot_be_hidden():
+    with pytest.raises(ValueError, match="no foreground window"):
+        _retail_reference.RetailSession("retail", 1.0, reads_focus=True, hidden=True)
