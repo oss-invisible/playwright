@@ -167,6 +167,7 @@ def test_a_change_of_the_file_reaches_the_default_context_and_a_context_with_its
         assert applied["contexts"] == [{"browserContextId": own_id, "locale": "it-IT, it, en-US, en"},
                                        {"timezoneId": "Europe/Rome", "locale": "it-IT, it, en-US, en"}]
         assert applied["prefs"] == {"intl.accept_languages": "it-IT, it, en-US, en", "juggler.locale.override": "it-IT, it, en-US, en",
+                                    "juggler.locale.regional": "it-IT",        # a change of language always says the regional format
                                     "juggler.timezone.override": "Europe/Rome"}
         assert default is not None and own is not None
     finally:
