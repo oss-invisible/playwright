@@ -786,7 +786,8 @@ class Pointer:
 
         def ready() -> None:
             waiting = Deadline(timeout)
-            run(position, timeout, trial=True)
+            with self._by_wheel():
+                run(position, timeout, trial=True)
             left[0] = None if timeout is None else waiting.left(floor=0.05)
 
         self._stays = False
@@ -825,6 +826,42 @@ class Pointer:
             )
         return self._ended(run(position,
                                None if timeout is None else deadline.left(floor=0.05)))
+
+    # -- an element out of view ----------------------------------------------
+
+    def _by_wheel(self):
+        """While this block runs, an element out of view is brought in with the wheel (the core's `Actions.by_wheel`),
+        turned by this hand: the pointer walks over the box that hides it, the notches follow `plan_scroll`, on this clock."""
+        return self.actions.by_wheel(move_to=self._reach_move, plan=self._reach_plan, budget_s=self.hand.max_seconds,
+                                     now=_CLOCK.now, sleep=_CLOCK.sleep)
+
+    def _reach_move(self, x: float, y: float) -> None:
+        """Walk the pointer to where the wheel will turn."""
+        self._travel(x, y)
+        self.actions.move(x, y)
+        self.hand.synced = getattr(self.actions, "position", None)
+
+    def _reach_plan(self) -> Optional[Callable[[int, int], List[Any]]]:
+        """The `plan` of one series of the wheel from where the pointer is; None when the page gives no viewport."""
+        bounds = self._quietly(self._bounds)
+        if bounds is None:
+            return None
+        origin = self._here()
+        self.hand.action += 1
+        return self._scroll_plan(origin, bounds)
+
+    def _scroll_plan(self, origin: Tuple[float, float], bounds: Tuple[float, float]) -> Callable[[int, int], List[Any]]:
+        """`plan_scroll` with this hand, its persona and its strokes, for `Actions.wheel`."""
+        hand = self.hand
+
+        def plan(ticks: int, series: int) -> List[Any]:
+            return plan_scroll(
+                hand.seed, hand.persona, origin, bounds, ticks=ticks,
+                nonce=hand.nonce(hand.action * 2 + series),
+                render=hand.renderer(bounds),
+            )
+
+        return plan
 
     def travel(self, x: float, y: float, what: str = "mouse.click") -> None:
         """Emit the intermediate waypoints of one plain stroke to (x, y), the
@@ -958,15 +995,7 @@ class Pointer:
                     "scroll itself is unaffected. Please report this." % (type(exc).__name__, exc),
                 )
                 return False
-
-            def plan(ticks: int, series: int) -> List[Any]:
-                return plan_scroll(
-                    hand.seed, hand.persona, origin, bounds, ticks=ticks,
-                    nonce=hand.nonce(hand.action * 2 + series),
-                    render=hand.renderer(bounds),
-                )
-
-            self.actions.wheel(dx, dy, plan=plan, budget_s=hand.max_seconds,
+            self.actions.wheel(dx, dy, plan=self._scroll_plan(origin, bounds), budget_s=hand.max_seconds,
                                now=_CLOCK.now, sleep=_CLOCK.sleep)
             now = getattr(self.actions, "position", None)
             hand.synced = now

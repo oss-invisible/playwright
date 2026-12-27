@@ -74,6 +74,11 @@ class FakeActions:
             self._page.wheels.append((dx, dy))
         return _pacing.drive(evs, move, emit_wheel=wheel, emit_last=emit_last, now=now, sleep=sleep, origin=origin, timed=True)
 
+    #: The core's own block of an action whose target is brought into view with the wheel: `_wheel_hand` says whether the
+    #: action ran inside it.
+    by_wheel = Actions.by_wheel
+    _wheel_hand = None
+
     #: The core's own series of notches, over this stand-in: a notch is worth what a retail page's is, and lands in `wheels`.
     wheel = Actions.wheel
 
