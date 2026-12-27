@@ -1081,8 +1081,6 @@ tests.async.test_worker::test_workers_should_format_number_using_context_locale[
 tests.async.test_worker::test_workers_should_format_number_using_context_locale[firefox]	windows	F178d
 tests.async.test_worker::test_workers_should_have_JSHandles_for_console_logs[firefox]	linux	F178d
 tests.async.test_worker::test_workers_should_have_JSHandles_for_console_logs[firefox]	windows	F178d
-tests.async.test_worker::test_workers_should_report_console_logs[firefox]	linux	F178d
-tests.async.test_worker::test_workers_should_report_console_logs[firefox]	windows	F178d
 tests.sync.test_assertions::test_assertions_locator_to_have_js_property[firefox]	linux	F178p
 tests.sync.test_assertions::test_assertions_locator_to_have_js_property[firefox]	windows	F178p
 tests.sync.test_assertions::test_assertions_response_is_ok_fail[firefox]	linux	F178-3x
