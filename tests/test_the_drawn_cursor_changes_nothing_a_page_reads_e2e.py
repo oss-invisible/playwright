@@ -7,7 +7,7 @@ request of the new document. That the two launches are not the same launch twice
 window after a movement with the pointer drawn, and in no window without it.
 
 In the long list of gestures the wheel scrolls with the pointer over the empty page, so that every event can be compared one by
-one. A wheel right after a click, with the pointer over the element, has a test of its own: the scroll moves the element under the
+one. A wheel shortly after a click, with the pointer over the element, has a test of its own: the scroll moves the element under the
 still pointer, and the page reads where the scroll was when its ``pointerout`` arrived. A node added to or removed from the chrome
 document lays the window out again, and after a layout Firefox sends the content a synthesized mouse move, which in the middle of a
 scroll raises that event early. So the pointer may lay the window out no more often than a browser without it, at a click too. The
@@ -40,8 +40,11 @@ GROUP = 10
 # Groups measured in each browser, after one group that warms them and is not measured.
 GROUPS = 12
 # Visits of each launch with a wheel right after a click, and how unlikely the two launches must be alike to be called different.
-VISITS = 8
+VISITS = 24
 UNLIKELY = 0.01
+# Between the release of the click and the wheel: anything a click draws and takes away a fraction of a second later is then taken
+# away in the middle of the scroll, where a layout of the window is read by the page.
+CLICK_TO_WHEEL_MS = 250
 # Clicks whose layouts of the window are counted.
 CLICKS = 5
 
@@ -330,7 +333,7 @@ def _alike(one: int, other: int, of: int) -> float:
 
 
 def _scroll_at_the_pointerout(firefox_binary: str, url: str, drawn: bool) -> list:
-    """Visits with a click on the element and the wheel right after it: where the scroll was at ``pointerout``, and at the end."""
+    """Visits with a click on the element and the wheel shortly after it: where the scroll was at ``pointerout``, and at the end."""
     from invisible_playwright import InvisiblePlaywright
 
     seen = []
@@ -343,6 +346,7 @@ def _scroll_at_the_pointerout(firefox_binary: str, url: str, drawn: bool) -> lis
             page.wait_for_timeout(600)
             page.mouse.down()
             page.mouse.up()
+            page.wait_for_timeout(CLICK_TO_WHEEL_MS)
             page.mouse.wheel(0, 200)
             page.wait_for_timeout(1500)
             events, final = page.evaluate("() => [window.log, scrollY]")
