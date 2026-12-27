@@ -2,7 +2,8 @@
 
 Arms on one machine: ``retail`` (Firefox 162.0.2 through Marionette), ``plain`` (the browser of the run through Marionette, no pref of ours), ``plain60`` (plain with
 ``layout.frame_rate`` 60), ``ours`` (the browser of the run through the client), ``oursnoframe`` (ours with ``layout.frame_rate`` -1), ``oursnomove`` (ours without
-the ``page.move`` of the test, so no pointer rests over the page).
+the ``page.move`` of the test, so no pointer rests over the page). Retail and the plain arms stand on a hidden desktop of their own, as ours does; ``retailjob`` is retail on
+the desktop of the job, to say what that position weighs.
 
 The measured load is the second load of the same tab, in a window of its own, in one of two states of the start page:
 ``quiet``: nothing asks, moves or draws for ``PAUSE_S`` seconds before the navigation;
@@ -29,13 +30,14 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import pytest
 
+import _probe_desktop as desk
 from test_probe_vsync_e2e import PREFS, PROFILER, VSYNC_MARKERS, WIDE, _markers, _settled, _written
 
 pytestmark = pytest.mark.e2e
 
 TESTS = Path(__file__).resolve().parent
 ROUNDS = int(os.environ.get("PROBE_ROUNDS", "20"))
-ARMS = ("retail", "plain", "plain60", "ours", "oursnoframe", "oursnomove")
+ARMS = ("retail", "retailjob", "plain", "plain60", "ours", "oursnoframe", "oursnomove")
 MODES = ("quiet", "raf")
 EXTRA = {"plain60": {"layout.frame_rate": 60}, "oursnoframe": {"layout.frame_rate": -1}}
 PAUSE_S = 0.8
@@ -176,6 +178,36 @@ class _Twin:
             self.session.__exit__(None, None, None)
 
 
+class _HiddenTwin(_Twin):
+    """``_Twin``, its browser on a hidden desktop of its own, as ours is."""
+
+    def __init__(self, executable: str, extra: Dict[str, Any], env: Dict[str, str]) -> None:
+        from _retail_reference import RetailDriver
+        from _stock_twin import RETAIL_FOCUS_PREFS
+        from _window_origin import CASES
+        from test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e import CASE
+
+        self.display = desk.own_desktop()
+        patch = pytest.MonkeyPatch()
+        try:
+            for name, value in env.items():
+                patch.setenv(name, value)
+            self.session = desk.hidden_session(executable, CASES[CASE][0], {**PREFS, **extra, **RETAIL_FOCUS_PREFS}, self.display.name)
+            self.session.__enter__()
+        except BaseException:
+            self.display.stop()
+            raise
+        finally:
+            patch.undo()
+        self.driver = RetailDriver(self.session)
+
+    def close(self, profile: Optional[Path] = None) -> None:
+        try:
+            super().close(profile)
+        finally:
+            self.display.stop()
+
+
 def _processes(profile: Dict[str, Any]) -> Iterator[Tuple[float, Dict[str, Any]]]:
     """Every thread of the profile with the epoch ms its times start from: each process counts from its own start."""
     start = float(profile.get("meta", {}).get("startTime", 0.0))
@@ -298,7 +330,9 @@ def test_probe_is_the_clock_on_when_the_load_starts(firefox_binary, monkeypatch)
                 one = _Ours(firefox_binary, env, Path(away))
                 print("%s: layout.frame_rate %s" % (arm, one.ready["frame_rate"]))
                 return one
-            return _Twin(retail_executable() if arm == "retail" else firefox_binary, EXTRA.get(arm, {}), env)
+            if arm == "retailjob":
+                return _Twin(retail_executable(), {}, env)
+            return _HiddenTwin(retail_executable() if arm == "retail" else firefox_binary, EXTRA.get(arm, {}), env)
 
         sites = {arm: _Site(head=PREP + MARK + FRAMES) for arm in names}    # every browser open, alternated
         for site in sites.values():
@@ -307,7 +341,11 @@ def test_probe_is_the_clock_on_when_the_load_starts(firefox_binary, monkeypatch)
         try:
             for arm in names:
                 try:
+                    before = desk.browser_windows()
                     alive[arm] = launch(arm)
+                    display = getattr(alive[arm], "display", None)
+                    print("%s: windows added to the desktop of the job %d, on its own desktop %s" % (
+                        arm, desk.browser_windows() - before, desk.browser_windows(display._handle) if display is not None else "-"))
                 except Exception as error:      # noqa: BLE001
                     print("arm %s not started: %s %s" % (arm, type(error).__name__, str(error)[:200]))
             orders = [names[turn:] + names[:turn] for turn in range(len(names))]
