@@ -282,6 +282,8 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the launcher process exists only on Windows"),
     "tests/test_a_page_hears_nothing_of_the_x_pointer_on_the_core_display_linux_e2e.py":
         (("windows",), "skips on Windows: the guard is the GTK widget's, and Windows has no X pointer to move"),
+    "tests/test_a_popup_is_mapped_at_its_size_on_a_display_with_a_window_manager_linux_e2e.py":
+        (("windows",), "skips on Windows: the deferred maximize is the GTK widget's, under a window manager of an X display"),
     "tests/test_a_pointer_lock_moves_the_x_pointer_only_in_front_linux_e2e.py":
         (("windows",), "skips on Windows: the pointer and the focus are those of an X display, moved with XTEST; the Windows leg is test_a_pointer_lock_confines_the_cursor_only_in_front_e2e.py"),
     "tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py":
@@ -344,7 +346,7 @@ EXCLUDED = {
         (("linux",), "the reference is retail Firefox on Windows, where the dialog of Windows Hello takes the focus: the rows of Windows run it"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 143
+EXCLUDED_COUNT = 144
 
 
 @functools.lru_cache(maxsize=None)
