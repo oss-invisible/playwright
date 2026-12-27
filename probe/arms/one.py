@@ -149,7 +149,8 @@ def main(arm, firefox, inner_json):
     import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as page_test
     import webfont_probe
     from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession, retail_executable, size_by_content
-    from _stock_twin import MARIONETTE_ARGS, RETAIL_FOCUS_PREFS, Chrome, OwnDisplay
+    import _marionette
+    from _stock_twin import RETAIL_FOCUS_PREFS, Chrome, OwnDisplay
     from _window_origin import CASES, launch_case
     from invisible_playwright import InvisiblePlaywright
 
@@ -265,8 +266,8 @@ def main(arm, firefox, inner_json):
         done = client_default_context(arm)
         display = on_a_display()
         try:
-            with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox, headless=False, humanize=False, extra_args=MARIONETTE_ARGS,
-                                     extra_prefs=dict(RETAIL_FOCUS_PREFS, **{"marionette.port": 0})) as browser:
+            with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox, headless=False, humanize=False,
+                                     **_marionette.launch(RETAIL_FOCUS_PREFS)) as browser:
                 chrome = Chrome(browser.new_context().new_page())       # a page of the client in a container of its own: Marionette needs a window
                 try:
                     driven_as_retail(RetailDriver(Session(chrome)), {"attached_to_default": done})
