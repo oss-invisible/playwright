@@ -13,7 +13,7 @@ inputs:
     default: ''
   locales:
     description: >-
-      The languages of the localized builds a test of the texts of a page compares with (spaces between: de ja ar pt-BR zh-CN), each one Mozilla's own installer of that
+      The languages of the localized builds a test of the texts of a page compares with (spaces between: de ja ar pt-BR zh-CN it), each one Mozilla's own installer of that
       language, fetched and verified the same way into <work>/localized/<language>; sets INVPW_RETAIL_LOCALIZED. Empty means none.
     required: false
     default: ''

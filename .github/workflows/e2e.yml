@@ -1027,7 +1027,7 @@ jobs:
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
         with:
-          locales: ${{ matrix.part == 6 && 'de ja ar pt-BR zh-CN' || '' }}
+          locales: ${{ matrix.part == 6 && 'de ja ar pt-BR zh-CN it' || '' }}
       # The files of the part are the rows `wrapper.e2e.suite.windows.N` of ci/required-suites.json (files, and node ids where a file has tests that skip on
       # Windows or run in another suite): the same list the gate of the candidate runs on the engine under test, so what is measured here and there is one
       # partition. tests/test_the_e2e_suite_is_accounted_for.py holds it whole, and the suites declared `linux_only` are left out of it by name.

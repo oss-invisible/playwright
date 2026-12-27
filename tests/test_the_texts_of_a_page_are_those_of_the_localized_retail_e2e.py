@@ -11,6 +11,10 @@ frame, and which ``<text>`` of an SVG ``<switch>`` is drawn. The one thing taken
 A text in another script is as wide on the two roads that start the engine (the served one of `InvisiblePlaywright` and the core's `instance.launch`): the languages of the
 session reach the engine's process on both (`LANG`), and a page must not tell which road started it.
 
+THE REGIONAL FORMAT. Retail takes the format of its dates and numbers from Windows, ours takes it from what the core declares. Retail is read under the format Windows
+gives the language (``_windows_culture``): a Japanese Firefox on a Japanese Windows reads ``ja-JP``, not ``ja``. The second test reads those formats one by one, in the
+page, in a dedicated worker, in the frame of another site and in a new window, for three languages with no country (ja, de, ar) and two with one (it-IT, en-US).
+
 Windows reads retail live and writes what it read into the evidence of the job (``retail_records/page_texts_retail_162_<language>.json``). Linux has no retail for
 Windows: it compares ours with that record, kept in ``tests/data``, and a missing record is red.
 
@@ -19,7 +23,8 @@ A retail browser that answers in another language than its build, or in English,
 A CONTEXT WITH A LANGUAGE OF ITS OWN (``new_context(locale=...)``) holds pages of another language in the browser of the session: ``navigator.language``,
 ``navigator.languages``, the locale of ``Intl`` and the choice of an SVG ``<switch>`` (in the page, and in an SVG shown as an image, which no window holds) are the
 context's; every text of Firefox's own stays the session's, as in a Firefox whose interface is in one language and whose pages ask for another. No official build reads
-that by itself: the expected readings are the record of the session, with those four from the record of the context.
+that by itself: the expected readings are the record of the session, with those four from the record of the context; the context's ``Intl`` locale is its language as
+asked, because the Windows format is of the session's language (a Japanese Firefox on an Italian Windows reads ``ja``).
 """
 from __future__ import annotations
 
@@ -34,11 +39,12 @@ from typing import Any, Callable, Dict, List
 
 import pytest
 from _retail_record import keep_reading, kept
-from _retail_reference import RetailDriver, RetailSession, localized_executable
+from _retail_reference import RetailDriver, RetailSession, localized_executable, retail_executable
 from _servers import LocalServer
 from _stock_twin import BrokenControl
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
+from _windows_culture import FORMAT_OF, windows_regional_format
 
 pytestmark = pytest.mark.e2e
 
@@ -167,8 +173,75 @@ function widths() {
 </script>"""
 SCRIPT_READINGS = 24
 
+#: What the default locale of a page formats, read in every kind of global (no DOM: a worker runs it too).
+FORMATS_JS = """function readFormats() {
+  const moment = new Date(Date.UTC(2026, 11, 27, 13, 5, 9)), utc = {timeZone: 'UTC'};
+  const locale = new Intl.DateTimeFormat().resolvedOptions().locale;
+  const tag = new Intl.Locale(locale);
+  const plural = new Intl.PluralRules();
+  return {
+    'DateTimeFormat locale': locale,
+    'hour cycle': new Intl.DateTimeFormat(undefined, {hour: 'numeric'}).resolvedOptions().hourCycle,
+    'toLocaleString': moment.toLocaleString(undefined, utc),
+    'toLocaleDateString': moment.toLocaleDateString(undefined, utc),
+    'toLocaleDateString full': moment.toLocaleDateString(undefined, {dateStyle: 'full', timeZone: 'UTC'}),
+    'toLocaleTimeString': moment.toLocaleTimeString(undefined, utc),
+    'NumberFormat locale': new Intl.NumberFormat().resolvedOptions().locale,
+    'numbering system': new Intl.NumberFormat().resolvedOptions().numberingSystem,
+    'number': (1234567.891).toLocaleString(),
+    'currency': new Intl.NumberFormat(undefined, {style: 'currency', currency: 'EUR'}).format(-1234.5),
+    'week': JSON.stringify(tag.getWeekInfo ? tag.getWeekInfo() : tag.weekInfo),
+    'PluralRules': plural.resolvedOptions().locale + ' ' + [0, 1, 2, 3, 11, 100].map(n => plural.select(n)).join(),
+    'Collator locale': new Intl.Collator().resolvedOptions().locale,
+    'Collator order': ['z', 'ä', 'a', 'ö', 'ß', 'ss', 'ア', 'あ', '阿', 'ا', 'ب', '10', '9'].sort(new Intl.Collator().compare).join(' '),
+    'RelativeTimeFormat': new Intl.RelativeTimeFormat().format(-2, 'day'),
+    'ListFormat': new Intl.ListFormat().format(['a', 'b', 'c']),
+  };
+}
+"""
+#: The page reads itself and the widths of its date and time controls, then gathers what a worker, the frame of another site and a new window read.
+FORMATS_PAGE = """<!doctype html><meta charset="utf-8"><title>formats</title><body><pre id="readings" hidden></pre>
+<script src="/formats.js"></script>
+<script>
+const got = {};
+function keep(who, reading) {
+  got[who] = reading;
+  if (Object.keys(got).length === 4) document.getElementById('readings').textContent = JSON.stringify(got);
+}
+addEventListener('message', e => keep(e.data.who, e.data.reading));
+new Worker('/formats_worker.js').onmessage = e => keep('worker', e.data);
+const frame = document.createElement('iframe');
+frame.src = 'http://127.0.0.2:' + location.port + '/formats_frame';
+document.body.appendChild(frame);
+const page = readFormats();
+const inputs = ['date', 'time', 'number', 'datetime-local'].map(kind => {
+  const input = document.createElement('input');
+  input.type = kind;
+  document.body.appendChild(input);
+  return input;
+});
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  for (const input of inputs) page['width ' + input.type] = input.getBoundingClientRect().width;
+  keep('page', page);
+  window.open('/formats_popup');       // last: a new tab in front would stop the frames of this one
+}));
+</script>"""
+FRAME_PAGE = """<!doctype html><meta charset="utf-8"><script src="/formats.js"></script>
+<script>parent.postMessage({who: 'frame', reading: readFormats()}, '*');</script>"""
+POPUP_PAGE = """<!doctype html><meta charset="utf-8"><script src="/formats.js"></script>
+<script>opener.postMessage({who: 'popup', reading: readFormats()}, '*');</script>"""
+WORKER_JS = "importScripts('/formats.js'); postMessage(readFormats());"
+FORMAT_LANGUAGES = ("ja", "de", "ar", "it-IT", "en-US")
+FORMAT_READINGS = 16
+CONTROL_WIDTHS = 4
+#: The page opens its new window with no click, in both browsers.
+POPUP_PREFS = {"dom.disable_open_during_load": False}
+
 ANSWERS = {"/": (PAGE.encode("utf-8"), "text/html; charset=utf-8"), "/img.png": (_png(), "image/png"), "/bad.xml": (b"<a><b></a>", "application/xml"),
-           "/scripts": (SCRIPTS_PAGE.encode("utf-8"), "text/html; charset=utf-8"), "/switch.svg": (SWITCH_SVG.encode("utf-8"), "image/svg+xml")}
+           "/scripts": (SCRIPTS_PAGE.encode("utf-8"), "text/html; charset=utf-8"), "/switch.svg": (SWITCH_SVG.encode("utf-8"), "image/svg+xml"),
+           "/formats": (FORMATS_PAGE.encode("utf-8"), "text/html; charset=utf-8"), "/formats.js": (FORMATS_JS.encode("utf-8"), "text/javascript; charset=utf-8"),
+           "/formats_frame": (FRAME_PAGE.encode("utf-8"), "text/html; charset=utf-8"), "/formats_popup": (POPUP_PAGE.encode("utf-8"), "text/html; charset=utf-8"),
+           "/formats_worker.js": (WORKER_JS.encode("utf-8"), "text/javascript; charset=utf-8")}
 
 
 class _Site(http.server.BaseHTTPRequestHandler):
@@ -205,8 +278,19 @@ def site():
             server.shutdown()
 
 
-def _retail_reads(executable: str, url: str) -> Dict[str, Any]:
-    with RetailSession(executable, CASES[CASE][0]) as session:
+@pytest.fixture(scope="module")
+def two_sites():
+    """The same server on every loopback address: 127.0.0.1 and 127.0.0.2 are two sites for the browser."""
+    with LocalServer(("0.0.0.0", 0), _Site) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield "http://127.0.0.1:%d/" % server.server_port
+        finally:
+            server.shutdown()
+
+
+def _retail_reads(executable: str, url: str, prefs: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    with RetailSession(executable, CASES[CASE][0], prefs=prefs) as session:
         driver = RetailDriver(session)
         driver.goto(url)
         if not wait_until(lambda: driver.eval(READ), DEADLINE_S, lambda: driver.wait_for_timeout(100)):
@@ -214,11 +298,11 @@ def _retail_reads(executable: str, url: str) -> Dict[str, Any]:
         return json.loads(driver.eval(READ))
 
 
-def _ours_reads(firefox_binary: str, language: str, url: str) -> Dict[str, Any]:
-    with launch_case(firefox_binary, CASE, locale=language) as browser:
+def _ours_reads(firefox_binary: str, language: str, url: str, **extra: Any) -> Dict[str, Any]:
+    with launch_case(firefox_binary, CASE, locale=language, **extra) as browser:
         page = browser.new_page()
         page.goto(url)
-        page.wait_for_function(READ, timeout=DEADLINE_S * 1000)
+        page.wait_for_function(READ, timeout=DEADLINE_S * 1000, polling=100)     # not on frames: a new tab in front stops them
         return json.loads(page.evaluate(READ))
 
 
@@ -232,7 +316,8 @@ def test_the_texts_of_a_page_are_those_of_the_localized_retail(firefox_binary, s
     record = "page_texts_retail_162_" + language
     if sys.platform == "win32":
         executable = localized_executable(language)
-        retail = _retail_reads(executable, site)
+        with windows_regional_format(FORMAT_OF[language]):
+            retail = _retail_reads(executable, site)
         _check_the_reference(language, retail)
         keep_reading(record, {}, retail, executable)        # before ours is read: a red run leaves the record in its evidence too
     else:
@@ -248,19 +333,68 @@ def test_the_texts_of_a_page_are_those_of_the_localized_retail(firefox_binary, s
         assert stale is None or stale["reading"] == retail, "tests/data/%s.json is not what retail reads here: take the file of this run's evidence" % record
 
 
-def _kept_retail(language: str) -> Dict[str, Any]:
-    record = "page_texts_retail_162_" + language
+def _kept(record: str) -> Dict[str, Any]:
     stored = kept(record)
     if stored is None:
         raise BrokenControl("BROKEN CONTROL, no finding about ours: tests/data/%s.json is not there; a Windows leg of this test writes it in its evidence" % record)
-    _check_the_reference(language, stored["reading"])
     return stored["reading"]
+
+
+def _kept_retail(language: str) -> Dict[str, Any]:
+    reading = _kept("page_texts_retail_162_" + language)
+    _check_the_reference(language, reading)
+    return reading
+
+
+def _without_widths(reading: Dict[str, Any]) -> Dict[str, Any]:
+    return {name: value for name, value in reading.items() if not name.startswith("width ")}
+
+
+def _check_the_formats_of_the_reference(language: str, retail: Dict[str, Any]) -> None:
+    page = retail.get("page") or {}
+    others = [retail.get(who) for who in ("worker", "frame", "popup")]
+    if (len(page) != FORMAT_READINGS + CONTROL_WIDTHS or any(other != _without_widths(page) for other in others)
+            or str(page.get("DateTimeFormat locale")).split("-")[0] != language.split("-")[0]):
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail of %s does not read the %d formats of its language in all four globals: %r" % (language, FORMAT_READINGS, retail))
+
+
+def _retail_of(language: str) -> str:
+    """The official build in ``language``: the job's own for en-US, and Mozilla's Italian build is named ``it``."""
+    return retail_executable() if language == "en-US" else localized_executable({"it-IT": "it"}.get(language, language))
+
+
+@pytest.mark.parametrize("language", FORMAT_LANGUAGES)
+def test_the_formats_of_a_page_are_those_of_the_localized_retail_in_every_global(firefox_binary, two_sites, language):
+    record = "page_formats_retail_162_" + language
+    url = two_sites + "formats"
+    if sys.platform == "win32":
+        executable = _retail_of(language)
+        with windows_regional_format(FORMAT_OF[language]):
+            retail = _retail_reads(executable, url, prefs=POPUP_PREFS)
+        _check_the_formats_of_the_reference(language, retail)
+        keep_reading(record, {}, retail, executable)
+    else:
+        retail = _kept(record)
+        _check_the_formats_of_the_reference(language, retail)
+
+    ours = _ours_reads(firefox_binary, language, url, extra_prefs=POPUP_PREFS)
+
+    page = ours["page"]
+    differing = ["%s: retail %r, ours %r" % (name, retail["page"].get(name), page.get(name))
+                 for name in sorted(set(retail["page"]) | set(page)) if retail["page"].get(name) != page.get(name)]
+    assert not differing, "%d of the %d formats and widths in %s are not those of retail:\n%s" % (len(differing), FORMAT_READINGS + CONTROL_WIDTHS, language, "\n".join(differing))
+    for who in ("worker", "frame", "popup"):
+        assert ours[who] == _without_widths(page), "the %s of a %s session does not format as its page: %r, page %r" % (who, language, ours[who], page)
+    if sys.platform == "win32":
+        stale = kept(record)
+        assert stale is None or stale["reading"] == retail, "tests/data/%s.json is not what retail reads here: take the file of this run's evidence" % record
 
 
 @pytest.mark.parametrize("session, context", MIXED)
 def test_a_context_with_a_language_of_its_own_reads_it_beside_the_texts_of_the_session(firefox_binary, site, session, context):
     of_the_context = _kept_retail(context)
     expected = dict(_kept_retail(session), **{name: of_the_context[name] for name in OF_THE_CONTEXT})
+    expected["Intl locale"] = context       # the Windows format is of the session's language: the context's language formats by itself
 
     with launch_case(firefox_binary, CASE, locale=session) as browser:
         page = browser.new_context(locale=context).new_page()
