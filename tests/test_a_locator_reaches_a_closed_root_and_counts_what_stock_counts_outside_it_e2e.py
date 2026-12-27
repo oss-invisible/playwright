@@ -3,6 +3,7 @@
 The difference is a feature of the client (README, ``docs/closed-shadow-root-playwright.md``): the page still reads ``shadowRoot`` as ``null``, on both browsers. The same queries on
 the same page run on Playwright's own Firefox, driven by the stock client, and on ours. A count that differs from stock by anything else than the content of the closed roots, or a
 closed root a page reads, is red.
+stock-test: tests/test_a_locator_reaches_a_closed_root_and_counts_what_stock_counts_outside_it_e2e.py::test_locator_counts_differ_from_stock_only_by_what_the_closed_roots_hold
 """
 from __future__ import annotations
 
