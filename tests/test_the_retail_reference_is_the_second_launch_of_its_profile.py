@@ -166,8 +166,8 @@ def test_a_retail_twin_measures_the_second_launch(world, monkeypatch):
 
 
 def test_a_twin_that_reads_pixels_runs_its_measure_in_the_first_launch_too(world, monkeypatch):
-    """``warm_measure``: the same measure runs on the first launch, before it ends, then the session waits for the font cache service; what is returned is the second reading."""
+    """``warm_measure``: the same measure runs on the first launch, before it ends, again until two readings in a row hold, each after a wait for the font cache service; what is returned is the second launch's reading."""
     waits = []
     own_time(monkeypatch, _retail_reference, sleep=lambda seconds: waits.append((seconds, "Marionette:Quit" in world.events)))
-    assert _twin_without_a_browser(world, monkeypatch, warm_measure=True) == [("ours", 0, False), ("retail", 1, False), ("retail", 2, True)]
+    assert _twin_without_a_browser(world, monkeypatch, warm_measure=True) == [("ours", 0, False), ("retail", 1, False), ("retail", 1, False), ("retail", 2, True)]
     assert (_retail_reference.FONT_CACHE_WAIT_S, False) in waits and _retail_reference.FONT_CACHE_WAIT_S >= 0.5, waits

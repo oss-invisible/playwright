@@ -156,7 +156,8 @@ def test_the_synthetic_bold_and_the_optical_sizes_are_those_of_retail(firefox_bi
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     if sys.platform == "win32":
         fonts = check_the_fonts_of_this_windows(firefox_binary)
-        retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url), warm_measure=True)
+        retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url), warm_measure=True,
+                                       warm_holds=lambda before, now: (before["present"], before["bold"]) == (now["present"], now["bold"]))     # the optical sizes change by themselves (_same)
         keep_reading(RECORD, fonts, _reading(retail))
         stale = kept(RECORD)
         assert stale is None or _same(stale["reading"], _reading(retail)), "tests/data/%s.json is not what retail reads here: take the file of this run's evidence" % RECORD

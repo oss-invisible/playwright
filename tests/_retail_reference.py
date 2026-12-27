@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import configparser
 import json
+import operator
 import os
 import shutil
 import subprocess
@@ -364,6 +365,8 @@ class RetailSession:
         self.warm = False
         #: Of a warm session: what its first launch also does, for a test that reads pixels (the glyphs, sizes and weights it will read are the ones asked there first).
         self.first_launch_reads: Optional[Callable[["RetailSession"], Any]] = None
+        #: Of two readings of :attr:`first_launch_reads` in a row: True when the second says nothing the first did not. A test whose readings hold parts that change by themselves says which do not.
+        self.first_launch_holds: Callable[[Any, Any], bool] = operator.eq
         self._context: Optional[str] = None
         self._process: Optional[subprocess.Popen] = None
         self._profile: Optional[str] = None
@@ -426,8 +429,7 @@ class RetailSession:
         if not drawn:
             raise RuntimeError("blocked: the first launch of the retail profile drew nothing")
         if self.first_launch_reads is not None:
-            self.first_launch_reads(self)      # what it reads is thrown away, as above
-            time.sleep(FONT_CACHE_WAIT_S)
+            self._first_launch_reads_until_they_hold()
         self.quit()
         self._marionette.close()
         self._marionette = None
@@ -436,6 +438,22 @@ class RetailSession:
             raise RuntimeError("blocked: the first launch of the retail profile left the processes %s running" % (stuck,))
         self._process, self._context = None, None
         Path(self._profile, "MarionetteActivePort").unlink(missing_ok=True)      # the port of the launch that ended is not the port of the next
+
+    def _first_launch_reads_until_they_hold(self) -> None:
+        """Reads what the first launch reads (:attr:`first_launch_reads`, thrown away) until two readings in a row hold (:attr:`first_launch_holds`), each one
+        :data:`FONT_CACHE_WAIT_S` or more after the one before, so what the font cache redraws is behind the launch that is measured. The deadline is a guard against a hang."""
+        read = [self.first_launch_reads(self)]
+
+        def pause() -> None:
+            time.sleep(FONT_CACHE_WAIT_S)
+
+        def held() -> bool:
+            pause()
+            read.append(self.first_launch_reads(self))
+            return self.first_launch_holds(read[-2], read[-1])
+
+        if not wait_until(held, 120, lambda: None):
+            raise RuntimeError("blocked: what the first launch of the retail profile reads never held over %d readings" % len(read))
 
     def call(self, context: str, command: str, params: Dict[str, Any]) -> Any:
         if self._context != context:
@@ -584,7 +602,8 @@ def size_by_content(session: Any, ours_inner: Any) -> Tuple[list, Dict[str, Any]
 
 
 def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]],
-                    prefs: Optional[Dict[str, Any]] = None, reads_focus: bool = False, warm_measure: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+                    prefs: Optional[Dict[str, Any]] = None, reads_focus: bool = False, warm_measure: bool = False,
+                    warm_holds: Callable[[Any, Any], bool] = operator.eq) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """(retail's record, ours): the same ``measure(driver)`` on our engine and on the retail reference, one browser at a time. Needs MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 for ours.
 
     Ours goes first, for its window: the retail window is given the SAME content area as ours (the maximized window of the case's declared screen, as ``launch_case`` makes it, read from the chrome
@@ -593,7 +612,7 @@ def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], 
     pixels). Both sizes are in each record (``scales.chrome_outer``, ``scales.chrome_inner``), with the outer size the retail window was asked (``scales.window_asked_outer``).
 
     The retail reference is the SECOND launch of its profile (``RetailSession.warm``): its first launch draws text and ends before the session that is measured starts, because a retail browser draws some texts on its first launch as it
-    does not on the later ones. ``warm_measure``: the first launch also runs ``measure``, for a test whose readings are pixels of the glyphs it asks for (:data:`FONT_CACHE_WAIT_S`)."""
+    does not on the later ones. ``warm_measure``: the first launch also runs ``measure``, for a test whose readings are pixels of the glyphs it asks for, again until two readings in a row hold (``warm_holds``, :data:`FONT_CACHE_WAIT_S`)."""
     executable = retail_executable()
     prefs = dict(prefs or {})       # of both browsers, on top of what the twin needs
     with launch_case(firefox_binary, case, **_marionette.launch({**PRODUCT_FOCUS_PREFS, **prefs})) as browser:
@@ -608,6 +627,7 @@ def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], 
     reference.warm = True       # the reference is the second launch of its profile, never the first
     if warm_measure:
         reference.first_launch_reads = lambda session: measure(RetailDriver(session))
+        reference.first_launch_holds = warm_holds
     with reference as session:
         asked, got = size_by_content(session, ours["scales"]["chrome_inner"])
         if got.get("inner") != ours["scales"]["chrome_inner"]:
