@@ -3358,7 +3358,8 @@ def test_an_aaaa_entry_with_a_wrong_shape_is_refused_with_the_file_the_entry_and
 
 
 def test_the_shipped_file_declares_the_aaaa_of_the_candidate_and_its_stock_test_is_a_test_of_this_repo():
-    assert ab.load_declared() == [], "the published engine asks the AAAA: the live file declares nothing"
+    assert [e["id"] for e in ab.load_declared()] == ["user-agent-of-each-engine", "fetch-priority-default-162", "fetch-priority-high-162", "fetch-priority-low-162",
+                                                     "ice-servers-opened-by-the-parent-162"], "the live file declares what Firefox 162 changes from the published 159, and no AAAA: the published engine asks it"
     entries = ab.load_declared(AAAA_SHIPPED)
     (entry,) = [e for e in entries if e["id"] == AAAA_ID]
     assert entry["os"] == ["linux", "windows"] and entry["published"] == "firefox-74" and entry["candidate_added_type"] == 28

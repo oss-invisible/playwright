@@ -163,6 +163,13 @@ DECLARED_CHANNEL_KEYS = ("id", "os", "phases", "candidate_channel_https_question
 DECLARED_ADDED_KEYS = ("id", "os", "published", "candidate_added_type", "reason", "source", "stock_test")
 #: The only type such an entry declares: the AAAA.
 ADDED_TYPE = 28
+#: Three kinds for what a newer Firefox of side B changes. The User-Agent of each side carries the major version of its own engine (read from the run, never written in the file),
+#: the Priority header of the fetch()es named, and the process that opens the ICE servers.
+DECLARED_AGENT_KEYS = ("id", "os", "user_agent_engine_version", "reason", "source")
+DECLARED_PRIORITY_KEYS = ("id", "os", "published", "requests", "published_priority", "candidate_priority", "reason", "source")
+DECLARED_ICE_KEYS = ("id", "os", "published", "published_ice_opener", "candidate_ice_opener", "reason", "source")
+#: The headers Firefox writes after Priority; every other one comes before it (read in the requests of both sides).
+_AFTER_PRIORITY = ("te", "pragma", "cache-control")
 #: ``<path>::<name>``: the test of an entry that compares its behaviour with stock; the path is a file of this repo and the name a ``def`` in it.
 _STOCK_TEST = re.compile(r"^(?P<path>[^\s:]+)::(?P<name>[A-Za-z_][A-Za-z0-9_]*)$")
 #: The phases of a seed that have one ``dns/types`` each (``seeds/<seed>/<phase>/dns/types``): the phases an entry of the channel kind may name.
@@ -294,7 +301,9 @@ def _stock_test_problem(reference: Any) -> Optional[str]:
 
 def load_declared(path: Path = DECLARED_FILE) -> List[Dict[str, Any]]:
     """The entries of ci/ab-network-expected.json (DECLARED_FILE when no path is given). Refused, with the file and the entry: another format or other keys in the file, an entry that
-    does not have exactly DECLARED_KEYS, exactly DECLARED_HTTPS_KEYS, exactly DECLARED_CHANNEL_KEYS or exactly DECLARED_ADDED_KEYS (two kinds mixed included), an empty id, reason or source, an os that is not linux or
+    does not have exactly the keys of one kind (DECLARED_KEYS, _HTTPS_, _CHANNEL_, _ADDED_, _AGENT_, _PRIORITY_ or _ICE_KEYS; two kinds mixed included), a user_agent_engine_version that
+    is not true, a priority that is neither null nor a non-empty string or the same on both sides, requests that are not a non-empty list of regular expressions, an ICE opener that is not a
+    ``browser:<kind>`` or the same on both sides, an empty id, reason or source, an os that is not linux or
     windows, steps that are not two-digit journey steps, trailing headers that are not a non-empty list of [name, value] pairs, candidate_https_questions that are not a non-empty list of names
     (each once, none of them a ``_<role>._https.`` name), phases that are not a non-empty list of DECLARED_PHASES (each once), candidate_channel_https_questions that are not a non-empty list of
     exact questions ``_<role>._https.<name>`` (each once, the port written as its role, never a plain name or a port in digits), a ``published`` that is not a non-empty label, a
@@ -308,10 +317,10 @@ def load_declared(path: Path = DECLARED_FILE) -> List[Dict[str, Any]]:
     ids = set()
     for entry in document["declared"]:
         name = entry.get("id") if isinstance(entry, dict) else entry
-        if not isinstance(entry, dict) or sorted(entry) not in (sorted(DECLARED_KEYS), sorted(DECLARED_HTTPS_KEYS), sorted(DECLARED_CHANNEL_KEYS), sorted(DECLARED_ADDED_KEYS)):
-            raise SystemExit("%s: the entry %r has the keys %s, it must have exactly %s, or exactly %s, or exactly %s, or exactly %s"
-                             % (path, name, sorted(entry) if isinstance(entry, dict) else "none", sorted(DECLARED_KEYS), sorted(DECLARED_HTTPS_KEYS), sorted(DECLARED_CHANNEL_KEYS),
-                                sorted(DECLARED_ADDED_KEYS)))
+        kinds = (DECLARED_KEYS, DECLARED_HTTPS_KEYS, DECLARED_CHANNEL_KEYS, DECLARED_ADDED_KEYS, DECLARED_AGENT_KEYS, DECLARED_PRIORITY_KEYS, DECLARED_ICE_KEYS)
+        if not isinstance(entry, dict) or sorted(entry) not in [sorted(k) for k in kinds]:
+            raise SystemExit("%s: the entry %r has the keys %s, it must have exactly %s"
+                             % (path, name, sorted(entry) if isinstance(entry, dict) else "none", ", or exactly ".join(str(sorted(k)) for k in kinds)))
         for field in ("id", "reason", "source"):
             if not isinstance(entry[field], str) or not entry[field].strip():
                 raise SystemExit("%s: the entry %r has no %s" % (path, name, field))
@@ -321,10 +330,33 @@ def load_declared(path: Path = DECLARED_FILE) -> List[Dict[str, Any]]:
         systems = entry["os"]
         if not isinstance(systems, list) or not systems or len(set(systems)) != len(systems) or any(o not in DECLARED_OS for o in systems):
             raise SystemExit("%s: the entry %r names the os %r, it is a list of linux and windows, each once" % (path, name, systems))
-        if "candidate_added_type" in entry:
-            label, added = entry["published"], entry["candidate_added_type"]
+        if "published" in entry:
+            label = entry["published"]
             if not isinstance(label, str) or not label.strip() or label != label.strip():
                 raise SystemExit("%s: the entry %r has published %r, it is the non-empty label of side A the entry is valid against (\"firefox-74\")" % (path, name, label))
+        if "user_agent_engine_version" in entry:
+            if entry["user_agent_engine_version"] is not True:
+                raise SystemExit("%s: the entry %r has user_agent_engine_version %r, it is true and the version is read from the run, never written here" % (path, name, entry["user_agent_engine_version"]))
+            continue
+        if "candidate_priority" in entry:
+            before, after, patterns = entry["published_priority"], entry["candidate_priority"], entry["requests"]
+            if before == after or any(x is not None and (not isinstance(x, str) or not x.strip()) for x in (before, after)):
+                raise SystemExit("%s: the entry %r has the priorities %r and %r, each is null (no header) or the header value, and they differ" % (path, name, before, after))
+            if not isinstance(patterns, list) or not patterns or len(set(map(str, patterns))) != len(patterns) or not all(isinstance(x, str) and x for x in patterns):
+                raise SystemExit("%s: the entry %r names the requests %r, they are a non-empty list of regular expressions on \"METHOD /target\", each once" % (path, name, patterns))
+            for pattern in patterns:
+                try:
+                    re.compile(pattern)
+                except re.error as error:
+                    raise SystemExit("%s: the entry %r has the request %r, not a regular expression: %s" % (path, name, pattern, error))
+            continue
+        if "candidate_ice_opener" in entry:
+            before, after = entry["published_ice_opener"], entry["candidate_ice_opener"]
+            if before == after or not all(isinstance(x, str) and re.fullmatch(r"browser:[a-z]+", x) for x in (before, after)):
+                raise SystemExit("%s: the entry %r has the ICE openers %r and %r, each is browser:<kind of process> and they differ" % (path, name, before, after))
+            continue
+        if "candidate_added_type" in entry:
+            added = entry["candidate_added_type"]
             if type(added) is not int or added != ADDED_TYPE:
                 raise SystemExit("%s: the entry %r has candidate_added_type %r, it is %d (the AAAA that a lookup with the family of Mozilla adds to the A) and nothing else" % (path, name, added, ADDED_TYPE))
             wrong = _stock_test_problem(entry["stock_test"])
@@ -485,6 +517,203 @@ def _aaaa_scan(entry: Dict[str, Any], a: Dict[str, Any], b: Dict[str, Any], seed
     return bool(set(types_a) & set(types_b) or set(conn_a) & set(conn_b)), explained, missing
 
 
+def _engine_major(transcript: Dict[str, Any]) -> Optional[int]:
+    """The major version of the engine of one side, from the identity the run recorded."""
+    major = str((transcript.get("identity") or {}).get("version") or "").split(".")[0]
+    return int(major) if major.isdigit() else None
+
+
+def _priority_of(headers: List[List[str]]) -> Optional[str]:
+    return next((value for name, value in headers if name.lower() == "priority"), None)
+
+
+def _with_priority(headers: List[List[str]], value: Optional[str]) -> List[List[str]]:
+    """``headers`` with the Priority ``value``: None takes the header off, a value replaces the one there or goes where Firefox writes it (before the trailing _AFTER_PRIORITY)."""
+    out = [list(h) for h in headers]
+    at = next((i for i, h in enumerate(out) if h[0].lower() == "priority"), None)
+    if value is None:
+        if at is not None:
+            del out[at]
+    elif at is not None:
+        out[at][1] = value
+    else:
+        place = len(out)
+        while place and out[place - 1][0].lower() in _AFTER_PRIORITY:
+            place -= 1
+        out.insert(place, ["Priority" if any(h[0][:1].isupper() for h in out) else "priority", value])
+    return out
+
+
+def _asked(record: Dict[str, Any]) -> str:
+    """``METHOD /target`` of a request of the wire (HTTP/1 request line, or the pseudo headers of HTTP/2 and 3)."""
+    line = record.get("request_line")
+    if line:
+        return " ".join(line.split(" ")[:2])
+    pseudo = record.get("pseudo") or {}
+    return "%s %s" % (pseudo.get(":method"), pseudo.get(":path"))
+
+
+def _asked_by_journey(name: str) -> str:
+    """``METHOD /target`` of a request of the journey, whose name is ``<METHOD> <role><target>``."""
+    method, _, rest = name.partition(" ")
+    return "%s %s" % (method, rest[rest.find("/"):])
+
+
+def _is_about(rule: Dict[str, Any], asked: str) -> bool:
+    return any(re.fullmatch(pattern, asked) for pattern in rule["requests"])
+
+
+def _as_the_candidate_writes_it(record: Dict[str, Any], asked: str, agent: Optional[Tuple[str, int, int]], rules: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], List[str]]:
+    """``record`` (a request of side A) as the declared differences say side B writes it: the User-Agent with the version of B's engine (``agent`` is (id, major of A, major of B)) and
+    the Priority of the first rule about it, when the request has the published one and, where it says what it is for, it is for no destination (a fetch()). And the ids that changed it."""
+    out, fired = dict(record), []
+    headers = [list(h) for h in record.get("headers") or []]
+    if agent:
+        for h in headers:
+            if h[0].lower() == "user-agent":
+                newer = h[1].replace("rv:%d.0)" % agent[1], "rv:%d.0)" % agent[2]).replace("Firefox/%d.0" % agent[1], "Firefox/%d.0" % agent[2])
+                if newer != h[1]:
+                    h[1] = newer
+                    fired.append(agent[0])
+    if next((value for name, value in headers if name.lower() == "sec-fetch-dest"), "empty") == "empty":
+        for rule in rules:
+            if _is_about(rule, asked) and _priority_of(headers) == rule["published_priority"]:
+                headers = _with_priority(headers, rule["candidate_priority"])
+                if "name_orders" in out:
+                    out["name_orders"] = sorted({",".join(name for name, _ in _with_priority([[n, ""] for n in order.split(",")], rule["candidate_priority"])) for order in out["name_orders"]})
+                fired.append(rule["id"])
+                break
+    out["headers"] = headers
+    return out, fired
+
+
+def _carried_scan(rules: List[Dict[str, Any]], a: Dict[str, Any], b: Dict[str, Any], differing: set, label_a: str, label_b: str) -> Tuple[Dict[str, Dict[str, Any]], set, List[str]]:
+    """The requests of the journey and of the HTTPS wire, each as ``_as_the_candidate_writes_it`` says: the whole record must be what B wrote, and only then its differing leaves are
+    explained. (for each rule id ``{"judged", "requests", "leaves"}``, the paths explained, the problems: a request a rule is about that B did not write as the rule says)."""
+    found = {rule["id"]: {"judged": False, "requests": 0, "leaves": 0} for rule in rules}
+    old, new = _engine_major(a), _engine_major(b)
+    agent = next(((rule["id"], old, new) for rule in rules if "user_agent_engine_version" in rule and old and new), None)  # equal majors rewrite nothing, so the entry is stale: red
+    about = [rule for rule in rules if "candidate_priority" in rule]
+    active = [rule for rule in about if rule["published"] == label_a]
+    gone: set = set()
+    broken: Dict[Tuple[str, Tuple[str, ...]], List[str]] = {}
+
+    def judge(asked: str, record: Dict[str, Any]) -> None:
+        if agent and any(h[0].lower() == "user-agent" and ("rv:%d.0)" % agent[1] in h[1] or "Firefox/%d.0" % agent[1] in h[1]) for h in record.get("headers") or []):
+            found[agent[0]]["judged"] = True  # a request whose User-Agent names the engine of its side
+        for rule in about:
+            if _is_about(rule, asked):
+                found[rule["id"]]["judged"] = True
+
+    def credit(fired: List[str], mine: set, agent_paths: set) -> None:
+        for one in fired:
+            found[one]["requests"] += 1
+        other = next((one for one in fired if not agent or one != agent[0]), None)
+        if agent:
+            found[agent[0]]["leaves"] += len(mine & agent_paths) if other else len(mine)
+        if other:
+            found[other]["leaves"] += len(mine - agent_paths)
+
+    def agent_paths(where: str, record: Dict[str, Any]) -> set:
+        return {"%s/headers/%d/1" % (where, i) for i, h in enumerate(record.get("headers") or []) if h[0].lower() == "user-agent"}
+
+    seeds = sorted(set(a.get("seeds") or {}) & set(b.get("seeds") or {}))
+    for seed in seeds:
+        steps_a, steps_b = (((t["seeds"][seed].get("journey") or {}).get("steps")) or {} for t in (a, b))
+        for step in sorted(set(steps_a) & set(steps_b)):
+            ra, rb = _requests_of(a, seed, step), _requests_of(b, seed, step)
+            if ra is None or rb is None:
+                continue
+            for name in sorted(set(ra) & set(rb)):
+                asked = _asked_by_journey(name)
+                judge(asked, ra[name])
+                expected, fired = _as_the_candidate_writes_it(ra[name], asked, agent, active)
+                if not fired:
+                    continue
+                where = "seeds/%s/journey/steps/%s/requests/%s" % (seed, step, _key(name))
+                if _same(expected, rb[name]):
+                    mine = differing & (set(flatten(ra[name], where)) | set(flatten(rb[name], where)))  # the leaves of this record, not of a request whose name starts with this one
+                    gone |= mine
+                    credit(fired, mine, agent_paths(where, ra[name]))
+                else:
+                    broken.setdefault(("the journey", tuple(fired)), []).append("seed %s, step %s, %s: %s %s | %s %s" % (
+                        seed, step, name, label_a, json.dumps(ra[name].get("headers"))[:200], label_b, json.dumps(rb[name].get("headers"))[:200]))
+        for road in ("https/h1/wire", "https/h2/wire", "h3/wire"):
+            wires = []
+            for t in (a, b):
+                node: Any = t["seeds"][seed]
+                for part in road.split("/"):
+                    node = (node or {}).get(part)
+                wires.append((node or {}).get("requests"))
+            if not all(isinstance(x, list) for x in wires):
+                continue
+            written, fired_of = [], []
+            for record in wires[0]:
+                judge(_asked(record), record)
+                expected, fired = _as_the_candidate_writes_it(record, _asked(record), agent, active)
+                written.append(expected)
+                fired_of.append(fired)
+            every = [one for fired in fired_of for one in fired]
+            if not every:
+                continue
+            rest, missing = list(wires[1]), []
+            for i, expected in enumerate(written):
+                match = next((j for j, other in enumerate(rest) if _same(expected, other)), None)
+                if match is None:
+                    missing.append(_asked(wires[0][i]))
+                else:
+                    del rest[match]
+            where = "seeds/%s/%s/requests" % (seed, road)
+            if missing or rest:
+                broken.setdefault((road, tuple(sorted(set(every)))), []).append("seed %s: %s writes no %s as declared; its own requests %s match nothing" % (
+                    seed, label_b, missing or "request", [_asked(r) for r in rest] or "none"))
+                continue
+            mine = {p for p in differing if p.startswith(where + "/")}
+            gone |= mine
+            paths_of_agent = set()
+            for i, record in enumerate(wires[0]):
+                paths_of_agent |= agent_paths("%s/%d" % (where, i), record)
+            for one in every:
+                found[one]["requests"] += 1
+            others = [one for one in every if not agent or one != agent[0]]
+            for path in mine:  # a leaf counts for the rule of the record of A at its place (the records are sorted by content, so a changed one moves)
+                at = int(path[len(where) + 1:].split("/")[0])
+                there = [one for one in (fired_of[at] if at < len(fired_of) else []) if not agent or one != agent[0]]
+                if agent and (path in paths_of_agent or not others):
+                    found[agent[0]]["leaves"] += 1
+                else:
+                    found[(there or others)[0]]["leaves"] += 1
+    near = ["the declared differences %s say what %s writes, and %d requests of %s are not written so; the first: %s. Fix what else changed, or it is a new difference to declare on its own"
+            % (", ".join(repr(one) for one in ids), label_b, len(lines), road, lines[0]) for (road, ids), lines in broken.items()]
+    return found, gone, near
+
+
+def _ice_scan(entry: Dict[str, Any], a: Dict[str, Any], b: Dict[str, Any], differing: set, label_b: str) -> Tuple[bool, int, set, List[str]]:
+    """The openers of the STUN and TURN servers of the WebRTC walk: (judged, servers whose opener moved as the entry says, the paths explained, the problems of one that did not move)."""
+    judged, moved, gone, near = False, 0, set(), []
+    for seed in sorted(set(a.get("seeds") or {}) & set(b.get("seeds") or {})):
+        openers_a, openers_b = ((((t["seeds"][seed].get("webrtc") or {}).get("udp") or {}).get("openers")) or {} for t in (a, b))
+        for target in (STUN_URL.split(":", 1)[1], TURN_TARGET):
+            if target not in openers_a or target not in openers_b:
+                continue
+            judged = True
+            if openers_a[target] != [entry["published_ice_opener"]]:
+                continue
+            if openers_b[target] != [entry["candidate_ice_opener"]]:
+                near.append("seed %s, %s: the declared difference %r says %s opens the ICE server from %s, and it opens it from %s" % (seed, target, entry["id"], label_b, entry["candidate_ice_opener"], openers_b[target]))
+                continue
+            path = "seeds/%s/webrtc/udp/openers/%s" % (seed, target)
+            if path in differing:
+                gone.add(path)
+                moved += 1
+    return judged, moved, gone, near
+
+
+def _other_published(entry: Dict[str, Any], label_a: str) -> str:
+    return ("the declared difference %r (%s) is about the published set %s and side A is %s: the published set changed, so it is not applied and the leaves it explained stay differences. "
+            "Remove it from ci/ab-network-expected.json, or declare the difference of this pair on its own" % (entry["id"], entry["reason"][:120], entry["published"], label_a))
+
+
 def apply_declared(differences: List[Dict[str, Any]], a: Dict[str, Any], b: Dict[str, Any], declared: Optional[List[Dict[str, Any]]],
                    label_a: str = "A", label_b: str = "B") -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[str]]:
     """(the differences no entry explains, what the entries explain as ``{"id", "requests", "leaves"}``, the stale entries, the problems of a request an entry nearly explains).
@@ -496,7 +725,8 @@ def apply_declared(differences: List[Dict[str, Any]], a: Dict[str, Any], b: Dict
     phases that has the DNS types in both transcripts of a seed, and explains only the leaves of ``_channel_keys`` in ``seeds/<seed>/<phase>/dns/types`` (reported as ``{"id", "questions",
     "leaves"}``). An entry with ``candidate_added_type`` is judged when one seed has a ``dns/types`` or a ``connectivity`` in both transcripts and, when side A is its ``published`` label, explains
     only the leaves of ``_aaaa_scan`` (reported as ``{"id", "lookups", "leaves"}``); side A with another label, and a candidate lookup with the A and without the 28, are problems in the fourth value,
-    the leaves staying differences. An entry that explains nothing in a run it was judged in is stale."""
+    the leaves staying differences. The entries of the User-Agent, of the Priority and of the ICE openers are judged as ``_carried_scan`` and ``_ice_scan`` say (``{"id", "requests" |
+    "servers", "leaves"}``); those with ``published`` are a problem when side A has another label. An entry that explains nothing in a run it was judged in is stale."""
     left = list(differences)
     os_name = os_of_transcript(b)
     if not declared or os_name is None:
@@ -506,8 +736,31 @@ def apply_declared(differences: List[Dict[str, Any]], a: Dict[str, Any], b: Dict
     stale: List[Dict[str, Any]] = []
     near: List[str] = []
     gone: set = set()
+    rules = [e for e in declared if os_name in e["os"] and ("user_agent_engine_version" in e or "candidate_priority" in e)]
+    carried, carried_gone, carried_near = _carried_scan(rules, a, b, differing, label_a, label_b) if rules else ({}, set(), [])
+    gone |= carried_gone
+    near += carried_near
     for entry in declared:
         if os_name not in entry["os"]:
+            continue
+        if "user_agent_engine_version" in entry or "candidate_priority" in entry or "candidate_ice_opener" in entry:
+            if "candidate_ice_opener" in entry:
+                judged, count, paths, lines = _ice_scan(entry, a, b, differing, label_b)
+                unit, leaves = "servers", len(paths)
+            else:
+                judged, count, leaves = carried[entry["id"]]["judged"], carried[entry["id"]]["requests"], carried[entry["id"]]["leaves"]
+                unit, paths, lines = "requests", set(), []
+            if not judged:
+                continue
+            if "published" in entry and label_a != entry["published"]:
+                near.append(_other_published(entry, label_a))
+                continue
+            gone |= paths
+            near += lines
+            if not count:
+                stale.append(entry)
+            else:
+                covered.append({"id": entry["id"], unit: count, "leaves": leaves})
             continue
         if "candidate_https_questions" in entry:
             judged, questions, leaves = False, 0, 0
@@ -801,6 +1054,12 @@ def exit_lines(transcript: Dict[str, Any], label: str, side: str, notes: Optiona
 
 def _walked(entry: Dict[str, Any]) -> str:
     """What a declared entry says the run walked, for the problem of a stale entry."""
+    if "user_agent_engine_version" in entry:
+        return "the User-Agent of its requests"
+    if "candidate_priority" in entry:
+        return "the requests of its journey and of its HTTPS wire that match %s" % " ".join(entry["requests"])
+    if "candidate_ice_opener" in entry:
+        return "the openers of its ICE servers"
     if "candidate_added_type" in entry:
         return "the DNS types and the connectivity lists of its seeds"
     if "candidate_channel_https_questions" in entry:
@@ -817,8 +1076,10 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
 
     ``declared`` is the entries of ci/ab-network-expected.json and is the A/B's: ``a`` is the published set and ``b`` the candidate, the A/A passes none. The leaves an entry explains
     are not differences and are in ``report["declared"]`` by id (the leaves still count in ``leaves``: they were compared); an entry that explains nothing in a run it applies to is
-    red and its id is in ``report["stale_declared"]``. The four kinds of entry are the headers of a request (``steps``), the HTTPS questions of the journey (``candidate_https_questions``),
-    the HTTPS question of the channel of a page in the phases it names (``candidate_channel_https_questions``) and the AAAA that the candidate asks with the A (``candidate_added_type``).
+    red and its id is in ``report["stale_declared"]``. The kinds of entry are the headers of a request (``steps``), the HTTPS questions of the journey (``candidate_https_questions``),
+    the HTTPS question of the channel of a page in the phases it names (``candidate_channel_https_questions``), the AAAA that the candidate asks with the A (``candidate_added_type``), and
+    what a newer Firefox changes: the version in the User-Agent (``user_agent_engine_version``), the Priority of the fetch()es (``candidate_priority``) and the process that opens the ICE
+    servers (``candidate_ice_opener``).
 
     The cores the two runs left are judged against the known Mozilla defects (``exit_lines``), and a crash that matches one is in ``report["known_defects"]``, said and not red."""
     la, lb = flatten(a.get("seeds") or {}), flatten(b.get("seeds") or {})
@@ -905,7 +1166,8 @@ def print_report(report: Dict[str, Any], control: bool) -> None:
     print("compared %d leaves (%s); %d leaves excused as volatile" % (report["leaves"], ", ".join("%s %d" % kv for kv in report["by_category"].items()) or "none",
                                                                        report["excused"]))
     for e in report.get("declared") or []:
-        count, unit = ((e["lookups"], "lookups") if "lookups" in e else (e.get("requests", e.get("questions")), "requests" if "requests" in e else "names"))
+        unit = next((u for u in ("lookups", "servers", "requests") if u in e), "questions")
+        count, unit = e[unit], "names" if unit == "questions" else unit
         print("DECLARED %s: %d leaves of %d %s, each as ci/ab-network-expected.json says (the A/B only)" % (e["id"], e["leaves"], count, unit))
     for d in report["differences"][:PRINT_LIMIT]:
         print("DIFF %s: %s %s | %s %s" % (d["path"], report["a"], json.dumps(d["a"], sort_keys=True)[:160], report["b"], json.dumps(d["b"], sort_keys=True)[:160]))
@@ -1605,6 +1867,8 @@ RTC_JS = r"""async (args) => {
 FETCH_JS = r"""async () => {
   await (await fetch('/api?x=1', {cache: 'no-store'})).text();
   await (await fetch('/api', {method: 'POST', headers: {'content-type': 'application/json', 'x-lab': '1'}, body: JSON.stringify({a: 1})})).text();
+  await (await fetch('/api?high=1', {cache: 'no-store', priority: 'high'})).text();
+  await (await fetch('/api?low=1', {cache: 'no-store', priority: 'low'})).text();
   return 1;
 }"""
 NAV_JS = "() => performance.getEntriesByType('navigation')[0].nextHopProtocol"

@@ -1,4 +1,51 @@
 {
  "format": "ab-network-expected/1",
- "declared": []
+ "declared": [
+  {
+   "id": "user-agent-of-each-engine",
+   "os": ["linux", "windows"],
+   "user_agent_engine_version": true,
+   "reason": "the two sides are two major versions of Firefox, and each writes the major version of its own engine in the User-Agent",
+   "source": "netwerk/protocol/http/nsHttpHandler.cpp of Firefox; the two versions are read from the run, from the build of each side"
+  },
+  {
+   "id": "fetch-priority-default-162",
+   "os": ["linux", "windows"],
+   "published": "firefox-79",
+   "requests": ["GET /api\\?x=1", "POST /api", "GET /(hold|release|stream)\\?.*", "GET /r\\?kind=json&.*", "POST /beacon\\?src=load&n=3", "POST /beacon\\?t=pagehide&n=2"],
+   "published_priority": "u=4",
+   "candidate_priority": null,
+   "reason": "Firefox 162 gives a fetch() of a page the Unblocked class of service, and such a request of default priority carries no Priority header where Firefox 159 sent u=4",
+   "source": "dom/fetch/FetchDriver.cpp:745-746 of FIREFOX_162_0_2_RELEASE, absent in FIREFOX_159_0_RELEASE; measured on retail Firefox 159.0 and 162.0.2"
+  },
+  {
+   "id": "fetch-priority-high-162",
+   "os": ["linux", "windows"],
+   "published": "firefox-79",
+   "requests": ["GET /api\\?high=1"],
+   "published_priority": null,
+   "candidate_priority": "u=2",
+   "reason": "a fetch() of priority high carries Priority u=2 in Firefox 162 and no Priority header in Firefox 159, for the Unblocked class of service of a fetch() in 162",
+   "source": "dom/fetch/FetchDriver.cpp:745-746 of FIREFOX_162_0_2_RELEASE, absent in FIREFOX_159_0_RELEASE; measured on retail Firefox 159.0 and 162.0.2"
+  },
+  {
+   "id": "fetch-priority-low-162",
+   "os": ["linux", "windows"],
+   "published": "firefox-79",
+   "requests": ["GET /api\\?low=1"],
+   "published_priority": "u=5",
+   "candidate_priority": "u=4",
+   "reason": "a fetch() of priority low carries Priority u=4 in Firefox 162 and u=5 in Firefox 159, for the Unblocked class of service of a fetch() in 162",
+   "source": "dom/fetch/FetchDriver.cpp:745-746 of FIREFOX_162_0_2_RELEASE, absent in FIREFOX_159_0_RELEASE; measured on retail Firefox 159.0 and 162.0.2"
+  },
+  {
+   "id": "ice-servers-opened-by-the-parent-162",
+   "os": ["linux", "windows"],
+   "published": "firefox-79",
+   "published_ice_opener": "browser:socket",
+   "candidate_ice_opener": "browser:parent",
+   "reason": "Firefox 162 runs the WebRTC media transport in the parent process, so the UDP of the STUN and TURN servers is opened there and no longer by the socket process. Seen by the host only: the servers receive the same datagrams",
+   "source": "dom/media/webrtc/jsapi/MediaTransportHandler.cpp:565-567 of FIREFOX_162_0_2_RELEASE (541-548 of FIREFOX_159_0_RELEASE chose the socket process); measured on retail Firefox 159.0 and 162.0.2 on Windows and Linux, a STUN Binding and a TURN Allocate over UDP, sent by the socket process on 159.0 and by the parent process on 162.0.2"
+  }
+ ]
 }
