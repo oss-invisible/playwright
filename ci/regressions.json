@@ -7790,6 +7790,28 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_no_report_holds_a_tracking_key.py::test_the_suite_hides_the_keys_of_its_reports",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a failed test of the tracking printed the laboratory key into the log and the junit file of a public run",
+  "fix": "oss-invisible/playwright@a9918174887cc2f9a3f6a931050f24c3756a3604",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_no_report_holds_a_tracking_key.py::test_the_fake_server_never_keeps_the_text_of_a_key",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the fake tracking server kept the Authorization header whole, and the repr of a diary showed the key",
+  "fix": "oss-invisible/playwright@a9918174887cc2f9a3f6a931050f24c3756a3604",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_wpt_bank_judge.py::test_a_linux_count_the_linux_retail_shares_is_not_a_difference",
   "os": [
    "linux",
