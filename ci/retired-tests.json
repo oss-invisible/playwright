@@ -103,5 +103,29 @@
   },
   "decided_by": "pm",
   "date": "2026-12-26"
+ },
+ {
+  "nodeid": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_launches_of_the_lab_and_the_beginnings_of_their_closes_are_noted_in_order",
+  "suite": "wrapper.unit.udp",
+  "count": 1,
+  "reason": "F369: a DoH confirmation cancelled by the close of the browser writes nothing, so the lab has no rule about a close any more; the test of its notes of the launches and closes goes with that rule",
+  "decided_by": "pm",
+  "date": "2026-12-26"
+ },
+ {
+  "nodeid": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_launches_of_the_lab_and_the_beginnings_of_their_closes_are_noted_in_order",
+  "suite": "wrapper.unit.all.linux",
+  "count": 1,
+  "reason": "F369: a DoH confirmation cancelled by the close of the browser writes nothing, so the lab has no rule about a close any more; the test of its notes of the launches and closes goes with that rule",
+  "decided_by": "pm",
+  "date": "2026-12-26"
+ },
+ {
+  "nodeid": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_launches_of_the_lab_and_the_beginnings_of_their_closes_are_noted_in_order",
+  "suite": "wrapper.unit.all.windows",
+  "count": 1,
+  "reason": "F369: a DoH confirmation cancelled by the close of the browser writes nothing, so the lab has no rule about a close any more; the test of its notes of the launches and closes goes with that rule",
+  "decided_by": "pm",
+  "date": "2026-12-26"
  }
 ]
