@@ -72,7 +72,9 @@ def _off_the_grid(stamps):
     return sorted(min(rest, TICK_MS - rest) for rest in offs)
 
 
-@pytest.mark.parametrize("where", ["document", "frame-of-another-site", "pointer-lock"])
+# wall_clock on the pointer lock case: Firefox on Windows confines the system cursor while a page holds the pointer lock (ClipCursor, and SetCursorPos back
+# to the middle of the window) and there is one cursor for the whole session: beside other tests it took the cursor from theirs (run 52086118731).
+@pytest.mark.parametrize("where", ["document", "frame-of-another-site", pytest.param("pointer-lock", marks=pytest.mark.wall_clock)])
 def test_a_moving_mouse_reaches_the_page_once_a_frame_with_all_its_points(firefox_binary, where):
     with Sites() as sites:
         sites.route("A", "/document", RECORDER)
