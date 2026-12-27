@@ -463,6 +463,7 @@ def unseen(config: Dict[str, Any], records: Records) -> List[str]:
                 theirs = sum(_read(record, "retail", reading, config["rounds"]) for record in machines) / len(machines)
                 scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
                 within = "within the limit of %.1f%s" % (limit * scale, unit) if abs(away) <= limit else "under a step of the page's clock from it"
+                # stock-test: tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers
                 out.append("%s %s against retail: this round cannot see the declared difference disappear (retail reads %.1f ms, declared %.1f ms: a candidate at the time of retail would stand "
                            "%+.1f%s from it, %s)" % (case, reading, theirs, _expected(entry, theirs), away * scale, unit, within))
     return out
