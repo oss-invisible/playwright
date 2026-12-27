@@ -63,10 +63,14 @@ navigator.credentials.create({publicKey: {rp: {id: "rp-loadctx.test", name: "x"}
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=")
 
+# The card has a picture only for a page that says what it is about: with no description and no text of an article it is the card of an error, which has none and asks for none.
+STORY_PAGE = (b'<!doctype html><meta property="og:title" content="Story"><meta property="og:description" content="A story with a picture.">'
+              b'<meta property="og:image" content="https://images.loadctx.test/pic.png">')
+
 PAGES = {
     ("www.loadctx.test", "/"): ("text/html", b"<!doctype html><title>home</title>"),
     ("www.loadctx.test", "/check"): ("text/html", CHECK),
-    STORY_AT: ("text/html", b'<!doctype html><meta property="og:title" content="Story"><meta property="og:image" content="https://images.loadctx.test/pic.png">'),
+    STORY_AT: ("text/html", STORY_PAGE),
     PICTURE_AT: ("image/png", PNG),
 }
 
