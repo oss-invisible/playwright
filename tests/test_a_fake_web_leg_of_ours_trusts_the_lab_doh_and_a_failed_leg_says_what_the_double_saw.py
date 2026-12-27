@@ -28,6 +28,7 @@ import pytest
 
 import test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e as cell
 import _doh_servers
+import _reference_profile
 from _doh_servers import DOH_BOOTSTRAP, DOH_HOST, DOH_PORT as DOH_TARGET_PORT, DOH_PROVIDER_PREFS
 
 pytestmark = pytest.mark.unit
@@ -277,8 +278,10 @@ def test_the_control_is_a_persistent_context_with_the_prefs_of_ours_and_the_trus
     assert len(client.launches) == 1
     launch = client.launches[0]
     assert launch["ignore_https_errors"] is True, "the DoH of the control runs in the user context 0: that context must trust the FakeDoh"
-    assert launch["firefox_user_prefs"] == dict(DOH_PROVIDER_PREFS, **{"network.trr.allow-rfc1918": True, "network.trr.mode": 3}), launch
-    assert launch["firefox_user_prefs"] == dict(cell._doh_prefs(), **{"network.trr.mode": 3}) == cell._control_prefs()
+    expected = dict(DOH_PROVIDER_PREFS, **{"network.trr.allow-rfc1918": True, "network.trr.mode": 3})
+    assert cell._control_prefs() == expected == dict(cell._doh_prefs(), **{"network.trr.mode": 3})
+    # The control is a reference, born with Mozilla's notices seen (5ae2cbd91, tests/_reference_profile.py): without them the privacy notice bar takes 41 px of the window (run 52155464251).
+    assert launch["firefox_user_prefs"] == _reference_profile.prefs(expected), launch
     assert launch["proxy"] == {"server": "http://127.0.0.1:%d" % double.port}
     assert launch["headless"] is True
     assert set(launch) == {"folder", "headless", "proxy", "firefox_user_prefs", "ignore_https_errors"}, "the launch of the control changed more than the prefs and the trust: %s" % sorted(launch)
