@@ -15,7 +15,7 @@ from typing import Any, Dict
 import pytest
 
 from _fission_frames import Sites
-from _notification_bar import PAGE, after_change, open_refused_window, still
+from _notification_bar import PAGE, after_change, broken_facts, open_refused_window, still
 from _retail_reference import Driver, PlaywrightDriver, run_retail_twin, size_by_content
 from _stock_twin import both
 from _window_origin import DEADLINE_S, wait_for
@@ -81,12 +81,8 @@ def _measure(sites, window: str, sized: Dict[str, Any], driver: Driver) -> Dict[
 
 
 def _facts(phase: Dict[str, Any]) -> Dict[str, bool]:
-    steps = phase["steps"]
-    first, heights = steps[0], [step[0] for step in steps]
+    heights = [step[0] for step in phase["steps"]]
     return {
-        "the window keeps its height": all(step[2] == first[2] for step in steps),
-        "every frame adds up": all(abs((first[0] - step[0]) - (step[1] - first[1])) <= 1 for step in steps),
-        "the height goes one way": heights in (sorted(heights), sorted(heights, reverse=True)),
         "the height changes in steps": len(set(heights)) >= 3,
         "one resize for each height": phase["resizes"] == sum(1 for a, b in zip(heights, heights[1:]) if a != b),
     }
@@ -101,9 +97,9 @@ def _assert_bar(record: Dict[str, Any], who: str, window: str) -> None:
     for name, way in (("arrival", 1), ("leaving", -1)):
         phase = record[name]
         assert BAR_HEIGHTS[0] <= way * _moved(phase) <= BAR_HEIGHTS[1], "%s, %s: the content did not move by the height of a bar: %r" % (who, name, phase)
-        facts = _facts(phase)
-        for fact in ("the window keeps its height", "every frame adds up", "the height goes one way", "the height changes in steps"):
-            assert facts[fact], "%s, %s: not true that %s: %r" % (who, name, fact, phase)
+        broken = broken_facts(phase["steps"])
+        assert not broken, "%s, %s: not true that %s: %r" % (who, name, ", nor that ".join(broken), phase)
+        assert _facts(phase)["the height changes in steps"], "%s, %s: not true that the height changes in steps: %r" % (who, name, phase)
     steps = record["arrival"]["steps"]
     assert _moved(record["arrival"]) - (steps[0][0] - steps[1][0]) <= SLIDE, "%s: the first step is not the bar entering %d pixels short of its place: %r" % (who, SLIDE - 1, steps)
     if window == "set-with-the-bar-up":

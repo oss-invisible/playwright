@@ -14,7 +14,7 @@ from typing import List
 import pytest
 
 from _fission_frames import Sites, wait_frame
-from _notification_bar import PAGE, after_change, bar_arrives, still
+from _notification_bar import PAGE, after_change, bar_arrives, broken_facts, still
 from _window_origin import DEADLINE_S, launch_case, wait_for
 
 pytestmark = pytest.mark.e2e
@@ -43,14 +43,13 @@ def _open(browser_or_context, sites: Sites):
 
 
 def _bar_height(steps: List[List[float]]) -> float:
-    """The height the bar took, from the first reading of ``steps`` to its last one. In every frame the window has the same height and the content moved down
-    by exactly what the page lost."""
+    """The height the bar took, from the first reading of ``steps`` to its last one. The window has the same height in every frame and the content ends moved
+    down by what the page lost (``broken_facts``)."""
     first, last = steps[0], steps[-1]
     moved = last[1] - first[1]
     assert BAR_HEIGHTS[0] <= moved <= BAR_HEIGHTS[1], "the content did not move down by the height of a bar: %r" % (steps,)
-    for step in steps:
-        assert step[2] == first[2], "the window changed size: %r" % (steps,)
-        assert abs((first[0] - step[0]) - (step[1] - first[1])) <= 1, "a frame read a window that does not add up: %r in %r" % (step, steps)
+    broken = broken_facts(steps)
+    assert not broken, "not true that %s: %r" % (", nor that ".join(broken), steps)
     return moved
 
 
