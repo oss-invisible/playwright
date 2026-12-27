@@ -106,11 +106,13 @@
       "the SpeechRecognition interface is on as on retail Firefox 162, and the time of its availability answer is the declared one",
       "the tracking of a session is recorded by the engine and no page can tell it is on",
       "the browser takes commands only from its own client: Marionette listens only for the laboratory's key",
+      "a key the engine does not take ends the launch: it says why and exits before it opens the command channel",
       "a new content process has the font faces of a first layout ready before a page takes it"
     ],
     "files": {
       "tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py": "behind a relay that carries UDP a candidate pool sends its first datagram before any description, and from the exit of the relay; on an older engine the pool is not there and only the control runs",
       "tests/test_speech_recognition_as_retail_e2e.py": "the SpeechRecognition interface, its availability and its time read as on retail Firefox 162; on an older engine the interface is undefined and the tests say so",
+      "tests/test_a_key_the_engine_refuses_ends_the_launch_e2e.py": "a key signed by another pair, and a laboratory key expired past its days, end the launch with the engine's reason and exit code 1; on an older engine there is no key",
       "tests/test_a_page_cannot_tell_tracking_is_on_e2e.py": "with the tracking on a page and its server see the same events, requests, headers, listing and load times as with it off; on an older engine the run has no tracking",
       "tests/test_the_browser_answers_only_its_own_client_e2e.py": "Marionette asked on the command line listens only for the laboratory's key; with the key of a session no port opens",
       "tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py": "one diary per session leaves after it closes, and a tracking server that is slow or off never costs the session",
