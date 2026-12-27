@@ -8,6 +8,7 @@ The page is read as a site reads it: it keeps its size, and a press on its last 
 """
 import pytest
 
+from _waits import round_trip, watch
 from invisible_playwright import InvisiblePlaywright
 
 PAGE = ("data:text/html,<body style='margin:0'><script>window.__resizes=0;window.__presses=[];"
@@ -15,6 +16,8 @@ PAGE = ("data:text/html,<body style='margin:0'><script>window.__resizes=0;window
 
 #: How long the page is watched: the notice is asked for at startup, after the first sync of Remote Settings.
 WATCHED_MS = 10000
+#: A press that arrives is read at once; this only bounds the red case.
+PRESS_DEADLINE_S = 30
 
 
 @pytest.mark.e2e
@@ -26,5 +29,6 @@ def test_a_new_profile_has_no_notice_above_the_page(firefox_binary):
         page.wait_for_timeout(WATCHED_MS)
         assert page.evaluate("[innerHeight, __resizes]") == [height, 0]
         page.mouse.click(100, height - 10)
-        page.wait_for_timeout(500)
+        pressed = watch(lambda: page.evaluate("__presses"), bool, PRESS_DEADLINE_S, round_trip(page.context))
+        assert pressed.ok, "the press on the last rows did not arrive: %s" % pressed.render()
         assert page.evaluate("__presses") == [height - 10]
