@@ -66,8 +66,7 @@ Read "Changed" before you upgrade: the browser needs a key, and some calls that 
   files, and the open pages could change their time zone and languages.
 - A proxy address whose password holds a raw `/`, `?` or `#` is now refused with a message that asks to percent-encode it;
   before, it was read wrongly.
-- A value you pin that the browser on your system never reads (for example `font.alpha_ladder` on Windows) is now refused;
-  before, it changed nothing and said nothing.
+- The `font.alpha_ladder` pin is gone, because the browser no longer reads it: a launch that pins it now raises an error.
 
 ### Fixed
 
