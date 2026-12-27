@@ -24,7 +24,7 @@ ZEROS = "0" * 64
 
 @dataclass
 class Diary:
-    """One diary as it arrived: the headers of the request (lower case), the bytes sent, the first line and the others."""
+    """One diary as it arrived: the headers of the request (lower case, the key held back), the bytes sent, the first line and the others."""
 
     headers: Dict[str, str]
     body: bytes
@@ -36,6 +36,15 @@ class Diary:
     @property
     def sha256(self) -> str:
         return hashlib.sha256(self.body).hexdigest()
+
+
+def _as_kept(headers: Any) -> Dict[str, str]:
+    """The headers of a request as a test may read them, names in lower case. Of ``Authorization`` only that a key is there, never
+    its text: a failed assert would print it in a log anyone reads."""
+    kept = {name.lower(): value for name, value in headers.items()}
+    if "authorization" in kept:
+        kept["authorization"] = "Bearer tk1.<held back>" if kept["authorization"].startswith("Bearer tk1.") else "not a key"
+    return kept
 
 
 def closed_address() -> str:
@@ -80,7 +89,7 @@ class TrackingServer:
             def do_POST(self) -> None:
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 outer.paths.append(self.path)
-                status, answer = outer._answer(self.path, {k.lower(): v for k, v in self.headers.items()}, body)
+                status, answer = outer._answer(self.path, _as_kept(self.headers), body)
                 data = json.dumps(answer).encode("ascii")
                 try:
                     self.send_response(status)
