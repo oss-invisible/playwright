@@ -142,7 +142,10 @@ def kill_profile(folder):
 def retail(url, run_id):
     folder = tempfile.mkdtemp(prefix="p9-retail-")
     prefs = {"browser.shell.checkDefaultBrowser": False, "browser.aboutwelcome.enabled": False, "datareporting.policy.dataSubmissionEnabled": False,
-             "toolkit.telemetry.reportingpolicy.firstRun": False, "browser.startup.homepage_override.mstone": "ignore", "app.update.disabledForTesting": True}
+             "toolkit.telemetry.reportingpolicy.firstRun": False, "browser.startup.homepage_override.mstone": "ignore", "app.update.disabledForTesting": True,
+             # the rest of tests/_retail_reference.py PROFILE_PREFS: without the bypass of the data notice retail 162 on Windows shows it first and never loads the page
+             "datareporting.policy.dataSubmissionPolicyBypassNotification": True, "browser.startup.page": 0, "browser.startup.homepage": "about:blank",
+             "startup.homepage_welcome_url": "", "startup.homepage_override_url": "", "browser.tabs.warnOnClose": False}
     Path(folder, "user.js").write_text("".join('user_pref("%s", %s);\n' % (k, json.dumps(v)) for k, v in prefs.items()), encoding="utf-8")
     subprocess.Popen([os.environ["INVPW_RETAIL_FIREFOX"], "-no-remote", "-profile", folder, "-url", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
