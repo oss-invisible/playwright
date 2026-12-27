@@ -12,7 +12,7 @@ from __future__ import annotations
 import pathlib
 
 import pytest
-from invisible_core import decide_session_locale
+from invisible_core import decide_session_locale, environment
 from invisible_core.juggler import connection, instance
 from invisible_core.process import TOKEN_VAR
 
@@ -65,7 +65,7 @@ def _served(prefs, env):
 
 def _direct(prefs, env, seed):
     with pytest.raises(_Spawned) as spawned:
-        instance.launch("x", prefs=dict(prefs), env=dict(env), exit=an_exit(), seed=seed)
+        instance.launch("x", prefs=dict(prefs), env=dict(env), exit=an_exit(), seed=seed, client=env[environment.TRACKING_CLIENT])
     return spawned.value.env
 
 

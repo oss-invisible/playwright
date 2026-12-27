@@ -16,7 +16,7 @@ import pytest
 
 from invisible_core import generate_profile, get_default_stealth_prefs
 from invisible_playwright._cursor import ENGINE_PYTHON
-from invisible_playwright._session import build_prefs
+from invisible_playwright._session import build_prefs, session_geo
 
 pytestmark = pytest.mark.unit
 
@@ -55,7 +55,10 @@ DELIBERATE_VS_PUBLIC_API = {
 
 def test_the_wrapper_composes_what_the_public_api_composes(lab_exit):
     profile = generate_profile(SEED)
-    mine = build_prefs(profile=profile, locale=LOCALE, timezone=TZ,
+    # What a launch hands to `build_prefs`: the language DECIDED with the country of the exit (`session_geo`, `apply_session_geo`),
+    # not the bare tag, which has no country and so writes no `invisible.server.exit_country`.
+    decided = session_geo(TZ, None, LOCALE, seed=SEED).locale
+    mine = build_prefs(profile=profile, locale=decided, timezone=TZ,
                        extra_prefs=None, virtual_display=False,
                        cursor_engine=ENGINE_PYTHON, humanize=True)
     public = get_default_stealth_prefs(SEED, locale=LOCALE, timezone=TZ)

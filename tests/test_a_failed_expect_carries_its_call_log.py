@@ -170,6 +170,7 @@ def test_each_call_gets_its_own_log_titled_from_its_metadata():
     s.root_guid = "root"
     s._lock = __import__("threading").Lock()
     s._objects = {"g": _Obj()}
+    s.client_order = dispatcher.client_order.Order()
     s.handle({"guid": "g", "method": "expect", "params": {},
               "metadata": {"title": 'Expect "to_be_visible"'}})
     s.handle({"guid": "g", "method": "click", "params": {}, "metadata": {}})
