@@ -9970,5 +9970,16 @@
   "fix": "oss-invisible/engine@e4db82cd3968410e9ac98989c7e6f646f2ae0f38",
   "pr": "oss-invisible/engine#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_retail_reference_is_the_second_launch_of_its_profile.py::test_the_readings_of_one_launch_ask_the_loader_to_show_itself_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a twin that reads its measure again in the first launch of retail asked the answers of local() to change a second time, after the loader of that process had already run: the synthetic bold twin ended as a broken control on a working retail",
+  "fix": "oss-invisible/playwright@7aa977e65ecfb819ab369114feacdde3a155c43c",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]
