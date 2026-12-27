@@ -1,0 +1,97 @@
+name: probe - the first move on a frame of another site
+
+on:
+  push:
+    branches: ['probe/**']
+
+permissions:
+  contents: read
+
+env:
+  TEMP: D:\a\_temp
+  TMP: D:\a\_temp
+
+jobs:
+  probe:
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        include:
+          - {name: flake-quiet-1, args: "--engine ours --mode flake --rest over --seconds 660"}
+          - {name: flake-quiet-2, args: "--engine ours --mode flake --rest over --seconds 660"}
+          - {name: flake-quiet-3, args: "--engine ours --mode flake --rest over --seconds 660"}
+          - {name: flake-quiet-4, args: "--engine ours --mode flake --rest over --seconds 660"}
+          - {name: flake-quiet-5, args: "--engine ours --mode flake --rest over --seconds 660"}
+          - {name: flake-quiet-6, args: "--engine ours --mode flake --rest over --seconds 660"}
+          - {name: flake-quiet-7, args: "--engine ours --mode flake --rest over --seconds 660"}
+          - {name: flake-quiet-8, args: "--engine ours --mode flake --rest over --seconds 660"}
+          - {name: flake-burn-1, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
+          - {name: flake-burn-2, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
+          - {name: flake-burn-3, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
+          - {name: flake-burn-4, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
+          - {name: flake-burn-5, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
+          - {name: flake-burn-6, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
+          - {name: flake-burn-7, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
+          - {name: flake-burn-8, args: "--engine ours --mode flake --rest over --seconds 660 --burn 6"}
+          - {name: det-ours, args: "--engine ours --mode hold,raf,painted --rest over,away --loads 20"}
+          - {name: det-stock, args: "--engine stock,stock-fission --mode hold,raf,painted,flake --rest over,away --loads 20"}
+          - {name: det-retail, args: "--engine retail --mode hold,raf,painted --rest over,away --loads 12"}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - name: The screen of a home Windows
+        shell: pwsh
+        run: if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1920 -Height 1080 -Force }
+      - name: The engine of the candidate run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/oss-invisible/firefox_antidetect_patch/actions/artifacts/17969491720/zip > art.zip
+          echo "0935bd1d2aff455dbb811df7f739d1d4f138974e4ab9933c8f41d69fe8e98a11 *art.zip" | sha256sum -c -
+          mkdir art ff
+          python -c "import zipfile; zipfile.ZipFile('art.zip').extractall('art')"
+          python -c "import glob, zipfile; zipfile.ZipFile(glob.glob('art/firefox-*-stealth-win-x86_64.zip')[0]).extractall('ff')"
+      - name: Core and wrapper of the candidate run
+        run: |
+          pip install -q "invisible-core @ git+https://github.com/oss-invisible/core@2c852f4a0ce4f2b82a543a0df8385f16d9dac486"
+          pip install -q ".[dev]"
+          pip install -q "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: Seal of the binary
+        run: |
+          FF=$(cygpath -w "$PWD/ff/firefox.exe")
+          SEAL=$(cygpath -w "$PWD/engine.seal.json")
+          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-80 -o "$SEAL"
+          {
+            echo "INVPW_BINARY_PATH=$FF"
+            echo "INVISIBLE_SEAL_FILE=$SEAL"
+            echo "INVISIBLE_CORE_AUTOFIX=off"
+            echo "INVISIBLE_CORE_PIN=allow"
+          } >> "$GITHUB_ENV"
+      - name: Playwright's Firefox
+        if: matrix.name == 'det-stock'
+        run: python -m playwright install firefox
+      - name: The retail Firefox
+        if: matrix.name == 'det-retail'
+        uses: ./.github/actions/retail-firefox
+        timeout-minutes: 10
+      - name: Probe
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONUNBUFFERED: '1'
+        run: python probe/frame_move.py ${{ matrix.args }}
+        timeout-minutes: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: losses-${{ matrix.name }}
+          path: losses.jsonl
+          if-no-files-found: ignore
