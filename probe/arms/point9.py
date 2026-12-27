@@ -29,16 +29,19 @@ BOOT_MS = 3000
 
 DEFAULT_TEXT = ('<p style="font-family:serif">serif text <b>bold</b></p><p style="font-family:sans-serif">sans text <b>bold</b></p>'
                 '<p style="font-family:monospace">mono text</p><p style="font-family:system-ui">ui text</p>')
+# The attribution of Linux: the same measure with no text at all, and with one letter. What the difference keeps without text is not fonts.
+TEXTS = {"all": DEFAULT_TEXT, "one": '<p style="font-family:serif">a</p>', "none": '<div style="width:10px;height:10px"></div>' * 6}
+VARIANTS = ["all"] if WINDOWS else ["all", "one", "none"]
 FIRST = ("<script>let a = performance.now(); document.body.offsetHeight; let b = performance.now();"
          "const first = b - a; const nav = () => { const n = performance.getEntriesByType('navigation')[0];"
          " return n.domContentLoadedEventEnd - n.responseEnd; };</script>")
 POST = "const post = o => fetch('/r?id=' + ID, {method: 'POST', body: JSON.stringify(o)});"
 
 
-def page(run_id, count, ports):
+def page(run_id, count, ports, text):
     items = FAMILIES["items"].get(count, [])
     return (
-        "<!doctype html><meta charset=utf-8><body>" + DEFAULT_TEXT + FIRST
+        "<!doctype html><meta charset=utf-8><body>" + TEXTS[text] + FIRST
         + "<div id=c></div><div id=w></div><script>const ID = %s, ITEMS = %s;" % (json.dumps(run_id), json.dumps(items)) + POST
         + "const block = el => { const a = performance.now(); el.innerHTML = ITEMS.map(([f, w, s]) =>"
           " `<span style=\"font-family:'${f}';font-weight:${w};font-style:${s}\">abcdefg ABC 0123</span><br>`).join(''); el.offsetHeight;"
@@ -48,12 +51,13 @@ def page(run_id, count, ports):
           " const t = performance.now(); const f = document.createElement('iframe');"
           " addEventListener('message', e => { out.frameFirst = e.data.first; out.frameDcl = e.data.dcl; });"
           " f.onload = () => { out.frameLoad = performance.now() - t; setTimeout(() => post(out), 200); };"
-          " f.src = 'http://127.0.0.2:%d/f?id=' + ID; document.body.appendChild(f); }, 1500));</script>" % ports[1]
+          " f.src = 'http://127.0.0.2:%d/f?t=%s&id=' + ID; document.body.appendChild(f); }, 1500));</script>" % (ports[1], text)
     )
 
 
-FRAME = ("<!doctype html><meta charset=utf-8><body>" + DEFAULT_TEXT + FIRST
-         + "<script>addEventListener('load', () => parent.postMessage({first, dcl: nav()}, '*'));</script>")
+def frame(text):
+    return ("<!doctype html><meta charset=utf-8><body>" + TEXTS[text] + FIRST
+            + "<script>addEventListener('load', () => parent.postMessage({first, dcl: nav()}, '*'));</script>")
 
 
 def boot(run_id, target):
@@ -83,14 +87,14 @@ class Handler(BaseHTTPRequestHandler):
         ports = PORTS
         if u.path == "/boot":
             kind = q["kind"]
-            target = "http://127.0.0.1:%d/%s?id=%s&n=%s" % (ports[0], kind, q["id"], q.get("n", "0"))
+            target = "http://127.0.0.1:%d/%s?id=%s&n=%s&t=%s" % (ports[0], kind, q["id"], q.get("n", "0"), q.get("t", "all"))
             self._send(boot(q["id"], target))
         elif u.path == "/p":
-            self._send(page(q["id"], int(q.get("n", 0)), ports))
+            self._send(page(q["id"], int(q.get("n", 0)), ports, q.get("t", "all")))
         elif u.path == "/d":
             self._send(detect(q["id"]))
         elif u.path == "/f":
-            self._send(FRAME)
+            self._send(frame(q.get("t", "all")))
         else:
             self.send_response(404)
             self.send_header("Content-Length", "0")
@@ -172,8 +176,8 @@ def ours(url, run_id):
 BROWSERS = {"retail": retail, "ours": ours}
 
 
-def url_of(kind, run_id, n=0):
-    return "http://localhost:%d/boot?kind=%s&id=%s&n=%d" % (PORTS[0], kind, run_id, n)
+def url_of(kind, run_id, n=0, text="all"):
+    return "http://localhost:%d/boot?kind=%s&id=%s&n=%d&t=%s" % (PORTS[0], kind, run_id, n, text)
 
 
 def candidates():
@@ -208,23 +212,23 @@ def main(out_dir):
     rows = []
     rounds = int(os.environ.get("ROUNDS", "31"))
     for r in range(rounds):
-        for n in counts:
+        for n, t in [(n, t) for n in counts for t in VARIANTS]:
             for name in (("retail", "ours") if r % 2 == 0 else ("ours", "retail")):
-                run_id = "%s-%d-%d" % (name, n, r)
-                result = BROWSERS[name](url_of("p", run_id, n), run_id)
-                rows.append(dict(result, browser=name, n=n, round=r))
+                run_id = "%s-%d-%s-%d" % (name, n, t, r)
+                result = BROWSERS[name](url_of("p", run_id, n, t), run_id)
+                rows.append(dict(result, browser=name, n=n, t=t, round=r))
         print("round %d done" % r, flush=True)
     (out / "point9.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     keys = ("first", "dcl", "fam", "famWarm", "frameFirst", "frameDcl", "frameLoad")
-    for n in counts:
+    for n, t in [(n, t) for n in counts for t in VARIANTS]:
         for key in keys:
             means = {}
             for name in BROWSERS:
-                values = [row[key] for row in rows if row["browser"] == name and row["n"] == n and row["round"] > 0 and key in row]
+                values = [row[key] for row in rows if row["browser"] == name and row["n"] == n and row["t"] == t and row["round"] > 0 and key in row]
                 means[name] = (statistics.mean(values), statistics.median(values), statistics.pstdev(values) / max(1, len(values) - 1) ** 0.5, len(values))
             a, b = means["retail"], means["ours"]
-            print("N=%-3d %-10s retail mean %7.2f med %7.2f se %5.2f | ours mean %7.2f med %7.2f se %5.2f | ours-retail %+7.2f (n %d/%d)"
-                  % (n, key, a[0], a[1], a[2], b[0], b[1], b[2], b[0] - a[0], a[3], b[3]))
+            print("N=%-3d text=%-4s %-10s retail mean %7.2f med %7.2f se %5.2f | ours mean %7.2f med %7.2f se %5.2f | ours-retail %+7.2f (n %d/%d)"
+                  % (n, t, key, a[0], a[1], a[2], b[0], b[1], b[2], b[0] - a[0], a[3], b[3]))
 
 
 if __name__ == "__main__":
