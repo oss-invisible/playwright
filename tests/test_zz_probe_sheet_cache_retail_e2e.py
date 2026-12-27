@@ -18,18 +18,19 @@ const log = globalThis.invpwLog = [];
 const born = Services.startup.getStartupInfo().process.getTime();
 const at = () => Date.now() - born;
 const watcher = { observe(subject, topic, data) {
-  if (topic.startsWith("safebrowsing")) { log.push([at(), topic, data]); return; }
+  if (topic.startsWith("safebrowsing") || topic === "memory-pressure") { log.push([at(), topic, data]); return; }
   let spec;
   try { spec = subject.QueryInterface(Ci.nsIChannel).URI.spec; } catch (e) { log.push([at(), topic, "?" + e.name]); return; }
   if (spec.startsWith("http://127.0.0.1")) log.push([at(), topic, spec.slice(spec.indexOf("/", 7))]);
 } };
-for (const topic of ["http-on-modify-request", "http-on-resource-cache-response", "safebrowsing-update-begin", "safebrowsing-update-finished"])
+for (const topic of ["http-on-modify-request", "http-on-resource-cache-response", "safebrowsing-update-begin", "safebrowsing-update-finished", "memory-pressure"])
   Services.obs.addObserver(watcher, topic);
 return JSON.stringify({watching_from_ms: at(),
   last_update_before: Services.prefs.getCharPref("browser.safebrowsing.provider.mozilla.lastupdatetime", ""),
   update_url: Services.prefs.getCharPref("browser.safebrowsing.provider.mozilla.updateURL", "").slice(0, 48)});
 """
 LOG_JS = "return JSON.stringify(globalThis.invpwLog);"
+UPDATED_JS = 'return Services.prefs.getCharPref("browser.safebrowsing.provider.mozilla.lastupdatetime", "");'
 COLOUR_JS = "return getComputedStyle(document.getElementById('t')).color;"
 
 
@@ -37,9 +38,18 @@ def _measure(chrome, goto, colour, sleep, server, wait):
     """The two documents of the memory-cache case. ``chrome(script)`` runs a script in the parent process of the browser."""
     origin = "http://127.0.0.1:%d" % server.server_port
     record = {"start": json.loads(chrome(WATCH_JS))}
+    if wait.startswith("settled"):      # the first update of the list is already behind when the first document loads
+        since = time.monotonic()
+        while time.monotonic() - since < 60 and not chrome(UPDATED_JS):
+            sleep(1.0)
+        record["settled_after_s"] = round(time.monotonic() - since, 1)
+        record["last_update"] = chrome(UPDATED_JS)
+        sleep(5.0)
     goto(origin + "/one")
     record["colour_one"] = colour()
-    if wait == "8s":
+    if wait.startswith("settled-"):
+        sleep(float(wait.split("-")[1].rstrip("s")))
+    elif wait == "8s":
         sleep(8.0)
     elif wait == "after-update":
         since = time.monotonic()
@@ -91,7 +101,7 @@ def _ours(firefox_binary, wait):
             marionette.close()
 
 
-@pytest.mark.parametrize("wait", ["at-once", "8s", "after-update"])
+@pytest.mark.parametrize("wait", ["settled-3s", "settled-40s"])
 @pytest.mark.parametrize("who", ["retail", "ours"])
 def test_probe_sheet_cache(monkeypatch, firefox_binary, who, wait):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads of ours
