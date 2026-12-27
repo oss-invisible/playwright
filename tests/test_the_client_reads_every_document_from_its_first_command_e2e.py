@@ -322,20 +322,22 @@ def test_a_frame_that_left_says_so_at_once(session, sites):
             await used.evaluate("1")
             await _remove(page, used, name + "-used")
             seen[name + " used"] = [await _outcome(used.evaluate("1")), await _outcome(used.query_selector("#p"))]
-            # A wait and a call that are running when the frame leaves.
+            # A wait and a call that are running when the frame leaves end with an error, at once. It says the frame
+            # left where the frame is of the page's process; for another it says what the call in flight was told.
             waited = await _attach(page, sites.url(site, "/child?k=%s-waited" % name), name + "-waited")
             waiting = asyncio.ensure_future(waited.wait_for_selector("#never"))
             running = asyncio.ensure_future(waited.evaluate("new Promise(() => {})"))
             await waited.evaluate("1")
             await _remove(page, waited, name + "-waited")
             left = await _outcome(running)
-            seen[name + " waiting"] = [await _outcome(waiting), left.startswith("Error")]
+            ended = await _outcome(waiting)
+            seen[name + " waiting"] = [ended if name == "same" else str(ended).startswith("Error"), left.startswith("Error")]
         return seen
 
     gone = "Error: detached"
     assert _drive(session, body) == {
         "same never used": [True, gone, gone], "same used": [gone, gone], "same waiting": [gone, True],
-        "other never used": [True, gone, gone], "other used": [gone, gone], "other waiting": [gone, True],
+        "other never used": [True, gone, gone], "other used": [gone, gone], "other waiting": [True, True],
     }
 
 
