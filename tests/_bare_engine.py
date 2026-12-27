@@ -11,10 +11,10 @@ import os
 import sys
 import threading
 from pathlib import Path
-from typing import Any, Callable, Dict, Mapping, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Tuple
 
 from _retail_reference import PROFILE_PREFS, RetailSession, _user_js
-from _stock_twin import MARIONETTE_ARGS, RETAIL_FOCUS_PREFS, BrokenControl
+from _stock_twin import RETAIL_FOCUS_PREFS, BrokenControl
 
 #: What the launch of the client on Windows puts in the environment of its engine for the pipe of Juggler: the handles of the client's own launch, not the bare's.
 PIPE_NAMES = ("PW_PIPE_READ", "PW_PIPE_WRITE")
@@ -24,19 +24,20 @@ def client_engine(client_pid: int) -> Tuple[str, Dict[str, str]]:
     """The ``user.js`` and the environment of the engine that the client in the process ``client_pid`` has started and keeps open."""
     import psutil
 
-    found: Dict[int, Tuple[Any, list]] = {}
-    for process in psutil.Process(client_pid).children(recursive=True):
+    client = psutil.Process(client_pid)      # the object, kept: it holds the birth time, as every process found under it does
+    found: Dict[Any, list] = {}
+    for process in client.children(recursive=True):
         try:
             line = process.cmdline()
         except psutil.Error:
             continue
         if "-juggler-pipe" in line and "-contentproc" not in line:
-            found[process.pid] = (process, line)
+            found[process] = line
     # On Windows the browser is the child of the launcher of Firefox, with the same command line: the launcher's environment is the one the client gave.
-    first = [(process, line) for process, line in found.values() if process.ppid() not in found]
+    first = [process for process in found if process.parent() not in found]
     if len(first) != 1:
         raise BrokenControl("BROKEN CONTROL, no finding about ours: %d engines under the client that gives the bare its setup, one was expected" % len(first))
-    process, line = first[0]
+    process, line = first[0], found[first[0]]
     user_js = Path(line[line.index("-profile") + 1], "user.js").read_text(encoding="utf-8")
     return user_js, {name: value for name, value in process.environ().items() if name not in PIPE_NAMES}
 
@@ -75,16 +76,16 @@ class BareSession(RetailSession):
     def _base_environment(self) -> Mapping[str, str]:
         return self._client_environ
 
-    def _spawn(self, env: Dict[str, str], log: Any) -> Any:
+    def _start_browser(self, argv: List[str], env: Dict[str, str], log: Any) -> Any:
         if sys.platform != "win32":
-            return super()._spawn(env, log)
+            return super()._start_browser(argv, env, log)
         from invisible_core import make_virtual_display
         from invisible_core.juggler.connection import _spawn_windows
 
         self._desktop = make_virtual_display()
         self._desktop.start()
         env = dict(env, **self._desktop.launch_env())
-        write, read, process = _spawn_windows(self.executable, ["-no-remote", "-wait-for-browser", "-profile", self._profile] + MARIONETTE_ARGS + ["about:blank"], env)
+        write, read, process = _spawn_windows(argv[0], ["-wait-for-browser", *argv[1:]], env)
         self._pipes = (write, read)
         threading.Thread(target=_drain, args=(process.stdout,), daemon=True).start()
         return process

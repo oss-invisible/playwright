@@ -35,7 +35,7 @@ NEW_SESSION = "WebDriver:NewSession"
 #: The names that open a Marionette connection; a function that calls one is a session helper or a launcher with a session, and the names it carries join the set.
 PRIMITIVES = {"_Marionette", "marionette_active_port"}
 #: What starts a browser: a function that calls one of these is a launcher, and every session it asks for needs a window before it.
-LAUNCHERS = {"InvisiblePlaywright", "launch_case", "launch", "Popen"}
+LAUNCHERS = {"InvisiblePlaywright", "launch_case", "launch", "Popen", "_start_browser"}
 
 
 def _name(call: ast.Call) -> Optional[str]:
@@ -60,7 +60,7 @@ def _own_calls(function: ast.AST) -> List[ast.Call]:
 def _opens_a_window(call: ast.Call) -> bool:
     if _name(call) == "new_page":
         return True
-    if _name(call) == "Popen":
+    if _name(call) in ("Popen", "_start_browser"):     # _start_browser: the Popen of RetailSession, with the command line its caller writes
         return any(isinstance(x, ast.Constant) and x.value == "about:blank" for arg in call.args for x in ast.walk(arg))
     return False
 

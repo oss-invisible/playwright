@@ -340,8 +340,9 @@ class RetailSession:
         """The environment the browser is started with, before the display and Marionette add theirs."""
         return os.environ
 
-    def _spawn(self, env: Dict[str, str], log: Any) -> Any:
-        return subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ["about:blank"], env=env, stdout=log, stderr=log)
+    def _start_browser(self, argv: List[str], env: Dict[str, str], log: Any) -> Any:
+        """Starts the browser on the command line ``argv``; a session with a desktop of its own starts it there."""
+        return subprocess.Popen(argv, env=env, stdout=log, stderr=log)
 
     def __enter__(self) -> "RetailSession":
         import webfont_probe
@@ -359,7 +360,7 @@ class RetailSession:
                 self._front = FrontRecord(_OPEN_PROFILES).start()
             log = webfont_probe.open_launch_log(self._profile, self.executable, env)
             try:
-                self._process = self._spawn(env, log)
+                self._process = self._start_browser([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ["about:blank"], env, log)
             finally:
                 log.close()
             port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
