@@ -1,0 +1,24 @@
+[package]
+name = "rustpgo"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+naga = { version = "25", features = ["wgsl-in"] }
+ron = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cssparser = "0.35"
+regex = "1"
+unicode-segmentation = "1"
+
+# As Firefox compiles its Rust: opt-level 2, one codegen unit, full debuginfo, the full LTO pre-link pipeline.
+[profile.release]
+opt-level = 2
+codegen-units = 1
+panic = "abort"
+debug = 2
+lto = "fat"
+
+[workspace]

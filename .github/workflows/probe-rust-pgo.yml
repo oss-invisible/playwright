@@ -1,0 +1,28 @@
+name: rust pgo hashes (probe)
+
+# Does the debuginfo level of rustc change the PGO function hashes? A few public crates, no engine code.
+on:
+  push:
+    branches: [probe/80-rust-pgo]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    name: look (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Build the crates at the two debuginfo levels and compare the PGO hashes
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: "1.95.0"
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --component llvm-tools
+          python -X utf8 -I probe/rustpgo/run.py
