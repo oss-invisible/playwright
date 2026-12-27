@@ -1,0 +1,166 @@
+commit 1bde0bbf1025be8bf9e1fdf33aadec782fe875f6
+Author: feder-cr <85809106+feder-cr@users.noreply.github.com>
+Date:   Sun Dec 27 10:59:40 2026 +0100
+
+    The wheel reaches an element the page moves away under a walk, and the press of a drag
+    
+    A client that walks its own cursor to the element walks onto it again after the wheel of the action, and a drag is a
+    gesture of the hand until its button goes down.
+
+diff --git a/src/invisible_core/juggler/_reach_by_wheel.py b/src/invisible_core/juggler/_reach_by_wheel.py
+index 992ecc5d..1bd25120 100644
+--- a/src/invisible_core/juggler/_reach_by_wheel.py
++++ b/src/invisible_core/juggler/_reach_by_wheel.py
+@@ -1,10 +1,11 @@
+ """A target out of view is brought into view with the wheel, as a person does it.
+ 
+-The engine's own scroll moves a box with no `wheel` event, which a page reads. So before a click, a hover or a check of a hand,
++The engine's own scroll moves a box with no `wheel` event, which a page reads. So before a click, a hover, a check or the press
++of a drag of a hand,
+ the pointer goes over the box that hides the element and the wheel turns until the point shows. Where the wheel cannot do
+ it (`overflow: hidden`, a page that cancels the wheel, a sideways overflow, a fixed element, a transformed frame), the
+ action scrolls as before: it has to succeed. A point that is in view but covered, `scroll_into_view_if_needed`, `screenshot`
+-and what is no gesture are not here: they scroll as before.
++and what is no gesture are not here: they scroll as before. A drag is one until its button goes down, not after.
+ """
+ from __future__ import annotations
+ 
+@@ -153,12 +154,16 @@ def decide(levels: list, point: tuple, frac: float) -> Optional[tuple]:
+ 
+ class Hand:
+     """The hand that turns the wheel: `move_to(x, y)` takes the pointer there, `plan()` draws a series as `Actions.hand_plan`
+-    does, `budget_s` is what a series may take, `now` and `sleep` its clock (None: the real one)."""
++    does, `budget_s` is what a series may take, `now` and `sleep` its clock (None: the real one). `back(x, y)` is the walk of a
++    client that draws its own approach (`engine_approach` False): after the wheel it takes the pointer onto the element again,
++    the last event left to the action."""
+ 
+-    __slots__ = ("move_to", "plan", "budget_s", "now", "sleep")
++    __slots__ = ("move_to", "plan", "budget_s", "now", "sleep", "back")
+ 
+-    def __init__(self, move_to: Callable, plan: Callable, budget_s: Optional[float] = None, now=None, sleep=None) -> None:
++    def __init__(self, move_to: Callable, plan: Callable, budget_s: Optional[float] = None, now=None, sleep=None,
++                 back: Optional[Callable] = None) -> None:
+         self.move_to, self.plan, self.budget_s, self.now, self.sleep = move_to, plan, budget_s, now, sleep
++        self.back = back
+ 
+ 
+ class Reach:
+@@ -171,6 +176,8 @@ class Reach:
+         self.answered: Optional[int] = None
+         #: The last look found the point in view: a scroll asked for that point moves nothing.
+         self.point_in_view = False
++        #: The wheel took the pointer off where the client's walk left it.
++        self.away = False
+         self._turns = _TURNS
+         self._level: Optional[int] = None
+ 
+@@ -201,6 +208,7 @@ class Reach:
+             self._turns = 0
+             return False
+         if spot != actions.position:
++            self.away = True
+             self.hand.move_to(*spot)
+         plan = self.hand.plan()
+         if plan is None:
+@@ -208,6 +216,7 @@ class Reach:
+             return False
+         actions.wheel(0.0, dy, plan=rhythm.plan(plan), budget_s=budget, notch_floor=rhythm.floor_ms,
+                       now=self.hand.now, sleep=self.hand.sleep)
++        self.away = True  # the element moved under the pointer, or from it
+         after = self._settled(element)
+         self._turns -= 1
+         if after is not None and abs(after[0] - point[0]) < 1 and abs(after[1] - point[1]) < 1:
+@@ -217,6 +226,14 @@ class Reach:
+         self.answered = misses
+         return True
+ 
++    def come_back(self, point) -> bool:
++        """Walk the pointer onto `point` with the client's own walk (`Hand.back`) after the wheel of this action; True when it did."""
++        if not self.away or self.hand.back is None:
++            return False
++        self.away = False
++        self.hand.back(*point)
++        return True
++
+     def _levels(self, element: str) -> Optional[tuple]:
+         """The boxes of `element` in the main frame's px, how many are its frame's own, and where its frame starts."""
+         inj, main = self.actions.inj, self.actions.lifecycle.main_frame
+diff --git a/src/invisible_core/juggler/actions.py b/src/invisible_core/juggler/actions.py
+index 6a051175..b384636d 100644
+--- a/src/invisible_core/juggler/actions.py
++++ b/src/invisible_core/juggler/actions.py
+@@ -156,6 +156,8 @@ class Actions:
+     engine_approach = False
+     #: The hand that turns the wheel for the actions of a `by_wheel` block, None outside one (`_reach_by_wheel`).
+     _wheel_hand = None
++    #: The wheel of the action that is running on its element (`_reach_by_wheel.Reach`), None outside `_retry`'s `run`.
++    _reach = None
+ 
+     #: While an action commits on an element, that element as (frame id,
+     #: object id): every mouse event the commit sends asks the engine where it
+@@ -368,7 +370,7 @@ class Actions:
+         a `display:none` element timed out the same way, 4 s out of 4, where
+         Playwright performs all three; they pass `needs_point=False` too.
+ 
+-        ⛔ `gesture` IS A HAND ON THE MOUSE: click, hover, check. With a hand (`motion`) an element out of view is brought
++        ⛔ `gesture` IS A HAND ON THE MOUSE: click, hover, check, the press of a drag. With a hand (`motion`) an element out of view is brought
+         in with the wheel before the engine's scroll is asked (`_reach_by_wheel`), which then has nothing left to move; what
+         the wheel cannot do, the engine's scroll does. Without a hand, without a gesture or in a trial of the engine's own
+         nothing changes.
+@@ -545,7 +547,11 @@ class Actions:
+                                 reason = "the element lost its quad while the point was chosen"
+                                 continue
+                         acting = True
+-                        return run(f, element, point)
++                        previous, self._reach = self._reach, reach
++                        try:
++                            return run(f, element, point)
++                        finally:
++                            self._reach = previous
+             except ContextDestroyed:
+                 # ⛔ THE FRAME NAVIGATED UNDER THE RESOLUTION: the element
+                 # belonged to a world that is gone, and nothing has been done
+@@ -1313,8 +1319,10 @@ class Actions:
+         if steps is not None and steps > 1:
+             return self._line(point, steps, buttons=buttons)
+         if not self.engine_approach:
++            # The wheel of this action took the pointer to the box it turned: the client walks onto the element again.
++            back = self._reach is not None and self._reach.come_back(point)
+             if stop_short or self._already_at(point):
+-                return 0
++                return int(back)
+             self._mouse_event("mousemove", point, buttons=buttons)
+             return 1
+         return self._glide(point, buttons=buttons, stop_short=stop_short)
+@@ -1540,8 +1548,10 @@ class Actions:
+             self._retry(target, lambda f, el, p: p, timeout=timeout,
+                         frame_id=frame_id, position=target_position, **opts)
+             return None
++        # Until the button goes down a drag is a click: what is out of view is brought in with the wheel. With the button held the
++        # target is scrolled to as before.
+         start = self._retry(source, lambda f, el, p: p, timeout=timeout,
+-                            frame_id=frame_id, position=source_position, **opts)
++                            frame_id=frame_id, position=source_position, gesture=True, **opts)
+         # The approach is a path too: the cursor was somewhere before this call,
+         # and arriving at the source in one event is the same tell as crossing
+         # the page in one.
+@@ -1609,14 +1619,16 @@ class Actions:
+                              delay_ms=delay_ms)
+ 
+     @contextmanager
+-    def by_wheel(self, *, move_to=None, plan=None, budget_s=None, now=None, sleep=None):
++    def by_wheel(self, *, move_to=None, plan=None, budget_s=None, now=None, sleep=None, back=None):
+         """The gestures of this block bring their target into view with the wheel (`_reach_by_wheel`), turned by the
+         caller's hand: `move_to(x, y)` walks the pointer, `plan()` draws a series as `hand_plan` does. A client with a cursor
+-        of its own wraps the check it asks before walking to a target; without a block, `engine_approach` uses this side's."""
++        of its own wraps the check it asks before walking to a target, the action after its walk (with `back(x, y)`, the walk that
++        takes the pointer onto the element again after the wheel) and the press of a drag; without a block, `engine_approach`
++        uses this side's."""
+         previous = self._wheel_hand
+         self._wheel_hand = _reach_by_wheel.Hand(
+             move_to or self.glide_to, plan or self.hand_plan,
+-            budget_s if budget_s is not None else self.motion_budget_s, now, sleep)
++            budget_s if budget_s is not None else self.motion_budget_s, now, sleep, back)
+         try:
+             yield
+         finally:

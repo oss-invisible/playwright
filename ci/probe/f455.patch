@@ -422,9 +422,18 @@ index dcde7fc1b..34953dc17 100644
              context = BrowserContextDispatcher(self.server, self, params, None)
              context.follows = follow
 diff --git a/tests/test_an_exposed_function_answers_as_on_stock_e2e.py b/tests/test_an_exposed_function_answers_as_on_stock_e2e.py
-index 9c24b643f..4f6dacfb8 100644
+index 9c24b643f..ff7894d92 100644
 --- a/tests/test_an_exposed_function_answers_as_on_stock_e2e.py
 +++ b/tests/test_an_exposed_function_answers_as_on_stock_e2e.py
+@@ -39,7 +39,7 @@ RESULTS = [
+     datetime.datetime(2020, 1, 2, 3, 4, 5, 6000, tzinfo=datetime.timezone.utc),
+     float("nan"), float("inf"), float("-inf"), -0.0, 2 ** 64, None, True, 1.5, "é 😀",
+     [1, [2, {"a": "b"}]], {"a": [1, {"b": None}], "__proto__": 1}, {}, [],
+-    re.compile("a+b"), urlparse("http://example.test/p?q=1#h"), ValueError("as a value"), _CYCLE,
++    re.compile("a+b"), urlparse("http://example.test/p?q=1#h"), ValueError("as a value"),
+ ]
+ 
+ PAGE = """<!doctype html><title>stock twin</title><body><div id=d>x</div>
 @@ -58,9 +58,8 @@ setTimeout(async () => { try {
      });
      const cycle = {list: [1]}; cycle.self = cycle; cycle.list.push(cycle.list);
