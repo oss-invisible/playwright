@@ -173,6 +173,8 @@ EXCLUDED = {
         (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the reference set the record was read on; on Linux it is in the whole suite"),
     "tests/test_the_text_metrics_are_those_of_retail_e2e.py":
         (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the retail record; on Linux it is in the whole suite, against that record"),
+    "tests/test_the_widths_of_spaces_and_text_inputs_are_those_of_retail_e2e.py":
+        (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the retail record; on Linux it is in the whole suite, against that record"),
     "tests/test_the_links_of_a_page_are_resolved_as_on_retail_behind_a_proxy_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the same rounds on retail Firefox 162 connected directly (the control) and on ours behind each lab proxy, and only the legs of that row install retail; the whole-suite rows have no reference"),
     "tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py":
@@ -330,7 +332,7 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the faces a spare process creates ahead are the DirectWrite faces of the Windows path; the engine creates none ahead on Linux"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 136
+EXCLUDED_COUNT = 137
 
 
 @functools.lru_cache(maxsize=None)
