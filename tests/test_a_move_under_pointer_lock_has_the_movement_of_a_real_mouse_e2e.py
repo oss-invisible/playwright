@@ -12,6 +12,9 @@ Our client has no cursor for Firefox to put back: its points go on from where th
 lock the mouse is a movement, which has no edge: every one of those moves reaches the page with its step, and the press reaches it where the lock found the cursor. Without the lock a point outside the
 viewport never reaches the page (the second test).
 
+THE WHEEL UNDER THE LOCK. Firefox gives it to the element that holds the lock and reads ``clientX``/``clientY``/``screenX``/``screenY`` from the point before the lock, so where the wheel
+is born cannot be read by a page. The third test compares it with retail: one notch, the pointer of our client past the edges of the viewport, retail's where Firefox holds it.
+
 The lock is taken by the top document and by a frame of another site. Ours runs on the hidden desktop and, on Windows, also with its window on the screen and in front: only there does Firefox
 put the cursor of the system on the centre of the window. A window opened by a process of a test does not get the front of the desktop by itself, so retail's and ours are asked for it: otherwise
 the mouse of the system would go to whatever window covers that point of the screen.
@@ -23,7 +26,7 @@ from __future__ import annotations
 import ctypes
 import json
 import sys
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Tuple
 
 import pytest
 
@@ -44,6 +47,8 @@ VIEWPORT = (800, 500)
 OUTSIDE = (900, 560)
 #: Where the lock is taken, in CSS pixels of the document that takes it, and where that document starts in the top one.
 CLICK = (100, 75)
+#: How long a wheel that may never reach the page is waited for: what arrived is what is compared with retail's.
+_WHEEL_S = 10.0
 ORIGIN_OF = {"top": (0, 0), "frame": (300, 20)}
 
 # The records are the text of an element: both drivers read it the same way (Marionette sees no expando of the page).
@@ -52,10 +57,14 @@ LOCKER = """<div id=l style='position:absolute;left:0;top:0;width:200px;height:1
 document.getElementById('l').addEventListener('click', e => e.currentTarget.requestPointerLock());
 for (const type of ['mousedown', 'click', 'pointerlockerror'])
   document.addEventListener(type, e => { document.getElementById('heard').textContent += e.type + ' '; }, true);
+const record = row => { document.getElementById('log').textContent += JSON.stringify(row) + '\\n'; };
+let pointer = [0, 0];
+document.addEventListener('mousemove', e => { pointer = [e.screenX, e.screenY]; }, true);
 for (const type of ['mousemove', 'pointermove', 'mousedown', 'mouseup'])
-  document.addEventListener(type, e => {
-    document.getElementById('log').textContent += JSON.stringify([e.type, e.movementX, e.movementY, e.clientX, e.clientY]) + '\\n';
-  }, true);
+  document.addEventListener(type, e => record([e.type, e.movementX, e.movementY, e.clientX, e.clientY]), true);
+// screenX/screenY of a wheel against those of the last mousemove: 0, 0 for a wheel read where the pointer was.
+document.addEventListener('wheel', e => record([e.type, e.deltaX, e.deltaY, e.clientX, e.clientY, e.target.id, e.deltaMode, e.screenX - pointer[0], e.screenY - pointer[1]]),
+                          {capture: true, passive: true});
 </script>"""
 PAGE = ("<!doctype html><title>t</title><body style='margin:0'>"
         "<iframe src='@FRAME@' style='position:absolute;left:300px;top:20px;width:300px;height:200px;border:0'></iframe>" + LOCKER)
@@ -68,73 +77,110 @@ HEARD = "document.getElementById('heard').textContent"
 UNLOCK = "(document.exitPointerLock(), true)"
 
 
-def _moves(text: str, kind: str = "mousemove") -> List[List[int]]:
-    """``[movementX, movementY, clientX, clientY]`` of each event of ``kind`` the page recorded."""
+def _moves(text: str, kind: str = "mousemove") -> List[List[Any]]:
+    """Each event of ``kind`` the page recorded, without its type: ``[movementX, movementY, clientX, clientY]`` for the mouse, see the page for the wheel."""
     return [row[1:] for row in (json.loads(line) for line in text.splitlines()) if row[0] == kind]
 
 
-def _walk(where: str, evaluate: Callable[[str, str], Any], click: Callable, press: Callable, position: Callable, move_to: Callable, pump: Callable, settled: Callable) -> Dict[str, str]:
-    """The lock taken in the document ``where``, the moves of :data:`TRAVEL` and a press under it, the lock ended and one more move by :data:`STEP` from where the lock was taken: the events
-    under the lock and after it.
+class _Browser(NamedTuple):
+    """One of the two browsers, with the lock to be taken in the document ``where``. ``position`` and ``move_to`` speak of the pointer in CSS pixels of the top document: the cursor of the system
+    for retail, the point the client last asked for ours. ``leave`` takes our client's point out of the viewport and leaves retail's cursor where Firefox holds it."""
 
-    ``position`` and ``move_to`` speak of the pointer in CSS pixels of the top document: the cursor of the system for retail, the point the client last asked for ours."""
+    where: str
+    evaluate: Callable[[str, str], Any]
+    click: Callable
+    press: Callable
+    position: Callable
+    move_to: Callable
+    leave: Callable
+    wheel: Callable
+    pump: Callable
+    settled: Callable
 
-    def read() -> str:
-        return evaluate(where, READ)
+    def read(self) -> str:
+        return self.evaluate(self.where, READ)
 
-    def move(x: float, y: float) -> None:
-        before = len(_moves(read()))
-        move_to(x, y)
-        assert wait_until(lambda: len(_moves(read())) > before, _DEADLINE_S, pump), "the page never heard the move to (%s, %s) (%s): %r" % (x, y, where, read())
+    def clear(self) -> None:
+        self.evaluate(self.where, CLEAR)
 
-    def quiet() -> None:
+    def move(self, x: float, y: float) -> None:
+        before = len(_moves(self.read()))
+        self.move_to(x, y)
+        assert wait_until(lambda: len(_moves(self.read())) > before, _DEADLINE_S, self.pump), "the page never heard the move to (%s, %s) (%s): %r" % (x, y, self.where, self.read())
+
+    def quiet(self) -> None:
         seen = [None]
 
         def same() -> bool:
-            before, seen[0] = seen[0], read()
+            before, seen[0] = seen[0], self.read()
             return before == seen[0]
 
-        assert wait_until(same, _DEADLINE_S, lambda: [pump() for _ in range(4)]), "the events never stopped (%s): %r" % (where, read())
+        assert wait_until(same, _DEADLINE_S, lambda: [self.pump() for _ in range(4)]), "the events never stopped (%s): %r" % (self.where, self.read())
 
-    def arrive(x: float, y: float) -> None:
+    def arrive(self, x: float, y: float) -> None:
         """The pointer comes over the element before the press, and its document hears it. A frame of another process that is not on the screen yet does not get a move, the document above it does: the
         pointer comes again, one pixel away, until the document hears it. Nothing is measured here."""
-        before = len(_moves(read()))
+        before = len(_moves(self.read()))
         again = [0]
 
         def come() -> None:
-            pump()
-            if len(_moves(read())) == before:
+            self.pump()
+            if len(_moves(self.read())) == before:
                 again[0] += 1
-                move_to(x + again[0] % 2, y)
+                self.move_to(x + again[0] % 2, y)
 
-        move_to(x, y)
-        assert wait_until(lambda: len(_moves(read())) > before, _DEADLINE_S, come), "the pointer never arrived at (%s, %s) (%s); the top document heard %r" % (x, y, where, evaluate("top", READ))
+        self.move_to(x, y)
+        assert wait_until(lambda: len(_moves(self.read())) > before, _DEADLINE_S, come), "the pointer never arrived at (%s, %s) (%s); the top document heard %r" % (x, y, self.where, self.evaluate("top", READ))
         if again[0]:
-            print("ARRIVE|%s|%d more moves; the top document heard %r" % (where, again[0], evaluate("top", READ)[-300:]), flush=True)
+            print("ARRIVE|%s|%d more moves; the top document heard %r" % (self.where, again[0], self.evaluate("top", READ)[-300:]), flush=True)
 
-    target = (ORIGIN_OF[where][0] + CLICK[0], ORIGIN_OF[where][1] + CLICK[1])
-    arrive(target[0] - STEP[0], target[1] - STEP[1])
-    move(*target)
-    click(*target)
-    assert wait_until(lambda: evaluate(where, LOCKED), _DEADLINE_S, pump), "the page never got the pointer lock (%s), it heard %r" % (where, evaluate(where, HEARD))
-    settled("locked")
-    quiet()
-    evaluate(where, CLEAR)
+    def lock(self) -> Tuple[int, int]:
+        """The lock taken by a press on the element, and the record empty: the point the lock was taken at, in the top document."""
+        target = (ORIGIN_OF[self.where][0] + CLICK[0], ORIGIN_OF[self.where][1] + CLICK[1])
+        self.arrive(target[0] - STEP[0], target[1] - STEP[1])
+        self.move(*target)
+        self.click(*target)
+        assert wait_until(lambda: self.evaluate(self.where, LOCKED), _DEADLINE_S, self.pump), "the page never got the pointer lock (%s), it heard %r" % (self.where, self.evaluate(self.where, HEARD))
+        self.settled("locked")
+        self.quiet()
+        self.clear()
+        return target
+
+    def unlock(self) -> None:
+        self.evaluate(self.where, UNLOCK)
+        assert wait_until(lambda: not self.evaluate(self.where, LOCKED), _DEADLINE_S, self.pump), "the pointer lock never ended (%s)" % self.where
+        self.settled("unlocked")
+        self.quiet()
+        self.clear()
+
+
+def _walk(browser: _Browser) -> Dict[str, str]:
+    """The lock taken, the moves of :data:`TRAVEL` and a press under it, the lock ended and one more move by :data:`STEP` from where the lock was taken: the events under the lock and after it."""
+    target = browser.lock()
     for dx, dy in TRAVEL:
-        x, y = position()                               # retail: the cursor of the system, wherever Firefox put it; ours: the last point asked
-        move(x + dx, y + dy)
-    press()                                             # where the pointer is: retail's cursor is in the window, our client's point is past its edges
-    assert wait_until(lambda: len(_moves(read(), "mouseup")) > 0, _DEADLINE_S, pump), "the page never heard the press under the lock (%s): %r" % (where, read())
-    quiet()
-    locked = read()
-    evaluate(where, UNLOCK)
-    assert wait_until(lambda: not evaluate(where, LOCKED), _DEADLINE_S, pump), "the pointer lock never ended (%s)" % where
-    settled("unlocked")
-    quiet()
-    evaluate(where, CLEAR)
-    move(target[0] + STEP[0], target[1] + STEP[1])      # Firefox put the cursor back where the lock found it
-    return {"locked": locked, "after": read()}
+        x, y = browser.position()                       # retail: the cursor of the system, wherever Firefox put it; ours: the last point asked
+        browser.move(x + dx, y + dy)
+    browser.press()                                     # where the pointer is: retail's cursor is in the window, our client's point is past its edges
+    assert wait_until(lambda: len(_moves(browser.read(), "mouseup")) > 0, _DEADLINE_S, browser.pump), "the page never heard the press under the lock (%s): %r" % (browser.where, browser.read())
+    browser.quiet()
+    locked = browser.read()
+    browser.unlock()
+    browser.move(target[0] + STEP[0], target[1] + STEP[1])  # Firefox put the cursor back where the lock found it
+    return {"locked": locked, "after": browser.read()}
+
+
+def _turn(browser: _Browser) -> Dict[str, str]:
+    """The lock taken, our client's point sent out of the viewport, and one notch of the wheel towards the user."""
+    browser.lock()
+    browser.leave()
+    browser.quiet()
+    browser.clear()
+    browser.wheel()
+    wait_until(lambda: len(_moves(browser.read(), "wheel")) > 0, _WHEEL_S, browser.pump)  # not asserted here: a wheel that never comes is compared as none
+    browser.quiet()
+    heard = browser.read()
+    browser.unlock()
+    return {"locked": heard}
 
 
 def _wrong(walk: Dict[str, str]) -> List[str]:
@@ -174,7 +220,30 @@ def _differs(retail: Dict[str, str], ours: Dict[str, str]) -> List[str]:
     return differ
 
 
-def _retail(url: str, where: str) -> Dict[str, str]:
+def _wrong_wheel(turn: Dict[str, str]) -> List[str]:
+    """What breaks the rule of a wheel under the lock: one ``wheel`` on the element that holds it, downwards, read where the lock found the cursor."""
+    rows = _moves(turn["locked"], "wheel")
+    if len(rows) != 1:
+        return ["%d wheel events for one notch under the lock: %r" % (len(rows), rows)]
+    delta_x, delta_y, client_x, client_y, target = rows[0][:5]
+    wrong = []
+    if delta_x != 0 or delta_y <= 0:
+        wrong.append("the notch towards the user gave deltaX %r, deltaY %r" % (delta_x, delta_y))
+    if abs(client_x - CLICK[0]) > 1 or abs(client_y - CLICK[1]) > 1:
+        wrong.append("the wheel under the lock has clientX/clientY (%r, %r), the lock was taken at %r" % (client_x, client_y, CLICK))
+    if target != "l":
+        wrong.append("the wheel under the lock reached %r, not the element that holds the lock" % target)
+    return wrong
+
+
+def _differs_wheel(retail: Dict[str, str], ours: Dict[str, str]) -> List[str]:
+    """The wheel is not retail's: its target, ``deltaX``/``deltaY``/``deltaMode``, its point on the document and on the screen."""
+    ref, mine = (_moves(turn["locked"], "wheel") for turn in (retail, ours))
+    same = len(ref) == len(mine) and all(x == y if isinstance(x, str) else abs(x - y) <= 1 for a, b in zip(ref, mine) for x, y in zip(a, b))
+    return [] if same else ["wheel: retail %r, ours %r" % (ref, mine)]
+
+
+def _retail(url: str, where: str, story: Callable[[_Browser], Dict[str, str]]) -> Dict[str, str]:
     from ctypes import wintypes
 
     from _retail_reference import RetailDriver, RetailSession, retail_executable
@@ -213,6 +282,9 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
         def pump() -> None:
             driver.wait_for_timeout(50)
 
+        def wheel() -> None:
+            mouse.wheel(-120)                               # one notch towards the user, over the window under the cursor
+
         def settled(phase: str) -> None:
             # under the lock Firefox holds the cursor on the centre of the window; after it, the cursor is back where the lock found it
             at = (ORIGIN_OF[where][0] + CLICK[0], ORIGIN_OF[where][1] + CLICK[1])
@@ -224,10 +296,13 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
             expected = phase == "unlocked"
             assert wait_until(lambda: there() == expected, _DEADLINE_S, pump), "BROKEN CONTROL: the cursor of retail is at %r once %s, the lock was taken at %r" % (position(), phase, at)
 
-        return _walk(where, lambda document, expression: driver.eval(expression) if document == "top" else driver.eval_in_frame(expression), click, press, position, move_to, pump, settled)
+        def evaluate(document: str, expression: str):
+            return driver.eval(expression) if document == "top" else driver.eval_in_frame(expression)
+
+        return story(_Browser(where, evaluate, click, press, position, move_to, lambda: None, wheel, pump, settled))
 
 
-def _ours(firefox_binary: str, url: str, where: str, headless: bool) -> Dict[str, str]:
+def _ours(firefox_binary: str, url: str, where: str, headless: bool, story: Callable[[_Browser], Dict[str, str]]) -> Dict[str, str]:
     from invisible_playwright import InvisiblePlaywright
 
     pin = {"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}
@@ -260,11 +335,14 @@ def _ours(firefox_binary: str, url: str, where: str, headless: bool) -> Dict[str
         def evaluate(document: str, expression: str):
             return (page if document == "top" else frame()).evaluate("() => (%s)" % expression)
 
-        return _walk(where, evaluate, click, press, lambda: tuple(asked), move_to, lambda: page.wait_for_timeout(50), lambda phase: None)
+        def wheel() -> None:
+            page.mouse.wheel(0, 1)                          # the least distance down: the client turns one notch
+
+        return story(_Browser(where, evaluate, click, press, lambda: tuple(asked), move_to, lambda: move_to(*OUTSIDE), wheel, lambda: page.wait_for_timeout(50), lambda phase: None))
 
 
-@pytest.mark.parametrize("where", ["top", "frame"])
-def test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse(firefox_binary, monkeypatch, where):
+def _against_retail(firefox_binary: str, monkeypatch, where: str, story: Callable, wrong: Callable, differs: Callable) -> None:
+    """``story`` in retail (on Windows, the control) and in ours, hidden and on the screen: ours holds the rule of ``wrong`` and nothing of it ``differs`` from retail's."""
     with Sites() as sites:
         sites.route("B", "/frame", FRAME)
         sites.route("A", "/page", PAGE.replace("@FRAME@", sites.url("B", "/frame")))
@@ -272,13 +350,25 @@ def test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse(firefox_bina
         retail = None
         if sys.platform == "win32":
             monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
-            retail = _retail(url, where)
-            assert not _wrong(retail), "BROKEN CONTROL: retail driven by the system mouse does not follow the rule: %r" % _wrong(retail)
+            retail = _retail(url, where, story)
+            print("RECORD|%s|retail|%r" % (where, retail), flush=True)
+            assert not wrong(retail), "BROKEN CONTROL: retail driven by the system mouse does not follow the rule: %r" % wrong(retail)
         for headless in (True, False) if sys.platform == "win32" else (True,):
-            ours = _ours(firefox_binary, url, where, headless)
-            assert not _wrong(ours), "headless=%s, the movement under the pointer lock is not that of a real mouse: %r" % (headless, _wrong(ours))
+            ours = _ours(firefox_binary, url, where, headless, story)
+            print("RECORD|%s|headless=%s|%r" % (where, headless, ours), flush=True)
+            assert not wrong(ours), "headless=%s, ours under the pointer lock is not a real mouse: %r" % (headless, wrong(ours))
             if retail is not None:
-                assert not _differs(retail, ours), "headless=%s, events that are not retail's: %s" % (headless, "; ".join(_differs(retail, ours)))
+                assert not differs(retail, ours), "headless=%s, events that are not retail's: %s" % (headless, "; ".join(differs(retail, ours)))
+
+
+@pytest.mark.parametrize("where", ["top", "frame"])
+def test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse(firefox_binary, monkeypatch, where):
+    _against_retail(firefox_binary, monkeypatch, where, _walk, _wrong, _differs)
+
+
+@pytest.mark.parametrize("where", ["top", "frame"])
+def test_a_wheel_under_pointer_lock_is_that_of_a_real_mouse(firefox_binary, monkeypatch, where):
+    _against_retail(firefox_binary, monkeypatch, where, _turn, _wrong_wheel, _differs_wheel)
 
 
 def test_a_point_outside_the_viewport_without_the_lock_never_reaches_the_page(firefox_binary):
