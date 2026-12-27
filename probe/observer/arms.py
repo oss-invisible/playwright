@@ -176,9 +176,24 @@ BLIND = of(OBSERVER, [
     ("    netTap.start(this._tapClient(), contentTypeNames(), tlsVersionNames(), shadowPath);\n", ""),
 ])
 
+# The tap a piece at a time (phase tap of run.py with these arms). ``nosession``: no session is ever attached to a page, so no request is recorded and the callbacks are all the tap puts on a
+# channel. ``nobodies``: the whole tap, with no byte of a body kept (a largest size of 0): no tee, no copy, no file. ``tap``: the engine with the tap, repacked and unchanged.
+NO_SESSION = of(OBSERVER, [(
+    "    this._tapAttached = true;\n"
+    "    netTap.attachSession(this._target._browserId, session.sessionId(), this._bodiesDirectory(), MAX_RESPONSE_STORAGE_SIZE / 10);\n",
+    "",
+)])
+NO_BODIES = of(OBSERVER, [(
+    "session.sessionId(), this._bodiesDirectory(), MAX_RESPONSE_STORAGE_SIZE / 10);\n",
+    "session.sessionId(), this._bodiesDirectory(), 0);\n",
+)])
+
 ARMS = {
     "ours": [],
     "blind": BLIND,
+    "nosession": NO_SESSION,
+    "nobodies": NO_BODIES,
+    "tap": [],
     "off": OFF,
     "off-a": OFF + of(RUNTIME, LAZY_DEBUGGEE),
     "off-b": OFF + of(TREE, QUIET_TREE),

@@ -1,11 +1,10 @@
 name: probe-nettap-cmp
 
-# Probe branch only: what a page of many requests costs, against the retail Firefox 162.0.2, with juggler/nettap/ and without it. Four arms taken in turn on one machine
-# (probe/observer/run.py, phase tap, PROBE_TAP=retail,blind,notap,tap): the retail; the engine with the tap and the whole observation of the network taken away (arms.py,
-# BLIND: the rest of Juggler, no network); the same engine without the tap (JavaScript observes) and with it, both as published by their candidate rounds of
-# oss-invisible/firefox_antidetect_patch, with the client of the product. Three times: the load of 100 scripts of 1 KiB, the hit of the cache, the first load in a window just
-# opened. Ten standard runners per system. Red only when the times would not hold (tap_problems): the arms not one size or one motion, a client that heard nothing (or one
-# that heard something on the blind arm), the tap service not where it is expected.
+# Probe branch only: what each piece of juggler/nettap/ costs on a page of many requests (probe/observer/run.py, phase tap,
+# PROBE_TAP=retail,blind,nosession,nobodies,tap,tapdrop). One engine with the tap (the round 52080538493), its arms made by rewriting the JavaScript in omni.ja (arms.py): blind
+# (no observation of the network), nosession (no session attached to a page: the callbacks alone), nobodies (no byte of a body kept), tap (unchanged); tapdrop is tap with the
+# client throwing the network messages away; retail is the retail Firefox 162.0.2. Pages of 100 scripts of 1 KiB, hits of the cache, pages of 100 scripts of 1 MiB. Rows STEPS
+# give the milliseconds of each step. Red only when the times would not hold (tap_problems).
 on:
   push:
     branches: [probe/80-nettap-cmp2]
@@ -29,11 +28,11 @@ jobs:
       fail-fast: false
       matrix:
         system: [linux-x86_64, win-x86_64]
-        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        machine: [1, 2, 3, 4, 5, 6]
         include:
-          # Without the tap: the candidate 52036423928 (series aca6fa7d27e6). With the tap: the round 52080538493 (series 397ddca5419a).
-          - { system: linux-x86_64, os: ubuntu-24.04, notap_id: 17948054447, notap_sha: "b076c3f31ac22ac1141d93774d2a287fa84a74f8bce172b9cc8e829a6a1a79a7", tap_id: 17965124855, tap_sha: "82dccb905a435744cefcdccfe5476b58ca69b618164ac62cb41b414903061d4a" }
-          - { system: win-x86_64, os: windows-latest, notap_id: 17949386049, notap_sha: "4e97d8b6fcefd05757af13df24138ecdd93a700ced9dd4d9ebfd70f9da70ab1d", tap_id: 17965639813, tap_sha: "3ad25f5aca23cb5810b1ea82d61e9e1fd2bd5225ff7e3885d44601d0020f3cd8" }
+          # The engine with the tap: the round 52080538493 (series 397ddca5419a).
+          - { system: linux-x86_64, os: ubuntu-24.04, tap_id: 17965124855, tap_sha: "82dccb905a435744cefcdccfe5476b58ca69b618164ac62cb41b414903061d4a" }
+          - { system: win-x86_64, os: windows-latest, tap_id: 17965639813, tap_sha: "3ad25f5aca23cb5810b1ea82d61e9e1fd2bd5225ff7e3885d44601d0020f3cd8" }
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -74,7 +73,7 @@ jobs:
           python scripts/ci_lab_geoip.py build
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 10
-      - name: The two engines, with and without the tap, and the blind copy of the one with it
+      - name: The engine with the tap and the copies of it, a piece at a time
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,18 +82,12 @@ jobs:
           TEMP_DIR="$RUNNER_TEMP"
           if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
           mkdir -p "$TEMP_DIR/arms"
-          declare -A FF
-          for arm in notap tap; do
-            if [ "$arm" = notap ]; then id=${{ matrix.notap_id }}; sha=${{ matrix.notap_sha }}; else id=${{ matrix.tap_id }}; sha=${{ matrix.tap_sha }}; fi
-            printf '{"system":"%s","artifact_id":%s,"artifact":"asset-%s","sha256":"%s"}' "${{ matrix.system }}" "$id" "${{ matrix.system }}" "$sha" > "$TEMP_DIR/engine-plan-$arm.json"
-            FF[$arm]="$(python scripts/ci_engine_candidate.py download --plan "$TEMP_DIR/engine-plan-$arm.json" --dest "$TEMP_DIR/engine-$arm" | tail -n 1 | tr -d '\r')"
-            [ -f "${FF[$arm]}" ] || { echo "FAIL the download of $arm printed no browser (got '${FF[$arm]}')"; exit 1; }
-            python -m invisible_core seal --binary "${FF[$arm]}" --tag "$SEAL_TAG" -o "$TEMP_DIR/arms/seal-$arm.json"
-          done
-          PROBE_ARMS=blind python probe/observer/arms.py "${FF[tap]}" "$TEMP_DIR/blind"
+          printf '{"system":"%s","artifact_id":%s,"artifact":"asset-%s","sha256":"%s"}' "${{ matrix.system }}" "${{ matrix.tap_id }}" "${{ matrix.system }}" "${{ matrix.tap_sha }}" > "$TEMP_DIR/engine-plan.json"
+          FF="$(python scripts/ci_engine_candidate.py download --plan "$TEMP_DIR/engine-plan.json" --dest "$TEMP_DIR/engine" | tail -n 1 | tr -d '\r')"
+          [ -f "$FF" ] || { echo "FAIL the download printed no browser (got '$FF')"; exit 1; }
+          PROBE_ARMS=blind,nosession,nobodies,tap python probe/observer/arms.py "$FF" "$TEMP_DIR/copies"
           # ``ours`` is the engine of the retail arm in run.py (ENGINE): its driver is the retail of the job, the seal only feeds the client's process.
-          python -c 'import json, sys; a = sys.argv; arms = {n: {"binary": b, "seal": s} for n, b, s in (("notap", a[2], a[3]), ("tap", a[4], a[5]))}; arms["ours"] = arms["notap"]; arms["blind"] = json.load(open(a[6]))["blind"]; json.dump(arms, open(a[1], "w"))' \
-            "$TEMP_DIR/arms/arms.json" "${FF[notap]}" "$TEMP_DIR/arms/seal-notap.json" "${FF[tap]}" "$TEMP_DIR/arms/seal-tap.json" "$TEMP_DIR/blind/arms.json"
+          python -c 'import json, sys; arms = json.load(open(sys.argv[2])); arms["ours"] = arms["tap"]; json.dump(arms, open(sys.argv[1], "w"))' "$TEMP_DIR/arms/arms.json" "$TEMP_DIR/copies/arms.json"
           echo "WORK=$TEMP_DIR/arms" >> "$GITHUB_ENV"
           echo "OUT=$TEMP_DIR/observer" >> "$GITHUB_ENV"
       - name: Measure
@@ -103,7 +96,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           PROBE_PHASE: tap
-          PROBE_TAP: retail,blind,notap,tap
+          PROBE_TAP: retail,blind,nosession,nobodies,tap,tapdrop
           PROBE_ROUNDS: "60"
         run: |
           set -euo pipefail

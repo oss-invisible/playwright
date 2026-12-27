@@ -224,6 +224,22 @@ return JSON.stringify({script: {total: read("script.total"), tapped: read("scrip
 """
 
 
+# The files of bodies of every page of this browser (the profile's juggler-bodies folder).
+FILES_JS = """
+const folder = Services.dirsvc.get("ProfLD", Ci.nsIFile);
+folder.append("juggler-bodies");
+let files = 0;
+const walk = entry => {
+  for (const item of entry.directoryEntries) {
+    const file = item.QueryInterface(Ci.nsIFile);
+    if (file.isDirectory()) walk(file); else files++;
+  }
+};
+if (folder.exists()) walk(folder);
+return JSON.stringify(files);
+"""
+
+
 def body_files():
     """The names in the folder the tap copies bodies to (arm tap3c)."""
     folder = Path(tempfile.gettempdir()) / "juggler-nettap"
@@ -461,7 +477,7 @@ def serve(driver, bodies_site, anchor=None):
                     page.page.wait_for_timeout(3000)
                 value = {"tap_service": page.chrome.script("return JSON.stringify('@mozilla.org/juggler/nettap;1' in Cc);"),
                          "channels": page.chrome.script(COUNTS_JS), "client": {kind: heard[kind] for kind in ("script", "cached")} if driver.kind == "ours" else None,
-                         "body_files": len(body_files() - before), "dropped": DROPPED[0] - dropped, "pin": PIN.violations() if PIN else None}
+                         "body_files": len(body_files() - before), "files": page.chrome.script(FILES_JS), "dropped": DROPPED[0] - dropped, "pin": PIN.violations() if PIN else None}
         else:
             raise SystemExit("unknown command %r" % what)
         answer({"value": value, "seconds": time.monotonic() - started})

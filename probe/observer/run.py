@@ -44,11 +44,14 @@ NET_ROUNDS = 24
 # PROBE_TAP=retail,blind,notap,tap: the retail Firefox of the job; the engine with juggler/nettap/ with the whole network observation taken away (arms.py, BLIND); the same
 # engine without and with juggler/nettap/, both as published, the client of the product on every arm of ours: the times of the tap against the retail and the JavaScript observers.
 TIMES = {"notap", "tap"} <= set(os.environ.get("PROBE_TAP", "").split(","))
-TAP = os.environ["PROBE_TAP"].split(",") if TIMES else ["retail", "retail-max", "ours", "off", "parse", "mute"]
-SIZED = "retail" if TIMES else "retail-max"      # the arm that is given the content area ours reads
-SIZE_FROM = "notap" if TIMES else "ours"
-CLIENT = {"offpin": "pin", "tap3drop": "drop", "tap3pin": "pin", "parse": "parse", "mute": "mute"}        # what one.py does to its own side on these arms (env PROBE_CLIENT)
-UNHEARD = ("off", "offpin", "tap3drop", "parse", "mute", "blind")               # the arms whose client hears of no request
+# PROBE_TAP=retail,blind,nosession,nobodies,tap,tapdrop: what each piece of the tap costs (arms.py). Pages of 100 scripts of 1 KiB, hits of the cache and pages of 100 scripts of 1 MiB.
+# ``tapdrop`` is ``tap`` with the client throwing the network messages away unparsed (one.py).
+STEPS = {"nosession", "nobodies", "tap"} <= set(os.environ.get("PROBE_TAP", "").split(","))
+TAP = os.environ["PROBE_TAP"].split(",") if TIMES or STEPS else ["retail", "retail-max", "ours", "off", "parse", "mute"]
+SIZED = "retail" if TIMES or STEPS else "retail-max"      # the arm that is given the content area ours reads
+SIZE_FROM = "tap" if STEPS else ("notap" if TIMES else "ours")
+CLIENT = {"tapdrop": "drop", "offpin": "pin", "tap3drop": "drop", "tap3pin": "pin", "parse": "parse", "mute": "mute"}        # what one.py does to its own side on these arms (env PROBE_CLIENT)
+UNHEARD = ("off", "offpin", "tap3drop", "parse", "mute", "blind", "nosession", "tapdrop")               # the arms whose client hears of no request
 TAKEN = ("drop", "parse", "mute")                                      # the client sides that take the network events away: how many is checked
 TAP_ROUNDS = int(os.environ.get("PROBE_ROUNDS", "40"))
 # arm: (who drives, engine copy, tab or window, in a container of its own, no agents born in that container)
@@ -69,7 +72,7 @@ WINDOW = ["r159", "r159m", "r159ui", "b", "p+motion", "p+uirest", "e", "e-motion
 WINDOW_ROUNDS = 10
 # name of the arm: the engine copy it runs (arms.py) and who drives it (one.py)
 ENGINE = {"retail": "ours", "m-ours": "ours", "m2": "off", "m2-shown": "off", "m2-a": "off-a", "m2-b": "off-b", "m2-c": "off-c", "m2-d": "off-d", "m2-e": "off-e", "m3": "off-m3", "off-shown": "off",
-          "offpin": "off", "tap3drop": "tap3p", "tap3pin": "tap3p", "retail-max": "ours", "parse": "ours", "mute": "ours"}
+          "offpin": "off", "tap3drop": "tap3p", "tap3pin": "tap3p", "retail-max": "ours", "parse": "ours", "mute": "ours", "tapdrop": "tap"}
 WHO = {"retail": "retail", "retail-max": "retail", "m-ours": "m-ours", "m2": "m2", "m2-shown": "m2-shown", "m2-a": "m2", "m2-b": "m2", "m2-c": "m2", "m2-d": "m2", "m2-e": "m2", "m3": "m2", "off-shown": "off-shown"}
 
 
@@ -211,9 +214,9 @@ def tap_problems(record):
     """Why the times of phase ``tap`` would not hold: two values of prefers-reduced-motion, a page in the default container, an arm that did not observe every request."""
     out, checks = [], record["checks"]
     motion = {name: value["look"]["motion"] for name, value in checks.items()}
-    if (not TIMES and "retail" not in motion) or set(motion) != set(TAP) or len(set(motion.values())) != 1:
+    if (not (TIMES or STEPS) and "retail" not in motion) or set(motion) != set(TAP) or len(set(motion.values())) != 1:
         out.append("prefers-reduced-motion: reduce is not one value on every arm: %s" % motion)
-    sizes = TAP if TIMES else ("ours", "off", SIZED)
+    sizes = TAP if TIMES or STEPS else ("ours", "off", SIZED)
     inner = {name: checks[name]["look"]["inner"] for name in sizes if name in checks}
     if len(inner) != len(sizes) or len({tuple(size) for size in inner.values()}) != 1:
         out.append("the content area is not one size on ours, off and %s: %s" % (SIZED, inner))
@@ -223,10 +226,14 @@ def tap_problems(record):
             out.append("%s: a page in the default container %s" % (name, uc))
         if TIMES and value["count"]["tap_service"] != (name in ("tap", "blind")):
             out.append("%s: the engine has the service of the tap: %s" % (name, value["count"]["tap_service"]))
+        if STEPS:       # the body files on disk say what the arm keeps: the 100 scripts on the whole tap, the documents alone on the others
+            files = value["count"]["files"]
+            if value["count"]["tap_service"] != (name != "retail") or (files >= 100) != (name in ("tap", "tapdrop")) or (name not in ("tap", "tapdrop") and files >= 20):
+                out.append("%s: the service of the tap %s, %d body files" % (name, value["count"]["tap_service"], files))
         for kind, least in (("script", 100), ("cached", 201)):
             total, tapped = value["count"]["channels"][kind]["total"], value["count"]["channels"][kind]["tapped"]
             wanted = total if name.startswith("tap") else 0
-            if total < least or (not TIMES and tapped != wanted):
+            if total < least or (not (TIMES or STEPS) and tapped != wanted):
                 out.append("%s: %s channels %d (at least %d), with the tap %d (expected %d)" % (name, kind, total, least, tapped, wanted))
     for name, value in checks.items():
         if name.startswith("retail"):
@@ -270,6 +277,31 @@ def times_table(record):
         print("TIMES %s machine %s | %s | %s | against %s: %s | tap against notap: %s | samples %s" % (
             record["system"], record["machine"], label, " ".join("%s=%.3f" % (name, row[name][0]) for name in TAP), against,
             " ".join(gap(name, against) for name in TAP if name != against), gap("tap", "notap"), "/".join(str(row[name][1]) for name in TAP)), flush=True)
+
+
+def steps_table(record):
+    """Per page, the value of each arm and the milliseconds of each step: the callbacks (nosession - blind), the listener and the messages (nobodies - nosession), the bodies
+    (tap - nobodies)."""
+    def read(name):
+        hits = [value for batch in record["taphits"].get(name, []) for value in batch]
+        small = [row["load"] for row in record["tap"].get(name, [])]
+        big = record["big"].get(name, [])
+        return {"scripts": (statistics.median(small) if small else None, len(small)),
+                "hit": (low_mean(hits) if hits else None, len(hits)),
+                "big": (statistics.median(row["load"] for row in big) if big else None, len(big)),
+                "bigbody": (statistics.median(row["y"] for row in big) if big else None, len(big))}
+
+    values = {name: read(name) for name in TAP}
+    for key, label in (("scripts", "100 scripts of 1 KiB load ms"), ("hit", "cache hit ms"), ("big", "100 scripts of 1 MiB load ms"), ("bigbody", "1 MiB script ms")):
+        row = {name: values[name][key][0] for name in TAP}
+        if any(value is None for value in row.values()):
+            print("FAIL no times of %s: %s" % (key, row), flush=True)
+            continue
+        step = lambda high, low: "%+.3f" % (row[high] - row[low])
+        print("STEPS %s machine %s | %s | %s | callbacks %s | listener and messages %s | bodies %s | tap-blind %s | tap-retail %s | client side of the messages %s | samples %s" % (
+            record["system"], record["machine"], label, " ".join("%s=%.3f" % (name, row[name]) for name in TAP), step("nosession", "blind"), step("nobodies", "nosession"),
+            step("tap", "nobodies"), step("tap", "blind"), step("tap", "retail"), step("tap", "tapdrop") if "tapdrop" in row else "-",
+            "/".join(str(values[name][key][1]) for name in TAP)), flush=True)
 
 
 def tap_table(record):
@@ -341,6 +373,8 @@ def main(arms_file, out, machine):
         if round_ % 4 == 0:
             record["taphits"].setdefault(name, []).append(arm.ask(cmd="hits", own_window=True, **sized(name)))
         record["tap"].setdefault(name, []).append(counted(arm, name, "scripts", own_window=True, **sized(name)))
+        if STEPS and round_ % 2 == 0:
+            record["big"].setdefault(name, []).append(counted(arm, name, "big", own_window=True, **sized(name)))
         if TIMES:      # the first load of the page in a window just opened, then closed
             row = arm.ask(cmd="first", **sized(name))
             record["first"].setdefault(name, []).append(row)
@@ -374,7 +408,7 @@ def main(arms_file, out, machine):
     with bodies._Site() as server, tempfile.TemporaryDirectory(prefix="invpw-probe-", ignore_cleanup_errors=True) as cwd:
         try:
             if only_tap:
-                first = "notap" if TIMES else "ours"
+                first = "tap" if STEPS else ("notap" if TIMES else "ours")
                 phase("check", [first], 1, check, arms, server.url(""), cwd, dead)     # first: its content area is the one of retail-max
                 phase("check", [name for name in TAP if name != first], 1, check, arms, server.url(""), cwd, dead)
                 phase("tap", TAP, TAP_ROUNDS, tap, arms, server.url(""), cwd, dead)
@@ -393,7 +427,7 @@ def main(arms_file, out, machine):
         print("machine %s: %s, %d logical processors" % (machine, record["cpu"][0], record["cpu"][1]), flush=True)
         for name, (made, cases) in record["loads"].items():
             print("F406 loads of %s: %d, cases %d" % (name, made, cases), flush=True)
-        (times_table if TIMES else tap_table)(record)
+        (steps_table if STEPS else times_table if TIMES else tap_table)(record)
         problems = tap_problems(record)
         for problem in problems:
             print("FAIL %s" % problem, flush=True)
