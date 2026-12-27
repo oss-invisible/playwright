@@ -3,13 +3,14 @@
     python scripts/text_proof/start.py <id of a run of release.yml in oss-invisible/engine>
 
 The branch probe/80-text-proof of oss-invisible/engine becomes one orphan commit with .github/workflows/text-proof.yml and scripts/text_proof/run.txt, made
-through the API (no clone), and the push of that branch starts the run. The workflow is the one of origin/probe/80-text-matrix of oss-invisible/playwright, and
+through the API (no clone), and the push of that branch starts the run. The workflow is text-proof.yml (or the file TEXT_WORKFLOW names) of origin/probe/80-text-matrix of oss-invisible/playwright, and
 its jobs check out the harness at that commit: what is not pushed there does not run.
 """
 from __future__ import annotations
 
 import base64
 import json
+import os
 import subprocess
 import sys
 
@@ -17,7 +18,7 @@ ENGINE = "oss-invisible/engine"
 HARNESS = "oss-invisible/playwright"
 HARNESS_BRANCH = "probe/80-text-matrix"
 BRANCH = "probe/80-text-proof"
-WORKFLOW = ".github/workflows/text-proof.yml"
+WORKFLOW = os.environ.get("TEXT_WORKFLOW") or ".github/workflows/text-proof.yml"
 AUTHOR = {"name": "feder-cr", "email": "85809106+feder-cr@users.noreply.github.com"}
 
 
