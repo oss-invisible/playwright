@@ -2196,6 +2196,8 @@ class Opened:
         self.first_startup: Optional[Dict[str, Any]] = None
         #: What the core measured of the UDP of the exit of the launch (``exit_udp_record``), read from the session in process and copied to the record by ``run_side``; None where nothing can be read (retail, ours-remote).
         self.exit_udp: Optional[Dict[str, Any]] = None
+        #: The version of the retail build this launch started, read by ``open_retail`` next to the executable it ran and copied to the record by ``run_side``; None for ours.
+        self.retail_version: Optional[str] = None
 
     def new_tab(self, road: Dict[str, Any]) -> Tab:
         if self._new_tab is None:
@@ -2235,6 +2237,12 @@ def context_tab(browser: Any, stack: contextlib.ExitStack, road: Dict[str, Any])
 
 def open_retail(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Opened:
     executable = retail.retail_executable()
+    opened = launch_retail(stack, case, executable)
+    opened.retail_version = retail.retail_version(executable)
+    return opened
+
+
+def launch_retail(stack: contextlib.ExitStack, case: Dict[str, Any], executable: str) -> Opened:
     prefs = side_prefs("retail", case)
     prefs.update(retail_road_prefs(case["road"]))
     if case["first_startup"]:
@@ -2452,7 +2460,7 @@ def run_side(side: str, case: Dict[str, Any], record: Dict[str, Any]) -> None:
             record["launch"] = {"ok": True, "error": None, "returned_seconds": round(returned - started, 3)}
             record["exit_udp"] = opened.exit_udp
             if side == "retail":      # what a retail browser does with a failure can change with its version (``_dualstack_matrix.no_gathering_problems``)
-                record["retail_version"] = retail.retail_version(retail.retail_executable())
+                record["retail_version"] = opened.retail_version
             if side == "retail":      # registered after the session entered the stack, so it runs before the session ends its tree: the browser is closed as a user closes it, and the tree only if it did not close
                 stack.callback(close_retail, opened.default.session, record)
             if side == "retail" and case["read_prefs"]:
