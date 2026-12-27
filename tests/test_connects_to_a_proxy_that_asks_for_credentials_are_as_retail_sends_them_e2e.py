@@ -438,7 +438,7 @@ def proxy_dialog_opened(failure: BaseException, dialog: Optional[str]) -> bool:
 def retail_failure(kind: str, failure: BaseException, stage: str, dialog: Optional[str] = None) -> BrokenControl:
     """The broken control a failure of the retail arm is: its type and message, never a bare ``RuntimeError`` or ``TimeoutError`` (a navigation that timed out, an alert Marionette did not expect, a socket of Marionette that timed
     out, a browser that did not start). In the second launch an authentication dialog of the proxy that opened though the login is saved says that."""
-    head = "BROKEN CONTROL, no finding about ours: retail Firefox 159 behind the %s proxy that asks for credentials, %s: " % (kind, stage)
+    head = "BROKEN CONTROL, no finding about ours: retail Firefox 162 behind the %s proxy that asks for credentials, %s: " % (kind, stage)
     detail = "%s: %s" % (type(failure).__name__, str(failure)[:500])
     if stage == SECOND_LAUNCH and proxy_dialog_opened(failure, dialog):
         return BrokenControl(head + DIALOG_OPENED + " (%s%s)" % (detail, "; text of the dialog: %s" % dialog if dialog else ""))
@@ -580,7 +580,7 @@ def test_connects_to_a_proxy_that_asks_for_credentials_carry_them_as_retail_send
     retail = _retail_arm(lab, kind, tops, thirds, preconnects)
     broken = control_problems(retail)
     if broken:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 behind the %s proxy that asks for credentials: %s (%s)" % (kind, "; ".join(broken), _vectors(retail)))
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 behind the %s proxy that asks for credentials: %s (%s)" % (kind, "; ".join(broken), _vectors(retail)))
     ours = _ours_arm(lab, kind, trust_model, tmp_path, tops, thirds, preconnects)
     red = ours_problems(ours, retail)
     print("CONNECTs to the sites behind the %s proxy that asks for credentials, by part of the visit:\n  retail: %s\n  ours:   %s" % (kind, _vectors(retail), _vectors(ours)))

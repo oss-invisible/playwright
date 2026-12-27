@@ -242,7 +242,7 @@ def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any)
     }
 
 
-#: What a visit reads of retail connected directly, and so of ours. Not the status the 421 retry ends with: Mozilla may give the retry a spare connection another name opened (retail 159 reads [421, 421] then),
+#: What a visit reads of retail connected directly, and so of ours. Not the status the 421 retry ends with: Mozilla may give the retry a spare connection another name opened (measured on Firefox 159.0: retail reads [421, 421] then),
 #: and whether one is idle at that moment is a matter of timing.
 def _verdict(read: Dict[str, Any]) -> Dict[str, Any]:
     return {key: value for key, value in read.items() if key != "connect"}

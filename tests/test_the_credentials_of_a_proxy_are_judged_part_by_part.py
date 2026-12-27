@@ -586,7 +586,7 @@ def broken(run) -> str:
 def test_a_failure_of_the_retail_visit_is_a_broken_control_that_names_it_never_the_bare_error(monkeypatch, tmp_path, failure):
     _, run = the_arm(monkeypatch, tmp_path, goto=failure)
     message = broken(run)
-    assert message.startswith("BROKEN CONTROL, no finding about ours: retail Firefox 159 behind the http proxy that asks for credentials, " + e2e.SECOND_LAUNCH + ": "), message
+    assert message.startswith("BROKEN CONTROL, no finding about ours: retail Firefox 162 behind the http proxy that asks for credentials, " + e2e.SECOND_LAUNCH + ": "), message
     assert "%s: %s" % (type(failure).__name__, failure) in message, message
     assert e2e.DIALOG_OPENED not in message, "no dialog was open: the message must not blame one"
 
@@ -620,7 +620,7 @@ def test_an_alert_that_is_not_the_one_of_the_proxy_is_not_named_so(monkeypatch, 
 def test_a_retail_browser_that_does_not_start_is_a_broken_control(monkeypatch, tmp_path, launch):
     _, run = the_arm(monkeypatch, tmp_path, launch=launch)
     message = broken(run)
-    assert "%s: %s" % (type(launch).__name__, launch) in message and message.startswith("BROKEN CONTROL, no finding about ours: retail Firefox 159"), message
+    assert "%s: %s" % (type(launch).__name__, launch) in message and message.startswith("BROKEN CONTROL, no finding about ours: retail Firefox 162"), message
 
 
 def test_the_retail_arm_saves_the_login_on_a_closed_port_and_comes_back_on_the_same_profile_to_the_proxy_of_the_lab(monkeypatch, tmp_path):
