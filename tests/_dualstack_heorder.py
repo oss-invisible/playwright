@@ -186,7 +186,7 @@ def read_attempts(lines: Iterable[str]) -> List[Attempt]:
             continue
         found = _SEND.search(line)
         if found:
-            last_host[int(found.group(1))] = found.group(2)
+            last_host[int(found.group(1))] = https_owner(found.group(2))      # the HTTPS question of a port that is not 443 is about "_<port>._https.<name>" (Firefox 162)
             continue
         found = _FLAGS.search(line)
         if found and found.group(1) in live:
