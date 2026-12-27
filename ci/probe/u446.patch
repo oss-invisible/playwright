@@ -1,0 +1,26 @@
+diff --git a/src/invisible_playwright/_juggler/params.py b/src/invisible_playwright/_juggler/params.py
+index ff5b1f69e..b0168432c 100644
+--- a/src/invisible_playwright/_juggler/params.py
++++ b/src/invisible_playwright/_juggler/params.py
+@@ -242,8 +242,9 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
+                          ignored={"maskColor": NO_EFFECT}),
+         "scrollIntoViewIfNeeded": _m(served="timeout"),
+         "selectOption": _m(
+-            served="elements force options options[].index options[].label options[].value options[].valueOrLabel "
+-                   "timeout"),
++            served="force options options[].index options[].label options[].value options[].valueOrLabel "
++                   "timeout",
++            refused="elements"),
+         "selectText": _m(served="force timeout"),
+         "setInputFiles": _m(
+             served="localDirectory localPaths payloads payloads[].buffer payloads[].name streams timeout",
+@@ -301,7 +302,8 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
+         "resolveSelector": _m(served="selector"),
+         "selectOption": _m(
+             served="force options options[].index options[].label options[].value options[].valueOrLabel "
+-                   "selector strict timeout elements"),
++                   "selector strict timeout",
++            refused="elements"),
+         "setContent": _m(served="html timeout waitUntil"),
+         "setInputFiles": _m(
+             served="localDirectory localPaths payloads payloads[].buffer payloads[].name selector streams "

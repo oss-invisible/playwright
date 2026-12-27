@@ -9,8 +9,11 @@ DECLARED (F367): the leaves of OURS_DIFFERS are not yet those of retail. The set
 one of the list that reads as retail is red too.
 
 DECLARED, WINDOWS 11 AGAINST WINDOWS SERVER 2025: a few leaves are not the same between the two retails. The record holds both values (``reading``
-and ``reading_server_2025``). The Windows round of this test runs on Server 2025, where ours reads what that retail reads, and the Linux round
-expects the same; ours was not read on Windows 11.
+and ``reading_server_2025``). The Windows round of this test runs on Server 2025, where ours reads what that retail reads; ours was not read on
+Windows 11.
+
+ON LINUX the glyphs are drawn by FreeType (F100): the leaves that differ there are exactly those of tests/data/text_leaves_linux_f100.json, a new one is
+red and one that reads as retail is red. The blended canvases run on Windows only.
 """
 from __future__ import annotations
 
@@ -106,7 +109,7 @@ def _sha_of(value: Any) -> str:
 
 def _expected(dpr: str, firefox_binary: str) -> Dict[str, str]:
     expected = dict(record_for(RECORD, firefox_binary)[dpr])
-    if platform.system() == "Linux" or (platform.win32_edition() or "").startswith("Server"):
+    if (platform.win32_edition() or "").startswith("Server"):
         record = json.loads((Path(__file__).resolve().parent / "data" / (RECORD + ".json")).read_text(encoding="utf-8"))
         expected.update(record["reading_server_2025"][dpr])
     return expected
@@ -136,8 +139,11 @@ def test_the_text_leaves_are_those_of_retail(firefox_binary: str, served: Dict[s
         folder = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "invpw-evidence" / "text_leaves"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / ("%s.json" % dpr)).write_text(json.dumps({name: read["items"][name] for name in sorted(differing)}), encoding="utf-8")
-    new = sorted(differing - OURS_DIFFERS[dpr])
-    gone = sorted(OURS_DIFFERS[dpr] - differing)
+    declared = OURS_DIFFERS[dpr]
+    if platform.system() == "Linux":
+        declared = set(json.loads((Path(__file__).resolve().parent / "data" / "text_leaves_linux_f100.json").read_text(encoding="utf-8"))["differs"][dpr])
+    new = sorted(differing - declared)
+    gone = sorted(declared - differing)
     assert not new, "%d leaves differ from retail and are not declared: %r" % (len(new), new[:40])
     assert not gone, "%d declared leaves now read as retail, take them out of the list: %r" % (len(gone), gone[:40])
 

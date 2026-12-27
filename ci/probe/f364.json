@@ -1,0 +1,19 @@
+{
+  "line": "r80-union-1",
+  "run_id": 51970256450,
+  "series_sha": "86986734864de670bab341e30c33ee031d9e1fb6",
+  "core_sha": "2c852f4a0ce4f2b82a543a0df8385f16d9dac486",
+  "seal_tag": "firefox-80",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "e55f65b8cd0be27a852a49efa4e4d8fe1c2c794db3a3b6f658264dc57931f797"
+    },
+    "win-x86_64": {
+      "artifact": "asset-win-x86_64",
+      "sha256": "9c74268c16b6d637581262b2cf9164b3c9be63df8f3d0d182fc9cbf1959ec909"
+    }
+  },
+  "core_run": 52083680198,
+  "core_commit": "2c852f4a0ce4f2b82a543a0df8385f16d9dac486"
+}

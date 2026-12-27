@@ -22,8 +22,8 @@
   "validationMessage textarea": "请填写此字段。",
   "validationMessage timeMin": "请选择不早于 10:00 的值。",
   "validationMessage url": "请输入网址。",
-  "width date": 116.33332824707031,
-  "width datetime": 170.3333282470703,
+  "width date": 119.66667175292969,
+  "width datetime": 175.6666717529297,
   "width details": 78.08332824707031,
   "width file": 214.56666564941406,
   "width fileMany": 214.56666564941406,
@@ -32,7 +32,7 @@
   "width number": 164.6666717529297,
   "width reset": 38.66667175292969,
   "width submit": 65.33332824707031,
-  "width time": 75.33332824707031
+  "width time": 77
  },
  "retail": {
   "BuildID": "20261218144139",

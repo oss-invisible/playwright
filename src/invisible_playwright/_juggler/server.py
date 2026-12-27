@@ -46,7 +46,7 @@ from urllib.parse import urlsplit
 import collections
 import time
 import warnings
-from typing import Tuple, Any, Callable, Dict, List, Optional
+from typing import Tuple, Any, Callable, Dict, List, Optional, Set
 
 from invisible_core.juggler import PageActs, popup_number
 from invisible_core.juggler import connection as juggler
@@ -2388,9 +2388,11 @@ class FrameDispatcher(Dispatcher):
             if position is None and hand is not None and hand.active:
                 position = hand.landing_offset
             ends[end + "_position"] = position
-        self.actions.drag_and_drop(params["source"], params["target"],
-                                   timeout=self._timeout(params), steps=params.get("steps"),
-                                   frame_id=self.frame_id, **ends, **opts)
+        # Until the button goes down it is a click's road: a source out of view is brought in with the wheel.
+        with hand._by_wheel() if hand is not None and hand.active else contextlib.nullcontext():
+            self.actions.drag_and_drop(params["source"], params["target"],
+                                       timeout=self._timeout(params), steps=params.get("steps"),
+                                       frame_id=self.frame_id, **ends, **opts)
         return None
 
     def _policy_limits_scripts_or_styles(self) -> bool:
@@ -4376,8 +4378,8 @@ def _viewport_as_told(viewport: Optional[Dict[str, Any]]) -> Optional[Dict[str, 
 class BindingCallDispatcher(Dispatcher):
     """One call of an exposed function, waiting for the client's answer.
 
-    The client runs the Python function and sends `resolve` or `reject`; the answer goes back into the promise the page is
-    holding, in the context the call came from (`controller.deliver`, see `_bindings`)."""
+    The client runs the Python function and sends `resolve` or `reject`; the engine settles the promise the page is holding,
+    in the context the call came from (`Runtime.deliverBindingResult`, see `_bindings`)."""
 
     TYPE = "BindingCall"
     IN_ENGINE_ORDER = frozenset({"resolve", "reject"})
@@ -4386,58 +4388,42 @@ class BindingCallDispatcher(Dispatcher):
     def ending_page(self) -> "PageDispatcher":
         return self.page
 
-    def __init__(self, server, page: "PageDispatcher", frame: "FrameDispatcher", context_id: str, native: str,
+    def __init__(self, server, page: "PageDispatcher", frame: "FrameDispatcher", context_id: str,
                  name: str, seq: int, args: List[Any]) -> None:
         self.page = page
         self.context_id = context_id
-        self.native = native
         self.seq = seq
-        super().__init__(server, page, {
-            "frame": frame.channel, "name": name,
-            "args": [_serialize(a) for a in args]})
+        # The engine says the arguments in the shape the client reads them (`parse_result`): nothing to translate here.
+        super().__init__(server, page, {"frame": frame.channel, "name": name, "args": args})
 
     @staticmethod
-    def _deliver(page: "PageDispatcher", context_id: str, native: str, seq: int, ok: bool, value: Any) -> None:
-        """`value` is a plain JSON value, or the `Argument` of an answer."""
-        end = page._binding_ends.get((context_id, native))
-        if end is None:
-            return          # the document left (or never handed its end over): nobody is waiting
+    def _deliver(page: "PageDispatcher", context_id: str, seq: int, answer: Dict) -> None:
+        """`answer` is `{"result": spec}` or `{"error": {"name", "message"}}`."""
         try:
-            answer = value.call_argument() if isinstance(value, Argument) else {"value": value}
-            page.injected.call_raw(context_id, _bindings.DELIVER,
-                                   [{"objectId": end}, {"value": seq}, {"value": ok}, answer],
-                                   by_value=True, timeout=10.0)
+            page.send("Runtime.deliverBindingResult", dict(answer, executionContextId=context_id, seq=seq), timeout=10.0)
         except Exception:
-            pass            # the document left: nobody is waiting for the answer
+            pass            # the document left (or is in the back-forward cache): nobody is waiting for the answer
 
     def op_resolve(self, params: Dict) -> Any:
-        """The answer goes to the page the way Playwright's goes: through `parseEvaluationResultValue`, so a Date is a Date and a NaN is a NaN
-        (`_arguments.Argument`), in the context the call came from.
+        """The answer goes to the page as Playwright's goes: a Date is a Date and a NaN is a NaN, made of the page's own objects.
 
-        ⛔ AN ANSWER THIS CANNOT DELIVER REJECTS THE PAGE'S PROMISE WITH THE REASON, and does not leave it waiting for ever: a JSHandle (its
-        object lives in the caller's world, the answer is read in the page's own) or a BigInt that is the whole answer."""
-        argument = None
+        ⛔ AN ANSWER THIS CANNOT DELIVER REJECTS THE PAGE'S PROMISE WITH THE REASON, and does not leave it waiting for ever: a
+        JSHandle (its object lives in the caller's world, the answer is read in the page's own)."""
         try:
-            argument = Argument(self.page.injected, self.context_id, None, params.get("result"),
-                                what="result", handles_allowed=False)
-            argument.call_argument()
+            answer = {"result": Argument.answer_spec(params.get("result"))}
         except Exception as failure:
-            if argument is not None:
-                argument.release()
-            self._deliver(self.page, self.context_id, self.native, self.seq, False, str(failure) or "binding failed")
-            self.dispose()
-            return None
-        try:
-            self._deliver(self.page, self.context_id, self.native, self.seq, True, argument)
-        finally:
-            argument.release()
+            answer = {"error": {"name": "Error", "message": str(failure) or "binding failed"}}
+        self._deliver(self.page, self.context_id, self.seq, answer)
         self.dispose()
         return None
 
     def op_reject(self, params: Dict) -> Any:
+        """The page's promise rejects with an Error of the page carrying the name and the message of the caller's, as
+        Playwright's does, and no stack: Playwright gives the page the caller's traceback as its `stack`, with the names of
+        the driver's files in it."""
         error = (params.get("error") or {}).get("error") or {}
-        self._deliver(self.page, self.context_id, self.native, self.seq, False,
-                      error.get("message") or error.get("name") or "binding failed")
+        self._deliver(self.page, self.context_id, self.seq,
+                      {"error": {"name": error.get("name") or "Error", "message": error.get("message") or ""}})
         self.dispose()
         return None
 
@@ -4687,8 +4673,8 @@ class PageDispatcher(Dispatcher):
                session: str, conn, opener: Optional["PageDispatcher"]) -> None:
         """The rest of the construction, under `__init__`'s cleanup."""
         # ⛔ NOTHING HERE ASKS THE PAGE FOR AN ANSWER. A popup whose inline script opens a prompt answers no command until
-        # the prompt is closed, and only a client that has been told of the page can close it. The two worlds are declared
-        # on the context (`init_script_list`), so the page is born with them.
+        # the prompt is closed, and only a client that has been told of the page can close it. No world is made here either: the
+        # core asks the engine for one at the first command that needs it, after the client has the page.
         self.gone_while_building = False
         self.actions = context.browser.actions_for_page(
             session, self.lifecycle, self.injected, self.number)
@@ -4747,13 +4733,11 @@ class PageDispatcher(Dispatcher):
         #: to answer after a reader's pause, see `dialogs.plan_answer_ms`.
         self._dialogs_open: Dict[str, Any] = {}
         self._dialogs_seen = 0
-        #: `page.expose_binding` names -> the script that makes the function (see `_bindings`).
-        self._exposed: Dict[str, str] = {}
+        #: The names `page.expose_binding` exposed.
+        self._exposed: Set[str] = set()
         #: Calls of exposed functions the client cannot be told of yet, by execution context, in the order they were made: (frame id if
         #: the context is known, the call). Under the lifecycle's lock (see `_tell_calls`).
         self._calls_waiting: Dict[str, "collections.deque"] = {}
-        #: (execution context, native name) -> objectId of the function that answers the calls made there (see `_bindings`).
-        self._binding_ends: Dict[tuple, str] = {}
         self.main_frame_id = self._main_frame_unless_gone()
         # ⛔ The Frame is created BEFORE the Page and adopted after: the Page
         # initializer has to name a mainFrame the client can already resolve.
@@ -6304,17 +6288,16 @@ class PageDispatcher(Dispatcher):
     # ── expose_binding / expose_function ────────────────────────────────────
     def op_expose_binding(self, params: Dict) -> Any:
         """`page.expose_binding` / `page.expose_function`: the function `name` on this page, in the page's own world
-        (a site can see it, which is what the caller asked for, and nothing else: see `_bindings`). The engine installs it
+        (a site can see it, which is what the caller asked for, and nothing else: see `_bindings`). The engine makes it
         in every document of the page, present and future, in every process the frames live in."""
         name = params["name"]
-        native = self.context.binding_native(name)
         self.context.require_binding_engine()
-        self._exposed[name] = native
-        self.send("Page.addBinding", {"name": native, "script": _bindings.install_script(native, name)})
+        self._exposed.add(name)
+        self.send("Page.addBinding", {"name": name})
 
         def undo() -> None:
-            self._exposed.pop(name, None)
-            self.send("Page.addBinding", {"name": native, "script": _bindings.remove_script(native, name)})
+            self._exposed.discard(name)
+            self.send("Page.removeBinding", {"name": name})
         handle = DisposableDispatcher(self.server, self, undo)
         return {"disposable": handle.channel}
 
@@ -6322,15 +6305,8 @@ class PageDispatcher(Dispatcher):
         """The page called an exposed function: said to the client in the turn of the message, as Playwright's server does it
         (`PageBinding.dispatch`), and with no question to the engine - a page stopped by the `alert` written after the call could not
         answer one, and the client heard the dialog first."""
-        payload = params.get("payload")
-        if isinstance(payload, dict) and payload.get("bindingEnd"):
-            # The page-side end of a binding, handed over by its script once, before any call: kept for the answers.
-            self._binding_ends[(params.get("executionContextId"), params.get("name"))] = payload["bindingEnd"]
-            return
-        call = _bindings.read_call(payload)
-        if call is None:
-            return
         context_id = params.get("executionContextId")
+        call = (params["name"], params["seq"], params["args"], params["address"])
         with self.lifecycle._cv:
             waiting = self._calls_waiting.setdefault(context_id, collections.deque())
             waiting.append((self.injected.frame_of_context(context_id), call))
@@ -6361,13 +6337,12 @@ class PageDispatcher(Dispatcher):
                     waiting[0] = (frame_id, call)
                     return
             waiting.popleft()
-            native = self._exposed.get(name) or self.context._exposed.get(name)
-            if native is None:
+            if name not in self._exposed and name not in self.context._exposed:
                 continue        # nothing exposed under this name here: the page's promise cannot be answered, and was not offered
             frame = self.frame
             if frame_id is not None and (not gone or frame_id in self._frames):
                 frame = self.frame_for(frame_id)
-            binding = BindingCallDispatcher(self.server, self, frame, context_id, native, name, seq, args)
+            binding = BindingCallDispatcher(self.server, self, frame, context_id, name, seq, args)
             self.emit("bindingCall", {"binding": binding.channel})
         self._calls_waiting.pop(context_id, None)
 
@@ -7187,48 +7162,34 @@ class BrowserContextDispatcher(Dispatcher):
         #: The caller's context-level init scripts, in order. The engine's
         #: command replaces the list, so the accumulation lives here.
         self._init_scripts: List[str] = []
-        #: `context.expose_binding` names -> the engine's native name for each (see `binding_native`).
-        self._exposed: Dict[str, str] = {}
-        self._native_names: Dict[str, str] = {}
-        self._transport_lock = threading.Lock()
+        #: The names `context.expose_binding` exposed.
+        self._exposed: Set[str] = set()
 
     @property
     def conn(self) -> "juggler.Connection":
         return self.browser.conn
 
-    def binding_native(self, name: str) -> str:
-        """The name of the engine's native function for the exposed function `name`: unique to this context and this
-        session, chosen here (the page never sees it: its script takes it off the window before any script of the page)."""
-        with self._transport_lock:
-            native = self._native_names.get(name)
-            if native is None:
-                native = "__%s_%d" % (self.browser.binding_token, len(self._native_names))
-                self._native_names[name] = native
-            return native
-
     def require_binding_engine(self) -> None:
-        """Exposed functions need the engine that hands the page-side end of a binding over and has `Page.addBinding`.
-        With an engine that does not, they REFUSE: the way around it is a global on the window that a page can list,
-        and that is the tell this design exists to avoid."""
+        """Exposed functions need the engine that makes the function itself. With an engine that does not, they REFUSE: the
+        way around it is JavaScript of the driver in the page's world, which the page can read."""
         if not _bindings.engine_supports(self.browser.engine_dir):
             raise ProtocolException(
                 "expose_function() and expose_binding() need a newer engine than this one (the one with "
-                "Page.addBinding and the binding that hands its end over): this engine would have to leave a "
-                "name on the page's window to answer the calls, and a page can list its globals")
+                "Runtime.deliverBindingResult): this engine would have to run JavaScript of the driver in the page to "
+                "make the function, and a page can read it")
 
     def op_expose_binding(self, params: Dict) -> Any:
         """`context.expose_binding` / `context.expose_function`: the function `name` on every page of the context,
-        present and future. The engine installs it in every document of every page, in every process (see
-        `_bindings`); one registration, no init script, nothing run by this server in the documents."""
+        present and future. The engine makes it in every document of every page, in every process (see `_bindings`);
+        one registration, no init script, nothing run by this server in the documents."""
         name = params["name"]
-        native = self.binding_native(name)
         self.require_binding_engine()
-        self._exposed[name] = native
-        self._browser_send("Browser.addBinding", {"name": native, "script": _bindings.install_script(native, name)})
+        self._exposed.add(name)
+        self._browser_send("Browser.addBinding", {"name": name})
 
         def undo() -> None:
-            self._exposed.pop(name, None)
-            self._browser_send("Browser.addBinding", {"name": native, "script": _bindings.remove_script(native, name)})
+            self._exposed.discard(name)
+            self._browser_send("Browser.removeBinding", {"name": name})
         handle = DisposableDispatcher(self.server, self, undo)
         return {"disposable": handle.channel}
 
@@ -7940,9 +7901,7 @@ class BrowserDispatcher(Dispatcher):
         self.exit_cache = ExitCache()
         #: The exits the contexts given a proxy of their own are behind, followed while the session is open (`exit_follow.py`); dies with the browser.
         self.exit_follow = ExitFollow(self)
-        #: Chosen for this browser: the prefix of the native names of its exposed functions (see `_bindings`), and the
-        #: directory of its engine (set by `launch`), which says whether the engine has what they need.
-        self.binding_token = secrets.token_hex(6)
+        #: The directory of the engine (set by `launch`), which says whether it has what exposed functions need.
         self.engine_dir = ""
         #: Whether this browser's pages walk the pointer onto their targets
         #: (`pointer.py`): the launcher chose the Python generator. Off for a
@@ -8824,9 +8783,6 @@ class BrowserDispatcher(Dispatcher):
             follow = self._follows(params)
             params = self._given_the_session_s_values(params)
             try:
-                # The two worlds are declared first, so the proxy stays the last command about the context.
-                self.conn.send("Browser.setInitScripts",
-                               _address(context_id, {"scripts": init_script_list(())}), timeout=None)
                 self._apply_context_options(context_id, params)
             except BaseException:
                 # A context whose birth failed is not followed (`exit_follow.py`): it would stay "in birth" for the life of the browser.
@@ -9337,7 +9293,6 @@ class BrowserDispatcher(Dispatcher):
             written = params
             params = self._given_the_session_s_values(params, session=session_context)
             self.exit_follow.default_written = written if session else None
-            self.conn.send("Browser.setInitScripts", {"scripts": init_script_list(())}, timeout=None)
             self._apply_context_options(None, params)
             context = BrowserContextDispatcher(self.server, self, params, None)
             context.follows = follow

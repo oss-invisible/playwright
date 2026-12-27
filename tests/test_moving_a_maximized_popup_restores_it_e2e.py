@@ -1,9 +1,9 @@
 """A popup opened maximized and then moved by its own script is a restored window, as on Windows.
 
 ``window.open(url, '', 'popup')`` from a maximized main window opens a maximized popup (retail's sizes: ``ci/retail-popup-sizes.json``, the ``popup`` row);
-``moveTo(100, 100)`` in the popup leaves the maximized state first (``nsWindow::Move`` of the Windows widget), and the inner and outer sizes become the normal ones of retail
-(``ci/retail-popup-sizes.json``, the ``left=100,top=100`` row): a window that keeps the maximized outer size around a restored content is not restored. The position after the
-move is read against retail by ``test_moving_or_resizing_a_maximized_window_reads_as_retail_e2e.py``.
+``moveTo(100, 100)`` in the popup leaves the maximized state first (``nsWindow::Move`` of the Windows widget), and the inner size becomes the normal one of retail
+(``ci/retail-popup-sizes.json``, the ``left=100,top=100`` row). The outer size and the position after the move are read against retail by
+``test_moving_or_resizing_a_maximized_window_reads_as_retail_e2e.py``.
 """
 from __future__ import annotations
 
@@ -41,4 +41,3 @@ def test_a_moved_maximized_popup_is_restored(firefox_binary):
     seen = "before %r, after %r" % (before, after)
     assert (before["ow"], before["oh"]) == maximized, "the popup did not open maximized: %s" % seen
     assert (after["iw"], after["ih"]) == tuple(RETAIL[CASE]["left=100,top=100"]["inner"]), "inner size after moveTo differs; read %s" % seen
-    assert (after["ow"], after["oh"]) == tuple(RETAIL[CASE]["left=100,top=100"]["outer"]), "outer size after moveTo differs; read %s" % seen

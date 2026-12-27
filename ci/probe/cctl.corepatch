@@ -1,0 +1,27 @@
+diff --git a/src/invisible_core/prefs/product.py b/src/invisible_core/prefs/product.py
+index ad994a20..990cfe52 100644
+--- a/src/invisible_core/prefs/product.py
++++ b/src/invisible_core/prefs/product.py
+@@ -5,6 +5,8 @@ from .._fpforge.declare import fixed
+ 
+ _CSS = "retail Firefox 151.0 has `field-sizing`; this source tree defaults it to false"
+ _WELCOME = "a browser its person has used before: no welcome window, no default-browser question"
++_IN_USE = ("a profile its person already uses: no first-days notice over the page, on any launch of it, on any system "
++           "(test_first_run_is_declared.py)")
+ _BRAND = "browser/branding/official/pref/firefox-branding.js (test_brand_prefs_are_the_cores.py)"
+ _LOGIN = "DefaultLaunchOnLogin's own record that the decision was taken (Firefox 157)"
+ _TERMS = "TelemetryReportingPolicy.sys.mjs, measured on official 159.0 (test_first_run_is_declared.py)"
+@@ -23,6 +25,13 @@ BASELINE = (
+     fixed("browser.startup.upgradeDialog.enabled", False, source=_WELCOME),
+     fixed("browser.aboutConfig.showWarning", False, source=_WELCOME),
+     fixed("browser.translations.enable", False, source=_WELCOME),
++    # The profile is one already in use. After a normal quit Firefox offers the session of before in a bar over the page,
++    # once: it shows the bar while this count is 1, and writes 2 when it has. A profile in use has been offered it, and
++    # that is the state of every profile after its first two launches. A page cannot tell which launch of a profile it is,
++    # and the declared state is the same on every system.
++    fixed("browser.startup.couldRestoreSession.count", 2, source=_IN_USE),
++    # Where Linux gives no unprivileged user namespaces, Firefox puts a bar over the page that says so. No Windows has it.
++    fixed("security.sandbox.warn_unprivileged_namespaces", False, source=_IN_USE),
+     # The engine is built with Mozilla's unofficial branding, so the official values are declared here. The welcome page is
+     # "" instead: every launch is a new profile, and the official one would open the first run in every session.
+     fixed("devtools.selfxss.count", 0, source=_BRAND),

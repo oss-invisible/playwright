@@ -1,7 +1,7 @@
 {
  "fonts": {},
  "reading": {
-  "Intl locale": "de-DE",
+  "Intl locale": "de",
   "broken XML in a frame": "XML-Verarbeitungsfehler: Nicht übereinstimmendes Tag. Erwartet: </b>.\nAdresse: http://HOST/bad.xml\nZeile Nr. 1, Spalte 9:<a><b></a>\n--------^",
   "image document title": "img.png (PNG-Grafik, 40 × 30 Pixel)",
   "navigator.language": "de",

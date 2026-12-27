@@ -1,0 +1,57 @@
+diff --git a/src/invisible_core/juggler/actions.py b/src/invisible_core/juggler/actions.py
+index 6a051175..ac958b89 100644
+--- a/src/invisible_core/juggler/actions.py
++++ b/src/invisible_core/juggler/actions.py
+@@ -802,8 +802,7 @@ class Actions:
+             down = landings.get("mousedown")
+             if lands != ("mousedown", "mouseup") or not down or "kept" not in down:
+                 raise ActionMissed(message)
+-            self._after_a_press_without_a_click(f, down, landings.get("mouseup") or {}, message,
+-                                                selector=selector, strict=strict, again=again)
++            raise ActionMissed(message)
+         return result
+ 
+     def _require_hit_target(self, f, element, point) -> None:
+diff --git a/src/invisible_core/prefs/desktop.py b/src/invisible_core/prefs/desktop.py
+index a5a1bb46..a63f6084 100644
+--- a/src/invisible_core/prefs/desktop.py
++++ b/src/invisible_core/prefs/desktop.py
+@@ -137,9 +137,6 @@ BASELINE = (
+     fixed("browser.cache.disk.smart_size.enabled", False, source=_CACHE),
+     fixed("browser.cache.disk.capacity", 1048576, source=_CACHE),
+     fixed("browser.cache.memory.capacity", 32768, source=_CACHE),
+-    # A drag that leaves the block it started in: all.js of the Linux build sets this to 1, the Windows build has no such
+-    # preference and layout/generic/nsIFrame.cpp (Preferences::GetInt) then uses 0. A page reads which from getSelection().
+-    fixed("browser.drag_out_of_frame_style", 0, source="no XP_WIN default in all.js: layout/generic/nsIFrame.cpp reads 0"),
+     # The type of a chosen file (File.type, and the Content-Type of its part in an upload) for an extension Firefox does not
+     # list itself: the Linux build looks it up in /etc/mime.types and ~/.mime.types of the host.
+     fixed("helpers.global_mime_types_file", "", source=_MIME_FILES),
+diff --git a/src/invisible_core/prefs/media.py b/src/invisible_core/prefs/media.py
+index 283b195c..b89c70a6 100644
+--- a/src/invisible_core/prefs/media.py
++++ b/src/invisible_core/prefs/media.py
+@@ -12,12 +12,9 @@ _CARD_DECODES_AV1 = _read_data("video_decode")["av1"]
+ 
+ # Retail Windows 159 decodes these in software and hardware (AAC in software); AV1 is the card's; NEWLINE-separated, because a comma is
+ # inside the value of a multi-codec type.
+-# HEVC is "no", retail Windows without the HEVC Video Extensions: the engine has no HEVC decoder of its own, so what a
+-# host could decode is not declared. 51.1% of the Windows Firefox of the release channel answer no (GLAM,
+-# media_playback_device_hardware_decoder_support{hevc} "never", Firefox 162, read on 2026-12-26).
+ _WIN_DECODE_SUPPORT = chr(10).join([
+     "video/avc|swhw",
+-    "video/hevc|no",
++    "video/hevc|swhw",
+     "video/vp8|swhw",
+     "video/vp9|swhw",
+     "audio/mp4a-latm|sw",
+@@ -33,8 +30,8 @@ _WIN_ENCODE_SUPPORT = chr(10).join(_read_data("media_encode", _RETAIL)["encode_s
+ _WIN_DECODING_INFO = chr(10).join([
+     "video/mp4|avc1|111",
+     "video/mp4|avc3|111",
+-    "video/mp4|hev1|000",
+-    "video/mp4|hvc1|000",
++    "video/mp4|hev1|111",
++    "video/mp4|hvc1|111",
+     "video/mp4|av01|111",
+     "video/mp4|vp09|111",
+     "video/webm|av01|111",
