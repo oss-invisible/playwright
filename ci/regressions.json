@@ -10003,5 +10003,27 @@
   "fix": "oss-invisible/playwright@e1e3a0af963e83588931538df2696ad92dee2249",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_dualstack_lab_holds_an_https_record_until_the_address_questions_arrived.py::test_the_network_of_the_cell_that_declares_ipv6_off_sends_the_https_record_behind_both_address_answers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack lab answered the HTTPS question of h3hint.test in no order against the address questions: with ipXhint an HTTPS answer that arrives first gives Happy Eyeballs its first address and its preferred family, so in cell e4-v6off of run 52155464251 ours connected first to the hint (HTTPS asked 6 ms before the A) and retail to the address answer; in a network that holds nothing the HTTPS answer of a listed name with a record is now sent once the answers of the client's address types were sent",
+  "fix": "oss-invisible/playwright@15661b5a698873e063c98ac8811f2cb7ca73f3dd",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_no_run_uploads_a_dump.py::test_no_upload_step_can_take_a_dump",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an upload step could take the memory dump of a process with the folder it uploads, and a memory dump can hold a secret of the environment",
+  "fix": "oss-invisible/playwright@73f585d17019e2e627c9cb2d2a77101ac331a2d0",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]
