@@ -68,7 +68,6 @@ OUTSIDE = {
     "hideHighlight":                   "recorder",
     "highlight":                       "recorder",
     "next":                            "recorder",
-    "pause":                           "recorder",
     "pickLocator":                     "recorder",
     "registerLocatorHandler":          "recorder",
     "requestPause":                    "recorder",
@@ -162,6 +161,18 @@ NO_ENGINE_COMMAND = {
 SELECTOR_ENGINES_REFUSED = (
     "selectors.register() is not supported: the injected script of this package takes no selector engine of the caller's, so a selector "
     "that named it would find nothing. Use a built-in selector (css, xpath, text, role, test id).")
+
+#: `page.pause()` on a browser whose window is on screen: Playwright opens its Inspector there and stops the script, and the
+#: Inspector is not part of this package. With no window to see (`headless=True`) stock Playwright does nothing, and neither do we.
+PAUSE_REFUSED = (
+    "page.pause() is not supported with a visible window: it stops the script in Playwright's Inspector, and the Inspector is not "
+    "part of invisible_playwright. Stop the script with input() or with Python's debugger (breakpoint()) instead. With "
+    "headless=True, page.pause() does nothing.")
+
+#: A word from the wrapper to the server it launches through, never the browser's: `_session.build_env` adds it when the window is on a
+#: display of its own (`headless=True`), and `BrowserTypeDispatcher.op_launch` takes it out of the environment before the launch. The
+#: engine is told it has a window either way, so this is the only place the server can learn that nobody sees it.
+HIDDEN_WINDOW_ENV = "INVPW_HIDDEN_WINDOW"
 
 #: Decided when the injected script is BUILT, so a later call cannot change it.
 #: These are honourable at construction time, and the refusal says so.
