@@ -41,7 +41,7 @@ import time
 from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
 from . import params as protocol_params
-from . import perimeter, steps, variants
+from . import client_order, perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
 from .slow_mo_commands import SLOW_MO_COMMANDS
@@ -383,6 +383,8 @@ class CallLog:
         self.lines: List[str] = []
         #: Whether this call has written a command to the engine (`PageDispatcher.may_send_now`).
         self.written = False
+        #: Its place in the client's order, for a call that keeps it (`client_order.MEMBERS`).
+        self.turn: Optional[client_order.Turn] = None
 
     def log(self, line: str) -> None:
         self.lines.append(line)
@@ -464,11 +466,13 @@ def _check_parameters(obj: "Dispatcher", method: Optional[str], params: Dict) ->
 ADMITTED = "__admitted__"
 
 
-def note_written() -> None:
-    """The call being answered has written a command to the engine."""
+def note_written(command: str = "", params: Optional[Dict] = None) -> None:
+    """The call being answered has written `command` to the engine."""
     call = _CURRENT_CALL.get(None)
     if call is not None:
         call.written = True
+        if call.turn is not None:
+            call.turn.written(command, params)
 
 
 def current_call() -> CallLog:
@@ -801,6 +805,8 @@ class Server:
         self._is_shut_down = False
         #: The answers that are being worked out on a thread of their own (`later`), until each ends.
         self._deferred: set = set()
+        #: The turns of the calls that reach the engine in the client's order (`admit`).
+        self.client_order = client_order.Order()
         #: Why a thread the starter was handed could not be started (the last few).
         self.start_errors: list = []
         #: The threads that work out the answers that come later (`later`).
@@ -1199,7 +1205,8 @@ class Server:
         for step in steps:
             self._run_step(step)
         # The engine's connection is closed (the hooks above): an answer still being worked out fails at its next command, and the wait
-        # of its own (a measurement) is the only thing left to wait for.
+        # of its own (a measurement) is the only thing left to wait for. A call whose turn has not come waits no more.
+        self.client_order.close()
         self._wait_for_deferred()
         # Stopped only now: the work taken before the mark has been waited for, so its threads have been started.
         with self._starter_lock:
@@ -1212,7 +1219,8 @@ class Server:
     # ── the entry point ─────────────────────────────────────────────────────
     def admit(self, message: Dict) -> None:
         """Called by the thread that reads a connection's messages, IN THE CLIENT'S ORDER, before any worker takes `message`: a call of a
-        page is among that page's `unwritten` ones from here to its end, so a later `Page.close` sees it whichever worker is first.
+        page is among that page's `unwritten` ones from here to its end, so a later `Page.close` sees it whichever worker is first, and a
+        call that reaches the engine in the client's order is given its turn (`client_order`).
 
         The object a call is of is noted here too: a call that arrived while its object was there and was taken after it had gone is
         refused by that object (`gone_error`), as Playwright's server ends the operations in progress on a page that crashes."""
@@ -1225,6 +1233,7 @@ class Server:
         page = obj.of_page()
         if page is not None and not (obj is page and method == "close"):
             page.unwritten.add(log)
+        log.turn = self.client_order.take(obj, method, page)
         message[ADMITTED] = (log, page, obj)
 
     def handle(self, message: Dict) -> Any:
@@ -1240,11 +1249,23 @@ class Server:
                 answer = self._handle(message, log, admitted)
             return answer
         finally:
-            if page is not None:
+            if log is not None:
                 if isinstance(answer, Deferred):
-                    answer.on_end = functools.partial(page.unwritten.discard, log)
+                    answer.on_end = functools.partial(self._call_ended, log, page)
                 else:
-                    page.unwritten.discard(log)
+                    self._call_ended(log, page)
+
+    def dismiss(self, message: Dict) -> None:
+        """For a message no `handle` will take: the call it was admitted as ends here. Nothing for a message `handle` has taken."""
+        log, page, _obj = message.pop(ADMITTED, None) or (None, None, None)
+        if log is not None:
+            self._call_ended(log, page)
+
+    def _call_ended(self, log: CallLog, page: "Optional[Dispatcher]") -> None:
+        if page is not None:
+            page.unwritten.discard(log)
+        if log.turn is not None:
+            log.turn.leave()
 
     def _slow_mo(self, obj: "Optional[Dispatcher]", method: Optional[str]) -> float:
         """The seconds the launch's `slow_mo` holds the reply of this command: 0 for a command it does not delay, and for a caller that
@@ -1315,6 +1336,11 @@ class Server:
                 folded = variants.to_internal(method, prepared, metadata)
                 _check_parameters(obj, method, folded)
                 return obj.call(method, folded)
+        # A call whose turn has not come waits for it where it may wait: it is answered later, whatever its method (`client_order`).
+        turn = log.turn if log is not None else None
+        waits_its_turn = turn is not None and turn.must_wait()
+        if waits_its_turn:
+            work = turn.after_its_turn(work)
         # Only a caller that can post a reply from another thread (a transport's worker) is given a `Deferred`; a direct caller
         # gets the answer itself. And the work of a `Deferred` is never itself one: the flag is down while it runs.
         defers = _CAN_ANSWER_LATER.get()
@@ -1324,11 +1350,11 @@ class Server:
             Answer(self.way_out, functools.partial(self.lanes_of, obj))
             if defers and method in obj.IN_ENGINE_ORDER and method not in NO_REPLY_METHODS else None)
         try:
-            if defers and obj.answers_later(method, params):
+            if defers and (waits_its_turn or obj.answers_later(method, params)):
                 chain = obj.chain_for(method, params) if prepare is None else None
                 if chain is not None:
                     return Stepped(self, obj, *chain)
-                if prepare is None and method in obj.SENT_AT_ONCE and obj.may_send_now(method):
+                if not waits_its_turn and prepare is None and method in obj.SENT_AT_ONCE and obj.may_send_now(method):
                     try:
                         rest = obj.send_now(method, params)
                     except Exception as refused:  # noqa: BLE001 - an error reply, after the events like every other

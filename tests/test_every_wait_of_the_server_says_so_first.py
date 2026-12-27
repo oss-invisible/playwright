@@ -39,7 +39,7 @@ UNSAID = {
     ("_juggler/remote.py", "close"): "the end of the remote server: no call of a client runs on the thread",
     ("_juggler/remote.py", "watch"): "the thread that watches the process: no call runs on it",
     ("_juggler/server.py", "events_owed"): _ANNOUNCED,
-    ("_juggler/server.py", "_await_file_chooser_subscription"): _PENDING,
+    ("_juggler/server.py", "_keep_engine_error"): _PENDING,
     ("_juggler/server.py", "_close_ended"): _PENDING + "; the wait after it says so",
     ("_juggler/server.py", "gated_dispatch"): "the reader of the pipe: no call runs on it",
     ("_juggler/steps.py", "settle"): "a reply that is already there",

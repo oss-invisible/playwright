@@ -9151,5 +9151,104 @@
   "fix": "oss-invisible/playwright@815e23c0634eca6d9bb5d412a4169d737d49f3a1",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_commands_that_navigate_leave_in_the_order_of_the_client.py::test_two_gotos_made_together_are_written_in_the_order_of_the_client",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two goto made together could be written backwards: the client's first navigated last, was never told it had been replaced and waited out its timeout",
+  "fix": "oss-invisible/playwright@155341823759ee2b200b5bb075de8a7cad0a24ed",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_commands_that_navigate_leave_in_the_order_of_the_client.py::test_a_goto_of_a_frame_and_one_of_the_main_frame_keep_the_order_of_the_client",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto of a frame and one of the main frame made together could be written backwards",
+  "fix": "oss-invisible/playwright@155341823759ee2b200b5bb075de8a7cad0a24ed",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_commands_that_navigate_leave_in_the_order_of_the_client.py::test_a_goto_does_not_overtake_the_content_set_before_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto sent right after set_content could be written before the script that sets the content",
+  "fix": "oss-invisible/playwright@155341823759ee2b200b5bb075de8a7cad0a24ed",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_commands_that_navigate_leave_in_the_order_of_the_client.py::test_a_reload_does_not_overtake_the_goto_before_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a reload sent after a goto could be written before it, and reloaded the page the client was leaving",
+  "fix": "oss-invisible/playwright@155341823759ee2b200b5bb075de8a7cad0a24ed",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_commands_that_navigate_leave_in_the_order_of_the_client.py::test_a_close_does_not_overtake_the_goto_before_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page.close() sent after a goto could be written before it, so the navigation the client asked for was never made",
+  "fix": "oss-invisible/playwright@155341823759ee2b200b5bb075de8a7cad0a24ed",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_commands_that_navigate_leave_in_the_order_of_the_client.py::test_a_goto_does_not_overtake_the_route_set_before_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto sent after a route could be written before the interception, and its requests went out unrouted",
+  "fix": "oss-invisible/playwright@155341823759ee2b200b5bb075de8a7cad0a24ed",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_commands_that_navigate_leave_in_the_order_of_the_client.py::test_a_route_does_not_overtake_the_goto_before_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a route set after a goto could be written before it, and intercepted a navigation sent before the route",
+  "fix": "oss-invisible/playwright@155341823759ee2b200b5bb075de8a7cad0a24ed",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_commands_that_navigate_leave_in_the_order_of_the_client.py::test_a_goto_does_not_overtake_the_cookies_added_to_its_context_before_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto sent after add_cookies could be written before the cookies, and went out without them",
+  "fix": "oss-invisible/playwright@155341823759ee2b200b5bb075de8a7cad0a24ed",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_commands_that_navigate_leave_in_the_order_of_the_client.py::test_two_routes_set_together_keep_the_order_of_the_client",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two interception settings made together could be written backwards, leaving the earlier one in place",
+  "fix": "oss-invisible/playwright@155341823759ee2b200b5bb075de8a7cad0a24ed",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]
