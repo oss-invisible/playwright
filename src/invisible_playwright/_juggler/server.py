@@ -3639,6 +3639,15 @@ class ResponseDispatcher(Dispatcher):
         """
         page = self.request.page
 
+        # A multipart/x-mixed-replace document: the engine keeps no copy of its parts, and its response may never end.
+        if self.request.navigation_id and any(
+                h["name"].lower() == "content-type"
+                and h["value"].split(";")[0].strip().lower() == "multipart/x-mixed-replace"
+                for h in self.raw_headers):
+            raise ProtocolException(
+                "response.body() is not available for a multipart/x-mixed-replace document: the engine does not keep "
+                "its parts")
+
         # ⛔ THE ENGINE ONLY HAS THE BODY ONCE THE REQUEST HAS FINISHED, and
         # `response.body()` upstream does not wait, so calling it from a
         # `page.on("response")` handler is a race that the caller cannot see
