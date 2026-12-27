@@ -1,4 +1,4 @@
-"""The times of a long page in another language, read on ours, on the published package and on retail Firefox 162, for the judge of the two looks.
+"""The times of a long page in another language, read on ours, on our engine without the client, on the published package and on retail Firefox 162, for the judge of the two looks.
 
 The page and the gesture are those of ``tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py``, which judges what is not a time. This file judges nothing: it reads and
 writes ``times-<system>-<arm of the page>-<look>-<machine>.json`` into ``INVPW_TWO_LOOKS_OUT``, and ``scripts/ci_two_looks.py`` judges what several machines wrote
@@ -16,16 +16,19 @@ A THIRD PAGE, on the same arm (F516, F517): a page where a script makes a thousa
 both readings (``nodes_made``, ``nodes_layout``). It is read last, in one block of the same rounds and orders, so that what the two other pages read stays what was calibrated. Nothing is
 declared of these two readings either.
 
-THE BROWSERS, their loads in turn in one job, one load each in a round: retail Firefox 162; the published package, from an environment of its own with its own engine (``PUBLISHED_PYTHON``); the
-candidate, the package of this tree on the engine of this round; and on the second look the published package once more, the identical copy, which says how far two equal browsers stand on this
-machine. The order of the rounds is a Williams square of the browsers, so in it each one takes each place of a round, and follows each other one, as often as any other; the rounds are the
-number the judge asks, rounded up to a whole number of squares. The browsers of ours start in an order that turns with the machine.
+THE BROWSERS, their loads in turn in one job, one load each in a round: retail Firefox 162; the bare, the engine of this round without the client (``tests/_bare_engine.py``): started and
+driven as retail is, on the ``user.js`` and the environment that the client of the candidate gave its engine; the published package, from an environment of its own with its own engine
+(``PUBLISHED_PYTHON``); the candidate, the package of this tree on the engine of this round; and on the second look the published package once more, the identical copy, which says how far two
+equal browsers stand on this machine. The order of the rounds is a Williams square of the browsers, so in it each one takes each place of a round, and follows each other one, as often as any
+other; the rounds are the number the judge asks, rounded up to a whole number of squares of the long page and of the two other pages. The browsers of ours start in an order that turns with the machine. The bare reads the long page
+alone: the two pages below are read on the others.
 
 DECLARED DIFFERENCE (F372), what is left of it: ours is longer than retail from ``responseEnd`` to ``domContentLoadedEventEnd`` and to ``loadEventEnd``, and in the longest gap of the timer chain (on
 a new page under Windows and Linux, on the same page under Windows). Juggler's modules are imported at the birth of a content process, not at its first document; without that, ours is later still.
 The declaration is what ours is expected to read beside retail for each reading, in ``ci/two-looks.json`` (a share of retail, with a fixed part where one does not grow with the machine), with
 the noise and the margin it was measured with: the judge is red when ours grows past it and when it disappears. What the published package stands, on the same machine, from what was declared of
-it when it was published is taken away first (``scripts/ci_two_looks.py``, AGAINST RETAIL).
+it when it was published is taken away first (``scripts/ci_two_looks.py``, AGAINST RETAIL). On Linux retail is read and does not judge: the reference of ours is the bare, from the engine that
+``ci/two-looks.json`` names, so that what the client and Juggler cost a page is held to the same margin (``scripts/ci_two_looks.py``, AGAINST ITS OWN ENGINE).
 stock-test: tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers
 
 THE FAULT (``INVPW_TWO_LOOKS_FAULT``, a number of ms; empty but in a proof of the judge): the page of the candidate, and no other, waits that long in its head, before the script that reads it, so
@@ -45,6 +48,7 @@ from typing import Any, Dict, List, Tuple
 
 import _hundred_scripts
 import pytest
+from _bare_engine import BareSession, client_engine, without_client
 from _retail_reference import RetailDriver, RetailSession, retail_executable
 from _stock_twin import RETAIL_FOCUS_PREFS, BrokenControl
 from _two_looks_arm import Arm
@@ -98,9 +102,11 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
     fault = float(os.environ.get("INVPW_TWO_LOOKS_FAULT") or 0)
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     ours = ["published", "candidate"] + (["published_bis"] if look == "second" else [])
-    orders = _orders(["retail"] + ours)
-    rounds = math.ceil(config["rounds"] / len(orders)) * len(orders)
-    loads: Dict[str, List[Dict[str, float]]] = {name: [] for name in ["retail"] + ours}
+    orders = _orders(["retail", "bare"] + ours)
+    page_orders = _orders(["retail"] + ours)         # the pages that the bare does not read
+    square = math.lcm(len(orders), len(page_orders))  # the loads of a browser are one list: the rounds are whole squares of both
+    rounds = math.ceil(config["rounds"] / square) * square
+    loads: Dict[str, List[Dict[str, float]]] = {name: [] for name in ["retail", "bare"] + ours}
     sites = {name: _Site(FAULT % fault if name == "candidate" and fault else "") for name in loads}
     scripts_sites = {name: _hundred_scripts.Site() for name in loads}
     arms: Dict[str, Arm] = {}
@@ -126,23 +132,34 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
                 size = arms["candidate"].ready["inner"]
                 if any(arm.ready["inner"] != size for arm in arms.values()):
                     raise BrokenControl("BROKEN CONTROL, no finding about ours: the pages of our browsers differ in size: %r" % {name: arm.ready["inner"] for name, arm in arms.items()})
-                for round_ in range(rounds):
-                    for name in orders[round_ % len(orders)]:
-                        if name == "retail":
-                            got = _reference(lambda: _load(sites["retail"], retail, same_page, False, size))
-                            if got["inner"] != size:
-                                raise BrokenControl("BROKEN CONTROL, no finding about ours: the page of the retail window had the size %r, not %r" % (got["inner"], size))
-                        else:
-                            got = arms[name].load(sites[name].url("/page"), same_page)
-                            assert got["inner"] == size, "%s: the page of the new window has the size %r, not %r" % (name, got["inner"], size)
-                        loads[name].append(got["times"])
-                    print("round %d of %d after %.0f s" % (round_ + 1, rounds, time.monotonic() - started), flush=True)
+                # What the bare is started on is read from the engine the candidate has open, which stays open while the bare is read.
+                bare_session = without_client(lambda: BareSession(str(firefox_binary), *client_engine(arms["candidate"].process.pid)))
+                without_client(bare_session.__enter__)
+                try:
+                    bare = without_client(lambda: RetailDriver(bare_session))
+                    for round_ in range(rounds):
+                        for name in orders[round_ % len(orders)]:
+                            if name == "retail":
+                                got = _reference(lambda: _load(sites["retail"], retail, same_page, False, size))
+                                if got["inner"] != size:
+                                    raise BrokenControl("BROKEN CONTROL, no finding about ours: the page of the retail window had the size %r, not %r" % (got["inner"], size))
+                            elif name == "bare":
+                                got = without_client(lambda: _load(sites["bare"], bare, same_page, False, size))
+                                if got["inner"] != size:
+                                    raise BrokenControl("BROKEN CONTROL, no finding about ours: the page of the window of the bare had the size %r, not %r" % (got["inner"], size))
+                            else:
+                                got = arms[name].load(sites[name].url("/page"), same_page)
+                                assert got["inner"] == size, "%s: the page of the new window has the size %r, not %r" % (name, got["inner"], size)
+                            loads[name].append(got["times"])
+                        print("round %d of %d after %.0f s" % (round_ + 1, rounds, time.monotonic() - started), flush=True)
+                finally:
+                    without_client(lambda: bare_session.__exit__(None, None, None))
                 if not same_page:
                     # every load of a client that listens to nothing before the first of one that listens: a client that listened once is not one that never did
                     for reading in _hundred_scripts.READINGS:
                         listening = reading == "scripts_load_listening"
                         for round_ in range(rounds):
-                            for name in orders[round_ % len(orders)]:
+                            for name in page_orders[round_ % len(page_orders)]:
                                 url = scripts_sites[name].url("/page")
                                 if name == "retail":
                                     got = _reference(lambda url=url: _hundred_scripts.load(retail, url, False, size))
@@ -154,7 +171,7 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
                                 loads[name][round_][reading] = got["load"]
                             print("%s round %d of %d after %.0f s" % (reading, round_ + 1, rounds, time.monotonic() - started), flush=True)
                     for round_ in range(rounds):
-                        for name in orders[round_ % len(orders)]:
+                        for name in page_orders[round_ % len(page_orders)]:
                             url = scripts_sites[name].url("/nodes")
                             if name == "retail":
                                 got = _reference(lambda url=url: _hundred_scripts.load_nodes(retail, url, size))

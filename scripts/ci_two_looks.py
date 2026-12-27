@@ -4,7 +4,7 @@
     python scripts/ci_two_looks.py verdict --config ci/two-looks.json --readings DIR [--branch ci/two-looks.json]
 
 ``DIR`` holds the files the measuring test writes, one per machine (``tests/test_the_times_of_a_long_page_e2e.py``): the loads of each browser, each with its readings. A CASE is a system and an
-arm of the page (``linux/same-page``). The config names, for each case and each reading, what the CANDIDATE is compared with (the REFERENCES ``published`` and ``retail``), and for each how the
+arm of the page (``linux/same-page``). The config names, for each case and each reading, what the CANDIDATE is compared with (the REFERENCES ``published``, ``retail`` and ``bare``), and for each how the
 candidate is expected to follow it (``fixed`` ms plus ``share`` of the reference), the NOISE between machines, the MARGIN of an identical copy, the run that ESTIMATED them and the runs, others than
 that one, the choice of ``fixed`` and ``share`` was VERIFIED against. All is judged on the machine that read it: a reading of a browser there is the mean of the middle half of its loads, and the deviation of a machine is the
 candidate over the expected one, ``fixed + share x reference``, minus 1 (with ``"kind": "ms"``, the candidate minus the expected one, in ms: for a reading that is 0 on both). The deviation judged is
@@ -14,6 +14,12 @@ the mean of the machines'.
 read the same deviation.
 
 A deviation against ``published`` counts when the candidate is SLOWER; against ``retail``, whose expected value is what is declared to differ, in either direction: grown, or gone.
+
+AGAINST ITS OWN ENGINE. ``bare`` is the engine of the candidate started without the client, with the preferences and the environment the client gives it: what stands between the two is what our
+client costs a page, declared as nothing (``share`` 1, ``fixed`` 0). It is read on the long page alone: the small pages of the new window have none, and there retail counts on both systems. It counts, in either direction, in a round whose engine, the first number of the candidate's core on every record, is
+``bare_from_engine`` of the file of main or newer. There, on Linux, it takes the place of retail, which is not part of the verdict: a retail Linux draws on another clock of the frames than an engine
+that draws as on Windows, so what stands between them is not what the client costs. On Windows both count. In a round of an older engine the reading is printed and gives no verdict. A round whose
+records do not name one engine is red. The file of a branch says nothing about this reference.
 
 TWO TIMES ARE EQUAL WITHIN THE MARGIN OR UNDER A STEP OF THE PAGE'S CLOCK. A page reads these times in steps of 1 ms (``STEP_MS``), so there is nothing for it to read in a difference smaller than
 that: whatever its share of the time, the candidate and what is expected of it are equal when they stand by less than a step on the mean of the machines. The page of a thousand nodes is cross-origin
@@ -50,7 +56,8 @@ A round that COULD NOT SEE a declared difference disappear says so: for an entry
 look would stand within the limit of the verdict (a slow machine under an entry with ``fixed``, or a difference smaller than the margin) or under a step from it. That line is no red and changes no outcome.
 
 A machine that is missing, read twice or not asked for, a browser with fewer loads than ``rounds``, a reading that is not a number: red. Nothing is printed but the entries taken from the branch,
-equal, doubt, red, the differences the round could not see disappear, the two lines of AGAINST RETAIL, the line that says the round is the one of a release and what is missing. Only a red reading says more on its line: how far it stands from the expected value, the limit it passed,
+equal, doubt, red, the differences the round could not see disappear, the two lines of AGAINST RETAIL, the line that says the round is the one of a release, the readings against its own engine that
+a round only reads and what is missing. Only a red reading says more on its line: how far it stands from the expected value, the limit it passed,
 the rule and what to do.
 """
 from __future__ import annotations
@@ -67,7 +74,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 CANDIDATE = "candidate"
 COPY = "published_bis"
-REFERENCES = ("published", "retail")
+#: The candidate's engine started without the client, with the client's preferences and environment (the module's AGAINST ITS OWN ENGINE).
+BARE = "bare"
+REFERENCES = ("published", "retail", BARE)
 #: What an entry of the config can say of a reading against a reference; the last two are of a share against retail (the module's ON THE LINE OF A RELEASE).
 FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified", "between_runs", "between_runs_from")
 #: What the workflow sets to ``true`` on the line of a release, and the row that judges retail there as it reads.
@@ -109,6 +118,8 @@ def check_config(config: Dict[str, Any]) -> List[str]:
             out.append("config: %s is not a positive number" % name)
     if not config.get("cases"):
         out.append("config: no case")
+    elif any(BARE in (references or {}) for readings in config["cases"].values() for references in (readings or {}).values()) and not _run(config.get("bare_from_engine")):
+        out.append("config: bare_from_engine is not a positive whole number")
     for case, readings in (config.get("cases") or {}).items():
         if not readings:
             out.append("config: %s has no reading" % case)
@@ -346,10 +357,31 @@ def on_the_line() -> bool:
     return os.environ.get(LINE) == "true"
 
 
-def _rows(references: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any]]]:
-    """The rows a reading is judged by: the references of the config and, on the line of a release, retail as it reads."""
-    out = list(references.items())
-    entry = references.get("retail")
+def engine_of(records: Records) -> Tuple[Optional[int], str]:
+    """The engine of the round, the first number of the candidate's core on every record; None and why when the records do not name one."""
+    found = set()
+    for key, record in records.items():
+        try:
+            version = record["versions"][CANDIDATE]["core"]
+        except (KeyError, TypeError):
+            version = None
+        if not (isinstance(version, str) and re.match(r"\d+\.", version)):
+            return None, "%s, %s look, machine %d names no version of the candidate's core" % key
+        found.add(int(version.split(".")[0]))
+    if len(found) > 1:
+        return None, "the machines of the round name cores of more than one engine: %s" % ", ".join(map(str, sorted(found)))
+    return (found.pop() if found else None), ""
+
+
+def _rows(case: str, references: Dict[str, Any], bare: bool) -> List[Tuple[str, Dict[str, Any]]]:
+    """The rows a reading is judged by: the references of the config that count in this round and, on the line of a release, retail as it reads."""
+    counted = dict(references)
+    if not (bare and BARE in counted):
+        counted.pop(BARE, None)
+    elif case.startswith("linux/"):                    # the module's AGAINST ITS OWN ENGINE
+        counted.pop("retail", None)
+    out = list(counted.items())
+    entry = counted.get("retail")
     if on_the_line() and entry and "between_runs" in entry:
         out.append((RAW, entry))
     return out
@@ -372,7 +404,7 @@ def _beyond(deviations: List[float], differences: List[float], reading: str, ent
 
 #: Against each reference, what a reading has to do to be green.
 RULES = {"published": "the candidate is not slower than the published package", "retail": "the candidate differs from retail only as declared",
-         RAW: "on the line of a release, what is declared of retail still holds on what this round read"}
+         BARE: "our client costs a page nothing beside the same engine without it", RAW: "on the line of a release, what is declared of retail still holds on what this round read"}
 
 
 def _why(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float, netted: bool) -> str:
@@ -394,7 +426,7 @@ def _machines(records: Records, case: str, look: str, wanted: range, problems: L
     return [records[(case, look, machine)] for machine in wanted]
 
 
-def first_look(config: Dict[str, Any], records: Records, problems: List[str]) -> Dict[Tuple[str, str, str], bool]:
+def first_look(config: Dict[str, Any], records: Records, problems: List[str], bare: bool) -> Dict[Tuple[str, str, str], bool]:
     """(case, reading, reference) -> in doubt, on the machines of the first look. A case that is not all there is left out, with its problem."""
     out: Dict[Tuple[str, str, str], bool] = {}
     for case, readings in config["cases"].items():
@@ -402,7 +434,7 @@ def first_look(config: Dict[str, Any], records: Records, problems: List[str]) ->
         if machines is None:
             continue
         for reading, references in readings.items():
-            for reference, entry in _rows(references):
+            for reference, entry in _rows(case, references, bare):
                 differences: List[float] = []
                 values = _deviations(machines, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems, differences)
                 if len(values) == len(machines):
@@ -420,7 +452,7 @@ def doubted(found: Dict[Tuple[str, str, str], bool]) -> List[str]:
 
 
 def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str, str, str], bool], problems: List[str],
-                why: Dict[Tuple[str, str, str], str]) -> Dict[Tuple[str, str, str], bool]:
+                why: Dict[Tuple[str, str, str], str], bare: bool) -> Dict[Tuple[str, str, str], bool]:
     """(case, reading, reference) -> red. A reading the first look found equal is not red; one in doubt is judged on the machines of both looks. ``why`` takes what each red one says."""
     red = {key: False for key in found}
     for case in doubted(found):
@@ -436,7 +468,7 @@ def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str,
                 if len(copies) == len(more):
                     if abs(sum(copies) / len(copies)) > entry["margin"] and _apart(apart, reading):
                         problems.append("%s %s: the bench is broken, two copies of the published package stand apart by more than the margin" % (case, reading))
-            for reference, entry in _rows(references):
+            for reference, entry in _rows(case, references, bare):
                 if found.get((case, reading, reference)):
                     differences: List[float] = []
                     values = _deviations(both, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems, differences)
@@ -447,13 +479,13 @@ def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str,
     return red
 
 
-def unseen(config: Dict[str, Any], records: Records) -> List[str]:
+def unseen(config: Dict[str, Any], records: Records, bare: bool) -> List[str]:
     """A line for each declared difference from retail that this round could not see disappear (the module's paragraph on it)."""
     out = []
     for case, readings in config["cases"].items():
         machines = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1) if (case, "first", machine) in records]
         for reading, references in readings.items():
-            entry = references.get("retail")
+            entry = dict(_rows(case, references, bare)).get("retail")
             if not machines or not entry or (entry["share"], entry["fixed"]) == (1, 0):
                 continue
             apart: List[float] = []
@@ -472,14 +504,14 @@ def unseen(config: Dict[str, Any], records: Records) -> List[str]:
     return out
 
 
-def of_the_published(config: Dict[str, Any], records: Records) -> List[str]:
+def of_the_published(config: Dict[str, Any], records: Records, bare: bool) -> List[str]:
     """The two lines of AGAINST RETAIL in the module, on the machines of the first look: what the published package declared nothing of, and where it stands from what it declared."""
     out = []
     for case, readings in config["cases"].items():
         machines = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1) if (case, "first", machine) in records]
         machines = [record for record in machines if THEN in record]
         for reading, references in readings.items():
-            entry = references.get("retail")
+            entry = dict(_rows(case, references, bare)).get("retail")
             if not machines or not entry or entry.get("kind") == "ms" or reading in NOT_NETTED:
                 continue
             version = machines[0][THEN][0]
@@ -495,6 +527,23 @@ def of_the_published(config: Dict[str, Any], records: Records) -> List[str]:
             if stands and abs(sum(stands) / len(stands)) > entry["margin"]:
                 out.append("%s %s against retail: the published package %s stands %+.1f%% from what was declared of it on %d machines, more than the margin of %.1f%%"
                            % (case, reading, version, sum(stands) / len(stands) * 100, len(stands), entry["margin"] * 100))
+    return out
+
+
+def only_read(config: Dict[str, Any], records: Records, engine: int) -> List[str]:
+    """A line for each reading of the candidate against its own engine that a round of an older engine prints and does not judge, on the machines of the first look."""
+    out = []
+    for case, readings in config["cases"].items():
+        machines = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1) if (case, "first", machine) in records]
+        for reading, references in readings.items():
+            entry = references.get(BARE)
+            if not machines or not entry:
+                continue
+            values = _deviations(machines, CANDIDATE, BARE, reading, entry, config["rounds"], case, [])
+            if len(values) == len(machines):
+                scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
+                out.append("%s %s against %s: %+.1f%s from the expected value on %d machines, no verdict: the engine of this round is %d, the reference counts from %d"
+                           % (case, reading, BARE, sum(values) / len(values) * scale, unit, len(values), engine, config["bare_from_engine"]))
     return out
 
 
@@ -523,7 +572,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         config, taken = tightened(config, args.branch, records)
         for line in taken:
             print(line)
-    found = first_look(config, records, problems)
+    engine, unnamed = engine_of(records) if "bare_from_engine" in config else (None, "")
+    if unnamed:
+        problems.append(unnamed)
+    bare = engine is not None and engine >= config["bare_from_engine"]
+    found = first_look(config, records, problems, bare)
     why: Dict[Tuple[str, str, str], str] = {}
     again = doubted(found)
     if args.look == "first":
@@ -534,13 +587,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
                 handle.write("more=%s\n" % json.dumps(more, separators=(",", ":")))
     else:
-        judged, bad = second_look(config, records, found, problems, why), "red"
+        judged, bad = second_look(config, records, found, problems, why, bare), "red"
         problems += _unasked(config, records, again)
     if any(reference == RAW for _, _, reference in judged):
         print("this is the line of a release: retail is judged as it reads too (%s)" % RAW)
     for key, is_bad in sorted(judged.items()):
         print("%s %s against %s: %s%s" % (*key, bad if is_bad else "equal", ", " + why[key] if key in why else ""))
-    for line in unseen(config, records) + of_the_published(config, records):
+    lines = unseen(config, records, bare) + of_the_published(config, records, bare)
+    if engine is not None and not bare:
+        lines += only_read(config, records, engine)
+    for line in lines:
         print(line)
     for problem in problems:
         print("red: %s" % problem)

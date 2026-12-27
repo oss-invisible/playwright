@@ -30,7 +30,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
 
 from invisible_core import make_virtual_display
 
@@ -411,7 +411,7 @@ class RetailSession:
             if self.hidden and sys.platform == "win32":
                 self._desktop = make_virtual_display()
                 self._desktop.start()
-            env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
+            env = self._display.environ(dict(self._base_environment(), MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
             if self.reads_focus and sys.platform == "win32":
                 found = neighbours(_OPEN_PROFILES)
                 if found:     # one desktop has one foreground window: with a neighbour the reference reads the focus of the neighbour's acts
@@ -426,6 +426,18 @@ class RetailSession:
             raise
         return self
 
+    def _base_environment(self) -> Mapping[str, str]:
+        """The environment the browser is started with, before the display and Marionette add theirs."""
+        return os.environ
+
+    def _profile_prefs(self, prefs: Dict[str, Any]) -> Dict[str, Any]:
+        """The preferences the command line writes in the ``user.js`` of the profile."""
+        return prefs
+
+    def _ready_environment(self, env: Dict[str, str]) -> Dict[str, str]:
+        """The environment of one launch. It is asked for after the command line has written the ``user.js``, so what a session adds to that file is there before the browser reads it."""
+        return env
+
     def _launch(self, env: Dict[str, str], extra: Tuple[str, ...] = ()) -> None:
         """One launch of the browser on the profile of the session, with the session's ``user.js``, up to a Marionette session."""
         import webfont_probe
@@ -436,12 +448,13 @@ class RetailSession:
         prefs.update(self.prefs)
         prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
         self.font_loader_ran = False      # a new process has not run its font loader
+        prefs = self._profile_prefs(prefs)
         log = webfont_probe.open_launch_log(self._profile, self.executable, env)
         try:
             if self._desktop is not None:
-                self._process = popen_on(self._desktop.name, _marionette.command(self.executable, self._profile, prefs, *extra), env, log)
+                self._process = popen_on(self._desktop.name, _marionette.command(self.executable, self._profile, prefs, *extra), self._ready_environment(env), log)
             else:
-                self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs, *extra), env=env, stdout=log, stderr=log)
+                self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs, *extra), env=self._ready_environment(env), stdout=log, stderr=log)
         finally:
             log.close()
         port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
