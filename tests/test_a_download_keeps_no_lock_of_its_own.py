@@ -39,6 +39,8 @@ def test_no_download_keeps_a_lock_of_its_own(browser):  # noqa: F811
 
 
 def test_the_end_of_one_download_does_not_end_the_wait_for_another(browser):  # noqa: F811
+    #: `report_finished` holds the one condition of the server while `_ends_with` and `wake` take it again: a condition of a plain `Lock` would stop every download there.
+    assert type(browser.server.artifacts_changed._lock) is type(threading.RLock())
     context = _context(browser)
     first, path = _download(browser, context, "first", finished=False)
     _download(browser, context, "second", finished=False)
