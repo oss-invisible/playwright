@@ -1,0 +1,19 @@
+{
+  "line": "r80-oracle-probe",
+  "run_id": 52086118731,
+  "series_sha": "d9766863aab1a8b557eac8e8a732a82469bb8221",
+  "core_sha": "2c852f4a0ce4f2b82a543a0df8385f16d9dac486",
+  "seal_tag": "firefox-80",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "cb81dc6210060b8e76b4939dbc068564d80b8f89bd8026563fe83a6bbaa1fbe6"
+    },
+    "win-x86_64": {
+      "artifact": "asset-win-x86_64",
+      "sha256": "0935bd1d2aff455dbb811df7f739d1d4f138974e4ab9933c8f41d69fe8e98a11"
+    }
+  },
+  "core_run": 52083680198,
+  "core_commit": "2c852f4a0ce4f2b82a543a0df8385f16d9dac486"
+}

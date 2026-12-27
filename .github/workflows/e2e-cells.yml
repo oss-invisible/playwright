@@ -87,7 +87,7 @@ jobs:
     needs: [plan, core-on-index, linux-deps-cells]
     if: needs.plan.outputs.linux == 'true' && needs.core-on-index.outputs.available == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash
@@ -130,6 +130,9 @@ jobs:
           sudo apt-get $APT update
           sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
           sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The published set (the control of the A/B oracle, built for the branch round)
+        timeout-minutes: 8
+        uses: ./.github/actions/published-set
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: The published engine
@@ -156,7 +159,7 @@ jobs:
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The named tests, and the table
-        timeout-minutes: 10
+        timeout-minutes: 55
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
@@ -178,7 +181,7 @@ jobs:
     needs: [plan, core-on-index]
     if: needs.plan.outputs.windows == 'true' && needs.core-on-index.outputs.available == 'true'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 75
     # TEMP and TMP on D:, as in the e2e-windows job of e2e.yml.
     env:
       TEMP: 'D:\a\_temp'
@@ -212,6 +215,9 @@ jobs:
           printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$' || { echo "core_ref must be a hexadecimal commit sha of 7 to 40 characters"; exit 1; }
           python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
           python scripts/ci_e2e_cells.py pinned-core
+      - name: The published set (the control of the A/B oracle, built for the branch round)
+        timeout-minutes: 8
+        uses: ./.github/actions/published-set
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: The published engine
@@ -239,7 +245,7 @@ jobs:
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The named tests, and the table
-        timeout-minutes: 10
+        timeout-minutes: 55
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
