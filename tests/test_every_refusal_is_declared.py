@@ -35,7 +35,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from invisible_playwright._juggler import perimeter
+from invisible_playwright._juggler import params, perimeter
 
 SERVER = Path(perimeter.__file__).with_name("server.py")
 
@@ -169,10 +169,18 @@ def test_every_parameter_refusal_is_declared_in_the_perimeter():
         + "\nAdd each as (operation, parameter): the sentence a caller reads.")
 
 
+def _parameter_refusals_of_the_gate():
+    """The sentences `params.COMMANDS` names: the gate raises them before the handler runs
+    (`test_every_protocol_parameter_is_decided.py` proves it raises each)."""
+    return {refuse.sentence for methods in params.COMMANDS.values() for command in methods.values()
+            for refuse in command.refusals.values() if refuse.sentence is not None}
+
+
 def test_every_declared_parameter_refusal_is_still_raised():
-    stale = sorted(set(perimeter.REFUSED_PARAMETERS) - _parameter_refusals_in_the_server())
+    stale = sorted(set(perimeter.REFUSED_PARAMETERS)
+                   - _parameter_refusals_in_the_server() - _parameter_refusals_of_the_gate())
     assert not stale, (
-        "these are declared in perimeter.REFUSED_PARAMETERS and server.py no longer raises them:\n  " + "\n  ".join("%s.%s" % k for k in stale)
+        "these are declared in perimeter.REFUSED_PARAMETERS and neither server.py nor the gate raises them:\n  " + "\n  ".join("%s.%s" % k for k in stale)
         + "\nRemove them: an inventory that describes a refusal that is gone is as wrong as one that misses one.")
 
 
