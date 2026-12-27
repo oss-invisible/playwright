@@ -9019,5 +9019,16 @@
   "fix": "oss-invisible/playwright@6d8e56d872a8fb28078164a926a0f533fd6410de",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_tap_tells_what_juggler_tells_e2e.py::test_interception_turned_on_and_off",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "in the shadow mode of the network tap, the replacement of a request held when the last route goes was made by the tap as well as by JavaScript: the tap recorded a request JavaScript had not sent a message for",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
  }
 ]
