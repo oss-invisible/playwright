@@ -1,0 +1,65 @@
+name: probe-two-looks-sizes
+
+# Probe branch only: the sizes of the windows the two looks read the long page in (probe/two_looks_windows/). Measures, judges nothing.
+on:
+  push:
+    branches: [probe/80-two-looks-sizes]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  deps:
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: two-looks
+      packages: xvfb libnss3-tools libavcodec60 openbox
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  sizes:
+    name: sizes (${{ matrix.os }})
+    needs: deps
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    env:
+      SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: The Linux packages (the run's deps job)
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: Install them from the files alone
+        if: runner.os == 'Linux'
+        run: |
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The three browsers
+        timeout-minutes: 15
+        uses: ./.github/actions/two-looks-arms
+        with:
+          core-source: index
+      - name: The sizes of the windows
+        timeout-minutes: 8
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -euo pipefail
+          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u probe/two_looks_windows/sizes.py; else python -u probe/two_looks_windows/sizes.py; fi
