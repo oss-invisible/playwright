@@ -342,7 +342,8 @@ def _ours(firefox_binary: str, url: str, where: str, headless: bool, story: Call
 
 
 def _against_retail(firefox_binary: str, monkeypatch, where: str, story: Callable, wrong: Callable, differs: Callable) -> None:
-    """``story`` in retail (on Windows, the control) and in ours, hidden and on the screen: ours holds the rule of ``wrong`` and nothing of it ``differs`` from retail's."""
+    """``story`` in retail (on Windows, the control) and in ours, hidden and on the screen: ours holds the rule of ``wrong`` and nothing of it ``differs`` from retail's.
+    stock-test: tests/test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse_e2e.py::test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse"""
     with Sites() as sites:
         sites.route("B", "/frame", FRAME)
         sites.route("A", "/page", PAGE.replace("@FRAME@", sites.url("B", "/frame")))
