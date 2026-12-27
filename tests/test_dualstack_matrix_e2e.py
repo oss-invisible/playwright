@@ -133,13 +133,14 @@ class World:
         for server in self.proxy_servers:
             server.mark()
 
-    def set_network(self, held: Optional[str], aaaa_first: bool, doh_aaaa_first: bool = False, hold_https: bool = True, tls_after_ipv6: bool = False, https_after_addresses: bool = False, https_after_answers: Tuple[str, ...] = ()) -> None:
+    def set_network(self, held: Optional[str], aaaa_first: bool, doh_aaaa_first: bool = False, hold_https: bool = True, tls_after_ipv6: bool = False, https_after_addresses: bool = False, https_after_answers: Tuple[str, ...] = (), https_first: bool = False) -> None:
         """The network the next run is made in: the answer of type ``held`` of a name that has both families waits until the site has accepted a connection of the same client over the other family (``_dualstack_latency``; ``latency.RELEASE_GUARD_SECONDS``
         is the one time, a guard: when it runs out the control reads a lab blocked), at the lab's DNS and DoH, whoever asks (both browsers, the proxies); ``held`` None holds nothing (``Cell.held`` of every cell but the twin). ``aaaa_first`` is the condition ``matrix.AAAA_FIRST`` of the run (``Cell.aaaa_first``, ``Reference.aaaa_first``): the lab sends the A answer of a name only after it has sent the AAAA of the
         same name to the same client. ``tls_after_ipv6`` (``Cell.tls_after_ipv6``) holds the TLS of the IPv4 connection until the IPv6 one completed. ``doh_aaaa_first`` (``Cell.doh_aaaa_first``, a run of ours behind a road) is the order of the DoH alone: its n-th A after its n-th AAAA.
-        ``https_after_addresses`` (``Cell.https_after_addresses``) holds the HTTPS record of a name until the A and the AAAA questions of the client arrived; ``https_after_answers`` (``Cell.https_after_answers``) until the answers of those types were sent."""
+        ``https_after_addresses`` (``Cell.https_after_addresses``) holds the HTTPS record of a name until the A and the AAAA questions of the client arrived; ``https_after_answers`` (``Cell.https_after_answers``) until the answers of those types were sent.
+        ``https_first`` (``Cell.https_first``) is the mirror: the answers of the addresses of a name with an HTTPS record wait until that record was sent."""
         if self.latency is not None:
-            latency.write_network(self.latency, held, [matrix.destination_host(d) for d in matrix.HE_DESTINATIONS], aaaa_first=aaaa_first, doh_aaaa_first=doh_aaaa_first, **({} if hold_https else {"hold_https": False}), **({"tls_after_ipv6": True} if tls_after_ipv6 else {}), **({"https_after_addresses": True} if https_after_addresses else {}), **({"https_after_answers": https_after_answers} if https_after_answers else {}),
+            latency.write_network(self.latency, held, [matrix.destination_host(d) for d in matrix.HE_DESTINATIONS], aaaa_first=aaaa_first, doh_aaaa_first=doh_aaaa_first, **({} if hold_https else {"hold_https": False}), **({"tls_after_ipv6": True} if tls_after_ipv6 else {}), **({"https_after_addresses": True} if https_after_addresses else {}), **({"https_after_answers": https_after_answers} if https_after_answers else {}), **({"https_first": True} if https_first else {}),
                                   **({"tls_names": [matrix.destination_host("dual")]} if tls_after_ipv6 and held is None else {}))
 
     def read(self, path: Path) -> List[Dict[str, Any]]:
@@ -469,7 +470,7 @@ def read_build_prefs(world: World, run_id: str, side: str, case: Dict[str, Any],
 
 def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Sequence[matrix.Road], watch: bool, observed: bool = False, held: Optional[str] = None, aaaa_first: bool = False,
             probe_udp: bool = False, probe_relay_of: Optional[Tuple[Any, matrix.Road]] = None, doh_aaaa_first: bool = False, tls_after_ipv6: bool = False,
-            https_after_addresses: bool = False, https_after_answers: Tuple[str, ...] = ()) -> matrix.RunData:
+            https_after_addresses: bool = False, https_after_answers: Tuple[str, ...] = (), https_first: bool = False) -> matrix.RunData:
     """One run, in the network ``net``: the executor as a child process (closed with its tree at the deadline), its record, the declaration its browser carried, and the slices of the servers' records
     written during it. Before the marks of the logs are taken the proxies are put back to what new ones have (``World.reset_proxies``): a reset that is not answered is the record of a run that was not launched (``_not_launched``). ``observed`` (``matrix.observed_by_the_control``): the run's Firefox log is the one of the control column, and the files it left are in ``RunData.mozlog``. ``held`` is the type of answer the network of the run holds back and ``aaaa_first`` and ``doh_aaaa_first`` its order (``matrix.AAAA_FIRST``, ``Cell.doh_aaaa_first``) (``World.set_network``, written before the run starts). ``probe_relay_of`` is ``(module of the class, road)`` for a cell whose double the laboratory probes (``_dualstack_matrix.relay_probe_module``): the probe (``probe_relay``) is made before the reset and the marks, and its answer is ``RunData.relay_probe``. A run of ours on a road that is a proxy (``cells.marks_its_road``) is given a channel on the standard input and the standard output of its executor (``mark_channel`` in its case): the executor asks for a mark of the proxies when its launch has returned, ``_relay_marks`` asks every process of proxies and answers it, and a mark that was not answered is the record of a run that was not launched. Never raises: a run that produced nothing is
     a record that says so."""
@@ -488,7 +489,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     out_file.unlink(missing_ok=True)
     phase_file.unlink(missing_ok=True)
     servers_file.unlink(missing_ok=True)
-    world.set_network(held, aaaa_first, doh_aaaa_first, hold_https=matrix.RESOLUTION_DELAY_PREF not in case.get("clock_prefs", {}), tls_after_ipv6=tls_after_ipv6, https_after_addresses=https_after_addresses, https_after_answers=https_after_answers)      # with a long wait for the preferred address an early HTTPS answer starts nothing
+    world.set_network(held, aaaa_first, doh_aaaa_first, hold_https=matrix.RESOLUTION_DELAY_PREF not in case.get("clock_prefs", {}), tls_after_ipv6=tls_after_ipv6, https_after_addresses=https_after_addresses, https_after_answers=https_after_answers, https_first=https_first)      # with a long wait for the preferred address an early HTTPS answer starts nothing
     build = read_build_prefs(world, run_id, side, case, case_file, kept, net) if side != "retail" and case.get("read_prefs") else None      # ours only: retail reads its own in its run (``cells.read_retail_prefs``)
     relay_probe = probe_relay(world, net, probe_relay_of[0], probe_relay_of[1]) if probe_relay_of is not None else None      # before the reset and the marks: what the double wrote for the probe is in no slice of the run
     try:      # every run is born with the doubles of the proxies as new (retail, ours and diagnosis alike): a double that keeps a state is not left as the run before left it
@@ -955,7 +956,7 @@ def _reference_run(world: World, ref: matrix.Reference, models: Dict[str, "Model
         case["profile_model"] = str(models["retail"].directory)
     return execute(world, name, ref.executor, "retail", case, _net(world, ref.net), roads, watch=False,
                    observed=matrix.observed_by_the_control(ref.executor, ref.road, ref.workload), held=ref.held, aaaa_first=ref.aaaa_first, tls_after_ipv6=ref.tls_after_ipv6,
-                   https_after_addresses=ref.https_after_addresses, https_after_answers=ref.https_after_answers)
+                   https_after_addresses=ref.https_after_addresses, https_after_answers=ref.https_after_answers, https_first=ref.https_first)
 
 
 def _cell_run(world: World, cell: matrix.Cell, models: Dict[str, "Model"], suffix: str = "") -> matrix.RunData:
@@ -968,7 +969,7 @@ def _cell_run(world: World, cell: matrix.Cell, models: Dict[str, "Model"], suffi
             return _not_launched(world, name, cell.side, models["ours"].problem)
         case["profile_model"] = str(models["ours"].directory)
     return execute(world, name, cell.executor, cell.side, case, _net(world, cell.net), roads, watch=True,
-                   observed=matrix.observed_by_the_control(cell.executor, cell.road, cell.workload), held=cell.held, aaaa_first=cell.aaaa_first, doh_aaaa_first=cell.doh_aaaa_first, tls_after_ipv6=cell.tls_after_ipv6, https_after_addresses=cell.https_after_addresses, https_after_answers=cell.https_after_answers, probe_udp=matrix.DIRECT_UDP_CHECK in cell.checks,
+                   observed=matrix.observed_by_the_control(cell.executor, cell.road, cell.workload), held=cell.held, aaaa_first=cell.aaaa_first, doh_aaaa_first=cell.doh_aaaa_first, tls_after_ipv6=cell.tls_after_ipv6, https_after_addresses=cell.https_after_addresses, https_after_answers=cell.https_after_answers, https_first=cell.https_first, probe_udp=matrix.DIRECT_UDP_CHECK in cell.checks,
                    probe_relay_of=(probed, cell.road) if (probed := matrix.relay_probe_module(cell)) is not None else None)
 
 

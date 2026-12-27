@@ -44,7 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _dualstack_lab as lab  # noqa: E402
 from _dualstack_latency import (ACCEPT, ADDRESSES, AFTER_AAAA, ANSWERS, HELD_A, HELD_AAAA, RELEASED_BY_ACCEPT, RELEASED_BY_GUARD, RELEASED_BY_STOP, RELEASING_FAMILIES, Profile, Waiter)  # noqa: E402
-from _dualstack_heorder import https_owner  # noqa: E402
+from _dualstack_heorder import HTTPS_SENT, HTTPS_TYPE, https_owner  # noqa: E402
 
 TYPES = {1: "A", 28: "AAAA", 65: "HTTPS", 2: "NS", 5: "CNAME", 6: "SOA", 15: "MX", 16: "TXT", 12: "PTR", 255: "ANY"}
 CLASS_IN = 1
@@ -217,6 +217,8 @@ class ZoneServer:
         self._asked_addresses: Set[Tuple[Any, str, str, str]] = set()
         #: The address answers that were sent for a name whose HTTPS answer waits for them: (generation of the profile, client, name, type).
         self._sent_addresses: Set[Tuple[Any, str, str, str]] = set()
+        #: The HTTPS records that were sent for a name whose address answers wait for them (``https_first``): (generation of the profile, client, name).
+        self._https_sent: Set[Tuple[Any, str, str]] = set()
         #: The records of the answers sent, in the order they were handed over, and the thread that passes them to ``log``; no thread and no queue work when ``log`` is None.
         self._records: "queue.Queue[Union[Dict[str, object], threading.Event, object]]" = queue.Queue()
         self._writer: Optional[threading.Thread] = None
@@ -379,7 +381,7 @@ class ZoneServer:
                     self._waiters.discard(waiter)
         record = exchange.record
         if record is not None:
-            if hold.kind in (ADDRESSES, ANSWERS):
+            if hold.kind in (ADDRESSES, ANSWERS, HTTPS_SENT):
                 record["held_for"], record["released_on"] = hold.kind, hold.kind if reason == RELEASED_BY_ACCEPT else reason
             elif hold.kind == ACCEPT:
                 record["released_on"] = reason
@@ -466,6 +468,8 @@ class ZoneServer:
             notes.append(functools.partial(self._note_aaaa_sent, (generation, client, query.name)))
         if query.type_name in self.latency.answers_before_https(query.name):
             notes.append(functools.partial(self._note_address_sent, (generation, client, query.name, query.type_name)))
+        if query.type_name == HTTPS_TYPE and self.latency.https_first(https_owner(query.name)):
+            notes.append(functools.partial(self._note_https_sent, (generation, client, https_owner(query.name))))
         if notes and exchange is not None:
             def sent() -> None:
                 for note in notes:
@@ -491,6 +495,8 @@ class ZoneServer:
             answered = {(generation, client, https_owner(query.name), family) for family in self.latency.answers_before_https(query.name)}
             return _Hold(kind, guard, lambda: answered <= self._sent_addresses)
         key = (generation, client, query.name)
+        if kind == HTTPS_SENT:
+            return _Hold(kind, guard, lambda: key in self._https_sent)
         return _Hold(kind, guard, lambda: key in self._aaaa_sent)
 
     def _note_aaaa_sent(self, key: Tuple[Any, str, str]) -> None:
@@ -503,6 +509,12 @@ class ZoneServer:
         """An address answer of ``key`` was sent: the HTTPS record of the name that waits for it may go behind it."""
         with self._order_lock:
             self._sent_addresses.add(key)
+        self._wake_the_waiters()
+
+    def _note_https_sent(self, key: Tuple[Any, str, str]) -> None:
+        """An HTTPS answer of ``key`` was sent: the address answers of the name that wait for it may go behind it."""
+        with self._order_lock:
+            self._https_sent.add(key)
         self._wake_the_waiters()
 
     def _wake_the_waiters(self) -> None:

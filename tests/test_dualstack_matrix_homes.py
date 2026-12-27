@@ -345,9 +345,10 @@ class Session:
         self.events.append(("model", world.home, side))
         return e2e.Model(side, self.tmp_path / ("model-%s-%s" % (side, world.home)), {"name": "pref", "branch": "default", "value": True})
 
-    def execute(self, world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: Optional[str] = None, aaaa_first: bool = False, probe_udp: bool = False, probe_relay_of: Any = None, doh_aaaa_first: bool = False, tls_after_ipv6: bool = False, https_after_addresses: bool = False, https_after_answers: Any = ()) -> matrix.RunData:
+    def execute(self, world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: Optional[str] = None, aaaa_first: bool = False, probe_udp: bool = False, probe_relay_of: Any = None, doh_aaaa_first: bool = False, tls_after_ipv6: bool = False, https_after_addresses: bool = False, https_after_answers: Tuple[str, ...] = (), https_first: bool = False) -> matrix.RunData:
         self.events.append(("run", world.home, run_id))
-        self.runs[run_id] = {"home": world.home, "case": case, "side": side, "held": held, "aaaa_first": aaaa_first, "doh_aaaa_first": doh_aaaa_first, "tls_after_ipv6": tls_after_ipv6}
+        self.runs[run_id] = {"home": world.home, "case": case, "side": side, "held": held, "aaaa_first": aaaa_first, "doh_aaaa_first": doh_aaaa_first, "tls_after_ipv6": tls_after_ipv6,
+                             "https_after_addresses": https_after_addresses, "https_after_answers": https_after_answers, "https_first": https_first}
         return matrix.RunData(record={"launch": {"ok": True}, "errors": []})
 
     def run(self, total: int = 3) -> e2e.Measured:
@@ -393,7 +394,14 @@ def test_each_run_is_launched_with_the_ports_of_its_lab_and_the_homes_of_the_run
 
 
 def test_each_run_is_given_the_network_its_reference_or_cell_declares_what_it_holds_back_and_the_order_of_its_answers(session: Session) -> None:
-    session.run(1)      # one part with every cell, so the runs below are all in it
+    measured = session.run(1)      # one part with every cell, so the runs below are all in it
+    declared = {e2e._run_name("ours-" + c.id): c for c in measured.selected}
+    declared.update({e2e._run_name("retail-" + r.id): r for r in measured.reference_list})
+    order_of_https = ("https_after_addresses", "https_after_answers", "https_first")
+    assert {name: tuple(run[key] for key in order_of_https) for name, run in session.runs.items() if name in declared} == {name: tuple(getattr(d, key) for key in order_of_https) for name, d in declared.items() if name in session.runs}, \
+        "the place of the HTTPS record among the answers of a run is what its cell or its reference declares"
+    https_first_reference = matrix.cell_by_id("e4-https-first").ref_family
+    assert sorted(name for name, r in session.runs.items() if r["https_first"]) == sorted([e2e._run_name("ours-e4-https-first"), e2e._run_name("retail-" + https_first_reference.id)])
     direct_dual_stack = session.runs[e2e._run_name("retail-" + matrix.Reference("cli46", "standard").id)]
     assert (direct_dual_stack["held"], direct_dual_stack["aaaa_first"]) == (None, True), "retail direct on a network that holds nothing and has IPv6: the AAAA answer arrives first"
     assert session.runs[e2e._run_name("ours-direct-cli46")]["aaaa_first"] is True
@@ -426,10 +434,16 @@ def test_the_network_of_a_run_is_written_with_what_it_holds_back_and_the_order_o
     world.set_network("AAAA", False)
     world.set_network(None, False, True)
     world.set_network("AAAA", False, tls_after_ipv6=True)
+    world.set_network(None, False, https_after_addresses=True)
+    world.set_network(None, False, https_after_answers=("A", "AAAA"))
+    world.set_network(None, False, https_first=True)
     names = [matrix.destination_host(d) for d in matrix.HE_DESTINATIONS]
     assert written == [(world.latency, None, names, {"aaaa_first": True, "doh_aaaa_first": False}), (world.latency, "AAAA", names, {"aaaa_first": False, "doh_aaaa_first": False}),
                        (world.latency, None, names, {"aaaa_first": False, "doh_aaaa_first": True}),
-                       (world.latency, "AAAA", names, {"aaaa_first": False, "doh_aaaa_first": False, "tls_after_ipv6": True})]
+                       (world.latency, "AAAA", names, {"aaaa_first": False, "doh_aaaa_first": False, "tls_after_ipv6": True}),
+                       (world.latency, None, names, {"aaaa_first": False, "doh_aaaa_first": False, "https_after_addresses": True}),
+                       (world.latency, None, names, {"aaaa_first": False, "doh_aaaa_first": False, "https_after_answers": ("A", "AAAA")}),
+                       (world.latency, None, names, {"aaaa_first": False, "doh_aaaa_first": False, "https_first": True})]
 
 
 def test_the_lab_of_cli4_makes_its_own_models_because_a_model_profile_trusts_the_ca_of_the_lab_it_was_made_in(session: Session) -> None:
