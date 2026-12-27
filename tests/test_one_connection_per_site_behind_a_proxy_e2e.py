@@ -21,7 +21,9 @@ that within one context the two names do share.
 from __future__ import annotations
 
 import json
-from typing import Any, Callable, Dict, List, Tuple
+import time
+from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -41,10 +43,12 @@ ROADS = {"http": ("http", False, False), "https": ("https", False, False), "http
 #: Visits of one browser behind an HTTPS proxy, each with new names: how many connections Firefox opens for six requests made at once is a race of its own, and one visit could pass with a difference still there.
 HTTPS_VISITS = 5
 #: Visits behind an HTTPS proxy that speaks HTTP/2. Each visit is a new top-level site, so a new session with the proxy, and the browser reports that session under the site
-#: it was opened for: a browser that took it for a connection to the site does so only when the address of the name is known before the handshake with the proxy ends. Both
-#: happen inside the browser, and all it sends after it has the address goes over that session, so the lab cannot order them. A browser that took it so was seen on 2 of 5
-#: visits: 5 visits would miss it about 8 times in 100, 15 about 5 times in 10000.
+#: it was opened for: a browser that took it for a connection to the site does so only when the address of the name is known before the handshake with the proxy ends. So the lab
+#: holds that handshake until its DoH has answered the name of the visit (_HandshakeAfterTheAnswer), from the second visit on: on the first one the DoH has no session with the
+#: proxy yet, and its own handshake would wait for an answer that only comes after it. Which of the two the browser reads first is still its own, hence more than one visit.
 H2_PROXY_VISITS = 15
+#: The longest a held handshake waits for the answer: a bound against a lab that hangs, never what orders the two. A visit that reaches it fails the test as a lab failure.
+HOLD_DEADLINE_S = 10.0
 
 
 class CoalescingSite(H2SiteServer):
@@ -214,11 +218,36 @@ def _the_proxy_answers_for_the_site_too(lab: Lab, monkeypatch: Any, kind: str) -
         monkeypatch.setattr(lab, "proxy_certificate", lab.ca.leaf("proxy-covering", ["*." + ZONE], ["127.0.0.1"], None))
 
 
-def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any) -> Dict[str, Any]:
+class _HandshakeAfterTheAnswer:
+    """The TLS context of the proxy, with a new handshake held, while ``name`` is set, until the DoH of the lab has answered that name."""
+
+    def __init__(self, context: Any, doh: Any) -> None:
+        self.context = context
+        self.doh = doh
+        self.name: Optional[str] = None
+        #: the names a handshake was held for, and those of them whose answer did not come within HOLD_DEADLINE_S
+        self.held: List[str] = []
+        self.late: List[str] = []
+
+    def wrap_socket(self, sock: Any, **kwargs: Any) -> Any:
+        name = self.name
+        if name is not None:
+            self.held.append(name)
+            if not wait_until(lambda: self.doh.answers_for(name, 1), HOLD_DEADLINE_S, lambda: time.sleep(0.001)):
+                self.late.append(name)
+        return self.context.wrap_socket(sock, **kwargs)
+
+
+def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any, held: Optional[_HandshakeAfterTheAnswer] = None) -> Dict[str, Any]:
     """One visit of one browser: six requests at once to a new name, then a second name of the same certificate, then a third one the server answers 421 on a connection that did not name it."""
     first, second, third = _names(lab, site, 3)
     site.misdirected.append(third)
-    goto(_top(lab, site))
+    top = _top(lab, site)
+    if held is not None:
+        held.name = urlsplit(top).hostname
+    goto(top)
+    if held is not None:
+        held.name = None
     burst = _fetch(evaluate, pause, [_url(site, first, i) for i in range(AT_ONCE)])
     then = _fetch(evaluate, pause, [_url(site, second)])[0]
     elsewhere = _fetch(evaluate, pause, [_url(site, third)])[0]
@@ -265,7 +294,11 @@ def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road,
     _the_proxy_answers_for_the_site_too(lab, monkeypatch, kind)
     with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only, h2=h2) as (evaluate, pause, goto, proxy):
         begun = len(lab.proxy_log)
-        visits = [_visit(lab, site, evaluate, pause, goto) for _ in range(H2_PROXY_VISITS if h2 else HTTPS_VISITS if kind == "https" else 1)]
+        visits = [_visit(lab, site, evaluate, pause, goto)]
+        held = None
+        if h2:
+            held = proxy._context = _HandshakeAfterTheAnswer(proxy._context, lab.doh)
+        visits += [_visit(lab, site, evaluate, pause, goto, held) for _ in range((H2_PROXY_VISITS if h2 else HTTPS_VISITS if kind == "https" else 1) - 1)]
     connects = [r for r in lab.proxy_log[begun:] if r.get("command") == "CONNECT" and r.get("port") == site.port]
     forms = sorted({(r.get("target_kind"), r.get("outcome")) for r in connects})
     print("%s: ours %s; retail %s; the proxy was asked %s" % (road, visits, retail_visit, forms))
@@ -273,6 +306,8 @@ def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road,
     if kind == "https":
         spoken = sorted({r.get("form") for r in connects})
         assert spoken == ["h2" if h2 else "connect"], "the control: the CONNECTs of the %s road are of the form %s" % (road, spoken)
+    if held is not None:
+        assert held.held and not held.late, "LAB FAILURE: the handshakes of the proxy held for the answers of the DoH: %d, of them not answered within %s s: %s" % (len(held.held), HOLD_DEADLINE_S, held.late)
     differing = _unlike_retail(visits, retail_visit)
     assert not differing, "behind the %s proxy the site does not have the connections retail direct gives it, on %d of %d visits: ours %s, retail %s" % (road, len(differing), len(visits), differing, retail_visit)
 
