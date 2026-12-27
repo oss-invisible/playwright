@@ -13,10 +13,11 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler
 
+import _marionette
 import pytest
 from _retail_reference import RetailSession, retail_executable
 from _servers import LocalServer
-from _stock_twin import MARIONETTE_ARGS, BrokenControl, Chrome
+from _stock_twin import BrokenControl, Chrome
 from _waits import watch
 from test_the_first_frames_after_a_still_page_fall_on_the_display_grid_e2e import (
     AT_ONCE_MS,
@@ -128,8 +129,7 @@ def _at_once(waits) -> int:
 @pytest.mark.parametrize("headless, drawn", [(True, "hidden"), (False, "visible")], ids=["core_display", "users_screen"])
 def test_the_loading_animations_of_a_tab_run_and_are_drawn_only_on_the_users_screen(firefox_binary, monkeypatch, headless, drawn):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
-    prefs = dict(ANIMATED, **{"remote.prefs.recommended": False, "marionette.port": 0})
-    with _Held() as held, InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=headless, humanize=False, extra_args=MARIONETTE_ARGS, extra_prefs=prefs) as browser:
+    with _Held() as held, InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=headless, humanize=False, **_marionette.launch(ANIMATED)) as browser:
         page = browser.new_page()
         chrome = Chrome(page)
         try:

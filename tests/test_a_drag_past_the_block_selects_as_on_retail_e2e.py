@@ -107,7 +107,7 @@ def test_a_drag_past_the_block_selects_as_on_retail(firefox_binary, monkeypatch)
     with Sites() as sites:
         sites.route("A", "/page", PAGE)
         if sys.platform == "win32":
-            retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _drags(sites, driver))
+            retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _drags(sites, driver), reads_focus=True)
         else:
             retail, ours = None, ours_alone(CASE, firefox_binary, lambda driver: _drags(sites, driver))
 

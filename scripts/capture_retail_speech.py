@@ -26,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 
+import _marionette  # noqa: E402
 from _speech_witness import CATALOGUE_PREF, Catalogue, PageServer  # noqa: E402
 from webfont_probe import _Marionette, marionette_active_port  # noqa: E402
 
@@ -55,8 +56,7 @@ def read(executable: Path, page: PageServer, extra: dict) -> dict:
     catalogue = Catalogue()
     profile = tempfile.mkdtemp(prefix="retail-speech-")
     prefs = {**PROFILE, **extra, CATALOGUE_PREF: catalogue.url}
-    Path(profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in sorted(prefs.items())), encoding="utf-8")
-    process = subprocess.Popen([str(executable), "--wait-for-browser", "-headless", "-no-remote", "-profile", profile, "-marionette", "about:blank"],
+    process = subprocess.Popen(_marionette.command(str(executable), profile, prefs, "--wait-for-browser", "-headless"),
                                env=dict(os.environ, MOZ_CRASHREPORTER_DISABLE="1"))
     try:
         marionette = _Marionette(marionette_active_port(Path(profile), timeout=120))

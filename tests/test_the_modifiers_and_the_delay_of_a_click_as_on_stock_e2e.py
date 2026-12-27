@@ -21,7 +21,7 @@ import pytest
 from _stock_twin import both, run_twin
 from _window_origin import CASES
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 CASE = "1920x1080-dpr1.0"
 DELAY = 120
@@ -98,7 +98,7 @@ def _on_the_hand(firefox_binary):
 def records(firefox_binary):
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
-        stock, ours = run_twin(CASE, firefox_binary, lambda page, chrome: _steps(page))
+        stock, ours = run_twin(CASE, firefox_binary, lambda page, chrome: _steps(page), reads_focus=True)
     return {"stock": stock, "ours": ours, "hand": _on_the_hand(firefox_binary)}
 
 
