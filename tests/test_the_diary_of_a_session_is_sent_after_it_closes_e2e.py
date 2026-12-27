@@ -11,7 +11,8 @@ of the tracking (the diary, the cleaning of an address, the sending):
 - a slow server: the close is back before the server has answered and the diary waits; the closes of the next 10
   minutes send nothing, then it goes, behind those never tried;
 - a server that is off: the diary waits and goes at a later close;
-- the diary is a request of the browser: it leaves by the proxy of the launch, never by the proxy of a context;
+- the diary is a request of the browser: it leaves by the proxy of the launch, never by the proxy of a context; a proxy
+  that refuses, holds or drops it costs the session nothing, and the diary waits: it is never sent without the proxy;
 - a session that is killed: the next one seals its diary with ``clean: false`` and sends it;
 - a ``paid`` key records nothing, writes nothing and sends nothing.
 """
@@ -29,7 +30,7 @@ from invisible_core import tracking
 from invisible_core.testing.tracking import lab_key
 
 from _servers import LocalServer
-from _socks_servers import EXIT, coherent
+from _socks_servers import EXIT, Gateway, coherent
 from _tracking_server import ZEROS, TrackingServer, closed_address
 from _udp_line import measure_servers
 
@@ -42,6 +43,10 @@ SECRET_OF_THE_ADDRESS = "s3cr3t-of-the-address"
 #: How long the closes send nothing after a server that answered nothing, in seconds (PROTOCOL.md, "Sending"); the
 #: library keeps when that was in the file ``silent`` of the tracking directory.
 QUIET_S = 600
+
+#: How long the proxy that holds the diary waits for the test before it lets go by itself, in seconds: longer than any
+#: close, shorter than the 90 s after which Firefox gives a connection up.
+HELD_S = 60
 
 #: A tracking server on 127.0.0.1 reached through a proxy, as a server away from this machine is: Firefox never proxies loopback by itself, and a
 #: laboratory key sends only to loopback.
@@ -61,6 +66,28 @@ class _Form(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+class _AgainstTheDiary(Gateway):
+    """The proxy of the launch. It carries everything but the CONNECT to the server of the tracking (``port``), which it
+    ``refuses`` (SOCKS reply 2), ``holds`` (no answer until :attr:`let_go`) or ``drops`` (closed with no answer)."""
+
+    def __init__(self, what, port):
+        super().__init__(udp="relay", tcp_exit=EXIT, udp_exit=EXIT)
+        self.what, self.diary_port = what, port
+        self.let_go = threading.Event()
+        #: A held CONNECT ended its wait before the test let it go: the close waited for the proxy.
+        self.gave_up = False
+
+    def _connect(self, c, host, port):
+        if port != self.diary_port:
+            super()._connect(c, host, port)
+            return
+        self.connects.append((host, port))
+        if self.what == "refuses":
+            self._send(c, self._reply(2))
+        elif self.what == "holds" and not self.let_go.wait(HELD_S):
+            self.gave_up = True
 
 
 @pytest.fixture(scope="module")
@@ -216,6 +243,27 @@ def test_the_diary_leaves_by_the_proxy_of_the_launch(firefox_binary, engine_at_l
         assert server.refused == [] and len(server.diaries) == 1, (server.refused, len(server.diaries))
         assert ("127.0.0.1", urlsplit(server.url).port) in gateway.connects, (
             "the diary did not go through the proxy of the launch: %r" % gateway.connects)
+
+
+@pytest.mark.parametrize("what", ["refuses", "holds", "drops"])
+def test_a_proxy_against_the_diary_costs_the_session_nothing_and_the_diary_waits(
+        firefox_binary, engine_at_least, site, key_for, what):
+    engine_at_least(ENGINE)
+    with TrackingServer() as server:
+        folder = key_for(server.url)
+        port = urlsplit(server.url).port
+        with _AgainstTheDiary(what, port) as gateway:
+            try:
+                with _session(firefox_binary, proxy=gateway.proxy, udp_stun_servers=measure_servers(gateway),
+                              extra_prefs=LOOPBACK_BY_PROXY) as browser:
+                    _visit(browser, site)
+                assert not gateway.gave_up, "the close waited for the proxy"
+                assert ("127.0.0.1", port) in gateway.connects, (
+                    "the control: the diary never reached the proxy of the launch: %r" % gateway.connects)
+                assert server.diaries == [] and server.refused == [], "the diary was sent without the proxy"
+                assert len(_waiting(folder)) == 1, os.listdir(folder)
+            finally:
+                gateway.let_go.set()
 
 
 def test_the_diary_never_leaves_by_the_proxy_of_a_context(firefox_binary, engine_at_least, site, key_for):
