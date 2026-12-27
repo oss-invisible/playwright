@@ -41,7 +41,10 @@ def test_the_version_of_the_round_on_a_built_package_is_the_one_of_the_build():
 
 
 TOKEN = re.compile(r"GITHUB_TOKEN|GH_TOKEN|github\.token|secrets\.")
-STEPS_WITH_THE_TOKEN = ["id: plan", "name: The two clean venvs", "name: Which sites are the same five of five, and the minimum to write"]
+# The fetch of the engine of a line reads the repository of the engine with its read key: a step of its own, which opens no page.
+THE_ENGINE_OF_THE_LINE = "name: The engine of the line, where fetch looks (a line round)"
+STEPS_WITH_THE_TOKEN = ["id: plan", THE_ENGINE_OF_THE_LINE, "name: The two clean venvs",
+                        "name: Which sites are the same five of five, and the minimum to write"]
 
 
 def _first_line(step):
@@ -57,6 +60,8 @@ def test_the_token_is_in_exactly_three_named_steps_and_in_none_that_opens_real_s
     for step in steps:
         if "run_real_sites.py" in step:
             assert not TOKEN.search(_code(step)), "a step that runs the passes sees the token: " + _first_line(step)
+    engine = next(s for s in steps if _first_line(s) == THE_ENGINE_OF_THE_LINE)
+    assert "uses: ./.github/actions/line-engine" in engine and "run:" not in _code(engine)
     # the step of the install and the fetch launches no browser, and the steps that call gh carry the token
     install = next(s for s in steps if _first_line(s) == "name: The two clean venvs")
     assert "invisible_playwright fetch" in install and "run_real_sites.py" not in install and "xvfb-run" not in install
