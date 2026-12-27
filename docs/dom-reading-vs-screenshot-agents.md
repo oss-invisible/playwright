@@ -113,7 +113,10 @@ reproducible, so a failing run can be replayed rather than guessed at.
 
 ```bash
 uv add invisible-playwright
+uv run invisible-playwright key    # once: your free personal key
 ```
+
+You need `key` once per machine. It turns [tracking](tracking.md) on.
 
 A DOM-reading agent reads structure and acts on a selector:
 

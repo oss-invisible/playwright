@@ -54,7 +54,10 @@ literal HTML) and pass it in.
 
 ```bash
 uv add invisible-playwright pandas lxml
+uv run invisible-playwright key    # once: your free personal key
 ```
+
+You need `key` once per machine. It turns [tracking](tracking.md) on.
 
 ```python
 import io

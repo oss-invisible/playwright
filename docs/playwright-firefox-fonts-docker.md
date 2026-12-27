@@ -56,6 +56,9 @@ COPY script.py .
 CMD ["python", "script.py"]
 ```
 
+Run the container with your [tracking](tracking.md) key in `INVISIBLE_KEY`: the
+browser starts only with one ([Servers, containers and CI](tracking.md#servers-containers-and-ci)).
+
 `fc-cache -f` rebuilds the font cache after installing packages; skip it and a freshly added family can still be invisible to anything that asked before the cache refreshed. This applies whether you launch through `invisible_playwright` or plain `playwright.sync_api`: the package list and the cache rebuild are what fix the fonts, not which Python class calls `launch()`.
 
 ## Confirming the font you expect is the one that rendered

@@ -39,6 +39,9 @@ FIREFOX="$(invisible-playwright fetch)"
 which is better than asking for a path separately, because it guarantees the
 thing it names actually exists and matches the seal.
 
+Stock Playwright on that binary needs the tracking key too: see
+[Tracking](tracking.md#playwright-started-by-another-tool).
+
 Running it when everything is already correct is cheap and does nothing.
 
 ## `version`

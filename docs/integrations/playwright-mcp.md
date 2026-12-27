@@ -33,12 +33,15 @@ Written against `microsoft/playwright-mcp` as of 2026-07-27.
 ```bash
 uv add invisible-playwright
 uv run python -c "from invisible_playwright import ensure_binary; print(ensure_binary())"
+uv run invisible-playwright key    # once: your free personal key
 ```
+
+You need `key` once per machine. It turns [tracking](../tracking.md) on.
 
 Run them in a uv project; [the README's install steps](https://github.com/oss-invisible/playwright#install) create one.
 
 The second command downloads the patched Firefox on first run, caches it, and prints
-the path. Give that path to the MCP server:
+the path. The third prints the folder of your key. Give both to the MCP server:
 
 ```jsonc
 {
@@ -49,7 +52,10 @@ the path. Give that path to the MCP server:
         "@playwright/mcp@latest",
         "--browser", "firefox",
         "--executable-path", "/absolute/path/printed/above"
-      ]
+      ],
+      "env": {
+        "INVISIBLE_TRACKING_DIR": "/absolute/folder/printed/by/key"
+      }
     }
   }
 }

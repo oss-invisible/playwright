@@ -44,7 +44,11 @@ Install what you need first:
 
 ```bash
 uv add invisible-playwright pytest pytest-asyncio
+uv run invisible-playwright key    # once: your free personal key
 ```
+
+You need `key` once per machine. It turns [tracking](tracking.md) on. In CI, set
+[`INVISIBLE_KEY`](tracking.md#servers-containers-and-ci) instead.
 
 And turn on pytest-asyncio's auto mode so you do not decorate every test by hand. In
 `pytest.ini` (or the `[tool.pytest.ini_options]` table of `pyproject.toml`):

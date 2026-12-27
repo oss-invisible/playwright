@@ -23,6 +23,9 @@ two lines:
 Every session gets a distinct fingerprint (GPU, audio, screen, roughly 400
 fields) and Bezier-curve mouse motion, with no further configuration required.
 
+Before the first run, get your free personal key, once per machine:
+`uv run invisible-playwright key`. It turns [tracking](tracking.md) on.
+
 ## Sync
 
 The synchronous API, for scripts that already call `sync_playwright()` directly:

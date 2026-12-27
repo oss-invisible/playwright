@@ -38,7 +38,10 @@ since it is Python underneath anyway.
 ```bash
 uv add robotframework-browser invisible-playwright
 uv run rfbrowser init
+uv run invisible-playwright key    # once: your free personal key
 ```
+
+You need `key` once per machine. It turns [tracking](../tracking.md) on.
 
 A small library, `invisible_profile.py`, writes the profile:
 

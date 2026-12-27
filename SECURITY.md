@@ -26,6 +26,11 @@ Include:
 - Version of `invisible_playwright` and OS
 - Fix suggestion if you have one
 
+## Tracking records
+
+The same address is the contact for [tracking](docs/tracking.md). To have your
+records deleted, write there.
+
 ## Scope
 
 In scope:

@@ -129,8 +129,12 @@ CMD ["python", "agent.py"]
 ```
 
 ```bash
-docker run --rm -v engine-cache:/engines your-agent-image
+docker run --rm -v engine-cache:/engines -e INVISIBLE_KEY -v invisible-tracking:/tracking \
+  -e INVISIBLE_TRACKING_DIR=/tracking your-agent-image
 ```
+
+`INVISIBLE_KEY` is your [tracking](tracking.md) key: the browser starts only with one.
+Pass it when the container runs, never in the Dockerfile.
 
 `headless=True` on Linux draws on a hidden screen that the package starts by itself, so
 there is no display to set up and no `xvfb-run`, but the machine needs the packages the

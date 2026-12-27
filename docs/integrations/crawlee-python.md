@@ -21,7 +21,10 @@ check the signature before blaming the engine.
 
 ```bash
 uv add crawlee[playwright] invisible-playwright
+uv run invisible-playwright key    # once: your free personal key
 ```
+
+You need `key` once per machine. It turns [tracking](../tracking.md) on.
 
 The patched Firefox binary is downloaded on first launch and cached, so the first
 run is slow and every later one is not. Nothing else to install: the package brings
@@ -39,6 +42,9 @@ from crawlee.configuration import Configuration
 
 Configuration.get_global_configuration().default_browser_path = str(ensure_binary())
 ```
+
+The browser needs the tracking key on this route too: set `INVISIBLE_TRACKING_DIR` to
+the folder `key` printed ([Tracking](../tracking.md#playwright-started-by-another-tool)).
 
 **That gets you the patched engine and not the profile.** The binary is only half of
 it: the fingerprint lives in the profile generated from a seed, and
