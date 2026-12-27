@@ -181,7 +181,7 @@ def test_the_first_commands_on_a_document_that_is_still_loading(session, sites, 
 
 def test_waits_started_on_one_document_find_what_they_wait_for_on_the_next(session, sites, gates):
     async def body(context, page):
-        await page.goto(sites.url("A", "/doc?k=first"))
+        await page.goto(sites.url("A", "/doc") + "?k=first")
         selector = asyncio.ensure_future(page.wait_for_selector("#next"))
         locator = asyncio.ensure_future(page.locator("#next").wait_for())
         predicate = asyncio.ensure_future(page.wait_for_function("window.ready"))
@@ -199,10 +199,10 @@ def test_waits_started_on_one_document_find_what_they_wait_for_on_the_next(sessi
 
 def test_a_handle_of_a_document_that_has_gone_is_refused_and_the_new_one_answers(session, sites):
     async def body(context, page):
-        await page.goto(sites.url("A", "/doc?k=old"))
+        await page.goto(sites.url("A", "/doc") + "?k=old")
         element = await page.query_selector("#p")
         value = await page.evaluate_handle("({a: 1})")
-        await page.goto(sites.url("A", "/doc?k=new"))
+        await page.goto(sites.url("A", "/doc") + "?k=new")
         seen = {
             "element.inner_text": await _outcome(element.inner_text()),
             "element.evaluate": await _outcome(element.evaluate("e => e.textContent")),
@@ -221,16 +221,16 @@ def test_a_handle_of_a_document_that_has_gone_is_refused_and_the_new_one_answers
 
 def test_the_first_command_on_a_frame_of_the_same_site_and_of_another(session, sites):
     async def body(context, page):
-        await page.goto(sites.url("A", "/doc?k=top"))
+        await page.goto(sites.url("A", "/doc") + "?k=top")
         seen = {}
         for name, site in (("same", "A"), ("other", "B")):
-            frame = await _attach(page, sites.url(site, "/child?k=%s-eval" % name), name + "-eval")
+            frame = await _attach(page, sites.url(site, "/child") + "?k=%s-eval" % name, name + "-eval")
             seen[name + " evaluate first"] = [await frame.evaluate("location.hostname"), await frame.locator("#p").inner_text()]
-            queried = await _attach(page, sites.url(site, "/child?k=%s-query" % name), name + "-query")
+            queried = await _attach(page, sites.url(site, "/child") + "?k=%s-query" % name, name + "-query")
             element = await queried.query_selector("#p")
             seen[name + " query first"] = [await element.evaluate("e => e.textContent"), await queried.eval_on_selector("#p", "e => e.id"),
                                           await (await queried.frame_element()).get_attribute("id")]
-            await _attach(page, sites.url(site, "/child?k=%s-locator" % name), name + "-locator")
+            await _attach(page, sites.url(site, "/child") + "?k=%s-locator" % name, name + "-locator")
             seen[name + " frame_locator first"] = await page.frame_locator("#%s-locator" % name).locator("#p").inner_text()
         return seen
 
@@ -247,7 +247,7 @@ def test_the_first_command_on_a_frame_of_the_same_site_and_of_another(session, s
 def test_a_return_from_the_cache_answers_the_next_command(session, sites):
     async def body(context, page):
         await page.goto(sites.url("A", "/shown"))
-        await page.goto(sites.url("A", "/doc?k=away"))
+        await page.goto(sites.url("A", "/doc") + "?k=away")
         await page.go_back()
         seen = {"first evaluate": await page.evaluate("window.shown"), "then a query": await page.locator("#p").inner_text()}
         kept = await page.evaluate_handle("({a: 3})")
@@ -269,14 +269,14 @@ def test_bindings_and_init_scripts_are_there_for_the_first_evaluate(session, sit
         await page.add_init_script("window.fromInit = (window.fromInit || 0) + 1")
         read = "async () => [window.fromInit, await add(2, 3), await whoami()]"
         seen = {}
-        await page.goto(sites.url("A", "/doc?k=one"))
+        await page.goto(sites.url("A", "/doc") + "?k=one")
         seen["first document"] = await page.evaluate(read)
         seen["query"] = await page.locator("#p").inner_text()
-        await page.goto(sites.url("A", "/doc?k=two"))
+        await page.goto(sites.url("A", "/doc") + "?k=two")
         seen["second document"] = await page.evaluate(read)
         await page.expose_function("twice", lambda x: x * 2)
         seen["exposed after the load"] = await page.evaluate("twice(21)")
-        frame = await _attach(page, sites.url("B", "/child?k=bound"), "bound")
+        frame = await _attach(page, sites.url("B", "/child") + "?k=bound", "bound")
         seen["frame of another site"] = await frame.evaluate(read)
         return seen
 
@@ -310,21 +310,21 @@ def test_a_popup_and_a_blank_page_answer_their_first_command(session, sites):
 
 def test_a_frame_that_left_says_so_at_once(session, sites):
     async def body(context, page):
-        await page.goto(sites.url("A", "/doc?k=top"))
+        await page.goto(sites.url("A", "/doc") + "?k=top")
         seen = {}
         for name, site in (("same", "A"), ("other", "B")):
             # Never used: its first command comes after it has left.
-            unused = await _attach(page, sites.url(site, "/child?k=%s-unused" % name), name + "-unused")
+            unused = await _attach(page, sites.url(site, "/child") + "?k=%s-unused" % name, name + "-unused")
             await _remove(page, unused, name + "-unused")
             seen[name + " never used"] = [unused.is_detached(), await _outcome(unused.evaluate("1")), await _outcome(unused.query_selector("#p"))]
-            used = await _attach(page, sites.url(site, "/child?k=%s-used" % name), name + "-used")
+            used = await _attach(page, sites.url(site, "/child") + "?k=%s-used" % name, name + "-used")
             await used.locator("#p").inner_text()
             await used.evaluate("1")
             await _remove(page, used, name + "-used")
             seen[name + " used"] = [await _outcome(used.evaluate("1")), await _outcome(used.query_selector("#p"))]
             # A wait and a call that are running when the frame leaves end with an error, at once. It says the frame
             # left where the frame is of the page's process; for another it says what the call in flight was told.
-            waited = await _attach(page, sites.url(site, "/child?k=%s-waited" % name), name + "-waited")
+            waited = await _attach(page, sites.url(site, "/child") + "?k=%s-waited" % name, name + "-waited")
             waiting = asyncio.ensure_future(waited.wait_for_selector("#never"))
             running = asyncio.ensure_future(waited.evaluate("new Promise(() => {})"))
             await waited.evaluate("1")
@@ -343,7 +343,7 @@ def test_a_frame_that_left_says_so_at_once(session, sites):
 
 def test_a_query_and_the_callers_evaluate_share_the_elements_of_a_document(session, sites):
     async def body(context, page):
-        await page.goto(sites.url("A", "/doc?k=shared"))
+        await page.goto(sites.url("A", "/doc") + "?k=shared")
         kept = await page.evaluate_handle("({a: 7})")
         element = await page.query_selector("#p")
         seen = {
@@ -377,9 +377,9 @@ def test_every_document_reads_the_zone_and_the_language_of_its_session(session, 
     async def body(context, page):
         await page.goto(sites.url("A", "/shown"))
         seen = {"first": await page.evaluate(ZONE_READ), "number": await page.evaluate("(1234.5).toLocaleString()")}
-        frame = await _attach(page, sites.url("B", "/child?k=zone"), "zone")
+        frame = await _attach(page, sites.url("B", "/child") + "?k=zone", "zone")
         seen["frame of another site"] = await frame.evaluate(ZONE_READ)
-        await page.goto(sites.url("A", "/doc?k=away"))
+        await page.goto(sites.url("A", "/doc") + "?k=away")
         seen["second"] = await page.evaluate(ZONE_READ)
         await page.go_back()
         seen["back"] = [await page.evaluate("window.shown"), await page.evaluate(ZONE_READ)]
@@ -391,11 +391,11 @@ def test_every_document_reads_the_zone_and_the_language_of_its_session(session, 
 
 def test_every_document_of_a_context_reads_the_zone_and_the_language_of_the_context(session, sites):
     async def body(context, page):
-        await page.goto(sites.url("A", "/doc?k=context"))
+        await page.goto(sites.url("A", "/doc") + "?k=context")
         seen = {"first": await page.evaluate(ZONE_READ)}
-        frame = await _attach(page, sites.url("B", "/child?k=context-zone"), "context-zone")
+        frame = await _attach(page, sites.url("B", "/child") + "?k=context-zone", "context-zone")
         seen["frame of another site"] = await frame.evaluate(ZONE_READ)
-        await page.goto(sites.url("A", "/doc?k=context-second"))
+        await page.goto(sites.url("A", "/doc") + "?k=context-second")
         seen["second"] = await page.evaluate(ZONE_READ)
         return seen
 

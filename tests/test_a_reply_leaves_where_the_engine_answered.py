@@ -563,6 +563,9 @@ def test_a_read_made_again_in_the_next_world_of_its_frame_holds_no_place_while_i
     refused = frames.engine.next()
     frames.engine.answer({"id": refused["id"], "error": {"message": "Failed to find execution context with id = utility-one"}}, EVENT)
     assert _heard(frames, 1) == ["console"]
+    asked = frames.engine.next()        # the frame has no world to run in: the core asks the engine to make one
+    assert (asked["method"], asked["params"]) == ("Runtime.ensureExecutionContext", {"frameId": "one", "worldName": UTILITY_WORLD})
+    frames.engine.answer({"id": asked["id"], "result": {}})
     frames.injected._on_event("Runtime.executionContextCreated",
                               {"executionContextId": "utility-one-next", "auxData": {"frameId": "one", "name": UTILITY_WORLD}})
     again = frames.engine.next()
