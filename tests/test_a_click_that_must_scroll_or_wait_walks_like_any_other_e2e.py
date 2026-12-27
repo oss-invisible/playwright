@@ -1,9 +1,10 @@
 """In a real browser, a click on an element the page has to be scrolled to, or that comes late, reaches the page the way a click on an element in view does: a path
 of `pointermove`, then the press off the centre of the box (oss-invisible/playwright#764).
 
-The page is asked: it keeps every `pointermove` before the press with the scroll it was read at, and the point of the press. Before the fix such a click was ONE
-`pointermove` onto the exact centre. The order asked is a hand's: the element is there, the page scrolls, the hand goes, presses; so no `pointermove` is read at
-a scroll other than the one the press is read at. The unit test (`test_pointer_server`) holds what the engine is sent; this holds what the page hears.
+The page is asked: it keeps every `pointermove` before the press with the scroll it was read at, the time of every `wheel`, and the point of the press. Before
+the fix such a click was ONE `pointermove` onto the exact centre. The order asked is a hand's: the element is there; when it is out of view the hand goes over the
+page and turns the wheel; then it goes to the element and presses. So no `pointermove` is read after the last `wheel` at a scroll other than the one the press is
+read at, and none at all when no wheel turned. The unit test (`test_pointer_server`) holds what the engine is sent; this holds what the page hears.
 
 The points are read with `getCoalescedEvents()`, each with its own `timeStamp`: Firefox fuses the moves of one refresh into one `pointermove`, so on a slow frame
 two events as dispatched are one step twice as long, and the step judged would be the machine's. `getCoalescedEvents` is only in a secure context, hence the
@@ -23,7 +24,8 @@ BELOW_THE_FOLD = 3000
 SEEDS = (4261, 7, 991)
 
 RECORD = """<script>
-window.moves = []; window.down = null; window.clicks = 0; window.ups = 0;
+window.moves = []; window.wheels = []; window.down = null; window.clicks = 0; window.ups = 0;
+document.addEventListener('wheel', e => window.wheels.push(e.timeStamp), {capture: true, passive: true});
 document.addEventListener('pointermove', e => { if (window.down === null)
     for (const c of e.getCoalescedEvents()) window.moves.push([c.clientX, c.clientY, window.scrollY, c.timeStamp]); }, true);
 document.addEventListener('pointerdown', e => { if (window.down === null) window.down = [e.clientX, e.clientY, window.scrollY]; }, true);
@@ -94,7 +96,7 @@ def _clicked(browser, case, plans):
     else:
         page.click("#b")
         frame = page
-    seen = frame.evaluate("({moves: window.moves, down: window.down, clicks: window.clicks})")
+    seen = frame.evaluate("({moves: window.moves, wheels: window.wheels, down: window.down, clicks: window.clicks})")
     #: The points outside the frame, which its document does not hear (the frame is at the origin: same coordinates).
     seen["outside"] = page.evaluate("window.moves") if case == "in a frame" else []
     seen["plans"] = list(plans)
@@ -161,7 +163,8 @@ def _walked(seen, what):
         _at_the_speed_of_the_plan(moves + [[last[0] + 296, last[1], last[2], last[3] + 8.0]], plans, what)
     with pytest.raises(AssertionError):
         _no_step_beyond_the_reach(moves + [[last[0] + _reach(plans) + 50, last[1], last[2], last[3] + 1000.0]], plans, what)
-    assert {m[2] for m in moves} == {down[2]}, "%s: a pointermove was read before the page had scrolled to the element: %r" % (what, seen)
+    turned = seen["wheels"][-1] if seen["wheels"] else -math.inf
+    assert {m[2] for m in moves if m[3] > turned} == {down[2]}, "%s: a pointermove was read before the page had scrolled to the element: %r" % (what, seen)
 
 
 @pytest.mark.e2e
@@ -175,6 +178,7 @@ def test_a_click_walks_and_lands_off_the_centre_whether_it_scrolls_waits_or_is_i
             for case in CASES:
                 seen = _clicked(browser, case, plans)
                 _walked(seen, "%s, seed %d" % (case, seed))
+                assert bool(seen["wheels"]) == (case == "below the fold"), "%s, seed %d: the wheel turns for what is out of view, and only then: %r" % (case, seed, seen)
                 x, y, scrolled = seen["down"]
                 top = BELOW_THE_FOLD if case == "below the fold" else TOP
                 pressed[case].append((x - (LEFT + WIDTH / 2), y + scrolled - (top + HEIGHT / 2)))

@@ -19,9 +19,10 @@ import pytest
 
 pytestmark = pytest.mark.e2e
 
-#: The latency the core declares for an input event (invisible_core.juggler._behaviour.InputLatency.draw keeps it between these), and
-#: the precision of the page's timer.
-LATENCY_MIN_MS, LATENCY_MAX_MS = 2.0, 30.0
+#: How old an input event is when the page's handler reads it: the delivery latency the core declares
+#: (invisible_core.juggler._behaviour.InputLatency) plus the wait for the next tick of the engine's input clock. The typical event is at
+#: least the first of these old and one handled without delay is within the second, to the precision of the page's timer.
+AGE_MIN_MS, AGE_MAX_MS = 2.0, 30.0
 TIMER_PRECISION_MS = 1.0
 
 PAGE = """<!doctype html><body style="margin:40px"><input id=q style="width:300px">
@@ -64,16 +65,16 @@ def test_every_key_and_move_is_born_before_its_handler_runs(firefox_binary):
         # so no load of the machine can turn it: a handler that runs late only makes the age more negative.
         ages = [r[1] for r in rows]
         assert all(age < 0.0 for age in ages), (kind, rows)
-        # Not born at its dispatch: the TYPICAL event (the median of the stream) is at least the least declared latency old (the core
-        # draws it between 2 and 30 ms, invisible_core.juggler._behaviour.InputLatency; the page's timer has a precision of 1 ms).
+        # Not born at its dispatch: the TYPICAL event (the median of the stream) is at least the lower age old (the page's timer has a
+        # precision of 1 ms).
         # The load of the machine can only move this median away from zero, never towards it.
-        assert statistics.median(ages) <= -(LATENCY_MIN_MS - TIMER_PRECISION_MS), (kind, statistics.median(ages), rows)
-        # Not born further in the past than declared: AT LEAST ONE event of the stream is within the greatest declared latency.
+        assert statistics.median(ages) <= -(AGE_MIN_MS - TIMER_PRECISION_MS), (kind, statistics.median(ages), rows)
+        # Not born further in the past than declared: AT LEAST ONE event of the stream is within the upper age.
         # A late handler adds its delay to the age of its event (a loaded machine has a median delay above zero), so neither a
         # bound on each event nor one on the median is the product's; one event handled without delay proves the birth is not
         # backdated beyond the declared latency, and the load would have to delay every handler of the run to turn it red.
         youngest = max(ages)
-        assert youngest >= -(LATENCY_MAX_MS + TIMER_PRECISION_MS), (kind, youngest, rows)
+        assert youngest >= -(AGE_MAX_MS + TIMER_PRECISION_MS), (kind, youngest, rows)
 
 
 #: A latency no dispatch or load of the machine can be mistaken for: the age of an event born with it is this much, whatever the machine does.
