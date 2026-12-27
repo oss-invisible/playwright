@@ -1,0 +1,583 @@
+{
+ "declared": [],
+ "differences": [
+  {
+   "a": "<missing>",
+   "b": 1,
+   "by": {
+    "A": [],
+    "B": [
+     "parent"
+    ]
+   },
+   "calls": {
+    "A": [],
+    "B": [
+     "access"
+    ]
+   },
+   "category": "file",
+   "leaf": "file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE",
+   "seed": 0
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "proc",
+   "leaf": "proc.socket",
+   "seed": 0
+  },
+  {
+   "a": "<missing>",
+   "b": 1,
+   "by": {
+    "A": [],
+    "B": [
+     "parent"
+    ]
+   },
+   "calls": {
+    "A": [],
+    "B": [
+     "access"
+    ]
+   },
+   "category": "file",
+   "leaf": "file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE",
+   "seed": 2
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "proc",
+   "leaf": "proc.socket",
+   "seed": 2
+  },
+  {
+   "a": "<missing>",
+   "b": 1,
+   "by": {
+    "A": [],
+    "B": [
+     "parent"
+    ]
+   },
+   "calls": {
+    "A": [],
+    "B": [
+     "access"
+    ]
+   },
+   "category": "file",
+   "leaf": "file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE",
+   "seed": 10
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "proc",
+   "leaf": "proc.socket",
+   "seed": 10
+  },
+  {
+   "a": "<missing>",
+   "b": 1,
+   "by": {
+    "A": [],
+    "B": [
+     "parent"
+    ]
+   },
+   "calls": {
+    "A": [],
+    "B": [
+     "access"
+    ]
+   },
+   "category": "file",
+   "leaf": "file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE",
+   "seed": 56
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "proc",
+   "leaf": "proc.socket",
+   "seed": 56
+  },
+  {
+   "a": "<missing>",
+   "b": 1,
+   "by": {
+    "A": [],
+    "B": [
+     "parent"
+    ]
+   },
+   "calls": {
+    "A": [],
+    "B": [
+     "access"
+    ]
+   },
+   "category": "file",
+   "leaf": "file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE",
+   "seed": 323
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "proc",
+   "leaf": "proc.socket",
+   "seed": 323
+  },
+  {
+   "a": "<missing>",
+   "b": 1,
+   "by": {
+    "A": [],
+    "B": [
+     "parent"
+    ]
+   },
+   "calls": {
+    "A": [],
+    "B": [
+     "access"
+    ]
+   },
+   "category": "file",
+   "leaf": "file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE",
+   "seed": 666
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "proc",
+   "leaf": "proc.socket",
+   "seed": 666
+  },
+  {
+   "a": "<missing>",
+   "b": 1,
+   "by": {
+    "A": [],
+    "B": [
+     "parent"
+    ]
+   },
+   "calls": {
+    "A": [],
+    "B": [
+     "access"
+    ]
+   },
+   "category": "file",
+   "leaf": "file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE",
+   "seed": 2494
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "proc",
+   "leaf": "proc.socket",
+   "seed": 2494
+  }
+ ],
+ "format": "ab-host/2",
+ "idle": {
+  "A": {
+   "notified": {
+    "observed": false,
+    "polls": 241
+   },
+   "parents": [
+    "parent"
+   ],
+   "pingsenders": 1,
+   "types": [
+    "new-profile"
+   ]
+  },
+  "B": {
+   "notified": {
+    "observed": false,
+    "polls": 241
+   },
+   "parents": [
+    "parent"
+   ],
+   "pingsenders": 1,
+   "types": [
+    "new-profile"
+   ]
+  }
+ },
+ "leaves": {
+  "0": {
+   "file": 112,
+   "net": 13,
+   "proc": 10
+  },
+  "10": {
+   "file": 112,
+   "net": 13,
+   "proc": 10
+  },
+  "2": {
+   "file": 112,
+   "net": 13,
+   "proc": 10
+  },
+  "2494": {
+   "file": 112,
+   "net": 13,
+   "proc": 10
+  },
+  "323": {
+   "file": 112,
+   "net": 13,
+   "proc": 10
+  },
+  "56": {
+   "file": 112,
+   "net": 13,
+   "proc": 10
+  },
+  "666": {
+   "file": 112,
+   "net": 13,
+   "proc": 10
+  }
+ },
+ "mode": "a-b",
+ "module_check": {
+  "judged": "the modules (every .dll, .exe, .drv, .ocx or .cpl, whoever opened it), every path that another thread of the tree opened too, and every file of another kind",
+  "listed": "what only the thread that reads the signatures of the loaded modules opened, of three kinds: a .mui, a catalog, a folder above a module, a .mui or a catalog it opened",
+  "why": "how many of its loaded modules Firefox checks in a launch is the order of two idle runnables, 50 loads a pass and a pass more only when a module is loaded after the last one"
+ },
+ "mrt": {
+  "judged": "the package family `<windowsapps>\\<Name>_<PublisherId>\\<mrt>` of every .pri read in a WindowsApps package folder, and mrmcorer.dll as any path",
+  "listed": "the exact .pri files of the packages and mrmdeploy.dll, never red, always in the not-judged list with watch",
+  "why": "which index files MRT opens, and whether it loads its merge module, is the state of the image's per-user cache, which is written outside the tree"
+ },
+ "net": {
+  "counts": {
+   "A": {
+    "0": {
+     "loopback": 97,
+     "private": 2
+    },
+    "10": {
+     "loopback": 98,
+     "private": 2
+    },
+    "2": {
+     "loopback": 97,
+     "private": 2
+    },
+    "2494": {
+     "loopback": 98,
+     "private": 2
+    },
+    "323": {
+     "loopback": 101,
+     "private": 2
+    },
+    "56": {
+     "loopback": 98,
+     "private": 2
+    },
+    "666": {
+     "loopback": 98,
+     "private": 2
+    }
+   },
+   "B": {
+    "0": {
+     "loopback": 102,
+     "private": 2
+    },
+    "10": {
+     "loopback": 99,
+     "private": 2
+    },
+    "2": {
+     "loopback": 103,
+     "private": 2
+    },
+    "2494": {
+     "loopback": 105,
+     "private": 2
+    },
+    "323": {
+     "loopback": 101,
+     "private": 2
+    },
+    "56": {
+     "loopback": 102,
+     "private": 2
+    },
+    "666": {
+     "loopback": 99,
+     "private": 2
+    }
+   }
+  },
+  "covered": true,
+  "not_compared": {
+   "lab": "the documentation ranges the lab gives its fake servers and exits (LAB_NETWORKS) are the lab's, not a destination on the internet",
+   "loopback": "the engine's own processes, the oracle and the fake web talk to each other on loopback: it is the run's, not the host's network",
+   "multicast": "a multicast group (mDNS, SSDP) is the local link's, not a public destination",
+   "private": "RFC 1918, link-local, shared (100.64/10), unique local and the other ranges that are not global are the machine's own network"
+  }
+ },
+ "ours": {
+  "cache": "the cache folder the oracle gives every run is the run's own",
+  "diary": "the diary of a session is written on purpose by the product, in the folder the launch names for it (DIARY_DIR_VARIABLE): that folder and nothing else",
+  "ipc": "the shared memory and pipes it opens between its own processes are named after its own pids",
+  "package": "reading its own package is not touching the host",
+  "profile": "its own profile and the temp folders of the launch are made by the launch: the run's temp root belongs to the run, not to the host"
+ },
+ "outside_tree": {
+  "A": {},
+  "B": {}
+ },
+ "problems": [
+  "seed 0 file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE: A \"<missing>\" | B 1 (by A: - | B: parent, via access)",
+  "seed 0 proc.socket: A 1 | B \"<missing>\" (by A: parent | B: -)",
+  "seed 2 file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE: A \"<missing>\" | B 1 (by A: - | B: parent, via access)",
+  "seed 2 proc.socket: A 1 | B \"<missing>\" (by A: parent | B: -)",
+  "seed 10 file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE: A \"<missing>\" | B 1 (by A: - | B: parent, via access)",
+  "seed 10 proc.socket: A 1 | B \"<missing>\" (by A: parent | B: -)",
+  "seed 56 file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE: A \"<missing>\" | B 1 (by A: - | B: parent, via access)",
+  "seed 56 proc.socket: A 1 | B \"<missing>\" (by A: parent | B: -)",
+  "seed 323 file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE: A \"<missing>\" | B 1 (by A: - | B: parent, via access)",
+  "seed 323 proc.socket: A 1 | B \"<missing>\" (by A: parent | B: -)",
+  "seed 666 file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE: A \"<missing>\" | B 1 (by A: - | B: parent, via access)",
+  "seed 666 proc.socket: A 1 | B \"<missing>\" (by A: parent | B: -)",
+  "seed 2494 file./usr/share/X11/locale/en_US.UTF-8/XLC_LOCALE: A \"<missing>\" | B 1 (by A: - | B: parent, via access)",
+  "seed 2494 proc.socket: A 1 | B \"<missing>\" (by A: parent | B: -)"
+ ],
+ "shortcuts": {
+  "A": null,
+  "B": null
+ },
+ "stale": [],
+ "tab": {
+  "counts": {
+   "0": {
+    "A": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    },
+    "B": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    }
+   },
+   "10": {
+    "A": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    },
+    "B": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    }
+   },
+   "2": {
+    "A": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    },
+    "B": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    }
+   },
+   "2494": {
+    "A": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    },
+    "B": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    }
+   },
+   "323": {
+    "A": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    },
+    "B": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    }
+   },
+   "56": {
+    "A": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    },
+    "B": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    }
+   },
+   "666": {
+    "A": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    },
+    "B": {
+     "Isolated Web Co": 3,
+     "Privileged Cont": 1,
+     "Web Content": 3,
+     "WebExtensions": 1
+    }
+   }
+  },
+  "reason": "the number of content processes of type tab follows the idle time (a spare is prelaunched after a delay, a process with no frame left is closed after a grace period): only the presence of the kind is compared"
+ },
+ "user_root": "\\var",
+ "verdict": "red",
+ "warmup": {
+  "A": {
+   "files": [],
+   "kinds": [],
+   "measured": true,
+   "net": [
+    "parent: connect tcp AF_INET 203.0.113.10:80",
+    "parent: connect tcp AF_INET 203.0.113.12:443",
+    "parent: connect udp AF_INET 203.0.113.2:0",
+    "parent: connect udp AF_INET 203.0.113.6:0",
+    "parent: connect udp AF_INET 203.0.113.7:0",
+    "parent: connect udp AF_INET 203.0.113.1:0",
+    "parent: connect udp AF_INET6 [2600:1405:8400:480::c35]:0",
+    "parent: connect udp AF_INET6 [2600:1405:8400:481::c35]:0",
+    "parent: connect udp AF_INET6 [2600:1405:8400:489::c35]:0",
+    "parent: connect udp AF_INET6 [2600:1405:8400:f::173e:e277]:0"
+   ],
+   "seed": 0
+  },
+  "B": {
+   "files": [],
+   "kinds": [],
+   "measured": true,
+   "net": [
+    "parent: connect tcp AF_INET 203.0.113.9:443",
+    "parent: connect tcp AF_INET 203.0.113.11:80",
+    "parent: connect tcp AF_INET 203.0.113.13:443",
+    "parent: connect udp AF_INET 203.0.113.3:0",
+    "parent: connect udp AF_INET 203.0.113.4:0",
+    "parent: connect udp AF_INET 203.0.113.5:0",
+    "parent: connect udp AF_INET 203.0.113.8:0",
+    "parent: connect udp AF_INET6 [2a04:4e42:11::347]:0"
+   ],
+   "seed": 0
+  },
+  "both": {
+   "files": [],
+   "kinds": [],
+   "net": []
+  }
+ }
+}

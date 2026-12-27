@@ -16,3 +16,25 @@ It is the same as for the fixtures of tests/data/ab_host_aa. Nothing else of the
 - **Public addresses.** These become addresses of 203.0.113.0/24, one to one and in numeric order, from `.1`. There are 4 of them, all in the warm-up `net` of the two sides, and no rule reads them.
 
 The rows of `ci/ab-host-expected.json` are the output of `scripts/ci_ab_retail.py host-only` on this fixture, so their `diff_sha256` is the fixture's.
+
+# Source of the fixture of run 52178481848
+
+- what: Linux, the A/B verdict (`diff.json`) of the host oracle in the run of the line (suite wrapper.e2e.ab_host, artifact invpw-evidence-host-52178481848-1), published engine firefox-79 (Firefox 159.0) against a candidate of Firefox 162.0.2
+- repository: oss-invisible/playwright
+- run: 52178481848
+
+| fixture | origin file | sha256 of the origin file | sha256 of the fixture | bytes |
+|---|---|---|---|---|
+| diff-52178481848.json | ab-host/diff.json | a3e0c0d1e9653a69ef6f4814db683f12659ddb93d3e525c866a4bfa82a8dc294 (12047 bytes) | 45e3685c1671ff3b4ebb541ad965e4b68839d80de63abf2ab7d4e7f52ff57c13 | 12018 |
+
+## Reduction
+
+The same as for the other fixtures of this folder: the public addresses (13, all in the warm-up `net` of the two sides) become addresses of 203.0.113.0/24, one to one and in numeric order from `.1`, and `user_root` goes from `\home` to `\var`. Nothing else of the file changes.
+
+The row of `ci/ab-host-expected.json` for the socket process is written by hand: `ci_ab_retail.py host-only` writes rows of files only. The stock side of the row is measured, not read from the file: run 52185344219 of oss-invisible/playwright traced, on the same Xvfb with the same page, the engines of `archive.mozilla.org` and the candidate, and counted the children executed with `-contentproc ... socket`.
+
+| engine | socket processes started |
+|---|---|
+| stock Firefox 159.0, linux x86_64 | 1 |
+| stock Firefox 162.0.2, linux x86_64 | 0 |
+| the candidate (Firefox 162.0.2) | 0 |

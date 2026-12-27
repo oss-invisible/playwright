@@ -15,6 +15,21 @@
         "diff": "diff.json",
         "diff_sha256": "f421f25a3fba9c0dcec7d9defe246731dc6196eca02d9e7e399daffa9a805337"
       }
+    },
+    {
+      "id": "linux-proc-socket",
+      "os": "linux",
+      "category": "proc",
+      "name": "socket",
+      "published": "present",
+      "candidate": "absent",
+      "reason": "Firefox 162 has no socket process: Mozilla removed it, so the candidate starts none, as the stock Firefox 162.0.2",
+      "note": "GeckoProcessType_Socket, netwerk/ipc/SocketProcess* and the pref network.process.enabled are in FIREFOX_159_0_RELEASE and not in FIREFOX_162_0_2_RELEASE; traced on the same Xvfb, stock Firefox 159.0 starts one socket process and stock Firefox 162.0.2 and the candidate start none (run 52185344219 of oss-invisible/playwright, tests/data/ab_host_linux/SOURCES.md); no page can read the processes of a browser, and what the network does is compared by the network oracle; first seen in run 52178481848",
+      "source": {
+        "run_id": "52178481848",
+        "diff": "diff.json",
+        "diff_sha256": "45e3685c1671ff3b4ebb541ad965e4b68839d80de63abf2ab7d4e7f52ff57c13"
+      }
     }
   ]
 }
