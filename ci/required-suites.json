@@ -2855,6 +2855,13 @@
   "needs_retail": [
    "windows"
   ],
+  "retail_locales": [
+   "de",
+   "ja",
+   "ar",
+   "pt-BR",
+   "zh-CN"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
