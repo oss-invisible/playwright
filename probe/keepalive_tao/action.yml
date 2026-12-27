@@ -8,6 +8,9 @@ inputs:
   smoke:
     required: false
     default: ''
+  state:
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -102,8 +105,10 @@ runs:
         PASSES: ${{ inputs.passes }}
         SHARD: ${{ inputs.shard }}
         SMOKE: ${{ inputs.smoke }}
+        STATE: ${{ inputs.state }}
       run: |
         set -euo pipefail
-        RUN=(python -u probe/keepalive_tao/run.py --wpt wpt --venv "$RUNNER_TEMP/venv" --arms "$WORK/arms.json" --out out --passes "$PASSES" --shard "$SHARD")
+        SCRIPT=run; if [ -n "$STATE" ]; then SCRIPT=state; fi
+        RUN=(python -u "probe/keepalive_tao/$SCRIPT.py" --wpt wpt --venv "$RUNNER_TEMP/venv" --arms "$WORK/arms.json" --out out --passes "$PASSES" --shard "$SHARD")
         if [ -n "$SMOKE" ]; then RUN+=(--smoke); fi
         if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
