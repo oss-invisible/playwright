@@ -69,7 +69,7 @@ FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified", 
 LINE = "LINE_OF_A_RELEASE"
 RAW = "retail-raw"
 #: The readings the published package is never taken away from (the module's AGAINST RETAIL).
-NOT_NETTED = ("scripts_load", "scripts_load_listening")
+NOT_NETTED = ("scripts_load", "scripts_load_listening", "nodes_made", "nodes_layout")
 #: The config in the tree of a commit, and the key of a record that holds what its published package was published with: (version, cases).
 CONFIG_PATH = "ci/two-looks.json"
 THEN = "published_with"

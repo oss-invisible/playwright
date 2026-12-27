@@ -9,6 +9,10 @@ It is read after the rounds of the long page, in two blocks of the same rounds a
 network (``scripts_load_listening``). Retail is loaded in both blocks, so each reading has its retail loads of the same minutes. Nothing is declared of these two readings: ours reads what retail
 reads, within the margin, or the judge is red.
 
+A THIRD PAGE, on the same arm (F516, F517): a page where a script makes a thousand nodes and then asks a layout (``tests/_hundred_scripts.py``), the first load of a new window, one load for
+both readings (``nodes_made``, ``nodes_layout``). It is read last, in one block of the same rounds and orders, so that what the two other pages read stays what was calibrated. Nothing is
+declared of these two readings either.
+
 THE BROWSERS, their loads in turn in one job, one load each in a round: retail Firefox 162; the published package, from an environment of its own with its own engine (``PUBLISHED_PYTHON``); the
 candidate, the package of this tree on the engine of this round; and on the second look the published package once more, the identical copy, which says how far two equal browsers stand on this
 machine. The order of the rounds is a Williams square of the browsers, so in it each one takes each place of a round, and follows each other one, as often as any other; the rounds are the
@@ -142,6 +146,17 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
                                         assert min(got["heard"].values()) >= _hundred_scripts.BODIES, "%s: the client listens and was told of %r scripts" % (name, got["heard"])
                                 loads[name][round_][reading] = got["load"]
                             print("%s round %d of %d after %.0f s" % (reading, round_ + 1, rounds, time.monotonic() - started), flush=True)
+                    for round_ in range(rounds):
+                        for name in orders[round_ % len(orders)]:
+                            url = scripts_sites[name].url("/nodes")
+                            if name == "retail":
+                                got = _reference(lambda: _hundred_scripts.load_nodes(retail, url, size))
+                            else:
+                                got = arms[name].nodes(url)
+                                assert got["inner"] == size, "%s: the page of the new window has the size %r, not %r" % (name, got["inner"], size)
+                            for reading in _hundred_scripts.NODES_READINGS:
+                                loads[name][round_][reading] = got[reading]
+                        print("nodes round %d of %d after %.0f s" % (round_ + 1, rounds, time.monotonic() - started), flush=True)
                 for arm in arms.values():
                     arm.close()
         finally:

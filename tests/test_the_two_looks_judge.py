@@ -213,7 +213,7 @@ def test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_system
     assert judge.check_config(WHOLE) == []
     assert set(WHOLE["cases"]) == {"%s/%s" % (system, page) for system in ("linux", "windows") for page in ("new-page", "same-page")}
     for case, readings in WHOLE["cases"].items():
-        second_page = _hundred_scripts.READINGS if case.endswith("/new-page") else ()      # the page of a hundred scripts is read on a new window alone
+        second_page = _hundred_scripts.READINGS + _hundred_scripts.NODES_READINGS if case.endswith("/new-page") else ()      # the two small pages are read on a new window alone
         assert set(readings) == set(twin.TIMES) | set(second_page), case
         assert all(set(references) == set(judge.REFERENCES) for references in readings.values()), case
 
@@ -222,10 +222,15 @@ def test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_system
 RATIOS = [(case, name) for case, readings in WHOLE["cases"].items() for name, references in readings.items() if references["retail"].get("kind", "ratio") == "ratio"]
 
 
-def _beyond(cfg, case, name, reference):
-    """Half as much again as what the second look lets the reading stand from its expected value."""
+def _limit(cfg, case, name, reference):
+    """What the second look lets the reading stand from its expected value."""
     value = cfg["cases"][case][name][reference]
-    return 1.5 * max(cfg["red"] * value["noise"] / math.sqrt(cfg["copies"] + cfg["more"]), value["margin"])
+    return max(cfg["red"] * value["noise"] / math.sqrt(cfg["copies"] + cfg["more"]), value["margin"])
+
+
+def _beyond(cfg, case, name, reference):
+    """Half as much again as that."""
+    return 1.5 * _limit(cfg, case, name, reference)
 
 
 @pytest.mark.parametrize("case, name", RATIOS, ids=["%s-%s" % (case.replace("/", "-"), name) for case, name in RATIOS])
@@ -245,12 +250,14 @@ def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch
     # where nothing is netted, a published package that stands elsewhere says nothing of the candidate against retail
     of_retail_red = change != "as-declared" and not (change == "slower-than-published" and name in judge.NOT_NETTED)
     assert ("%s %s against retail: red" % (case, name) in out) == of_retail_red
-    # the published package stands where it was declared to, so a candidate that grew against retail grew against it too
-    assert ("%s %s against published: red" % (case, name) in out) == (change in ("grown", "slower-than-published"))
+    # the published package stands where it was declared to, so a candidate that grew against retail grew against it too, as far as
+    # that growth passes what is allowed against the published package: its arm may be the noisier one, and its limit the wider
+    grown_past_published = change == "grown" and against_retail - 1 > _limit(cfg, case, name, "published")
+    assert ("%s %s against published: red" % (case, name) in out) == (grown_past_published or change == "slower-than-published")
 
 
 def _published_stands_apart(case, name):
-    """A candidate and a retail that read alike beside a published package a half slower than both, which is what the client of 79.67.0 reads on the page of a hundred scripts."""
+    """A candidate and a retail that read alike beside a published package a half slower than both, which is what the client of 79.67.0 reads on the page of a hundred scripts and on the page of a thousand nodes."""
     return declared(case, name), {"candidate": {name: 100.0}, "retail": {name: 100.0}, "published": {name: 150.0}}
 
 

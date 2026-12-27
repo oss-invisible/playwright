@@ -9028,6 +9028,17 @@
  },
   {"test": "tests/test_the_two_judges_of_the_suites_do_not_take_each_others_place.py::test_each_runner_gets_the_judge_of_its_own_folder", "os": ["linux", "windows"], "defect": "wpt_bank/ and official_suite/ each hold a judge.py imported by its bare name, so in the whole unit suite the web tests' runner got the other one and had no passes_of", "fix": "oss-invisible/playwright@b6dc3a295a6a84966289b3b921d1d56f73c6dd50", "pr": "oss-invisible/playwright#824", "added": "2026-12-25"},
   {
+   "test": "tests/test_the_two_looks_judge.py::test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_systems",
+   "os": [
+    "linux",
+    "windows"
+   ],
+   "defect": "a page of a thousand nodes, in the first moments of a new window, made them and laid itself out slower than on retail Firefox (createElement 58% slower when cold, a layout on Windows 70% slower) and no round read it. The judge now reads both on a page of a thousand nodes; the times themselves are not yet shown within the margin, and the two-looks job stays red until they are",
+   "fix": "oss-invisible/engine@1150c38e5db8fa26a06130caf62753a7768a34d6",
+   "pr": "oss-invisible/engine#0",
+   "added": "2026-12-27"
+  },
+  {
    "added": "2026-12-26",
    "defect": "against retail the two looks judged the candidate alone, so a run where every browser moved together (published package -6.7%, candidate -7.1%) was red",
    "fix": "oss-invisible/playwright@bace5925a4cd8c3ddffa56908ac3b375b4a250dc",

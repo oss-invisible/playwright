@@ -5,7 +5,8 @@ environment of its own, so each browser of ours runs in a process: ``python _two
 
 A line of stdin is ``{"url": ..., "same_page": ...}``; the answer is a line of stdout that starts with ``ARM `` and holds ``{"times": {...}, "snapshots": n}``. The first ``ARM `` line says
 the browser is up, with the versions, the place of the package and the size of its page. The load is ``_load`` of the long page, the same gesture as on the other browsers: a page of its own, closed
-at its end. A line ``{"scripts": url, "listening": ...}`` is one load of the page of a hundred scripts (``tests/_hundred_scripts.py``), answered with what that load read.
+at its end. A line ``{"scripts": url, "listening": ...}`` is one load of the page of a hundred scripts (``tests/_hundred_scripts.py``), answered with what that load read, and a line
+``{"nodes": url}`` one load of its page of a thousand nodes.
 """
 from __future__ import annotations
 
@@ -63,6 +64,9 @@ class Arm:
     def scripts(self, url: str, listening: bool) -> Dict[str, Any]:
         return self._ask({"scripts": url, "listening": listening})
 
+    def nodes(self, url: str) -> Dict[str, Any]:
+        return self._ask({"nodes": url})
+
     def close(self) -> None:
         """Ends the process: its browser closes as stdin does, and a process that does not end is killed."""
         if self.process.poll() is not None:
@@ -114,6 +118,9 @@ def main(firefox: str) -> None:
                 ask = json.loads(line)
                 if "scripts" in ask:
                     _answer(_hundred_scripts.load(driver, ask["scripts"], ask["listening"]))
+                    continue
+                if "nodes" in ask:
+                    _answer(_hundred_scripts.load_nodes(driver, ask["nodes"]))
                     continue
                 load = _load(_Address(ask["url"]), driver, ask["same_page"], False)
                 _answer({"times": load["times"], "snapshots": len(load["snapshots"])})
