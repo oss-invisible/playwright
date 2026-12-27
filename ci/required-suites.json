@@ -2369,7 +2369,8 @@
    "tests/test_typing_a_character_without_a_key_e2e.py",
    "tests/test_wait_for_function.py",
    "tests/test_wait_for_timeout.py",
-   "tests/test_webgl_declared_limits_e2e.py"
+   "tests/test_webgl_declared_limits_e2e.py",
+   "tests/test_what_firefox_asks_for_a_page_of_a_context_is_written_as_retail_writes_it_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2750,7 +2751,8 @@
    "tests/test_two_pages_driven_together_get_their_own_releases_e2e.py",
    "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",
    "tests/test_web_font_vertical_metrics_are_directwrite_e2e.py",
-   "tests/test_webgl_declared_parameters_e2e.py"
+   "tests/test_webgl_declared_parameters_e2e.py",
+   "tests/test_what_firefox_asks_for_a_page_of_a_context_is_written_as_retail_writes_it_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
