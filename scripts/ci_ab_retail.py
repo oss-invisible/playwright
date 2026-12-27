@@ -378,6 +378,8 @@ NOTE_LOCAL_MOZILLA = ("only the host reads it (the folder under the local applic
 NOTE_HOSTS_FILE = ("only the host reads it (the hosts file of Windows, opened by the parent process and by pingsender of the candidate, as by retail Firefox 159: a name of the file counts for a lookup without a proxy; the "
                    "published engine does not open it), no page can read which files a process opens; where the names of the file count is compared by tests/test_the_hosts_file_of_the_host_is_never_read_e2e.py; "
                    "first seen in run 51301031643")
+NOTE_X11_LOCALE = ("only the host reads it (the locale database of libX11, checked with access() by the parent process of the candidate when GDK converts a window property to compound text "
+                   "under a UTF-8 locale: stack of run 52186178233), no page can read which files a process opens or checks; first seen in run 52178481848")
 #: (pattern of the normalised name of the leaf (`host.normalise_leaf`: a backslash for each `/`, `<profile>` for the home folder of the run), (published, candidate) the row is declared in, the note naming the cause).
 #: The first rule that matches names the leaf; a leaf that none matches is refused.
 HOST_ONLY_RULES = (
@@ -401,6 +403,8 @@ HOST_ONLY_RULES = (
     (re.compile(r"^<profile>\\appdata\\local\\mozilla\\firefox$"), ("present", "absent"), NOTE_LOCAL_MOZILLA),
     # Windows: the hosts file of the machine, which a lookup without a proxy reads as in a retail Firefox.
     (re.compile(r"^c:\\windows\\system32\\drivers\\etc\\hosts$"), ("absent", "present"), NOTE_HOSTS_FILE),
+    # Linux: the locale database of libX11, which the parent process of the candidate checks when it converts a window property.
+    (re.compile(r"^\\usr\\share\\X11\\locale\\en_US\.UTF-8\\XLC_LOCALE$"), ("absent", "present"), NOTE_X11_LOCALE),
 )
 
 

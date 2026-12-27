@@ -5037,6 +5037,20 @@ def test_the_row_of_the_socket_process_of_linux_covers_its_differences_of_its_ru
     assert started_again["verdict"] == "red" and started_again["stale"] == [row["id"]], "a candidate that starts the socket process makes the row stale"
 
 
+def test_the_row_of_the_locale_database_of_x11_is_what_the_script_writes_from_the_diff_of_its_run_and_covers_its_differences():
+    diff = json.loads(LINUX_SOCKET_DIFF.read_text(encoding="utf-8"))
+    (row,) = [r for r in host.load_expected(LIVE_ROWS) if r["os"] == "linux" and r["source"]["run_id"] == LINUX_SOCKET_RUN and r["category"] == "file"]
+    derived, refused = retail.derive_host_only(diff, LINUX_SOCKET_RUN, retail.sha256_file(LINUX_SOCKET_DIFF))
+    assert derived == [row], "the row is the script's output on the diff, not typed"
+    assert [e["leaf"] for e in refused] == ["proc.socket"], "the only other leaf of the run is the process, whose row is by hand: no rule names a process"
+    assert (row["name"], row["published"], row["candidate"], row["reason"]) == ("\\usr\\share\\X11\\locale\\en_US.UTF-8\\XLC_LOCALE", "absent", "present", "host only")
+    touched = [d for d in diff["differences"] if d["category"] == "file"]
+    assert len(touched) == 7 and all(d["calls"] == {"A": [], "B": ["access"]} and d["by"] == {"A": [], "B": ["parent"]} for d in touched), "only checked, never opened, and only by the parent process"
+    assert all(host._declared_covers(row, d, (), diff["user_root"]) for d in touched), "the seven differences of the file of the run are the row's"
+    other = dict(touched[0], leaf="file./usr/share/X11/locale/C/XLC_LOCALE")
+    assert not host._declared_covers(row, other, (), diff["user_root"]), "the locale database of another locale is not declared"
+
+
 def test_the_row_covers_the_four_differences_of_the_real_run_and_nothing_else():
     diff = windows_diff()
     (row,) = update_rows()

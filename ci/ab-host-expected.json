@@ -30,6 +30,21 @@
         "diff": "diff.json",
         "diff_sha256": "45e3685c1671ff3b4ebb541ad965e4b68839d80de63abf2ab7d4e7f52ff57c13"
       }
+    },
+    {
+      "id": "linux-file-usr-share-x11-locale-en-us-utf-8-xlc-locale",
+      "os": "linux",
+      "category": "file",
+      "name": "\\usr\\share\\X11\\locale\\en_US.UTF-8\\XLC_LOCALE",
+      "published": "absent",
+      "candidate": "present",
+      "reason": "host only",
+      "note": "only the host reads it (the locale database of libX11, checked with access() by the parent process of the candidate when GDK converts a window property to compound text under a UTF-8 locale: stack of run 52186178233), no page can read which files a process opens or checks; first seen in run 52178481848",
+      "source": {
+        "run_id": "52178481848",
+        "diff": "diff.json",
+        "diff_sha256": "45e3685c1671ff3b4ebb541ad965e4b68839d80de63abf2ab7d4e7f52ff57c13"
+      }
     }
   ]
 }
