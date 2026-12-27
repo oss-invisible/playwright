@@ -323,17 +323,23 @@ def serve(driver, bodies_site, anchor=None):
 
     waited = False
     container = driver.chrome.script(CONTAINER_JS)["uc"] if anchor is not None else None
+    kept = []
+
     def fresh():
         """The page of a unit, the same on every arm. With ``own_window`` (phase tap) retail opens it as the client's ``new_page`` does: a window, in a container of its own, and
-        every arm then waits for a full pool of content processes before its first load: sizing the window of one arm takes a while, and a new window that had that while loads faster."""
+        every unit of an arm then loads in the same window: sizing the window of one arm takes a while, and a new window that had that while loads faster."""
         nonlocal container
         if not ask.get("own_window"):
             return bodies._fresh_page(driver)
-        if driver.kind == "ours":
-            return settled(bodies._fresh_page(driver), driver)
-        if container is None:
-            container = driver.chrome.script(NEW_CONTAINER_JS)["uc"]
-        return settled(opened_page(bodies, driver, "win", container, ask.get("size")), driver)
+        if not kept:        # one window for every unit of the arm, opened once and never closed: the first load in it is left out of the figures when they are read
+            if driver.kind == "ours":
+                holder = bodies._fresh_page(driver)
+            else:
+                if container is None:
+                    container = driver.chrome.script(NEW_CONTAINER_JS)["uc"]
+                holder = opened_page(bodies, driver, "win", container, ask.get("size"))
+            kept.append((holder, holder.__enter__()))
+        return contextlib.nullcontext(kept[0][1])
 
     for line in sys.stdin:
         ask = json.loads(line)

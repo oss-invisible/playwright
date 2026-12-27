@@ -6,7 +6,7 @@ name: probe-nettap
 # that did not observe every request.
 on:
   push:
-    branches: [probe/80-nettap-times]
+    branches: [probe/80-nettap-kept]
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest]
-        machine: [1, 2, 3, 4, 5, 6]
+        machine: [1, 2, 3, 4]
         include:
           # The engine of run 52016272437 of oss-invisible/firefox_antidetect_patch (series 844f2c0007dc, the candidate with juggler/nettap/).
           - { os: ubuntu-24.04, system: linux-x86_64, artifact_id: 17939946566, sha256: "51c67e83598e7981dce0da8b1582dd5cc2be2ad72211c966efddc4950aa5ebb4" }
