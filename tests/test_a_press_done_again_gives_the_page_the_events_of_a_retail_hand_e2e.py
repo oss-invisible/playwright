@@ -67,11 +67,12 @@ function drawAgain(old) {
 }
 """
 
-#: The page draws its button again on its own while it is held: two frames after the first press, never after a time, and not from the mousedown.
+#: The page draws its button again on its own while it is held: in a task of its own after the first press, never after a time, and not from the
+#: mousedown. Not after frames: neither browser promises that two of them are drawn within a hold.
 ON_ITS_OWN = """
 const first = button();
 window.addEventListener("pointerdown", function () {
-  requestAnimationFrame(function () { requestAnimationFrame(function () { drawAgain(first); }); });
+  setTimeout(function () { drawAgain(first); }, 0);
 }, {capture: true, once: true});
 """
 
