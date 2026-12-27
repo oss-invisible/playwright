@@ -6629,7 +6629,7 @@
    "linux",
    "windows"
   ],
-  "defect": "After moveTo, moveBy, resizeTo or resizeBy on a maximized popup, the page read the maximized position or outer size around a restored content, unlike retail Firefox.",
+  "defect": "After moveTo, moveBy, resizeTo or resizeBy on a maximized popup, the page read the maximized position or outer size around a restored content, a state retail Firefox never shows.",
   "fix": "oss-invisible/firefox_antidetect_patch@aca6fa7d27e629779104811acd0e078d18d4d4df",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-27"
