@@ -63,12 +63,8 @@ tests.async.test_browsercontext_events::test_console_event_should_work_in_popup[
 tests.async.test_browsercontext_events::test_console_event_should_work_in_popup[firefox]	windows	F178-2
 tests.async.test_browsercontext_events::test_dialog_event_should_work_in_popup[firefox]	linux	F178d
 tests.async.test_browsercontext_events::test_dialog_event_should_work_in_popup[firefox]	windows	F178d
-tests.async.test_browsercontext_events::test_page_error_event_should_work[firefox]	linux	F178d
-tests.async.test_browsercontext_events::test_page_error_event_should_work[firefox]	windows	F178d
 tests.async.test_browsercontext_events::test_weberror_event_should_include_location[firefox]	linux	F178d
 tests.async.test_browsercontext_events::test_weberror_event_should_include_location[firefox]	windows	F178d
-tests.async.test_browsercontext_events::test_weberror_event_should_work[firefox]	linux	F178d
-tests.async.test_browsercontext_events::test_weberror_event_should_work[firefox]	windows	F178d
 tests.async.test_browsercontext_proxy::test_proxy_should_allow_none_for_optional_settings[firefox]	linux	F178l
 tests.async.test_browsercontext_proxy::test_proxy_should_allow_none_for_optional_settings[firefox]	windows	F178l
 tests.async.test_browsercontext_proxy::test_should_authenticate[firefox]	linux	F178l
@@ -643,8 +639,6 @@ tests.async.test_network::test_set_extra_http_headers_should_work_with_extra_hea
 tests.async.test_network::test_set_extra_http_headers_should_work_with_extra_headers_from_browser_context[firefox]	windows	F178p
 tests.async.test_network::test_set_extra_http_headers_should_work_with_redirects[firefox]	linux	F178h
 tests.async.test_network::test_set_extra_http_headers_should_work_with_redirects[firefox]	windows	F178h
-tests.async.test_page::test_add_style_tag_should_throw_when_added_with_content_to_the_CSP_page[firefox]	linux	F178f
-tests.async.test_page::test_add_style_tag_should_throw_when_added_with_content_to_the_CSP_page[firefox]	windows	F178f
 tests.async.test_page::test_close_event_should_work_with_window_close[firefox]	linux	F178-2
 tests.async.test_page::test_close_event_should_work_with_window_close[firefox]	windows	F178-2
 tests.async.test_page::test_close_should_run_beforeunload_if_asked_for[firefox]	linux	F178d
@@ -657,8 +651,6 @@ tests.async.test_page::test_opener_should_provide_access_to_the_opener_page[fire
 tests.async.test_page::test_opener_should_provide_access_to_the_opener_page[firefox]	windows	F178-2
 tests.async.test_page::test_opener_should_return_null_if_parent_page_has_been_closed[firefox]	linux	F178-2
 tests.async.test_page::test_opener_should_return_null_if_parent_page_has_been_closed[firefox]	windows	F178-2
-tests.async.test_page::test_page_error_should_fire[firefox]	linux	F178d
-tests.async.test_page::test_page_error_should_fire[firefox]	windows	F178d
 tests.async.test_page::test_page_error_should_handle_object[firefox]	linux	F178d
 tests.async.test_page::test_page_error_should_handle_object[firefox]	windows	F178d
 tests.async.test_page::test_page_error_should_handle_odd_values[firefox]	linux	F178d
@@ -1121,8 +1113,6 @@ tests.sync.test_browsercontext_events::test_dialog_event_should_work_in_popup1[f
 tests.sync.test_browsercontext_events::test_dialog_event_should_work_in_popup1[firefox]	windows	F178-2
 tests.sync.test_browsercontext_events::test_weberror_event_should_include_location[firefox]	linux	F178d
 tests.sync.test_browsercontext_events::test_weberror_event_should_include_location[firefox]	windows	F178d
-tests.sync.test_browsercontext_events::test_weberror_event_should_work[firefox]	linux	F178d
-tests.sync.test_browsercontext_events::test_weberror_event_should_work[firefox]	windows	F178d
 tests.sync.test_browsercontext_request_intercept::test_should_fulfill_intercepted_response[firefox]	linux	F178-3x
 tests.sync.test_browsercontext_request_intercept::test_should_fulfill_intercepted_response[firefox]	windows	F178-3x
 tests.sync.test_browsercontext_request_intercept::test_should_fulfill_response_with_empty_body[firefox]	linux	F178-3x
