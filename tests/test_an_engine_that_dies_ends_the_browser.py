@@ -72,7 +72,7 @@ def test_a_download_under_way_fails_with_the_text_of_stock(served):
     context, _page = served.context_with_a_page()
     artifact = served.download(context)
     served.conn.announce_closed()
-    assert artifact.finished.is_set() and artifact.error == TEXT
+    assert artifact.finished and artifact.error == TEXT
 
 
 def test_a_download_already_finished_keeps_its_end(served):

@@ -6700,8 +6700,9 @@ class ArtifactDispatcher(Dispatcher):
 
     ⛔ CREATED WHEN THE ENGINE SAYS `Browser.downloadCreated`, finished when it
     says `Browser.downloadFinished`. Both arrive on the reader thread; the
-    methods below run on a caller's thread and wait for the finish with an
-    Event, so a `save_as` asked mid-transfer returns the complete file.
+    methods below run on a caller's thread and wait for the finish on the one
+    condition of the server's artifacts (`Server.artifacts_changed`), so a
+    `save_as` asked mid-transfer returns the complete file.
     """
 
     TYPE = "Artifact"
@@ -6720,24 +6721,45 @@ class ArtifactDispatcher(Dispatcher):
                  path: str) -> None:
         self.uuid = uuid
         self.path = path
-        self.finished = _Decides()
+        #: Read and written under `server.artifacts_changed`, as `error` and `_decided` are.
+        self.finished = False
+        #: `decided` of each call waiting for the end (`way_out.keeping_the_place`): called as the engine says it, before any waiter is woken.
+        self._decided: List[Callable[[], None]] = []
         self.error: Optional[str] = None
-        #: Held while the file is being copied or opened: the end of the context waits for it before it removes the file.
-        self._reading = threading.Lock()
+        #: How many `save_as` or streams are reading the file: the end of the context waits for none before it removes it.
+        self._readers = 0
         super().__init__(server, parent, {"absolutePath": path})
 
     def report_finished(self, error: Optional[str]) -> None:
         """The first end of a download is its end, as in stock (`Artifact.reportFinished`): a finish that arrives after the browser
         has gone changes nothing."""
-        if self._ends_with(error):
-            self.finished.set()
+        with self.server.artifacts_changed:
+            if not self._ends_with(error):
+                return
+            for decided in self._decided:
+                decided()
+            self.wake()
 
     def _ends_with(self, error: Optional[str]) -> bool:
         """Note how the download ends; False when it had ended already. Who waits is woken by the caller."""
-        if self.finished.is_set() or self.error is not None:
-            return False
-        self.error = error
-        return True
+        with self.server.artifacts_changed:
+            if self.finished or self.error is not None:
+                return False
+            self.error = error
+            return True
+
+    def wake(self) -> None:
+        """Wake who waits, with nothing decided for a call still on the list: the end of the browser, once its contexts are gone."""
+        with self.server.artifacts_changed:
+            self._decided = []
+            self.finished = True
+            self.server.artifacts_changed.notify_all()
+
+    def _told_when_finished(self, decided: Optional[Callable[[], None]]) -> None:
+        """`decided` of a call about to wait for the end; None, or once it has ended, keeps nothing."""
+        with self.server.artifacts_changed:
+            if decided is not None and not self.finished:
+                self._decided.append(decided)
 
     def released(self) -> None:
         """⛔ THE BROWSER'S INDEX BY UUID LET GO TOO: it kept every download of
@@ -6748,8 +6770,23 @@ class ArtifactDispatcher(Dispatcher):
     def wait_for_readers(self) -> None:
         """Return once no `save_as` is copying the file and no stream of it is being opened. Called with the artifact already disposed, so a
         reader that comes later is refused."""
-        with waiting.held(self._reading):
-            pass
+        sleeps = waiting.Sleeps(self.server.artifacts_changed)
+        with self.server.artifacts_changed:
+            while self._readers:
+                sleeps.sleep(None)
+
+    @contextlib.contextmanager
+    def _reading_the_file(self):
+        """The file is being copied or opened: `wait_for_readers` waits for the end of it. Refused once the target is gone."""
+        with self.server.artifacts_changed:
+            self._refuse_if_gone()
+            self._readers += 1
+        try:
+            yield
+        finally:
+            with self.server.artifacts_changed:
+                self._readers -= 1
+                self.server.artifacts_changed.notify_all()
 
     def _refuse_if_gone(self) -> None:
         if self.disposed:
@@ -6759,11 +6796,12 @@ class ArtifactDispatcher(Dispatcher):
         """Wait for the download to end, or for the target to go: a page, a context or a browser that closes ends the wait. A download
         failed by the end of the browser is woken once its contexts are gone, so the error follows `close` and `__dispose__`."""
         with keeping_the_place() as decided:
-            self.finished.waits(decided)
+            self._told_when_finished(decided)
             waiting.about_to_wait(False)
-            while not self.finished.wait(0.2):
-                if self.disposed and self.error is None:
-                    raise ProtocolException("Target page, context or browser has been closed")
+            with self.server.artifacts_changed:
+                while not self.server.artifacts_changed.wait_for(lambda: self.finished, 0.2):
+                    if self.disposed and self.error is None:
+                        raise ProtocolException("Target page, context or browser has been closed")
 
     def _wait(self) -> None:
         self._until_finished()
@@ -6779,15 +6817,13 @@ class ArtifactDispatcher(Dispatcher):
         import shutil
         target = params["path"]
         os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
-        with self._reading:
-            self._refuse_if_gone()
+        with self._reading_the_file():
             shutil.copyfile(self.path, target)
         return None
 
     def op_save_as_stream(self, params: Dict) -> Any:
         self._wait()
-        with waiting.held(self._reading):
-            self._refuse_if_gone()
+        with self._reading_the_file():
             return {"stream": StreamDispatcher(self.server, self, self.path).channel}
 
     def op_stream(self, params: Dict) -> Any:
@@ -6798,7 +6834,7 @@ class ArtifactDispatcher(Dispatcher):
         return {"value": self.error}
 
     def op_cancel(self, params: Dict) -> Any:
-        if not self.finished.is_set():
+        if not self.finished:
             self.parent.browser.conn.send("Browser.cancelDownload",
                                           {"uuid": self.uuid}, timeout=None)
         return None
@@ -6806,9 +6842,10 @@ class ArtifactDispatcher(Dispatcher):
     def op_delete(self, params: Dict) -> Any:
         self.op_cancel(params)
         with keeping_the_place() as decided:
-            self.finished.waits(decided)
+            self._told_when_finished(decided)
             waiting.about_to_wait(False)
-            self.finished.wait(10)
+            with self.server.artifacts_changed:
+                self.server.artifacts_changed.wait_for(lambda: self.finished, 10)
         try:
             os.remove(self.path)
         except OSError:
@@ -7843,7 +7880,7 @@ class BrowserDispatcher(Dispatcher):
                     context.announce_closed()
         finally:
             for artifact in ended:
-                artifact.finished.wake()
+                artifact.wake()
 
     def _engine_ended(self) -> None:
         """The engine's connection has ended without anybody closing the browser: the client is told what `op_close` tells it."""

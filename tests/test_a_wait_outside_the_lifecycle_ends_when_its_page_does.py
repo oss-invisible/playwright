@@ -15,7 +15,7 @@ import pytest
 
 from invisible_core.juggler.connection import TargetClosedError
 from invisible_playwright._juggler.dispatcher import ProtocolException
-from invisible_playwright._juggler.server import ArtifactDispatcher, FrameDispatcher, PageDispatcher, _Decides
+from invisible_playwright._juggler.server import ArtifactDispatcher, FrameDispatcher, PageDispatcher
 
 pytestmark = pytest.mark.unit
 
@@ -161,7 +161,9 @@ def test_the_page_says_it_is_over_the_same_way_whichever_way_it_ends():
 
 def _bare_artifact():
     artifact = object.__new__(ArtifactDispatcher)
-    artifact.finished = _Decides()
+    artifact.server = types.SimpleNamespace(artifacts_changed=threading.Condition())
+    artifact.finished = False
+    artifact._decided = []
     artifact.error = None
     artifact.disposed = False
     return artifact
