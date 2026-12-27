@@ -7,7 +7,8 @@ What is measured, on both browsers alike: the time on the clock of the server wh
 The three ways a site opens a new browsing context, in turn: a popup (``window.open`` with a size), a new tab (``window.open`` without features) and a link with ``target=_blank``. The tab a client opens with ``new_page()`` and ``goto()`` has no
 gesture on any page, so no site can read when its request started: the tab of this test is the one a site opens.
 
-The key of the gesture is the system's (SendInput on Windows, XTEST on Linux), on both browsers, so the input path of the client is not in the measure. Retail is Mozilla's Firefox with nothing that drives it, on a fresh profile, with the window where
+The key of the gesture is the system's (SendInput on Windows, XTEST on Linux), on both browsers, so the input path of the client is not in the measure. Both browsers run with a gesture that does not expire (``GESTURE_NEVER_EXPIRES``), so an
+opening is judged by its time and never by that clock. Retail is Mozilla's Firefox with nothing that drives it, on a fresh profile, with the window where
 the product's one is. The opener is on its command line on Linux; on Windows its address is handed to the running browser, as a click on a link in another program does, because a Firefox started there with the address on its command line sometimes
 never asks for it (one start in sixty on a GitHub runner, none in sixty by this road). The two browsers take turns in blocks (ours, retail, retail, ours, ...) on the same machine, each block a fresh browser. The number of a block is the mean of the middle half of its openings,
 the ratio of ours to retail is taken for each pair of blocks next in time, and the median of the ratios is judged: within 5% two times are the same.
@@ -33,6 +34,7 @@ import pytest
 
 from _retail_reference import PROFILE_PREFS, end_session_processes, retail_executable
 from _servers import LocalServer
+from _waits import GESTURE_NEVER_EXPIRES
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
@@ -229,7 +231,7 @@ class Retail:
 
     async def __aenter__(self):
         self.profile = tempfile.mkdtemp(prefix="opening-retail-")
-        prefs = dict(PROFILE_PREFS, **{"widget.windows.window_occlusion_tracking.enabled": False})
+        prefs = dict(PROFILE_PREFS, **GESTURE_NEVER_EXPIRES, **{"widget.windows.window_occlusion_tracking.enabled": False})
         prefs.pop("marionette.port")
         if WINDOWS:
             prefs["browser.link.open_newwindow.override.external"] = 1  # the handed address takes the tab of the start page: one tab, as from the command line
@@ -266,7 +268,8 @@ class Ours:
     async def __aenter__(self):
         from invisible_playwright.async_api import InvisiblePlaywright
 
-        self.session = InvisiblePlaywright(seed=42, pin=PIN, binary_path=self.binary, humanize=False, headless=False)
+        self.session = InvisiblePlaywright(seed=42, pin=PIN, binary_path=self.binary, humanize=False, headless=False,
+                                           extra_prefs=GESTURE_NEVER_EXPIRES)
         browser = await self.session.__aenter__()
         context = await browser.new_context()
         self.page = await context.new_page()
