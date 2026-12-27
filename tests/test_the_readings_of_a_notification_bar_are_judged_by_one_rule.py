@@ -25,6 +25,17 @@ def test_a_distance_that_follows_the_height_is_right(steps):
     assert broken_facts(steps) == []
 
 
+#: The bar leaving in retail 162 on Windows at 125% (run 52146997504): 39.2 pixels of content for 38 of rounded height in one frame.
+RETAIL_AT_125 = [[692, 124.80000305175781, 822], [713, 103.19999694824219, 822], [722, 94.4000015258789, 822], [726, 90.4000015258789, 822],
+                 [727, 88.80000305175781, 822], [729, 87.19999694824219, 822], [730, 86.4000015258789, 822], [730, 85.5999984741211, 822],
+                 [731, 84.80000305175781, 822]]
+
+
+def test_a_rounded_height_may_part_from_a_device_pixel_only_at_a_fractional_scale():
+    assert broken_facts(RETAIL_AT_125, device_pixel=0.8) == []
+    assert broken_facts(RETAIL_AT_125) == ["the content is never ahead of the height"]
+
+
 def test_the_bar_leaving_is_judged_the_same_way():
     assert broken_facts([[907, 133, 1048], [932, 133, 1048], [947, 93, 1048]]) == []
 
