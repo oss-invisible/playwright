@@ -9910,5 +9910,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@9335621140d0bd3f55f06f341328eb876155cbb7",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_reference_firefox_has_seen_the_notices.py::test_every_launch_of_a_reference_has_seen_the_notices",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a reference Firefox of the tests had not seen Mozilla's notices: the bar of the updated privacy notice stood above its page, and every number read in its window moved by 41 px",
+  "fix": "oss-invisible/playwright@5ae2cbd91432f2832e4ed776af78eff030793a56",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  }
 ]
