@@ -116,9 +116,10 @@ def test_the_ceiling_of_a_new_page_under_windows_follows_the_time_of_retail(tmp_
 @pytest.mark.parametrize("name, retail_ms, longer, red", [("dom_content_loaded", 9.5, 7.95, False), ("load", 16.0, 8.6, False), ("dom_content_loaded", 8.0, 0.0, True),
                                                           ("load", 13.0, 0.0, True)], ids=["dcl-slow-job-51823879333", "load-slow-job-51823879333", "dcl-gone", "load-gone"])
 def test_the_ceilings_of_the_same_page_under_windows_follow_the_time_of_retail(tmp_path, monkeypatch, name, retail_ms, longer, red):
-    """The job of run 51823879333 was red on ceilings in ms: its machine is slower, and as a ratio to retail it reads what is declared."""
-    cfg = records.declared("windows/same-page", name)
-    del cfg["cases"]["windows/same-page"][name]["published"]
+    """The job of run 51823879333 was red on ceilings in ms: its machine is slower, and as a ratio to retail it reads what is declared. The shares, noises and margins are the ones that job was judged
+    with, of ci/two-looks.json at 5007b5c27, written here: the file of the tree holds what is declared of the version under test, which may declare no difference at all."""
+    share, noise, margin = {"dom_content_loaded": (1.769, 0.025, 0.06), "load": (1.539, 0.023, 0.05)}[name]
+    cfg = records.config({"windows/same-page": {name: {"retail": records.entry(share, noise, margin)}}})
     published = records.as_declared(cfg, "windows/same-page", name, retail_ms)
     arms = {"retail": {name: retail_ms}, "published": {name: published}, "candidate": {name: retail_ms + longer}}
     assert records.red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
