@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "tests"))
 sys.path.insert(0, str(HERE))
 
-ARMS = ["e", "e2", "es", "a", "a2", "b", "b0", "b1", "c", "d", "d1", "d2"]
+ARMS = ["e", "es", "a", "a2", "b", "b0", "b1", "b1f", "p0", "p1", "p2", "p3", "p4", "p5", "p6", "d2"]
 ANSWER_S = 400
 
 
@@ -85,8 +85,10 @@ def main(out_path):
     mode, rounds, ff = os.environ["MODE"], int(os.environ.get("ROUNDS", "36")), os.environ["FF"]
     root = tempfile.mkdtemp(prefix="invpw-arms-", dir=os.environ.get("RUNNER_TEMP"))
     noactor = omni.copy_without(ff, os.path.join(root, "noactor"), "noactor")
-    noagents = omni.copy_without(ff, os.path.join(root, "noagents"), "noagents")
-    binaries = {"b": noactor, "b0": noactor, "b1": noactor, "c": noagents}
+    from _retail_reference import retail_executable
+
+    nofonts = omni.copy_without_fonts(noactor, retail_executable(), os.path.join(root, "nofonts"))
+    binaries = dict({"b": noactor, "b0": noactor, "b1": noactor, "b1f": nofonts}, **{"p%d" % i: noactor for i in range(7)})
     sites, arms, inner, missing = {}, {}, None, []
     with open(out_path, "w", encoding="utf-8") as out:
         def keep(record):
@@ -98,7 +100,7 @@ def main(out_path):
                 sites[name] = _Site().__enter__()
                 try:
                     arm = Arm(name, binaries.get(name, ff), inner)
-                    print("%s ready: %s" % (name, arm.ready), flush=True)
+                    print("%s ready: %s" % (name, {k: v for k, v in arm.ready.items() if k not in ("declared", "names")}), flush=True)
                     keep({"arm": name, "ready": arm.ready})
                     if name == "e":
                         first = arm.load(sites[name].url("/page"), False)
@@ -144,6 +146,9 @@ def main(out_path):
         print("%-3s n %d  dcl %.1f  load %.1f  gap %.1f  inner %s  uc %s" % (
             name, len(loads), med["dom_content_loaded"], med["load"], med["longest_gap"],
             sorted({tuple(r["inner"]) for r in loads}), sorted({r["uc"] for r in loads if "uc" in r})))
+    sizes = {(r["arm"], tuple(r["inner"])) for r in records if "times" in r}
+    if {size for _, size in sizes} != {tuple(inner)}:
+        raise SystemExit("FAIL the content sizes differ: %s, the product's is %s" % (sorted(sizes), inner))
     if missing:
         raise SystemExit("FAIL arms missing or dropped: %s" % missing)
 

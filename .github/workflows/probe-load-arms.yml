@@ -86,6 +86,15 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: The two installs side by side (files, build configuration, default prefs)
+        if: matrix.machine == 1 && matrix.mode == 'new'
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then OUT="$(cygpath -m "$RUNNER_TEMP")"; fi
+          mkdir -p "$OUT/arms"
+          python -u probe/arms/static.py "$OUT/arms/static.txt"
       - name: Read the page on the arms
         timeout-minutes: 90
         env:

@@ -37,6 +37,21 @@ def entries(path):
     return out
 
 
+def copy_without_fonts(binary, retail, out):
+    """A copy of the engine of ``binary`` without the fonts that the retail of ``retail`` does not ship."""
+    shutil.copytree(os.path.dirname(binary), out)
+    theirs = {name for _, _, names in os.walk(os.path.join(os.path.dirname(retail), "fonts")) for name in names}
+    ours = [os.path.join(where, name) for where, _, names in os.walk(os.path.join(out, "fonts")) for name in names]
+    gone = [path for path in ours if os.path.basename(path) not in theirs]
+    if not gone:
+        raise SystemExit("FAIL no font of ours to remove: %d in the copy, %d in retail" % (len(ours), len(theirs)))
+    size = sum(os.path.getsize(path) for path in gone)
+    for path in gone:
+        os.remove(path)
+    print("b1f: %d font files removed (%.1f MB), %d kept" % (len(gone), size / 1e6, len(ours) - len(gone)), flush=True)
+    return os.path.join(os.path.abspath(out), os.path.basename(binary)).replace("\\", "/")
+
+
 def copy_without(binary, out, arm):
     """The path of the executable in a copy of the engine of ``binary`` made at ``out``."""
     target, old, new = ARMS[arm]

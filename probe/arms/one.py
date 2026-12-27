@@ -9,6 +9,8 @@ of the long page on every arm: a window of its own, closed at its end; ``same_pa
     b       our binary without Juggler's actor and without the pipe, driven as retail, with the environment, profile files and prefs the product launches with
     b0      the same, the prefs of retail only (environment and profile files of the product)
     b1      the same, without environment, profile files or prefs of the product
+    b1f     b1 on a copy without the bundled fonts that retail does not ship
+    p0..p6  b0 plus one group of the prefs of the product (GROUPS, in order; a pref goes to the first group whose pattern it matches)
     c       the product with the Juggler pipe on and no content agent in the default container, no client attached to it; windows opened and driven as retail
     d       the product as it is, no client attached to the default container, so without the two empty world scripts; windows opened and driven as retail
     d1      d with the client attached to the default container (``Browser.enable`` with ``attachToDefaultContext``, what the client sends)
@@ -23,10 +25,18 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
+
+GROUPS = (r"(dom\.ipc\.|fission\.|browser\.tabs\.remote)", r"(gfx\.|layers\.|webgl\.|widget\.)", r"font\.", r"network\.", r"(media\.|dom\.media|dom\.webaudio)",
+          r"(browser\.|extensions\.|toolkit\.|app\.|services\.|datareporting\.)", r"")
+
+
+def group_of(name):
+    return next(i for i, pattern in enumerate(GROUPS) if re.match(pattern, name))
 
 # The container of the tab that loads: the noagents copy skips only the default one, so an arm that skipped nothing has to be seen.
 CONTAINER_JS = ('return JSON.stringify({uc: Services.wm.getMostRecentWindow("navigator:browser")'
@@ -138,6 +148,20 @@ def main(arm, firefox, inner_json):
                 continue
             answer(dict(seen, times=load["times"], inner=load["inner"], snapshots=len(load["snapshots"])))
 
+    offset = [0, 0]     # the chrome inner less the page inner, learned on the first window
+
+    def size_page(page):
+        """The page of the arm has the inner size of the product's page."""
+        for _ in range(4):
+            chrome = size_by_content(page.session, [inner[0] + offset[0], inner[1] + offset[1]])[1]["inner"]
+            for _ in range(20):         # the page of a tab is resized after its window
+                have = page.eval("[innerWidth, innerHeight]")
+                if have == inner:
+                    return
+                time.sleep(0.1)
+            offset[:] = [chrome[i] - have[i] for i in (0, 1)]
+        raise RuntimeError("page inner %s, wanted %s (chrome inner %s)" % (have, inner, chrome))
+
     def driven_as_retail(driver, ready):
         """Every window the load opens gets the content size of the product's."""
         original = page_test._new_window
@@ -146,16 +170,16 @@ def main(arm, firefox, inner_json):
         def sized(of):
             with original(of) as page:
                 if inner is not None:
-                    size_by_content(page.session, inner)
+                    size_page(page)
                 seen.update(page.chrome.script(CONTAINER_JS))
                 yield page
 
         page_test._new_window = sized
         serve(driver, dict(ready, **driver.chrome.script(ACTOR_JS)))
 
-    def retail(executable, prefs):
+    def retail(executable, prefs, **extra):
         with RetailSession(executable, dpr, prefs=prefs) as session:
-            driven_as_retail(RetailDriver(session), {"prefs": len(prefs)})
+            driven_as_retail(RetailDriver(session), dict(extra, prefs=len(prefs)))
 
     class Session:
         """The commands of the retail driver over the Marionette connection of the product."""
@@ -179,9 +203,10 @@ def main(arm, firefox, inner_json):
     pin = {"screen.width": panel[0], "screen.height": panel[1], "screen.dpr": dpr}
     if arm in ("a", "a2"):
         retail(retail_executable(), dict(RETAIL_FOCUS_PREFS))
-    elif arm in ("b", "b0", "b1"):
+    elif arm in ("b", "b0", "b1", "b1f") or re.fullmatch(r"p\d", arm):
         prefs = dict(RETAIL_FOCUS_PREFS)
-        if arm != "b1":
+        extra = {}
+        if arm not in ("b1", "b1f"):
             ours, env, kept = declared(os.environ["FF"], page_test.CASE, launch_case)
             os.environ.update(env)
             plain_log = webfont_probe.open_launch_log
@@ -193,7 +218,12 @@ def main(arm, firefox, inner_json):
             webfont_probe.open_launch_log = with_declared_files
             if arm == "b":
                 prefs = dict(ours, **RETAIL_FOCUS_PREFS)
-        retail(firefox, prefs)
+                extra = {"declared": ours}
+            elif arm != "b0":
+                group = {k: v for k, v in ours.items() if group_of(k) == int(arm[1])}
+                prefs = dict(group, **RETAIL_FOCUS_PREFS)
+                extra = {"group": GROUPS[int(arm[1])], "names": sorted(group)}
+        retail(firefox, prefs, **extra)
     elif arm in ("c", "d", "d1", "d2"):
         done = client_default_context(arm)
         display = on_a_display()
