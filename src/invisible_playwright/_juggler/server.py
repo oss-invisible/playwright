@@ -2209,7 +2209,8 @@ class FrameDispatcher(Dispatcher):
         if names is None or trial:
             return hand.act(frame_id, selector, position, timeout, run, trial=trial, element=element)
         deadline = Deadline(timeout)
-        run(position, timeout, trial=True, modifiers=None)
+        with hand._by_wheel():
+            run(position, timeout, trial=True, modifiers=None)
 
         def held(position, timeout, **over):
             return run(position, timeout, **over, modifiers=None)

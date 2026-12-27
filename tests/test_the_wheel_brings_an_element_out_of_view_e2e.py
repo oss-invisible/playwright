@@ -132,6 +132,34 @@ def test_the_wheel_turns_for_what_is_out_of_view_and_only_then(firefox_binary, s
     assert not wrong, wrong
 
 
+#: The roads that run a loop of their own, not the walk's: `steps` is the caller's path, and `modifiers` runs the
+#: action's loop once before the keys go down.
+OWN_LOOP = {
+    "steps": lambda x: x.click(steps=5),
+    "modifiers": lambda x: x.click(modifiers=["Shift"]),
+}
+
+
+@pytest.mark.e2e
+def test_a_road_with_a_loop_of_its_own_turns_the_wheel_before_the_press(firefox_binary, site):
+    from invisible_playwright import InvisiblePlaywright
+
+    wrong = {}
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=True) as browser:
+        page = _page(browser)
+        for layout in ("page", "box", "other-site-frame"):
+            for name, act in OWN_LOOP.items():
+                page.goto("%s/%s" % (site, layout))
+                owner = page.frame_locator("#f") if TURNED[layout] else page
+                body = owner.locator("body")
+                body.evaluate("() => x.addEventListener('mousedown', () => window.before = window.turns)")
+                act(owner.locator("#x"))
+                read = body.evaluate("() => ({before: window.before, seen: window.seen})")
+                if "click" not in read["seen"] or not read["before"]:
+                    wrong[layout, name] = read
+    assert not wrong, wrong
+
+
 @pytest.mark.e2e
 def test_without_a_hand_no_wheel_turns(firefox_binary, site):
     from invisible_playwright import InvisiblePlaywright

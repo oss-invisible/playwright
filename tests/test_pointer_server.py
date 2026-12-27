@@ -567,6 +567,24 @@ def test_an_element_below_the_view_is_reached_with_the_wheel(clock, kind):
     assert "mousemove" in after and (kind == "hover" or "mousedown" in after), after
 
 
+@pytest.mark.parametrize("options", [{"steps": 4}, {"modifiers": ["Shift"]}], ids=["steps", "modifiers"])
+def test_a_road_with_a_loop_of_its_own_reaches_with_the_wheel_too(clock, options):
+    """`steps` is the caller's own path and `modifiers` runs the action's loop once before the keys go down: both bring
+    an element out of view in with the wheel, as the walk of the hand does."""
+    boxes = {"#far": {"x": 400.0, "y": 1500.0, "width": 100.0, "height": 40.0}}
+    page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    page.injected_fake.conn.scroll_room = 2000.0
+    moved_when_the_engine_was_asked = []
+    page.injected_fake.scroll_into_view = lambda *a, **kw: moved_when_the_engine_was_asked.append(boxes["#far"]["y"])
+    page.frame.op_click({"selector": "#far", "noWaitAfter": True, "timeout": 5000, **options})
+    notches = [e for e in page.log if e["m"] == "Page.dispatchWheelEvent"]
+    assert notches, page.log
+    assert moved_when_the_engine_was_asked
+    assert all(0 <= y + 20.0 < VIEWPORT["height"] for y in moved_when_the_engine_was_asked)
+    pressed = next(i for i, e in enumerate(page.log) if e.get("type") == "mousedown")
+    assert max(i for i, e in enumerate(page.log) if e["m"] == "Page.dispatchWheelEvent") < pressed
+
+
 def test_a_callers_own_trial_turns_no_wheel(clock):
     """`trial` is a check: it acts on nothing, and it does not scroll the page with the hand."""
     boxes = {"#far": {"x": 400.0, "y": 1500.0, "width": 100.0, "height": 40.0}}
