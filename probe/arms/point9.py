@@ -25,6 +25,7 @@ WINDOWS = sys.platform == "win32"
 DEFAULTS = {"times new roman", "arial", "consolas", "courier new", "segoe ui", "dejavu sans", "dejavu serif", "dejavu sans mono"}
 ANSWER_S = 90
 RESULTS, EVENTS, FAMILIES = {}, {}, {"candidates": [], "items": {}}
+TRACE = []
 BOOT_MS = 3000
 
 DEFAULT_TEXT = ('<p style="font-family:serif">serif text <b>bold</b></p><p style="font-family:sans-serif">sans text <b>bold</b></p>'
@@ -38,19 +39,26 @@ FIRST = ("<script>let a = performance.now(); document.body.offsetHeight; let b =
 POST = "const post = o => fetch('/r?id=' + ID, {method: 'POST', body: JSON.stringify(o)});"
 
 
+def stages(run_id):
+    """A script that says to the server how far the page got: only in the first round, which is not counted."""
+    return ("<script>const stage = s => { if (%s) fetch('/s?id=%s&s=' + encodeURIComponent(s)); };"
+            " onerror = (m, u, l, c) => stage('error ' + m + ' @' + l + ':' + c); stage('parsed');</script>"
+            % ("true" if run_id.endswith("-0") else "false", run_id))
+
+
 def page(run_id, count, ports, text):
     items = FAMILIES["items"].get(count, [])
     return (
-        "<!doctype html><meta charset=utf-8><body>" + TEXTS[text] + FIRST
+        "<!doctype html><meta charset=utf-8><body>" + stages(run_id) + TEXTS[text] + FIRST
         + "<div id=c></div><div id=w></div><script>const ID = %s, ITEMS = %s;" % (json.dumps(run_id), json.dumps(items)) + POST
         + "const block = el => { const a = performance.now(); el.innerHTML = ITEMS.map(([f, w, s]) =>"
           " `<span style=\"font-family:'${f}';font-weight:${w};font-style:${s}\">abcdefg ABC 0123</span><br>`).join(''); el.offsetHeight;"
           " return performance.now() - a; };"
-          "addEventListener('load', () => setTimeout(() => { const out = {first, dcl: nav()};"
-          " out.fam = block(c); out.famWarm = block(w); c.innerHTML = ''; w.innerHTML = '';"
+          "addEventListener('load', () => setTimeout(() => { stage('load'); const out = {first, dcl: nav()};"
+          " out.fam = block(c); stage('fam'); out.famWarm = block(w); stage('famWarm'); c.innerHTML = ''; w.innerHTML = '';"
           " const t = performance.now(); const f = document.createElement('iframe');"
           " addEventListener('message', e => { out.frameFirst = e.data.first; out.frameDcl = e.data.dcl; });"
-          " f.onload = () => { out.frameLoad = performance.now() - t; setTimeout(() => post(out), 200); };"
+          " f.onload = () => { stage('frame'); out.frameLoad = performance.now() - t; setTimeout(() => post(out), 200); };"
           " f.src = 'http://127.0.0.2:%d/f?t=%s&id=' + ID; document.body.appendChild(f); }, 1500));</script>" % (ports[1], text)
     )
 
@@ -82,6 +90,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        TRACE.append("%.2f %s %s" % (time.monotonic(), self.server.server_address[0], self.path[:200]))
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         ports = PORTS
@@ -93,6 +102,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(page(q["id"], int(q.get("n", 0)), ports, q.get("t", "all")))
         elif u.path == "/d":
             self._send(detect(q["id"]))
+        elif u.path == "/s":
+            self._send("ok")
         elif u.path == "/f":
             self._send(frame(q.get("t", "all")))
         else:
@@ -121,9 +132,16 @@ def serve():
         PORTS.append(server.server_address[1])
 
 
+def lost(run_id):
+    print("requests seen last (of %d):" % len(TRACE))
+    print("\n".join(TRACE[-25:]))
+    print("processes:", [(p.info["pid"], p.info["name"]) for p in psutil.process_iter(["pid", "name"]) if "firefox" in (p.info["name"] or "").lower()])
+
+
 def wait(run_id):
     event = EVENTS.setdefault(run_id, threading.Event())
     if not event.wait(ANSWER_S):
+        lost(run_id)
         raise SystemExit("FAIL blocked: no answer of %s in %d s" % (run_id, ANSWER_S))
     return RESULTS[run_id]
 
@@ -168,6 +186,7 @@ def ours(url, run_id):
         end = time.monotonic() + ANSWER_S
         while not event.is_set():
             if time.monotonic() > end:
+                lost(run_id)
                 raise SystemExit("FAIL blocked: no answer of %s" % run_id)
             tab.wait_for_timeout(100)
         return RESULTS[run_id]
