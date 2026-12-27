@@ -29,6 +29,7 @@ a response.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import queue
 import socket
@@ -42,7 +43,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Un
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _dualstack_lab as lab  # noqa: E402
-from _dualstack_latency import (ACCEPT, ADDRESSES, AFTER_AAAA, HELD_A, HELD_AAAA, RELEASED_BY_ACCEPT, RELEASED_BY_GUARD, RELEASED_BY_STOP, RELEASING_FAMILIES, Profile, Waiter)  # noqa: E402
+from _dualstack_latency import (ACCEPT, ADDRESSES, AFTER_AAAA, ANSWERS, HELD_A, HELD_AAAA, RELEASED_BY_ACCEPT, RELEASED_BY_GUARD, RELEASED_BY_STOP, RELEASING_FAMILIES, Profile, Waiter)  # noqa: E402
 from _dualstack_heorder import https_owner  # noqa: E402
 
 TYPES = {1: "A", 28: "AAAA", 65: "HTTPS", 2: "NS", 5: "CNAME", 6: "SOA", 15: "MX", 16: "TXT", 12: "PTR", 255: "ANY"}
@@ -168,7 +169,7 @@ class _Exchange:
 
 
 class _Hold:
-    """An answer the network holds until an event: what it waits for (``kind``: ``ACCEPT``, ``AFTER_AAAA`` or ``ADDRESSES``), the guard in seconds that lets it go when nothing releases it, and ``ready`` (whether the event came: for the A
+    """An answer the network holds until an event: what it waits for (``kind``: ``ACCEPT``, ``AFTER_AAAA``, ``ADDRESSES`` or ``ANSWERS``), the guard in seconds that lets it go when nothing releases it, and ``ready`` (whether the event came: for the A
     that waits for an AAAA, whether an AAAA of its name was sent to its client in its run)."""
 
     def __init__(self, kind: str, guard: float, ready: Callable[[], bool]) -> None:
@@ -214,6 +215,8 @@ class ZoneServer:
         self._aaaa_sent: Set[Tuple[Any, str, str]] = set()
         #: The address questions that arrived for a name whose HTTPS answer waits for them: (generation of the profile, client, name, type).
         self._asked_addresses: Set[Tuple[Any, str, str, str]] = set()
+        #: The address answers that were sent for a name whose HTTPS answer waits for them: (generation of the profile, client, name, type).
+        self._sent_addresses: Set[Tuple[Any, str, str, str]] = set()
         #: The records of the answers sent, in the order they were handed over, and the thread that passes them to ``log``; no thread and no queue work when ``log`` is None.
         self._records: "queue.Queue[Union[Dict[str, object], threading.Event, object]]" = queue.Queue()
         self._writer: Optional[threading.Thread] = None
@@ -376,8 +379,8 @@ class ZoneServer:
                     self._waiters.discard(waiter)
         record = exchange.record
         if record is not None:
-            if hold.kind == ADDRESSES:
-                record["held_for"], record["released_on"] = ADDRESSES, ADDRESSES if reason == RELEASED_BY_ACCEPT else reason
+            if hold.kind in (ADDRESSES, ANSWERS):
+                record["held_for"], record["released_on"] = hold.kind, hold.kind if reason == RELEASED_BY_ACCEPT else reason
             elif hold.kind == ACCEPT:
                 record["released_on"] = reason
             else:
@@ -458,9 +461,16 @@ class ZoneServer:
         assert self.latency is not None
         client = lab.client_of_source(source)
         generation = self.latency.generation()
-        if query.type_name == "AAAA" and self.latency.aaaa_first(query.name) and exchange is not None:
-            key = (generation, client, query.name)
-            exchange.after_send = lambda: self._note_aaaa_sent(key)
+        notes: List[Callable[[], None]] = []      # what the server does once this answer has been sent
+        if query.type_name == "AAAA" and self.latency.aaaa_first(query.name):
+            notes.append(functools.partial(self._note_aaaa_sent, (generation, client, query.name)))
+        if query.type_name in self.latency.answers_before_https(query.name):
+            notes.append(functools.partial(self._note_address_sent, (generation, client, query.name, query.type_name)))
+        if notes and exchange is not None:
+            def sent() -> None:
+                for note in notes:
+                    note()
+            exchange.after_send = sent
         if query.type_name in (HELD_A, HELD_AAAA) and self.latency.https_after_addresses(query.name):
             with self._order_lock:
                 self._asked_addresses.add((generation, client, query.name, query.type_name))
@@ -477,6 +487,9 @@ class ZoneServer:
         if kind == ADDRESSES:
             asked = {(generation, client, https_owner(query.name), family) for family in (HELD_A, HELD_AAAA)}
             return _Hold(kind, guard, lambda: asked <= self._asked_addresses)
+        if kind == ANSWERS:
+            answered = {(generation, client, https_owner(query.name), family) for family in self.latency.answers_before_https(query.name)}
+            return _Hold(kind, guard, lambda: answered <= self._sent_addresses)
         key = (generation, client, query.name)
         return _Hold(kind, guard, lambda: key in self._aaaa_sent)
 
@@ -485,6 +498,12 @@ class ZoneServer:
         with self._order_lock:
             self._aaaa_sent.add(key)
         self._wake_the_waiters()      # after the AAAA was sent (``_send`` calls this from ``after_send``): the A that waits goes out behind it
+
+    def _note_address_sent(self, key: Tuple[Any, str, str, str]) -> None:
+        """An address answer of ``key`` was sent: the HTTPS record of the name that waits for it may go behind it."""
+        with self._order_lock:
+            self._sent_addresses.add(key)
+        self._wake_the_waiters()
 
     def _wake_the_waiters(self) -> None:
         with self._order_lock:
