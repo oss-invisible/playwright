@@ -128,9 +128,13 @@ def test_a_served_page_observes_network_idle_from_its_birth_and_an_in_process_on
     assert of_context(core_calls, served) == frozenset({"networkIdle"}) and of_context(core_calls, local) == frozenset()
     # what the client listens for is added to it, and taken away from it alone
     subscribe(browser, context, "request", True)
-    assert told[-1] == (dict(of_served, events=["networkIdle", "request"]), None)
+    later = browser.server.object(browser.server.handle(
+        {"guid": context.guid, "method": "newPage", "params": {"pageNumber": 0}})["page"]["guid"])
+    assert told[-1] == (dict(of_served, events=["networkIdle", "request"]), None) and to_pages == []
+    assert of_context(core_calls, served) == of_context(core_calls, later) == frozenset({"networkIdle", "request"})
     subscribe(browser, context, "request", False)
     assert told[-1] == (dict(of_served, events=["networkIdle"]), None)
+    assert of_context(core_calls, served) == of_context(core_calls, later) == frozenset({"networkIdle"})
 
 
 @pytest.mark.parametrize("on_the_page", [False, True])

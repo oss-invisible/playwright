@@ -3616,6 +3616,17 @@ def _keep_engine_error(conn: Any, pending: Any, command: str) -> None:
         conn.handler_errors.append(why)
 
 
+def _said_at(params: Dict) -> float:
+    """When the engine's event happened, on this process's clock. One nobody listened for is handed over later (`late`), with its
+    `age` in milliseconds."""
+    return time.monotonic() - (params.get("age") or 0) / 1000 if params.get("late") else time.monotonic()
+
+
+class _Logged(dict):
+    """A console message or a page error in its page's log, with when it was said (`_said_at`): not a field of the event."""
+    at = 0.0
+
+
 class _OnDemand(Dispatcher):
     """A protocol object the client hears of only when something has to name it. As in Playwright's server, which makes the dispatcher of a
     Request or of a Response when somebody listens for it: a request nobody asks about costs no message.
@@ -3708,9 +3719,8 @@ class RequestDispatcher(_OnDemand):
         #: empty string would say "failed for no reason", which is a different
         #: answer from "did not fail".
         self.failure: Optional[str] = None
-        #: When it went out, on this process's clock, for the order of `page.requests()`. A request nobody listened for is handed over
-        #: later (`late`), with its `age` in milliseconds.
-        self.started = time.monotonic() - (params.get("age") or 0) / 1000 if params.get("late") else time.monotonic()
+        #: When it went out (`_said_at`), for the order of `page.requests()`.
+        self.started = _said_at(params)
         frame_id = params.get("frameId") or page.frame.frame_id
         self.frame_id = frame_id
         #: Its frame, taken now: `frame_for` never answers with a frame that is gone.
@@ -4467,12 +4477,13 @@ class PageDispatcher(Dispatcher):
     pointer: Optional[Pointer] = None
     #: Its content process crashed (`Page.crashed`).
     crashed = False
+    #: When `clear_console_messages()` and `clear_page_errors()` last ran: a `late` entry said before that was cleared with the rest.
+    _console_cleared_at = 0.0
+    _error_cleared_at = 0.0
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
         "screencastFrameAck": "answers nothing: bookkeeping",
         "__waitInfo__": "answers nothing: bookkeeping",
-        "consoleMessages": "reads the page's console log: bookkeeping",
-        "pageErrors": "reads the page's error log: bookkeeping",
         "clearConsoleMessages": "clears a log held here: bookkeeping",
         "clearPageErrors": "clears a log held here: bookkeeping",
         "updateSubscription": "writes what the page listens for and the file chooser interception, and does not wait for the answers",
@@ -4762,6 +4773,8 @@ class PageDispatcher(Dispatcher):
         #: to answer after a reader's pause, see `dialogs.plan_answer_ms`.
         self._dialogs_open: Dict[str, Any] = {}
         self._dialogs_seen = 0
+        #: The rank of the last dialog of a document the page has left: it closed with its document, and the engine says nothing of it.
+        self._dialogs_left_behind = 0
         #: The names `page.expose_binding` exposed.
         self._exposed: Set[str] = set()
         #: Calls of exposed functions the client cannot be told of yet, by execution context, in the order they were made: (frame id if
@@ -5320,24 +5333,33 @@ class PageDispatcher(Dispatcher):
                 self.lifecycle.document_opened(marked[0])
                 marked[1].set()
                 return
-            entry = {
+            entry = _Logged({
                 "page": self.channel,
                 "type": params.get("type") or "log",
                 "text": text,
                 "args": [],
                 "location": _location(params.get("location")),
-            }
-            self._remember(self._console_log, entry)
-            self.context.emit("console", entry)
+            })
+            entry.at = _said_at(params)
+            # A `late` one was said before anybody listened: the log holds it, and no listener is told of what is past.
+            if not params.get("late"):
+                self._remember(self._console_log, entry)
+                self.context.emit("console", entry)
+            elif entry.at > self._console_cleared_at:
+                self._remember(self._console_log, entry)
         elif method == "Page.uncaughtError":
             # Same single-dict rule as the console branch above.
-            failure = {
+            failure = _Logged({
                 "page": self.channel,
                 "error": {"error": _page_error(params.get("message") or "", params.get("stack") or "")},
                 "location": _location(params.get("location")),
-            }
-            self._remember(self._error_log, failure)
-            self.context.emit("pageError", failure)
+            })
+            failure.at = _said_at(params)
+            if not params.get("late"):
+                self._remember(self._error_log, failure)
+                self.context.emit("pageError", failure)
+            elif failure.at > self._error_cleared_at:
+                self._remember(self._error_log, failure)
         elif method == "Page.dialogOpened":
             # Clocked at the event, on the reader thread, so the answer's pause
             # counts from when the dialog opened, not from when a handler
@@ -5373,6 +5395,7 @@ class PageDispatcher(Dispatcher):
         elif method == "Page.navigationCommitted":
             if params.get("frameId") == self.main_frame_id:
                 self.web_sockets.new_document()
+                self._dialogs_left_behind = self._dialogs_seen
                 if self._console_log:
                     self._console_mark = self._console_log[-1]
                 if self._error_log:
@@ -5565,8 +5588,9 @@ class PageDispatcher(Dispatcher):
     LOG_LIMIT = 500
 
     @staticmethod
-    def _remember(log: list, entry: Dict) -> None:
-        log.append(entry)
+    def _remember(log: list, entry: "_Logged") -> None:
+        """In the order they were said (a `late` one is handed over after younger ones), dropping the oldest at the cap."""
+        bisect.insort(log, entry, key=operator.attrgetter("at"))
         if len(log) > PageDispatcher.LOG_LIMIT:
             del log[0]
 
@@ -6153,19 +6177,35 @@ class PageDispatcher(Dispatcher):
                     return entries[index + 1:]
         return entries
 
+    def _take_past_messages(self, params: Dict) -> None:
+        """What the page's documents said before the engine listened to them: Firefox keeps it, and the engine hands it over (`late`)
+        before it answers, so it is in the logs when its answer is here. ⛔ NOTHING IS ASKED WHILE A DIALOG IS OPEN: what goes to the
+        page's process is held until the dialog closes, and the caller of this read may be its `dialog` listener, the one who closes
+        it. A process that does not answer within the bound of the command (a script that does not end) leaves the logs as they are."""
+        if any(rank > self._dialogs_left_behind for _, rank, _ in list(self._dialogs_open.values())):
+            return
+        try:
+            self.send("Page.takePastMessages", {}, timeout=_caller_timeout(params))
+        except (juggler.TargetClosedError, TimeoutError):
+            pass    # the page is gone, or its process is busy: the logs hold what was told until now
+
     def op_console_messages(self, params: Dict) -> Any:
+        self._take_past_messages(params)
         return {"messages": self._since_navigation(self._console_log, self._console_mark, params.get("filter"))}
 
     def op_page_errors(self, params: Dict) -> Any:
+        self._take_past_messages(params)
         kept = self._since_navigation(self._error_log, self._error_mark, params.get("filter"))
         # The log holds the live event; the reply holds only its SerializedError.
         return {"errors": [entry["error"] for entry in kept]}
 
     def op_clear_console_messages(self, params: Dict) -> Any:
+        self._console_cleared_at = time.monotonic()
         self._console_log.clear()
         return None
 
     def op_clear_page_errors(self, params: Dict) -> Any:
+        self._error_cleared_at = time.monotonic()
         self._error_log.clear()
         return None
 

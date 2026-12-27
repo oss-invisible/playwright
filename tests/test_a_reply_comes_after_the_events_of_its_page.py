@@ -75,9 +75,10 @@ def _page() -> "tuple[Server, _Wire, _Engine, PageDispatcher]":
     page._exposed = {"notify": "native_notify"}
     page._request_log = []
     page._console_log, page._console_mark = [], 0
+    page._dialogs_open, page._dialogs_left_behind = {}, 0      # `consoleMessages` reads them: with a dialog open it asks the engine nothing
     page._calls_waiting = {}
     page._binding_ends = {}
-    page.send = lambda method, params=None: {}
+    page.send = lambda method, params=None, timeout=None: {}   # `consoleMessages` asks with the bound of the command
     server.register(page)
     return server, wire, engine, page
 
