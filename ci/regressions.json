@@ -7059,7 +7059,7 @@
    "windows"
   ],
   "defect": "a git fetch the server never answers did not fail: actions/checkout tried nothing again and the job stood until its time limit",
-  "fix": "oss-invisible/playwright@b4fa61bf646dd29f4a2acb58c0b134f748f41fa1",
+  "fix": "oss-invisible/playwright@f385cee1c07b7b9b2b148e03f76efcb72852d370",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
  },
