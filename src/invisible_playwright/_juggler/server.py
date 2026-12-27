@@ -1652,21 +1652,26 @@ class FrameDispatcher(Dispatcher):
             # same `DOMContentLoaded`/`load`: whichever comes second finds the state already told and says nothing (a `page.on("load")`
             # that fired twice). A commit removes the states first, so the next document's are told again.
             state = params.get("add")
-            told = bool(state) and not params.get("remove") and state in self.told_states
             if state in ("domcontentloaded", "load"):
                 page = self.page
                 with page._announce_lock:
-                    # ⛔ KEPT FOR THE REPLAY EVEN WHEN THE CLIENT KNOWS IT ALREADY (from the snapshot of the initializer, or from the
-                    # reconciliation): the replay after the announcement is what makes `page.on("load")` run for a popup that loaded
-                    # before the client heard of it, once per frame and state.
-                    if not page._announced and not any(
-                            f is self and p.get("add") == state for f, p in page._said_before_announcement):
-                        page._said_before_announcement.append((self, dict(params)))
-                    if not told:
+                    if not page._announced:
+                        # ⛔ KEPT FOR THE REPLAY EVEN WHEN THE CLIENT KNOWS IT ALREADY (from the snapshot of the initializer, or from
+                        # the reconciliation): the replay after the announcement is what makes `page.on("load")` run for a popup that
+                        # loaded before the client heard of it, once per frame and state.
+                        if not any(f is self and p.get("add") == state for f, p in page._said_before_announcement):
+                            page._said_before_announcement.append((self, dict(params)))
+                        # ⛔ A POPUP HEARS NOTHING BEFORE THE `page` EVENT: the replay says it. The client runs
+                        # `context.on("pageload")` for every `load` it is told, so one said here and again by the replay ran it twice.
+                        if page._popup:
+                            return
+                    # ⛔ ASKED UNDER THE LOCK. The hand-over says a state from the adoption thread while the page's listener says it
+                    # from the reader thread: asked outside, both found it untold and the client was told twice.
+                    if state not in self.told_states:
                         self._track_states(params)
                         super().emit(method, params)
                 return
-            if told:
+            if state and not params.get("remove") and state in self.told_states:
                 return
             self._track_states(params)
         super().emit(method, params)
@@ -4676,8 +4681,8 @@ class PageDispatcher(Dispatcher):
         return self.initializer
 
     def announce(self, context: "BrowserContextDispatcher", replay: bool) -> None:
-        """Tell the client of the page (the context's `page` event) and, for a popup, say again the load states it reached before:
-        under one lock, so a state said live in between waits for the ones that came first."""
+        """Tell the client of the page (the context's `page` event) and, for a popup, then say the load states it reached before,
+        which it has not heard: under one lock, so a state said live in between waits for the ones that came first."""
         # ⛔ NOT A PAGE THAT WAS CLOSED BEFORE ITS ANNOUNCEMENT (the context or the browser closed while it was being adopted): the close
         # has sent `close` and `__dispose__` for its guid, and a `page` event that names it makes the client throw. The close's lock first,
         # as in `_deliver`: the close is either over (nothing is announced) or waits for the announcement (and follows it).
@@ -4693,7 +4698,7 @@ class PageDispatcher(Dispatcher):
             if replay:
                 for frame, params in earlier:
                     if not frame.detached:
-                        frame.told_states.discard(params["add"])      # said again on purpose: the emit would call it a duplicate
+                        frame.told_states.discard(params["add"])      # the initializer may carry it: the emit would call it a duplicate
                         frame.emit("loadstate", params)
 
     def say_initial_commit(self) -> None:

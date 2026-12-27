@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A rejection carries the name and the message of your Python error and no `stack`. Playwright's carries the Python traceback,
   with the names of its own files in it.
 
+### Fixed
+- `context.on("pageload")` now runs once for a popup. It could run twice: once before the `page` event and once after it.
+
 ## [80.71.0] - 2026-12-26
 
 ### Added
