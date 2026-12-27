@@ -85,7 +85,7 @@ jobs:
       - name: The arms
         shell: bash
         env:
-          PROBE_ARMS: ours,off,offp,tap0,tap1,tap2,tap3,tap3p,tap3c
+          PROBE_ARMS: ours,off,tap3p,tap3c
         run: |
           set -euo pipefail
           TEMP_DIR="$RUNNER_TEMP"

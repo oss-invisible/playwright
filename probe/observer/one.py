@@ -211,6 +211,81 @@ def heard_kind(url):
     return "script" if "/script-small/" in url else "cached" if url.endswith("/cached.bin") else "other"
 
 
+# The client's side of the arms of phase tap that change it (env PROBE_CLIENT): ``drop`` reads the pipe and throws the network events away unparsed; ``pin`` keeps the whole of this
+# process on the last logical processor and the browser on the others.
+DROPPED = [0]
+PIN = None
+
+
+def drop_network():
+    """The reader still cuts the stream at the NULs and looks at the first bytes (the replies to the commands come on the same pipe): no JSON parse and no dispatch of a network event."""
+    from invisible_core.juggler import connection
+
+    original = connection.Connection._deliver
+
+    def deliver(self, raw):
+        if raw.startswith(b'{"method":"Network.'):
+            DROPPED[0] += 1
+            return None
+        return original(self, raw)
+
+    connection.Connection._deliver = deliver
+
+
+class Pin:
+    """Linux keeps a mask per thread and a new thread or process takes its creator's; Windows keeps one per process and a child process takes its parent's. So: this process on the
+    browser's processors before the launch (what it launches takes them), then every thread of this process on the client's."""
+
+    def __init__(self):
+        import psutil
+
+        self.me = psutil.Process()
+        cores = sorted(self.me.cpu_affinity())
+        self.client_cores, self.browser_cores = cores[-1:], cores[:-1]
+        self.me.cpu_affinity(self.browser_cores)
+
+    def _threads(self, process):
+        return [thread.id for thread in process.threads()]
+
+    def client(self):
+        if sys.platform == "linux":
+            for thread in self._threads(self.me):
+                with contextlib.suppress(ProcessLookupError):
+                    os.sched_setaffinity(thread, self.client_cores)
+        else:
+            self.me.cpu_affinity(self.client_cores)
+        print("pin: client on %s, browser on %s, %s" % (self.client_cores, self.browser_cores, self.violations() or "read back as set"), file=sys.stderr, flush=True)
+
+    def _masks(self, process):
+        if sys.platform != "linux":
+            return {tuple(sorted(process.cpu_affinity()))}
+        masks = set()
+        for thread in self._threads(process):
+            with contextlib.suppress(ProcessLookupError):
+                masks.add(tuple(sorted(os.sched_getaffinity(thread))))
+        return masks
+
+    def violations(self):
+        import psutil
+
+        out = []
+        mine = self._masks(self.me)
+        if mine != {tuple(self.client_cores)}:
+            out.append("client on %s" % sorted(mine))
+        read = 0
+        for process in self.me.children(recursive=True):
+            try:
+                masks = self._masks(process)
+                if masks and masks != {tuple(self.browser_cores)}:
+                    out.append("%s on %s" % (process.name(), sorted(masks)))
+                read += bool(masks)
+            except (psutil.NoSuchProcess, psutil.ZombieProcess, psutil.AccessDenied):
+                continue
+        if read < 2:
+            out.append("%d processes of the browser read" % read)
+        return out
+
+
 def serve(driver, bodies_site, anchor=None):
     """``anchor`` is the client's first page on the arms with the Juggler pipe driven by Marionette: its container is the one the ``ctx`` asks open their pages in."""
     import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as bodies
@@ -241,8 +316,9 @@ def serve(driver, bodies_site, anchor=None):
         elif what in ("scripts", "big"):
             kind = "small" if what == "scripts" else "big"
             with fresh() as page:
+                dropped = DROPPED[0]
                 load = bodies._load(bodies_site, page, kind)
-                value = {"load": load["load"], "count": load["count"]}
+                value = {"load": load["load"], "count": load["count"], "dropped": DROPPED[0] - dropped, "pin": PIN.violations() if PIN else None}
                 if what == "scripts":
                     value["uc"] = page.chrome.script(CONTAINER_JS)["uc"]
                 else:
@@ -279,6 +355,7 @@ def serve(driver, bodies_site, anchor=None):
         elif what == "count":
             with fresh() as page:
                 before = body_files()
+                dropped = DROPPED[0]
                 page.chrome.script(COUNT_JS)
                 heard = Counter()
                 if driver.kind == "ours":       # what the client is told of
@@ -290,7 +367,7 @@ def serve(driver, bodies_site, anchor=None):
                 if driver.kind == "ours":
                     page.page.wait_for_timeout(3000)
                 value = {"channels": page.chrome.script(COUNTS_JS), "client": {kind: heard[kind] for kind in ("script", "cached")} if driver.kind == "ours" else None,
-                         "body_files": len(body_files() - before)}
+                         "body_files": len(body_files() - before), "dropped": DROPPED[0] - dropped, "pin": PIN.violations() if PIN else None}
         else:
             raise SystemExit("unknown command %r" % what)
         answer({"value": value, "seconds": time.monotonic() - started})
@@ -481,6 +558,12 @@ def main(mode, who, firefox, bodies_base):
         patch.undo()
         return
 
+    global PIN
+    side = os.environ.get("PROBE_CLIENT")
+    if side == "drop":
+        drop_network()
+    elif side == "pin":
+        PIN = Pin()
     extra = {"extra_args": MARIONETTE_ARGS, "extra_prefs": {"marionette.port": 0}}
     if who == "persist":
         with launch_case(binary, CASE, profile_dir=tempfile.mkdtemp(prefix="invpw-persist-"), **extra) as context:
@@ -506,6 +589,8 @@ def main(mode, who, firefox, bodies_base):
         with launching as browser:
             page = browser.new_context().new_page()
             chrome = Chrome(page)
+            if PIN:
+                PIN.client()
             driver = RetailDriver(Session(chrome)) if who.startswith("m2") else PlaywrightDriver(page, chrome)
             answer({"ready": True})
             try:

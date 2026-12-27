@@ -38,8 +38,10 @@ BIG = ["retail", "ours", "off", "nobody", "nofile", "nolistener", "cpplist"]
 # Step 0 of the native tap: 100 scripts and hits of the cache.
 NET = ["off", "ours", "ab", "abfix", "cpplist"]
 NET_ROUNDS = 24
-# The C++ tap (arms_nettap.py): a Williams square of 10, each arm 40 loads and 10 batches of 200 hits.
-TAP = ["retail", "ours", "off", "offp", "tap0", "tap1", "tap2", "tap3", "tap3p", "tap3c"]
+# The C++ tap (arms_nettap.py): a Williams square of 8, each arm 40 loads and 10 batches of 200 hits.
+TAP = ["retail", "ours", "off", "offpin", "tap3p", "tap3c", "tap3drop", "tap3pin"]
+CLIENT = {"offpin": "pin", "tap3drop": "drop", "tap3pin": "pin"}        # what one.py does to its own side on these arms (env PROBE_CLIENT)
+UNHEARD = ("off", "offpin", "tap3drop")                                 # the arms whose client hears of no request
 TAP_ROUNDS = 40
 # arm: (who drives, engine copy, tab or window, in a container of its own, no agents born in that container)
 CONTAINERS = {
@@ -58,7 +60,8 @@ CONTAINER_ROUNDS = 30
 WINDOW = ["r159", "r159m", "r159ui", "b", "p+motion", "p+uirest", "e", "e-motion", "d", "d-motion"]
 WINDOW_ROUNDS = 10
 # name of the arm: the engine copy it runs (arms.py) and who drives it (one.py)
-ENGINE = {"retail": "ours", "m-ours": "ours", "m2": "off", "m2-shown": "off", "m2-a": "off-a", "m2-b": "off-b", "m2-c": "off-c", "m2-d": "off-d", "m2-e": "off-e", "m3": "off-m3", "off-shown": "off"}
+ENGINE = {"retail": "ours", "m-ours": "ours", "m2": "off", "m2-shown": "off", "m2-a": "off-a", "m2-b": "off-b", "m2-c": "off-c", "m2-d": "off-d", "m2-e": "off-e", "m3": "off-m3", "off-shown": "off",
+          "offpin": "off", "tap3drop": "tap3p", "tap3pin": "tap3p"}
 WHO = {"retail": "retail", "m-ours": "m-ours", "m2": "m2", "m2-shown": "m2-shown", "m2-a": "m2", "m2-b": "m2", "m2-c": "m2", "m2-d": "m2", "m2-e": "m2", "m3": "m2", "off-shown": "off-shown"}
 
 
@@ -67,6 +70,9 @@ class Arm:
         self.name = name
         env = dict(os.environ, PYTHONPATH=str(ROOT / "tests"))
         env.pop("INVISIBLE_SEAL_FILE", None)
+        env.pop("PROBE_CLIENT", None)
+        if name in CLIENT:
+            env["PROBE_CLIENT"] = CLIENT[name]
         engine = arms[("ours" if name == "d-repack" else "published") if name in WINDOW else CONTAINERS[name][1] if name in CONTAINERS else ENGINE.get(name, name)]
         env["INVISIBLE_SEAL_FILE"] = engine["seal"]
         who = CONTAINERS[name][0] if name in CONTAINERS else WHO.get(name, "ours")
@@ -208,9 +214,22 @@ def tap_problems(record):
             wanted = total if name.startswith("tap") else 0
             if total < least or tapped != wanted:
                 out.append("%s: %s channels %d (at least %d), with the tap %d (expected %d)" % (name, kind, total, least, tapped, wanted))
-    heard = checks.get("ours", {}).get("count", {}).get("client")
-    if heard is None or heard["script"] < 100:
-        out.append("ours: the client was told of %s" % heard)
+    for name, value in checks.items():
+        if name == "retail":
+            continue
+        heard = value["count"]["client"]
+        if heard is None or (heard["script"] or heard["cached"] if name in UNHEARD else heard["script"] < 100):
+            out.append("%s: the client was told of %s" % (name, heard))
+        rows = record["tap"].get(name, [])
+        if CLIENT.get(name) == "drop":
+            least = min((row["dropped"] for row in rows), default=0)
+            if value["count"]["dropped"] < 900 or least < 200:
+                out.append("%s: network messages thrown away: %d in the check, at least %d in a load" % (name, value["count"]["dropped"], least))
+        if CLIENT.get(name) == "pin":
+            seen = [value["count"]["pin"]] + [row["pin"] for row in rows]
+            wrong = [item for item in seen if item != []]
+            if wrong:
+                out.append("%s: the processors were not as set in %d of %d readings, first %s" % (name, len(wrong), len(seen), wrong[0]))
     return out
 
 
