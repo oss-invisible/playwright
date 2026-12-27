@@ -38,6 +38,9 @@ const frames = () => new Promise(done => requestAnimationFrame(() => requestAnim
 const tell = body => fetch("/ready", {method: "POST", body: JSON.stringify(body)});
 addEventListener("error", event => tell({phase: "error", error: String(event.message)}));
 addEventListener("unhandledrejection", event => tell({phase: "error", error: String(event.reason)}));
+// Each step says whether the window was visible: a hidden one gets no animation frame, and the step after it never comes.
+const note = step => tell({phase: step, visibility: document.visibilityState});
+addEventListener("visibilitychange", () => note("became " + document.visibilityState));
 
 function present(name) {
   const c = document.createElement("canvas").getContext("2d");
@@ -90,12 +93,14 @@ function write() {
 
 addEventListener("load", async () => {
   await frames();
-  await tell({phase: "idle", inner: [innerWidth, innerHeight], dpr: devicePixelRatio});
+  await tell({phase: "idle", inner: [innerWidth, innerHeight], dpr: devicePixelRatio, visibility: document.visibilityState});
   await fetch("/go");
   const found = write();
+  await note("written");
   await document.fonts.ready;
+  await note("fonts ready");
   await frames();
-  await tell({phase: "text", present: found});
+  await tell({phase: "text", present: found, visibility: document.visibilityState});
 });
 </script>"""
 
@@ -147,7 +152,8 @@ class Served:
 
     def wait(self, phase: str) -> dict:
         if not self.ready[phase].wait(PHASE_SECONDS):
-            raise RuntimeError("the page did not reach the phase %s in %d s" % (phase, PHASE_SECONDS))
+            steps = ", ".join("%s (%s)" % (step, said.get("visibility")) for step, said in self.said.items())
+            raise RuntimeError("the page did not reach the phase %s in %d s; it said: %s" % (phase, PHASE_SECONDS, steps))
         if "error" in self.said:
             raise RuntimeError("the page failed: %s" % self.said["error"]["error"])
         return self.said[phase]
@@ -272,15 +278,32 @@ def ours(binary: Path, libraries: bool) -> dict:
         served.close()
 
 
+def maximized_and_quit(browser, port: int) -> None:
+    """Ends the first launch with its window maximized, so that the second one opens the window ours has: the memory of a window grows with its size."""
+    client = capture.marionette.Marionette(port, timeout=capture.PAGE_SECONDS)
+    try:
+        client.command("WebDriver:NewSession", {})
+        client.command("WebDriver:MaximizeWindow", {})
+        try:
+            client.command("Marionette:Quit", {"flags": ["eAttemptQuit"]})
+        except OSError:  # the connection closed before the answer: the browser is going
+            pass
+    finally:
+        client.close()
+    browser.wait(60)
+
+
 def retail(folder: Path) -> dict:
     firefox = folder / "firefox.exe"
-    prefs = {**capture.PREFS, **capture.BRANCHES["product"], "layout.css.devPixelsPerPx": "1.0"}
+    # Occlusion tracking off: a window the runner's desktop covers stops drawing, and there would be no text to weigh.
+    prefs = {**capture.PREFS, **capture.BRANCHES["product"], "layout.css.devPixelsPerPx": "1.0",
+             "widget.windows.window_occlusion_tracking.enabled": False}
     port = capture.free_port()
     first = Served()
     browser, profile = capture.start(firefox, {**prefs, "marionette.port": port, "remote.prefs.recommended": False}, ["-marionette", first.url])
     try:
         first.wait("idle")
-        capture.quit_browser(browser, port)
+        maximized_and_quit(browser, port)
     except BaseException:
         capture.stop(browser, profile)
         raise
@@ -322,7 +345,18 @@ def table(results: dict) -> str:
             for who in results:
                 idle, text = (median(who, lambda r: at(r, phase)[key] or 0) for phase in ("idle", "text"))
                 rows.append("  %-16s %10.1f %10.1f %10.1f" % (who, idle, text, median(who, lambda r: (at(r, "text")[key] or 0) - (at(r, "idle")[key] or 0))))
+    known = sorted({name for runs in results.values() for one in runs if "error" not in one for name in one["present"]})
+    rows.append("window and families")
+    for who, runs in results.items():
+        read = [one for one in runs if "error" not in one]
+        if read:
+            absent = ", ".join(name for name in known if name not in read[0]["present"]) or "none"
+            rows.append("  %-16s window %s, not drawn with its own family: %s" % (who, read[0]["window"], absent))
     return "\n".join(rows)
+
+
+def windows(results: dict) -> set:
+    return {tuple(one["window"]) for runs in results.values() for one in runs if "error" not in one}
 
 
 def main() -> None:
@@ -364,6 +398,8 @@ def main() -> None:
     (args.out / "memory.txt").write_text(text, encoding="utf-8")
     if failed:
         raise SystemExit("no reading from: %s" % ", ".join(failed))
+    if len(windows(results)) > 1:
+        raise SystemExit("the readers are not compared at the same window size: %s" % sorted(windows(results)))
 
 
 if __name__ == "__main__":
