@@ -171,6 +171,11 @@ except Exception as exc:  # pragma: no cover - only in the e2e-only environment
     DEFAULT_ENTRY_REL = None
     _IMPORT_ERROR = exc
 
+# The report of a failed test is printed in a log anyone reads and stored in the junit file: no tracking key stays in either
+# (tests/test_no_report_holds_a_tracking_key.py).
+if _IMPORT_ERROR is None:
+    from invisible_core.testing.hidden_keys import pytest_no_key_in_a_report  # noqa: F401
+
 
 def _require_package():
     if _IMPORT_ERROR is not None:

@@ -168,8 +168,9 @@ def test_a_session_sends_one_diary_after_it_closes(firefox_binary, engine_at_lea
     from invisible_playwright._version import __version__
 
     client = "invisible-playwright/%s" % __version__
+    fingerprint = hashlib.sha256(key.encode("ascii")).hexdigest()
     for diary in (first, second):
-        assert diary.header["key_sha256"] == hashlib.sha256(key.encode("ascii")).hexdigest(), diary.header
+        assert diary.header["key_sha256"] == fingerprint, diary.header
         assert "tk1." not in diary.text, "the text of a key is in the diary"
         assert diary.headers.get("user-agent") == client, diary.headers
 
