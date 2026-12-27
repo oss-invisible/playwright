@@ -202,3 +202,23 @@ def test_naming_the_tracking_volume_makes_no_directory_of_the_product(monkeypatc
     probe.name_the_tracking_volume()
     assert os.environ[environment.TRACKING_DIR] == str(tmp_path / "volume")
     assert not asked and not (tmp_path / "data").exists(), "the probe made a directory of the product"
+
+
+def test_naming_the_tracking_volume_works_with_no_home_to_name(monkeypatch, tmp_path):
+    """A cell with no HOME and no line in the password file has no user data directory to name: the volume is still named, and the cell runs the product
+    to its end instead of stopping in the probe before the browser."""
+    import os
+
+    import platformdirs
+
+    from invisible_core import environment
+
+    def no_home(*_args, **_kwargs):
+        raise RuntimeError("could not determine the home directory")
+
+    monkeypatch.setattr(platformdirs, "user_data_dir", no_home)
+    monkeypatch.setenv(environment.TRACKING_DIR, "before")
+    monkeypatch.delenv(environment.TRACKING_DIR)
+    monkeypatch.setenv("PROBE_TRACKING", str(tmp_path / "volume"))
+    probe.name_the_tracking_volume()
+    assert os.environ[environment.TRACKING_DIR] == str(tmp_path / "volume")

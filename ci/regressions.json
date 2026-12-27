@@ -7080,6 +7080,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_linux_images_verdict.py::test_naming_the_tracking_volume_works_with_no_home_to_name",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the image probe could not run a cell with no home directory (HOME unset, no passwd entry): it raised while naming the tracking volume, so the cell never reached the browser and its verdict was not compared with the official client's",
+  "fix": "oss-invisible/playwright@d188fd46e48d9643321fc4bb506afd5be2e82823",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_moving_a_maximized_popup_restores_it_e2e.py::test_a_moved_maximized_popup_is_restored",
   "os": [
    "linux",

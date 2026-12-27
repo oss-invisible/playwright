@@ -4,6 +4,7 @@ Every fact is printed as one `FACT {json}` line on stdout, so a read-only contai
 script with a deadline that only says "blocked", never a comparison.
 """
 import base64
+import contextlib
 import ctypes
 import http.server
 import json
@@ -315,7 +316,10 @@ def name_the_tracking_volume():
         return
     import platformdirs
 
-    for folder in (os.path.join(platformdirs.user_data_dir("invisible-playwright"), "tracking"), tempfile.gettempdir()):
+    folders = [tempfile.gettempdir()]
+    with contextlib.suppress(RuntimeError):    # a user with no HOME and no line in the password file has no user data directory
+        folders.insert(0, os.path.join(platformdirs.user_data_dir("invisible-playwright"), "tracking"))
+    for folder in folders:
         folder = os.path.abspath(folder)
         while not os.path.isdir(folder):
             folder = os.path.dirname(folder)
