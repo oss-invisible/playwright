@@ -106,6 +106,7 @@ class InvisiblePlaywright(_session.CommonLaunch):
         udp_stun_servers: Optional[Sequence[str]] = None,
         preload_newtab: Optional[bool] = None,
         viewport: Optional[Dict[str, int]] = None,
+        tracking_client: Optional[str] = None,
     ) -> None:
         """
         Args:
@@ -182,6 +183,9 @@ class InvisiblePlaywright(_session.CommonLaunch):
                 same size is never refused. Without it the screen is the seed's draw, and a viewport
                 asked for after the launch that does not fit that screen's usable area is refused
                 (see docs/screen-size-headless-tells.md).
+            tracking_client: For a package built on this one, its name as ``<package>/<version>``: the tracking files the
+                session under it, and the message of a launch without a key names that package's own ``key`` command.
+                Default ``None``: this package.
             show_cursor: Draw the pointer where the automation is, so a
                 person watching the screen can follow the session - the
                 Windows arrow, with the package logo's green halo around it.
@@ -237,6 +241,8 @@ class InvisiblePlaywright(_session.CommonLaunch):
                              else bool(show_cursor))
         self._preload_newtab = (None if preload_newtab is None
                                 else bool(preload_newtab))
+        #: `<package>/<version>` of the package built on this one that launches; None is this package (`_session.build_env`).
+        self._tracking_client = tracking_client
         # What the caller ASKED for: "auto" or a tag. The decision is the
         # core's, made in __enter__ from the egress (prepare_session_geo),
         # and there is none before it.

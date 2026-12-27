@@ -42,6 +42,7 @@ class InvisiblePlaywright(_session.CommonLaunch):
         udp_stun_servers: Optional[Sequence[str]] = None,
         preload_newtab: Optional[bool] = None,
         viewport: Optional[Dict[str, int]] = None,
+        tracking_client: Optional[str] = None,
     ) -> None:
         # See sync launcher: `zoom.stealth.fpp.hw_seed` is int32_t - clamp.
         # One place decides the seed, and a profile directory remembers it
@@ -70,6 +71,8 @@ class InvisiblePlaywright(_session.CommonLaunch):
                              else bool(show_cursor))
         self._preload_newtab = (None if preload_newtab is None
                                 else bool(preload_newtab))
+        # See the sync launcher: the name a package built on this one gives the tracking.
+        self._tracking_client = tracking_client
         # What the caller ASKED for: "auto" or a tag. The decision is the
         # core's, made in __enter__ from the egress (prepare_session_geo),
         # and there is none before it.

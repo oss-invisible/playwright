@@ -2,16 +2,20 @@
 
 The core composes the environment of the engine (`invisible_core.tracking`, tested there): the directory of the key and the client
 of the diary, `<package>/<version>`. This package has two roads into it, `_session.build_env` and the launch of the server, and both
-name the package: a road that named none would file its sessions as the core's.
+name the package: a road that named none would file its sessions as the core's. A package built on this one (the MCP server)
+gives its own name to the constructors, and both roads keep it.
 """
 from __future__ import annotations
 
 import pytest
 
+from _lab_egress import an_exit
+from invisible_core import process as core_process
 from invisible_core.testing.tracking import lab_key
-from invisible_playwright import __version__, _session
+from invisible_playwright import InvisiblePlaywright, __version__, _session
 from invisible_playwright._juggler import server as module
 from invisible_playwright._juggler.server import TRACKING_CLIENT, BrowserTypeDispatcher, JugglerServer
+from invisible_playwright.async_api import InvisiblePlaywright as AsyncInvisiblePlaywright
 
 pytestmark = pytest.mark.unit
 
@@ -46,3 +50,36 @@ def test_the_launch_of_the_server_hands_the_engine_the_client_name(monkeypatch):
     finally:
         server.shutdown()
     assert seen.get("client") == TRACKING_CLIENT, sorted(seen)
+
+
+#: A package built on this one, as it names itself.
+BUILT_ON_IT = "invisible-playwright-mcp/79.1.0"
+
+
+@pytest.mark.parametrize("cls", [InvisiblePlaywright, AsyncInvisiblePlaywright])
+@pytest.mark.parametrize("given, told", [(BUILT_ON_IT, BUILT_ON_IT), (None, TRACKING_CLIENT)])
+def test_a_session_names_the_package_that_built_it(cls, given, told, declared_engine):
+    session = cls(seed=42, tracking_client=given)
+    session._exit = an_exit()
+    session._session_token = core_process.SessionToken.mint()
+    assert session._build_env({})["INVISIBLE_TRACKING_CLIENT"] == told
+
+
+def test_the_launch_of_the_server_keeps_the_name_the_session_composed(monkeypatch):
+    seen = {}
+
+    def launch(executable, profile_dir, **kwargs):
+        seen.update(kwargs)
+        raise RuntimeError("the engine is not started here")
+
+    monkeypatch.setattr(module.juggler, "launch", launch)
+    monkeypatch.setattr(module, "session_for_launch", lambda *a, **k: ({}, {}))
+    server = JugglerServer()
+    server.attach(type("R", (), {"emit_message": lambda self, m: None})())
+    try:
+        with pytest.raises(Exception):
+            BrowserTypeDispatcher(server).op_launch(
+                {"executablePath": "x", "env": [{"name": "INVISIBLE_TRACKING_CLIENT", "value": BUILT_ON_IT}]})
+    finally:
+        server.shutdown()
+    assert seen.get("client") == BUILT_ON_IT, sorted(seen)

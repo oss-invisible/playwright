@@ -50,6 +50,7 @@ from typing import Tuple, Any, Callable, Dict, List, Optional
 from invisible_core.juggler import PageActs, popup_number
 from invisible_core.juggler import connection as juggler
 from invisible_core.juggler.actions import Actions
+from invisible_core.environment import TRACKING_CLIENT as TRACKING_CLIENT_VARIABLE
 from invisible_core.juggler.deadline import Deadline
 from .._version import __version__ as _package_version
 from . import _bindings, dialogs, perimeter
@@ -8978,7 +8979,8 @@ class BrowserTypeDispatcher(Dispatcher):
                               headless=bool(params.get("headless", True)),
                               env=env, argv_extra=params.get("args") or [],
                               ready_timeout=ready, proxy_command=proxy_command,
-                              windows_version=windows_version, client=TRACKING_CLIENT)
+                              windows_version=windows_version,
+                              client=env.get(TRACKING_CLIENT_VARIABLE) or TRACKING_CLIENT)
         self.server.on_shutdown(lambda: removal.close(conn))
         # ⛔ A LAUNCH THAT FAILS FROM HERE ON CLOSES THE BROWSER IT STARTED.
         # A browser that is running and was never handed to the caller is one
