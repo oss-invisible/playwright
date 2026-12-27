@@ -1,0 +1,108 @@
+# Temporary probe, never merged: which part of the web platform page leaves the worker of a page just opened held (F413).
+name: probe-worker-variants
+
+on:
+  push:
+    branches: [probe/80-worker-variants]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+  PYTHONUNBUFFERED: "1"
+  CORE_REF: ee40e0640ca8ea8faf54926834306282cfae0de7
+
+jobs:
+  deps:
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: worker-variants
+      packages: xvfb xdotool openbox libnss3-tools libavcodec60 pulseaudio pulseaudio-utils
+      playwright_wrapper_ref: ${{ github.sha }}
+
+
+  variants:
+    name: variants ${{ matrix.os }} ${{ matrix.arm }}
+    needs: deps
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        arm: [candidate]
+        machine: [1]
+    env:
+      SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: The screen of the Windows runner
+        if: env.SYSTEM == 'windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The Linux packages
+        if: env.SYSTEM == 'linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps
+        if: env.SYSTEM == 'linux'
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get -q $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get -q $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt) > /tmp/apt.log || { tail -20 /tmp/apt.log; exit 1; }
+      - name: The core of the candidate and the wrapper of this tree
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q "invisible_core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
+          python -m pip install -q ".[dev]"
+      - name: The security state and the GeoIP database
+        run: |
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          python scripts/ci_lab_geoip.py build
+      - name: The engine of the candidate
+        if: matrix.arm == 'candidate'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash probe/candidate_engine.sh
+      - name: The published package with its engine
+        if: matrix.arm == 'published'
+        env:
+          PIP_NO_CACHE_DIR: '1'
+        run: bash probe/published_arm.sh
+      - uses: ./.github/actions/retail-firefox
+        timeout-minutes: 6
+      - name: The files of the web platform page, at the commit of the suite
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p wptfiles
+          sha=$(tr -d '[:space:]' < wpt_bank/SHA)
+          get() { gh api -H "Accept: application/vnd.github.raw" "repos/web-platform-tests/wpt/contents/$1?ref=$sha" > "wptfiles/$2"; }
+          get workers/Worker-postMessage-happens-in-parallel.https.html page.html
+          get workers/support/Worker-postMessage-happens-in-parallel.js worker.js
+          get resources/testharness.js testharness.js
+          ls -l wptfiles
+      - name: The variants of the page, on retail 162 and ${{ matrix.arm }}
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          export WPT_FILES="$PWD/wptfiles"
+          RUN=(python -u probe/worker_variants.py 20 3)
+          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
