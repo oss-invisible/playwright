@@ -78,34 +78,41 @@ class Recorder:
     def drain(self):
         return json.loads(self.run(DRAIN))
 
+    def navigate(self, url):
+        self.m.call("Marionette:SetContext", {"value": "content"})
+        self.m.call("WebDriver:Navigate", {"url": url})
+        self.m.call("Marionette:SetContext", {"value": "chrome"})
+
 
 class Retail(f430.Retail):
     async def __aenter__(self):
         self.profile = tempfile.mkdtemp(prefix="opening-retail-")
         prefs = dict(PROFILE_PREFS, **{"widget.windows.window_occlusion_tracking.enabled": False})
         prefs.update(_marionette.prefs())
-        if f430.WINDOWS:
-            prefs["browser.link.open_newwindow.override.external"] = 1
         Path(self.profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(name), json.dumps(value)) for name, value in sorted(prefs.items())), encoding="utf-8")
         window = {"screenX": str(self.shape[0]), "screenY": str(self.shape[1]), "width": str(self.shape[2]), "height": str(self.shape[3]), "sizemode": "normal"}
         Path(self.profile, "xulstore.json").write_text(json.dumps({"chrome://browser/content/browser.xhtml": {"main-window": window}}), encoding="utf-8")
         env = dict(os.environ, MOZ_CRASHREPORTER_DISABLE="1", MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1")
         firefox = [retail_executable(), "-profile", self.profile]
-        start = [*firefox, *_marionette._ARGS] if f430.WINDOWS else [retail_executable(), "-no-remote", "-profile", self.profile, *_marionette._ARGS, self.url]
-        self.process = subprocess.Popen(start, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=not f430.WINDOWS)
-        if f430.WINDOWS:
-            await asyncio.sleep(f430.HANDOVER_S)
-            subprocess.run([*firefox, "-url", self.url], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        self.process = subprocess.Popen([*firefox, "-no-remote", *_marionette._ARGS, "about:blank"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=not f430.WINDOWS)
+        await asyncio.sleep(f430.HANDOVER_S)
+        # the opener is sent through the one session of Marionette: a URL on the command line of a Firefox with Marionette never reached the server on Linux
+        self.noted = Recorder(Path(self.profile))
+        self.noted.navigate(self.url)
         return self
 
     def recorder(self):
-        return Recorder(Path(self.profile))
+        return self.noted
 
 
 class Ours(f430.Ours):
     async def __aenter__(self):
+        import invisible_core.environment as environment
         from invisible_playwright.async_api import InvisiblePlaywright
 
+        # the chrome scope of Marionette asks for system access, and the core drops every MOZ_ of the caller: the probe lets this one through
+        environment.FAMILIES_PASSED = tuple(environment.FAMILIES_PASSED) + ("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS",)
+        os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
         self.session = InvisiblePlaywright(seed=42, pin=f430.PIN, binary_path=self.binary, humanize=False, headless=False, **_marionette.launch())
         browser = await self.session.__aenter__()
         context = await browser.new_context()
