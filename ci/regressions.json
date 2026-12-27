@@ -6614,7 +6614,7 @@
    "linux",
    "windows"
   ],
-  "defect": "Japanese and Chinese fonts with bitmap strikes, and every font with no smoothing, were positioned in design space: a page on Linux read other widths and line heights than on Windows.",
+  "defect": "Japanese and Chinese fonts with bitmap strikes, and every font with no smoothing, were positioned in design space: a page on Linux read other widths and line heights than on Windows. Only Linux differed: on Windows the test is green without the fix.",
   "fix": "oss-invisible/playwright@5215bb0eb33aba142b56b2ac6a8e7ddb2b814181",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
@@ -8135,6 +8135,17 @@
   "fix": "oss-invisible/playwright@52e26938bfc12c65debd38123e01c5eb5a33b669",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_page_evaluate_formats_as_the_page_and_the_retail_of_the_language_e2e.py::test_page_evaluate_formats_as_the_page_and_the_retail_of_the_language",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "With a language that names no country, page.evaluate formatted dates, numbers and currencies with the default format of the language, where retail Firefox takes the regional format of the Windows user.",
+  "fix": "oss-invisible/playwright@9fcf67157b28c164ec66a93e5b57ce693215f4e7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py::test_two_workers_with_the_same_label_never_give_their_ca_the_same_name",
