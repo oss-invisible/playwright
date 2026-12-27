@@ -12,7 +12,7 @@
 
 **Why.** One default decided in one place keeps the sync and the async API from drifting apart. The pointer exists to watch a session while it runs, so it is drawn where the page cannot see it. The data URI is escaped by hand because a raw `#` makes the pointer invisible with no error.
 
-**Files.** `src/invisible_playwright/_session.py`, `src/invisible_playwright/launcher.py`, `src/invisible_playwright/async_api.py`, `invisible_core: src/invisible_core/prefs.py`, `firefox_antidetect_patch: automation/juggler/src/juggler/StealthCursor.js`.
+**Files.** `src/invisible_playwright/_session.py`, `src/invisible_playwright/launcher.py`, `src/invisible_playwright/async_api.py`, `invisible_core: src/invisible_core/prefs.py`, `engine: automation/juggler/src/juggler/StealthCursor.js`.
 
 **Don't.**
 - Copy the default into another place of the wrapper, or turn `None` into a value in the wrapper.

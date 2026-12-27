@@ -12,7 +12,7 @@
 
 **Why.** An option that is ignored in silence lies to the caller, and a route that is accepted and never runs is worse than none: a guard that stops no request leaves the caller believing it is protected. A routed request has to look like an ordinary one, so the headers keep the order of a request without a route and the page keeps its cache.
 
-**Files.** `src/invisible_playwright/_juggler/server.py`, `firefox_antidetect_patch: automation/juggler/src/juggler/NetworkObserver.js`.
+**Files.** `src/invisible_playwright/_juggler/server.py`, `engine: automation/juggler/src/juggler/NetworkObserver.js`.
 
 **Don't.**
 - Take `route` out of the perimeter.

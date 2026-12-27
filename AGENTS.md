@@ -2,8 +2,7 @@
 
 This repository is the Playwright-compatible wrapper of the engine: the Playwright API (a vendored client in
 `src/invisible_playwright/_pw/`) served in process by our own server (`src/invisible_playwright/_juggler/`), which
-drives the engine over Juggler through [invisible_core](https://github.com/oss-invisible/core). The engine itself is
-the patch series in [firefox_antidetect_patch](https://github.com/oss-invisible/firefox_antidetect_patch).
+drives the engine over Juggler through [invisible_core](https://github.com/oss-invisible/core).
 
 `docs/` is the source of the published wiki. The rules of the code are in `docs/decisions/`, one file per rule, each
 naming the test that fails when the code breaks it; the list is `docs/decisions/README.md`.

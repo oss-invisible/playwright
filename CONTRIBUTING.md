@@ -6,7 +6,6 @@ Thanks for your interest in improving this project. Contributions are welcome vi
 
 - **Bug or idea?** Open an [issue](https://github.com/oss-invisible/playwright/issues/new/choose).
 - **Security issue?** Do **not** open a public issue - see [SECURITY.md](SECURITY.md).
-- **The C++ patches** live in the companion repo [oss-invisible/firefox_antidetect_patch](https://github.com/oss-invisible/firefox_antidetect_patch), on `main`: where each kind of change goes is in its [docs/STRUCTURE.md](https://github.com/oss-invisible/firefox_antidetect_patch/blob/main/docs/STRUCTURE.md). Bugs in fingerprint spoofing usually belong there.
 
 ## Scope
 
@@ -18,7 +17,7 @@ This repository ships the **Python wrapper** (`invisible_playwright`) around a p
 
 The fingerprint, the engine download and the browser protocol client are shared by every wrapper and live in [invisible_core](https://github.com/oss-invisible/core).
 
-Out of scope (belongs in `firefox_antidetect_patch`):
+Out of scope (belongs to the engine):
 
 - Changes to the Firefox C++ source
 - New preferences exposed by the patched binary
