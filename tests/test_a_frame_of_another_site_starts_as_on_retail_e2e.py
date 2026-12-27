@@ -32,8 +32,10 @@ from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]     # the verdict reads durations: the e2e run gives such a test the machine alone
 
 CASE = "1920x1080-dpr1.0"
-#: The visits of each browser that are read in each arm, after ``WARM_UP`` that are not; ``GROUP`` consecutive ones are added before the median.
-VISITS = {"new-process": 300, "warm-process": 600}
+#: The visits of each browser that are read in each arm, after ``WARM_UP`` that are not; ``GROUP`` consecutive ones are added before the median. Chosen from the raw times of a run of GitHub, both
+#: ways round: enough visits that two samples of retail alone rarely differ by ``MARGIN``, and few enough that each arm ends inside the 420 s a test has in the e2e cells (the ``PAUSE_MS`` of
+#: ``new-process`` is most of its time).
+VISITS = {"new-process": 200, "warm-process": 1200}
 WARM_UP = 10
 GROUP = 10
 #: The margin of a time of a load: under it two times are the same.
