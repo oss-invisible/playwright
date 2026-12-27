@@ -39,11 +39,12 @@ from pathlib import Path
 
 import pytest
 
+import _marionette
+
 pytestmark = pytest.mark.e2e
 
 OS_NAME = "windows" if sys.platform == "win32" else "linux"
 SOFTWARE = "WebRender (Software)"
-MARIONETTE_ARGS = ["-marionette", "-remote-allow-system-access"]
 
 #: What a launch is given in the hunt that measured the Windows reference (same seed, locale and timezone, so the same persona).
 LAUNCH = dict(seed=42, headless=True, locale="en-US", timezone="Europe/Rome")
@@ -95,7 +96,7 @@ return JSON.stringify(out);
 """
 
 
-def _marionette():
+def _chrome_marionette():
     import webfont_probe
 
     m = webfont_probe._Marionette(webfont_probe.marionette_active_port())
@@ -139,11 +140,10 @@ def test_the_compositor_is_webrender_software_whatever_the_machine(firefox_binar
     server, url = _a_page_server("<!doctype html><title>compositor</title><body>x</body>")
     marionette = None
     try:
-        with InvisiblePlaywright(binary_path=firefox_binary, extra_args=MARIONETTE_ARGS,
-                                 extra_prefs={"marionette.port": 0}, **LAUNCH) as browser:
+        with InvisiblePlaywright(binary_path=firefox_binary, **_marionette.launch(), **LAUNCH) as browser:
             page = browser.new_page()
             page.goto(url, wait_until="load", timeout=60000)
-            marionette = _marionette()
+            marionette = _chrome_marionette()
             # a window gets its layer manager a moment after it is shown: the same wait for the answer as about:support has none, so poll
             windows, end = [], time.time() + 30
             while time.time() < end:

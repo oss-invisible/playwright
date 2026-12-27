@@ -280,13 +280,13 @@ class _Walk:
 
 def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, site, monkeypatch, record_property):
     from invisible_playwright import InvisiblePlaywright
-    from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, Chrome
+    import _marionette
+    from _stock_twin import PRODUCT_FOCUS_PREFS, Chrome
 
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     held = []  # the symptoms D83 may leave, each with the popup's own window: judged once the walk is over
-    prefs = {**PRODUCT_FOCUS_PREFS, "remote.prefs.recommended": False, "marionette.port": 0}
     with focus_evidence("let_go") as focus, InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, headless=True,
-                                                                extra_args=MARIONETTE_ARGS, extra_prefs=prefs) as browser:
+                                                                **_marionette.launch(PRODUCT_FOCUS_PREFS)) as browser:
         context = browser.new_context()
         page = context.new_page()
         chrome = Chrome(page)
