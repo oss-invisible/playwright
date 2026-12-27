@@ -13,8 +13,9 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, Iterable, Optional
 
+from _font_names import bundle_manifest
 from _retail_reference import Driver, PlaywrightDriver, retail_executable
 import _marionette
 from _stock_twin import PRODUCT_FOCUS_PREFS, BrokenControl, Chrome
@@ -34,13 +35,32 @@ def engine_fonts(firefox_binary: str) -> Dict[str, str]:
     return {p.name: _sha256(p) for p in sorted(folder.iterdir()) if p.suffix.lower() in (".ttf", ".ttc") and p.name not in NOT_OF_WINDOWS}
 
 
-def check_the_fonts_of_this_windows(firefox_binary: str) -> Dict[str, str]:
-    """The font files of this Windows are those the engine declares, or the retail browser here is no reference."""
+def check_the_fonts_of_this_windows(firefox_binary: str, asked: Optional[Iterable[str]] = None) -> Dict[str, str]:
+    """The font files of this Windows are those the engine declares, or the retail browser here is no reference.
+
+    A test whose page asks a closed set of names passes them in ``asked`` (families and aliases): only their files are compared, and the families that differ are named. The answer is every
+    font file of the engine in both cases.
+    """
     fonts = engine_fonts(firefox_binary)
     system = Path(os.environ["WINDIR"]) / "Fonts"
-    other = [name for name, sha in fonts.items() if not (system / name).is_file() or _sha256(system / name) != sha]
-    if not fonts or other:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: %d of the %d font files of the engine are not on this Windows byte for byte: %r" % (len(other), len(fonts), other[:10]))
+
+    def differs(name: str) -> bool:
+        return not (system / name).is_file() or _sha256(system / name) != fonts[name]
+
+    if asked is None:
+        other = [name for name in fonts if differs(name)]
+        if not fonts or other:
+            raise BrokenControl("BROKEN CONTROL, no finding about ours: %d of the %d font files of the engine are not on this Windows byte for byte: %r" % (len(other), len(fonts), other[:10]))
+        return fonts
+    manifest = bundle_manifest()
+    files = {name.lower(): name for name in fonts}
+    of_family = {}
+    for name in asked:
+        family = manifest.aliases.get(name, name)
+        of_family[family] = [files[face["file"].lower()] for face in manifest.faces.get(family, []) if face["file"].lower() in files]
+    other = sorted(family for family, names in of_family.items() if any(differs(name) for name in names))
+    if not any(of_family.values()) or other:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: the font files of %d of the families this test asks are not on this Windows byte for byte: %r" % (len(other), other))
     return fonts
 
 
