@@ -505,6 +505,26 @@
   "note": "Three files, one leg. The third: the frames a page reads while the bar of the popup blocker arrives, while the window is sized with it up, and while it leaves, on retail and on ours in a window of the same content area (tests/test_a_notification_bar_reaches_the_page_in_the_steps_of_retail_e2e.py). The second: what a page hears when a goto arrives while it navigates by itself, on retail and on ours. The first is the twin of the popup blocker: which window.open answers a window with no gesture of the user (onload, setTimeout, a script of the client with and without noopener, a script's click on a target=_blank link) and after real key presses on its buttons (at once, a second one, in a later task, after the activation expired), measured against RETAIL Firefox 162 driven by Marionette alone (the leg sets INVPW_RETAIL_FIREFOX), ours first; the verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py). The file is in no whole-suite row: the reference is installed only for this row's legs."
  },
  {
+  "id": "wrapper.e2e.stock_twin.frame_start",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 2,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_a_frame_of_another_site_starts_as_on_retail_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "One file, one leg, so that its times are read with no other browser running on the machine. The time from responseEnd to the first script of a frame of another site, on retail Firefox 162 and on ours taking turns visit by visit, in a content process that had no document of that site and in one already running; the median of the sums of 10 visits within 5% both ways. The leg needs RETAIL Firefox 162 (INVPW_RETAIL_FIREFOX). The file is in no whole-suite row: the reference is installed only for this row's legs."
+ },
+ {
   "id": "wrapper.e2e.stock_twin.first_request",
   "giro": "G2",
   "os": [
