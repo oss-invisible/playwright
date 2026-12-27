@@ -264,6 +264,11 @@ class Reference:
         """``https_after_addresses`` of this retail run, written to the lab with ``held``."""
         return https_after_addresses(self.net, self.road, ipv6_off=ipv6_off_in_the_browser(self.prefs), holds_https=holds_https(self), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
 
+    @property
+    def https_after_answers(self) -> Tuple[str, ...]:
+        """``https_after_answers`` of this retail run, written to the lab with ``held``."""
+        return https_after_answers(self.net, self.held, self.road, ipv6_off=ipv6_off_in_the_browser(self.prefs), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
+
 
 def home_twin(r: Road) -> Road:
     """The same double as ``r`` (kind, exit policy, options) hosted where the dual-stack home reaches it (``WHERE_CTX``, the namespace ``pxa``), so a retail run in ``cli46`` can go through it."""
@@ -432,6 +437,11 @@ class Cell:
     def https_after_addresses(self) -> bool:
         """``https_after_addresses`` of this cell, written to the lab with ``held``."""
         return https_after_addresses(self.net, self.road, contexts=self.contexts, ipv6_off=ipv6_off_in_the_browser(self.prefs, self.declaration), holds_https=holds_https(self), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
+
+    @property
+    def https_after_answers(self) -> Tuple[str, ...]:
+        """``https_after_answers`` of this cell, written to the lab with ``held``."""
+        return https_after_answers(self.net, self.held, self.road, contexts=self.contexts, ipv6_off=ipv6_off_in_the_browser(self.prefs), happy_eyeballs=heorder.happy_eyeballs_on(self.prefs))
 
     @property
     def doh_aaaa_first(self) -> bool:
@@ -3681,6 +3691,16 @@ def https_after_addresses(net: str, road: Optional[Road], *, contexts: Sequence[
     wait for the preferred address (``holds_https``), which the HTTPS answer alone would start. A run that is a race on purpose (``sync``) is one of these: the race is between the families, not with the HTTPS answer."""
     families = lab.client(net).families
     return road is None and not any(c.road is not None for c in contexts) and 4 in families and 6 in families and not ipv6_off and holds_https and happy_eyeballs
+
+
+def https_after_answers(net: str, held: Optional[str], road: Optional[Road], *, contexts: Sequence[Context] = (), ipv6_off: bool = False, happy_eyeballs: bool) -> Tuple[str, ...]:
+    """The address types whose answers the network of a run sends before the HTTPS record of a name (() for none): where nothing is held, the browser resolves the names itself and has Happy Eyeballs on, one type per family of the client.
+    Without it the first connection to a name with a hint comes from the hint or from the address answer by the order the answers happen to reach the lab, in one browser and not in the other. ``ipv6_off`` is the pref alone
+    (``ipv6_off_in_the_browser`` of the prefs, never of the declaration): a browser declared with no IPv6 still asks the AAAA, one with the pref does not. A held network has no such order: its held answer waits for a connection that may wait for the HTTPS record."""
+    if held is not None or road is not None or any(c.road is not None for c in contexts) or not happy_eyeballs:
+        return ()
+    families = lab.client(net).families
+    return tuple(qtype for family, qtype in ((4, heorder.HELD_A), (6, heorder.HELD_AAAA)) if family in families and not (family == 6 and ipv6_off))
 
 
 def doh_order_problems(ours: RunData) -> List[str]:

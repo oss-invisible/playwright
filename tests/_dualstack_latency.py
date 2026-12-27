@@ -14,6 +14,8 @@ DoH, ``_dualstack_services.LabDoh``, and by the resolver of the fake proxies, wh
   and returns when it has both, while the lookup of Firefox that asks the A alone comes from another socket.
 * ``doh_aaaa_first`` (no other order with it; a run whose browser resolves with the lab's DoH behind a proxy): the DoH alone orders, by ticket: the n-th A question of a listed name (in a run) is answered once n AAAA answers of the name
   were sent by the DoH in that run (``_dualstack_services.LabDoh``), so a second context is ordered like the first. The lab's DNS answers at once, because the resolver of the fake proxies asks the A and then the AAAA one after the other; the HTTPS answer is not held.
+* ``https_after_answers`` (a network that holds nothing else): the HTTPS answer of a listed name that HAS an HTTPS record is sent after the answers of its address types were SENT to the client, so
+  Happy Eyeballs takes its first address from the address answer in every browser. Sent first, the record's address hints would be the first address of the browser whose HTTPS question was quicker.
 * ``aaaa_first`` also holds the NEGATIVE answer to the HTTPS question (type 65, the bare name or ``_<port>._https.<name>``, ``https_owner``) of such a name when the zone has no HTTPS record for it, until the site has accepted a connection of
   the same client over EITHER family (``ACCEPT``, the count of accepts of family 4 plus that of family 6 read when the question arrives). A name that has an HTTPS record in the zone (``h3hint.test``) is never held. WHY: Happy Eyeballs of
   Firefox 159 starts its 25 ms resolution delay (``network.http.happy_eyeballs_resolution_delay``) from the FIRST completed answer of any type, the HTTPS one included (``third_party/rust/happy-eyeballs/src/lib.rs``,
@@ -46,7 +48,7 @@ import socket
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence, Tuple
 
-from _dualstack_heorder import ADDRESSES, HELD_A, HELD_AAAA, HELD_FACTOR, HELD_TYPES, HTTPS_TYPE, held_seconds, https_owner, resolution_delay_ms  # noqa: F401  (the one place the delay and its multiple are: the control reads them too)
+from _dualstack_heorder import ADDRESSES, ANSWERS, HELD_A, HELD_AAAA, HELD_FACTOR, HELD_TYPES, HTTPS_TYPE, held_seconds, https_owner, resolution_delay_ms  # noqa: F401  (the one place the delay and its multiple are: the control reads them too)
 
 PROFILE_FILE = "latency.json"
 #: The guard against a hold that nothing releases, in seconds: the answer goes out when it runs out, and the record says so. It decides no result: it is far above what the event takes (the connection of a browser to a site of the lab
@@ -69,16 +71,19 @@ RELEASING_FAMILIES = {HELD_AAAA: (4,), HELD_A: (6,), HTTPS_TYPE: (4, 6)}
 
 
 def write_profile(path: Path, held: Optional[str], names: Sequence[str], seconds: float, aaaa_first: bool = False, doh_aaaa_first: bool = False, hold_https: bool = True, tls_after_ipv6: bool = False,
-                  tls_names: Optional[Sequence[str]] = None, https_after_addresses: bool = False) -> None:
+                  tls_names: Optional[Sequence[str]] = None, https_after_addresses: bool = False, https_after_answers: Sequence[str] = ()) -> None:
     """The network of the next runs: the answers of ``held`` (``A`` or ``AAAA``) of ``names`` are held until the connection of the other family is accepted, and at most ``seconds`` (the guard); ``aaaa_first`` (with ``held``
     None) sends the A of ``names`` after an AAAA of the name (at most ``seconds`` after the question). ``held`` None with no ``aaaa_first`` is the network that holds nothing (no name, no second: a server that reads it answers all at once and
-    its records say ``held`` 0). ``https_after_addresses`` holds the HTTPS answer of each of ``names`` that has an HTTPS record until the A and the AAAA questions of the client arrived. The file is replaced as a whole, so a
+    its records say ``held`` 0). ``https_after_addresses`` holds the HTTPS answer of each of ``names`` that has an HTTPS record until the A and the AAAA questions of the client arrived; ``https_after_answers`` (the
+    address types, only with ``held`` None) holds it until the answers of those types of the name were sent to the client. The file is replaced as a whole, so a
     server never reads half of it."""
     if aaaa_first and held is not None:
         raise ValueError("a network that sends the AAAA first holds no type, not %r" % (held,))
     if doh_aaaa_first and (held is not None or aaaa_first):
         raise ValueError("a network whose DoH sends the AAAA first holds no type and has no other order, not held %r, aaaa_first %r" % (held, aaaa_first))
-    if held is None and not aaaa_first and not doh_aaaa_first and not tls_after_ipv6 and not https_after_addresses:
+    if https_after_answers and (held is not None or not set(https_after_answers) <= set(HELD_TYPES)):
+        raise ValueError("an HTTPS record waits for address answers only where nothing is held (a held answer waits for a connection, which may wait for the HTTPS record), not held %r, types %r" % (held, list(https_after_answers)))
+    if held is None and not aaaa_first and not doh_aaaa_first and not tls_after_ipv6 and not https_after_addresses and not https_after_answers:
         if names or seconds:
             raise ValueError("a network that holds nothing has no names and no seconds, not %r and %r" % (list(names), seconds))
     elif held is not None and held not in HELD_TYPES:
@@ -90,18 +95,19 @@ def write_profile(path: Path, held: Optional[str], names: Sequence[str], seconds
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".new")
     temporary.write_text(json.dumps({"held": held, "names": sorted(n.lower() for n in names), "seconds": seconds, "aaaa_first": aaaa_first, "doh_aaaa_first": doh_aaaa_first, "hold_https": hold_https, "tls_after_ipv6": tls_after_ipv6,
-                                     **({"tls_names": sorted(n.lower() for n in tls_names)} if tls_names is not None else {}), **({"https_after_addresses": True} if https_after_addresses else {})}, sort_keys=True) + "\n", encoding="utf-8")
+                                     **({"tls_names": sorted(n.lower() for n in tls_names)} if tls_names is not None else {}), **({"https_after_addresses": True} if https_after_addresses else {}),
+                                     **({"https_after_answers": sorted(https_after_answers)} if https_after_answers else {})}, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(temporary, path)
 
 
 def write_network(path: Path, held: Optional[str], names: Sequence[str], aaaa_first: bool = False, doh_aaaa_first: bool = False, hold_https: bool = True, tls_after_ipv6: bool = False,
-                  tls_names: Optional[Sequence[str]] = None, https_after_addresses: bool = False) -> None:
+                  tls_names: Optional[Sequence[str]] = None, https_after_addresses: bool = False, https_after_answers: Sequence[str] = ()) -> None:
     """The network of a cell (``Cell.held``): nothing is held (``held`` None), or the answers of ``held`` of ``names`` wait for the connection of the other family; with ``aaaa_first`` (``held`` None only, else ValueError) the A of
     ``names`` is sent after an AAAA of the name; with ``doh_aaaa_first`` (alone, else ValueError) the DoH alone orders them. The seconds written are the guard (``RELEASE_GUARD_SECONDS``)."""
     if aaaa_first and held is not None:
         raise ValueError("a network that sends the AAAA first holds no type, not %r" % (held,))
-    on = held is not None or aaaa_first or doh_aaaa_first or tls_after_ipv6 or https_after_addresses
-    write_profile(path, held, names if on else (), RELEASE_GUARD_SECONDS if on else 0.0, aaaa_first, doh_aaaa_first, hold_https, tls_after_ipv6, tls_names, https_after_addresses)
+    on = held is not None or aaaa_first or doh_aaaa_first or tls_after_ipv6 or https_after_addresses or bool(https_after_answers)
+    write_profile(path, held, names if on else (), RELEASE_GUARD_SECONDS if on else 0.0, aaaa_first, doh_aaaa_first, hold_https, tls_after_ipv6, tls_names, https_after_addresses, https_after_answers)
 
 
 class Waiter:
@@ -277,12 +283,20 @@ class Profile:
         """Whether the network holds the HTTPS answer of ``name`` (either form, ``https_owner``), a name that has an HTTPS record, until the A and the AAAA questions of the client arrived."""
         return bool(self._read().get("https_after_addresses")) and self._listed(https_owner(name))
 
+    def answers_before_https(self, name: str) -> Tuple[str, ...]:
+        """The address types whose answers the network sends before the HTTPS answer of ``name`` (either form, ``https_owner``), a name that has an HTTPS record; () when it orders none."""
+        types = self._read().get("https_after_answers")
+        return tuple(types) if isinstance(types, list) and self._listed(https_owner(name)) else ()
+
     def release_of(self, name: str, qtype: str, has_https: bool = True) -> Optional[str]:
         """What the answer to the question waits for: ``ACCEPT`` (the held type of a listed name, and the negative HTTPS answer of a listed name of a network that sends the AAAA first: ``has_https`` False says the zone has no HTTPS record for
-        the name, which only the server that holds the zone knows, so a caller that does not say it never holds the HTTPS answer), ``AFTER_AAAA`` (the A of a listed name of a network that sends the AAAA first), ``ADDRESSES`` (the HTTPS answer of a listed name that HAS an HTTPS record, in a network that says ``https_after_addresses``), None (it is sent at once).
+        the name, which only the server that holds the zone knows, so a caller that does not say it never holds the HTTPS answer), ``AFTER_AAAA`` (the A of a listed name of a network that sends the AAAA first), ``ADDRESSES`` (the HTTPS answer of a listed name that HAS an HTTPS record, in a network that says ``https_after_addresses``), ``ANSWERS`` (the same answer in a network that says ``https_after_answers``, which wins), None (it is sent at once).
 
         ``ADDRESSES`` is released by the arrival of the A and of the AAAA question, never by a time: the resolution delay starts from the first completed answer, so an HTTPS record answered before the lab saw the address questions
         would start the timer with no address on its way.
+
+        ``ANSWERS`` is released by the SENDING of the address answers (``_dualstack_dns``), in a network that holds nothing: with a long wait for the preferred address an HTTPS record that reaches Happy Eyeballs before the
+        addresses gives it an address by its hint and the preferred family, and the first connection comes from the hint in one browser and from the address answer in the other by chance.
 
         The hold of the HTTPS answer is the one that keeps the resolution delay of Happy Eyeballs of Firefox 159 from starting at the HTTPS answer (``third_party/rust/happy-eyeballs/src/lib.rs`` ``process_output_inner`` :1227-1252: the
         delay of ``network.http.happy_eyeballs_resolution_delay`` starts from the FIRST completed answer of any type, and it moves on without the timer only with the addresses, the preferred family and the HTTPS answer, :1962-1999).
@@ -290,6 +304,8 @@ class Profile:
         dualstack-windows-3-50559852258-1 (run 50559852258) the gap between OnARecord and OnAAAARecord was within 1 ms, the resolution of the log), so while the HTTPS answer is held the timer starts from that pair, and when it fires
         Happy Eyeballs has both families and tries IPv6 first; which of the two the host completes first is not ordered by the lab."""
         if qtype == HTTPS_TYPE:
+            if has_https and self.answers_before_https(name):
+                return ANSWERS
             if has_https and self.https_after_addresses(name):
                 return ADDRESSES
             return ACCEPT if not has_https and self._read().get("hold_https", True) and self.aaaa_first(https_owner(name)) else None
