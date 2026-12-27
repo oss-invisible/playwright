@@ -180,16 +180,23 @@ def main():
     product, product_env = product_profile(engine)
     both = dict(product, **RETAIL_FOCUS_PREFS)
     bare = dict(RETAIL_FOCUS_PREFS)
-    sessions = [retail_like(retail_executable(), dict(RETAIL_FOCUS_PREFS)), retail_like(preloaded, both, product_env),
-                retail_like(preloaded, bare, product_env), retail_like(preloaded, both), retail_like(preloaded, bare)]
-    workers = []
-    drivers = {
-        "1 retail": Marionette(sessions[0].call),
-        "3a ours, no pipe, product prefs, product env": Marionette(sessions[1].call),
-        "3c ours, no pipe, no product prefs, product env": Marionette(sessions[2].call),
-        "3d ours, no pipe, product prefs, no env": Marionette(sessions[3].call),
-        "3e ours, no pipe, no product prefs, no env": Marionette(sessions[4].call),
+    wanted = {
+        "1 retail": (retail_executable(), dict(RETAIL_FOCUS_PREFS), None),
+        "3a ours, no pipe, product prefs, product env": (preloaded, both, product_env),
+        "3c ours, no pipe, no product prefs, product env": (preloaded, bare, product_env),
+        "3d ours, no pipe, product prefs, no env": (preloaded, both, None),
+        "3e ours, no pipe, no product prefs, no env": (preloaded, bare, None),
     }
+    sessions, drivers, workers = [], {}, []
+    for arm, (executable, prefs, env) in wanted.items():
+        try:
+            session = retail_like(executable, prefs, env)
+        except Exception as error:              # a combination our binary refuses to start in: said, and left out
+            print("ARM NOT STARTED %s: %s" % (arm, type(error).__name__), flush=True)
+            continue
+        sessions.append(session)
+        drivers[arm] = Marionette(session.call)
+    assert "1 retail" in drivers and len(drivers) > 2, sorted(drivers)
     site = run.Site("127.0.0.1")
     rows, order = [], list(drivers)
     try:
