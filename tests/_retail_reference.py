@@ -69,6 +69,10 @@ for (const family of ['Arial', '"Times New Roman"', '"Courier New"', 'Verdana', 
 return context.getImageData(0, 0, canvas.width, canvas.height).data.length;
 """
 
+#: How long the first launch of a session that reads pixels stays after it has drawn: the font cache service of Windows, shared by every process of the machine, redraws a glyph it was asked for only after 32 are
+#: waiting or half a second (read in FntCache.dll), and what a page reads before and after that is not the same pixels.
+FONT_CACHE_WAIT_S = 1.0
+
 PAGE_SCALES_EXPR = "({devicePixelRatio: window.devicePixelRatio, inner: [innerWidth, innerHeight], screen: [screen.width, screen.height]})"
 
 
@@ -333,6 +337,8 @@ class RetailSession:
         self.prefs: Dict[str, Any] = dict(prefs or {})       # of the profile, on top of PROFILE_PREFS
         #: True: the session is the SECOND launch of its profile. A retail browser draws some texts on its first launch as it does not on the later ones, so a reference of what a page draws is never a first launch.
         self.warm = False
+        #: Of a warm session: what its first launch also does, for a test that reads pixels (the glyphs, sizes and weights it will read are the ones asked there first).
+        self.first_launch_reads: Optional[Callable[["RetailSession"], Any]] = None
         self._context: Optional[str] = None
         self._process: Optional[subprocess.Popen] = None
         self._profile: Optional[str] = None
@@ -395,6 +401,9 @@ class RetailSession:
         drawn = self.call("content", "WebDriver:ExecuteScript", {"script": WARM_UP_JS, "args": []})["value"]
         if not drawn:
             raise RuntimeError("blocked: the first launch of the retail profile drew nothing")
+        if self.first_launch_reads is not None:
+            self.first_launch_reads(self)      # what it reads is thrown away, as above
+            time.sleep(FONT_CACHE_WAIT_S)
         self.quit()
         self._marionette.close()
         self._marionette = None
@@ -551,7 +560,7 @@ def size_by_content(session: Any, ours_inner: Any) -> Tuple[list, Dict[str, Any]
 
 
 def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]],
-                    prefs: Optional[Dict[str, Any]] = None, reads_focus: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+                    prefs: Optional[Dict[str, Any]] = None, reads_focus: bool = False, warm_measure: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """(retail's record, ours): the same ``measure(driver)`` on our engine and on the retail reference, one browser at a time. Needs MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 for ours.
 
     Ours goes first, for its window: the retail window is given the SAME content area as ours (the maximized window of the case's declared screen, as ``launch_case`` makes it, read from the chrome
@@ -560,7 +569,7 @@ def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], 
     pixels). Both sizes are in each record (``scales.chrome_outer``, ``scales.chrome_inner``), with the outer size the retail window was asked (``scales.window_asked_outer``).
 
     The retail reference is the SECOND launch of its profile (``RetailSession.warm``): its first launch draws text and ends before the session that is measured starts, because a retail browser draws some texts on its first launch as it
-    does not on the later ones."""
+    does not on the later ones. ``warm_measure``: the first launch also runs ``measure``, for a test whose readings are pixels of the glyphs it asks for (:data:`FONT_CACHE_WAIT_S`)."""
     executable = retail_executable()
     prefs = dict(prefs or {})       # of both browsers, on top of what the twin needs
     with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, **prefs, "marionette.port": 0}) as browser:
@@ -573,6 +582,8 @@ def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], 
     reference = RetailSession(executable, CASES[case][0], reads_focus=reads_focus)
     reference.prefs = dict(prefs or {})
     reference.warm = True       # the reference is the second launch of its profile, never the first
+    if warm_measure:
+        reference.first_launch_reads = lambda session: measure(RetailDriver(session))
     with reference as session:
         asked, got = size_by_content(session, ours["scales"]["chrome_inner"])
         if got.get("inner") != ours["scales"]["chrome_inner"]:

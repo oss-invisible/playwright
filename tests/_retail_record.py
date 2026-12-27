@@ -1,7 +1,7 @@
 """What retail Firefox 159 for Windows reads of text, kept for the systems with no retail to compare with: ours draws the same bundled files there and must read the same.
 
 A Windows leg reads the retail browser itself and keeps what it read, with the retail build, the date and the sha256 of every font file, in
-``invpw-evidence/retail_records/<name>.json``. That file goes into ``tests/data`` as it is, never by hand. On Linux the file is the expectation, and a
+``invpw-evidence/retail_records/<name>.json`` (the build: version, BuildID and the sha256 of its executable and of ``xul.dll``). That file goes into ``tests/data`` as it is, never by hand. On Linux the file is the expectation, and a
 missing one is red. Both check that the fonts of the reference are those of the engine under test, byte for byte.
 """
 from __future__ import annotations
@@ -46,8 +46,10 @@ def check_the_fonts_of_this_windows(firefox_binary: str) -> Dict[str, str]:
 def keep_reading(name: str, fonts: Dict[str, str], reading: Dict[str, Any]) -> None:
     """Write what retail read into the evidence of the job, as the record of ``name``."""
     application = configparser.ConfigParser(interpolation=None)
-    application.read(Path(retail_executable()).parent / "application.ini", encoding="utf-8")
-    record = {"retail": {"Version": application["App"]["Version"], "BuildID": application["App"]["BuildID"], "date": datetime.date.today().isoformat()},
+    install = Path(retail_executable()).parent
+    application.read(install / "application.ini", encoding="utf-8")
+    record = {"retail": {"Version": application["App"]["Version"], "BuildID": application["App"]["BuildID"], "date": datetime.date.today().isoformat(),
+                         "sha256": {name: _sha256(install / name) for name in ("firefox.exe", "xul.dll")}},
               "fonts": fonts, "reading": reading}
     folder = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "invpw-evidence" / "retail_records"
     folder.mkdir(parents=True, exist_ok=True)

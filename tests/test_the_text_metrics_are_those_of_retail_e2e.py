@@ -7,9 +7,7 @@ metrics. The vertical metrics of a face whose font asks for the typographic ones
 The string is Latin on purpose: the face that draws a character the family does not have is another question, compared by its own test. Pixel hashes are not compared here: two runs of the same retail
 gave different pixels for the same text, and the cause is not known.
 
-DECLARED, LINUX ONLY (F358, same root as F100): the bold of a family with no bold face is made by FreeType there and by DirectWrite on retail,
-so its bold and bold italic metrics differ. The families are found by that rule in the manifest, the test asks that each of those styles
-differs (red when one no longer does), and every other style is that of retail. On Windows nothing is declared.
+The expectation is the same on Windows and Linux: every style of every family, the synthesized bold included, is what retail reads on Windows.
 
 Retail must run on a Windows with the fonts of the reference (the job runs on windows-11-arm).
 """
@@ -103,12 +101,8 @@ def test_the_text_metrics_are_those_of_retail(firefox_binary, monkeypatch, page_
         retail, ours = record_for("text_metrics_retail_159", firefox_binary), ours_alone(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
 
     assert len(retail["metrics"]) == len(FAMILIES) * len(STYLES), "retail answered %d of %d" % (len(retail["metrics"]), len(FAMILIES) * len(STYLES))
-    declared = set()
-    if sys.platform != "win32":
-        declared = {family + " / " + style for family in synthetic_bold_families(bundle_manifest(), FAMILIES) for style in ("bold", "bold italic")}
-        assert declared, "no family of the set is without a bold face: the rule read nothing"
-    gone = sorted(k for k in declared if retail["metrics"][k] == ours["metrics"].get(k))
-    assert not gone, "%d synthetic bold styles no longer differ from retail, take them out of the declaration (F358): %r" % (len(gone), gone)
-    differing = {k: (v, ours["metrics"].get(k)) for k, v in retail["metrics"].items() if k not in declared and v != ours["metrics"].get(k)}
+    # Known-bad control: the set holds families with no bold face, or the synthesized bold is not read at all.
+    assert synthetic_bold_families(bundle_manifest(), FAMILIES), "no family of the set is without a bold face: no synthesized bold is read"
+    differing = {k: (v, ours["metrics"].get(k)) for k, v in retail["metrics"].items() if v != ours["metrics"].get(k)}
     assert not differing, ("%d of %d family/style metrics differ from retail ([width, actual ascent, actual descent, actual left, actual right, font ascent, font descent] retail, ours): %r"
                            % (len(differing), len(retail["metrics"]), differing))

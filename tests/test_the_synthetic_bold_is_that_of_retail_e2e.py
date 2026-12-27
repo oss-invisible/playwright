@@ -1,14 +1,14 @@
 """The bold of a family that has no bold face, and the optical sizes, are those of retail Firefox on the same Windows.
 
 THE BOLD. Impact, Lucida Console, Lucida Sans Unicode, Sylfaen, MV Boli and Gabriola ship one face, weight 400. A page that asks them at
-700 gets a bold that the font library makes (DirectWrite simulation on retail), so the width ``measureText`` gives and the pixels
-``fillText`` draws are both readings of how it is made. A 2D canvas of ours reads back what it drew, so the pixels are compared as they are.
+700 gets a bold that the font library makes (DirectWrite simulation on retail), so the width ``measureText`` gives, the width the layout
+gives a span of the same text and font (``offsetWidth``, ``getBoundingClientRect``) and the pixels ``fillText`` draws are all readings of how
+it is made. A 2D canvas of ours reads back what it drew, so the pixels are compared as they are. The two widths are of one advance: the
+canvas rounds it to the nearest layout unit, the layout rounds it up, so they are at most one unit (1/60 of a CSS pixel at this scale) apart.
+The expectation is the same on Windows and Linux: what retail reads on Windows.
 
 THE OPTICAL SIZES. The families of one variable font, one per range of the ``opsz`` axis ("Sitka Small", "Segoe UI Variable Text"), asked
 at four sizes. Retail is read several times in the run and ours must be one of the answers retail gave: no tolerance is written here.
-DECLARED, LINUX ONLY: the text pixels are drawn by FreeType there and by DirectWrite on retail (F100), so every pixel hash differs; the width
-at 400 is that of retail, and the width at 700 differs because the bold itself is made by another library (F358). The test asks that both
-differences are there, red when one is gone. On Windows nothing is declared.
 
 Both are read after retail's font loader has run (a name that is a family plus a space and more starts it), the state ours answers in.
 """
@@ -34,6 +34,9 @@ BOLD_SIZES = [12, 24, 48]
 OPTICAL = ["Sitka Small", "Sitka Text", "Sitka Display", "Segoe UI Variable Small", "Segoe UI Variable Text", "Segoe UI Variable Display"]
 OPTICAL_SIZES = [8, 16, 36, 72]
 RETAIL_READS = 5
+RECORD = "synthetic_bold_retail_162"
+#: One layout unit in CSS pixels at a scale of 1: how far the canvas width (rounded) and the layout width (rounded up) of one advance can be.
+LAYOUT_UNIT = 1 / 60
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>synthetic bold</title><body><script>
 window.result = null;
@@ -59,9 +62,22 @@ function drawn(font, size) {
   }
   return [hash, ink];
 }
+function laid(font) {
+  const span = document.createElement("span");
+  span.style.cssText = "position:absolute;white-space:nowrap";
+  span.style.font = font;
+  span.textContent = TEXT;
+  document.body.appendChild(span);
+  const widths = [span.offsetWidth, span.getBoundingClientRect().width];
+  span.remove();
+  return widths;
+}
 window.readPresence = async (families, size) => {
   const out = {};
-  for (const family of families) out[family] = width(size + 'px "' + family + '", monospace') !== width(size + "px monospace");
+  for (const family of families) {
+    const font = size + 'px "' + family + '", monospace';
+    out[family] = width(font) !== width(size + "px monospace") && laid(font)[1] !== laid(size + "px monospace")[1];
+  }
   window.result = out;
 };
 window.readBold = async (families, sizes) => {
@@ -71,7 +87,7 @@ window.readBold = async (families, sizes) => {
     for (const size of sizes) {
       for (const weight of [400, 700]) {
         const font = weight + " " + size + 'px "' + family + '", monospace';
-        out[family + " / " + size + " / " + weight] = [width(font), ...drawn(font, size)];
+        out[family + " / " + size + " / " + weight] = [width(font), ...drawn(font, size), ...laid(font)];
       }
     }
   }
@@ -131,16 +147,21 @@ def _same(record: Dict[str, Any], live: Dict[str, Any]) -> bool:
         {read[k] for read in record["optical"]} & {read[k] for read in live["optical"]} for k in live["optical"][0])
 
 
+def _apart(bold: Dict[str, Any]) -> Dict[str, Any]:
+    """The readings whose layout width is not the canvas width or one layout unit above it (the floats of the page are single precision)."""
+    return {k: (v[0], v[4]) for k, v in bold.items() if not -1e-4 <= v[4] - v[0] <= LAYOUT_UNIT + 1e-4}
+
+
 def test_the_synthetic_bold_and_the_optical_sizes_are_those_of_retail(firefox_binary, monkeypatch, page_url):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     if sys.platform == "win32":
         fonts = check_the_fonts_of_this_windows(firefox_binary)
-        retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
-        keep_reading("synthetic_bold_retail_159", fonts, _reading(retail))
-        stale = kept("synthetic_bold_retail_159")
-        assert stale is None or _same(stale["reading"], _reading(retail)), "tests/data/synthetic_bold_retail_159.json is not what retail reads here: take the file of this run's evidence"
+        retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url), warm_measure=True)
+        keep_reading(RECORD, fonts, _reading(retail))
+        stale = kept(RECORD)
+        assert stale is None or _same(stale["reading"], _reading(retail)), "tests/data/%s.json is not what retail reads here: take the file of this run's evidence" % RECORD
     else:
-        retail, ours = record_for("synthetic_bold_retail_159", firefox_binary), ours_alone(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
+        retail, ours = record_for(RECORD, firefox_binary), ours_alone(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
 
     # Known-bad control: a family retail does not have would be the monospace fallback on both sides, equal and meaningless.
     absent = [family for family, present in retail["present"].items() if not present]
@@ -150,22 +171,18 @@ def test_the_synthetic_bold_and_the_optical_sizes_are_those_of_retail(firefox_bi
     bold = retail["bold"]
     assert len(bold) == len(ONE_FACE) * len(BOLD_SIZES) * 2, "retail answered %d readings" % len(bold)
     # Known-bad control: if 700 drew as 400 on retail, the family has no bold to compare and the reading is void.
-    same = [k for k, v in bold.items() if k.endswith(" / 700") and v == bold[k[:-3] + "400"]]
+    same = [k for k, v in bold.items() if k.endswith(" / 700") and v[:3] == bold[k[:-3] + "400"][:3]]
     assert not same, "retail draws 700 as 400, the families or the reading are wrong: %r" % same
-    # Known-bad control: the declarations below hold only for families that have no bold face.
+    # Known-bad control: the span is laid out in the font the canvas measured, one advance for both.
+    apart = _apart(bold)
+    if apart:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: on retail the canvas and the layout widths are not of one advance ([canvas, layout]): %r" % apart)
+    # Known-bad control: the families have no bold face, so their 700 is a synthesized bold.
     assert synthetic_bold_families(bundle_manifest(), ONE_FACE) == ONE_FACE, "a family of ONE_FACE has a bold face in the manifest"
-    if sys.platform == "win32":
-        differing = {k: (v, ours["bold"].get(k)) for k, v in bold.items() if v != ours["bold"].get(k)}
-        assert not differing, "%d readings differ from retail ([width, pixel hash, inked pixels] retail, ours): %r" % (len(differing), differing)
-    else:
-        same_pixels = [k for k, v in bold.items() if ours["bold"][k][1] == v[1]]
-        assert not same_pixels, "text pixels on Linux are those of retail, take them out of the declaration (F100): %r" % same_pixels
-        widths = {k: (v[0], ours["bold"][k][0]) for k, v in bold.items() if k.endswith(" / 400") and v[0] != ours["bold"][k][0]}
-        assert not widths, "%d widths at 400 differ from retail (retail, ours): %r" % (len(widths), widths)
-        same_bold = [k for k, v in bold.items() if k.endswith(" / 700") and ours["bold"][k][0] == v[0]]
-        assert not same_bold, "synthetic bold widths are those of retail, take them out of the declaration (F358): %r" % same_bold
-        no_bold = [k for k in bold if k.endswith(" / 700") and ours["bold"][k] == ours["bold"][k[:-3] + "400"]]
-        assert not no_bold, "ours draws 700 as 400, no bold is made: %r" % no_bold
+    apart = _apart(ours["bold"])
+    assert not apart, "the canvas and the layout widths of ours are not of one advance ([canvas, layout]): %r" % apart
+    differing = {k: (v, ours["bold"].get(k)) for k, v in bold.items() if v != ours["bold"].get(k)}
+    assert not differing, "%d readings differ from retail ([canvas width, pixel hash, inked pixels, offsetWidth, layout width] retail, ours): %r" % (len(differing), differing)
 
     seen = {k: {read[k] for read in retail["optical"]} for k in retail["optical"][0]}
     unstable = {k: sorted(v) for k, v in seen.items() if len(v) > 1}

@@ -18,6 +18,7 @@ import pytest
 
 import _retail_reference
 import webfont_probe
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -126,8 +127,8 @@ def test_a_first_launch_that_draws_nothing_is_blocked(world, monkeypatch):
     assert len(world.launches) == 1
 
 
-def test_a_retail_twin_measures_the_second_launch(world, monkeypatch):
-    """``run_retail_twin`` asks the session to be warm: the measure of retail runs after two launches, on the second."""
+def _twin_without_a_browser(world, monkeypatch, **kwargs):
+    """``run_retail_twin`` on the fakes; returns, for each call of the measure, who was measured, how many launches had started and whether one had ended."""
     class Browser:
         def new_page(self):
             return object()
@@ -149,11 +150,24 @@ def test_a_retail_twin_measures_the_second_launch(world, monkeypatch):
     monkeypatch.setattr(_retail_reference, "PlaywrightDriver", lambda page, chrome: "ours")
     monkeypatch.setattr(_retail_reference, "RetailDriver", lambda session: "retail")
     monkeypatch.setattr(_retail_reference, "size_by_content", lambda session, inner: ([1, 1], {"inner": inner}))
-    launches_at_the_measure = {}
+    calls = []
 
     def measure(driver):
-        launches_at_the_measure[driver] = len(world.launches)
+        calls.append((driver, len(world.launches), "Marionette:Quit" in world.events))
         return {"scales": {"chrome_outer": [800, 600], "chrome_inner": [790, 500]}}
 
-    _retail_reference.run_retail_twin("1920x1080-dpr1.0", "not-launched", measure)
-    assert launches_at_the_measure == {"ours": 0, "retail": 2}
+    _retail_reference.run_retail_twin("1920x1080-dpr1.0", "not-launched", measure, **kwargs)
+    return calls
+
+
+def test_a_retail_twin_measures_the_second_launch(world, monkeypatch):
+    """``run_retail_twin`` asks the session to be warm: the measure of retail runs after two launches, on the second."""
+    assert _twin_without_a_browser(world, monkeypatch) == [("ours", 0, False), ("retail", 2, True)]
+
+
+def test_a_twin_that_reads_pixels_runs_its_measure_in_the_first_launch_too(world, monkeypatch):
+    """``warm_measure``: the same measure runs on the first launch, before it ends, then the session waits for the font cache service; what is returned is the second reading."""
+    waits = []
+    own_time(monkeypatch, _retail_reference, sleep=lambda seconds: waits.append((seconds, "Marionette:Quit" in world.events)))
+    assert _twin_without_a_browser(world, monkeypatch, warm_measure=True) == [("ours", 0, False), ("retail", 1, False), ("retail", 2, True)]
+    assert (_retail_reference.FONT_CACHE_WAIT_S, False) in waits and _retail_reference.FONT_CACHE_WAIT_S >= 0.5, waits
