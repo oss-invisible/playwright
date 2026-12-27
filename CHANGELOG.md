@@ -19,7 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   mouse reports its position come from recordings of people. An input event is as old, when the page reads it, as on a retail
   Firefox.
 - A click, a hover or another action on an element that is out of view turns the mouse wheel to it, notch by notch, as a person
-  does. A covered point that is in view, a drag and a scaled or nested frame scroll as before.
+  does: the press of a drag too, a click with `steps` or held keys, and an element the page moves away while the mouse is on its
+  way. A covered point that is in view, the drop target of a drag and a scaled or nested frame scroll as before.
 
 ### Fixed
 - `context.on("pageload")` now runs once for a popup. It could run twice: once before the `page` event and once after it.
