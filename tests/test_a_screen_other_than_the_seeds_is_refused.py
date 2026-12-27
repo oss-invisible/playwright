@@ -28,12 +28,14 @@ class _Connection(EventListeners):
         super().__init__()
         closes_with_the_test(self)
         self.sent = []
+        self.params = []
 
     def startup_send(self, method, params=None):
         return self.send(method, params, timeout=None)
 
     def send(self, method, params=None, session=None, timeout=30):
         self.sent.append(method)
+        self.params.append(params)
         return {}
 
 
@@ -43,6 +45,7 @@ def _browser():
     declared = session_declared_screen({DECLARED_SCREEN_PREF: wire})
     browser = BrowserDispatcher(Server(), None, conn, "151.0", declared_screen=declared)
     conn.sent.clear()
+    conn.params.clear()
     return browser, conn, json.loads(wire)["screen"]
 
 
@@ -68,3 +71,19 @@ def test_the_screen_of_the_sessions_own_defaults_is_the_declared_one(monkeypatch
     session = InvisiblePlaywright(seed=7, timezone="America/New_York", locale="en-US")
     browser, _conn, _declared = _browser()
     assert browser.screen_other_than_declared(session._default_context_kwargs()["screen"]) is None
+
+
+@pytest.mark.parametrize("extra", [{}, {"noDefaultViewport": True}], ids=["viewport", "no-viewport"])
+def test_another_scale_is_refused_and_nothing_reaches_the_engine(extra):
+    browser, conn, _declared = _browser()
+    with pytest.raises(ProtocolException) as refused:
+        browser._apply_context_options("CTX", dict(extra, deviceScaleFactor=2))
+    assert "device_scale_factor=2)" in str(refused.value) and "(1.25)" in str(refused.value)
+    assert conn.sent == []
+
+
+def test_the_declared_scale_is_served_without_asking_the_engine_for_it():
+    browser, conn, _declared = _browser()
+    browser._apply_context_options("CTX", {"deviceScaleFactor": 1.25, "viewport": {"width": 1024, "height": 600}})
+    viewports = [p["viewport"] for m, p in zip(conn.sent, conn.params) if m == "Browser.setDefaultViewport"]
+    assert viewports == [{"viewportSize": {"width": 1024, "height": 600}}]

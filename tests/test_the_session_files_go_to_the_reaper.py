@@ -177,7 +177,7 @@ def test_wait_reaped_says_false_at_its_timeout():
 def _the_session_folders(server):
     """Makes the two folders a session keeps beside its profile, the way a context and a file upload make them: the
     downloads root (`BrowserDispatcher._downloads_dir`) and the upload root (`stage_upload`). Returns both roots."""
-    holder = type("Holder", (), {"_downloads_root": None, "server": server})()
+    holder = type("Holder", (), {"_downloads_path": None, "_downloads_root": None, "server": server})()
     module.BrowserDispatcher._downloads_dir(holder, "ctx-1")
     uploaded = server.stage_upload({"name": "a.txt", "buffer": ""})
     downloads = holder._downloads_root
