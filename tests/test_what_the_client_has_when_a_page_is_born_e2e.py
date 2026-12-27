@@ -2,7 +2,8 @@
 
 A record of the engine as it is, written ahead of a change in where Juggler's agents of a new window are born: not in the window's
 initial ``about:blank`` but with the first document that commits, with a command of the client, or at the end of a load that commits
-none. Every value below was read on the engine before the change, and the change keeps each one.
+none. The values below were read on the engine before the change, and the change keeps each one but one: a dropped popup has no
+address yet at its context "page" event, which is what stock Playwright reads.
 
 Every test builds one dictionary of what it saw and compares it whole, so a red names every value that moved at once. Order comes
 from events (the server's record of a request, a sentinel message, a second popup opened after the first), never from a pause.
@@ -418,13 +419,16 @@ def test_a_popup_of_a_dropped_connection(context, page, site):
     page.click("#drop")
     assert site.arrived("drop").wait(30), "the popup never asked for its document"
     wait_until(lambda: reported, 30, round_trip(context))
+    # The address of the error page reaches the client when that page commits, which neither the request nor the page event waits for.
+    wait_until(lambda: [site.rel(popup.url) for popup, _ in reported] == ["/drop"], 30, round_trip(context))
     seen = {
         "url at the context page event": [site.rel(url) for _, url in reported],
         "url and closed": [(site.rel(popup.url), popup.is_closed()) for popup, _ in reported],
         "pages": len(context.pages),
     }
     assert seen == {
-        "url at the context page event": ["about:blank"],
+        # As stock Playwright reads it: a popup has no address yet at its "page" event.
+        "url at the context page event": [""],
         "url and closed": [("/drop", False)],
         "pages": 2,
     }, seen
