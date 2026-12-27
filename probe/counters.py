@@ -25,12 +25,15 @@ PAGE = b"""<!doctype html><meta charset=utf-8><title>counters</title>
 <button id=b>button</button><input id=i><div id=h>hover me</div><button id=far>far</button>
 <script>
 let n = 0;
+// what the page saw of the input: the control of the arm, a click that never landed says nothing. Listeners take no number.
+const seen = {mousedown: 0, mouseup: 0, click: 0, keydown: 0, wheel: 0};
+for (const type in seen) addEventListener(type, () => seen[type]++, true);
 function frame() {
   const r = requestAnimationFrame(frame);
   const t = setTimeout(function () {}, 60000); clearTimeout(t);
   const v = setInterval(function () {}, 60000); clearInterval(v);
   const d = requestIdleCallback(function () {}); cancelIdleCallback(d);
-  fetch("/log", {method: "POST", body: JSON.stringify([n++, r, t, v, d, window.mozInnerScreenX, window.mozInnerScreenY, devicePixelRatio])});
+  fetch("/log", {method: "POST", body: JSON.stringify([n++, r, t, v, d, window.mozInnerScreenX, window.mozInnerScreenY, devicePixelRatio, Object.values(seen)])});
 }
 requestAnimationFrame(frame);
 </script>
@@ -107,6 +110,9 @@ def explain(directory):
         for phase, number in MISSING[:40]:
             entry = mine.get(number)
             print("LOG %-24s id %-7d %s" % (phase, number, "not in the log" if entry is None else "delay %s Set%s at %s" % (entry[4], entry[2], entry[1])))
+    for entry in entries:
+        if entry[4] == "200":
+            print("LOG a 200 ms timer, number %s of %s, at %s" % (entry[5], entry[3], entry[1]))
     other = collections.Counter(entry[4] for entry in entries if entry[4] != "60000")
     print("LOG delays of every other timer: %s" % other.most_common(12))
 
@@ -116,11 +122,15 @@ def report(arm):
     numbers = [row[0] for _, row in rows]
     lost = (numbers[-1] - numbers[0] + 1) - len(numbers)
     last, extra, order, frames = {}, {}, [], {}
+    got, before = {}, [0, 0, 0, 0, 0]
     for phase, row in rows:
         if phase not in order:
             order.append(phase)
             extra[phase] = {"raf": 0, "timer": 0, "ric": 0}
         frames[phase] = frames.get(phase, 0) + 1
+        got.setdefault(phase, [0, 0, 0, 0, 0])
+        got[phase] = [total + now - then for total, now, then in zip(got[phase], row[8], before)]
+        before = row[8]
         for kind, value in (("raf", row[1]), ("timer", row[2]), ("timer", row[3]), ("ric", row[4])):
             if kind in last:
                 extra[phase][kind] += value - last[kind] - 1
@@ -131,7 +141,7 @@ def report(arm):
     marked = []
     for phase in order:
         e = extra[phase]
-        print("  %-34s frames=%-4d extra raf=%-5d timer=%-5d ric=%d" % (phase, frames[phase], e["raf"], e["timer"], e["ric"]))
+        print("  %-34s frames=%-4d extra raf=%-5d timer=%-5d ric=%-3d down/up/click/key/wheel=%s" % (phase, frames[phase], e["raf"], e["timer"], e["ric"], got[phase]))
         if any(e.values()):
             marked.append(phase)
     if lost:
@@ -194,10 +204,12 @@ def retail(url):
     with open(os.path.join(profile, "user.js"), "w", encoding="utf-8") as handle:
         for name, value in prefs.items():
             handle.write("user_pref(%s, %s);\n" % (json.dumps(name), json.dumps(value)))
+    trace = tempfile.mkdtemp(prefix="mozlog-")
+    log_env = dict(os.environ, MOZ_LOG="Timeout:4,timestamp,sync", MOZ_LOG_FILE=os.path.join(trace, "t"))
     wm = subprocess.Popen(["openbox"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     browser = None
     try:
-        browser = subprocess.Popen([firefox, "-no-remote", "-profile", profile, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        browser = subprocess.Popen([firefox, "-no-remote", "-profile", profile, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=log_env)
         wait_rows(60)
 
         def xdo(*args):
@@ -218,7 +230,9 @@ def retail(url):
         step("wheel up", lambda: xdo("click", "--repeat", 6, "--delay", 120, 4))
         step("idle after", lambda: time.sleep(2))
         PHASE[0] = "end"
-        return report("retail")
+        status = report("retail")
+        explain(trace)
+        return status
     finally:
         if browser is not None:
             browser.terminate()
