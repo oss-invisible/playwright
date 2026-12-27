@@ -177,8 +177,8 @@ jobs:
     name: cells (windows, not a gate)
     needs: [plan, core-on-index]
     if: needs.plan.outputs.windows == 'true' && needs.core-on-index.outputs.available == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 20
+    runs-on: windows-11-arm
+    timeout-minutes: 30
     # TEMP and TMP on D:, as in the e2e-windows job of e2e.yml.
     env:
       TEMP: 'D:\a\_temp'
@@ -190,10 +190,10 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.11' }
+        with: { python-version: '3.11', architecture: x64 }
       - name: The screen (the step of the e2e-windows job of e2e.yml)
         run: |
-          python scripts/ci_e2e_cells.py step --job e2e-windows --name "The runner's screen is 1920x1080, larger than the browser window is tall (read back)" > "$RUNNER_TEMP/screen.ps1"
+          python scripts/ci_e2e_cells.py step --job e2e-windows-arm-fonts --name "The runner's screen is 1920x1080, larger than the browser window is tall (read back)" > "$RUNNER_TEMP/screen.ps1"
           pwsh -NoProfile -File "$RUNNER_TEMP/screen.ps1"
       - name: the core built from the branch (a branch round whose pin is not on the index yet)
         uses: ./.github/actions/core-from-branch
@@ -239,7 +239,7 @@ jobs:
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The named tests, and the table
-        timeout-minutes: 10
+        timeout-minutes: 20
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
