@@ -1,5 +1,5 @@
-# Temporary, never merged: what a new window costs on a hidden desktop against a window on a display, with and without the two focus prefs,
-# and what our binary costs against retail; then the same loads under the Gecko profiler.
+# Temporary, never merged: what the software vsync (layout.frame_rate) costs, in the same window and in a new one, with the frame intervals a page sees,
+# and the new-window loads under the Gecko profiler.
 name: window arms (probe)
 
 on:
@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest]
-        mode: [new]
+        mode: [same, new]
         machine: [1, 2, 3, 4]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -70,7 +70,7 @@ jobs:
           MODE: ${{ matrix.mode }}
           ROUNDS: "44"
           INNER: "[1920, 947]"
-          ARMS: "a e ef es esn b1"
+          ARMS: ${{ matrix.mode == 'same' && 'a b0 b m_frame m_scheme q_frame' || 'a es e esfr efr b1' }}
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP"
@@ -79,7 +79,7 @@ jobs:
           RUN=(python -u probe/arms/run.py "$OUT/arms/loads.jsonl")
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - name: The same loads under the Gecko profiler
-        if: matrix.machine <= 2
+        if: matrix.mode == 'new' && matrix.machine <= 2
         timeout-minutes: 20
         env:
           PYTHONUNBUFFERED: "1"

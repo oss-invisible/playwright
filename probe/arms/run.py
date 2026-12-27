@@ -22,6 +22,16 @@ ARMS = os.environ.get("ARMS", "a a2 b0 b m_ui m_zoom m_layout m_privacy m_rest q
 ANSWER_S = 400
 
 
+RAF = ("<script>addEventListener('load', () => setTimeout(() => { const t = []; const f = n => { t.push(n); if (t.length < 241) requestAnimationFrame(f);"
+       " else window.raf = t.slice(1).map((x, i) => x - t[i]); }; requestAnimationFrame(f); }, 1000))</script>")
+
+
+def spread(deltas):
+    s = sorted(deltas)
+    return "n %d  mean %.3f  sd %.3f  min %.2f  p5 %.2f  p50 %.2f  p95 %.2f  max %.2f" % (
+        len(s), statistics.mean(s), statistics.pstdev(s), s[0], s[len(s) // 20], s[len(s) // 2], s[len(s) * 19 // 20], s[-1])
+
+
 def orders(n):
     """Each arm once in each place, and each arm after each other the same number of times."""
     first, low, high = [0], 1, n - 1
@@ -69,6 +79,11 @@ class Arm:
         self.process.stdin.flush()
         return self._answer()
 
+    def raf(self, url):
+        self.process.stdin.write(json.dumps({"raf": url}) + "\n")
+        self.process.stdin.flush()
+        return self._answer()
+
     def close(self):
         if self.process.poll() is None:
             try:
@@ -112,6 +127,18 @@ def main(out_path):
                 arms[name] = arm
             names = [name for name in ARMS if name in arms]
             rows = orders(len(names))
+            raf_site = _Site(RAF).__enter__()
+
+            def frames(when):
+                for name in names:
+                    try:
+                        got = arms[name].raf(raf_site.url("/page"))
+                    except Exception as exc:        # noqa: BLE001
+                        got = {"error": "%s: %s" % (type(exc).__name__, exc)}
+                    keep({"arm": name, "when": when, "frames": got.get("raf"), "error_raf": got.get("error")})
+                    print("raf %s %s: %s" % (when, name, spread(got["raf"]) if got.get("raf") else got.get("error", "")[:300]), flush=True)
+
+            frames("before")
             failed = {name: 0 for name in names}
             for round_ in range(rounds + 1):
                 for place, index in enumerate(rows[round_ % len(rows)]):
@@ -129,6 +156,7 @@ def main(out_path):
                     else:
                         failed[name] = 0
                 print("round %d done" % round_, flush=True)
+            frames("after")
             missing += [name for name in names if failed[name] >= 3]
         finally:
             for arm in arms.values():

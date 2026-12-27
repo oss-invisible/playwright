@@ -21,6 +21,7 @@ of the long page on every arm: a window of its own, closed at its end; ``same_pa
     d2      d1 with the two empty world scripts declared to the default container
     es      the product driven by its client, a window on a display of the kind retail is on, with the two focus prefs of the reference (no occlusion tracking)
     esn     es without the two focus prefs
+    esfr    es with layout.frame_rate -1 (hardware vsync, as retail); efr the same for e
     ef      e with the two focus prefs
     e, e2   the product as it is (headless: its own hidden desktop), driven by its client
 """
@@ -46,7 +47,7 @@ def group_of(name):
 
 
 _LAYOUT = r"layout\.|content\.|slider\.|general\.autoScroll|middlemouse\.|full-screen"
-SETS = {"ui": r"ui\.", "zoom": r"zoom\.", "layout": "(%s)" % _LAYOUT, "privacy": r"privacy\.",
+SETS = {"frame": r"layout\.frame_rate$", "scheme": r"layout\.css\.prefers-color-scheme\.content-override$", "ui": r"ui\.", "zoom": r"zoom\.", "layout": "(%s)" % _LAYOUT, "privacy": r"privacy\.",
         "rest": r"(?!ui\.|zoom\.|privacy\.|%s)" % _LAYOUT}
 
 
@@ -145,6 +146,10 @@ def client_default_context(arm):
 
 def main(arm, firefox, inner_json):
     os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
+    if os.environ.get("MOZ_PROFILER_SHUTDOWN"):
+        from invisible_core import environment          # the core drops every MOZ_* of the shell from the engine
+
+        environment.FAMILIES_PASSED += tuple(k for k in os.environ if k.startswith("MOZ_PROFILER_"))
     import pytest
 
     import _lab_egress
@@ -182,6 +187,15 @@ def main(arm, firefox, inner_json):
         for line in sys.stdin:
             ask = json.loads(line)
             seen.clear()
+            if "raf" in ask:
+                try:
+                    with page_test._new_window(driver) as page:
+                        page.goto(ask["raf"])
+                        page_test.wait_until(lambda: page.eval("!!window.raf"), page_test.DEADLINE_S, lambda: page.wait_for_timeout(200))
+                        answer({"raf": page.eval("window.raf")})
+                except Exception as exc:        # noqa: BLE001
+                    answer({"error": "%s: %s" % (type(exc).__name__, exc)})
+                continue
             try:
                 load = page_test._load(Address(ask["url"]), driver, ask["same_page"], False)
             except Exception as exc:        # noqa: BLE001
@@ -296,16 +310,17 @@ def main(arm, firefox, inner_json):
                     chrome.close()
         finally:
             display.__exit__(None, None, None)
-    elif arm in ("es", "esn"):
+    elif arm in ("es", "esn", "esfr"):
         display = on_a_display()
         try:
-            focus = {"extra_prefs": dict(RETAIL_FOCUS_PREFS)} if arm == "es" else {}
+            focus = {} if arm == "esn" else {"extra_prefs": dict(RETAIL_FOCUS_PREFS, **({"layout.frame_rate": -1} if arm == "esfr" else {}))}
             with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox, headless=False, humanize=False, **focus) as browser:
                 serve(PlaywrightDriver(browser.new_context().new_page(), None), {"version": browser.version})
         finally:
             display.__exit__(None, None, None)
-    elif arm in ("e", "e2", "ef"):
-        with launch_case(firefox, page_test.CASE, **({"extra_prefs": dict(RETAIL_FOCUS_PREFS)} if arm == "ef" else {})) as browser:
+    elif arm in ("e", "e2", "ef", "efr"):
+        more = {"ef": dict(RETAIL_FOCUS_PREFS), "efr": {"layout.frame_rate": -1}}.get(arm)
+        with launch_case(firefox, page_test.CASE, **({"extra_prefs": more} if more else {})) as browser:
             serve(PlaywrightDriver(browser.new_context().new_page(), None), {"version": browser.version})
     else:
         raise SystemExit("unknown arm %r" % arm)
