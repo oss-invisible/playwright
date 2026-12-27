@@ -106,6 +106,37 @@ def test_a_release_without_its_text_stops_the_run(tmp_path, capsys, monkeypatch,
     assert err.out == ""
 
 
+@pytest.mark.parametrize("line", [
+    "built from oss-invisible/engine",
+    "the code is in https://github.com/OSS-invisible/Engine/commit/x",
+    "moved to the engine repository",
+    "the engine repo holds it",
+    "Built from firefox_antidetect_patch @74c1be24",
+    "fixed in commit 74c1be2",
+    "since 74c1be244d24",
+    "since " + "0123456789abcdef" * 2 + "01234567",
+])
+def test_no_public_note_names_the_code_repository_or_a_commit(tmp_path, capsys, monkeypatch, line):
+    changelog = f"# Changelog\n\n## [Unreleased]\n\n### Changed\n- {line}\n"
+    with pytest.raises(SystemExit) as stop:
+        _run(tmp_path, capsys, monkeypatch, changelog,
+             "--tag", "firefox-80", "--changelog", "CHANGELOG.md", "--firefox-version", "162.0")
+    assert stop.value.code != 0
+    err = capsys.readouterr()
+    assert "does not name the code repository" in err.err
+    assert err.out == ""
+
+
+def test_the_words_of_an_ordinary_change_are_not_taken_for_a_commit(tmp_path, capsys, monkeypatch):
+    changelog = ("# Changelog\n\n## [Unreleased]\n\n### Fixed\n"
+                 "- the browser engine reports 0x8007000e and ed25519, sha256 and 1234567890\n"
+                 "- oss-invisible/engine-notes is another name\n")
+    code, body = _run(tmp_path, capsys, monkeypatch, changelog,
+                      "--tag", "firefox-80", "--changelog", "CHANGELOG.md", "--firefox-version", "162.0")
+    assert code == 0
+    assert "0x8007000e" in body
+
+
 def test_a_release_up_to_79_still_lists_the_commits(capsys, monkeypatch):
     mod = _module()
     monkeypatch.setattr(mod, "_api", lambda url, token: {

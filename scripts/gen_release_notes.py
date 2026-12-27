@@ -44,6 +44,15 @@ INSTALL_DOC = "https://github.com/oss-invisible/playwright#install"
 #: The first release whose "What changed" comes from the changelog only.
 FIRST_CHANGELOG_RELEASE = 80
 
+#: From that release on the code of the engine is in a repository the reader of
+#: a release cannot open: its text names neither it nor one of its commits.
+_CODE_REFERENCE = re.compile(
+    r"oss-invisible/engine(?![\w-])"
+    r"|\bengine[ -]repo(sitory|sitories|s)?\b"
+    r"|@[0-9a-f]{7,40}\b"
+    r"|\bcommit [0-9a-f]{7,40}\b"
+    r"|\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{10,40}\b", re.I)
+
 
 def _api(url: str, token: str | None) -> dict:
     headers = {"Accept": "application/vnd.github+json",
@@ -184,7 +193,13 @@ def main(argv: list[str] | None = None) -> int:
         token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
         bullets = changelog_bullets(args.source_repo, args.prev_sha, args.current, token)
     ff = args.firefox_version or firefox_version()
-    sys.stdout.write(build_body(args.tag, args.current, bullets, ff, changes))
+    body = build_body(args.tag, args.current, bullets, ff, changes)
+    named = _CODE_REFERENCE.search(body) if number >= FIRST_CHANGELOG_RELEASE else None
+    if named:
+        ap.error(f"the text of {args.tag} says {named.group(0)!r}: a release does not "
+                 "name the code repository of the engine or one of its commits, "
+                 "change the line in the changelog")
+    sys.stdout.write(body)
     return 0
 
 
