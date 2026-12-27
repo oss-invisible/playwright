@@ -15,7 +15,8 @@ prompt nobody answers, also when the consent is given. The cases:
 * only the session's proxy: the HEAD goes out through it and the reading is retail's;
 * the time of available() is a reading too: retail's is that of the HEAD (longer the first time, the connection is new). With a context that has a road of its
   own the engine waits the time it is told (``zoom.stealth.speech.available_first_ms``, then one of ``available_ms``) in place of the HEAD, and it reads within
-  5% of the time the session's road takes to the same catalogue; told to wait nothing, it does not;
+  5% of the time the session's road takes to the same catalogue, plus what the session's road differs from itself; told to wait nothing, it does not. Each road
+  is read on ``LAUNCHES`` browsers, the two roads in turn, and the medians over the browsers are compared: one call on one browser carries the jitter of the runner;
 * the microphone blocked: start() reads as retail's with the microphone blocked;
 * install() with a gesture waits, in a context with a road of its own as on the session's;
 * the consent given (Mozilla's testing switch for its prompt, `ALLOWED`): in a context with a road of its own install() stays pending and nothing is asked of
@@ -48,8 +49,10 @@ BLOCKED = {"permissions.default.microphone": 2}
 FIRST_PREF, LATER_PREF = "zoom.stealth.speech.available_first_ms", "zoom.stealth.speech.available_ms"
 #: What the lab's catalogue takes to answer a HEAD: the first one of a browser, and each later one.
 FIRST_MS, LATER_MS = 1500, 800
-#: Two times are the same within this share of the session's road's: the jitter of a runner between two readings of one wait.
+#: Two times are the same within this share of the session's road's, plus what the session's road differs from itself (:func:`_as_the_session`). Never raised.
 MARGIN = 0.05
+#: The browsers each road is read on: a browser gives one first call, so a road's first time is a median over browsers.
+LAUNCHES = 8
 #: The consent of a model download answered "Allow" by Mozilla's own testing switch of its prompt, without a person to click it.
 ALLOWED = {"media.webspeech.recognition.model-download.prompt.testing": True, "media.navigator.permission.disabled": True}
 #: How long a download allowed by the consent may take to reach the catalogue: the case on the session's road holds it to this, so the case that expects none
@@ -168,9 +171,16 @@ def _timed(page, url, calls):
     return [ms for ms, _ in answers]
 
 
+def _of_a_road(browsers):
+    """(first, later) times in ms of a road: the medians, over its browsers, of the first call and of the median of the later ones."""
+    return median(times[0] for times in browsers), median(median(times[1:]) for times in browsers)
+
+
 def _as_the_session(own, session):
-    """Whether the first call and the median of the later ones take what they take on the session's road, within MARGIN of it."""
-    return all(abs(a - b) <= MARGIN * b for a, b in ((own[0], session[0]), (median(own[1:]), median(session[1:]))))
+    """Whether the first call and the later ones take on a road what they take on the session's: within MARGIN of the session's plus what the session's road
+    differs from itself, its browsers at the even places against those at the odd ones."""
+    noise = [abs(a - b) for a, b in zip(_of_a_road(session[0::2]), _of_a_road(session[1::2]))]
+    return all(abs(a - b) <= MARGIN * b + own_noise for a, b, own_noise in zip(_of_a_road(own), _of_a_road(session), noise))
 
 
 def test_the_time_of_an_answer_without_the_catalogue_is_the_time_of_the_session_s_road(firefox_binary, engine_reaches, gateway, catalogue):
@@ -187,12 +197,15 @@ def test_the_time_of_an_answer_without_the_catalogue_is_the_time_of_the_session_
             return
 
         # The session's road: no context of the browser has a road of its own, so Firefox's own code sends the HEAD.
-        catalogue.slow(FIRST_MS, LATER_MS)
-        with _launch(firefox_binary, None, prefs) as browser:
-            context, page = _page_in(browser)
-            session = _timed(page, blank.url, 5)
-        assert catalogue.asked(), ("the session's road did not ask the catalogue", catalogue.requests)
-        assert session[0] >= FIRST_MS and min(session[1:]) >= LATER_MS, ("the session's road did not wait the catalogue", session)
+        def on_the_session_s_road():
+            del catalogue.requests[:]
+            catalogue.slow(FIRST_MS, LATER_MS)
+            with _launch(firefox_binary, None, prefs) as browser:
+                context, page = _page_in(browser)
+                times = _timed(page, blank.url, 5)
+            assert catalogue.asked(), ("the session's road did not ask the catalogue", catalogue.requests)
+            assert times[0] >= FIRST_MS and min(times[1:]) >= LATER_MS, ("the session's road did not wait the catalogue", times)
+            return times
 
         def with_a_road_of_its_own(first, later):
             del catalogue.requests[:]
@@ -202,8 +215,17 @@ def test_the_time_of_an_answer_without_the_catalogue_is_the_time_of_the_session_
             assert catalogue.asked() == [], (catalogue.asked(), own.connects)
             return times
 
-        declared = with_a_road_of_its_own(FIRST_MS, ",".join([str(LATER_MS)] * 16))
-        broken = with_a_road_of_its_own(0, "")
+        # The two roads in turn, and which goes first changes with each pair: what drifts on the runner falls on both.
+        waits = ",".join([str(LATER_MS)] * 16)
+        session, declared = [], []
+        for pair in range(LAUNCHES):
+            if pair % 2:
+                declared.append(with_a_road_of_its_own(FIRST_MS, waits))
+                session.append(on_the_session_s_road())
+            else:
+                session.append(on_the_session_s_road())
+                declared.append(with_a_road_of_its_own(FIRST_MS, waits))
+        broken = [with_a_road_of_its_own(0, "")]
     finally:
         blank.close()
 
