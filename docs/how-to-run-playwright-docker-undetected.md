@@ -155,7 +155,7 @@ docker run --shm-size=1gb -e INVISIBLE_KEY -v invisible-tracking:/tracking \
   -e INVISIBLE_TRACKING_DIR=/tracking invisible-scraper
 ```
 
-The browser starts only with a [tracking](tracking.md) key. It goes in at run time,
+The browser takes commands only with a [tracking](tracking.md) key. It goes in at run time,
 as `INVISIBLE_KEY`, never into the image.
 
 Containers default to a 64 MB `/dev/shm`, and a browser under real load wants more

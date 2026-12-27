@@ -17,7 +17,7 @@ small, the browser is not. The key turns [tracking](tracking.md) on.
 ```bash
 uv add invisible-playwright
 uv run invisible-playwright fetch      # one-time ~238 MB download (~544 MB unpacked), sha256-verified
-uv run invisible-playwright key        # once: your free personal key, it starts only with one
+uv run invisible-playwright key        # once: your free personal key, the browser takes commands only with one
 ```
 
 If you do not have a uv project yet, [the README's install steps](https://github.com/oss-invisible/playwright#install) create one.

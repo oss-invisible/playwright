@@ -66,7 +66,7 @@ jobs:
         run: python scrape.py
 ```
 
-The browser starts only with a free personal key, and a key turns
+The browser takes commands only with a free personal key, and a key turns
 [tracking](tracking.md) on. Get it once on your own machine with
 `invisible-playwright key` and save the content of the `key` file as a repository
 secret named `INVISIBLE_KEY`. What the job runs is recorded under your email: see

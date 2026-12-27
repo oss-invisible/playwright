@@ -133,7 +133,7 @@ docker run --rm -v engine-cache:/engines -e INVISIBLE_KEY -v invisible-tracking:
   -e INVISIBLE_TRACKING_DIR=/tracking your-agent-image
 ```
 
-`INVISIBLE_KEY` is your [tracking](tracking.md) key: the browser starts only with one.
+`INVISIBLE_KEY` is your [tracking](tracking.md) key: the browser takes commands only with one.
 Pass it when the container runs, never in the Dockerfile.
 
 `headless=True` on Linux draws on a hidden screen that the package starts by itself, so
