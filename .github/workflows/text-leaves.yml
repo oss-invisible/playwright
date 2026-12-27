@@ -1,0 +1,130 @@
+name: text leaves
+
+# The two readings the leaves of the host gate's page are judged with, without the candidate's engine: retail 162.0.2 against itself (same machine, other
+# machines), and the e2e test of the leaves on the engine that is out (79), where it must be red. Starts on a push that changes scripts/text_proof/leaves-run.txt.
+on:
+  push:
+    branches: [probe/80-text-matrix]
+    paths: [scripts/text_proof/leaves-run.txt]
+
+permissions:
+  contents: read
+
+env:
+  CANDIDATE_TESTS: af7baea4a889e94cd0d02c6ed657932153d30f06
+
+jobs:
+  retail:
+    name: retail 162.0.2 (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: windows-2025-a, runner: windows-2025 }
+          - { label: windows-2025-b, runner: windows-2025 }
+          - { label: windows-2022, runner: windows-2022 }
+          - { label: windows-11-arm, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: the core's retail scripts (firefox_build.py and the release key)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: the official build, fetched and verified
+        timeout-minutes: 12
+        run: python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail"
+      - name: read the retail, first launch and warm launches
+        timeout-minutes: 75
+        env:
+          RUNNER_LABEL: ${{ matrix.label }}
+        run: python scripts/text_proof/leaves.py retail "$RUNNER_TEMP/retail/extracted/core" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: leaves-retail-${{ matrix.label }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 90
+
+  old:
+    name: red on the engine that is out (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - if: runner.os == 'Windows'
+        run: |
+          echo 'TEMP=D:\a\_temp' >> "$GITHUB_ENV"
+          echo 'TMP=D:\a\_temp' >> "$GITHUB_ENV"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { path: harness, fetch-depth: 1, persist-credentials: false }
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: '${{ env.CANDIDATE_TESTS }}', path: cand, fetch-depth: 1, persist-credentials: false }
+      - name: the test, its two records and its page as the candidate has them
+        run: |
+          for f in tests/test_the_text_leaves_are_those_of_retail_e2e.py tests/data/text_leaves_retail_162.json tests/data/blend_retail_162.json scripts/host_gate/host_gate_page.html; do
+            cp "cand/$f" "harness/$f"
+          done
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the wrapper and the engine that is out
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash harness/scripts/text_proof/setup.sh published
+          python -m pip install --quiet "$(cd harness && pwd -W 2>/dev/null || pwd)[dev]"
+      - name: the test of the leaves, red here
+        timeout-minutes: 20
+        working-directory: harness
+        run: |
+          set +e
+          INVPW_BINARY_PATH="$FF" python -m pytest tests/test_the_text_leaves_are_those_of_retail_e2e.py -m e2e -p no:cacheprovider -q -rA > "$RUNNER_TEMP/pytest.log" 2>&1
+          code=$?
+          grep -E "leaves differ|declared|^(PASSED|FAILED|ERROR)|passed|failed" "$RUNNER_TEMP/pytest.log" | cut -c1-400 | tail -30
+          echo "pytest exit $code"
+          echo "$code" > "$RUNNER_TEMP/pytest.exit"
+          [ "$code" = 1 ]
+      - name: the leaves of the engine that is out, raw
+        if: always()
+        timeout-minutes: 12
+        env:
+          RUNNER_LABEL: old-${{ matrix.runner }}
+        run: python harness/scripts/text_proof/leaves.py ours "$FF" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: leaves-old-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/out
+            ${{ runner.temp }}/pytest.log
+            ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: warn
+          retention-days: 90
