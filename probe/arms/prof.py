@@ -26,7 +26,8 @@ def main(out_dir):
     ff, out = os.environ["FF"], Path(out_dir)
     noactor = omni.copy_without(ff, os.path.join(tempfile.mkdtemp(prefix="invpw-prof-", dir=os.environ.get("RUNNER_TEMP")), "noactor"), "noactor")
     wanted = []
-    for name in ("e", "es", "efr", "a", "b1"):
+    same = os.environ.get("PROF_SAME") == "1"
+    for name in os.environ.get("PROF_ARMS", "e es efr a b1").split():
         profile = out / ("%s.json" % name)
         os.environ.update(MOZ_PROFILER_STARTUP="1", MOZ_PROFILER_STARTUP_INTERVAL="1", MOZ_PROFILER_STARTUP_ENTRIES="8000000",
                           MOZ_PROFILER_STARTUP_FEATURES="js,stackwalk,cpu,ipcmessages,markersallthreads",
@@ -34,9 +35,9 @@ def main(out_dir):
                           MOZ_PROFILER_SHUTDOWN=str(out / ("%s-%%p.json" % name)))
         try:
             with _Site() as site:
-                arm = Arm(name, noactor if name.startswith("b") else ff, INNER)
+                arm = Arm(name, noactor if name[0] in "bmpq" else ff, INNER)
                 try:
-                    loads = [arm.load(site.url("/page"), False) for _ in range(LOADS)]
+                    loads = [arm.load(site.url("/page"), same) for _ in range(LOADS)]
                 finally:
                     arm.close()
             (out / ("%s.loads.json" % name)).write_text(json.dumps(loads), encoding="utf-8")

@@ -22,8 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest]
-        mode: [same, new]
-        machine: [1, 2, 3, 4]
+        mode: [same]
+        machine: [1, 2]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -64,6 +64,7 @@ jobs:
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: Read the page on the arms
+        if: false
         timeout-minutes: 90
         env:
           PYTHONUNBUFFERED: "1"
@@ -79,10 +80,11 @@ jobs:
           RUN=(python -u probe/arms/run.py "$OUT/arms/loads.jsonl")
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - name: The same loads under the Gecko profiler
-        if: matrix.mode == 'new' && matrix.machine <= 2
         timeout-minutes: 20
         env:
           PYTHONUNBUFFERED: "1"
+          PROF_SAME: "1"
+          PROF_ARMS: a b m_frame
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP"
