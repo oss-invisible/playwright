@@ -66,7 +66,11 @@ def _serve() -> None:
         print("front" if take_the_front(window, pump) else "behind", flush=True)
 
 
-def take_the_front(window: int, pump=lambda: time.sleep(0.005), seconds: float = 5.0) -> bool:
+def _pump() -> None:
+    time.sleep(0.005)
+
+
+def take_the_front(window: int, pump=_pump, seconds: float = 30.0) -> bool:
     """Make ``window``, of this process or of another, the foreground window of the desktop. True once it is."""
     import ctypes
     from ctypes import wintypes

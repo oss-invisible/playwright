@@ -338,7 +338,11 @@ def _ours(firefox_binary: str, url: str, where: str, headless: bool, story: Call
         def wheel() -> None:
             page.mouse.wheel(0, 1)                          # the least distance down: the client turns one notch
 
-        return story(_Browser(where, evaluate, click, press, lambda: tuple(asked), move_to, lambda: move_to(*OUTSIDE), wheel, lambda: page.wait_for_timeout(50), lambda phase: None))
+
+        def pump() -> None:
+            page.wait_for_timeout(50)
+
+        return story(_Browser(where, evaluate, click, press, lambda: tuple(asked), move_to, lambda: move_to(*OUTSIDE), wheel, pump, lambda phase: None))
 
 
 def _against_retail(firefox_binary: str, monkeypatch, where: str, story: Callable, wrong: Callable, differs: Callable) -> None:
