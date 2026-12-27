@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>times</title>
+<body style="margin:0;font:20px monospace">
+<p id="p" style="position:absolute;left:50px;top:30px;margin:0;width:600px">alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike november oscar papa quebec romeo sierra tango</p>
+<div id="d" draggable="true" style="position:absolute;left:50px;top:300px;width:80px;height:80px;background:#48f"></div>
+<div id="t" style="position:absolute;left:400px;top:300px;width:200px;height:200px;background:#eee"></div>
+<script>
+window.moves = 0; window.dnd = [];
+addEventListener('mousemove', () => window.moves++, true);
+for (const n of ['dragstart', 'dragenter', 'dragover', 'drop', 'dragend'])
+  document.addEventListener(n, e => { if (n !== 'dragstart' && n !== 'dragend') e.preventDefault(); if (window.dnd[window.dnd.length - 1] !== n) window.dnd.push(n); }, true);
+</script>
