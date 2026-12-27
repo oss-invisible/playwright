@@ -159,8 +159,9 @@ address in
 
 The diaries can be used to report misuse, including to the police.
 
-Diaries are kept for 12 months, then removed. To have your records deleted, write to
-that address. Removed records can remain in the database backup for up to 30 days.
+Diaries are stored in the European Union, on Cloudflare, for 12 months, then removed. To
+have your records deleted, write to that address. Removed records can remain in the
+database backup for up to 30 days.
 
 ## Your email and your IP address
 
