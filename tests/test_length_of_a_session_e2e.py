@@ -13,6 +13,7 @@ and 7 per launch, so the most it costs a process is 64 x 7 handles. The launches
 """
 from __future__ import annotations
 
+import collections
 import os
 
 import pytest
@@ -85,11 +86,31 @@ def _many_launches(base):
     return use
 
 
+@pytest.fixture(autouse=True)
+def diary_server(firefox_binary, monkeypatch, tmp_path):
+    """Our browser records a diary of each session and sends it as it closes. The run's laboratory key names a server nothing listens on, so each
+    session left its diary in the tracking directory, which is under the temporary folder, and it was counted as left behind. The launches of
+    this test send theirs to a server of the tests, which holds only the last one, so that what it takes is not counted as held by the client;
+    one launch first makes what the directory keeps for good, before anything is counted."""
+    from invisible_core import environment
+    from invisible_core.testing.tracking import write_lab_key
+    from invisible_playwright import InvisiblePlaywright
+
+    from _tracking_server import TrackingServer
+
+    with TrackingServer() as server:
+        server.diaries = collections.deque(maxlen=1)
+        monkeypatch.setenv(environment.TRACKING_DIR, write_lab_key(str(tmp_path / "tracking"), server.url))
+        with InvisiblePlaywright(seed=20260723, binary_path=firefox_binary, headless=True) as browser:
+            browser.new_page().close()
+        yield server
+
+
 # A second round (``_load.judge_in_rounds``) doubles a session: pages or contexts take about 435 s for four runs on Windows, so 870 s for eight, at the edge of the 900 s the step gives a test.
 @pytest.mark.timeout(1800, method="thread")
 @pytest.mark.parametrize("name,session", [("contexts", _many_contexts), ("pages", _many_pages), ("launches", _many_launches)],
                          ids=["contexts", "pages", "launches"])
-def test_a_long_session_holds_no_more_than_stock(firefox_binary, monkeypatch, name, session):
+def test_a_long_session_holds_no_more_than_stock(firefox_binary, monkeypatch, diary_server, name, session):
     monkeypatch.setattr(core_process, "CLOSED_KEPT", KEPT)
     # A download's artifact of ours holds two locks our server makes (``_juggler/server.py``, ``finished`` and ``_reading``), semaphores on
     # Windows, freed with the context as Playwright frees the artifact: the pages session, one download per action on one context, holds two
@@ -102,3 +123,5 @@ def test_a_long_session_holds_no_more_than_stock(firefox_binary, monkeypatch, na
         # registered and the one before it, whose reaper may still be running.
         assert len(core_process._registry) <= KEPT + 2
     assert over == []
+    # The warm-up launch of the fixture sent one diary; the sessions of this test sent theirs too.
+    assert diary_server.refused == [] and diary_server.answered > 1
