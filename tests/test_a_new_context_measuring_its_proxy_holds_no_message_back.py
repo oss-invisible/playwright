@@ -53,9 +53,6 @@ def _a_context_being_measured(monkeypatch, tmp_path):
         born = session.engine.next()
         assert born["method"] == "Browser.createBrowserContext"
         session.engine.answer({"id": born["id"], "result": {"browserContextId": "CTX"}})
-        scripts = session.engine.next()
-        assert scripts["method"] == "Browser.setInitScripts"
-        session.engine.answer({"id": scripts["id"], "result": {}})
         assert measuring.wait(BOUND_S), "the exit of the proxy was never measured"
         yield session, browser, measured
     finally:
