@@ -372,8 +372,15 @@ def serve(driver, bodies_site, anchor=None):
                 if container is None:
                     container = driver.chrome.script(NEW_CONTAINER_JS)["uc"]
                 holder = opened_page(bodies, driver, "win", container, ask.get("size"))
-            kept.append((holder, holder.__enter__()))
+            page = holder.__enter__()
+            handle = None if driver.kind == "ours" else bodies._handles(driver.session.call("content", "WebDriver:GetWindowHandle", {}))
+            kept.append((holder, page, handle))
         return contextlib.nullcontext(kept[0][1])
+
+    def back_to_the_kept_window():
+        """Retail only: closing a window of its own leaves Marionette on the first window there is, the default container's, and the units would go on loading there."""
+        if kept and kept[0][2] is not None:
+            driver.session.call("content", "WebDriver:SwitchToWindow", {"handle": kept[0][2], "name": kept[0][2], "focus": True})
 
     for line in sys.stdin:
         ask = json.loads(line)
@@ -410,6 +417,7 @@ def serve(driver, bodies_site, anchor=None):
                 time.sleep(1.0)
                 load = bodies._load(bodies_site, page, "small")
                 value = {"load": load["load"], "count": load["count"]}
+            back_to_the_kept_window()
         elif what == "two":
             if driver.kind == "ours":
                 holder = bodies._fresh_page(driver)
