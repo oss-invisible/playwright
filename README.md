@@ -358,8 +358,7 @@ covers the frameworks that pick Chromium over CDP for you.
 Two rules hold across everything below. Every value is decided **before a page can
 ask**, inside the browser, so there is no JavaScript shim to find. And every value
 comes from **one profile**, so no two surfaces contradict each other, which is how a
-spoofed browser is usually caught. Source:
-[oss-invisible/firefox_antidetect_patch](https://github.com/oss-invisible/firefox_antidetect_patch).
+spoofed browser is usually caught.
 
 **Identity**
 - `navigator`, the user agent and the client hints are derived together, so they cannot disagree: [does Playwright set navigator.webdriver](docs/does-playwright-set-navigator-webdriver.md), [client hints and Sec-Fetch](docs/client-hints-sec-fetch.md).
@@ -392,7 +391,7 @@ spoofed browser is usually caught. Source:
 
 ## License
 
-PolyForm Noncommercial 1.0.0 - see [LICENSE](https://github.com/oss-invisible/playwright/blob/main/LICENSE). Personal use, research and other noncommercial use are free. For a commercial use, write to the contact address in SECURITY.md (https://github.com/oss-invisible/playwright/blob/main/SECURITY.md) first: if no terms are asked within 30 days, that message is a free license for the use it describes (the section "Additional permission: commercial use" of LICENSE). The patched Firefox binary is distributed under the MPL-2.0 (Firefox upstream license). The C++ patches against mozilla-central that produce that binary are at [oss-invisible/firefox_antidetect_patch](https://github.com/oss-invisible/firefox_antidetect_patch).
+PolyForm Noncommercial 1.0.0 - see [LICENSE](https://github.com/oss-invisible/playwright/blob/main/LICENSE). Personal use, research and other noncommercial use are free. For a commercial use, write to the contact address in SECURITY.md (https://github.com/oss-invisible/playwright/blob/main/SECURITY.md) first: if no terms are asked within 30 days, that message is a free license for the use it describes (the section "Additional permission: commercial use" of LICENSE). The patched Firefox binary is distributed under the MPL-2.0 (Firefox upstream license).
 
 ---
 

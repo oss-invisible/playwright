@@ -3,8 +3,7 @@
 The rules of the code of this repository, one file per rule. Each says the rule, the test that fails when the code
 breaks it, why, the files, and what not to do. Read this list first; open a decision only when your change touches it.
 
-The rules of the core are in [invisible_core](https://github.com/oss-invisible/core) (`docs/decisions/`), and those of
-the engine in [firefox_antidetect_patch](https://github.com/oss-invisible/firefox_antidetect_patch) (`docs/decisions/`).
+The rules of the core are in [invisible_core](https://github.com/oss-invisible/core) (`docs/decisions/`).
 
 | Id | Rule |
 |---|---|
