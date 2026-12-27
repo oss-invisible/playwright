@@ -25,7 +25,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
 
 import _crash_cores
 from _desktop_front import FrontRecord, neighbours
@@ -329,18 +329,29 @@ class RetailSession:
             self._crash_kept = True
             keep_the_retail_crash(self.executable, code, self._since)
 
+    def _profile_script(self) -> str:
+        """The ``user.js`` of the profile."""
+        prefs = dict(PROFILE_PREFS, **(RETAIL_FOCUS_PREFS if self.reads_focus else {}))
+        prefs.update(self.prefs)
+        prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
+        return _user_js(prefs)
+
+    def _base_environment(self) -> Mapping[str, str]:
+        """The environment the browser is started with, before the display and Marionette add theirs."""
+        return os.environ
+
+    def _spawn(self, env: Dict[str, str], log: Any) -> Any:
+        return subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ["about:blank"], env=env, stdout=log, stderr=log)
+
     def __enter__(self) -> "RetailSession":
         import webfont_probe
 
         try:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
             _OPEN_PROFILES.add(self._profile)
-            prefs = dict(PROFILE_PREFS, **(RETAIL_FOCUS_PREFS if self.reads_focus else {}))
-            prefs.update(self.prefs)
-            prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
-            Path(self._profile, "user.js").write_text(_user_js(prefs), encoding="utf-8")
+            Path(self._profile, "user.js").write_text(self._profile_script(), encoding="utf-8")
             self._display = OwnDisplay().__enter__()
-            env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
+            env = self._display.environ(dict(self._base_environment(), MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
             if self.reads_focus and sys.platform == "win32":
                 found = neighbours(_OPEN_PROFILES)
                 if found:     # one desktop has one foreground window: with a neighbour the reference reads the focus of the neighbour's acts
@@ -348,7 +359,7 @@ class RetailSession:
                 self._front = FrontRecord(_OPEN_PROFILES).start()
             log = webfont_probe.open_launch_log(self._profile, self.executable, env)
             try:
-                self._process = subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ["about:blank"], env=env, stdout=log, stderr=log)
+                self._process = self._spawn(env, log)
             finally:
                 log.close()
             port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
