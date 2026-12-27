@@ -133,7 +133,7 @@ def probed_engine(firefox_binary, tmp_path_factory):
     folder = str(tmp_path_factory.mktemp("probe") / "engine")
     shutil.copytree(os.path.dirname(firefox_binary), folder, symlinks=True)
     _rewrite(os.path.join(folder, "omni.ja"), "juggler", "PageHandler.js", ((HANDLER_OLD, HANDLER_NEW),))
-    _rewrite(os.path.join(folder, "browser", "omni.ja"), "BrowserGlue", "BrowserGlue.sys.mjs", GLUE_EDITS)
+    _rewrite(os.path.join(folder, "omni.ja"), "BrowserGlue", "BrowserGlue.sys.mjs", GLUE_EDITS)
     return os.path.join(folder, os.path.basename(firefox_binary))
 
 
