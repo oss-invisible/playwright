@@ -1,0 +1,35 @@
+{
+  "about": "The page the reference was last read with, and the leaves written then by scripts/record_retail_host_gate_leaves.py from a warm reading of retail Firefox. Never edited by hand. A change of the page makes the reference stale: it is read again on retail.",
+  "page_sha256": "c849d9778ad6633434898a237348218380aa3967786f32c2f1cdadc9e42c1893",
+  "retail": {
+    "firefox_version": "162.0.2",
+    "platform": "win64",
+    "build_id": "20261218144139",
+    "installer_sha256": "5c5920bc40f1bc130adfefa1a97ccf39153f9fac7ebcacbb40788f605a7d7b93"
+  },
+  "reading": {
+    "commit": "2650100b5efa12b43dcb2a15715eafab5079b4d3",
+    "run": 52052429166,
+    "files": {
+      "host-dpr1.0-warm1.json": "bf4a3709762a329d76d9bf94791efb98e95ee3054589f08dd0ecdc88e0d5b8b4",
+      "host-dpr1.0-warm2.json": "c35679748abea8e016b84d7487687f0cd117a20464cf0cab4044562949bb009f",
+      "host-dpr1.5-warm1.json": "709103ec5742c94cdd8a2a59cb0b4eb868113b63d33b8b7a499e0cc1ddec97ce",
+      "host-dpr1.5-warm2.json": "0b2b92d65978a9137461369889c62bc331287ae2ea024de961f06dcf5b8966a6"
+    }
+  },
+  "controls": [
+    [
+      "surface.media.capabilities",
+      "audio."
+    ]
+  ],
+  "leaves": {
+    "surface.media.capabilities": {
+      "audio.mp3": [
+        true,
+        true,
+        true
+      ]
+    }
+  }
+}
