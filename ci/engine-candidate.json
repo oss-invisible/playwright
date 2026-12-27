@@ -1,0 +1,19 @@
+{
+  "line": "r80-drag-probe",
+  "run_id": 52036423928,
+  "series_sha": "aca6fa7d27e629779104811acd0e078d18d4d4df",
+  "core_sha": "55e296b99dd7faa4e281990b3b8b50bc5225783f",
+  "seal_tag": "firefox-80",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "b076c3f31ac22ac1141d93774d2a287fa84a74f8bce172b9cc8e829a6a1a79a7"
+    },
+    "win-x86_64": {
+      "artifact": "asset-win-x86_64",
+      "sha256": "4e97d8b6fcefd05757af13df24138ecdd93a700ced9dd4d9ebfd70f9da70ab1d"
+    }
+  },
+  "core_run": 52072791087,
+  "core_commit": "8181c7175aa3fcabbeb9bd56f5d21caa8415e94d"
+}
