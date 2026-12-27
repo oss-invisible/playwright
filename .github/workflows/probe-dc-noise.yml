@@ -1,8 +1,8 @@
-name: probe webauthn times (study, never merged)
+name: probe data channel noise (study, never merged)
 
 on:
   push:
-    branches: ['probe/80-webauthn-**']
+    branches: ['probe/80-dc-noise**']
 
 permissions:
   contents: read
@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         shell: bash
@@ -45,28 +45,22 @@ jobs:
         run: python scripts/ci_lab_geoip.py build
       - name: The security state of the leg
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: The engine before e46559661113 (run 52036423928)
-        run: bash probe/fetch_engine.sh before 17949386049
-      - name: The engine after e46559661113 (run 52086118731)
+      - name: The engine of the union-4 build (run 52086118731)
         run: bash probe/fetch_engine.sh after 17969491720
       - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
-      - name: The three arms, one browser at a time
+      - name: Retail against itself, then ours
         timeout-minutes: 25
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           OUT="$(cygpath -m "$RUNNER_TEMP/out")"
-          python -u probe/wa_times.py --arm retail --label win-retail --out "$OUT/win-retail.json" || echo "retail arm failed"
-          INVPW_BINARY_PATH="$FF_BEFORE" INVISIBLE_SEAL_FILE="$SEAL_BEFORE" python -u probe/wa_times.py --arm ours --label win-before --out "$OUT/win-before.json" || echo "before arm failed"
-          INVPW_BINARY_PATH="$FF_AFTER" INVISIBLE_SEAL_FILE="$SEAL_AFTER" python -u probe/wa_times.py --arm ours --label win-after --out "$OUT/win-after.json" || echo "after arm failed"
-          ls "$OUT"
-          [ "$(ls "$OUT" | wc -l)" -eq 3 ]
+          INVPW_BINARY_PATH="$FF_AFTER" INVISIBLE_SEAL_FILE="$SEAL_AFTER" python -u probe/dc_noise.py --out "$OUT/noise.json"
       - name: Upload what the probe saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: probe-webauthn-win-${{ matrix.shard }}-${{ github.run_attempt }}
+          name: probe-dcnoise-win-${{ matrix.shard }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/out
           if-no-files-found: ignore
           retention-days: 3
@@ -78,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         shell: bash
@@ -113,24 +107,18 @@ jobs:
         run: python scripts/ci_lab_geoip.py build
       - name: The security state of the leg
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: The engine before e46559661113 (run 52036423928)
-        run: bash probe/fetch_engine.sh before 17948054447
-      - name: The engine after e46559661113 (run 52086118731)
+      - name: The engine of the union-4 build (run 52086118731)
         run: bash probe/fetch_engine.sh after 17968865654
-      - name: The two arms, one browser at a time
+      - name: Retail against itself, then ours
         timeout-minutes: 25
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          OUT="$RUNNER_TEMP/out"
-          INVPW_BINARY_PATH="$FF_BEFORE" INVISIBLE_SEAL_FILE="$SEAL_BEFORE" xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/wa_times.py --arm ours --label linux-before --out "$OUT/linux-before.json" || echo "before arm failed"
-          INVPW_BINARY_PATH="$FF_AFTER" INVISIBLE_SEAL_FILE="$SEAL_AFTER" xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/wa_times.py --arm ours --label linux-after --out "$OUT/linux-after.json" || echo "after arm failed"
-          ls "$OUT"
-          [ "$(ls "$OUT" | wc -l)" -eq 2 ]
+          INVPW_BINARY_PATH="$FF_AFTER" INVISIBLE_SEAL_FILE="$SEAL_AFTER" xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/dc_noise.py --out "$RUNNER_TEMP/out/noise.json"
       - name: Upload what the probe saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: probe-webauthn-linux-${{ matrix.shard }}-${{ github.run_attempt }}
+          name: probe-dcnoise-linux-${{ matrix.shard }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/out
           if-no-files-found: ignore
           retention-days: 3
