@@ -33,7 +33,7 @@ EXPECTED = {
     "wrapper.e2e.load": {"stock_firefox": True},
     "wrapper.e2e.first_click": {"timeout_minutes": 50},
     "wrapper.e2e.securitystate": {"core_dumps": "invpw-cores"},
-    "wrapper.e2e.stock_twin.dnd": {"stock_firefox": True},
+    "wrapper.e2e.stock_twin.dnd": {"stock_firefox": True, "needs_retail": ["linux", "windows"]},
     "wrapper.e2e.stock_twin.select": {"stock_firefox": True, "needs_retail": ["linux", "windows"]},
     "wrapper.e2e.stock_twin.tooltip": {"stock_firefox": True, "needs_retail": ["linux", "windows"]},
     "wrapper.e2e.stock_twin.popup_blocker": {"needs_retail": ["linux", "windows"]},
