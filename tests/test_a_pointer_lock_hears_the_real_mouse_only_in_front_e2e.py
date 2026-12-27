@@ -1,14 +1,15 @@
-"""A pointer lock with ``unadjustedMovement`` hears the real mouse only while its window is the one in front.
+"""A pointer lock with ``unadjustedMovement`` of a driven browser hears the real mouse only while its window is the one in front.
 
-Such a lock reads the mouse of Windows itself (raw input), and retail Firefox asks for it with ``RIDEV_INPUTSINK``, which delivers the mouse to a window that is not in front too. Retail never holds a
-lock behind another application; a driven browser does, because it takes the input of its client wherever its window is. There the engine asks without the sink: the page hears the moves of its client
-and nothing of the mouse of whoever is working in front.
+Such a lock reads the mouse of Windows itself (raw input), and retail Firefox asks for it with ``RIDEV_INPUTSINK``, which delivers the mouse to a window that is not in front too. A driven browser takes
+the input of its client wherever its window is, and its page believes it is in front: behind another application the page hears the moves of its client and nothing of the mouse of whoever is working
+in front.
 
-THE SOURCE OF THE EXPECTATION is retail Firefox 162 in the same run: with its window in front a page hears the real mouse under the lock (the control of the raw input), and with another application
-in front it hears none of it.
+THE SOURCE OF THE EXPECTATION is the invariant of the product, not retail: the user of a driven browser is its client, so movements that nobody sent must not reach the page, mixed with those the client
+did send. Retail Firefox 162 behind another application of the same integrity loses its lock and hears the mouse of the system all the same. In this run it is the control that on this machine the real
+mouse reaches a window that is behind at all.
 
-Red on the engine that keeps the sink: ours, behind, hears the movement of the mouse of the system. Windows only: raw input and the foreground window of a desktop are Windows'. It carries
-``wall_clock``: a desktop has one mouse and one window in front.
+Red on an engine that lets the mouse of the system reach a locked page behind: ours hears more than its client moved. Windows only: raw input and the foreground window of a desktop are Windows'. It
+carries ``wall_clock``: a desktop has one mouse and one window in front.
 """
 from __future__ import annotations
 
@@ -160,6 +161,6 @@ def test_a_lock_with_unadjusted_movement_hears_the_real_mouse_only_in_front(fire
         print("RECORD|ours|front %r, behind %r" % (front, behind), flush=True)
 
         assert retail["front"] > 0, "BROKEN CONTROL: retail in front never heard the mouse of the system under the lock"
-        assert retail["behind"] == 0, "BROKEN CONTROL: retail hears the mouse of the system with another application in front: %r" % retail
+        assert retail["behind"] > 0, "BROKEN CONTROL: the mouse of the system never reached retail with another application in front, so ours hearing none of it would show nothing: %r" % retail
         assert front > 0, "ours in front never heard the mouse of the system under the lock"
         assert behind == sum(STEP), "behind another application the page heard %r of movement, its client moved it %r: the rest is the mouse of whoever works in front" % (behind, sum(STEP))
