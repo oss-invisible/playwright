@@ -1,17 +1,17 @@
 {
-  "line": "r80-red-before",
-  "run_id": 52086118731,
-  "series_sha": "d9766863aab1a8b557eac8e8a732a82469bb8221",
+  "line": "r80-union-2",
+  "run_id": 51991355337,
+  "series_sha": "cdaea4aa6bfbe531ab407afdcdac98cbe3395e6e",
   "core_sha": "2c852f4a0ce4f2b82a543a0df8385f16d9dac486",
   "seal_tag": "firefox-80",
   "systems": {
     "linux-x86_64": {
       "artifact": "asset-linux-x86_64",
-      "sha256": "cb81dc6210060b8e76b4939dbc068564d80b8f89bd8026563fe83a6bbaa1fbe6"
+      "sha256": "aa4eb79720ad2f7aaa1cfd56e6532efe06109a2084414b179c6a2527cc21f473"
     },
     "win-x86_64": {
       "artifact": "asset-win-x86_64",
-      "sha256": "0935bd1d2aff455dbb811df7f739d1d4f138974e4ab9933c8f41d69fe8e98a11"
+      "sha256": "d1b1b485546184483267c2ed0b779c91d0d95805baa4e933967122148c69ac9e"
     }
   },
   "core_run": 52083680198,
