@@ -73,8 +73,8 @@ def test_the_list_holds_d45_as_a_reading_with_the_two_log_lines_of_the_utility_d
 
 def test_d82_is_the_road_of_d45_on_flac_a_row_of_its_own(matcher):
     """The matcher takes one leaf and one pair of lines per row, and one row per id: the same Mozilla bug on another type is a row of its own. A type gets a row when the oracle's page reads
-    it as a leaf AND a browser log has shown the two lines of that type: opus (D45) and flac (D82). The page's mp3 leaf asks `audio/mpeg` with no codecs, so it reads TypeError on every
-    launch; vorbis and wav have no leaf."""
+    it as a leaf AND a browser log has shown the two lines of that type: opus (D45) and flac (D82). The page's mp3 leaf has no row: no browser log has shown its two lines;
+    vorbis and wav have no leaf."""
     rows = {row["id"]: row for row in matcher.load(ROOT / "ci" / "mozilla-defects.json")}
     row = rows["D82"]
     assert (row["bug"], row["firefox"]) == (rows["D45"]["bug"], rows["D45"]["firefox"])
