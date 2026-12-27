@@ -7576,6 +7576,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_the_host_gate_reference_is_read_with_the_page_of_the_gate.py::test_the_reference_was_read_with_the_page_the_gate_asks",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The host gate's retail reference was not tied to the page it was read with: after the question of the mp3 leaf of Media Capabilities changed, the reference still had the TypeError of the old question, and the host gate of a candidate was red on surface.media.capabilities audio.mp3.",
+  "fix": "oss-invisible/playwright@a8dbba102200ba2f811ba8af0620c063cd2d5dcd",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_a_launch_tells_the_core_it_is_behind_a_proxy.py::test_a_launch_through_a_proxy_tells_the_core_it_is_proxied",
   "os": [
    "linux",
