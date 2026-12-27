@@ -134,6 +134,15 @@ def _index(events, start, method, pred=lambda p: True):
     return None
 
 
+def _declare_workers(page):
+    """A client declares what it listens for before the document it is about (the protocol's `ListenedEvent`): a document of which nothing
+    was asked is born without agents, and the worker it starts is not announced. No client of ours has a `worker` event, so none declares it:
+    this test, which reads the wire, declares it as `page.on("console")` declares `console`."""
+    impl = page._impl_obj
+    impl._connection.wrap_api_call_sync(
+        lambda: impl._channel.send_no_reply("updateSubscription", None, {"event": "worker", "enabled": True}), True)
+
+
 def _ask(page, where):
     target = page if where == "top" else next(f for f in page.frames if f.url.endswith("/frame-worker"))
     return target.evaluate("window.__ask()")
@@ -169,6 +178,7 @@ def _the_case(firefox_binary, sites, events, where, away, how, reads):
                              headless=True, extra_prefs=LAB_PREFS) as browser:
         page = browser.new_context().new_page()
         page.set_default_timeout(30000)
+        _declare_workers(page)
         page.goto(sites[where]["page"], wait_until="load")
 
         # 1. the worker starts and is told

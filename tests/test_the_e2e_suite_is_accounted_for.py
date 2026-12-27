@@ -73,6 +73,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.fakeweb: the same two pages on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_web_socket_is_told_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_a_new_page_tells_the_errors_and_sockets_of_its_first_lines_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: the same document on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_goto_referer_reaches_the_server_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_mocked_answer_of_another_origin_is_read_as_on_stock_e2e.py":
@@ -336,7 +338,7 @@ EXCLUDED = {
         (("linux",), "the reference is retail Firefox on Windows, where the dialog of Windows Hello takes the focus: the rows of Windows run it"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 139
+EXCLUDED_COUNT = 140
 
 
 @functools.lru_cache(maxsize=None)

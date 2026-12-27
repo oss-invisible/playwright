@@ -82,8 +82,9 @@ def files_of_the_fake_web_row():
     socket = "tests/test_a_web_socket_is_told_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
     referer = "tests/test_a_goto_referer_reaches_the_server_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
     mocked = "tests/test_a_mocked_answer_of_another_origin_is_read_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
+    first = "tests/test_a_new_page_tells_the_errors_and_sockets_of_its_first_lines_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
     assert len(wanted) == 2
-    return sorted(wanted + [cell, sizes, asked, frame, hops, late, sheet, downloads, socket, referer, mocked])
+    return sorted(wanted + [cell, sizes, asked, frame, hops, late, sheet, downloads, socket, referer, mocked, first])
 
 
 def test_the_e2e_tests_of_the_fake_web_are_in_a_row_of_the_required_suites_on_both_systems():

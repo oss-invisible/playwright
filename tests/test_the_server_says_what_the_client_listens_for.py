@@ -4,6 +4,9 @@ The core's `Lifecycle.listen(holder, events)` takes the whole set a holder liste
 `Lifecycle.context_listens(events)` keeps what the context listens for, which the engine is told by `Browser.setListenedEvents`. What
 came before a listener arrives with `late`, and is kept for `page.requests()` and told to nobody. A client in this process also says
 when it waits for `networkidle`; a remote standard client does not, so the pages of a served browser observe it from their birth.
+The same holds for the events only the agents of a document say (`pageError`, `webSocket`): the engine makes the agents with the
+document only for a client that declares them, so the client of this process declares what it listens for, and the server of a
+remote client declares them for it.
 
 NO BROWSER HERE: the dispatchers over the scripted engine of `test_a_closed_context_leaves_nothing_in_the_registry`, and the client's
 own `Frame` wait over stand-ins.
@@ -13,7 +16,10 @@ The test of a live end after a late start and the two of a wait that needs no re
 """
 from __future__ import annotations
 
+import ast
 import asyncio
+import inspect
+import textwrap
 from types import SimpleNamespace
 
 import pytest
@@ -23,6 +29,7 @@ import test_a_request_nobody_listens_for_costs_no_message as _quiet
 from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_playwright._juggler.server import (
     BrowserDispatcher, BrowserTypeDispatcher, JugglerServer, LocalUtilsDispatcher, PageDispatcher)
+from invisible_playwright._pw._impl._browser_context import BrowserContext
 from invisible_playwright._pw._impl._connection import ChannelOwner
 from invisible_playwright._pw._impl._frame import Frame
 from invisible_playwright._pw._impl._page import Page
@@ -124,17 +131,76 @@ def test_a_served_page_observes_network_idle_from_its_birth_and_an_in_process_on
     context, served = _quiet.quiet_page(browser)
     _, local = _quiet.quiet_page(in_process)
     of_served = {"browserContextId": context.context_id}
-    assert told == [(dict(of_served, events=["networkIdle"]), None)] and to_pages == []
-    assert of_context(core_calls, served) == frozenset({"networkIdle"}) and of_context(core_calls, local) == frozenset()
+    always = frozenset({"networkIdle", "pageError", "webSocket"})
+    assert told == [(dict(of_served, events=sorted(always)), None)] and to_pages == []
+    assert of_context(core_calls, served) == always and of_context(core_calls, local) == frozenset()
     # what the client listens for is added to it, and taken away from it alone
     subscribe(browser, context, "request", True)
     later = browser.server.object(browser.server.handle(
         {"guid": context.guid, "method": "newPage", "params": {"pageNumber": 0}})["page"]["guid"])
-    assert told[-1] == (dict(of_served, events=["networkIdle", "request"]), None) and to_pages == []
-    assert of_context(core_calls, served) == of_context(core_calls, later) == frozenset({"networkIdle", "request"})
+    assert told[-1] == (dict(of_served, events=sorted(always | {"request"})), None) and to_pages == []
+    assert of_context(core_calls, served) == of_context(core_calls, later) == always | {"request"}
     subscribe(browser, context, "request", False)
-    assert told[-1] == (dict(of_served, events=["networkIdle"]), None)
-    assert of_context(core_calls, served) == of_context(core_calls, later) == frozenset({"networkIdle"})
+    assert told[-1] == (dict(of_served, events=sorted(always)), None)
+    assert of_context(core_calls, served) == of_context(core_calls, later) == always
+    # also when the client declares one of them itself and then stops listening
+    subscribe(browser, context, "pageError", True)
+    subscribe(browser, context, "pageError", False)
+    assert told[-1] == (dict(of_served, events=sorted(always)), None)
+    assert of_context(core_calls, served) == of_context(core_calls, later) == always
+
+
+# ── what each event of a page and of a context asks of the client ─────────
+#: said only by the agents of a document: declared, under the name the engine makes the agents for
+AGENTS = "agents"
+#: said by the parent process, told (or answered) only for a listener: declared
+ASKED = "asked"
+#: said without the agents and without a listener: nothing to declare
+ALWAYS = "always"
+#: this product never sends it
+NEVER = "never"
+
+#: The names of `juggler/content/main.js`, EVENTS_OF_THE_AGENTS: a document is born with its agents when one of them is declared.
+OF_THE_AGENTS = frozenset({"console", "fileChooser", "pageError", "webSocket", "worker"})
+
+_REQUESTS = {"request": (ASKED, "request"), "response": (ASKED, "response"), "requestfinished": (ASKED, "requestFinished"),
+             "requestfailed": (ASKED, "requestFailed")}
+
+#: Every event the client offers, and where it comes from. An event left out of this table, or an event of the agents that the client
+#: does not declare, is one that the first lines of a new page never tell.
+SOURCES = {
+    Page: dict(_REQUESTS, **{
+        "console": (AGENTS, "console"), "pageerror": (AGENTS, "pageError"), "filechooser": (AGENTS, "fileChooser"),
+        "websocket": (AGENTS, "webSocket"), "worker": (NEVER,), "dialog": (ASKED, "dialog"),
+        "close": (ALWAYS,), "crash": (ALWAYS,), "download": (ALWAYS,), "popup": (ALWAYS,), "load": (ALWAYS,),
+        "domcontentloaded": (ALWAYS,), "frameattached": (ALWAYS,), "framedetached": (ALWAYS,), "framenavigated": (ALWAYS,),
+    }),
+    BrowserContext: dict(_REQUESTS, **{
+        "console": (AGENTS, "console"), "weberror": (AGENTS, "pageError"), "dialog": (ASKED, "dialog"),
+        "backgroundpage": (NEVER,), "serviceworker": (NEVER,),
+        "close": (ALWAYS,), "download": (ALWAYS,), "page": (ALWAYS,), "pageclose": (ALWAYS,), "pageload": (ALWAYS,),
+        "frameattached": (ALWAYS,), "framedetached": (ALWAYS,), "framenavigated": (ALWAYS,),
+    }),
+}
+
+
+def _declared(cls):
+    """{event: name on the wire} of the table `cls.__init__` gives `_set_event_to_subscription_mapping`."""
+    tree = ast.parse(textwrap.dedent(inspect.getsource(cls.__init__)))
+    (call,) = [node for node in ast.walk(tree)
+               if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "_set_event_to_subscription_mapping"]
+    table = call.args[0]
+    return {getattr(cls.Events, key.attr): value.value for key, value in zip(table.keys, table.values)}
+
+
+@pytest.mark.parametrize("cls", [Page, BrowserContext], ids=["page", "context"])
+def test_every_event_of_the_client_has_a_source_and_the_ones_that_ask_are_declared(cls):
+    sources = SOURCES[cls]
+    assert sorted(vars(cls.Events).values()) == sorted(sources)
+    assert _declared(cls) == {event: source[1] for event, source in sources.items() if source[0] in (AGENTS, ASKED)}
+    for event, source in sources.items():
+        if source[0] in (AGENTS, ASKED):
+            assert (source[1] in OF_THE_AGENTS) == (source[0] == AGENTS), event
 
 
 @pytest.mark.parametrize("on_the_page", [False, True])

@@ -272,9 +272,11 @@ class BrowserContext(ChannelOwner):
         )
         self._close_reason: Optional[str] = None
         self._har_routers: List[HarRouter] = []
+        # MODIFIED by invisible_playwright: `weberror` is the `pageError` of the engine's agents (see `Page`).
         self._set_event_to_subscription_mapping(
             {
                 BrowserContext.Events.Console: "console",
+                BrowserContext.Events.WebError: "pageError",
                 BrowserContext.Events.Dialog: "dialog",
                 BrowserContext.Events.Request: "request",
                 BrowserContext.Events.Response: "response",

@@ -272,9 +272,13 @@ class Page(ChannelOwner):
             ),
         )
 
+        # MODIFIED by invisible_playwright: `pageerror` and `websocket` are said by the agents of a document, which the engine makes
+        # with the document only for a client that declares what it listens for: without it the first lines of a new page are not told.
         self._set_event_to_subscription_mapping(
             {
                 Page.Events.Console: "console",
+                Page.Events.PageError: "pageError",
+                Page.Events.WebSocket: "webSocket",
                 Page.Events.Dialog: "dialog",
                 Page.Events.Request: "request",
                 Page.Events.Response: "response",
