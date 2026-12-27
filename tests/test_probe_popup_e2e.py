@@ -37,7 +37,14 @@ METHOD_NEW = """  _probeChrome(id) {
         const r = p.getOuterScreenRect();
         return name(p) + ':' + p.state + '@' + [r.x, r.y, r.width, r.height].join(',');
       });
-      return JSON.stringify({sent, point: [x, y], browser: [rect.x, rect.y, rect.width, rect.height],
+      const above = [...doc.elementsFromPoint(500, rect.y - 20)].slice(0, 8).map(name);
+      const bars = [...doc.querySelectorAll('notification-message, notification, infobar')].map(n => {
+        const r = n.getBoundingClientRect();
+        const s = (n.shadowRoot ? n.shadowRoot.textContent + ' ' : '') + n.textContent;
+        return [name(n), n.getAttribute('value'), r.y, r.height, s.replace(/\\s+/g, ' ').trim().slice(0, 200),
+          n.messageL10nId || (n.messageText && n.messageText.getAttribute && n.messageText.getAttribute('data-l10n-id')) || null];
+      });
+      return JSON.stringify({above, bars, sent, point: [x, y], browser: [rect.x, rect.y, rect.width, rect.height],
         inner: [win.innerWidth, win.innerHeight], at, popups,
         window: [win.screenX, win.screenY, win.outerWidth, win.outerHeight, win.mozInnerScreenX, win.mozInnerScreenY]});
     } catch (e) {
