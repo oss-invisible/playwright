@@ -1,10 +1,11 @@
 """A memory dump can hold a secret of the environment, so it is never uploaded.
 
-    python -I no_dumps.py <folder of the workflows>          prints the upload steps that could take a dump, exit 1 when there is one
-    python -I no_dumps.py <folder of the workflows> --fix    adds the two exclusions to each of them
+    python -I _no_dumps.py <folder of the workflows>         prints the upload steps that could take a dump, exit 1 when there is one
+    python -I _no_dumps.py <folder of the workflows> --fix   adds the two exclusions to each of them
 
 An entry of `path:` that names a folder, or a wildcard without an extension, needs `!<entry>/**/*.dmp` and `!<entry>/**/*.mdmp`.
 An entry that names a `.dmp` is red. An upload step whose `path:` is not found is red.
+It sits beside its test: the proof of the test on the code before a fix takes a helper of this folder with it.
 """
 import pathlib
 import re

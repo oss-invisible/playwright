@@ -2106,8 +2106,8 @@
    "windows"
   ],
   "defect": "A click with modifiers= reached the page with ctrlKey set and no keydown of Control before it, which no keyboard produces.",
-  "fix": "oss-invisible/playwright@01682705f81b7f103bfba1d40f2bbe254ada7353",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/core@0ff5e1035aa57d4ea7522d34420caffb24b43e1e",
+  "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
  },
  {
@@ -2117,8 +2117,8 @@
    "windows"
   ],
   "defect": "With delay=, a double click did not wait between its two clicks: the page heard them without the gap it hears from stock Playwright.",
-  "fix": "oss-invisible/playwright@01682705f81b7f103bfba1d40f2bbe254ada7353",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/core@0ff5e1035aa57d4ea7522d34420caffb24b43e1e",
+  "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
  },
  {
@@ -6521,8 +6521,8 @@
    "windows"
   ],
   "defect": "A function exposed by the client showed the driver's JavaScript to the page: it was not native to toString, it appeared in stack traces and errors, and it redefined built-ins.",
-  "fix": "oss-invisible/playwright@6665d2e2fe250acd198eb373c796188cdd671622",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/engine@aca6fa7d27e629779104811acd0e078d18d4d4df",
+  "pr": "oss-invisible/engine#0",
   "added": "2026-12-27"
  },
  {
@@ -6554,8 +6554,8 @@
    "windows"
   ],
   "defect": "An OffscreenCanvas drew and measured text in the language of the browser instead of the one of its context, in a window and in a worker: a page compared it with its own canvas and read two widths for the same text.",
-  "fix": "oss-invisible/playwright@505c22984e7f1a22f690cc6769af62c329d25525",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/engine@8937936154126c0f5ce0d5a16d030000110e4be9",
+  "pr": "oss-invisible/engine#0",
   "added": "2026-12-27"
  },
  {
@@ -6565,8 +6565,8 @@
    "windows"
   ],
   "defect": "Dates, numbers and currencies of a page were formatted with the default format of its language, where retail Firefox takes the regional format of the Windows user.",
-  "fix": "oss-invisible/playwright@2267d67d3c99197a508310d28a36a70aac3d969e",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/engine@2fade1f04fcffea3368ddf4b25e634802f7fb2c7",
+  "pr": "oss-invisible/engine#0",
   "added": "2026-12-27"
  },
  {
@@ -6686,8 +6686,8 @@
    "windows"
   ],
   "defect": "Japanese and Chinese fonts with bitmap strikes, and every font with no smoothing, were positioned in design space: a page on Linux read other widths and line heights than on Windows. Only Linux differed: on Windows the test is green without the fix.",
-  "fix": "oss-invisible/playwright@5215bb0eb33aba142b56b2ac6a8e7ddb2b814181",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/engine@2fade1f04fcffea3368ddf4b25e634802f7fb2c7",
+  "pr": "oss-invisible/engine#0",
   "added": "2026-12-27"
  },
  {
@@ -8269,8 +8269,8 @@
    "windows"
   ],
   "defect": "With a language that names no country, page.evaluate formatted dates, numbers and currencies with the default format of the language, where retail Firefox takes the regional format of the Windows user.",
-  "fix": "oss-invisible/playwright@9fcf67157b28c164ec66a93e5b57ce693215f4e7",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/engine@2fade1f04fcffea3368ddf4b25e634802f7fb2c7",
+  "pr": "oss-invisible/engine#0",
   "added": "2026-12-27"
  },
  {

@@ -2,7 +2,7 @@ r"""Read the full user-mode dumps Windows Error Reporting left for a python.exe 
 
 The Windows e2e jobs set ``HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\python.exe`` (full dump, folder ``<evidence>/dumps/python``)
 before their tests; when a pytest-xdist worker dies from an unhandled exception ("node down: Not properly terminated", "Windows fatal exception: access violation")
-WER writes ``python.exe.<pid>.dmp`` there; the upload of the evidence leaves the dump out (``scripts/no_dumps.py``: it holds the environment of the process) and takes the summary. This script runs after the tests (``if: always()``): it lists every dump with its size
+WER writes ``python.exe.<pid>.dmp`` there; the upload of the evidence leaves the dump out (``tests/_no_dumps.py``: it holds the environment of the process) and takes the summary. This script runs after the tests (``if: always()``): it lists every dump with its size
 and reads the header of the MINIDUMP file, with ``struct`` only, to name what a debugger would name first: the thread that raised, the exception code, the faulting
 address and the module that holds it (with the offset in it), plus the access that failed for an access violation. The summary goes to stdout and to
 ``summary.txt`` beside the dumps. It never fails the job: no dump is the normal case.

@@ -4,6 +4,8 @@ page, 41 CSS px that move every number read in the window (run 52155464251, the 
 So a launch of a reference takes its profile from ``tests/_reference_profile.py``. A launch with Marionette does through ``_marionette`` (the only place that
 starts one, ``test_a_launch_with_marionette_is_born_in_one_place.py``); a launch of a Playwright client that is not of our binary says it itself, and so does a
 test that writes the command line of a Firefox by hand.
+
+This file reads the sources and imports nothing of this folder; what the profile itself holds is read by ``test_the_profile_of_a_reference.py``.
 """
 from __future__ import annotations
 
@@ -11,10 +13,7 @@ import ast
 from pathlib import Path
 from typing import List
 
-import _marionette
-import _reference_profile
 import pytest
-from invisible_core.prefs import product
 
 ROOT = Path(__file__).resolve().parent.parent
 #: The ``executable_path`` of a launch of ours: the core has declared the profile of that one, and our engine refuses the prefs of a client.
@@ -25,12 +24,6 @@ ELSEWHERE = {
     # Firefox of Playwright asks no Remote Settings (``services.settings.server`` is empty in its playwright.cfg), so no bar reaches it.
     "scripts/run_real_sites.py": 1,
 }
-
-
-def test_every_bar_the_core_keeps_off_the_page_is_off_for_a_reference():
-    """A notice the core declares off for ours and a reference still has is a bar over one page and not over the other."""
-    declared = {pref.name for pref in product.BASELINE if getattr(pref, "source", None) in (product._IN_USE, product._NOTICE)}
-    assert declared and declared <= set(_reference_profile.NOTICE_PREFS), sorted(declared - set(_reference_profile.NOTICE_PREFS))
 
 
 def _launches_without_the_notices(source: str) -> List[int]:
@@ -109,13 +102,3 @@ def test_a_launch_without_the_profile_is_found(source):
 ])
 def test_a_launch_with_the_profile_or_of_ours_passes(source):
     assert _launches_without_the_notices(source) == []
-
-
-def test_a_launch_with_marionette_of_a_reference_has_seen_the_notices(tmp_path):
-    seen = _reference_profile.prefs()
-    assert seen and seen.items() <= _marionette.stock_launch()["firefox_user_prefs"].items()
-    _marionette.command("firefox", tmp_path, {})
-    written = (tmp_path / "user.js").read_text(encoding="utf-8")
-    assert all('user_pref("%s", ' % name in written for name in seen)
-    # Not ours: the core declares them for ours, and a test reads that on the browser.
-    assert not set(seen) & set(_marionette.launch()["extra_prefs"])

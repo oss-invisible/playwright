@@ -2,12 +2,10 @@
 from __future__ import annotations
 
 import pathlib
-import sys
+
+import _no_dumps as no_dumps
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-
-import no_dumps  # noqa: E402
 
 _STEP = "jobs:\n  a:\n    steps:\n      - uses: actions/upload-artifact@v4\n        with:\n          name: x\n          path: %s\n"
 
