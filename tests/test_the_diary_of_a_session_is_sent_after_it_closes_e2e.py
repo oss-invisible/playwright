@@ -8,8 +8,8 @@ of the tracking (the diary, the cleaning of an address, the sending):
   the header names the key by its hash, the body never holds the key, and the request carries this package's name;
 - a key that expired a day ago starts the browser while its server is off;
 - an address is cleaned (no query, no fragment) and what was typed is not in it;
-- a slow server: the close is within the library's 3 seconds of the close of a session that sends nothing, and the diary
-  goes with the next session, the oldest first;
+- a slow server: the close is back before the server has answered and the diary waits; the closes of the next 10
+  minutes send nothing, then it goes, behind those never tried;
 - a server that is off: the diary waits and goes at a later close;
 - the diary is a request of the browser: it leaves by the proxy of the launch, never by the proxy of a context;
 - a session that is killed: the next one seals its diary with ``clean: false`` and sends it;
@@ -33,18 +33,15 @@ from _socks_servers import EXIT, coherent
 from _tracking_server import ZEROS, TrackingServer, closed_address
 from _udp_line import measure_servers
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 ENGINE = "firefox-80"
 TYPED = "correct horse battery staple"
 SECRET_OF_THE_ADDRESS = "s3cr3t-of-the-address"
 
-#: The whole time the library may spend sending at a close (PROTOCOL.md, "Sending"), in seconds.
-SEND_BUDGET_S = 3.0
-#: What two closes of the same build on the same machine differ by, in seconds: the margin of the comparison of two closes.
-CLOSE_NOISE_S = 2.0
-#: How long the slow server waits before it answers: far past the budget, so a close that waited for the answer shows.
-SLOW_S = 30.0
+#: How long the closes send nothing after a server that answered nothing, in seconds (PROTOCOL.md, "Sending"); the
+#: library keeps when that was in the file ``silent`` of the tracking directory.
+QUIET_S = 600
 
 #: A tracking server on 127.0.0.1 reached through a proxy, as a server away from this machine is: Firefox never proxies loopback by itself, and a
 #: laboratory key sends only to loopback.
@@ -104,15 +101,15 @@ def _visit(browser, site):
     page.press("#field", "Enter")
 
 
-def _seconds_to_close(firefox_binary, site):
-    session = _session(firefox_binary)
-    browser = session.__enter__()
-    try:
-        _visit(browser, site)
-    finally:
-        started = time.monotonic()
-        session.__exit__(None, None, None)
-    return time.monotonic() - started
+def _waiting(folder):
+    """The sealed diaries the tracking directory holds: a diary leaves it when the server takes it."""
+    return [name for name in os.listdir(folder) if name.endswith(".gz")]
+
+
+def _quiet_time_is_over(folder):
+    """The 10 minutes in which the closes send nothing, after a server that answered nothing, have gone by."""
+    with open(os.path.join(folder, "silent"), "w", encoding="ascii") as handle:
+        handle.write("%d\n" % (time.time() - QUIET_S - 1))
 
 
 def _addresses(diary):
@@ -163,37 +160,50 @@ def test_a_session_sends_one_diary_after_it_closes(firefox_binary, engine_at_lea
 def test_a_slow_server_does_not_hold_the_close_and_the_diary_goes_with_the_next_session(
         firefox_binary, engine_at_least, site, key_for):
     engine_at_least(ENGINE)
-    with TrackingServer(delay=SLOW_S) as server:
-        key_for(server.url, "paid")
-        sends_nothing = max(_seconds_to_close(firefox_binary, site) for _ in range(2))
-        assert server.diaries == []
-        key_for(server.url)
-        tracked = _seconds_to_close(firefox_binary, site)
-        assert len(server.diaries) == 1, "the diary was never sent, so the close proves nothing"
-        first = server.diaries[0].header["session"]
-        assert tracked <= sends_nothing + SEND_BUDGET_S + CLOSE_NOISE_S, (
-            "the close took %.1f s with a slow tracking server, %.1f s for a session that sends nothing" % (tracked, sends_nothing))
+    with TrackingServer(held=True) as server:
+        folder = key_for(server.url)
+        with _session(firefox_binary) as browser:
+            _visit(browser, site)
+        # The close is back and the server has answered nothing: the close did not wait, and the diary is still to be sent.
+        assert server.arrived.wait(30), "the diary was never sent, so the close proves nothing"
+        assert server.answered == 0, "the close waited for the answer of the server"
+        assert len(server.diaries) == 1 and len(_waiting(folder)) == 1, (len(server.diaries), os.listdir(folder))
+        assert os.path.exists(os.path.join(folder, "silent")), "the close did not end on the time of the library"
+        server.release()
 
-        server.delay = 0.0
-        _seconds_to_close(firefox_binary, site)
+        # After a server that answered nothing the closes of the next 10 minutes seal and send nothing.
+        with _session(firefox_binary) as browser:
+            _visit(browser, site)
+        assert len(server.diaries) == 1 and len(_waiting(folder)) == 2, (len(server.diaries), os.listdir(folder))
+
+        # With those 10 minutes gone by the diaries that waited are sent, the one already tried behind those never tried.
+        _quiet_time_is_over(folder)
+        with _session(firefox_binary) as browser:
+            _visit(browser, site)
         sessions = [diary.header["session"] for diary in server.diaries]
-    assert len(sessions) == 3 and sessions[1] == first and sessions[2] != first, "the oldest diary goes first: %r" % sessions
+    assert server.refused == [] and len(sessions) == 4 and len(set(sessions)) == 3 and sessions[3] == sessions[0], (
+        server.refused, sessions)
+    assert _waiting(folder) == [], os.listdir(folder)
 
 
 def test_a_diary_waits_while_the_server_is_off(firefox_binary, engine_at_least, site, key_for):
     engine_at_least(ENGINE)
-    key_for(closed_address())
+    folder = key_for(closed_address())
     with _session(firefox_binary) as browser:
         _visit(browser, site)
+    assert len(_waiting(folder)) == 1, os.listdir(folder)
+    # A refused connection takes 2 s on Windows, of the 3 s of a close: a slow close may have taken this server for silent.
+    _quiet_time_is_over(folder)
     with TrackingServer() as server:
         key_for(server.url)
         with _session(firefox_binary) as browser:
             _visit(browser, site)
     assert server.refused == [] and len(server.diaries) == 2, (server.refused, len(server.diaries))
-    first, second = server.diaries
-    assert first.header["started"] < second.header["started"], "the oldest diary goes first"
-    assert first.header["clean"] is True and second.header["clean"] is True
-    assert second.headers["x-prev-sha256"] == first.sha256
+    # The diary already tried goes behind the one never tried (PROTOCOL.md, "Sending"); the chain is the order of sealing.
+    newer, older = server.diaries
+    assert older.header["started"] < newer.header["started"], "the diary never tried goes first"
+    assert older.header["clean"] is True and newer.header["clean"] is True
+    assert older.headers["x-prev-sha256"] == ZEROS and newer.headers["x-prev-sha256"] == older.sha256
 
 
 def test_the_diary_leaves_by_the_proxy_of_the_launch(firefox_binary, engine_at_least, site, key_for):
