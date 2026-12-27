@@ -45,7 +45,12 @@ def trigger(driver: Driver) -> None:
 
 
 def load_fonts(driver: Driver) -> None:
+    """Start the font loader and, on retail, require to see it start: once in each launch of the browser. A loader that ran stays run for that process, so a later call of the
+    same launch (the next reading of a first launch) has no answer left to change; a new launch runs it again and is asked to show it again."""
     before = read(driver, "readLocal", LOCAL_NAMES)
     trigger(driver)
-    if driver.kind == "retail" and not wait_until(lambda: read(driver, "readLocal", LOCAL_NAMES) != before, 30, lambda: driver.wait_for_timeout(500)):
+    if driver.kind != "retail" or driver.session.font_loader_ran:
+        return
+    if not wait_until(lambda: read(driver, "readLocal", LOCAL_NAMES) != before, 30, lambda: driver.wait_for_timeout(500)):
         raise BrokenControl("BROKEN CONTROL, no finding about ours: retail's answers did not change after %r" % TRIGGER)
+    driver.session.font_loader_ran = True
