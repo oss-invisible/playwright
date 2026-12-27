@@ -146,6 +146,9 @@ return JSON.stringify({uc: null});
 """
 
 
+SETTLE = 1.0
+
+
 @contextlib.contextmanager
 def opened_page(bodies, driver, shape, uc, size=None):
     """``size``: the content area (``innerWidth`` x ``innerHeight``) the window is given before the page loads in it."""
@@ -292,6 +295,13 @@ class Pin:
         return out
 
 
+@contextlib.contextmanager
+def settled(opening):
+    with opening as page:
+        time.sleep(SETTLE)
+        yield page
+
+
 def serve(driver, bodies_site, anchor=None):
     """``anchor`` is the client's first page on the arms with the Juggler pipe driven by Marionette: its container is the one the ``ctx`` asks open their pages in."""
     import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as bodies
@@ -299,13 +309,16 @@ def serve(driver, bodies_site, anchor=None):
     waited = False
     container = driver.chrome.script(CONTAINER_JS)["uc"] if anchor is not None else None
     def fresh():
-        """The page of a unit. With ``own_window`` (phase tap) retail opens it as the client's ``new_page`` does: a window, in a container of its own."""
+        """The page of a unit, the same on every arm. With ``own_window`` (phase tap) retail opens it as the client's ``new_page`` does: a window, in a container of its own, and
+        every arm then waits ``SETTLE`` seconds before its first load: sizing the window of one arm takes a while, and a new window that had that while loads faster."""
         nonlocal container
-        if not ask.get("own_window") or driver.kind == "ours":
+        if not ask.get("own_window"):
             return bodies._fresh_page(driver)
+        if driver.kind == "ours":
+            return settled(bodies._fresh_page(driver))
         if container is None:
             container = driver.chrome.script(NEW_CONTAINER_JS)["uc"]
-        return opened_page(bodies, driver, "win", container, ask.get("size"))
+        return settled(opened_page(bodies, driver, "win", container, ask.get("size")))
 
     for line in sys.stdin:
         ask = json.loads(line)
