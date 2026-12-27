@@ -295,9 +295,10 @@ class _Heard:
 
     def __init__(self, context):
         self.open = set()
-        context.on("request", self.open.add)
-        context.on("requestfinished", self.open.discard)
-        context.on("requestfailed", self.open.discard)
+        # A lambda each: the client keeps its wrapper on the handler, and a method of a set takes no attribute.
+        context.on("request", lambda request: self.open.add(request))
+        context.on("requestfinished", lambda request: self.open.discard(request))
+        context.on("requestfailed", lambda request: self.open.discard(request))
 
     def settle(self, page):
         """One more request, and then no request without its end. The events of the requests asked before it are
@@ -562,7 +563,7 @@ def test_interception_turned_on_and_off(firefox_binary, site, shadow_file):
         page.evaluate(get, "/leaf?free=3")
 
         held = []
-        page.route("**/parked*", held.append)
+        page.route("**/parked*", lambda route: held.append(route))
         page.evaluate("() => { fetch('/parked?routed=8').then(r => r.text(), e => String(e)).then(t => { window.parked = t; }); }")
         _wait(page, lambda: held)
         page.unroute("**/parked*")  # the last route goes: the engine lets go what it holds
