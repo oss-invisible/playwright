@@ -67,15 +67,34 @@ def test_a_record_of_a_message_javascript_does_not_say_is_reported():
     assert "JavaScript told requestWillBeSent; the tap requestWillBeSent, requestFinished" in report.problems[0]
 
 
+def _held(request):
+    return _start(request, url="http://lab/held").replace('"isIntercepted": false', '"isIntercepted": true')
+
+
 @pytest.mark.parametrize("lines", [
-    [("S", _start("1", navigationId="nav-1")), ("S", _end("1"))],
-    [("S", _start("1", url="http://lab/held", navigationId=None).replace('"isIntercepted": false', '"isIntercepted": true'))],
-    [("S", _start("1", navigationId="nav-1")), ("S", _end("1")), ("S", _start("2", redirectedFrom="1")), ("S", _end("2"))],
-], ids=["a document", "a request a route holds", "the hop of a document"])
+    [("S", _held("1"))],
+    [("S", _held("1")), ("S", _end("1")), ("S", _start("2", redirectedFrom="1")), ("S", _end("2"))],
+], ids=["a request a route holds", "the hop of a request a route holds"])
 def test_a_request_of_javascripts_road_has_no_record(lines):
     report = _nettap_shadow.compare(_file(*lines))
     assert report.problems == []
     assert report.left == len({json.loads(text)["params"]["requestId"] for _, text in lines})
+
+
+def test_a_document_the_tap_says_nothing_of_is_reported():
+    report = _nettap_shadow.compare(_file(("S", _start("1", navigationId="nav-1")), ("S", _end("1"))))
+    assert report.problems == ["the tap said nothing of http://lab/a.js: JavaScript told Network.requestWillBeSent, Network.requestFinished"]
+
+
+def test_a_document_is_compared_for_what_it_says_and_not_for_its_place():
+    start, end = _start("1", navigationId="nav-1"), _end("1")
+    report = _nettap_shadow.compare(_file(("T", start), ("S", OTHER), ("S", start), *_both(end)))
+    assert report.problems == []
+    assert (report.tapped, report.left) == (1, 0)
+    other = _start("1", url="http://lab/b.js", navigationId="nav-1")
+    report = _nettap_shadow.compare(_file(("T", other), ("S", OTHER), ("S", start), *_both(end)))
+    assert len(report.problems) == 1, report
+    assert report.problems[0].startswith("another message for http://lab/"), report
 
 
 def test_a_record_in_another_place_is_reported():
