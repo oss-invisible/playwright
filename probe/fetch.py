@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 import tarfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -23,7 +24,12 @@ def main():
     temp = Path(os.environ["RUNNER_TEMP"])
     leg = "win-x86_64" if sys.platform == "win32" else "linux-x86_64"
     asset, browser = temp / "asset", temp / "browser"
-    subprocess.run(["gh", "run", "download", plan["run_id"], "-R", plan["repo"], "-n", "asset-" + leg, "-D", str(asset)], check=True)
+    for attempt in range(40):      # the build of this leg may still be running
+        if subprocess.run(["gh", "run", "download", plan["run_id"], "-R", plan["repo"], "-n", "asset-" + leg, "-D", str(asset)], check=False).returncode == 0:
+            break
+        time.sleep(60)
+    else:
+        raise SystemExit("FAIL the browser of the run is not there after 40 minutes")
     found = [path for path in asset.rglob("*") if path.name.endswith((".tar.gz", ".zip"))]
     if len(found) != 1:
         raise SystemExit("FAIL one archive of the browser was expected, not %d" % len(found))
