@@ -84,8 +84,8 @@ about ours); (2) the verdict on ours: the ``used`` fetch has, pair by pair, the 
 gives one of the outcomes of its arm in every pair; the held time that is nowhere is a finding. No value is asked of retail that retail was not measured to read.
 
 Two fetches started together. One round per arm of two fetches of one new name started in one task (``_proxy_lab.pair``, the second connection of the site held until the first has answered) says on how many connections of the site
-the two came (the distinct ``conn`` of their two streams). Retail connected directly: one. Ours behind an HTTP proxy: one. Ours behind an HTTPS proxy: two, in every pair of every run so far. known difference: two fetches started together behind an HTTPS proxy come on two connections. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy.
-Retail must show 1, else it is a ``BrokenControl``; ours must show 1 behind HTTP and 2 behind HTTPS, and any other number of ours is red with the connections used in the message: when HTTPS shows 1 the point is closed and its declaration is taken out of the test.
+the two came (the distinct ``conn`` of their two streams). Retail connected directly: one. Ours behind an HTTP proxy and behind an HTTPS proxy: one, as retail.
+Retail must show 1, else it is a ``BrokenControl``; ours must show 1 behind HTTP and behind HTTPS, and any other number of ours is red with the connections used in the message.
 A round in which the site did not record one stream for each of the two fetches is a failure of the lab.
 """
 from __future__ import annotations
@@ -114,10 +114,8 @@ VISITS = 8
 HOLD_MS = 40
 #: Pairs of fetches of one new name in one browser, for the fetch on a connection already used.
 PAIRS = 3
-#: What the round of two fetches started together says of the connections of the site, by arm: retail connected directly and ours behind an HTTP proxy came on one, ours behind an HTTPS proxy on two. It is the sentence of the module docstring.
-#: stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy
-PARALLEL_DIFFERENCE = "known difference: two fetches started together behind an HTTPS proxy come on two connections"
-PARALLEL_CONNECTIONS = {"retail": 1, "http": 1, "https": 2}
+#: What the round of two fetches started together says of the connections of the site, by arm: retail connected directly, and ours behind an HTTP and behind an HTTPS proxy, came on one. It is the sentence of the module docstring.
+PARALLEL_CONNECTIONS = {"retail": 1, "http": 1, "https": 1}
 #: The serialized times, the name of the third outcome (``dns >= DELAY_MS - 1`` and ``gap >= DELAY_MS``) behind a proxy of the session (http, https, socks5), where ours gives it by construction; every other arm gives the same numbers as ``LATE_TIMES`` (it is the sentence of the module docstring, "The third outcome behind a proxy"). It is an open defect, not a declared difference: no test turns red when it goes away.
 SERIAL_DIFFERENCE = "open defect, not a declared difference: no stimulus in the lab makes ResolveProxy slow without changing the product path; the test of 76 closes it, red on the old code. What happens: behind a proxy of the session the lookup of the origin starts in BeginConnect, after the proxy of the request is resolved (ResolveProxy, OnProxyAvailable), for http, https and socks5, where retail connected directly starts it when the channel opens, so a slow resolution of the proxy comes before the whole lookup. Retail gives the same numbers only when something delays the start of its lookup (published-gate 50315334890, retail_direct, visit 5: gap 74 ms, dns 60 ms, the lookup that started late); ours behind a proxy gives them by construction, because BeginConnect, where the lookup starts, runs after ResolveProxy"
 SERIAL_KINDS = ("http", "https", "socks5")
@@ -506,23 +504,14 @@ def _parallel_round(lab: Lab, evaluate: Any, pause: Any) -> Dict[str, Any]:
 
 
 def _judge_round(arm: str, round_: Dict[str, Any]) -> Optional[str]:
-    """What is wrong with the connections of a round of two fetches started together, or None. ``arm`` is ``"retail"`` (the control: it must show ``PARALLEL_CONNECTIONS["retail"]``), ``"http"`` (ours behind an HTTP proxy: the same as retail) or ``"https"`` (ours behind an HTTPS proxy: it must show
-    ``PARALLEL_CONNECTIONS["https"]``, which is ``PARALLEL_DIFFERENCE``); a round the lab did not see whole is not judged (its ``problems`` are the lab's failure)."""
-    if round_["problems"]:
+    """What is wrong with the connections of a round of two fetches started together, or None. ``arm`` is ``"retail"`` (the control), ``"http"`` or ``"https"`` (ours behind that proxy), and each must show
+    ``PARALLEL_CONNECTIONS[arm]``; a round the lab did not see whole is not judged (its ``problems`` are the lab's failure)."""
+    if round_["problems"] or round_["count"] == PARALLEL_CONNECTIONS[arm]:
         return None
     used = "the connections of the site used: %s for %s" % (round_["conns"], [f["path"] for f in round_["fetches"]])
     if arm == "retail":
-        if round_["count"] != PARALLEL_CONNECTIONS["retail"]:
-            return "retail, connected directly, brought the two fetches started together on %d connections of the site, not %d (%s)" % (round_["count"], PARALLEL_CONNECTIONS["retail"], used)
-        return None
-    if round_["count"] == PARALLEL_CONNECTIONS[arm]:
-        return None
-    if arm == "http":
-        return "ours behind an HTTP proxy brought the two fetches started together on %d connections of the site, retail comes on %d (%s)" % (round_["count"], PARALLEL_CONNECTIONS["retail"], used)
-    if round_["count"] == PARALLEL_CONNECTIONS["retail"]:
-        return ("ours brought the two fetches started together on ONE connection of the site, as retail does (%s): the point '%s' is closed, and its declaration is to be taken out of this test, which then requires %d"
-                % (used, PARALLEL_DIFFERENCE, PARALLEL_CONNECTIONS["retail"]))
-    return "ours brought the two fetches started together on %d connections of the site, and '%s' says %d (%s)" % (round_["count"], PARALLEL_DIFFERENCE, PARALLEL_CONNECTIONS["https"], used)
+        return "retail, connected directly, brought the two fetches started together on %d connections of the site, not %d (%s)" % (round_["count"], PARALLEL_CONNECTIONS["retail"], used)
+    return "ours behind an %s proxy brought the two fetches started together on %d connections of the site, retail comes on %d (%s)" % (arm.upper(), round_["count"], PARALLEL_CONNECTIONS["retail"], used)
 
 
 def _fetch_text(fetch: Optional[Dict[str, Any]], outcome: Optional[str] = None) -> str:
@@ -565,9 +554,8 @@ def test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy(k
     the ``other`` fetch gives one of the outcomes of retail in every pair (the held time that is nowhere, on retail, means the lab or the rule is wrong, so nothing is said about ours). The h2 site gives every name its own certificate, so no name can
     be coalesced onto an earlier connection. A pair in which the site did not record exactly one fetch on a used connection is a failure of the lab.
 
-    One round of two fetches started together, the second connection of the site held until the first has answered, says on how many connections of the site they came. known difference: two fetches started together behind an HTTPS proxy come on two connections. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy.
-    Retail must show one connection (else it is a ``BrokenControl``) and ours two; any other number of ours is red, with the connections used in the message, and when it is one the point is closed and its declaration is taken
-    out of this test. A round in which the site did not record one stream for each fetch is a failure of the lab. The report prints the pairs and the round of both arms."""
+    One round of two fetches started together, the second connection of the site held until the first has answered, says on how many connections of the site they came: retail one (else it is a ``BrokenControl``)
+    and ours one; any other number of ours is red, with the connections used in the message. A round in which the site did not record one stream for each fetch is a failure of the lab. The report prints the pairs and the round of both arms."""
     engine_at_least("firefox-74")
     broken = []
     for number, pair in enumerate(retail_runs["pairs"]):
@@ -608,5 +596,5 @@ def test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy(k
         findings.append("two fetches started together: %s" % _judge_round(kind, ours_round))
     assert not findings, ("a fetch behind the %s proxy does not read what retail reads: pair by pair, the fetch on the used connection must have the same zero or non-zero pattern as retail for dns and for connect, "
                           "and in every pair the fetch that opened the connection must give one of the two outcomes of nsHttpChannel.cpp:10426-10434, never compared index by index with retail (a race between threads; "
-                          "retail varies from pair to pair); and the two fetches started together must come on %d connections of the site (%s, retail comes on %d): %s%s"
-                          % (kind, PARALLEL_CONNECTIONS[kind], PARALLEL_DIFFERENCE, PARALLEL_CONNECTIONS["retail"], "; ".join(findings), report))
+                          "retail varies from pair to pair); and the two fetches started together must come on %d connection of the site, as retail: %s%s"
+                          % (kind, PARALLEL_CONNECTIONS[kind], "; ".join(findings), report))
