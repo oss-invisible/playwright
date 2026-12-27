@@ -19,8 +19,7 @@ browser asks the family first and then reads them in the page, in a worker of th
 another process.
 
 THE AXES. Each face of those families, and of Bahnschrift, is one weight and one width: a weight between two faces is answered by one of them
-and drawn at its weight. Width and canvas pixels at four weights and two widths. Text pixels on Linux are FreeType's (F100, declared and tested
-in tests/test_the_synthetic_bold_is_that_of_retail_e2e.py), so only the widths are compared there.
+and drawn at its weight. Width and canvas pixels at four weights and two widths, on Windows and Linux alike.
 
 The test also reads retail before the trigger, and fails when retail stops changing: the declaration above would be stale.
 """
@@ -287,9 +286,8 @@ def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_ur
     for family in AXIS_FAMILIES:
         assert axes["%s 400 normal" % family] != axes["%s 600 normal" % family], "retail draws %r at 400 as at 600" % family
     assert axes["Bahnschrift 400 normal"] != axes["Bahnschrift 400 condensed"], "retail draws Bahnschrift condensed as normal"
-    # The pixels are [width, hash]; on Linux only the width is compared (F100).
-    compared = 2 if sys.platform == "win32" else 1
-    differing = {k: (v[:compared], ours["axes"][k][:compared]) for k, v in axes.items() if v[:compared] != ours["axes"][k][:compared]}
+    # The pixels are [width, hash].
+    differing = {k: (v, ours["axes"][k]) for k, v in axes.items() if v != ours["axes"][k]}
     assert not differing, "%d weights or widths differ from retail (retail, ours): %r" % (len(differing), differing)
     faces = {n: (v, ours["faces"][n]) for n, v in retail["faces"].items() if v != ours["faces"][n]}
     assert not faces, "%d faces differ from retail (width retail, ours): %r" % (len(faces), faces)

@@ -58,6 +58,27 @@ PROFILE_PREFS = {
     "browser.tabs.warnOnClose": False,
 }
 
+#: What the first launch of a profile of the retail browser draws before it ends, in a session that asks for it (``RetailSession.warm``): text on a canvas, read back, in the families, styles and sizes a page of text
+#: uses and in several scripts. What it reads is thrown away.
+WARM_UP_JS = """
+const canvas = document.createElement('canvas'); canvas.width = 900; canvas.height = 1600;
+const context = canvas.getContext('2d');
+const text = 'Sphinx of black quartz 0123456789 \u03a9\u03b1 \u0416\u044f \u05e9\u05dc\u05d5\u05dd \u0645\u0631\u062d\u0628\u0627 \u0e44\u0e17\u0e22 \u6f22\u5b57 \ud83d\ude00';
+let y = 0;
+for (const family of ['Arial', '"Times New Roman"', '"Courier New"', 'Verdana', '"Segoe UI"', 'serif', 'sans-serif', 'monospace'])
+  for (const style of ['', 'bold ', 'italic '])
+    for (const size of [9, 13, 24]) {
+      context.font = style + size + 'px ' + family;
+      y += size + 1;
+      context.fillText(text, 2, y);
+    }
+return context.getImageData(0, 0, canvas.width, canvas.height).data.length;
+"""
+
+#: How long the first launch of a session that reads pixels stays after it has drawn: the font cache service of Windows, shared by every process of the machine, redraws a glyph it was asked for only after 32 are
+#: waiting or half a second (read in FntCache.dll), and what a page reads before and after that is not the same pixels.
+FONT_CACHE_WAIT_S = 1.0
+
 PAGE_SCALES_EXPR = "({devicePixelRatio: window.devicePixelRatio, inner: [innerWidth, innerHeight], screen: [screen.width, screen.height]})"
 
 
@@ -339,6 +360,10 @@ class RetailSession:
         """``prefs``: what this case needs of the profile besides :data:`PROFILE_PREFS`."""
         self.executable, self.dpr, self.reads_focus = executable, dpr, reads_focus
         self.prefs: Dict[str, Any] = dict(prefs or {})       # of the profile, on top of PROFILE_PREFS
+        #: True: the session is the SECOND launch of its profile. A retail browser draws some texts on its first launch as it does not on the later ones, so a reference of what a page draws is never a first launch.
+        self.warm = False
+        #: Of a warm session: what its first launch also does, for a test that reads pixels (the glyphs, sizes and weights it will read are the ones asked there first).
+        self.first_launch_reads: Optional[Callable[["RetailSession"], Any]] = None
         self._context: Optional[str] = None
         self._process: Optional[subprocess.Popen] = None
         self._profile: Optional[str] = None
@@ -360,28 +385,57 @@ class RetailSession:
         try:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
             _OPEN_PROFILES.add(self._profile)
-            prefs = dict(PROFILE_PREFS, **(RETAIL_FOCUS_PREFS if self.reads_focus else {}))
-            prefs.update(self.prefs)
-            prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
             self._display = OwnDisplay().__enter__()
             env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
             if self.reads_focus and sys.platform == "win32":
                 found = neighbours(_OPEN_PROFILES)
                 if found:     # one desktop has one foreground window: with a neighbour the reference reads the focus of the neighbour's acts
                     raise RuntimeError("blocked: a Firefox window of another run is on the desktop of the job and this reference reads the focus: %s" % "; ".join(found))
-                self._front = FrontRecord(_OPEN_PROFILES).start()
-            log = webfont_probe.open_launch_log(self._profile, self.executable, env)
-            try:
-                self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs), env=env, stdout=log, stderr=log)
-            finally:
-                log.close()
-            port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
-            self._marionette = webfont_probe._Marionette(port)
-            self._marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
+            if self.warm:
+                self._launch_and_end_once(env)
+            if self.reads_focus and sys.platform == "win32":
+                self._front = FrontRecord(_OPEN_PROFILES).start()      # of the launch the session reads, not of the one before it
+            self._launch(env)
         except BaseException:
             self.__exit__(None, None, None)
             raise
         return self
+
+    def _launch(self, env: Dict[str, str], extra: Tuple[str, ...] = ()) -> None:
+        """One launch of the browser on the profile of the session, with the session's ``user.js``, up to a Marionette session."""
+        import webfont_probe
+
+        prefs = dict(PROFILE_PREFS, **(RETAIL_FOCUS_PREFS if self.reads_focus else {}))
+        prefs.update(self.prefs)
+        prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
+        log = webfont_probe.open_launch_log(self._profile, self.executable, env)
+        try:
+            self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs, *extra), env=env, stdout=log, stderr=log)
+        finally:
+            log.close()
+        port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
+        self._marionette = webfont_probe._Marionette(port)
+        self._marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
+
+    def _launch_and_end_once(self, env: Dict[str, str]) -> None:
+        """The first launch of the profile, when the session is for the second (:attr:`warm`): it draws :data:`WARM_UP_JS`, ends as a user's browser does (the profile is written and unlocked) and leaves nothing running.
+
+        On Windows the process ``Popen`` starts is the launcher of Firefox: ``-wait-for-browser`` keeps it until the browser ends, so the wait of :meth:`quit` is the wait for the browser."""
+        self._launch(env, ("-wait-for-browser",) if sys.platform == "win32" else ())
+        drawn = self.call("content", "WebDriver:ExecuteScript", {"script": WARM_UP_JS, "args": []})["value"]
+        if not drawn:
+            raise RuntimeError("blocked: the first launch of the retail profile drew nothing")
+        if self.first_launch_reads is not None:
+            self.first_launch_reads(self)      # what it reads is thrown away, as above
+            time.sleep(FONT_CACHE_WAIT_S)
+        self.quit()
+        self._marionette.close()
+        self._marionette = None
+        stuck = end_session_processes(None, self._profile, SESSION_END_DEADLINE_S)
+        if stuck:
+            raise RuntimeError("blocked: the first launch of the retail profile left the processes %s running" % (stuck,))
+        self._process, self._context = None, None
+        Path(self._profile, "MarionetteActivePort").unlink(missing_ok=True)      # the port of the launch that ended is not the port of the next
 
     def call(self, context: str, command: str, params: Dict[str, Any]) -> Any:
         if self._context != context:
@@ -530,13 +584,16 @@ def size_by_content(session: Any, ours_inner: Any) -> Tuple[list, Dict[str, Any]
 
 
 def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]],
-                    prefs: Optional[Dict[str, Any]] = None, reads_focus: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+                    prefs: Optional[Dict[str, Any]] = None, reads_focus: bool = False, warm_measure: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """(retail's record, ours): the same ``measure(driver)`` on our engine and on the retail reference, one browser at a time. Needs MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 for ours.
 
     Ours goes first, for its window: the retail window is given the SAME content area as ours (the maximized window of the case's declared screen, as ``launch_case`` makes it, read from the chrome
     window's ``innerWidth`` and ``innerHeight``) by ``size_by_content``: ours' inner size plus the frame the retail window shows, read in device pixels. The inner sizes both chrome windows answer are
     compared before anything is measured: when they differ the verdict is BROKEN CONTROL, not a finding about ours. The outer size the retail window reads back is not a condition (it is whole CSS
-    pixels). Both sizes are in each record (``scales.chrome_outer``, ``scales.chrome_inner``), with the outer size the retail window was asked (``scales.window_asked_outer``)."""
+    pixels). Both sizes are in each record (``scales.chrome_outer``, ``scales.chrome_inner``), with the outer size the retail window was asked (``scales.window_asked_outer``).
+
+    The retail reference is the SECOND launch of its profile (``RetailSession.warm``): its first launch draws text and ends before the session that is measured starts, because a retail browser draws some texts on its first launch as it
+    does not on the later ones. ``warm_measure``: the first launch also runs ``measure``, for a test whose readings are pixels of the glyphs it asks for (:data:`FONT_CACHE_WAIT_S`)."""
     executable = retail_executable()
     prefs = dict(prefs or {})       # of both browsers, on top of what the twin needs
     with launch_case(firefox_binary, case, **_marionette.launch({**PRODUCT_FOCUS_PREFS, **prefs})) as browser:
@@ -548,6 +605,9 @@ def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], 
             chrome.close()
     reference = RetailSession(executable, CASES[case][0], reads_focus=reads_focus)
     reference.prefs = dict(prefs or {})
+    reference.warm = True       # the reference is the second launch of its profile, never the first
+    if warm_measure:
+        reference.first_launch_reads = lambda session: measure(RetailDriver(session))
     with reference as session:
         asked, got = size_by_content(session, ours["scales"]["chrome_inner"])
         if got.get("inner") != ours["scales"]["chrome_inner"]:
