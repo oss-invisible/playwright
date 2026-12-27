@@ -102,7 +102,7 @@ def test_a_font_with_cjk_bitmap_strikes_measures_as_on_windows(firefox_binary, s
 
     assert set(ours) == set(retail), "the page read other rows than retail did: %r" % (set(ours) ^ set(retail))
     differing = ["%s: ours %r, retail %r" % (row, ours[row], retail[row]) for row in retail if ours[row] != retail[row]]
-    assert not differing, "%d of %d rows differ from the retail of ja (%s):\n%s" % (len(differing), len(retail), smoothing, "\n".join(differing[:12]))
+    assert not differing, "%d of %d rows differ from the retail of ja (%s):\n%s" % (len(differing), len(retail), smoothing, "\n".join(differing))
     if sys.platform == "win32":
         stale = kept(record)
         assert stale is None or stale["reading"] == retail, "tests/data/%s.json is not what retail reads here: take the file of this run's evidence" % record
