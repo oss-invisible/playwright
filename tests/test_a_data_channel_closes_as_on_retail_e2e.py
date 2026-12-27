@@ -16,8 +16,10 @@ One page, two ``RTCPeerConnection`` of the same document, both kinds of channel 
 What is compared. Which events, in which order, with which ``readyState`` and error: the same set of channel records in every case, and the same count of each wherever the
 count is certain (one channel; ten ``negotiated`` or ten announced channels closed once they are all open). Right after the last announcement it is not certain, on retail
 Firefox too: whether the answer to a channel's opening has reached the closing side when ``close()`` is called is a race of the two sides, so the number of channels that
-still read ``connecting`` changes from run to run. That count is judged by how often it comes, with the rule of the web-platform-tests bank (``wpt_bank/judge.py``:
-Fisher's exact test, two-sided, p < ``FREQUENCY_P``), a channel being one trial.
+still read ``connecting`` changes from run to run. That case is judged by how often each channel record comes, with the rule of the web-platform-tests bank
+(``wpt_bank/judge.py``: Fisher's exact test, two-sided, p < ``FREQUENCY_P``). One round (one connection) is one trial: the ten channels of a connection are closed by
+one ``close()`` and are not independent of each other, so what is counted for a record is the rounds in which it comes, never the channels. How many channels of one
+round still read ``connecting`` is therefore not compared.
 
 Every step waits for an event of the browser. The page keeps what it is doing in an attribute, so a page that never ends says where it stopped.
 """
@@ -48,8 +50,9 @@ CASE = sorted(CASES)[0]
 #: Only for a page that never ends; every step of the page is an event and the whole page takes seconds.
 DEADLINE_S = 90.0
 
-#: Connections closed with ten channels, per case: the failure was a channel out of ten, a few times in a hundred connections.
-ROUNDS = {"datachannel": 10, "datachannelAllOpen": 3, "negotiated": 3}
+#: Connections closed with ten channels, per case: the failure was a channel out of ten, a few times in a hundred connections. The first case is judged by rounds, and
+#: at ten rounds a side the frequency rule could not fail short of "never" against "always"; at fifty, "always" on one side fails 37 rounds or fewer on the other.
+ROUNDS = {"datachannel": 50, "datachannelAllOpen": 3, "negotiated": 3}
 
 #: The one case whose count is a race: the connection closes right after the last channel is announced.
 RACE = "datachannel"
@@ -158,12 +161,16 @@ async function tenChannels(negotiated, allOpen) {
     const seen = {};
     for (let round = 0; round < ROUNDS[kind]; round++) {
       doing(kind + ": connection with ten channels closed, round " + round);
+      const here = new Set();
       for (const said of await tenChannels(negotiated, allOpen)) {
         const shape = JSON.stringify(said);
-        seen[shape] = (seen[shape] || 0) + 1;
+        seen[shape] = seen[shape] || {channels: 0, rounds: 0};
+        seen[shape].channels += 1;
+        if (!here.has(shape)) seen[shape].rounds += 1;
+        here.add(shape);
       }
     }
-    result.ten[kind] = Object.keys(seen).sort().map(shape => ({channels: seen[shape], said: JSON.parse(shape)}));
+    result.ten[kind] = Object.keys(seen).sort().map(shape => ({...seen[shape], said: JSON.parse(shape)}));
   }
   root.setAttribute("data-result", JSON.stringify(result));
 })().catch(error => root.setAttribute("data-result", JSON.stringify({failed: String(error), step: root.getAttribute("data-step")})));
@@ -215,13 +222,26 @@ def _states(entries: list) -> set:
     return {entry["said"]["stateOfMineAfterClose"] for entry in entries}
 
 
-def _counts(entries: list) -> Dict[str, int]:
-    return {json.dumps(entry["said"], sort_keys=True): entry["channels"] for entry in entries}
+def _rounds(entries: list) -> Dict[str, int]:
+    """In how many rounds each channel record comes."""
+    return {json.dumps(entry["said"], sort_keys=True): entry["rounds"] for entry in entries}
 
 
 def _certain(record: Dict[str, Any]) -> Dict[str, Any]:
     """Everything whose count is certain."""
     return {"one": record["one"], "ten": {kind: entries for kind, entries in record["ten"].items() if kind != RACE}}
+
+
+def _compare(ours: Dict[str, Any], retail: Dict[str, Any]) -> None:
+    failed = "a data channel does not close as on retail Firefox.\n  retail: %r\n  ours:   %r" % (retail, ours)
+    assert "failed" not in ours, failed
+    assert _certain(ours) == _certain(retail), failed
+    ours_race, retail_race = _rounds(ours["ten"][RACE]), _rounds(retail["ten"][RACE])
+    rounds = ROUNDS[RACE]
+    assert set(ours_race) == set(retail_race) and sum(entry["channels"] for entry in ours["ten"][RACE]) == 10 * rounds, failed
+    apart = {shape: (ours_race[shape], retail_race[shape]) for shape in ours_race
+             if judge.two_sided(ours_race[shape], rounds, retail_race[shape], rounds) < judge.FREQUENCY_P}
+    assert not apart, "a channel record comes in (ours, retail) of %d rounds, further apart than the frequency rule of the bank allows: %r\n%s" % (rounds, apart, failed)
 
 
 def test_a_data_channel_closes_as_on_retail(firefox_binary):
@@ -234,13 +254,4 @@ def test_a_data_channel_closes_as_on_retail(firefox_binary):
         ours = _ours(firefox_binary, url)
     print("data channel close, retail: %s" % json.dumps(retail, sort_keys=True))
     print("data channel close, ours:   %s" % json.dumps(ours, sort_keys=True))
-    failed = "a data channel does not close as on retail Firefox.\n  retail: %r\n  ours:   %r" % (retail, ours)
-    assert "failed" not in ours, failed
-    assert _certain(ours) == _certain(retail), failed
-    ours_race, retail_race = _counts(ours["ten"][RACE]), _counts(retail["ten"][RACE])
-    channels = 10 * ROUNDS[RACE]
-    assert set(ours_race) == set(retail_race) and sum(ours_race.values()) == channels, failed
-    apart = {shape: (ours_race[shape], retail_race[shape]) for shape in ours_race
-             if judge.two_sided(ours_race[shape], channels, retail_race[shape], channels) < judge.FREQUENCY_P}
-    assert not apart, "a channel record comes (ours, retail) times in %d channels, further apart than the frequency rule of the bank allows: %r\n%s" % (
-        channels, apart, failed)
+    _compare(ours, retail)
