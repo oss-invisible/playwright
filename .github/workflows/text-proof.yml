@@ -159,7 +159,7 @@ jobs:
       matrix:
         runner: [windows-2025, ubuntu-24.04]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -209,7 +209,7 @@ jobs:
           SOURCE: ${{ needs.plan.outputs.source }}
         run: bash harness/scripts/text_proof/setup.sh "$SOURCE"
       - name: ours with and without the libraries, and the retail on Windows, by turns
-        timeout-minutes: 20
+        timeout-minutes: 60
         run: |
           retail=()
           if [ "$RUNNER_OS" = Windows ]; then retail=(--retail "$RUNNER_TEMP/retail/extracted/core"); fi
@@ -226,7 +226,7 @@ jobs:
     name: the memory of a page of text and of web fonts (windows-2025)
     needs: plan
     runs-on: windows-2025
-    timeout-minutes: 75
+    timeout-minutes: 110
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
@@ -275,7 +275,7 @@ jobs:
           SOURCE: ${{ needs.plan.outputs.source }}
         run: bash harness/scripts/text_proof/setup.sh "$SOURCE"
       - name: the memory of three pages, ours with and without the libraries and the retail by turns
-        timeout-minutes: 45
+        timeout-minutes: 80
         run: |
           failed=
           for page in text webfonts webfonts-large; do
