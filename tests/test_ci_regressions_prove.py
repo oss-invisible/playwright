@@ -222,10 +222,10 @@ def test_the_retail_firefox_is_installed_for_a_row_of_a_suite_that_declares_it(t
     lines = out_file.read_text(encoding="utf-8").split()
     assert "retail_linux=false" in lines and "retail_windows=true" in lines
     job = _job("regressions-prove")
-    step = job.split("- name: The retail Firefox 159.0")[1].split("- name:")[0]
+    step = job.split("- name: The retail Firefox 162.0.2")[1].split("- name:")[0]
     assert "if: env.NEEDS_RETAIL == 'true'" in step and "uses: ./.github/actions/retail-firefox" in step
     assert "needs.prove-plan.outputs.retail_windows" in job and "needs.prove-plan.outputs.retail_linux" in job
-    assert job.index("- name: The retail Firefox 159.0") < job.index("scripts/ci_regressions_prove.py run")
+    assert job.index("- name: The retail Firefox 162.0.2") < job.index("scripts/ci_regressions_prove.py run")
 
 
 def test_a_row_of_the_base_is_not_proved_again_and_needs_no_engine(tmp_path, capfd):

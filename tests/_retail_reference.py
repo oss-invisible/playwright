@@ -1,15 +1,18 @@
-"""The retail reference of the chrome-scope twins: RETAIL Firefox 159, driven by Marionette alone (no Playwright), headed on a display of its own (the wrapper's mechanism); and one driver for it and for ours.
+"""The retail reference of the chrome-scope twins: RETAIL Firefox 162.0.2, driven by Marionette alone (no Playwright), headed on a display of its own (the wrapper's mechanism); and one driver for it and for ours.
 
 Playwright's own Firefox is not a reference for the popups the browser chrome opens (a select dropdown, a tooltip): nothing says its build takes ``-marionette``, and it is not the
 browser a user runs. The reference of these twins is the official retail build, the one the retail capture rounds measured. The chrome-scope relations (the popup against its
 element, the tooltip against the pointer) are read in the same way on both sides, from chrome scope through Marionette; the page and its input are driven by one small interface (``Driver``):
 ``goto``, ``eval`` (a JavaScript expression of the top document, as JSON), ``move``, ``click`` (the point of the top document, CSS pixels), ``wait_for_timeout`` and ``chrome``.
 
-WHERE THE RETAIL BINARY COMES FROM. The file named by the environment variable ``INVPW_RETAIL_FIREFOX`` (the path of ``firefox.exe`` on Windows, of ``firefox`` on Linux, where the reference is Mozilla's own Linux 159 build, fetched and verified the same way
+WHERE THE RETAIL BINARY COMES FROM. The file named by the environment variable ``INVPW_RETAIL_FIREFOX`` (the path of ``firefox.exe`` on Windows, of ``firefox`` on Linux, where the reference is Mozilla's own Linux 162 build, fetched and verified the same way
 and extracted to ``<work>/extracted/firefox/firefox``): a missing variable or file is RED ("MISSING REFERENCE, reference unavailable"), never a skip. The launcher is the same on both: no ``.exe``, the display is one of its own, made as the wrapper makes ours (``_stock_twin.OwnDisplay``: ``make_virtual_display()``, an Xvfb on Linux, the desktop of the job on Windows), not the job's: the rows run pytest without xvfb-run.
 The legs of the rows ``wrapper.e2e.stock_twin.select`` and ``wrapper.e2e.stock_twin.tooltip`` put it there with the mechanism the retail captures already use, in the repository oss-invisible/core: ``scripts/retail/firefox_build.py fetch
---version 159.0 --work DIR`` (it downloads ``Firefox Setup 159.0.exe`` and SHA256SUMS and SHA256SUMS.asc from archive.mozilla.org, checks the signature against the release key committed in
+--version 162.0.2 --work DIR`` (it downloads ``Firefox Setup 162.0.2.exe`` and SHA256SUMS and SHA256SUMS.asc from archive.mozilla.org, checks the signature against the release key committed in
 ``captures/runner/``, checks the installer's sha256 against SHA256SUMS, extracts it with 7z and writes DIR/build.json with the path of firefox.exe).
+
+THE LOCALIZED BUILDS. A test of the text of a page compares with Mozilla's own build of a language (``fetch --locale de``, never a language pack): the variable ``INVPW_RETAIL_LOCALIZED`` names a folder that holds one such work folder
+per language (``localized_executable``). The action ``.github/actions/retail-firefox`` fetches them when its ``locales`` input names them.
 
 HOW IT IS LAUNCHED (what ``scripts/retail/window_geometry/run_scale.py`` does for the captures): ``firefox -no-remote -profile <empty directory> -marionette``, with ``-remote-allow-system-access`` for the
 chrome scope; the profile holds only ``user.js`` with ``marionette.port`` 0 (a free port, written to ``MarionetteActivePort``) and ``layout.css.devPixelsPerPx`` (the display scale of the case, the pref
@@ -17,7 +20,9 @@ ours and stock are launched with), and the prefs that stop the first-run pages. 
 """
 from __future__ import annotations
 
+import configparser
 import json
+import operator
 import os
 import shutil
 import subprocess
@@ -29,11 +34,13 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import _crash_cores
 from _desktop_front import FrontRecord, neighbours
-from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, RETAIL_FOCUS_PREFS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
+import _marionette
+from _stock_twin import PRODUCT_FOCUS_PREFS, RETAIL_FOCUS_PREFS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
 
 ENV_VARIABLE = "INVPW_RETAIL_FIREFOX"
+LOCALIZED_VARIABLE = "INVPW_RETAIL_LOCALIZED"
 
 #: What the profile of the retail browser holds besides the two prefs of the case: the first-run pages and the updater are off, nothing else.
 PROFILE_PREFS = {
@@ -52,6 +59,27 @@ PROFILE_PREFS = {
     "browser.tabs.warnOnClose": False,
 }
 
+#: What the first launch of a profile of the retail browser draws before it ends, in a session that asks for it (``RetailSession.warm``): text on a canvas, read back, in the families, styles and sizes a page of text
+#: uses and in several scripts. What it reads is thrown away.
+WARM_UP_JS = """
+const canvas = document.createElement('canvas'); canvas.width = 900; canvas.height = 1600;
+const context = canvas.getContext('2d');
+const text = 'Sphinx of black quartz 0123456789 \u03a9\u03b1 \u0416\u044f \u05e9\u05dc\u05d5\u05dd \u0645\u0631\u062d\u0628\u0627 \u0e44\u0e17\u0e22 \u6f22\u5b57 \ud83d\ude00';
+let y = 0;
+for (const family of ['Arial', '"Times New Roman"', '"Courier New"', 'Verdana', '"Segoe UI"', 'serif', 'sans-serif', 'monospace'])
+  for (const style of ['', 'bold ', 'italic '])
+    for (const size of [9, 13, 24]) {
+      context.font = style + size + 'px ' + family;
+      y += size + 1;
+      context.fillText(text, 2, y);
+    }
+return context.getImageData(0, 0, canvas.width, canvas.height).data.length;
+"""
+
+#: How long the first launch of a session that reads pixels stays after it has drawn: the font cache service of Windows, shared by every process of the machine, redraws a glyph it was asked for only after 32 are
+#: waiting or half a second (read in FntCache.dll), and what a page reads before and after that is not the same pixels.
+FONT_CACHE_WAIT_S = 1.0
+
 PAGE_SCALES_EXPR = "({devicePixelRatio: window.devicePixelRatio, inner: [innerWidth, innerHeight], screen: [screen.width, screen.height]})"
 
 
@@ -62,9 +90,28 @@ class MissingReference(AssertionError):
 def retail_executable() -> str:
     path = os.environ.get(ENV_VARIABLE, "")
     if not path or not Path(path).is_file():
-        raise MissingReference("MISSING REFERENCE, no finding about ours: %s names no retail Firefox 159 (%r). The leg of the rows wrapper.e2e.stock_twin.select, wrapper.e2e.stock_twin.tooltip, wrapper.e2e.stock_twin.bodies and wrapper.e2e.stock_twin.translations installs it with "
-                               "oss-invisible/core scripts/retail/firefox_build.py fetch --version 159.0 and sets the variable to the path of firefox.exe" % (ENV_VARIABLE, path))
+        raise MissingReference("MISSING REFERENCE, no finding about ours: %s names no retail Firefox 162.0.2 (%r). The leg of the rows wrapper.e2e.stock_twin.select, wrapper.e2e.stock_twin.tooltip, wrapper.e2e.stock_twin.bodies and wrapper.e2e.stock_twin.translations installs it with "
+                               "oss-invisible/core scripts/retail/firefox_build.py fetch --version 162.0.2 and sets the variable to the path of firefox.exe" % (ENV_VARIABLE, path))
     return path
+
+
+def retail_version(executable: str) -> Optional[str]:
+    """The ``Version`` of ``[App]`` in the ``application.ini`` next to a retail ``executable``: which Firefox the run was; None when it cannot be read."""
+    application = configparser.ConfigParser(interpolation=None)
+    application.read(Path(executable).parent / "application.ini", encoding="utf-8")
+    return application.get("App", "Version", fallback=None)
+
+
+def localized_executable(language: str) -> str:
+    """``firefox.exe`` of the official retail Firefox 162.0.2 BUILT in ``language``: ``<INVPW_RETAIL_LOCALIZED>/<language>`` is the work folder that ``firefox_build.py fetch --locale <language>`` wrote."""
+    retail_executable()  # the action that fetches the localized builds fetches this one first: a job with no retail at all is told that
+    root = os.environ.get(LOCALIZED_VARIABLE, "")
+    build = Path(root) / language / "build.json"
+    path = build.parent / json.loads(build.read_text(encoding="utf-8"))["binary"] if root and build.is_file() else None
+    if path is None or not path.is_file():
+        raise MissingReference("MISSING REFERENCE, no finding about ours: %s/%s holds no localized retail Firefox 162.0.2 (%r). The action .github/actions/retail-firefox fetches it when its `locales` input names %s, with "
+                               "oss-invisible/core scripts/retail/firefox_build.py fetch --version 162.0.2 --locale %s" % (LOCALIZED_VARIABLE, language, root, language, language))
+    return str(path)
 
 
 def _user_js(prefs: Dict[str, Any]) -> str:
@@ -157,9 +204,9 @@ class RetailChrome:
         return json.loads(self._session.call("chrome", "WebDriver:ExecuteScript", {"script": script, "args": list(args)})["value"])
 
 
-#: Moves and presses at a point of the browser's content, from chrome, through the widget: a point of the top document (CSS pixels) plus the content area's own place in the window. Firefox 159's chrome
+#: Moves and presses at a point of the browser's content, from chrome, through the widget: a point of the top document (CSS pixels) plus the content area's own place in the window. Firefox 162's chrome
 #: input is ``Window.synthesizeMouseEvent`` (offsets in CSS pixels of that window, a dictionary of Mozilla's fields for the event and one for the options); ``nsIDOMWindowUtils`` has no ``sendMouseEvent``
-#: in 159 (tests/test_the_chrome_calls_of_the_tests_exist_in_firefox.py reads the names from Mozilla's sources). ``inputSource: 1`` is a mouse, as a user's.
+#: in 162 (tests/test_the_chrome_calls_of_the_tests_exist_in_firefox.py reads the names from Mozilla's sources). ``inputSource: 1`` is a mouse, as a user's.
 #: ``isAsyncEnabled: true`` is the field of Mozilla's SynthesizeMouseEventOptions that Mozilla's own EventUtils.js sets when a test asks for ``asyncEnabled`` (EventUtils.js, synthesizeMouse, around
 #: lines 784-851, passes it as ``isAsyncEnabled``). Without it (the webidl default is false) nsContentUtils::SendMouseEvent dispatches through ``widget->DispatchEvent`` and never through APZ
 #: (nsContentUtils.cpp 10552-10560 at FIREFOX_159_0_RELEASE), the event has no valid layers id, and EventStateManager::DispatchCrossProcessEvent falls back to the TOP process
@@ -307,13 +354,19 @@ _OPEN_PROFILES: Set[str] = set()
 
 
 class RetailSession:
-    """Retail Firefox 159 with Marionette, headed, one profile; closed with its whole tree."""
+    """Retail Firefox 162 with Marionette, headed, one profile; closed with its whole tree."""
 
     def __init__(self, executable: str, dpr: float, prefs: Optional[Dict[str, Any]] = None,
                  reads_focus: bool = False) -> None:
         """``prefs``: what this case needs of the profile besides :data:`PROFILE_PREFS`."""
         self.executable, self.dpr, self.reads_focus = executable, dpr, reads_focus
         self.prefs: Dict[str, Any] = dict(prefs or {})       # of the profile, on top of PROFILE_PREFS
+        #: True: the session is the SECOND launch of its profile. A retail browser draws some texts on its first launch as it does not on the later ones, so a reference of what a page draws is never a first launch.
+        self.warm = False
+        #: Of a warm session: what its first launch also does, for a test that reads pixels (the glyphs, sizes and weights it will read are the ones asked there first).
+        self.first_launch_reads: Optional[Callable[["RetailSession"], Any]] = None
+        #: Of two readings of :attr:`first_launch_reads` in a row: True when the second says nothing the first did not. A test whose readings hold parts that change by themselves says which do not.
+        self.first_launch_holds: Callable[[Any, Any], bool] = operator.eq
         self._context: Optional[str] = None
         self._process: Optional[subprocess.Popen] = None
         self._profile: Optional[str] = None
@@ -335,29 +388,72 @@ class RetailSession:
         try:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
             _OPEN_PROFILES.add(self._profile)
-            prefs = dict(PROFILE_PREFS, **(RETAIL_FOCUS_PREFS if self.reads_focus else {}))
-            prefs.update(self.prefs)
-            prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
-            Path(self._profile, "user.js").write_text(_user_js(prefs), encoding="utf-8")
             self._display = OwnDisplay().__enter__()
             env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
             if self.reads_focus and sys.platform == "win32":
                 found = neighbours(_OPEN_PROFILES)
                 if found:     # one desktop has one foreground window: with a neighbour the reference reads the focus of the neighbour's acts
                     raise RuntimeError("blocked: a Firefox window of another run is on the desktop of the job and this reference reads the focus: %s" % "; ".join(found))
-                self._front = FrontRecord(_OPEN_PROFILES).start()
-            log = webfont_probe.open_launch_log(self._profile, self.executable, env)
-            try:
-                self._process = subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ["about:blank"], env=env, stdout=log, stderr=log)
-            finally:
-                log.close()
-            port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
-            self._marionette = webfont_probe._Marionette(port)
-            self._marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
+            if self.warm:
+                self._launch_and_end_once(env)
+            if self.reads_focus and sys.platform == "win32":
+                self._front = FrontRecord(_OPEN_PROFILES).start()      # of the launch the session reads, not of the one before it
+            self._launch(env)
         except BaseException:
             self.__exit__(None, None, None)
             raise
         return self
+
+    def _launch(self, env: Dict[str, str], extra: Tuple[str, ...] = ()) -> None:
+        """One launch of the browser on the profile of the session, with the session's ``user.js``, up to a Marionette session."""
+        import webfont_probe
+
+        prefs = dict(PROFILE_PREFS, **(RETAIL_FOCUS_PREFS if self.reads_focus else {}))
+        prefs.update(self.prefs)
+        prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
+        log = webfont_probe.open_launch_log(self._profile, self.executable, env)
+        try:
+            self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs, *extra), env=env, stdout=log, stderr=log)
+        finally:
+            log.close()
+        port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
+        self._marionette = webfont_probe._Marionette(port)
+        self._marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
+
+    def _launch_and_end_once(self, env: Dict[str, str]) -> None:
+        """The first launch of the profile, when the session is for the second (:attr:`warm`): it draws :data:`WARM_UP_JS`, ends as a user's browser does (the profile is written and unlocked) and leaves nothing running.
+
+        On Windows the process ``Popen`` starts is the launcher of Firefox: ``-wait-for-browser`` keeps it until the browser ends, so the wait of :meth:`quit` is the wait for the browser."""
+        self._launch(env, ("-wait-for-browser",) if sys.platform == "win32" else ())
+        drawn = self.call("content", "WebDriver:ExecuteScript", {"script": WARM_UP_JS, "args": []})["value"]
+        if not drawn:
+            raise RuntimeError("blocked: the first launch of the retail profile drew nothing")
+        if self.first_launch_reads is not None:
+            self._first_launch_reads_until_they_hold()
+        self.quit()
+        self._marionette.close()
+        self._marionette = None
+        stuck = end_session_processes(None, self._profile, SESSION_END_DEADLINE_S)
+        if stuck:
+            raise RuntimeError("blocked: the first launch of the retail profile left the processes %s running" % (stuck,))
+        self._process, self._context = None, None
+        Path(self._profile, "MarionetteActivePort").unlink(missing_ok=True)      # the port of the launch that ended is not the port of the next
+
+    def _first_launch_reads_until_they_hold(self) -> None:
+        """Reads what the first launch reads (:attr:`first_launch_reads`, thrown away) until two readings in a row hold (:attr:`first_launch_holds`), each one
+        :data:`FONT_CACHE_WAIT_S` or more after the one before, so what the font cache redraws is behind the launch that is measured. The deadline is a guard against a hang."""
+        read = [self.first_launch_reads(self)]
+
+        def pause() -> None:
+            time.sleep(FONT_CACHE_WAIT_S)
+
+        def held() -> bool:
+            pause()
+            read.append(self.first_launch_reads(self))
+            return self.first_launch_holds(read[-2], read[-1])
+
+        if not wait_until(held, 120, lambda: None):
+            raise RuntimeError("blocked: what the first launch of the retail profile reads never held over %d readings" % len(read))
 
     def call(self, context: str, command: str, params: Dict[str, Any]) -> Any:
         if self._context != context:
@@ -506,16 +602,20 @@ def size_by_content(session: Any, ours_inner: Any) -> Tuple[list, Dict[str, Any]
 
 
 def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]],
-                    prefs: Optional[Dict[str, Any]] = None, reads_focus: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+                    prefs: Optional[Dict[str, Any]] = None, reads_focus: bool = False, warm_measure: bool = False,
+                    warm_holds: Callable[[Any, Any], bool] = operator.eq) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """(retail's record, ours): the same ``measure(driver)`` on our engine and on the retail reference, one browser at a time. Needs MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 for ours.
 
     Ours goes first, for its window: the retail window is given the SAME content area as ours (the maximized window of the case's declared screen, as ``launch_case`` makes it, read from the chrome
     window's ``innerWidth`` and ``innerHeight``) by ``size_by_content``: ours' inner size plus the frame the retail window shows, read in device pixels. The inner sizes both chrome windows answer are
     compared before anything is measured: when they differ the verdict is BROKEN CONTROL, not a finding about ours. The outer size the retail window reads back is not a condition (it is whole CSS
-    pixels). Both sizes are in each record (``scales.chrome_outer``, ``scales.chrome_inner``), with the outer size the retail window was asked (``scales.window_asked_outer``)."""
+    pixels). Both sizes are in each record (``scales.chrome_outer``, ``scales.chrome_inner``), with the outer size the retail window was asked (``scales.window_asked_outer``).
+
+    The retail reference is the SECOND launch of its profile (``RetailSession.warm``): its first launch draws text and ends before the session that is measured starts, because a retail browser draws some texts on its first launch as it
+    does not on the later ones. ``warm_measure``: the first launch also runs ``measure``, for a test whose readings are pixels of the glyphs it asks for, again until two readings in a row hold (``warm_holds``, :data:`FONT_CACHE_WAIT_S`)."""
     executable = retail_executable()
     prefs = dict(prefs or {})       # of both browsers, on top of what the twin needs
-    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, **prefs, "marionette.port": 0}) as browser:
+    with launch_case(firefox_binary, case, **_marionette.launch({**PRODUCT_FOCUS_PREFS, **prefs})) as browser:
         page = browser.new_page()       # first: the window the session below waits for
         chrome = Chrome(page)
         try:
@@ -524,6 +624,10 @@ def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], 
             chrome.close()
     reference = RetailSession(executable, CASES[case][0], reads_focus=reads_focus)
     reference.prefs = dict(prefs or {})
+    reference.warm = True       # the reference is the second launch of its profile, never the first
+    if warm_measure:
+        reference.first_launch_reads = lambda session: measure(RetailDriver(session))
+        reference.first_launch_holds = warm_holds
     with reference as session:
         asked, got = size_by_content(session, ours["scales"]["chrome_inner"])
         if got.get("inner") != ours["scales"]["chrome_inner"]:

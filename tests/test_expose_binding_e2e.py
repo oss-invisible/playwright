@@ -6,8 +6,14 @@ promise: the value, a rejection when the Python function raised, an await when i
 THE RULE THAT MATTERS MORE THAN THE FEATURE: A PAGE SEES `foo` AND NOTHING ELSE. A page can list the names on its window, so a
 transport left there is the driver's signature. These tests read what the page reads: the own properties of `window` (names and
 symbols) with and without an exposed function, in the top, in a frame of another site (another process), in the document born
-after a navigation and after `document.open()`; what `foo.toString()` and the stack of an error from `foo` say; and that `foo`
-looks like a function the page defined itself (name, length, descriptor, own properties, position among the keys).
+after a navigation and after `document.open()`; what `foo.toString()` says; and what the page can see while its getters,
+`toJSON` and proxy traps run, what a call returns and raises, and what is left of it after a navigation or a restore from the
+back-forward cache.
+
+THE FUNCTION IS NATIVE. The engine makes it on its privileged side and exports it to the page: `foo.toString()` says
+`[native code]`, it leaves no frame in a stack, and the promise and the errors are made with the page's original
+`Promise` and `Error`, whatever the page put in their place. Where it reads differently from the function of Playwright's
+own Firefox is measured by `test_an_exposed_function_answers_as_on_stock_e2e.py`.
 """
 from __future__ import annotations
 
@@ -17,7 +23,8 @@ import threading
 
 import pytest
 
-from _waits import wait_until
+from _bfcache_evidence import HOST_HELD_STILL, leave_by_its_own_navigation, wait_cacheable
+from _waits import awatch, wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -241,44 +248,220 @@ def test_a_same_origin_child_reading_parent_and_top_finds_nothing_more_than_foo(
     assert _extra(page.evaluate(WINDOW), base) == (["foo"], [])
 
 
-def test_foo_reads_as_a_function_the_page_defined(browser, url):
-    """Its source, its name, its length, its own properties, its descriptor on the window and its place among the keys are those of
-    `window.bar = function (...args) { ... }` written by the page, and nothing in what it says or in the stack of an error raised
-    from it names the driver."""
+def _stack_lines(stack):
+    return [line for line in str(stack).split("\n") if line.strip()]
+
+
+def _raises(_):
+    raise ValueError("python said no")
+
+
+def test_foo_reads_as_a_native_function_of_the_page(browser, url):
+    """Its source says native code; its name is the one asked for, its length 0, it has the own properties and the descriptor of
+    the function of Playwright's own Firefox, and the prototype of the page's functions."""
     page = browser.new_context().new_page()
     page.expose_function("foo", lambda x: x)
-    page.expose_function("raises", lambda x: (_ for _ in ()).throw(ValueError("python said no")))
+    page.expose_function("raises", _raises)
     page.goto(url, wait_until="load")
     # a script tag runs in the page's own realm (an evaluate runs in the caller's, whose Function.prototype is another one)
-    page.add_script_tag(content="window.bar = function (...args) { return args; }")
-    read = page.evaluate("""(() => {
-        const d = n => { const x = Object.getOwnPropertyDescriptor(window, n); return {w: x.writable, e: x.enumerable, c: x.configurable, t: typeof x.value}; };
+    page.add_script_tag(content="""window.read = (() => {
+        const d = Object.getOwnPropertyDescriptor(window, 'foo');
         // the own properties FIRST: reading `name` or `length` resolves them and moves them in the list
-        const own = Object.getOwnPropertyNames(foo), ownBar = Object.getOwnPropertyNames(bar);
-        return {
-          own, ownBar, name: foo.name, length: foo.length,
-          desc: d('foo'), descBar: d('bar'), proto: Object.getPrototypeOf(foo) === Object.getPrototypeOf(bar),
-          source: foo.toString(), symbols: Object.getOwnPropertySymbols(foo).length,
-          keys: Object.keys(window).filter(k => k === 'foo' || k === 'bar' || k === 'raises'),
-          ctor: foo.constructor === bar.constructor,
+        const own = Object.getOwnPropertyNames(foo);
+        return {own, name: foo.name, length: foo.length,
+                desc: {w: d.writable, e: d.enumerable, c: d.configurable, t: typeof d.value},
+                proto: Object.getPrototypeOf(foo) === Function.prototype, ctor: foo.constructor === Function,
+                symbols: Object.getOwnPropertySymbols(foo).length,
+                source: foo.toString(), viaPrototype: Function.prototype.toString.call(foo),
+                keys: Object.keys(window).filter(k => k === 'foo' || k === 'raises')};
+    })();""")
+    read = page.evaluate("window.read")
+    assert read["source"] == read["viaPrototype"] == "function foo() {\n    [native code]\n}"
+    assert read["name"] == "foo" and read["length"] == 0 and read["own"] == ["length", "name"]
+    assert read["desc"] == {"w": True, "e": True, "c": True, "t": "function"}
+    assert read["symbols"] == 0 and read["proto"] and read["ctor"]
+    assert read["keys"] == ["foo", "raises"], read["keys"]
+
+
+def _run_by_the_page(browser, tmp_path, name, script, functions):
+    """A document whose own timer runs ``script``, until the script says ``done`` on the console. Nothing of the client evaluates
+    meanwhile: an evaluate would put its frames in the stacks and run the builtins the script replaced."""
+    (tmp_path / name).write_text("<!doctype html><title>t</title><script>setTimeout(async () => {%s console.log('done'); }, 0);</script>"
+                                 % script, encoding="utf-8")
+    page = browser.new_context().new_page()
+    for exposed, function in functions.items():
+        page.expose_function(exposed, function)
+    with page.expect_console_message(lambda message: message.text == "done"):
+        page.goto((tmp_path / name).as_uri(), wait_until="load")
+    return page
+
+
+def test_no_frame_of_the_driver_is_in_what_the_call_runs_of_the_page(browser, tmp_path):
+    """A getter, a `toJSON` and the traps of a proxy inside the arguments run while the call reads them: every frame they can see is
+    the page's, and `arguments.callee.caller` names nobody. Known-bad: a function of ours written in the page's world shows its
+    frames there."""
+    page = _run_by_the_page(browser, tmp_path, "frames.html", """
+        window.stacks = []; window.callers = [];
+        const st = what => {
+            stacks.push([what, new Error().stack]);
+            if (Error.captureStackTrace) { const o = {}; Error.captureStackTrace(o); stacks.push([what, String(o.stack)]); }
         };
-    })()""")
-    assert read["name"] == "foo" and read["length"] == 0
-    assert read["own"] == read["ownBar"]
-    assert read["desc"] == read["descBar"] and read["symbols"] == 0 and read["proto"] and read["ctor"]
-    assert read["keys"] == ["foo", "raises", "bar"], read["keys"]
-    assert not [t for t in TELLS if t in read["source"].lower()], read["source"]
-    # the stack of an error thrown by the call itself (a value that cannot be sent) and of a rejection from Python
-    stacks = page.evaluate("""(async () => {
-        const out = [];
-        try { await foo(1n); } catch (e) { out.push(String(e.stack), String(e.message), e.name); }
-        try { await raises(1); } catch (e) { out.push(String(e.stack), String(e.message), e.name); }
-        return out;
-    })()""")
-    assert len(stacks) == 6
-    for text in stacks:
-        assert not [t for t in TELLS if t in text.lower()], text
-    assert "python said no" in stacks[4]
+        const then = Promise.prototype.then;
+        Promise.prototype.then = function (...a) { st('then'); return then.apply(this, a); };
+        // A normal function is the getter: Firefox throws on `caller` of a function written `get a()` (only a sloppy, normal
+        // function has it), and a call leaves out a property whose getter throws.
+        const getter = Object.defineProperty({}, 'a', {enumerable: true, get: function () {
+            st('getter'); callers.push(String(arguments.callee.caller)); return 1; }});
+        const jsoned = Object.create({toJSON() { st('toJSON'); return 1; }});
+        const proxy = new Proxy({x: 1}, {
+            ownKeys(t) { st('ownKeys'); return Reflect.ownKeys(t); },
+            get(t, k) { st('get'); return Reflect.get(t, k); },
+            getPrototypeOf(t) { st('getPrototypeOf'); return Reflect.getPrototypeOf(t); },
+        });
+        window.answer = await foo(getter, jsoned, proxy);
+        Promise.prototype.then = then;
+    """, {"foo": lambda *args: "ok"})
+    answer, stacks, callers = page.evaluate("[window.answer, window.stacks, window.callers]")
+    assert answer == "ok"
+    assert {"getter", "toJSON", "ownKeys", "get", "getPrototypeOf"} <= {what for what, _ in stacks}, sorted({w for w, _ in stacks})
+    assert callers == ["null"], callers
+    for what, stack in stacks:
+        assert all("frames.html" in line for line in _stack_lines(stack)), (what, stack)
+        assert not [t for t in TELLS if t in stack.lower()], (what, stack)
+
+
+def test_a_call_is_made_of_the_pages_original_builtins_and_hands_none_of_ours_to_the_pages(browser, tmp_path):
+    """The promise and the rejection are of the page's ORIGINAL `Promise` and `Error` after the page replaced them; no builtin the
+    page redefined is called; the rejection says the name and message of the client's error, and no stack or file of ours."""
+    page = _run_by_the_page(browser, tmp_path, "builtins.html", """
+        const Original = Promise, OriginalError = Error, hits = [];
+        const set = Map.prototype.set, stringify = JSON.stringify;
+        window.Promise = class extends Original { constructor(f) { hits.push('Promise'); super(f); } };
+        window.Error = class extends OriginalError { constructor(...a) { super(...a); hits.push('Error'); } };
+        Map.prototype.set = function (...a) { hits.push('Map.set'); return set.apply(this, a); };
+        Object.prototype.toJSON = function () { hits.push('toJSON'); return this; };
+        JSON.stringify = (...a) => { hits.push('JSON.stringify'); return stringify(...a); };
+        const call = foo(1), bad = raises(1);
+        const read = {
+            promise: call instanceof Original && Object.getPrototypeOf(call) === Original.prototype,
+            value: await call,
+            rejection: await bad.then(() => null, e => ({
+                ofThePage: e instanceof OriginalError && Object.getPrototypeOf(e) === OriginalError.prototype,
+                name: e.name, message: e.message, stack: String(e.stack), file: String(e.fileName)})),
+        };
+        read.hits = hits.slice();
+        delete Object.prototype.toJSON; window.Promise = Original; window.Error = OriginalError;
+        Map.prototype.set = set; JSON.stringify = stringify;
+        window.read = read;
+    """, {"foo": lambda x: x, "raises": _raises})
+    read = page.evaluate("window.read")
+    assert read["promise"] and read["value"] == 1
+    assert read["hits"] == [], read["hits"]
+    rejection = read["rejection"]
+    assert rejection["ofThePage"] and rejection["name"] == "Error" and rejection["message"] == "python said no", rejection
+    assert rejection["file"] == "" or rejection["file"].endswith("builtins.html"), rejection
+    assert all("builtins.html" in line for line in _stack_lines(rejection["stack"])), rejection
+
+
+def test_a_function_that_was_removed_raises_an_error_of_the_page(browser, url):
+    """A reference kept after `dispose()` throws Playwright's own message, at the page's line: the error's file and stack are the
+    page's, nothing of ours."""
+    page = browser.new_context().new_page()
+    page.goto(url, wait_until="load")
+    handle = page.expose_function("gone", lambda: 1)
+    page.evaluate("() => { window.kept = gone; }")
+    handle.dispose()
+    page.add_script_tag(content="""
+        setTimeout(() => {
+            try { kept(); window.read = {thrown: false}; } catch (e) {
+                window.read = {thrown: true, ofThePage: e instanceof Error, message: e.message, stack: String(e.stack),
+                               file: String(e.fileName), line: e.lineNumber, column: e.columnNumber};
+            }
+        }, 0);
+    """)
+    page.wait_for_function("window.read")
+    read = page.evaluate("window.read")
+    assert read["thrown"] and read["ofThePage"] and read["message"] == 'binding "gone" has been removed', read
+    assert read["file"].endswith("p.html") and read["line"] > 0 and read["column"] > 0, read
+    assert all("p.html" in line for line in _stack_lines(read["stack"])), read
+
+
+def test_an_answer_for_a_document_that_is_gone_says_nothing(firefox_binary, url):
+    """The page leaves, and a frame is removed, while their calls wait: the answers arrive for documents that are not there, the
+    page hears no console message and no error, and the next call is answered."""
+    from invisible_playwright.async_api import InvisiblePlaywright
+
+    async def go():
+        async with InvisiblePlaywright(seed=4264, binary_path=firefox_binary, headless=True) as browser:
+            page = await browser.new_page()
+            said, answered = [], []
+            page.on("console", lambda message: said.append(message.text))
+            page.on("pageerror", lambda error: said.append(str(error)))
+            release = asyncio.Event()
+
+            async def slow(n):
+                if n < 3:
+                    await release.wait()
+                answered.append(n)
+                return {"n": n}
+
+            await page.expose_function("slow", slow)
+            await page.goto(url, wait_until="load")
+            await page.evaluate("() => { slow(1); const f = document.getElementById('f'); f.contentWindow.slow(2); f.remove(); }")
+            await page.goto(url + "?again", wait_until="load")
+            release.set()
+            await awatch(lambda: len(answered), lambda n: n >= 2, 30, lambda: page.evaluate("0"))
+            assert sorted(answered) == [1, 2], answered
+            assert await page.evaluate("slow(3)") == {"n": 3}
+            assert said == [], said
+
+    asyncio.run(go())
+
+
+def test_a_function_taken_before_the_page_left_answers_when_the_cache_brings_it_back(firefox_binary):
+    """The page keeps a reference and a `pageshow` listener, leaves, and goes back from the back-forward cache: the document is the
+    one it was, so is `window.foo`, and both answer as with Playwright's own Firefox."""
+    from invisible_playwright import InvisiblePlaywright
+
+    pages = {
+        "/kept": "<!doctype html><title>kept</title><script>window.__shown = [];"
+                 "addEventListener('pageshow', e => window.__shown.push(e.persisted));</script><p>kept",
+        "/other": "<!doctype html><title>other</title><p>other",
+    }
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = pages.get(self.path, "").encode()
+            self.send_response(200 if body else 404)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d" % server.server_address[1]
+    try:
+        with InvisiblePlaywright(seed=4264, binary_path=firefox_binary, headless=True, extra_prefs=HOST_HELD_STILL) as browser:
+            page = browser.new_context().new_page()
+            page.expose_function("foo", lambda x: "got " + x)
+            page.goto(base + "/kept", wait_until="load")
+            page.evaluate("() => { window.before = foo; window.later = [];"
+                          " addEventListener('pageshow', e => { if (e.persisted) foo('listener').then(v => later.push(v)); }); }")
+            wait_cacheable(page)
+            leave_by_its_own_navigation(page, base + "/other")
+            page.go_back(wait_until="load")
+            assert page.evaluate("window.__shown") == [False, True], "broken control: the page did not come back from the cache"
+            assert page.evaluate("window.before === window.foo")
+            assert page.evaluate("before('again')") == "got again"
+            page.wait_for_function("window.later.length === 1")
+            assert page.evaluate("window.later") == ["got listener"]
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_a_worker_gets_nothing(browser, url):

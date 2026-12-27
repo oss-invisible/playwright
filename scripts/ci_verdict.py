@@ -98,7 +98,7 @@ here is ignored as it always was):
                      browser, $RUNNER_TEMP/cores or $RUNNER_TEMP/invpw-cores
     stock_firefox    bool or list of the row's OSes: Playwright's own Firefox is installed for the leg
     location_service bool or list of the row's OSes: the Windows location service is turned on
-    needs_retail     bool or list of the row's OSes: the retail Firefox 159.0 reference is installed for the leg
+    needs_retail     bool or list of the row's OSes: the retail Firefox 162.0.2 reference is installed for the leg
     run              "pytest" (default) or "suite_run" (scripts/ci_suite_run.py, two passes)
     extra_steps      list of names from the closed set {fakeweb_profiles, keep_oracle_files}
     moz_log          string of MOZ_LOG modules appended to the suite's MOZ_LOG, no space

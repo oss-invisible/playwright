@@ -120,9 +120,8 @@ def test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it(f
     # Mozilla's default before a release: the DoH channel takes one connection info made from the proxy of the session,
     # here none, and skips the proxy lookup of its own request. Red without the hook of `TRR::SendHTTPRequest`.
     "network.trr.async_connInfo",
-    # The DoH runs in the socket process, and the proxy lookup of its channel crosses to the parent: the context of the
-    # lookup must cross with it. Red without the hooks of `ProxyConfigLookupChild::Create` and of
-    # `SocketProcessParent::RecvPProxyConfigLookupConstructor`.
+    # The pref that put the DoH in the socket process: Firefox 162 has no socket process (Mozilla bug 2077172), so it changes
+    # nothing there and this case is the plain one.
     "network.http.network_access_on_socket_process.enabled",
 ])
 def test_a_context_keeps_the_doh_of_its_proxy_with_a_pref_of_the_user(firefox_binary, doh, pages, gateway, pref):

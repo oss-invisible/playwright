@@ -11,6 +11,9 @@ ARG ROOT
 # floor is 1000 bytes a second, so a mirror at some tens of KB a second was never left and a part of the e2e ran out of its time in this build. Only the
 # settings of the image: the packages a user installs are the ones of images.json.
 RUN if [ -f /etc/dnf/dnf.conf ]; then printf 'minrate=300000\ntimeout=10\n' >> /etc/dnf/dnf.conf; fi
+# apt's own way past a connection the mirror drops: the file is asked again. The apt of Debian 11 asks once, so one reset connection among some hundred
+# packages ended the build of the image (run 52086118731, libbrotli1 of Debian 11). A setting of the image too, not a package.
+RUN if [ -d /etc/apt/apt.conf.d ]; then printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-mirrors; fi
 RUN eval "$SETUP"
 RUN eval "$DEPS"
 ENV INVISIBLE_PLAYWRIGHT_CACHE_DIR="${ROOT}/cache" PROBE_ROOT="${ROOT}"

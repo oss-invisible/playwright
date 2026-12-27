@@ -138,7 +138,9 @@ class Request(ChannelOwner):
         self._redirected_to: Optional["Request"] = None
         if self._redirected_from:
             self._redirected_from._redirected_to = self
-        self._failure_text: Optional[str] = None
+        # MODIFIED by invisible_playwright: the server announces a request only when something names it, and one that had already
+        # ended then carries how (`responseEndTiming`, `failureText`): no event will say it.
+        self._failure_text: Optional[str] = initializer.get("failureText")
         self._timing: ResourceTiming = {
             "startTime": 0,
             "domainLookupStart": -1,
@@ -148,7 +150,7 @@ class Request(ChannelOwner):
             "connectEnd": -1,
             "requestStart": -1,
             "responseStart": -1,
-            "responseEnd": -1,
+            "responseEnd": initializer.get("responseEndTiming", -1),
         }
         self._provisional_headers = RawHeaders(self._initializer["headers"])
         self._all_headers_future: Optional[asyncio.Future[RawHeaders]] = None
@@ -829,6 +831,9 @@ class Response(ChannelOwner):
         )
         self._raw_headers_future: Optional[asyncio.Future[RawHeaders]] = None
         self._finished_future: asyncio.Future[bool] = asyncio.Future()
+        # MODIFIED by invisible_playwright: announced after its request had finished, so `finished()` learns it here.
+        if initializer.get("finished"):
+            self._finished_future.set_result(True)
 
     def __repr__(self) -> str:
         return f"<Response url={self.url!r} request={self.request}>"

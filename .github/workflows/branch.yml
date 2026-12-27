@@ -40,6 +40,12 @@ concurrency:
   group: branch-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   # Is there an open pull request against main from this branch? The same filter
   # as the pull_request trigger of tests.yml (base main). A failed

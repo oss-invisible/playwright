@@ -5,6 +5,10 @@ for the whole document: the page's own inline script and `eval` ran, no `securit
 `report-uri`, which a site reads in one line. So a hostile page reads here everything it can read about its own policy, with the
 option and without it, and the two readings have to be equal, reports included.
 
+⛔ WITHOUT THE OPTION BOTH TAGS RAISE. Stock Playwright raises for a tag the policy refuses, by `url` on its `error` and by `content`
+with the refusal's console line (`_raceWithCSPError`, packages/playwright-core/src/server/frames.ts, tag v1.61.0). Until [F448] the
+`content` one answered an element, and this test expected it to.
+
 The reports are judged by what they say and by the load they belong to, never by a quiet spell. A load waits for its own reports
 before its context goes; a report too many is judged at the end, over every load, when every context is closed and one last load
 has delivered its own.
@@ -216,7 +220,8 @@ def test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force(
                 reference = site.of(n)
                 with pytest.raises(Error):
                     page.add_script_tag(url=other.base + "/ext.js")
-                page.add_script_tag(content="window.added = 7")
+                with pytest.raises(Error, match="Content-Security-Policy"):
+                    page.add_script_tag(content="window.added = 7")
                 assert page.evaluate("() => [window.ext === undefined, window.added === undefined]") == [True, True]
                 # the two refused tags are reported too, and arrive before their context goes
                 refused = 2 if header else 0

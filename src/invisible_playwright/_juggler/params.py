@@ -132,7 +132,6 @@ _LAUNCH_IGNORED = {"cdpPort chromiumSandbox": NO_EFFECT, "handleSIGHUP handleSIG
 
 #: `scroll` is 1.62's: every pointer action here scrolls its target into view first, which is what "auto" asks.
 _SCROLL = {"scroll": Refuse(unless=("auto",))}
-_SCROLL_STEPS = {"scroll": Refuse(unless=("auto",)), "steps": Refuse(unless=(1,))}
 _EVALUATE_IGNORED = {"isFunction": NOT_SENT}
 #: The server intercepts every request while there is any pattern, and the client, which has the routes, picks: what a
 #: pattern says changes no result.
@@ -181,7 +180,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "setStorageState": _m(served="storageState storageState.cookies storageState.origins",
                               by_handler="storageState.credentials"),
         "setTestIdAttributeName": _m(served="testIdAttributeName"),
-        "updateSubscription": _m(ignored={"enabled event": INTERNAL}),
+        "updateSubscription": _m(served="enabled event"),
         "storageState": _m(by_handler="credentials indexedDB"),
     },
     "BrowserType": {
@@ -208,10 +207,10 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
     "ElementHandle": {
         "boundingBox": _m(),
         "check": _m(served="force position timeout trial", declared=_SCROLL, wire=_NO_WAIT),
-        "click": _m(served="button clickCount delay force modifiers noWaitAfter position timeout trial",
-                    declared=_SCROLL_STEPS),
+        "click": _m(served="button clickCount delay force modifiers noWaitAfter position steps timeout trial",
+                    declared=_SCROLL),
         "contentFrame": _m(),
-        "dblclick": _m(served="button delay force modifiers position timeout trial", declared=_SCROLL_STEPS,
+        "dblclick": _m(served="button delay force modifiers position steps timeout trial", declared=_SCROLL,
                        wire=_NO_WAIT),
         "dispatchEvent": _m(served="eventInit type"),
         "dispose": _m(),
@@ -224,7 +223,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "getAttribute": _m(served="name"),
         "getProperty": _m(served="name"),
         "getPropertyList": _m(),
-        "hover": _m(served="force position timeout trial", refused="modifiers", declared=_SCROLL, wire=_NO_WAIT),
+        "hover": _m(served="force modifiers position timeout trial", declared=_SCROLL, wire=_NO_WAIT),
         "innerHTML": _m(),
         "innerText": _m(),
         "inputValue": _m(),
@@ -243,8 +242,8 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
                          ignored={"maskColor": NO_EFFECT}),
         "scrollIntoViewIfNeeded": _m(served="timeout"),
         "selectOption": _m(
-            served="force options options[].index options[].label options[].value options[].valueOrLabel timeout",
-            refused="elements"),
+            served="elements force options options[].index options[].label options[].value options[].valueOrLabel "
+                   "timeout"),
         "selectText": _m(served="force timeout"),
         "setInputFiles": _m(
             served="localDirectory localPaths payloads payloads[].buffer payloads[].name streams timeout",
@@ -263,14 +262,14 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "blur": _m(served="selector strict timeout"),
         "check": _m(served="force position selector strict timeout trial", declared=_SCROLL, wire=_NO_WAIT),
         "click": _m(
-            served="button clickCount delay force modifiers noWaitAfter position selector strict timeout trial",
-            declared=_SCROLL_STEPS),
+            served="button clickCount delay force modifiers noWaitAfter position selector steps strict timeout trial",
+            declared=_SCROLL),
         "content": _m(),
-        "dblclick": _m(served="button delay force modifiers position selector strict timeout trial",
-                       declared=_SCROLL_STEPS, wire=_NO_WAIT),
+        "dblclick": _m(served="button delay force modifiers position selector steps strict timeout trial",
+                       declared=_SCROLL, wire=_NO_WAIT),
         "dispatchEvent": _m(served="eventInit selector strict timeout type"),
-        "dragAndDrop": _m(served="force source sourcePosition strict target targetPosition timeout trial",
-                          declared=_SCROLL_STEPS, wire=_NO_WAIT),
+        "dragAndDrop": _m(served="force source sourcePosition steps strict target targetPosition timeout trial",
+                          declared=_SCROLL, wire=_NO_WAIT),
         "evalOnSelector": _m(served="arg expression selector strict", ignored=_EVALUATE_IGNORED),
         "evalOnSelectorAll": _m(served="arg expression selector", ignored=_EVALUATE_IGNORED),
         "evaluateExpression": _m(served="arg expression", ignored=_EVALUATE_IGNORED,
@@ -284,7 +283,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "frameElement": _m(),
         "getAttribute": _m(served="name selector strict timeout"),
         "goto": _m(served="referer timeout url waitUntil"),
-        "hover": _m(served="force position selector strict timeout trial", refused="modifiers", declared=_SCROLL,
+        "hover": _m(served="force modifiers position selector strict timeout trial", declared=_SCROLL,
                     wire=_NO_WAIT),
         "innerHTML": _m(served="selector strict timeout"),
         "innerText": _m(served="selector strict timeout"),
@@ -302,8 +301,7 @@ COMMANDS: Dict[str, Dict[str, Command]] = {
         "resolveSelector": _m(served="selector"),
         "selectOption": _m(
             served="force options options[].index options[].label options[].value options[].valueOrLabel "
-                   "selector strict timeout",
-            refused="elements"),
+                   "selector strict timeout elements"),
         "setContent": _m(served="html timeout waitUntil"),
         "setInputFiles": _m(
             served="localDirectory localPaths payloads payloads[].buffer payloads[].name selector streams "

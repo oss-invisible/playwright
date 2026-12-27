@@ -1,6 +1,6 @@
 """E2E: behind a proxy a site gets one HTTP/2 connection for requests that retail Firefox connected directly serves on one, and two contexts, or a host that skips the proxy and one that takes it, never share one.
 
-What a page reads. Retail Firefox 159 connected directly serves six requests made at once to a name it has never asked for on one connection (it opens more, and the ones that find that the first is
+What a page reads. Retail Firefox 162 connected directly serves six requests made at once to a name it has never asked for on one connection (it opens more, and the ones that find that the first is
 ready are recognised as doubles by a key made of the address of the site, their requests move and they close with none), and it serves a second name with the same address and a certificate that
 covers it on that connection too, with a connect time of 0 in Resource Timing. Behind a proxy Mozilla makes no such key: the page reads a connect time on each of the six, and another for the second
 name. A third name of the same certificate that the server does not serve on that connection (421, Misdirected Request) is asked again; where that retry lands is not judged.
@@ -8,9 +8,17 @@ name. A third name of the same certificate that the server does not serve on tha
 The server is one HTTP/2 site on loopback for every name, with one certificate for the three names of a round. It numbers its connections and records, for each request, the connection and the name of
 the handshake (SNI), so what the browser shared is read by the server; the page reads the connect time.
 
-The arms: retail Firefox 159 connected directly (the control, ``BrokenControl`` if it does not serve them on one connection), ours behind the lab HTTP proxy, the lab SOCKS5 proxy and the lab SOCKS5
-proxy that takes names only. The HTTPS proxy is a named open difference (``test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own``): there the first HTTP/2 session is the proxy's, and
-no key is made for the site's; the test reads several visits and is red the day it is not.
+The arms: retail Firefox 162 connected directly (the control, ``BrokenControl`` if it does not serve them on one connection), ours behind the lab HTTP proxy, the lab HTTPS proxy in HTTP/1.1 and in
+HTTP/2, the lab SOCKS5 proxy and the lab SOCKS5 proxy that takes names only. The retail arm is connected DIRECTLY on purpose: what a site reads of a user behind any proxy has to be what it reads of the
+retail Firefox of a home user. Retail behind a proxy makes no key and is not the reference.
+
+Behind an HTTPS proxy that speaks HTTP/2 the first HTTP/2 session of the browser is the one with the proxy, which is not a connection to the site; the certificate of the lab proxy covers the names of the
+site too here, so that a browser that took it for one would ask it for a name, and be refused.
+
+On that road a visit in which the site received one request twice is not judged, and another takes its place. This is a defect in Mozilla's HTTP/2 code (D86): a tunnel closed in the middle of a DATA
+frame leaves ``Http2Session`` in ``PROCESSING_DATA_FRAME`` with no stream (``Http2Session.cpp``: ``CloseStream`` moves it away, ``WriteSegments`` puts it back after a soft stream error), it returns
+``NS_ERROR_UNEXPECTED``, the whole session with the proxy is closed with every tunnel, and the request in flight is sent again on a new connection. The second connection of such a visit is not one the
+browser chose to open for the site. The server reads the fact (the same request, answered twice), so no threshold decides it. Retail Firefox behind a proxy has not been measured for this.
 
 Isolation, on ours: two contexts with the same proxy never share a connection, and a host the context sends past the proxy and one that takes the proxy never share one; in each the positive control is
 that within one context the two names do share.
@@ -18,7 +26,8 @@ that within one context the two names do share.
 from __future__ import annotations
 
 import json
-from typing import Any, Callable, Dict, List, Tuple
+from collections import Counter
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pytest
 
@@ -32,10 +41,17 @@ pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 #: request waited for reads at least this connect time.
 CONNECT_HOLD_MS = 200
 AT_ONCE = 6
-#: The roads of the proxied arms: ``(kind, names_only)``. ``socks5`` takes a name and an address, ``socks5-names`` refuses an address.
-ROADS = {"http": ("http", False), "socks5": ("socks5", False), "socks5-names": ("socks5", True)}
-#: Visits of one browser the HTTPS proxy is read on, each with new names: how many connections Firefox opens for six requests made at once is a race of its own.
+#: The roads of the proxied arms: ``(kind, names_only, h2)``. ``socks5`` takes a name and an address, ``socks5-names`` refuses an address. ``https`` is an HTTPS proxy that speaks HTTP/1.1, where each
+#: tunnel is a connection of its own to the proxy; ``https-h2`` one that speaks HTTP/2, where the tunnels are streams of the one session with the proxy.
+ROADS = {"http": ("http", False, False), "https": ("https", False, False), "https-h2": ("https", False, True), "socks5": ("socks5", False, False), "socks5-names": ("socks5", True, False)}
+#: Visits of one browser behind an HTTPS proxy, each with new names: how many connections Firefox opens for six requests made at once is a race of its own, and one visit could pass with a difference still there.
 HTTPS_VISITS = 5
+#: Visits behind an HTTPS proxy that speaks HTTP/2. Each visit is a new top-level site, so a new session with the proxy, and the browser reports that session under the site
+#: it was opened for: a browser that took it for a connection to the site does so only when the address of the name is known before the handshake with the proxy ends. Both
+#: happen inside the browser, and all it sends after it has the address goes over that session, so the lab cannot order them. Against a browser without the hook of the engine
+#: that keeps the session from being taken so, this test is red only in some runs, 15 visits too: a green run does not prove the hook is there. Both without the hook:
+#: https://github.com/oss-invisible/playwright/actions/runs/52023388046 (red), https://github.com/oss-invisible/playwright/actions/runs/52027857556 (green).
+H2_PROXY_VISITS = 15
 
 
 class CoalescingSite(H2SiteServer):
@@ -193,8 +209,27 @@ def _conns(site: CoalescingSite, name: str) -> List[int]:
     return [s["conn"] for s in site.streams_of(name) if s["status"] == 200]
 
 
-def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any) -> Dict[str, Any]:
-    """One visit of one browser: six requests at once to a new name, then a second name of the same certificate, then a third one the server answers 421 on a connection that did not name it."""
+def _sent_twice(site: CoalescingSite, names: Tuple[str, ...]) -> List[Tuple[str, str]]:
+    """``(name, path)`` of the requests for ``names`` that the site answered 200 more than once: every URL of a visit is fetched once, so the browser sent it again."""
+    times = Counter((s["host"], s["path"]) for name in names for s in site.streams_of(name) if s["status"] == 200)
+    return sorted(request for request, count in times.items() if count > 1)
+
+
+def _unlike_retail(visits: List[Dict[str, Any]], retail: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The visits that did not read what retail connected directly reads: none is let through because another one was right."""
+    return [visit for visit in visits if _verdict(visit) != _verdict(retail)]
+
+
+def _the_proxy_answers_for_the_site_too(lab: Lab, monkeypatch: Any, kind: str) -> None:
+    """The certificate of an HTTPS proxy of the lab covers the names of the zone as well, as the wildcard of a gateway could: a session with the proxy taken for a connection to the site would then be asked for
+    a name of it, and this proxy refuses that. The certificate is read when the proxy is started."""
+    if kind == "https":
+        monkeypatch.setattr(lab, "proxy_certificate", lab.ca.leaf("proxy-covering", ["*." + ZONE], ["127.0.0.1"], None))
+
+
+def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any, drop_sent_twice: bool = False) -> Optional[Dict[str, Any]]:
+    """One visit of one browser: six requests at once to a new name, then a second name of the same certificate, then a third one the server answers 421 on a connection that did not name it.
+    ``drop_sent_twice``: None for a visit in which the site received a request twice (the module docstring says why)."""
     first, second, third = _names(lab, site, 3)
     site.misdirected.append(third)
     goto(_top(lab, site))
@@ -204,9 +239,15 @@ def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any)
     errors = [r["error"] for r in burst + [then, elsewhere] if "error" in r]
     if errors:
         pytest.fail("LAB FAILURE or a fetch that failed: %s" % errors, pytrace=False)
+    twice = _sent_twice(site, (first, second, third)) if drop_sent_twice else []
+    if twice:
+        print("visit not judged, the site received these requests twice: %s" % [(name[:6], path) for name, path in twice])
+        return None
     conns = _conns(site, first)
     if len(conns) != AT_ONCE or len(_conns(site, second)) != 1:
-        pytest.fail("LAB FAILURE: the site recorded %d and %d requests for the two names, %d and 1 are needed" % (len(conns), len(_conns(site, second)), AT_ONCE), pytrace=False)
+        each = [(s["conn"], s["path"], s["order"]) for name in (first, second) for s in site.streams_of(name)]
+        pytest.fail("LAB FAILURE: the site recorded %d and %d requests for the two names, %d and 1 are needed; (connection, path, place on it) of each: %s"
+                    % (len(conns), len(_conns(site, second)), AT_ONCE, each), pytrace=False)
     third_streams = site.streams_of(third)
     print("the site, streams (name, conn, sni, status): %s" % [(s["host"][:6], s["conn"], s["sni"][:6], s["status"]) for n in (first, second, third) for s in site.streams_of(n)])
     return {
@@ -220,7 +261,7 @@ def _visit(lab: Lab, site: CoalescingSite, evaluate: Any, pause: Any, goto: Any)
     }
 
 
-#: What a visit reads of retail connected directly, and so of ours. Not the status the 421 retry ends with: Mozilla may give the retry a spare connection another name opened (retail 159 reads [421, 421] then),
+#: What a visit reads of retail connected directly, and so of ours. Not the status the 421 retry ends with: Mozilla may give the retry a spare connection another name opened (measured on Firefox 159.0: retail reads [421, 421] then),
 #: and whether one is idle at that moment is a matter of timing.
 def _verdict(read: Dict[str, Any]) -> Dict[str, Any]:
     return {key: value for key, value in read.items() if key != "connect"}
@@ -232,47 +273,46 @@ def retail_visit(lab, site):
         read = _visit(lab, site, evaluate, pause, goto)
     print("retail, direct: %s" % read)
     if read["burst_connections"] != 1 or not read["second_on_the_first"] or read["second_opened"] or not read["third_refused_first"] or not read["third_asked_again"]:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 connected directly does not serve six requests and a second name of the certificate on one connection, or does not ask "
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 connected directly does not serve six requests and a second name of the certificate on one connection, or does not ask "
                             "the 421 name on it first and then again: %s" % read)
     return read
 
 
-def _difference_holds(visits: List[Dict[str, Any]]) -> bool:
-    """The open difference behind an HTTPS proxy, on the visits of one browser: every one gives the second name a connection of its own, and at least one opens more than one for the six requests."""
-    return all(not visit["second_on_the_first"] for visit in visits) and any(visit["burst_connections"] > 1 for visit in visits)
-
-
 # ============================================================================================================ tests
 @pytest.mark.parametrize("road", sorted(ROADS))
-def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road, lab, site, retail_visit, trust_model, tmp_path):
-    kind, names_only = ROADS[road]
-    with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only) as (evaluate, pause, goto, proxy):
+def test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct(road, lab, site, retail_visit, trust_model, tmp_path, monkeypatch):
+    kind, names_only, h2 = ROADS[road]
+    _the_proxy_answers_for_the_site_too(lab, monkeypatch, kind)
+    with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only, h2=h2) as (evaluate, pause, goto, proxy):
         begun = len(lab.proxy_log)
-        ours = _visit(lab, site, evaluate, pause, goto)
-    forms = sorted({(r.get("target_kind"), r.get("outcome")) for r in lab.proxy_log[begun:] if r.get("command") == "CONNECT" and r.get("port") == site.port})
-    print("%s: ours %s; retail %s; the proxy was asked %s" % (road, ours, retail_visit, forms))
+        wanted = H2_PROXY_VISITS if h2 else HTTPS_VISITS if kind == "https" else 1
+        visits: List[Dict[str, Any]] = []
+        tried = 0
+        while len(visits) < wanted and tried < 2 * wanted:
+            tried += 1
+            read = _visit(lab, site, evaluate, pause, goto, drop_sent_twice=h2)
+            if read is not None:
+                visits.append(read)
+    connects = [r for r in lab.proxy_log[begun:] if r.get("command") == "CONNECT" and r.get("port") == site.port]
+    forms = sorted({(r.get("target_kind"), r.get("outcome")) for r in connects})
+    print("%s: ours %s; retail %s; the proxy was asked %s" % (road, visits, retail_visit, forms))
     assert forms == [("name" if names_only else "lit4", "ok")], "the control: the %s road asks the proxy for %s (a name only on the road that takes names only)" % (road, forms)
-    assert _verdict(ours) == _verdict(retail_visit), "behind the %s proxy the site does not have the connections retail direct gives it: ours %s, retail %s" % (road, ours, retail_visit)
-
-
-def test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own(lab, site, retail_visit, trust_model, tmp_path):
-    """The open difference (no key behind an HTTPS proxy): retail direct reads one connection for the six requests; ours gives the second name a connection of its own on every visit and, on at least one of
-    ``HTTPS_VISITS``, opens more than one for the six. How many the six open is a race inside Firefox, almost always more than one and now and then one (connect [227, 0, 0, 0, 0, 0, 206, 206], run
-    51879663702; the same red in run 51761265150), so one visit was red with the difference still there. The second name on a connection of its own never changes. Red when that changes.
-    stock-test: tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own"""
-    with ours_tab(lab, "https", trust_model, tmp_path) as (evaluate, pause, goto, _proxy):
-        ours = [_visit(lab, site, evaluate, pause, goto) for _ in range(HTTPS_VISITS)]
-    print("https: ours %s; retail %s" % (ours, retail_visit))
-    assert _difference_holds(ours), "behind an HTTPS proxy the difference from retail is gone (ours %s): declare it closed here and in the row of the ledger (stock-test: tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_an_https_proxy_each_request_still_has_a_connection_of_its_own)" % ours
+    if kind == "https":
+        spoken = sorted({r.get("form") for r in connects})
+        assert spoken == ["h2" if h2 else "connect"], "the control: the CONNECTs of the %s road are of the form %s" % (road, spoken)
+    assert len(visits) == wanted, "LAB FAILURE: %d of %d visits could be judged, the site received a request twice in the other %d" % (len(visits), wanted, tried - len(visits))
+    differing = _unlike_retail(visits, retail_visit)
+    assert not differing, "behind the %s proxy the site does not have the connections retail direct gives it, on %d of %d visits: ours %s, retail %s" % (road, len(differing), len(visits), differing, retail_visit)
 
 
 @pytest.mark.parametrize("road", sorted(ROADS))
-def test_two_contexts_with_the_same_proxy_never_share_a_connection(road, lab, site, trust_model, tmp_path):
-    kind, names_only = ROADS[road]
+def test_two_contexts_with_the_same_proxy_never_share_a_connection(road, lab, site, trust_model, tmp_path, monkeypatch):
+    kind, names_only, h2 = ROADS[road]
+    _the_proxy_answers_for_the_site_too(lab, monkeypatch, kind)
     first, second = _names(lab, site, 2)
     pages: List[Any] = []
     top = _top(lab, site)
-    with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only, pages=pages) as (evaluate, pause, goto, proxy):
+    with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only, pages=pages, h2=h2) as (evaluate, pause, goto, proxy):
         context = pages[0].context.browser.new_context(proxy={"server": "%s://127.0.0.1:%d" % (kind, proxy.port)}, ignore_https_errors=True)
         other = context.new_page()
         other_evaluate, other_pause = _page_tools(other)
@@ -290,16 +330,17 @@ def test_two_contexts_with_the_same_proxy_never_share_a_connection(road, lab, si
     assert mine[0] == mine[1] and theirs[0] == theirs[1], "the positive control (isolation above holds): within one context the two names of the certificate are on one connection (%s, %s)" % (mine, theirs)
 
 
-@pytest.mark.parametrize("road", ["http", "socks5-names"])
-def test_a_host_past_the_proxy_and_one_through_it_never_share_a_connection(road, lab, site, trust_model, tmp_path):
+@pytest.mark.parametrize("road", ["http", "https", "https-h2", "socks5-names"])
+def test_a_host_past_the_proxy_and_one_through_it_never_share_a_connection(road, lab, site, trust_model, tmp_path, monkeypatch):
     """Both orders: a connection made through the proxy first and a bypassed host after, and the reverse. The connections of the site judge both roads; what the proxy of the lab was asked can name the
-    bypassed host only where the road asks it names (socks5-names; http asks it an address)."""
-    kind, names_only = ROADS[road]
+    bypassed host only where the road asks it names (socks5-names; the others ask it an address)."""
+    kind, names_only, h2 = ROADS[road]
+    _the_proxy_answers_for_the_site_too(lab, monkeypatch, kind)
     through, past, control = _names(lab, site, 3)
     past_first, through_after = _names(lab, site, 2)  # a certificate of its own: no connection through the proxy exists when the one past it is made
     pages: List[Any] = []
     top = _top(lab, site)
-    with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only, pages=pages) as (_evaluate, _pause, _goto, proxy):
+    with ours_tab(lab, kind, trust_model, tmp_path, names_only=names_only, pages=pages, h2=h2) as (_evaluate, _pause, _goto, proxy):
         context = pages[0].context.browser.new_context(proxy={"server": "%s://127.0.0.1:%d" % (kind, proxy.port), "bypass": "%s,%s" % (past, past_first)}, ignore_https_errors=True)
         page = context.new_page()
         evaluate, pause = _page_tools(page)

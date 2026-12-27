@@ -20,6 +20,14 @@ from invisible_playwright._juggler.server import (
 pytestmark = pytest.mark.unit
 
 
+class _Engine(EventListeners):
+    """The connection of the lifecycle: it takes each subscription of the page and answers it at once."""
+
+    def send_async(self, method, params, session=None, on_done=None):
+        if on_done is not None:
+            on_done(SimpleNamespace(outcome=lambda: ({}, None)))
+
+
 @pytest.fixture
 def page():
     server = JugglerServer()
@@ -31,7 +39,7 @@ def page():
     page.context = context
     # The connection's own registry, as every stand-in for it inherits
     # (`EventListeners`): it carries the event count the lifecycle reads.
-    page.lifecycle = Lifecycle(EventListeners(), "session")
+    page.lifecycle = Lifecycle(_Engine(), "session")
     page.injected = Mock(contexts={})
     page.actions = Mock()
     page._frames = {}
@@ -396,6 +404,8 @@ def test_networkidle_reaches_the_client_as_a_load_state(page):
                 if m["guid"] == page.frame.guid and m["method"] == "loadstate"]
 
     page._hear_lifecycle()
+    # as the client does while it waits for networkidle: the lifecycle judges it only while somebody listens
+    page.op_update_subscription({"event": "networkIdle", "enabled": True})
     page.lifecycle._on_event("Page.eventFired", {"frameId": "main", "name": "load"})
     # The quiet period of the lifecycle ends on its own timer: wait for the event with a deadline, not for a fixed multiple of the period.
     wait_until(lambda: {"add": "networkidle"} in added(), 30, lambda: time.sleep(0.01))

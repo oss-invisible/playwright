@@ -28,7 +28,9 @@ from _waits import wait_until
 
 pytestmark = pytest.mark.e2e
 
-SEED = 43
+#: A machine that has another GPU of the pool to change to live: the core refuses one whose device does not decode AV1 as its own does, and the
+#: machine of seed 43 (a card without AV1) had none of another vendor.
+SEED = 44
 
 # Candidates for what the file names: the zone and the lists a launch holds are not known in advance (with no ``timezone=`` the zone comes from the exit the
 # launch measures), so each test picks from these the values that differ from the ones the launch wrote (``_persona_live.other_than_born``).

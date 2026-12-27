@@ -3,7 +3,7 @@
 Until invisible-playwright 0.53.1 the pointer ended in ``except Exception``: an ``AttributeError`` or a ``TypeError`` of our
 own was swallowed with one warning and the click went out with no path before it. The known-bad: with that ``except`` the
 first test sees no error and the page hears the click. The second test makes the engine itself refuse the path (a
-``modifiers`` that is not a number, refused by the protocol's own check), which the action survives.
+``buttons`` that is not a number, refused by the protocol's own check), which the action survives.
 """
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ def test_a_path_the_engine_refuses_leaves_the_click_to_run(page, monkeypatch, cl
 
     def walk(self, events, **kw):
         try:
-            return real(self, events, **{**kw, "modifiers": "not a number"})
+            return real(self, events, **{**kw, "buttons": "not a number"})
         except Exception as error:
             refused.append(type(error).__name__)
             raise

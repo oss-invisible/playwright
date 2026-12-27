@@ -58,25 +58,22 @@ def test_block_command_precedes_context_exposure_and_other_options(persistent):
     method({"serviceWorkers": "block", "locale": "en-US"})
     if not persistent:
         assert conn.sent.pop(0)[0] == "Browser.createBrowserContext"
-    # First the two worlds of the context, which are no option of the caller's; declared before the options so that a proxy of the
-    # context's own stays the last command about it. Then the block, before every other option.
-    worlds = {"scripts": init_script_list(())}
+    # The block goes first, before every other option.
     expected = {"blocked": True}
     if not persistent:
-        worlds["browserContextId"] = expected["browserContextId"] = "CTX"
-    assert conn.sent[0] == ("Browser.setInitScripts", worlds)
-    assert conn.sent[1] == (_COMMAND, expected)
-    assert conn.sent[2][0] == "Browser.setLocaleOverride"
+        expected["browserContextId"] = "CTX"
+    assert conn.sent[0] == (_COMMAND, expected)
+    assert conn.sent[1][0] == "Browser.setLocaleOverride"
     assert len(browser.contexts) == 1
     assert not browser.contexts[0].pages
-    # Blocking is the engine's command, not a script: the context's list holds the two worlds and nothing else.
-    lists = [params["scripts"] for name, params in conn.sent if name == "Browser.setInitScripts"]
-    assert lists == [init_script_list(())]
+    # Blocking is the engine's command, not a script, and a context with no script of the caller's is given no list at all: the
+    # worlds of the client are made in a page at the first command that needs one.
+    assert [name for name, _ in conn.sent if name == "Browser.setInitScripts"] == []
 
 
-def test_every_change_to_the_scripts_of_a_context_keeps_the_two_worlds_in_its_list():
-    """The command replaces the engine's list, so a change that sent only the caller's scripts would leave the next window without
-    its worlds."""
+def test_every_change_to_the_scripts_of_a_context_sends_its_whole_list():
+    """The command replaces the engine's list, so a change that sent only what it added would drop the caller's other scripts, and
+    a removal must send the list without the removed one."""
     browser, conn = _browser()
     browser.op_new_context({})
     context = browser.contexts[0]

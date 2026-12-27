@@ -1,6 +1,6 @@
 """Copied and dragged HTML reads as a Windows Firefox shapes it, on every host.
 
-A Windows Firefox 159 writes CF_HTML on the clipboard (nsDataObj::BuildPlatformHTML):
+A Windows Firefox 162 writes CF_HTML on the clipboard (nsDataObj::BuildPlatformHTML):
 the fragment inside `<html><body>` with the StartFragment/EndFragment comments.
 A page reads that envelope in the paste event, in `beforeinput` and in
 `clipboard.read()`, with "\n" line breaks; a contenteditable gets the fragment
@@ -9,7 +9,10 @@ serializer's own text, with "\r\n". A Linux Firefox has no envelope and writes
 "\n" in `dragstart` (hooks `fingerprint/js-surface/clipboard-html` and
 `line-endings`). The serializers give "\r\n" between the nodes of a document's prolog as well.
 
-The expected values are those retail Firefox 159 gave on Windows to this page.
+The expected values are those retail Firefox 159 gave on Windows to this page, with the style attribute of a
+copied element written as Firefox 162 serializes it again (nsHTMLContentSerializer, pref
+dom.serializer.normalize_inline_style_when_copying.enabled). On Windows the tests of the editor and of the paste
+types run retail of this release and hold them against it.
 """
 from __future__ import annotations
 
@@ -72,14 +75,14 @@ addEventListener('paste', e => {
 addEventListener('dragstart', e => { window.r.dragstart = data(e.dataTransfer); });
 </script>"""
 
-FRAGMENT = '<pre draggable="false" style="margin:0">alpha\nbeta</pre><div>one</div><div>two</div>'
+FRAGMENT = '<pre draggable="false" style="margin: 0px;">alpha\nbeta</pre><div>one</div><div>two</div>'
 
 
 def _envelope(fragment):
     return "<html><body>\n<!--StartFragment-->" + fragment + "<!--EndFragment-->\n</body>\n</html>"
 
 
-#: What retail Firefox 159 on Windows gave to this page: per step, the `text/html`
+#: What retail Firefox 159 on Windows gave to this page, with the style as 162 writes it: per step, the `text/html`
 #: of the paste, `beforeinput` and `clipboard.read()`, the `text/plain`, and what
 #: a contenteditable holds after the paste.
 STEPS = {
@@ -191,7 +194,7 @@ def _paste_after_copy(firefox_binary, page_url, at):
 
 
 def _retail_paste_after_copy(page_url, at):
-    """What the page read in retail Firefox 159 on Windows when a selection it copied was pasted at `at`."""
+    """What the page read in retail Firefox 162 on Windows when a selection it copied was pasted at `at`."""
     from _retail_reference import RetailDriver, RetailSession, retail_executable
 
     with RetailSession(retail_executable(), 1.0, reads_focus=True) as session:
@@ -208,7 +211,7 @@ def _retail_paste_after_copy(page_url, at):
         return driver.eval("(window.wrappedJSObject || window).r")
 
 
-#: `DataTransfer.types` of that paste, in order, as retail Firefox 159 on Windows gives them (measured by the test below, whose Windows leg holds the constant against retail).
+#: `DataTransfer.types` of that paste, in order, as retail Firefox 162 on Windows gives them (measured by the test below, whose Windows leg holds the constant against retail).
 TYPES_ON_WINDOWS = ["text/html", "text/plain"]
 
 

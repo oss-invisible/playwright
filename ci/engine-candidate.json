@@ -1,0 +1,19 @@
+{
+  "line": "80.x-diary-probe",
+  "run_id": 52147411130,
+  "series_sha": "180350d54b54f5fc822d6acf22be21e60f21452d",
+  "core_sha": "00c9f6cfed1859f0a6d74fe9c63db8614d75d377",
+  "seal_tag": "firefox-80",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "fc7345ee19cd4a8170c9238d650e93e168f5c0ca1cb60431fddbe047bf79c45f"
+    },
+    "win-x86_64": {
+      "artifact": "asset-win-x86_64",
+      "sha256": "a4f21d93102f7ad42284eea6da9a335001550e0be15fb46cf78ea21ef9193265"
+    }
+  },
+  "core_run": 52141904551,
+  "core_commit": "00c9f6cfed1859f0a6d74fe9c63db8614d75d377"
+}

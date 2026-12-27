@@ -82,6 +82,11 @@ def pytest_configure(config):
     import _runner_toasts
     for line in _runner_toasts.before_the_tests(sys.platform, os.environ, hasattr(config, "workerinput")):
         print("[runner notifications] %s" % line)
+    # A Windows runner has the system animations off, a home Windows has them on and ours declares them on: on for this session (tests/_runner_animations.py).
+    import _runner_animations
+    put_the_animations_back = _runner_animations.before_the_tests(sys.platform, os.environ, hasattr(config, "workerinput"))
+    if put_the_animations_back:
+        config.add_cleanup(put_the_animations_back)
     # Windows jobs that keep WER dumps (INVPW_WER_DUMPS, exported by the job): the controller and every xdist worker clear SEM_NOGPFAULTERRORBOX of their error mode,
     # which the runner gives them (0x0003) and which keeps a crashing worker from ever reaching Windows Error Reporting (tests/_wer_error_mode.py).
     import _wer_error_mode
@@ -312,6 +317,36 @@ def _the_lab_declares_the_exit(request, tmp_path_factory):
         yield _lab_egress.install(patch, tmp_path_factory.mktemp("lab-geoip"))
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _the_key_of_the_tests(tmp_path_factory):
+    """A browser starts only with a tracking key: the run has a laboratory one of its own, never the person's.
+
+    It is made here (``invisible_core.testing.tracking``), signed with ``TRACKING_LAB_KEY`` when the run has that secret; an engine that tracks
+    refuses an unsigned one. It is named in the environment for the whole session, so a browser a fixture of a module starts and a process a test
+    starts have it too."""
+    if _IMPORT_ERROR is not None:
+        yield None
+        return
+    from invisible_core import environment
+    from invisible_core.testing.tracking import write_lab_key
+
+    folder = write_lab_key(str(tmp_path_factory.mktemp("tracking")))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(environment.TRACKING_DIR, folder)
+        yield folder
+
+
+@pytest.fixture(autouse=True)
+def _a_launch_that_hands_its_own_environment_has_the_key(request, monkeypatch, _the_key_of_the_tests):
+    """A unit test that composes a launch from an environment of its own, without the variable, is given the same directory, not the person's."""
+    if request.node.get_closest_marker("e2e") is not None or _the_key_of_the_tests is None:
+        return
+    from invisible_core import environment, tracking
+
+    named = tracking.directory
+    monkeypatch.setattr(tracking, "directory", lambda env: named(env) if env.get(environment.TRACKING_DIR) else _the_key_of_the_tests)
+
+
 @pytest.fixture(autouse=True)
 def _no_test_asks_the_world_where_it_leaves_from():
     """A test fails when the question of the exit reached a proxy of the tests that forwards for real.
@@ -327,6 +362,25 @@ def _no_test_asks_the_world_where_it_leaves_from():
     asked = _socks_servers.nobody_asked_the_world()
     if asked:
         pytest.fail("the question of the exit went toward the internet: " + "; ".join(asked), pytrace=False)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _the_browser_log_of_a_module_holds_no_line_that_fails_it(request):
+    """A browser a module-scoped fixture starts is running before the per-test reader below is in place, so the same reader (``tests/_browser_log.py``) is put
+    around the whole module: its lines fail the module when its last test is over, with every browser of the module closed."""
+    import _post_publication
+
+    if request.node.path.name in _post_publication.FILES or not any(
+            getattr(item, "module", None) is request.module and item.get_closest_marker("e2e") is not None for item in request.session.items):
+        yield
+        return
+    import _browser_log
+
+    sink = _browser_log.Sink()
+    with pytest.MonkeyPatch.context() as patch:
+        _browser_log.install(patch, sink)
+        yield
+    sink.fail_if_any()
 
 
 @pytest.fixture(autouse=True)
@@ -809,3 +863,19 @@ def browser(request, firefox_binary):
                 b.close()
     finally:
         server.close()
+
+
+import re  # noqa: E402
+
+
+# Probe only: a tracking key is a secret, and the log and the junit file of this run are public.
+_A_KEY = re.compile(r"tk1\.[A-Za-z0-9_.\-]{8,}|(?<![A-Za-z0-9_\-])[A-Za-z0-9_\-]{86}(?![A-Za-z0-9_\-])")
+
+
+@pytest.hookimpl(specname="pytest_runtest_makereport", wrapper=True)
+def pytest_no_key_in_a_report(item, call):
+    report = yield
+    if report.longrepr is not None and _A_KEY.search(str(report.longrepr)):
+        report.longrepr = _A_KEY.sub("tk1.<hidden>", str(report.longrepr))
+    report.sections = [(name, _A_KEY.sub("tk1.<hidden>", content)) for name, content in report.sections]
+    return report

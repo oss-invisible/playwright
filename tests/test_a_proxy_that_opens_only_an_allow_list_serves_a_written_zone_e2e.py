@@ -1,6 +1,6 @@
 """A proxy that opens tunnels only to an allow list, with a time zone written by the caller: the launch succeeds and the page of the list loads, as in retail Firefox behind the same proxy.
 
-The proxy refuses the CONNECT to every destination that is not the DoH provider of the session or the port of the page, the echoes of the exit measurement included. Retail Firefox 159 is run behind it first, in the
+The proxy refuses the CONNECT to every destination that is not the DoH provider of the session or the port of the page, the echoes of the exit measurement included. Retail Firefox 162 is run behind it first, in the
 same test, and then ours. The refusal is a decision of the proxy taken when the request arrives, never a wait.
 """
 from __future__ import annotations
@@ -83,7 +83,7 @@ def test_an_allow_list_proxy_serves_a_page_with_a_written_zone_as_on_retail(kind
     url = lab.new_url(port)
     stock = _retail(lab, kind, url, port)
     if stock != (LOADED, True):
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 behind the %s allow-list proxy ended %r for %s" % (kind, stock, host_of(url)))
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 behind the %s allow-list proxy ended %r for %s" % (kind, stock, host_of(url)))
     ours = _ours(lab, kind, url, port)
     assert ours == stock, ("behind the %s proxy that opens only the allow list, (outcome, tunnel of the page asked) of ours %r, of retail %r. How to fix: a zone written by the caller must not depend on the echoes of the exit."
                            % (kind, ours, stock))

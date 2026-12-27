@@ -110,6 +110,32 @@ def test_a_list_that_differs_by_one_element_is_red():
     assert run(visits(), b)["verdict"] == "red"
 
 
+OFFSETS = "state.after_fullscreen.events.mousemove"
+
+
+def with_offsets(offsets):
+    out = visits()
+    out[(1.0, 13)]["state.after_fullscreen"] = {"events": {"mousemove": offsets}}
+    return out
+
+
+@pytest.mark.parametrize("seen", [[[0, 84], [0, 85]], [[0, 85], [0, 84]]])
+def test_the_offsets_of_events_are_compared_as_a_set_whatever_path_the_hand_drew(seen):
+    assert run(with_offsets([[0, 85], [0, 84]]), with_offsets(seen))["verdict"] == "green"
+
+
+@pytest.mark.parametrize("seen", [[[0, 85]], [[0, 85], [0, 84], [0, 86]], [[0, 85], [0, 86]], [[0, 84], [0, 85], [0, 85]]])
+def test_one_offset_of_events_more_or_less_or_another_is_red_and_the_report_keeps_the_order_it_read(seen):
+    report = run(with_offsets([[0, 85], [0, 84]]), with_offsets(seen))
+    assert [(d["leaf"], d["a"], d["b"]) for d in report["differences"]] == [(OFFSETS, [[0, 85], [0, 84]], seen)]
+
+
+def test_a_list_that_is_not_the_offsets_of_events_keeps_its_order():
+    b = visits()
+    b[(1.0, 13)]["text"]["fonts"].reverse()
+    assert run(visits(), b)["verdict"] == "red"
+
+
 def test_an_image_that_differs_by_one_byte_is_red_and_is_said_by_its_bytes():
     b = visits()
     b[(1.0, 11)]["blend"]["data"] = "AAED"
@@ -1755,6 +1781,7 @@ def test_the_published_set_is_dumped_with_the_machine_file_and_the_candidate_wit
     assert machine.is_file(), "the bridge wrote the machine file in the out folder"
     common = tmp_path / "out" / "machine-common.json"
     assert dumps == [("pub", SET_PYTHON, machine), ("pub", SET_PYTHON, machine), ("cand", None, common)], "the published dump and its repeat have the machine, the candidate's only the common pins"
+    assert [cmd[-2:] for cmd, _env in commands if "export" in cmd] == [["--for-engine", "pub"]], "the machine is said to the published engine"
 
 
 def test_the_old_run_and_the_clean_dump_give_the_published_set_the_machine_too(tmp_path, monkeypatch):
@@ -1769,6 +1796,7 @@ def test_the_old_run_and_the_clean_dump_give_the_published_set_the_machine_too(t
     monkeypatch.setattr(ab, "run_dump", _recording_dump(clean))
     assert ab.run_clean("linux-x86_64", tmp_path / "clean", "firefox-68", list(VISITS), published=("pub", None, SET_PYTHON)) == 0
     assert clean == [("pub", SET_PYTHON, tmp_path / "clean" / "machine.json")]
+    assert [cmd[-2:] for cmd, _env in commands if "export" in cmd] == [["--for-engine", "pub"]] * 2, "the old run and the clean dump say the machine to the published engine too"
 
 
 def test_a_published_engine_that_is_no_set_has_no_machine_to_be_given(tmp_path, monkeypatch):
@@ -1873,6 +1901,31 @@ def test_a_pref_the_two_cores_compute_with_another_formula_is_given_to_the_publi
     exported["seeds"]["0"]["prefs"].update(given)
     doc = machine.bridge(exported, overlay={})
     assert {pref: doc["seeds"]["0"]["extra_prefs"][pref] for pref in given} == given
+
+
+def test_the_published_engine_is_given_the_graphics_features_in_the_words_the_candidates_core_says_to_it(tmp_path, monkeypatch):
+    """A graphics feature that entered Firefox after the published engine is a name that engine does not have, and it refuses the launch on it. The candidate's core leaves its row out
+    of user.js for such an engine; the published side does not go through that writer, so the export says the prefs as the candidate's core says them to that engine and the bridge
+    gives them by extra_prefs (candidate 52086118731, jobs 161076867656 and 161076867671: the published 159 refused WEBRENDER_ANGLE_GL, which entered in 162)."""
+    machine = _machine()
+    for version in ("159.0", "162.0"):
+        (tmp_path / version).mkdir()
+        (tmp_path / version / "application.ini").write_text("[App]\nVersion=%s\n" % version, encoding="utf-8")
+    pref = "zoom.stealth.gfx.feature_status"
+    exported = machine.export([0], varies_seeds=40, for_engine=tmp_path / "159.0" / "firefox")
+    body = exported["seeds"]["0"]
+    rows = body["prefs"][pref].split(",")
+    assert any(row.startswith("WEBRENDER_ANGLE_GL|") for row in rows)
+    said = ",".join(row for row in rows if not row.startswith("WEBRENDER_ANGLE_GL|"))
+    assert body["said_to_published"] == {pref: said}
+    exported["core"] = "0.0.0"  # another release than the core of this side
+    assert machine.bridge(exported, overlay={})["seeds"]["0"]["extra_prefs"][pref] == said, "the published side is given the words its engine reads"
+    newer = machine.export([0], varies_seeds=40, for_engine=tmp_path / "162.0" / "firefox")
+    assert newer["seeds"]["0"]["said_to_published"] == {}, "an engine that has every feature is told them all"
+    commands = []
+    _record_machine_commands(monkeypatch, commands)
+    ab.make_machine([(1.0, 6)], tmp_path / "out", tmp_path / "work", SET_PYTHON, published_binary="/set/engine/firefox")
+    assert commands[1][0][-2:] == ["--for-engine", "/set/engine/firefox"], "the export is told which engine the published side runs"
 
 
 def _core_that_takes_only_its_own_noise_seed(monkeypatch, machine):

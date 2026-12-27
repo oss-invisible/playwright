@@ -63,13 +63,43 @@ def _serve() -> None:
         if asked.empty():
             continue
         asked.get()
-        end = time.time() + 5
-        while user32.GetForegroundWindow() != window and time.time() < end:
-            user32.keybd_event(0xE8, 0, 0, 0)     # a key with no meaning: the last input is now this process's
-            user32.keybd_event(0xE8, 0, 2, 0)
-            user32.SetForegroundWindow(window)
-            pump()
-        print("front" if user32.GetForegroundWindow() == window else "behind", flush=True)
+        print("front" if take_the_front(window, pump) else "behind", flush=True)
+
+
+def _pump() -> None:
+    time.sleep(0.005)
+
+
+def take_the_front(window: int, pump=_pump, seconds: float = 30.0) -> bool:
+    """Make ``window``, of this process or of another, the foreground window of the desktop. True once it is."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    end = time.time() + seconds
+    while user32.GetForegroundWindow() != window and time.time() < end:
+        user32.keybd_event(0xE8, 0, 0, 0)     # a key with no meaning: the last input is now this process's
+        user32.keybd_event(0xE8, 0, 2, 0)
+        user32.SetForegroundWindow(window)
+        pump()
+    return user32.GetForegroundWindow() == window
+
+
+def browser_window() -> int:
+    """The first visible window of a Firefox on this desktop, or None: a test that has the desktop to itself holds one browser at a time, so it is that one's."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.FindWindowExW.restype = wintypes.HWND
+    user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    window = user32.FindWindowExW(None, None, "MozillaWindowClass", None)
+    while window and not user32.IsWindowVisible(window):
+        window = user32.FindWindowExW(None, window, "MozillaWindowClass", None)
+    return window
 
 
 if __name__ == "__main__":

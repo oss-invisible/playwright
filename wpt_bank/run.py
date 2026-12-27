@@ -1,6 +1,6 @@
 """One job of the web-platform-tests bank: the testharness tests of some folders, run by ours and by retail Firefox.
 
-Every page runs in a tab of its own, once on each side, retail first. Ours does not run a page that gave nothing in the retail run it is judged against (judge.py sees it).
+Every page runs in a window of its own on each side, once on each side, retail first. Ours does not run a page that gave nothing in the retail run it is judged against (judge.py sees it).
 The pages whose outcomes differ then run three more times on each side, alternating which side goes first.
 The pages of muted.tsv (for the suite and the retail of this round) and of not_comparable.tsv do not run, or do not run
 in retail: judge.skipped says which.
@@ -33,11 +33,12 @@ sys.path.insert(0, str(HERE))
 from typing import Self
 
 import _dualstack_cells as cells
+import _marionette
 import _retail_reference as retail
 import collect
 import folders
 import webfont_probe
-from _stock_twin import MARIONETTE_ARGS, OwnDisplay
+from _stock_twin import OwnDisplay
 
 
 def _judge():
@@ -74,31 +75,33 @@ class Retail(retail.RetailSession):
         super().__exit__(*exc)
 
     def go(self, url: str) -> None:
-        """The page in a tab of its own, with no cookie of an earlier page: what a page leaves behind (history, session storage, focus,
-        cookies) does not reach the next one. The order of the pages differs between the two systems, so a leftover would be a difference."""
+        """The page in a window of its own, with no cookie of an earlier page: what a page leaves behind (history, session storage, focus,
+        cookies) does not reach the next one. The order of the pages differs between the two systems, so a leftover would be a difference.
+
+        A window and not a tab, because context.new_page() of the other sides opens a window: a page can tell the two apart (the
+        timings of its first requests differ), so both sides ask for the same one."""
         self.call("chrome", "WebDriver:ExecuteScript", {"script": "Services.cookies.removeAll();", "args": []})
-        tab = self.call("content", "WebDriver:NewWindow", {"type": "tab", "focus": True})["handle"]
+        window = self.call("content", "WebDriver:NewWindow", {"type": "window", "focus": True})["handle"]
         self.call("content", "WebDriver:CloseWindow", {})
-        self.call("content", "WebDriver:SwitchToWindow", {"handle": tab, "focus": True})
+        self.call("content", "WebDriver:SwitchToWindow", {"handle": window, "focus": True})
         self.call("content", "WebDriver:Navigate", {"url": url})
 
     def __enter__(self) -> Self:
         try:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
             prefs = dict(retail.PROFILE_PREFS)
-            prefs.update({"remote.prefs.recommended": False, "layout.css.devPixelsPerPx": str(self.dpr)})
+            prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
             # A runner has no camera and no microphone, and our browser declares both, as a real PC has them: retail gets fake ones.
             prefs["media.navigator.streams.fake"] = True
             # A runner has no sound device either, and retail then takes 44100 for the default rate of an AudioContext, where a PC has a
             # device at 48000, the rate ours declares. This pref is the rate Firefox reads before it asks the device (CubebUtils.cpp).
             prefs["media.cubeb.force_sample_rate"] = 48000
-            Path(self._profile, "user.js").write_text(retail._user_js(prefs), encoding="utf-8")
             cells.copy_trust_model(self.trust_model, Path(self._profile))
             self._display = OwnDisplay().__enter__()
             env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
             log = webfont_probe.open_launch_log(self._profile, self.executable, env)
             try:
-                self._process = subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ["about:blank"], env=env, stdout=log, stderr=log)
+                self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs), env=env, stdout=log, stderr=log)
             finally:
                 log.close()
             port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)

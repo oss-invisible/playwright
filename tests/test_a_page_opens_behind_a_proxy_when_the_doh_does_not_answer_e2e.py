@@ -84,7 +84,7 @@ def _names_given_to(proxy: LabProxy, host: str) -> list:
 
 
 def _retail_control(lab: Lab, kind: str, failure: str) -> None:
-    """Retail Firefox 159 of the shelf behind the same proxy, with the same provider not answering: it loads the page and names it to the proxy. ``BrokenControl`` otherwise, and no finding about ours."""
+    """Retail Firefox 162 of the shelf behind the same proxy, with the same provider not answering: it loads the page and names it to the proxy. ``BrokenControl`` otherwise, and no finding about ours."""
     url = lab.new_url(lab.h2_site.port)
     with _provider_that_does_not_answer(lab, failure) as routes:
         proxy = _start_proxy(lab, kind, "stock-" + kind)
@@ -94,7 +94,7 @@ def _retail_control(lab: Lab, kind: str, failure: str) -> None:
                 driver.goto(url)
                 body = driver.eval("document.body !== null")
             if not body or not _names_given_to(proxy, host_of(url)):
-                raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 behind the %s proxy with a %s DoH provider loaded a body: %r, and the proxy was given the name %r time(s)"
+                raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 behind the %s proxy with a %s DoH provider loaded a body: %r, and the proxy was given the name %r time(s)"
                                     % (kind, failure, body, len(_names_given_to(proxy, host_of(url)))))
         finally:
             proxy.stop()

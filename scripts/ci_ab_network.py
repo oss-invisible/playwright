@@ -2597,8 +2597,8 @@ def sentinel_questions(lab: Lab) -> frozenset:
     return frozenset({PAGE_NAME, "_%d._https.%s" % (lab.site.port, PAGE_NAME)})
 
 
-#: The one CONNECT that is not a leaf: the telemetry of the browser's parent through the proxy (``_doh_servers.parent_telemetry``, the rule of the lab: who sends it and why its number
-#: depends on the moment). The 77 and the 78 both ask the A and the AAAA of that name and the CONNECT leaves after the answer, inside or outside a window of a few seconds (77: 0 of 24
+#: The one CONNECT that is not a leaf: the telemetry of the browser's parent through the proxy, sent by its main process outside every context
+#: (``toolkit/components/telemetry/app/TelemetrySend.sys.mjs`` and Glean's uploader, to ``toolkit.telemetry.server``), in a number that depends on the moment. The 77 and the 78 both ask the A and the AAAA of that name and the CONNECT leaves after the answer, inside or outside a window of a few seconds (77: 0 of 24
 #: launches, 78: 3 of 12; runs 51558327726, 51581698206, 51585262718): no site can see it. The pingsender, another process, another name and a connection around the proxy (``direct``)
 #: stay compared. Counted per launch in ``transcript["evidence"]["telemetry_connects"]``.
 TELEMETRY_TARGET = "incoming.telemetry.mozilla.org:443"
@@ -2608,10 +2608,7 @@ UNKNOWN_OPENER = " opener unknown"
 
 
 def telemetry_connect(event: Dict[str, Any]) -> bool:
-    import _doh_servers as ds
-
-    host, _, port = str(event.get("target")).rpartition(":")
-    return event.get("kind") == "connect" and port.isdigit() and ds.parent_telemetry(host, int(port), opener=event.get("opener"))
+    return event.get("kind") == "connect" and event.get("target") == TELEMETRY_TARGET and event.get("opener") == "browser:parent"
 
 
 def note_telemetry(lab: Lab, seed: int, launch_name: str) -> None:

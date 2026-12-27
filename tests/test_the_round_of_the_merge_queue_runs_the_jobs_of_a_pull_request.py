@@ -65,6 +65,8 @@ DIFFERS = {
     ("core-on-index.yml", "*", "env.REF_NAME"): "the branch of a queue entry names the pull request it tries (tested below)",
     ("core-on-index.yml", "*", "env.HEAD_REF"): "empty on a queue run: the script reads it from the pull request (tested below)",
     ("core-on-index.yml", "*", "env.PR_BODY"): "empty on a queue run: the script reads it from the pull request (tested below)",
+    (".github/actions/engine-token/action.yml", "*", "if"): "a pull request from a fork may not read the key of the engine and is red; a queue run holds only "
+        "code that somebody with write permission put there (tests/test_the_engine_key_is_read_only_by_trusted_code.py)",
 }
 #: A `run:` that reads the event from the environment, and why it says the same on both.
 READS_THE_ENVIRONMENT = {

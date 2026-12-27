@@ -44,8 +44,8 @@ core's, unchanged; the hand is the session's (`session_hand(session seed)`) and
 the page number only changes the streams drawn from it, the budget is the session's `humanize=` cap. What changed
 is only who calls them, and `tests/data/pointer_golden.json` holds what the
 engine received from the client-side code of 5d9ad70 for the same seed, page
-and targets: this module must reproduce it to the last coordinate and
-millisecond.
+and targets, with the paths of the core's generator of now (revision 3 of its
+origin): this module must reproduce it to the last coordinate and millisecond.
 
 ⛔ NOTHING HERE MAY FAIL AN ACTION THAT WOULD HAVE SUCCEEDED. A probe that finds
 the element gone, a planner that raises, a viewport that cannot be read: the
@@ -63,9 +63,9 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 from invisible_core.juggler import (
     Ev as _Ev, Step, act_nonce,
     clamp_to_viewport as _clamp,
-    fit_timeline as _fit_timeline, initial_pointer, landing_point, presses_where_it_is,
-    path_index, plan_aimless_move, plan_approach, plan_idle, plan_scroll,
-    session_hand,
+    fit_timeline as _fit_timeline, initial_pointer, keep_in_page, landing_point,
+    presses_where_it_is, path_index, plan_aimless_move, plan_approach, plan_idle,
+    plan_scroll, session_hand,
     steps_from_waypoints, tail_within,
 )
 from invisible_core.juggler.connection import (
@@ -260,8 +260,9 @@ class _Hand:
         origin = self.seed if not self.page else sub_seed(self.seed, "page:%d" % self.page)
         return initial_pointer(origin, (float(w), float(h)))
 
-    def path(self, fx: float, fy: float, tx: float, ty: float) -> List[Tuple[float, float, float]]:
-        raw = self._profile.path(fx, fy, tx, ty, index=self._next_path())
+    def path(self, fx: float, fy: float, tx: float, ty: float, *, held: bool = False) -> List[Tuple[float, float, float]]:
+        """One stroke. ``held``: a button of the mouse is down, and a hand that holds one is steadier."""
+        raw = self._profile.path(fx, fy, tx, ty, index=self._next_path(), **({"held": True} if held else {}))
         return _normalise_waypoints(raw, self.max_seconds)
 
     def renderer(self, bounds: Tuple[float, float]) -> Callable[..., List[Any]]:
@@ -785,12 +786,20 @@ class Pointer:
 
         def ready() -> None:
             waiting = Deadline(timeout)
-            run(position, timeout, trial=True)
+            with self._by_wheel():
+                run(position, timeout, trial=True)
             left[0] = None if timeout is None else waiting.left(floor=0.05)
 
         self._stays = False
         self.walked = False
         override = self.approach(frame_id, selector, position, trial, element, ready)
+        if not trial:  # a trial the caller asked for is no gesture
+            # The page can move the element between the walk and the action: it comes back into view as before the walk.
+            reaching = run
+
+            def run(*args, **kwargs):
+                with self._by_wheel():
+                    return reaching(*args, **kwargs)
         if self._stays:
             plain = run
 
@@ -825,6 +834,58 @@ class Pointer:
         return self._ended(run(position,
                                None if timeout is None else deadline.left(floor=0.05)))
 
+    # -- an element out of view ----------------------------------------------
+
+    def _by_wheel(self):
+        """While this block runs, an element out of view is brought in with the wheel (the core's `Actions.by_wheel`),
+        turned by this hand: the pointer walks over the box that hides it, the notches follow `plan_scroll`, on this clock.
+        When the wheel turns inside an action, the pointer then walks onto the element again (`_reach_back`)."""
+        return self.actions.by_wheel(move_to=self._reach_move, plan=self._reach_plan, budget_s=self.hand.max_seconds,
+                                     now=_CLOCK.now, sleep=_CLOCK.sleep, back=self._reach_back)
+
+    def _reach_back(self, x: float, y: float) -> None:
+        """Walk the pointer onto the element after the wheel of the action; the last event is the action's own."""
+        self._quietly(lambda: self._travel(x, y))
+
+    def _reach_move(self, x: float, y: float) -> None:
+        """Walk the pointer to where the wheel will turn."""
+        self._travel(x, y)
+        self.actions.move(x, y)
+        self.hand.synced = getattr(self.actions, "position", None)
+
+    def _reach_plan(self) -> Optional[Callable[[int, int], List[Any]]]:
+        """The `plan` of one series of the wheel from where the pointer is; None when the page gives no viewport."""
+        bounds = self._quietly(self._bounds)
+        if bounds is None:
+            return None
+        origin = self._here()
+        self.hand.action += 1
+        return self._scroll_plan(origin, bounds)
+
+    def _scroll_plan(self, origin: Tuple[float, float], bounds: Tuple[float, float]) -> Callable[[int, int], List[Any]]:
+        """`plan_scroll` with this hand, its persona and its strokes, for `Actions.wheel`."""
+        hand = self.hand
+
+        def plan(ticks: int, series: int) -> List[Any]:
+            return plan_scroll(
+                hand.seed, hand.persona, origin, bounds, ticks=ticks,
+                nonce=hand.nonce(hand.action * 2 + series),
+                render=hand.renderer(bounds),
+            )
+
+        return plan
+
+    def without_walking(self, position: Optional[dict], timeout: Optional[float], run: Callable[..., Any],
+                        *, trial: bool = False) -> Any:
+        """An action whose path is the caller's (`steps`): the hand only picks the point on the element, as for a drag
+        (`landing_offset`, which the action's loop asks once the element is ready), and its rest is counted from the end.
+        An element out of view is brought in with the wheel, as on every other road; a trial acts on nothing."""
+        if trial:
+            return run(position or self.landing_offset, timeout)
+        with self._by_wheel():
+            done = run(position or self.landing_offset, timeout)
+        return self._ended(done)
+
     def travel(self, x: float, y: float, what: str = "mouse.click") -> None:
         """Emit the intermediate waypoints of one plain stroke to (x, y), the
         endpoint itself left to the caller.
@@ -857,7 +918,7 @@ class Pointer:
         w, h = self._viewport()
         hand.x, hand.y = self._here()
         try:
-            waypoints = hand.path(hand.x, hand.y, to_x, to_y)
+            waypoints = hand.path(hand.x, hand.y, to_x, to_y, held=getattr(self.actions, "holding", False))
         except Exception as exc:  # noqa: BLE001 - never let motion break an action
             _cursor._warn_once(
                 "path-failed",
@@ -866,6 +927,12 @@ class Pointer:
                 "install, not a configuration." % (type(exc).__name__, exc),
             )
             waypoints = []
+
+        # A path that swings past a border of the page is drawn in as a whole, as the core does for the strokes it plans: cut point
+        # by point, the swing is a slide along the border. The clamp below is what holds when an end of the path is outside.
+        points = [(px, py) for px, py, _ in waypoints]
+        if w and h:
+            points = keep_in_page(points, (w - 1.0, h - 1.0))
 
         evs: List[_Ev] = []
         t = 0.0
@@ -880,7 +947,7 @@ class Pointer:
         known = getattr(self.actions, "position", None)
         at_start = (None if known is None
                     else (round(known[0]), round(known[1])))
-        for px, py, delay in waypoints:
+        for (px, py), (_, _, delay) in zip(points, waypoints):
             t += delay * 1000.0
             cx, cy = _clamp(px, py, w, h)
             if (not evs and at_start is not None
@@ -951,15 +1018,7 @@ class Pointer:
                     "scroll itself is unaffected. Please report this." % (type(exc).__name__, exc),
                 )
                 return False
-
-            def plan(ticks: int, series: int) -> List[Any]:
-                return plan_scroll(
-                    hand.seed, hand.persona, origin, bounds, ticks=ticks,
-                    nonce=hand.nonce(hand.action * 2 + series),
-                    render=hand.renderer(bounds),
-                )
-
-            self.actions.wheel(dx, dy, plan=plan, budget_s=hand.max_seconds,
+            self.actions.wheel(dx, dy, plan=self._scroll_plan(origin, bounds), budget_s=hand.max_seconds,
                                now=_CLOCK.now, sleep=_CLOCK.sleep)
             now = getattr(self.actions, "position", None)
             hand.synced = now

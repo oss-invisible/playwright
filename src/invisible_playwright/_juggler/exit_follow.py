@@ -40,6 +40,8 @@ from invisible_core import SessionLocale
 from invisible_core._exit import Exit
 from invisible_core._udp_exit import ExitCache, _written, context_proxy_command
 
+from .way_out import leave_the_place
+
 #: Twin of `launcher._INTERVALLO_CONTROLLO_USCITA_S` and of the async class's: how often, at most, the exit of an endpoint is measured again. The
 #: check costs one request THROUGH the proxy, i.e. the user's bandwidth.
 INTERVAL_S = 120.0
@@ -258,16 +260,19 @@ class ExitFollow:
                 return
         if follower.session:
             self._send_to_the_session(context_id, follower, zone, position)
-            return
-        try:
-            if not follower.zone_written and zone and zone != follower.zone:
-                self._browser._context_send("Browser.setTimezoneOverride", {"browserContextId": context_id, "timezoneId": zone})
-                follower.zone = zone
-            if not follower.position_written and position is not None and position != follower.position:
-                self._browser._context_send("Browser.setGeolocationOverride", {"browserContextId": context_id, "geolocation": dict(position)})
-                follower.position = dict(position)
-        except Exception:                           # noqa: BLE001 - a context that is gone has nothing to follow
-            self.forget(context_id)
+        else:
+            try:
+                if not follower.zone_written and zone and zone != follower.zone:
+                    self._browser._context_send("Browser.setTimezoneOverride", {"browserContextId": context_id, "timezoneId": zone})
+                    follower.zone = zone
+                if not follower.position_written and position is not None and position != follower.position:
+                    self._browser._context_send("Browser.setGeolocationOverride", {"browserContextId": context_id, "geolocation": dict(position)})
+                    follower.position = dict(position)
+            except Exception:                       # noqa: BLE001 - a context that is gone has nothing to follow
+                self.forget(context_id)
+        # The commands above are the follow's own: the reply of the running call answers none of them. The engine answering one takes the place of that reply
+        # (`way_out.Answer.answered`), and what may come next waits (the road of the new exit is measured on the network): the place is left here (F429).
+        leave_the_place()
 
     def _send_to_the_session(self, context_id: Optional[str], follower: _Follower, zone: Optional[str], position: Optional[Dict[str, float]]) -> None:
         """What `_send` does for the context of the session: the exit now is told to the browser (`op_set_session_geo`), which holds the values the session declares,

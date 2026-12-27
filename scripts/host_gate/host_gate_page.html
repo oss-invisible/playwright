@@ -229,7 +229,7 @@ await safe('surface.webgpu', async () => { if (!navigator.gpu) return 'absent'; 
     catch (e) { D['webrtc.' + ct] = errs(e); }
     try { const r = await navigator.mediaCapabilities.encodingInfo({type: 'webrtc', video: {contentType: ct, width: 1280, height: 720, bitrate: 1e6, framerate: 30}}); D['webrtc-encode.' + ct] = [r.supported, r.smooth, r.powerEfficient]; }
     catch (e) { D['webrtc-encode.' + ct] = errs(e); } }
-  for (const [n, ct] of Object.entries({aac: 'audio/mp4; codecs="mp4a.40.2"', opus: 'audio/webm; codecs="opus"', flac: 'audio/flac', mp3: 'audio/mpeg'})) {
+  for (const [n, ct] of Object.entries({aac: 'audio/mp4; codecs="mp4a.40.2"', opus: 'audio/webm; codecs="opus"', flac: 'audio/flac', mp3: 'audio/mpeg; codecs="mp3"'})) {
     try { const r = await navigator.mediaCapabilities.decodingInfo({type: 'file', audio: {contentType: ct, channels: '2', bitrate: 128000, samplerate: 48000}}); D['audio.' + n] = [r.supported, r.smooth, r.powerEfficient]; }
     catch (e) { D['audio.' + n] = errs(e); } }
   put('surface.media.capabilities', D); }

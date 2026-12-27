@@ -2,8 +2,8 @@
 
 ⛔ WHAT WENT WRONG. Saying a call asked the engine for the address of the calling document first. A page that writes `alert()` right
 after the call is stopped by the dialog and answers nothing, so the client heard the dialog before the call: for `binding(x); alert(1)`
-the order was the wrong one. Playwright's server asks nothing (`PageBinding.dispatch`). The address travels with the call, written by
-the script of the binding.
+the order was the wrong one. Playwright's server asks nothing (`PageBinding.dispatch`). The address travels with the call, said by
+the engine with it.
 
 A call still has to name a frame whose address the client has, so it waits for what will say it - the context, or the commit of the
 document that called - and for that only, never for time.
@@ -14,14 +14,12 @@ Known-bad: a call said after a question to the engine.
 """
 from __future__ import annotations
 
-import json
 import threading
 import time
 from typing import Any, Dict, List
 
 import pytest
 
-from invisible_playwright._juggler._bindings import read_call
 from invisible_playwright._juggler.server import BrowserDispatcher, BrowserTypeDispatcher, JugglerServer, LocalUtilsDispatcher
 
 from test_a_closed_context_leaves_nothing_in_the_registry import ScriptedJuggler
@@ -68,9 +66,8 @@ class _Scene:
         self.engine.dispatch_event(method, params, SESSION)
 
     def call(self, name: str, context: str = WORLD, address: str = "about:blank") -> None:
-        self.page._exposed[name] = "native_" + name
-        payload = json.dumps({"name": name, "seq": 1, "args": []}) + "\n" + address
-        self.says("Page.bindingCalled", {"executionContextId": context, "payload": payload})
+        self.page._exposed.add(name)
+        self.says("Page.bindingCalled", {"executionContextId": context, "name": name, "seq": 1, "args": [], "address": address})
 
     def started(self, frame: str = FRAME, url: str = URL, navigation: str = "n-") -> None:
         self.says("Page.navigationStarted", {"frameId": frame, "navigationId": navigation + frame, "url": url})
@@ -146,7 +143,7 @@ def test_a_call_of_the_document_on_screen_does_not_wait_for_a_navigation_in_flig
 
 @pytest.mark.parametrize("told", [True, False], ids=["the client was told the document", "only the lifecycle heard it"])
 def test_the_user_and_password_of_an_address_do_not_tell_two_documents_apart(scene, told):
-    """The engine says a document by its address with the user and password it was opened with, and the script of the binding reads
+    """The engine says a document by its address with the user and password it was opened with, and the address of a call is its
     `location.href`, which has neither: a call of the document on screen waits for no navigation in flight."""
     if told:
         scene.started(url=WITH_CREDENTIALS)
@@ -186,6 +183,10 @@ def test_the_wait_ends_with_what_was_waited_for(scene, end):
     assert scene.heard() == ["call first"] + (["frameDetached"] if end == "the frame leaves" else [])
 
 
-def test_the_address_of_the_caller_travels_outside_the_call():
-    payload = json.dumps({"name": "notify", "seq": 3, "args": [1]}) + "\n" + URL + "#here"
-    assert read_call(payload) == ("notify", 3, [1], URL + "#here")
+def test_the_client_is_told_the_arguments_as_the_engine_said_them_and_nothing_of_the_address(scene):
+    scene.page._exposed.add("notify")
+    args = [{"n": 1}, {"d": "2020-01-01T00:00:00.000Z"}, {"o": [], "id": 1}]
+    scene.says("Page.bindingCalled", {"executionContextId": WORLD, "name": "notify", "seq": 3, "args": args, "address": "about:blank"})
+    (made,) = [m["params"] for m in scene.wire.sent[scene.from_here:]
+               if m.get("method") == "__create__" and m["params"].get("type") == "BindingCall"]
+    assert sorted(made["initializer"]) == ["args", "frame", "name"] and made["initializer"]["args"] == args

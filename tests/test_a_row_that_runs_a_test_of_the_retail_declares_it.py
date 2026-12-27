@@ -1,4 +1,4 @@
-"""A row of ``ci/required-suites.json`` says which of its systems need the retail Firefox 159.0: ``needs_retail``, checked against the tests of the row.
+"""A row of ``ci/required-suites.json`` says which of its systems need the retail Firefox 162.0.2: ``needs_retail``, checked against the tests of the row.
 
 THE KNOWN-BAD INPUT. The engine's gate installed the retail build for rows written by hand in its workflow, so a new test that asked for it in another row was
 red only in a candidate (two files of ``wrapper.e2e.suite.windows.2``, found before the build). The gate now reads this field, and this test holds it to the files:

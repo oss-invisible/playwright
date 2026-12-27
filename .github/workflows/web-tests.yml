@@ -1,4 +1,4 @@
-# web-platform-tests (the commit in wpt_bank/SHA) run by this wrapper and by retail Firefox 159 on the same runner, sub-test by sub-test.
+# web-platform-tests (the commit in wpt_bank/SHA) run by this wrapper and by retail Firefox 162 on the same runner, sub-test by sub-test.
 # The suite is downloaded and never edited, except for the file it provides for the runner's reporting (resources/testharnessreport.js).
 # wpt_bank/judge.py gives the one verdict: a sub-test whose outcome is not the one retail gives is red unless retail itself does not
 # settle it (wpt_bank/unstable.tsv) or wpt_bank/differences.tsv lists it, a listed one that no longer differs is red, and the lists only
@@ -10,6 +10,12 @@ name: web-tests
 
 on:
   workflow_call:
+    secrets:
+      TRACKING_LAB_KEY:
+        description: The laboratory key; the browsers this workflow starts need it.
+        required: false
+      ENGINE_READ_APP_KEY:
+        required: false
     inputs:
       core_artifact:
         description: The `artifact` output of core-on-index.yml.
@@ -42,6 +48,10 @@ permissions:
 
 # For the engine download.
 env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
@@ -52,6 +62,9 @@ jobs:
       core_source: ${{ inputs.core_source }}
       core_sha: ${{ inputs.core_sha }}
       pages: ${{ inputs.pages }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
 
   # The pages the first round leaves red with mixed outcomes: the second round runs them alone, and the verdict judges them on it.
   settle-list:
@@ -96,6 +109,9 @@ jobs:
       jobs: ${{ needs.settle-list.outputs.jobs }}
       shards: ${{ needs.settle-list.outputs.shards }}
       exclude: ${{ needs.settle-list.outputs.exclude }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
 
   verdict:
     needs: [bank, settle-list, settle]
@@ -116,13 +132,28 @@ jobs:
         with:
           pattern: settle-*
           path: settled
+      - name: The token of the engine's repository
+        id: series
+        uses: ./.github/actions/engine-token
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
       - name: Every folder of the patch series has its folders of the suite, or a reason
+        env:
+          GH_TOKEN: ${{ steps.series.outputs.token }}
         run: |
           # The series of this round's engine: the commit the pointer names on a line round (main of the series is still the release before), else main.
           REF=$(python wpt_bank/folders.py ref)
           # The tries are 15 s apart: curl's own pauses are 1, 2 and 4 s, and the host answered 503 for longer than that (job 160718900559).
-          curl -fsS --retry 5 --retry-all-errors --retry-delay 15 --max-time 60 -o SERIES "https://raw.githubusercontent.com/oss-invisible/firefox_antidetect_patch/${REF%$'\r'}/SERIES"
-          python wpt_bank/folders.py check SERIES
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 15 --max-time 60 -o SERIES -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw+json" \
+            "https://api.github.com/repos/oss-invisible/engine/contents/SERIES?ref=${REF%$'\r'}"
+          # The series is private and this log is public: the verdict and nothing else.
+          if python wpt_bank/folders.py check SERIES > /dev/null 2>&1; then
+            echo "PASS web-tests: every folder of the series has its folders of the suite, or a reason"
+          else
+            echo "FAIL web-tests: wpt_bank/folders.json and the series of the engine do not name the same folders; the detail is not printed here, reproduce it with a checkout of oss-invisible/engine: python wpt_bank/folders.py check <SERIES>"
+            exit 1
+          fi
       - name: The verdict
         if: always()
         env:

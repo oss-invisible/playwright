@@ -1,4 +1,4 @@
-"""The executor of one cell of the network matrix "our browser against retail Firefox 159" in the dual-stack lab: it opens a browser, visits the destinations of the lab, reads what a page reads and writes a JSON. It judges nothing.
+"""The executor of one cell of the network matrix "our browser against retail Firefox 162" in the dual-stack lab: it opens a browser, visits the destinations of the lab, reads what a page reads and writes a JSON. It judges nothing.
 
     python tests/_dualstack_cells.py run --side retail|ours|ours-remote --case FILE --out FILE
     python tests/_dualstack_cells.py model --side retail|ours --case FILE --out DIR
@@ -6,7 +6,7 @@
 It runs INSIDE the network of a case: on Linux as ``ip netns exec <namespace> python tests/_dualstack_cells.py run ...`` (the namespaces of ``_dualstack_lab``), on Windows directly. The file that
 judges reads the output; nothing here compares a side with the other, and a value that could not be read is the word ``unmeasured``, never a value.
 
-THE SIDES. ``retail``: Firefox 159 through Marionette on a display of its own (``_retail_reference``: ``RetailSession`` with the capability ``acceptInsecureCerts`` and the prefs of the case in its
+THE SIDES. ``retail``: Firefox 162 through Marionette on a display of its own (``_retail_reference``: ``RetailSession`` with the capability ``acceptInsecureCerts`` and the prefs of the case in its
 profile; with a ``ca_bundle`` its profile trusts the CA of the lab through files put in it before it starts, ``open_retail``, as ours does). ``ours``: the wrapper in process (``InvisiblePlaywright``, ``ignore_https_errors=True``; with a ``ca_bundle`` it starts on a profile whose database of roots the retail browser prepared with the same ``trust_roots``, ``open_ours``). ``ours-remote``: ``launch_server`` of the wrapper and a stock Playwright client that connects to it over
 the WebSocket, the road of the clients in production (with a ``ca_bundle`` it starts on a NEW profile that trusts the CA of the lab as ours does, ``open_ours_remote``). The same JavaScript runs in the loaded document of each side; the retail side reaches the page's own world through a script element (a Marionette
 script runs in a sandbox, where what a page keeps in ``window`` is not kept).
@@ -29,7 +29,7 @@ addresses of the plan of ``_dualstack_lab``), ``private`` (any other private add
 
 THE PREFS OF THE BUILD (``read_prefs``): the names of prefs whose value the browser UNDER TEST holds are written in the record, ``build_prefs`` = ``{name: {"branch": "effective", "value": V}}`` (``V`` is ``unmeasured`` where the
 pref could not be read; ``errors`` says why). The retail side reads them once, from chrome through its Marionette, after its launch. Ours has no Marionette in the run (``-marionette`` would change what a page reads), so the
-command ``prefs`` launches ours ONCE MORE, before the run and outside it, as the run launches it (the same kind of profile) plus the three things of ``PREFS_LAUNCH_DIFFERENCES``, with Marionette (``read_ours_prefs``), reads the same pref the same way and closes it; the record of the run is given ``build_prefs`` by whoever ran the command.
+command ``prefs`` launches ours ONCE MORE, before the run and outside it, as the run launches it (the same kind of profile) plus the four things of ``PREFS_LAUNCH_DIFFERENCES``, with Marionette (``read_ours_prefs``), reads the same pref the same way and closes it; the record of the run is given ``build_prefs`` by whoever ran the command.
 
 THE MODEL (``model``): a browser that has run before is enrolled by Nimbus in the rollouts of the record of the day (Happy Eyeballs among them) when it starts, while one on a new profile receives them seconds after it starts, racing its
 first page. The runs that ``he.control`` judges come back: ``model`` runs launch 1 on a new profile that trusts the CA of the lab, lets Nimbus enrol from the record the lab pins, ends the browser cleanly and leaves its profile in ``--out``
@@ -73,7 +73,8 @@ import _dualstack_phases as phases
 import _dualstack_services as services
 import _retail_reference as retail
 from _lab_pki import TRUST_DATABASE_FILES  # noqa: F401  (also read as ``cells.TRUST_DATABASE_FILES``; defined where the lab CA is)
-from _stock_twin import MARIONETTE_ARGS, OwnDisplay
+import _marionette
+from _stock_twin import OwnDisplay
 from _waits import wait_until
 from invisible_core import environment as core_environment
 from invisible_core.prefs.network import ROLLOUTS
@@ -756,7 +757,7 @@ SESSION_JS = "({timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, lang
 WEBRTC_READ_JS = "window.__cellRtc || null"
 
 _WEBRTC_START = """(function (cfg) {
-  var state = {done: false, gathering: 'new', ice_connection: null, connection: null, candidates: [], gum: null, error: null};
+  var state = {done: false, gathering: 'new', ice_connection: null, connection: null, candidates: [], events: [], gum: null, error: null};
   window.__cellRtc = state;
   var gather = function () {
     var pc = new RTCPeerConnection({iceServers: cfg.servers.map(function (url) { return {urls: url}; })});
@@ -765,14 +766,20 @@ _WEBRTC_START = """(function (cfg) {
     state.connection = pc.connectionState;
     pc.createDataChannel('cell');
     pc.addEventListener('icecandidate', function (event) {
+      if (event.candidate === null) { state.events.push('candidate:null'); }
       if (event.candidate && event.candidate.candidate) { state.candidates.push(event.candidate.candidate); }
     });
     pc.addEventListener('icegatheringstatechange', function () {
       state.gathering = pc.iceGatheringState;
-      if (pc.iceGatheringState === 'complete') { state.done = true; }
+      state.events.push('gathering:' + pc.iceGatheringState);
+      if (pc.iceGatheringState === 'complete') {
+        var end = function () { state.done = true; };
+        if (state.candidates.length) { end(); } else { pc.getStats().then(function () { return pc.getStats(); }).then(end, end); }
+      }
     });
     pc.addEventListener('iceconnectionstatechange', function () {
       state.ice_connection = pc.iceConnectionState;
+      state.events.push('ice:' + pc.iceConnectionState);
       if (pc.iceConnectionState === 'failed') { state.done = true; }
     });
     pc.addEventListener('connectionstatechange', function () {
@@ -796,9 +803,10 @@ _WEBRTC_START = """(function (cfg) {
 
 def webrtc_start_js(servers: Sequence[str], permission: bool) -> str:
     """The script that starts the measurement: with ``permission``, ``getUserMedia({audio: true})`` first; then an ``RTCPeerConnection`` with the ICE servers, a data channel, an offer, and the gathering
-    that ends at the event ``icegatheringstatechange`` to ``complete``, or at the event ``iceconnectionstatechange`` or ``connectionstatechange`` to ``failed`` (the terminal state of a gathering that cannot start, as
-    retail 159 on Windows behind a SOCKS proxy that resolves the names: the gathering stays ``new`` for ever and the ICE connection fails at once); no timer of the page. The state is kept in
-    ``window.__cellRtc``, with the two connection states the page read, and read by ``WEBRTC_READ_JS``."""
+    that ends at the event ``icegatheringstatechange`` to ``complete``, or at the event ``iceconnectionstatechange`` or ``connectionstatechange`` to ``failed``; no timer of the page.
+    Behind a SOCKS proxy that resolves the names retail on Windows cannot start the gathering: up to Firefox 160 it stays ``new`` for ever and the ICE connection fails at once, so ``failed`` ends the measurement; from Firefox 161 (bug 2087632) it
+    completes with no candidate and only then fails. So a gathering that completes with no candidate ends after two round trips of ``getStats`` through the thread of the transport, which the failure that follows it cannot be behind. The state is kept in
+    ``window.__cellRtc``, with the two connection states the page read and the order in which it heard the gathering states, the null candidate and the ICE states (``events``, no time), and read by ``WEBRTC_READ_JS``."""
     return _WEBRTC_START % json.dumps({"servers": list(servers), "permission": bool(permission)})
 
 
@@ -1004,15 +1012,14 @@ class CellRetailSession(retail.RetailSession):
             if self.profile_model is not None:
                 nimbus.copy_profile_model(self.profile_model, Path(self._profile))
             prefs = self.profile_prefs()
-            Path(self._profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in sorted(prefs.items())), encoding="utf-8")
             if self.trust_model is not None:
                 copy_trust_model(self.trust_model, Path(self._profile))
             self._display = OwnDisplay().__enter__()
             env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1", **self.environment))
             log = webfont_probe.open_launch_log(self._profile, self.executable, env)
             try:
-                self._process = subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ([FIRST_STARTUP_FLAG] if self.first_startup else []) + ["about:blank"], env=env,
-                                                 stdout=log, stderr=log)
+                self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs, *([FIRST_STARTUP_FLAG] if self.first_startup else []), recommended=self.marionette_recommended),
+                                                 env=env, stdout=log, stderr=log)
             finally:
                 log.close()
             port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
@@ -1827,7 +1834,7 @@ def relations_of(parsed: Sequence[Dict[str, Any]], public: Optional[Dict[int, An
 
 
 def webrtc_unmeasured(permission: bool) -> Dict[str, Any]:
-    return {"permission": permission, "gathering": UNMEASURED, "ice_connection": UNMEASURED, "connection": UNMEASURED, "candidates": [], "relations": relations_of([]), "get_user_media": None}
+    return {"permission": permission, "gathering": UNMEASURED, "ice_connection": UNMEASURED, "connection": UNMEASURED, "candidates": [], "events": [], "relations": relations_of([]), "get_user_media": None}
 
 
 def webrtc_result(state: Dict[str, Any], permission: bool, errors: List[str]) -> Dict[str, Any]:
@@ -1846,7 +1853,7 @@ def webrtc_result(state: Dict[str, Any], permission: bool, errors: List[str]) ->
         errors.append("webrtc: the page said %s" % redact(str(state["error"])))
     names = plan_names()
     return {"permission": permission, "gathering": state.get("gathering") or UNMEASURED, "ice_connection": state.get("ice_connection") or UNMEASURED, "connection": state.get("connection") or UNMEASURED,
-            "candidates": [describe_candidate(c, names) for c in parsed], "relations": relations_of(parsed, read_kept=lab.kept_udp_ports, errors=errors), "get_user_media": state.get("gum") if permission else None}
+            "candidates": [describe_candidate(c, names) for c in parsed], "events": [str(e) for e in state.get("events") or []], "relations": relations_of(parsed, read_kept=lab.kept_udp_ports, errors=errors), "get_user_media": state.get("gum") if permission else None}
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the measurement
@@ -2079,13 +2086,14 @@ def read_retail_prefs(session: Any, names: Sequence[str], errors: List[str]) -> 
 
 
 #: What the launch that reads the prefs of ours (``read_ours_prefs``) has that the measured launch has not, and nothing else: the record of the cell lists them (``build_prefs_launch``), and a test holds the launch to this list.
-PREFS_LAUNCH_DIFFERENCES = ("argument: -marionette -remote-allow-system-access (MARIONETTE_ARGS)", "environment: MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1", "pref: marionette.port=0 (a free port)")
+PREFS_LAUNCH_DIFFERENCES = ("argument: -marionette -remote-allow-system-access (_marionette.launch)", "environment: MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1", "pref: marionette.port=0 (a free port)",
+                           "pref: remote.prefs.recommended=false (Marionette applies none of its recommended prefs: the values read are those of the measured launch)")
 
 
 def read_ours_prefs(case: Dict[str, Any]) -> Dict[str, Any]:
     """``{"build_prefs": {...}, "errors": [...], "launch": {...}}`` of the build of ours: the launch of the run (``open_ours``: the same wrapper, road, prefs, core, binary and the same KIND of profile, a copy of the model of a case that comes
-    back or the profile that trusts the CA of the lab, ``returning_profile`` / ``trusting_profile``) made once more with the three things of ``PREFS_LAUNCH_DIFFERENCES`` and no other, each of ``case["read_prefs"]`` read once in chrome
-    scope as ``read_pref`` reads it for retail, and the browser closed. ``launch`` says which profile it was and lists the three differences (the record of the cell carries it). It runs OUTSIDE the run it is for (the command ``prefs``, started
+    back or the profile that trusts the CA of the lab, ``returning_profile`` / ``trusting_profile``) made once more with the four things of ``PREFS_LAUNCH_DIFFERENCES`` and no other, each of ``case["read_prefs"]`` read once in chrome
+    scope as ``read_pref`` reads it for retail, and the browser closed. ``launch`` says which profile it was and lists the four differences (the record of the cell carries it). It runs OUTSIDE the run it is for (the command ``prefs``, started
     by the caller before the run) so that nothing this launch asks of the lab is in the records of the run (``World.since``), and the browser of the run itself has no Marionette. The launch opens its page (``ours_browser(...).new_page``, as the
     run does) BEFORE the session is asked for: the wrapper starts with ``-silent``, no window exists until a page does, and ``WebDriver:NewSession`` is answered only once a window exists (the command timed out at 180 s without it)."""
     import webfont_probe
@@ -2188,6 +2196,8 @@ class Opened:
         self.first_startup: Optional[Dict[str, Any]] = None
         #: What the core measured of the UDP of the exit of the launch (``exit_udp_record``), read from the session in process and copied to the record by ``run_side``; None where nothing can be read (retail, ours-remote).
         self.exit_udp: Optional[Dict[str, Any]] = None
+        #: The version of the retail build this launch started, read by ``open_retail`` next to the executable it ran and copied to the record by ``run_side``; None for ours.
+        self.retail_version: Optional[str] = None
 
     def new_tab(self, road: Dict[str, Any]) -> Tab:
         if self._new_tab is None:
@@ -2227,6 +2237,12 @@ def context_tab(browser: Any, stack: contextlib.ExitStack, road: Dict[str, Any])
 
 def open_retail(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Opened:
     executable = retail.retail_executable()
+    opened = launch_retail(stack, case, executable)
+    opened.retail_version = retail.retail_version(executable)
+    return opened
+
+
+def launch_retail(stack: contextlib.ExitStack, case: Dict[str, Any], executable: str) -> Opened:
     prefs = side_prefs("retail", case)
     prefs.update(retail_road_prefs(case["road"]))
     if case["first_startup"]:
@@ -2314,14 +2330,13 @@ def launch_profile(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Optiona
 
 
 def ours_session(case: Dict[str, Any], profile: Optional[Path], probe: bool = False) -> Any:
-    """The wrapper in process for ``case``, as every cell of ours launches it (``profile`` None: no persistent profile). ``probe``: the launch of ``read_ours_prefs``, the same one with Marionette (``MARIONETTE_ARGS``, a free port)."""
+    """The wrapper in process for ``case``, as every cell of ours launches it (``profile`` None: no persistent profile). ``probe``: the launch of ``read_ours_prefs``, the same one with Marionette (``_marionette.launch``)."""
     from invisible_playwright import InvisiblePlaywright
 
     prefs = _extra_prefs_of(effective_prefs(case))
-    if probe:
-        prefs = {**(prefs or {}), "marionette.port": 0}
-    return InvisiblePlaywright(case["seed"], headless=True, proxy=ours_proxy(case["road"]), humanize=False, show_cursor=False, extra_prefs=prefs,
-                               udp_stun_servers=case["udp_stun"] or None, binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile, **({"extra_args": list(MARIONETTE_ARGS)} if probe else {}))
+    marionette = _marionette.launch(prefs) if probe else {"extra_prefs": prefs}
+    return InvisiblePlaywright(case["seed"], headless=True, proxy=ours_proxy(case["road"]), humanize=False, show_cursor=False,
+                               udp_stun_servers=case["udp_stun"] or None, binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile, **marionette)
 
 
 def ours_browser(session: Any, entered: Any, profile: Optional[Path]) -> Any:
@@ -2444,6 +2459,8 @@ def run_side(side: str, case: Dict[str, Any], record: Dict[str, Any]) -> None:
             started, returned = case[LAUNCH_STARTED], WALL()      # the one reading of the end of the launch: ``returned_seconds`` and the timeline have it
             record["launch"] = {"ok": True, "error": None, "returned_seconds": round(returned - started, 3)}
             record["exit_udp"] = opened.exit_udp
+            if side == "retail":      # what a retail browser does with a failure can change with its version (``_dualstack_matrix.no_gathering_problems``)
+                record["retail_version"] = opened.retail_version
             if side == "retail":      # registered after the session entered the stack, so it runs before the session ends its tree: the browser is closed as a user closes it, and the tree only if it did not close
                 stack.callback(close_retail, opened.default.session, record)
             if side == "retail" and case["read_prefs"]:

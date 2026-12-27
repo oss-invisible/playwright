@@ -29,8 +29,9 @@ from ._cursor import (ENGINE_PYTHON,
                       enable_for as _enable_cursor_engine,
                       max_seconds_for as _cursor_max_seconds)
 from ._engine import resolve_executable
+from ._juggler.perimeter import HIDDEN_WINDOW_ENV
 from ._juggler.server import (COMPOSED_PREF, DECLARED_SCREEN_PREF, GEO_SEED_PREF, MOTION_BUDGET_PREF, POINTER_PREF, SESSION_SEED_PREF, EXIT_PREF,
-                              UDP_STUN_PREF, declared_viewport, merged_context_kwargs, EXIT_DEFAULTS)
+                              UDP_STUN_PREF, TRACKING_CLIENT, declared_viewport, merged_context_kwargs, EXIT_DEFAULTS)
 from typing import Any, Dict, Optional
 
 from invisible_core import Exit, compose_session_prefs, context_geometry, make_virtual_display, windows_version_to_declare
@@ -176,6 +177,9 @@ def build_env(
     #: desktop or display through `os.environ`. `INVPW_DESKTOP` is removed
     #: unconditionally first for the same reason.
     display_env: Optional[Dict[str, Optional[str]]] = None,
+    #: The name the session gives the tracking, `<package>/<version>`, for a package built on this one (its own `key` command is
+    #: then the one the messages name). None is this package.
+    tracking_client: Optional[str] = None,
 ) -> Dict[str, str]:
     """The environment the Firefox subprocess is launched with, minus the token.
 
@@ -224,11 +228,16 @@ def build_env(
                     f"(e.g. {missing[:3]}). Engine: {executable}. The metrics "
                     f"would describe fonts that are not there.")
         manifest_path = cached_font_manifest_path(manifest)
-    return build_launch_env({}, network_declared=network_declared,
-                            windows_version_declared=windows_version_declared,
-                            exit_has_no_ipv4=exit_has_no_ipv4,
-                            manifest_path=manifest_path, base_env=base_env,
-                            display_env=display_env)
+    environment = build_launch_env({}, network_declared=network_declared,
+                                   windows_version_declared=windows_version_declared,
+                                   exit_has_no_ipv4=exit_has_no_ipv4, tracking_client=tracking_client or TRACKING_CLIENT,
+                                   manifest_path=manifest_path, base_env=base_env,
+                                   display_env=display_env)
+    # For the server, which takes it out again: the window of this session is on a display nobody sees (`perimeter.HIDDEN_WINDOW_ENV`).
+    environment.pop(HIDDEN_WINDOW_ENV, None)
+    if display_env is not None:
+        environment[HIDDEN_WINDOW_ENV] = "1"
+    return environment
 
 
 def profile_for_launch(seed: int, pin: Optional[Dict[str, Any]], viewport: Optional[Dict[str, Any]]) -> Any:
@@ -932,7 +941,8 @@ class CommonLaunch:
                       windows_version_declared=windows_version_to_declare(self.seed),
                       profile=self._profile,
                       executable=resolve_executable(self._binary_path),
-                      display_env=vd.launch_env() if vd is not None else None))
+                      display_env=vd.launch_env() if vd is not None else None,
+                      tracking_client=self._tracking_client))
 
     def _build_prefs(self) -> Dict[str, Any]:
         """Fingerprint prefs plus humanize toggle (always set explicitly).

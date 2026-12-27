@@ -6,6 +6,12 @@ name: regressions-prove
 
 on:
   workflow_call:
+    secrets:
+      TRACKING_LAB_KEY:
+        description: The laboratory key; the browsers this workflow starts need it.
+        required: false
+      ENGINE_READ_APP_KEY:
+        required: false
     inputs:
       artifact:
         description: the wheel of the core branch, empty when the pin is on the index
@@ -23,6 +29,10 @@ permissions:
   actions: read
 
 env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
@@ -75,7 +85,7 @@ jobs:
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: prove
-      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools openbox
+      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools openbox libxtst6
       playwright_wrapper_ref: ${{ github.sha }}
 
   regressions-prove:
@@ -94,6 +104,8 @@ jobs:
       NEEDS_ENGINE: ${{ startsWith(matrix.os, 'windows') && needs.prove-plan.outputs.engine_windows || needs.prove-plan.outputs.engine_linux }}
       NEEDS_STOCK: ${{ startsWith(matrix.os, 'windows') && needs.prove-plan.outputs.stock_windows || needs.prove-plan.outputs.stock_linux }}
       NEEDS_RETAIL: ${{ startsWith(matrix.os, 'windows') && needs.prove-plan.outputs.retail_windows || needs.prove-plan.outputs.retail_linux }}
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       # The whole history: the parent of each fix is checked out next to the branch.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
@@ -151,10 +163,17 @@ jobs:
           sudo apt-get $APT update
           sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
           sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        if: env.NEEDS_ENGINE == 'true'
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The engine of the round
         if: env.NEEDS_ENGINE == 'true'
         uses: ./.github/actions/engine
         with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
           core-source: ${{ inputs.core-source }}
           core-sha: ${{ inputs.core-sha }}
       # The control of a row of a suite with stock_firefox: Playwright's own Firefox, at the pin, as e2e.yml installs it.
@@ -165,7 +184,7 @@ jobs:
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
           python -m playwright install firefox
       # The reference of a row of a suite with needs_retail (tests/_retail_reference.py), as e2e.yml installs it.
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      - name: The retail Firefox 162.0.2 (fetched, signature and sha256 verified, never installed)
         if: env.NEEDS_RETAIL == 'true'
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox

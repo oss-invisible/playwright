@@ -46,6 +46,7 @@ def make_page():
     context.options = {}
     page = object.__new__(PageDispatcher)
     page.context = context
+    page.viewport_size, page.viewport_unpinned = None, True
     page.lifecycle = Lifecycle(EventListeners(), "session")
     page.injected = Mock()
     page.injected.evaluate.return_value = dict(BOX)

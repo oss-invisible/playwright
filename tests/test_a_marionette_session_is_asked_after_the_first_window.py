@@ -6,7 +6,8 @@ stock twin and every retail twin of the engine candidate, both systems). Two che
 
 1. The order is written in the signature and the call sites. ``Chrome`` takes the page of the launch as a required argument, and a scan of every test and script (ast) refuses a function that
    makes a session (``_Marionette(...)``, ``marionette_active_port(...)``, ``WebDriver:NewSession``, or a helper or class that does, found by name across the files) before the
-   first ``new_page()`` of the same function, or a ``Popen`` that opens ``about:blank``. A helper that opens no window of its own is checked at its callers.
+   first ``new_page()`` of the same function, or a ``Popen`` that opens ``about:blank`` (written in its argument, or added by ``_marionette.command``, which always ends on it).
+   A helper that opens no window of its own is checked at its callers.
 2. The behaviour, on a Marionette that answers ``NewSession`` only once a window exists, as the engine does: ``_on_ours`` and ``run_retail_twin`` get their answer, and the same fake
    times out for a session asked first.
 
@@ -22,6 +23,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 import pytest
 
+import _marionette
 import _retail_reference
 import _stock_twin
 import webfont_probe
@@ -57,10 +59,24 @@ def _own_calls(function: ast.AST) -> List[ast.Call]:
     return calls
 
 
+def _is_the_command_of_marionette(node: ast.AST) -> bool:
+    """``_marionette.command(...)``: the command line it returns ends on ``about:blank`` (held by ``test_the_command_of_marionette_ends_on_about_blank``)."""
+    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "command"
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "_marionette")
+
+
+def _is_the_lab_that_opens_its_page(node: ast.AST) -> bool:
+    """``lab_of._ours(...)`` (``_proxy_lab``): a context manager that has opened its page when it yields (held by ``test_the_lab_of_ours_yields_after_its_page``)."""
+    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "_ours"
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "lab_of")
+
+
 def _opens_a_window(call: ast.Call) -> bool:
-    if _name(call) == "new_page":
+    if _name(call) == "new_page" or _is_the_lab_that_opens_its_page(call):
         return True
     if _name(call) == "Popen":
+        if call.args and _is_the_command_of_marionette(call.args[0]):
+            return True
         return any(isinstance(x, ast.Constant) and x.value == "about:blank" for arg in call.args for x in ast.walk(arg))
     return False
 
@@ -124,6 +140,16 @@ def _sources() -> Dict[str, str]:
     return files
 
 
+def test_the_lab_of_ours_yields_after_its_page():
+    """The fact the scan takes from ``_proxy_lab._ours``: each way to its ``yield`` opens a page."""
+    tree = ast.parse((HERE / "_proxy_lab.py").read_text(encoding="utf-8"))
+    lab = next(function for function, _ in _functions(tree) if function.name == "_ours")
+    ways = next(node for node in ast.walk(lab) if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "own_context")
+    for way in (ways.body, ways.orelse):
+        assert any(isinstance(call, ast.Call) and _name(call) == "new_page" for statement in way for call in ast.walk(statement))
+    assert ways.end_lineno < min(node.lineno for node in ast.walk(lab) if isinstance(node, ast.Yield))
+
+
 def test_no_test_or_script_asks_for_a_session_before_its_first_page():
     found = sessions_before_a_window(_sources())
     assert not found, "\n".join(found)
@@ -168,10 +194,21 @@ def retail():
     process = subprocess.Popen([exe, "-no-remote", "about:blank"])
     m = _Marionette(marionette_active_port())
     m.call("WebDriver:NewSession", {})
+
+def retail_born_in_the_one_place():
+    process = subprocess.Popen(_marionette.command(exe, profile, prefs, "-headless"), env=env)
+    m = _Marionette(marionette_active_port())
+    m.call("WebDriver:NewSession", {})
+"""
+OLD_ORDER_ANOTHER_COMMAND = """
+def retail():
+    process = subprocess.Popen(build.command(exe))
+    m = _Marionette(marionette_active_port())
+    m.call("WebDriver:NewSession", {})
 """
 
 
-@pytest.mark.parametrize("source", [OLD_ORDER, OLD_ORDER_THROUGH_A_HELPER, OLD_ORDER_RAW], ids=["class", "helper", "raw"])
+@pytest.mark.parametrize("source", [OLD_ORDER, OLD_ORDER_THROUGH_A_HELPER, OLD_ORDER_RAW, OLD_ORDER_ANOTHER_COMMAND], ids=["class", "helper", "raw", "another-command"])
 def test_the_scan_sees_the_old_order(source):
     sources = {"synthetic.py": source + "\nclass Chrome:\n    def __init__(self):\n        self._m = _Marionette(marionette_active_port())\n"}
     assert sessions_before_a_window(sources), "the scan does not see a session asked for before the first page:\n" + source
@@ -179,6 +216,12 @@ def test_the_scan_sees_the_old_order(source):
 
 def test_the_scan_lets_the_page_first_through():
     assert sessions_before_a_window({"synthetic.py": NEW_ORDER}) == []
+
+
+@pytest.mark.parametrize("before_url", [(), ("--wait-for-browser", "-headless"), ("http://127.0.0.1/",)], ids=["alone", "switches", "url"])
+def test_the_command_of_marionette_ends_on_about_blank(tmp_path, before_url):
+    argv = _marionette.command("firefox", tmp_path, {}, *before_url)
+    assert argv[-1] == "about:blank", "the scan takes Popen(_marionette.command(...)) for a launch that opens a window: command must end on about:blank (%r)" % (argv,)
 
 
 def test_chrome_takes_the_page_and_nothing_makes_it_without():

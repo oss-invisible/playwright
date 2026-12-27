@@ -139,8 +139,8 @@ NO_RULE = "none (the configuration that names it was not read)"
 # followed by a space and at a blank line; shape (1) is also cut at ":" and ";" (a clause). GAP is what may stand inside one.
 _LEAD = r"(?:(?:///?|#|\*)[ \t]*)?"
 _BREAK = r"[ \t]*\r?\n[ \t]*" + _LEAD + r"(?=\S)"
-_GAP = r"(?:[^.!?:;\n]|\.(?=\S)|" + _BREAK + ")"            # inside a clause
-_SENTENCE = r"(?:[^.!?\n]|\.(?=\S)|" + _BREAK + ")"         # inside a sentence
+_GAP = r"(?:[^.!?:;\r\n]|\.(?=\S)|" + _BREAK + ")"            # inside a clause
+_SENTENCE = r"(?:[^.!?\r\n]|\.(?=\S)|" + _BREAK + ")"         # inside a sentence
 _SEP = r"(?:[ \t]+|[ \t]*\r?\n[ \t]*" + _LEAD + ")"
 _TERM = r"(?<![\w-])(?:retail|stock)(?![\w-])(?![ \t]+Playwright)"      # `stock Playwright` is the other product: not the term
 
@@ -358,7 +358,8 @@ def read_text(path: Path) -> str | None:
         return None
     if b"\0" in data[:8192]:
         return None
-    return data.decode("utf-8", errors="replace")
+    # one line ending: with CRLF a CR had two readings in the patterns, and a file of short lines was never finished
+    return data.decode("utf-8", errors="replace").replace("\r\n", "\n")
 
 
 # ---------------------------------------------------------------------------------------------------------------------- paragraphs

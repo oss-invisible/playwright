@@ -1,18 +1,18 @@
 {
   "about": "Names a chrome-scope script of a test may call on the retail Firefox of the twins, extracted by scripts/extract_mozilla_chrome_api.py. Never edited by hand.",
   "mozilla": {
-    "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+    "commit": "240969af5975604545e2a230c17bcb3868808f45",
     "files": [
       {
         "path": "dom/interfaces/base/nsIDOMWindowUtils.idl",
-        "sha256": "fdfb3b0c6b291a9a335cdfa9f294998cbfa4b220f99fb36550306c977faae76f"
+        "sha256": "2974b7354ae0f109a6390c22bc407cfdd56e11c4dd1f55e74ec137c284dc2617"
       },
       {
         "path": "dom/webidl/Window.webidl",
-        "sha256": "50fe1f225686fd7c01073b94945ed60a6bd325b72d29b94e007e327982a8bc23"
+        "sha256": "f52846130b5643b27088b8e3e13fbc8e16f939511e3896f1b836adaae6fd1029"
       }
     ],
-    "ref": "FIREFOX_159_0_RELEASE",
+    "ref": "FIREFOX_162_0_2_RELEASE",
     "window": {
       "attributes": {
         "Glean": {
@@ -310,6 +310,7 @@
           "button",
           "buttons",
           "clickCount",
+          "command",
           "identifier",
           "inputSource",
           "modifiers",
@@ -934,6 +935,7 @@
         "gpuProcessPid",
         "hasScrollLinkedEffect",
         "imageAnimationMode",
+        "innerHTMLFastPathCount",
         "inputContextOrigin",
         "inputContextURI",
         "isCompositorPaused",
@@ -1130,6 +1132,7 @@
         "getLastOverWindowPointerLocationInCSSPixels",
         "getLayersId",
         "getNativeMenuItemKeyEquivalent",
+        "getNativeMenuItemTitle",
         "getOMTAStyle",
         "getPCCountScriptContents",
         "getPCCountScriptCount",

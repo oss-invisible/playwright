@@ -1,18 +1,19 @@
 """The text leaves of the host gate's page (the TEXT section, 3129 readings per scale: canvas pixels of text and emoji, metrics, rectangles, SVG) are
-byte for byte those of retail Firefox 159 on Windows 11, at scale 1.0 and 1.5.
+byte for byte those of retail Firefox 162 on Windows 11, at scale 1.0 and 1.5.
 
 WHAT A PAGE READS: the bytes of ``getImageData`` of text drawn on a canvas, ``measureText``, the boxes of spans and SVG text. The expectation is
-tests/data/text_leaves_retail_159.json: the sha256 of each leaf as retail read it on Windows 11, with the same font files as the engine's.
+tests/data/text_leaves_retail_162.json: the sha256 of each leaf as retail 162 reads it on Windows 11, with the same font files as the engine's (its
+"retail" entry says how: the reading of retail 159 with the alpha rounding of 162).
 
 DECLARED (F367): the leaves of OURS_DIFFERS are not yet those of retail. The set of leaves that differ is exactly that one: a new one is red, and
 one of the list that reads as retail is red too.
 
-DECLARED, WINDOWS 11 AGAINST WINDOWS SERVER 2025: a few leaves are not the same between the two retails. The record holds both values (``reading``
-and ``reading_server_2025``). The Windows round of this test runs on Server 2025, where ours reads what that retail reads; ours was not read on
-Windows 11.
+ONE EXPECTATION FOR BOTH SYSTEMS: the engine draws the text of a canvas with the same library on Windows and on Linux, so the two rounds expect the
+same bytes and the same lists, those of the retail of the system the Windows round runs on.
 
-ON LINUX the glyphs are drawn by FreeType (F100): the leaves that differ there are exactly those of tests/data/text_leaves_linux_f100.json, a new one is
-red and one that reads as retail is red. The blended canvases run on Windows only.
+DECLARED, WINDOWS 11 AGAINST WINDOWS SERVER 2025: a few leaves are not the same between the two retails. The record holds both values (``reading``
+and ``reading_server_2025``). The Windows round of this test runs on Server 2025, where ours reads what that retail reads, and the Linux round
+expects the same; ours was not read on Windows 11.
 """
 from __future__ import annotations
 
@@ -35,7 +36,7 @@ from invisible_playwright import InvisiblePlaywright
 
 pytestmark = pytest.mark.e2e
 
-RECORD = "text_leaves_retail_159"
+RECORD = "text_leaves_retail_162"
 PAGE_FILE = Path(__file__).resolve().parent.parent / "scripts" / "host_gate" / "host_gate_page.html"
 _BANNER = "// ================================================================= "
 
@@ -108,7 +109,7 @@ def _sha_of(value: Any) -> str:
 
 def _expected(dpr: str, firefox_binary: str) -> Dict[str, str]:
     expected = dict(record_for(RECORD, firefox_binary)[dpr])
-    if (platform.win32_edition() or "").startswith("Server"):
+    if platform.system() == "Linux" or (platform.win32_edition() or "").startswith("Server"):
         record = json.loads((Path(__file__).resolve().parent / "data" / (RECORD + ".json")).read_text(encoding="utf-8"))
         expected.update(record["reading_server_2025"][dpr])
     return expected
@@ -138,11 +139,8 @@ def test_the_text_leaves_are_those_of_retail(firefox_binary: str, served: Dict[s
         folder = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "invpw-evidence" / "text_leaves"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / ("%s.json" % dpr)).write_text(json.dumps({name: read["items"][name] for name in sorted(differing)}), encoding="utf-8")
-    declared = OURS_DIFFERS[dpr]
-    if platform.system() == "Linux":
-        declared = set(json.loads((Path(__file__).resolve().parent / "data" / "text_leaves_linux_f100.json").read_text(encoding="utf-8"))["differs"][dpr])
-    new = sorted(differing - declared)
-    gone = sorted(declared - differing)
+    new = sorted(differing - OURS_DIFFERS[dpr])
+    gone = sorted(OURS_DIFFERS[dpr] - differing)
     assert not new, "%d leaves differ from retail and are not declared: %r" % (len(new), new[:40])
     assert not gone, "%d declared leaves now read as retail, take them out of the list: %r" % (len(gone), gone[:40])
 
@@ -154,7 +152,7 @@ OURS_DIFFERS_BLENDED = {"blend.%s.%s" % (leaf, mode) for leaf in ("Arial.8", "Ar
 @pytest.mark.parametrize("dpr", ["1.0", "1.5"])
 def test_the_blended_text_is_that_of_retail(firefox_binary: str, dpr: str) -> None:
     """The BLEND section of the same page (24 canvases of text blended on the CPU), against what retail read on Windows 11."""
-    record = json.loads((Path(__file__).resolve().parent / "data" / "blend_retail_159.json").read_text(encoding="utf-8"))
+    record = json.loads((Path(__file__).resolve().parent / "data" / "blend_retail_162.json").read_text(encoding="utf-8"))
     expected = record["reading"][dpr]
     with _serving(_page("BLEND", "SURFACE")) as served, InvisiblePlaywright(
         seed=0, headless=True, locale="en-US", timezone="America/New_York", pin={"screen.dpr": float(dpr)}, show_cursor=False, binary_path=firefox_binary

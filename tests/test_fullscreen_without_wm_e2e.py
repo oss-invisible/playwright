@@ -1,7 +1,8 @@
 """Fullscreen is decided from the declared screen, with no window manager to answer it.
 
 What it fixes: on an X display with no window manager (Xvfb, the way the engine runs on Linux servers) GTK's fullscreen is a request nobody answers, so
-Mozilla refuses it: the DOM goes fullscreen and the window does not (``display-mode: fullscreen`` false, ``innerHeight`` the work area). Retail Windows
+Mozilla refuses it. Firefox 162 leaves the request pending: no ``fullscreenchange``, no ``fullscreenerror``, the promise never settles, ``fullscreenElement``
+stays null (the retail 162.0.2 on the same display, run 52035926911; the 159 went fullscreen in the DOM without the window). Retail Windows
 decides it itself and gives the screen. With the engine active the widget decides it too, from the screen the core declared: after ``requestFullscreen()``
 the page reads ``innerWidth x innerHeight`` equal to the declared screen and ``display-mode: fullscreen``.
 
@@ -14,13 +15,15 @@ device pixels, and in CSS pixels at the usual scale factors) and declares the fi
 filled the host always reads differently from the declared one, whatever monitor the runner has.
 
 The control, in the same test: the engine inactive (``zoom.stealth.fpp.hw_seed`` 0: the engine is on when it is above 0) keeps Mozilla's behaviour. On
-Linux without a window manager that is the refusal (``display-mode: fullscreen`` false and the window not the declared screen); on Windows, which always has a
+Linux without a window manager that is the request left pending (no event, ``fullscreenElement`` null, ``display-mode: fullscreen`` false, the window not the
+declared screen); on Windows, which always has a
 window manager and a widget that decides fullscreen, it is the host's monitor, not the declared screen. The same click, the same pinned screen; only the engine
 differs.
 
 What the verdict waits for is the condition itself, not a count of equal looks: with the engine on, until the page reads the declared size AND ``display-mode:
-fullscreen`` AND a ``fullscreenElement`` (a red names the last geometry seen); with the engine off, until ``fullscreenchange`` (or ``fullscreenerror``) was heard
-and, where the window really changes size (Windows), the ``resize`` the change causes was heard too, then one round trip to the page's own process.
+fullscreen`` AND a ``fullscreenElement`` (a red names the last geometry seen); with the engine off on Windows, until ``fullscreenchange`` (or
+``fullscreenerror``) was heard and the ``resize`` the change causes was heard too, then one round trip to the page's own process; with the engine off on Linux,
+where nothing answers, until the click's handler ran, then the same round trip (two frames).
 
 The click is real input (``page.mouse``): ``requestFullscreen`` needs a user gesture. A page reads it from ``innerWidth``, ``innerHeight``,
 ``matchMedia('(display-mode: fullscreen)')`` and ``document.fullscreenElement``.
@@ -65,6 +68,7 @@ PAGE = (b"<!doctype html><html><head><meta charset=utf-8><title>fullscreen</titl
         b"for (const t of ['fullscreenchange', 'fullscreenerror']) document.addEventListener(t, () => { window.__how = window.__how || t; window.__order.push(t); });"
         b"window.addEventListener('resize', () => window.__order.push('resize'));"
         b"document.getElementById('go').addEventListener('click', () => {"
+        b"  window.__clicked = true;"
         b"  document.documentElement.requestFullscreen().catch(e => { window.__error = String(e); });"
         b"});"
         b"</script></body></html>")
@@ -76,6 +80,7 @@ GEOMETRY = """() => ({
   fullscreenElement: document.fullscreenElement !== null,
 })"""
 HOW = "() => [window.__how, window.__error]"
+CLICKED = "() => window.__clicked === true"
 ORDER = "() => window.__order"
 #: A round trip to the page's own process: it has handled what the parent sent it before this ran.
 ROUND_TRIP = "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
@@ -115,6 +120,13 @@ def fullscreen_geometry(firefox_binary, page_url, engine_on, declared):
         def pump():
             page.wait_for_timeout(100)
 
+        if not engine_on and sys.platform != "win32":
+            # nobody answers the request (the module docstring): the handler of the click ran, and two frames later the page reads what it will read
+            delivered = watch(lambda: page.evaluate(CLICKED), bool, DEADLINE_S, pump)
+            assert delivered.ok, "the click did not reach the button; seen: %s" % delivered.render()
+            page.evaluate(ROUND_TRIP)
+            return dict(page.evaluate(GEOMETRY), how=page.evaluate(HOW))
+
         answered = watch(lambda: page.evaluate(HOW), lambda how: how[0] is not None, DEADLINE_S, pump)
         assert answered.ok, ("the click on a button that asks for fullscreen was followed by neither fullscreenchange nor fullscreenerror; seen: %s"
                              % answered.render())
@@ -144,6 +156,8 @@ def test_fullscreen_without_a_window_manager_is_the_declared_screen(firefox_bina
     off = fullscreen_geometry(firefox_binary, page_url, engine_on=False, declared=declared)
     assert (off["innerWidth"], off["innerHeight"]) != declared, "control: the engine inactive also gives the declared screen: %r" % off
     if sys.platform != "win32":
-        # no window manager: Mozilla's refusal, the DOM fullscreen without the window
-        assert off["displayModeFullscreen"] is False, "control: without a window manager and without the engine the window went fullscreen: %r" % off
+        # no window manager: Mozilla's refusal, the request left pending (Firefox 162 as shipped, the module docstring)
+        assert off["how"] == [None, None], "control: without a window manager and without the engine the request was answered: %r" % off
+        assert off["displayModeFullscreen"] is False and off["fullscreenElement"] is False, (
+            "control: without a window manager and without the engine the page went fullscreen: %r" % off)
     assert (on["innerWidth"], on["innerHeight"], on["displayModeFullscreen"]) != (off["innerWidth"], off["innerHeight"], off["displayModeFullscreen"])

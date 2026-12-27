@@ -58,7 +58,7 @@ def attempt_with_timer(tmp_path: Path, name: str, https_at: float, answers: Dict
     lines = [(0.0, "HappyEyeballsConnectionAttempt ctor 20abc retryWithoutTRR=0"), (0.0, "CreateHappyEyeballs ipPref=0")]
     for index in (0, 1, 2):
         lines += [(0.0, "HappyEyeballsEvent::Tag::SendDnsQuery id=%d hostname=%s" % (index, HOST)), (0.0, "HappyEyeballsConnectionAttempt::SetupDnsFlags [this=20abc aType=%d] " % index)]
-    lines += [(https_at, "HappyEyeballsConnectionAttempt::OnHTTPSRecord 20abc status=804b001e id=0"), (https_at, "HappyEyeballsConnectionAttempt::SetupTimer to %dms [this=20abc]." % timer_ms)]
+    lines += [(https_at, "HappyEyeballsConnectionAttempt::OnHTTPSRecord 20abc status=804b001e id=0"), (https_at, "HappyEyeballsConnectionAttempt::SetupTimer to %dus [this=20abc]." % (timer_ms * 1000))]
     lines += [(offset, "HappyEyeballsConnectionAttempt::On%sRecord: this=20abc status 0 id=%d" % (kind, 1 if kind == "AAAA" else 2)) for kind, offset in answers.items()]
     lines.append((max(answers.values()) + 0.001, "HappyEyeballsConnectionAttempt dtor 20abc"))
     path = tmp_path / (name + ".moz.log")
@@ -90,6 +90,16 @@ def test_the_preference_line_belongs_to_the_attempt_whose_ctor_came_just_before_
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the preferred answer on the network that holds nothing
+
+def test_the_attempt_is_of_the_name_asked_about_when_the_https_question_carries_the_port():
+    """Firefox 162 asks the HTTPS record of a port that is not 443 as ``_<port>._https.<name>``, where Firefox 159 logged the name alone: the attempt is the one of ``<name>`` all the same."""
+    head = " - [Parent 7317: Socket Thread]: V/nsHttp "
+    events = ["HappyEyeballsConnectionAttempt ctor 7fba22c45bc0 retryWithoutTRR=0", "CreateHappyEyeballs ipPref=0",
+              "HappyEyeballsEvent::Tag::SendDnsQuery id=0 hostname=_39543._https.dual.test", "HappyEyeballsConnectionAttempt::SetupDnsFlags [this=7fba22c45bc0 aType=0] ",
+              "HappyEyeballsEvent::Tag::SendDnsQuery id=1 hostname=dual.test", "HappyEyeballsConnectionAttempt::SetupDnsFlags [this=7fba22c45bc0 aType=1] "]
+    (attempt,) = he.read_attempts(["2026-12-26 23:49:57.%06d UTC%s%s" % (311600 + i, head, event) for i, event in enumerate(events)])
+    assert attempt.host == "dual.test"
+
 
 def test_a_client_with_ipv4_only_that_prefers_the_a_and_got_it_first_is_in_the_conditions_of_the_lab_though_the_aaaa_never_came():
     """names-only-literal: ipPref=1, the A reached Happy Eyeballs 0.34 ms after the call, the IPv4 connection succeeded 7.4 ms after it, the AAAA never reached it. The lab had nothing to order: the preferred answer was first."""

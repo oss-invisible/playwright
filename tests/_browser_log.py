@@ -4,7 +4,8 @@ The core reads the browser's stdout and stderr (one pipe) through ``invisible_co
 lines: a line the engine writes to say that it did something it should not have done passed in silence. The check is here: while an e2e test runs, a tee in front of that reader (the bytes are the ones the reader gets, and the browser cannot
 tell) matches every line against ``FAILING_LINES``; the test fails, at its teardown, naming each line it saw.
 
-``tests/conftest.py`` installs it for every test marked ``e2e`` (``_the_browser_log_holds_no_line_that_fails_the_test``). A browser that a test starts in a child process of its own (the A/B oracles) is not seen from here: its output is
+``tests/conftest.py`` installs it for every test marked ``e2e`` (``_the_browser_log_holds_no_line_that_fails_the_test``), and around every module that holds one (``_the_browser_log_of_a_module_holds_no_line_that_fails_it``): a browser a
+module-scoped fixture starts is running before the fixture of the first test is set up, and its lines fail the module at its end. A browser that a test starts in a child process of its own (the A/B oracles) is not seen from here: its output is
 kept by ``scripts/ci_crash_evidence.py`` and judged by the oracle.
 
 THE LINES.
@@ -14,6 +15,8 @@ THE LINES.
     pass can have lost its ``mouseup``. The text here is the engine's, character for character; the id is the popup's element id (or its tag name) and the number is ``POPUP_SHOWN_WAIT_MS``.
   * An expired wait for the press of a release. The same handler holds a click's release at its gate until the page has handled the press (``_holdReleaseForItsPress``), at most five seconds, and then writes ``WARNING: the press of
     this release was not handled by the page within 5 s, the release goes on``: the release may reach a page that never saw its press.
+  * A request held back for its context. Juggler's proxy filter (``juggler/NetworkObserver.js``) keeps off the network a request whose loading or triggering principal, or BrowsingContext, is of another context than the channel's own, and writes
+    ``Juggler: held back a request born outside the context of its page``. The browser makes no such request on any page: the line means the engine gave a request of a page to another context.
 """
 from __future__ import annotations
 
@@ -29,6 +32,8 @@ FAILING_LINES = (
      "a release waited for the popup its press opened to say popupshown, and went on without it (the engine's bound passed)"),
     (re.compile(r"WARNING: the press of this release was not handled by the page within \d+ s, the release goes on"),
      "a release waited for its press to be handled by the page, and went on without it (the engine's bound passed)"),
+    (re.compile(r"Juggler: held back a request born outside the context of its page"),
+     "a request made for a page was not in the context of that page, and was kept off the network"),
 )
 
 

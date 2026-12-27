@@ -25,3 +25,6 @@ jobs:
       core_source: ${{ needs.core-on-index.outputs.source }}
       core_sha: ${{ needs.core-on-index.outputs.core_sha }}
       pages: wpt_bank/probe.txt
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}

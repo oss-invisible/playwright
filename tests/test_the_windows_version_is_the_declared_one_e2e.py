@@ -903,6 +903,7 @@ def _a_seed_declaring_another_build_than_the_host():
 
 def test_mozilla_reads_the_windows_version_the_session_declares(firefox_binary, monkeypatch):
     import _locale_probe as probe
+    import _marionette
     import webfont_probe
     from invisible_playwright import InvisiblePlaywright
 
@@ -912,7 +913,7 @@ def test_mozilla_reads_the_windows_version_the_session_declares(firefox_binary, 
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome scope below
     marionette = None
     try:
-        with InvisiblePlaywright(seed=seed, binary_path=firefox_binary, headless=True, extra_args=probe.MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+        with InvisiblePlaywright(seed=seed, binary_path=firefox_binary, headless=True, **_marionette.launch()) as browser:
             browser.new_page()                                     # Marionette is asked once the first window exists
             marionette = probe.open_chrome(webfont_probe.marionette_active_port())
             answer = json.loads(marionette.call("WebDriver:ExecuteAsyncScript", {"script": READ_THE_VERSION_JS, "args": []})["value"])

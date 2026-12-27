@@ -16,6 +16,8 @@ from types import SimpleNamespace
 import pytest
 
 from invisible_core.juggler.connection import Connection, PendingReply
+from invisible_core.juggler.deadline import Deadline
+from invisible_core.juggler.injected import InjectedScript
 from invisible_playwright._juggler import server as juggler
 from invisible_playwright._juggler.dispatcher import Server
 from invisible_playwright._juggler.way_out import ANSWERING, Answer, Lanes, Place, WayOut
@@ -48,7 +50,7 @@ def test_a_wait_for_the_engine_while_a_place_is_filled_is_an_error(a_place_is_fi
 
 def test_a_command_sent_while_a_place_is_filled_is_an_error(a_place_is_filled_without_waiting):
     waits = a_place_is_filled_without_waiting
-    pipe = SimpleNamespace(send_async=lambda method, params=None, session=None: _reply(True))
+    pipe = SimpleNamespace(send_async=lambda method, params=None, session=None, **more: _reply(True))
     pipe.send_placed = functools.partial(Connection.send_placed, pipe)
     with pytest.raises(AssertionError, match="a place is held"):
         with _place().filling():
@@ -147,13 +149,16 @@ def test_a_reply_that_comes_between_the_two_looks_of_the_guard_is_no_error(a_pla
 
 @pytest.mark.parametrize("made", [False, True], ids=["not made yet", "made"])
 def test_the_place_is_left_before_a_world_of_a_frame_is_waited_for(a_place_is_filled_without_waiting, answering, made):
-    """A world the engine has not made is waited for inside the core: the server leaves the place before that wait, and only then."""
-    held = []
-    injected = SimpleNamespace(contexts={("frame", "main"): 1} if made else {},
-                               _world=lambda frame_id, world, deadline: held.append(answering.place is not None))
-    juggler._leave_before_a_world_is_awaited(injected)
-    injected._world("frame", "main", None)
-    assert held == [made]
+    """A world the engine has not made is asked for and waited for inside the core, which says the wait: the place is left before it, and only then."""
+    asked: list = []
+    connection = SimpleNamespace(add_listener=lambda listener: None,
+                                 post=lambda method, params, **kwargs: asked.append((method, params)))
+    injected = InjectedScript(connection, "session")
+    if made:
+        injected.contexts[("frame", "main")] = 1
+    assert injected._world("frame", "main", Deadline(0.05)) == (1 if made else None)
+    assert (answering.place is not None) is made
+    assert asked == ([] if made else [("Runtime.ensureExecutionContext", {"frameId": "frame", "worldName": "main"})])
 
 
 def test_a_command_written_after_the_reply_holds_nothing_back():
@@ -165,6 +170,18 @@ def test_a_command_written_after_the_reply_holds_nothing_back():
     heard: list = []
     way.send(heard.append, {"guid": "page@1"})
     assert answer.place is None and heard == [{"guid": "page@1"}]
+
+
+def test_a_call_that_left_its_place_takes_none_when_an_earlier_answer_comes_late():
+    """Two commands out: the second is answered, the call waits and leaves its place, and the first is answered after that."""
+    way = WayOut(lambda message, about: None)
+    answer = Answer(way, lambda: Lanes(frozenset({"page@1"})))
+    first, second = answer.writing(), answer.writing()
+    answer.answered(second)
+    assert answer.place is None
+    answer.leave()
+    answer.answered(first)
+    assert answer.place is None
 
 
 #: modules of the product and of the core that sleep, each in a way the watch sees

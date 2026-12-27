@@ -10,7 +10,9 @@ in-process client's humanised pointer at commit 5d9ad70, when the walk was the
 client's (`_cursor._approach` and friends sending N `mouseMove` before the
 action), for the same seeds, page numbers, boxes and idle gaps. Its origin is
 written in the file and the script that made it is `tests/data/
-pointer_golden_origin.py`. These tests assert that a plain `Frame.click` (and
+pointer_golden_origin.py`. Its paths were drawn again when the core's generator
+changed (revision 3 there): what is still the old client's is which acts a session
+makes, on which points. These tests assert that a plain `Frame.click` (and
 hover, dblclick, tap, check) arriving at the server draws the SAME sequence of
 events - same coordinates, same instants - which is what makes a page see the
 same through any client. They fail on the old server, where the one
@@ -18,6 +20,8 @@ same through any client. They fail on the old server, where the one
 """
 from __future__ import annotations
 
+import collections
+import contextlib
 import json
 import pathlib
 import time
@@ -28,6 +32,7 @@ from invisible_core.seedmix import sub_seed
 
 from invisible_core.juggler import PageActs, PointerPersona
 from invisible_core.juggler import _behaviour as core_behaviour
+from invisible_core.juggler import _reach_by_wheel
 from invisible_core.juggler import _stroke
 from invisible_core.juggler import actions as core_actions
 from invisible_core.juggler.actions import Actions
@@ -75,6 +80,10 @@ class RecordingConnection:
         self.boxes = boxes
         self.log = []
         self.current = None
+        #: How far the document can scroll and how far it has: 0 room, the default, is a page whose boxes are all in the
+        #: viewport already, so there is nothing for a wheel to do.
+        self.scroll_room = 0.0
+        self.scrolled_by = 0.0
 
     def send(self, method, params=None, session=None, timeout=None, **kw):
         if method.startswith("Page.dispatch"):
@@ -82,6 +91,13 @@ class RecordingConnection:
             rec.update({k: v for k, v in (params or {}).items()
                         if k != "landsOn"})
             self.log.append(rec)
+        if method == "Page.dispatchWheelEvent" and self.scroll_room:
+            # a document that scrolls: a notch is 102 px, and it goes as far as it can
+            step = max(-self.scrolled_by, min(params["notchY"] * 102.0, self.scroll_room - self.scrolled_by))
+            self.scrolled_by += step
+            for b in self.boxes.values():
+                b["y"] -= step
+            return {"pixels": 102}
         if method == "Page.getContentQuads":
             b = self.boxes[self.current]
             return {"quads": [{
@@ -118,6 +134,16 @@ class FakeInjected:
         # already in the viewport, so the geometry stays; what was asked is kept.
         assert align in ("end", "center", "start"), align
         self.scrolled.append((el, align))
+
+    def call(self, f, declaration, *args):
+        """The two scripts of the wheel that reaches an element (`juggler._reach_by_wheel`): the boxes that clip it, here the
+        document alone, and the first spot a wheel scrolls it from, here the first one offered."""
+        if declaration == _reach_by_wheel.SPOT_JS:
+            return 0
+        assert declaration == _reach_by_wheel.BOXES_JS, declaration
+        done = self.conn.scrolled_by
+        return [{"left": 0.0, "top": 0.0, "width": float(VIEWPORT["width"]), "height": float(VIEWPORT["height"]),
+                 "wheel": True, "up": done, "down": self.conn.scroll_room - done}]
 
     def element_states(self, f, el, states, unless_hidden=False):
         return {"ok": True}
@@ -390,6 +416,42 @@ def test_an_explicit_mouse_move_is_not_walked(clock):
     assert len(page.log) == 2
 
 
+def _strokes_across(clock, y, *, held=False, seeds=range(40)):
+    """For each seed, the stroke of one marked `mouse.move` from (100, y) to (900, y): the points the engine received."""
+    out = []
+    for seed in seeds:
+        page = build_page(clock, _boxes_of("x"), seed=seed, number=0, budget=1.5)
+        page.op_mouse_move({"x": 100.0, "y": y})
+        if held:
+            page.op_mouse_down({})
+        del page.log[:]
+        page.op_mouse_move({"x": 900.0, "y": y, "humanise": True})
+        assert {e["buttons"] for e in page.log} == {int(held)}
+        out.append([(e["x"], e["y"]) for e in page.log])
+        assert out[-1][-1] == (900.0, y) and len(out[-1]) > 10
+    return out
+
+
+def test_a_stroke_near_a_border_does_not_slide_along_it(clock):
+    """A stroke that swings past the top of the page is drawn in as a whole. Cut point by point it was on one line of pixels,
+    the first of the page, for event after event: in 22 of these strokes, and for people in 0.5% of the movements."""
+    def slides(points):
+        return any(points[i][1] < 0.5 and points[i + 1][1] < 0.5 and points[i + 2][1] < 0.5 for i in range(len(points) - 2))
+
+    strokes = _strokes_across(clock, 12.0)
+    assert sum(map(slides, strokes)) <= 1
+    assert min(y for points in strokes for _, y in points) >= 0.0
+
+
+def test_a_hand_that_holds_a_button_is_steadier(clock):
+    """`mouse.down(); mouse.move(...)` is a drag, and people draw it 0.59 times as wide as a move of the same length."""
+    def width(strokes):
+        return sorted(max(abs(y - 360.0) for _, y in points) for points in strokes)[len(strokes) // 2]
+
+    free, held = (width(_strokes_across(clock, 360.0, held=held)) for held in (False, True))
+    assert 0.3 * free < held < 0.8 * free
+
+
 def test_a_marked_move_with_steps_is_the_callers_own_interpolation(clock):
     page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
     page.op_mouse_move({"x": 800.0, "y": 500.0, "steps": 4, "humanise": True})
@@ -466,7 +528,8 @@ def _moves_before_the_press(page):
 def test_an_offscreen_target_is_scrolled_to_by_the_action_and_then_walked_to(clock):
     """A hand's order: the page scrolls, the hand goes, presses. The scroll is the action's own loop's, run as a trial, and no event
     reaches the page before it. It used to give up and let the action jump to the exact centre with one `mousemove`
-    (oss-invisible/playwright#764)."""
+    (oss-invisible/playwright#764). The page here is one the wheel cannot move (`scroll_room` 0, as under
+    `overflow: hidden`), so the engine's scroll is the one that brings the element in."""
     boxes = {"#far": {"x": 400.0, "y": 5000.0, "width": 100.0, "height": 40.0}}
     page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
     scrolled = []
@@ -483,6 +546,129 @@ def test_an_offscreen_target_is_scrolled_to_by_the_action_and_then_walked_to(clo
     assert len(_moves_before_the_press(page)) > 3
     downs = [(e["x"], e["y"]) for e in page.log if e["type"] == "mousedown"]
     assert len(downs) == 1 and downs[0] != (450.0, 320.0)
+
+
+@pytest.mark.parametrize("kind", ["click", "hover", "check"])
+def test_an_element_below_the_view_is_reached_with_the_wheel(clock, kind):
+    """A person turns the wheel toward what they cannot see (F394): the page reads `wheel` events, and then the action. The
+    engine's own scroll, with no event, is not what brings the element in."""
+    boxes = {"#far": {"x": 400.0, "y": 1500.0, "width": 100.0, "height": 40.0}}
+    page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    page.injected_fake.conn.scroll_room = 2000.0
+    moved_when_the_engine_was_asked = []
+    page.injected_fake.scroll_into_view = lambda *a, **kw: moved_when_the_engine_was_asked.append(boxes["#far"]["y"])
+    getattr(page.frame, "op_" + kind)({"selector": "#far", "noWaitAfter": True})
+    notches = [e for e in page.log if e["m"] == "Page.dispatchWheelEvent"]
+    assert notches and all(e["notchY"] == 1 and e["notchX"] == 0 for e in notches), page.log
+    # the point ends up in the viewport, and the engine is only ever asked about it once it is there
+    assert 0 <= boxes["#far"]["y"] + 20.0 < VIEWPORT["height"]
+    assert moved_when_the_engine_was_asked
+    assert all(0 <= y + 20.0 < VIEWPORT["height"] for y in moved_when_the_engine_was_asked)
+    last_notch = max(i for i, e in enumerate(page.log) if e["m"] == "Page.dispatchWheelEvent")
+    after = [e.get("type") for e in page.log[last_notch + 1:]]
+    assert "mousemove" in after and (kind == "hover" or "mousedown" in after), after
+
+
+@pytest.mark.parametrize("options", [{"steps": 4}, {"modifiers": ["Shift"]}], ids=["steps", "modifiers"])
+def test_a_road_with_a_loop_of_its_own_reaches_with_the_wheel_too(clock, options):
+    """`steps` is the caller's own path and `modifiers` runs the action's loop once before the keys go down: both bring
+    an element out of view in with the wheel, as the walk of the hand does."""
+    boxes = {"#far": {"x": 400.0, "y": 1500.0, "width": 100.0, "height": 40.0}}
+    page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    page.injected_fake.conn.scroll_room = 2000.0
+    moved_when_the_engine_was_asked = []
+    page.injected_fake.scroll_into_view = lambda *a, **kw: moved_when_the_engine_was_asked.append(boxes["#far"]["y"])
+    page.frame.op_click({"selector": "#far", "noWaitAfter": True, "timeout": 5000, **options})
+    notches = [e for e in page.log if e["m"] == "Page.dispatchWheelEvent"]
+    assert notches, page.log
+    assert moved_when_the_engine_was_asked
+    assert all(0 <= y + 20.0 < VIEWPORT["height"] for y in moved_when_the_engine_was_asked)
+    pressed = next(i for i, e in enumerate(page.log) if e.get("type") == "mousedown")
+    assert max(i for i, e in enumerate(page.log) if e["m"] == "Page.dispatchWheelEvent") < pressed
+
+
+def _a_click_on_a_box_in_view(clock):
+    """One click on a box in view: what the page got, and what the engine was asked before the press."""
+    clock.t = 0.0
+    clock.strokes.clear()
+    boxes = {"#b": {"x": 400.0, "y": 300.0, "width": 100.0, "height": 40.0}}
+    page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    conn, injected = page.injected_fake.conn, page.injected_fake
+    conn.scroll_room = 2000.0
+    asked, send, call, border = [], conn.send, injected.call, injected.border_widths
+
+    def note(what):
+        if not any(e.get("type") == "mousedown" for e in page.log):
+            asked.append(what)
+
+    conn.send = lambda method, params=None, **kw: (note(method), send(method, params, **kw))[1]
+    injected.call = lambda f, declaration, *args: (note(declaration), call(f, declaration, *args))[1]
+    injected.border_widths = lambda f, element: (note("border widths"), border(f, element))[1]
+    page.frame.op_click({"selector": "#b", "noWaitAfter": True})
+    names: dict = {}  # the names of the strokes count up across pages: compared by the order they are used in
+    events = [{**e, "stroke": names.setdefault(e.get("stroke"), len(names))} for e in page.log]
+    return events, [what for what in asked if not what.startswith("Page.dispatch")]
+
+
+def test_in_view_the_wheel_around_the_action_only_reads(clock, monkeypatch):
+    """The action after the walk looks once more where the element is, and no more: the page gets the same events at the
+    same instants, and the engine is asked three things on top, the quad, the border the point is measured from and the
+    boxes that clip it."""
+    events, asked = _a_click_on_a_box_in_view(clock)
+    monkeypatch.setattr(Pointer, "_by_wheel", lambda self: contextlib.nullcontext())
+    plain_events, plain_asked = _a_click_on_a_box_in_view(clock)
+    assert events == plain_events
+    extra = collections.Counter(asked) - collections.Counter(plain_asked)
+    assert extra == {"Page.getContentQuads": 1, "border widths": 1, _reach_by_wheel.BOXES_JS: 1}, extra
+    assert not collections.Counter(plain_asked) - collections.Counter(asked)
+
+
+@pytest.mark.parametrize("kind", ["click", "hover", "check"])
+def test_an_element_the_page_moves_away_under_the_walk_is_reached_with_the_wheel(clock, kind):
+    """A page can move the element while the mouse is on its way. The action brings it back with the wheel and the hand
+    walks onto it again: no scroll without a wheel, and no jump from where the wheel turned."""
+    boxes = {"#far": {"x": 400.0, "y": 300.0, "width": 100.0, "height": 40.0}}
+    page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    page.injected_fake.conn.scroll_room = 2000.0
+    walk = page.pointer._walk_onto
+
+    def moved_under_the_walk(aim):
+        walk(aim)
+        boxes["#far"]["y"] = 1500.0
+
+    page.pointer._walk_onto = moved_under_the_walk
+    moved_when_the_engine_was_asked = []
+    page.injected_fake.scroll_into_view = lambda *a, **kw: moved_when_the_engine_was_asked.append(boxes["#far"]["y"])
+    getattr(page.frame, "op_" + kind)({"selector": "#far", "noWaitAfter": True})
+    notches = [i for i, e in enumerate(page.log) if e["m"] == "Page.dispatchWheelEvent"]
+    assert notches, page.log
+    assert moved_when_the_engine_was_asked
+    assert all(0 <= y + 20.0 < VIEWPORT["height"] for y in moved_when_the_engine_was_asked)
+    after = page.log[notches[-1] + 1:]
+    if kind != "hover":
+        after = after[:next(i for i, e in enumerate(after) if e.get("type") == "mousedown")]
+    assert len([e for e in after if e.get("type") == "mousemove"]) > 3, after
+
+
+def test_the_press_of_a_drag_reaches_with_the_wheel(clock):
+    """Until the button goes down a drag is a click: a source below the view is brought in with the wheel."""
+    boxes = {"#from": {"x": 400.0, "y": 1500.0, "width": 100.0, "height": 40.0},
+             "#to": {"x": 700.0, "y": 1600.0, "width": 100.0, "height": 40.0}}
+    page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    page.injected_fake.conn.scroll_room = 2000.0
+    page.frame.op_drag_and_drop({"source": "#from", "target": "#to"})
+    kinds = [e.get("type") or e["m"] for e in page.log]
+    assert "Page.dispatchWheelEvent" in kinds[:kinds.index("mousedown")], kinds
+    assert "mouseup" in kinds[kinds.index("mousedown"):]
+
+
+def test_a_callers_own_trial_turns_no_wheel(clock):
+    """`trial` is a check: it acts on nothing, and it does not scroll the page with the hand."""
+    boxes = {"#far": {"x": 400.0, "y": 1500.0, "width": 100.0, "height": 40.0}}
+    page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    page.injected_fake.conn.scroll_room = 2000.0
+    page.frame.op_click({"selector": "#far", "trial": True, "noWaitAfter": True})
+    assert page.log == []
 
 
 @pytest.mark.parametrize("kind", ["click", "hover", "dblclick", "tap", "check"])

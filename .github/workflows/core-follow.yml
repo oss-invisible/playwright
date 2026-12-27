@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   propose:
     if: github.ref_name == github.event.repository.default_branch
@@ -52,6 +58,7 @@ jobs:
   tests:
     if: startsWith(github.ref_name, 'follow/')
     uses: ./.github/workflows/tests.yml
+    secrets: inherit
     permissions:
       contents: read
       actions: read

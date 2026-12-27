@@ -197,6 +197,8 @@ class Page(ChannelOwner):
         self._close_was_called = False
         self._har_routers: List[HarRouter] = []
         self._locator_handlers: Dict[str, LocatorHandler] = {}
+        # MODIFIED by invisible_playwright: the `wait_for_load_state("networkidle")` waiting on this page (`_count_network_idle_wait`).
+        self._network_idle_waits = 0
 
         self._channel.on(
             "bindingCall",
@@ -284,6 +286,22 @@ class Page(ChannelOwner):
 
     def __repr__(self) -> str:
         return f"<Page url={self.url!r}>"
+
+    # MODIFIED by invisible_playwright.
+    def _count_network_idle_wait(self, step: int) -> None:
+        """A `wait_for_load_state("networkidle")` starts (1) or ends (-1): the server is told when the first starts and when the last ends."""
+        self._network_idle_waits += step
+        if self._network_idle_waits != (1 if step > 0 else 0):
+            return
+        try:
+            self._connection.wrap_api_call_sync(
+                lambda: self._channel.send_no_reply(
+                    "updateSubscription", None, {"event": "networkIdle", "enabled": step > 0}
+                ),
+                True,
+            )
+        except Exception:
+            pass  # a page or a connection that is gone has nothing left to tell, and the wait itself reports it
 
     def _on_frame_attached(self, frame: Frame) -> None:
         frame._page = self
@@ -1168,15 +1186,16 @@ class Page(ChannelOwner):
         self._browser_context.set_default_navigation_timeout(0)
         self._browser_context.set_default_timeout(0)
         try:
+            asked = asyncio.create_task(
+                self._browser_context._channel.send("pause", None)
+            )
             await wait_released(
-                [
-                    asyncio.create_task(
-                        self._browser_context._channel.send("pause", None)
-                    ),
-                    self._closed_or_crashed_future,
-                ],
+                [asked, self._closed_or_crashed_future],
                 return_when=asyncio.FIRST_COMPLETED,
             )
+            # invisible: a visible window is answered with an error (there is no Inspector here), which must reach the caller.
+            if asked.done() and not self._closed_or_crashed_future.done():
+                asked.result()
         finally:
             self._browser_context._set_default_navigation_timeout_impl(
                 default_navigation_timeout

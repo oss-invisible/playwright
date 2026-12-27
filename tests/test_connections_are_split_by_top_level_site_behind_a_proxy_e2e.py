@@ -1,6 +1,6 @@
 """E2E: a browser behind an HTTP, an HTTPS and a SOCKS5 proxy keeps a connection of its own for each top-level site, as retail connected directly does.
 
-What a page reads. Retail Firefox 159 partitions its network state by top-level site (``privacy.partition.network_state``, true by default): a fetch to the same third-party name from the page of a second
+What a page reads. Retail Firefox 162 partitions its network state by top-level site (``privacy.partition.network_state``, true by default): a fetch to the same third-party name from the page of a second
 top-level site does not find the connection the first site's fetch opened, it opens a new one, and its Resource Timing says so (``connectEnd - connectStart`` is the time of that connection). Behind a proxy
 Firefox keeps the partition key out of the connection unless ``privacy.partition.network_state.connection_with_proxy`` is true (``StaticPrefList.yaml``, default false): ``nsHttpChannel::BeginConnect``
 and ``nsHttpChannel::ProcessAltService`` (``netwerk/protocol/http/nsHttpChannel.cpp``) take the origin attributes of the regular principal, without the partition key, for a channel that goes through a
@@ -19,7 +19,7 @@ third-party name per round. Every round is judged alone; ``ROUNDS`` of them.
 
 The arms, one lab, loopback only (the lab proxies refuse every address outside it, the names resolve at the FakeDoh and nowhere else, the machine's network and hosts file are not touched):
 
-* retail Firefox 159 connected directly, DNS over HTTPS (TRR mode 3) to the FakeDoh: the control;
+* retail Firefox 162 connected directly, DNS over HTTPS (TRR mode 3) to the FakeDoh: the control;
 * ours behind the lab HTTP proxy, the lab HTTPS proxy and the lab SOCKS5 proxy, each launched as the product launches it: the proxy goes to the core, the DoH provider and its bootstrap address are the
   FakeDoh's. There is no engine gate: the difference comes from the pref the core declares, not from the engine.
 
@@ -137,7 +137,7 @@ def _report(name: str, rounds: List[Dict[str, Any]], retail_rounds: Optional[Lis
 
 @pytest.fixture(scope="module")
 def retail_rounds(lab):
-    """Retail Firefox 159, directly connected, resolving by DoH to the FakeDoh: ``ROUNDS`` rounds, read once per module."""
+    """Retail Firefox 162, directly connected, resolving by DoH to the FakeDoh: ``ROUNDS`` rounds, read once per module."""
     with retail_tab(lab) as (evaluate, pause, goto):
         return _rounds(lab, evaluate, pause, goto)
 
@@ -157,7 +157,7 @@ def test_connections_are_split_by_top_level_site_behind_a_proxy(kind, lab, retai
         elif _why("retail", round_):
             broken.append("round %d: %s" % (number + 1, " and ".join(_why("retail", round_))))
     if broken:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159, connected directly, does not open a connection of its own for the second top-level site and read its connect time (the h2 site holds "
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162, connected directly, does not open a connection of its own for the second top-level site and read its connect time (the h2 site holds "
                             "the TLS handshake of every new connection %d ms), or the lab did not see what it needs: %s%s" % (CONNECT_HOLD_MS, " | ".join(broken), _report("retail", retail_rounds)))
     with ours_tab(lab, kind, trust_model, tmp_path) as (evaluate, pause, goto, _proxy):
         ours = _rounds(lab, evaluate, pause, goto)

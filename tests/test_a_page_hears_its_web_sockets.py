@@ -21,12 +21,14 @@ pytestmark = pytest.mark.unit
 
 
 def page_of(browser):
-    """A page, and every message the server sends from now on."""
+    """A page whose client listens for its requests, and every message the server sends from now on."""
     server = browser.server
     context = server.object(server.handle(
         {"guid": browser.guid, "method": "newContext", "params": {}})["context"]["guid"])
     page = server.object(server.handle(
         {"guid": context.guid, "method": "newPage", "params": {"pageNumber": 0}})["page"]["guid"])
+    for event in ("request", "response", "requestFinished", "requestFailed"):
+        server.handle({"guid": page.guid, "method": "updateSubscription", "params": {"event": event, "enabled": True}})
     sent = []
     real = server.send_up
     server.send_up = lambda message: (sent.append(message), real(message))[1]

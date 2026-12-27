@@ -69,6 +69,10 @@ concurrency:
 # unauthenticated users failed the gates three times). user-install.yml stays
 # anonymous on purpose: it is the user's path.
 env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
@@ -80,7 +84,7 @@ jobs:
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: hunt
-      packages: xvfb openbox
+      packages: xvfb openbox libxtst6
       playwright_wrapper_ref: ${{ github.sha }}
 
   hunt:
@@ -93,6 +97,8 @@ jobs:
     env:
       TEMP: ${{ startsWith(inputs.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(inputs.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      # A browser starts only with a tracking key, signed with this laboratory secret.
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     # 18 runs of ~6 minutes plus install time. Deliberately generous: the
     # ceiling here must NEVER be the thing that stops the hunt, or we're back
     # to a killed job that explains nothing, which is the original defect.
@@ -142,6 +148,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         if: inputs.ab_network_webrtc_seed != ''
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: Fetch the published firefox binary
         run: echo "FF=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
       - name: The GeoIP database (made by the repository, same bytes every run)

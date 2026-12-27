@@ -1,9 +1,9 @@
 {
  "os": "linux",
- "source": "GitHub Actions run 43661728392 (workflow page-bytes-reference-hunt, runner image ubuntu24 20261111.370.1), wrapper commit 455d5619e5, invisible-core 64.71.0, engine firefox-64_159.0_20261114003728, seed 42, locale en-US, timezone Europe/Rome, headless=True; 2 launches, every key below is equal in all of them. `pngs`: the PNG keys, compared on their length and decoded pixels because every PNG carries a per-launch chunk. The keys c2d.measure, c2d.text.* and dom.span_boxes are from GitHub Actions run 51527390354 (compositing-linux, engine 78), equal to run 51486927515: they follow the Windows 11 font files of the bundle and the DirectWrite code built on Linux. The gl* keys of the blend, math, triangle, texture.linear, texture.mip and float_target scenes are not from that run: they are from run 51529735099 (engine run 51519461973, core b78feea18429, two launches of two reads, all equal). The older values held the readback noise, which is gone: with it declared off the published engine 77 reads the same bytes as this engine on the texture keys and on gl2.float_target (runs 51530847725 and 51530929703): the texture keys now read those bytes, and gl2.float_target moves with the noise of the interpolators.",
+ "source": "GitHub Actions run 43661728392 (workflow page-bytes-reference-hunt, runner image ubuntu24 20261111.370.1), wrapper commit 455d5619e5, invisible-core 64.71.0, engine firefox-64_159.0_20261114003728, seed 42, locale en-US, timezone Europe/Rome, headless=True; 2 launches, every key below is equal in all of them. `pngs`: the PNG keys, compared on their length and decoded pixels because every PNG carries a per-launch chunk. The keys c2d.measure, c2d.text.* and dom.span_boxes are from GitHub Actions run 51527390354 (compositing-linux, engine 78), equal to run 51486927515: they follow the Windows 11 font files of the bundle and the DirectWrite code built on Linux. The gl* keys of the blend, math, triangle, texture.linear, texture.mip and float_target scenes are not from that run: they are from run 51529735099 (engine run 51519461973, core b78feea18429, two launches of two reads, all equal). The older values held the readback noise, which is gone: with it declared off the published engine 77 reads the same bytes as this engine on the texture keys and on gl2.float_target (runs 51530847725 and 51530929703): the texture keys now read those bytes, and gl2.float_target moves with the noise of the interpolators. The keys c2d.composite.getImageData, c2d.image.getImageData, c2d.image.jpeg, c2d.image.png, c2d.image.toBlob, c2d.image.webp and env.ua are read from retail Firefox 162.0.2 (win64, BuildID 20261218144139, installer sha256 5c5920bc40f1bc130adfefa1a97ccf39153f9fac7ebcacbb40788f605a7d7b93) on two windows-2025 runners, GitHub Actions run 52039786727 (workflow retail-reference-pages), four warm reads all equal, and they are what the engine 162 reads on Linux and Windows (run 52043218156). The c2d keys changed with Firefox 162, whose premultiply and unpremultiply of canvas pixels round to nearest (gfx/2d/Swizzle.cpp, gfx/2d/SwizzleGeneric.h). gl1.triangle.drawImage and gl2.triangle.drawImage are what the engine 162 reads (run 52043218156), like the other keys of the triangle scene with the interpolator noise of the engine on; the test also checks that each is the readPixels of the same page unpremultiplied as Firefox 162 does (gfx/2d/Swizzle.cpp).",
  "keys": {
   "c2d.composite.getImageData": {
-   "h": "df65ebe03bf31",
+   "h": "1ec7457e27445a",
    "n": 131072
   },
   "c2d.composite.jpeg": {
@@ -19,16 +19,16 @@
    "n": 352800
   },
   "c2d.image.getImageData": {
-   "h": "8218d41a1794c",
+   "h": "94de3e601f2b7",
    "n": 76800
   },
   "c2d.image.jpeg": {
-   "h": "125de65c968e30",
+   "h": "114e69d9a9e9b5",
    "n": 7315
   },
   "c2d.image.webp": {
-   "h": "26ea5dc80f98c",
-   "n": 5659
+   "h": "117b8ff03c9e72",
+   "n": 5671
   },
   "c2d.measure": {
    "h": "852ac4019f10c",
@@ -113,7 +113,7 @@
    "s": "[1920,1080,1920,1032,24,24]"
   },
   "env.ua": {
-   "s": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0"
+   "s": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0"
   },
   "gl1.anisotropy": {
    "s": "16"
@@ -180,7 +180,7 @@
    "n": 16384
   },
   "gl1.triangle.drawImage": {
-   "h": "17e382ee83a1fe",
+   "h": "16920f81ad3622",
    "n": 36864
   },
   "gl1.triangle.readPixels": {
@@ -266,7 +266,7 @@
    "n": 16384
   },
   "gl2.triangle.drawImage": {
-   "h": "17e382ee83a1fe",
+   "h": "16920f81ad3622",
    "n": 36864
   },
   "gl2.triangle.readPixels": {
@@ -315,18 +315,18 @@
    "sha256": "a294763c6eca0c9178d09052cfaa5ac92932d8cf32909f31bbb387810d473310"
   },
   "c2d.image.png": {
-   "n": 19502,
+   "n": 19526,
    "w": 160,
    "h": 120,
    "ct": 6,
-   "sha256": "51bc3789f2e238dfbf8899eb7a965a4f04d3e0e7f2246b1bd3cfdc9597bd2a77"
+   "sha256": "ca92da197c467966ab34af1e6c50f48047ff91107532177de34bf2ef41a88ecf"
   },
   "c2d.image.toBlob": {
-   "n": 14610,
+   "n": 14626,
    "w": 160,
    "h": 120,
    "ct": 6,
-   "sha256": "51bc3789f2e238dfbf8899eb7a965a4f04d3e0e7f2246b1bd3cfdc9597bd2a77"
+   "sha256": "ca92da197c467966ab34af1e6c50f48047ff91107532177de34bf2ef41a88ecf"
   },
   "c2d.offscreen.convertToBlob": {
    "n": 2687,

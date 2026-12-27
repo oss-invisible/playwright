@@ -1,4 +1,4 @@
-"""E2E: the FIRST visit of a request behind a SOCKS5 proxy to a site that has an HTTP/3 HTTPS record reads as retail Firefox 159 in TRR mode 3 does with Happy Eyeballs on, the value the core declares (the cells "first visit, https" and "first visit, http"):
+"""E2E: the FIRST visit of a request behind a SOCKS5 proxy to a site that has an HTTP/3 HTTPS record reads as retail Firefox 162 in TRR mode 3 does with Happy Eyeballs on, the value the core declares (the cells "first visit, https" and "first visit, http"):
 HTTP/2 on an ``https`` navigation, which connects before the record has come back, and HTTP/3 on an ``http`` navigation, which the record upgrades.
 
 What it proves. The reference is the user at home: retail Firefox with the rollouts the core declares, ``network.http.happy_eyeballs_enabled`` true among them. The engine runs Happy Eyeballs behind the SOCKS5 proxy of the session
@@ -42,7 +42,7 @@ lab CA the profiles trust). A new name of the zone with its A record; the FakeDo
 The prefs of both browsers: ``network.http.http3.disable_when_third_party_roots_found`` false (``_dualstack_cells.HTTP3_PREFS``: Firefox turns HTTP/3 off when the chain of a connection does not end on a built-in root, and the root of the lab
 cannot be one; a user whose site has a certificate of a built-in root has HTTP/3). Retail is also given ``_trr_columns.RETAIL_USER_PREFS`` (the connectivity check decides whether a channel asks the HTTPS record, ``canUseHTTPSRRonNetwork``).
 
-The arms. Retail Firefox 159 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip), directly connected, resolving by DoH to the FakeDoh (``_proxy_lab.RETAIL_PREFS`` plus ``network.trr.mode`` 3 and the provider of the lab),
+The arms. Retail Firefox 162 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip), directly connected, resolving by DoH to the FakeDoh (``_proxy_lab.RETAIL_PREFS`` plus ``network.trr.mode`` 3 and the provider of the lab),
 on a profile that already trusts the lab CA, one new name and one fresh browser for each:
 * ``retail, HE off``: ``network.http.happy_eyeballs_enabled`` false (the default of a release build, modules/libpref/init/StaticPrefList.yaml:17339);
 * ``retail, HE on``: the same pref true: the reference;
@@ -149,7 +149,7 @@ def _listing(readings: Dict[str, Dict[str, Any]], labels: List[str]) -> str:
 def _control(readings: Dict[str, Dict[str, Any]], expected: Dict[str, Any]) -> None:
     listing = _listing(readings, list(expected))
     if any(readings[label]["key"] != key or not readings[label]["asked"] for label, key in expected.items()):
-        raise BrokenControl("retail Firefox 159 in TRR mode 3 did not read the first visit the controls expect (%s; every arm with the HTTPS question received), so the lab or the reference is broken and this says nothing about ours. %s"
+        raise BrokenControl("retail Firefox 162 in TRR mode 3 did not read the first visit the controls expect (%s; every arm with the HTTPS question received), so the lab or the reference is broken and this says nothing about ours. %s"
                             % ("; ".join("%s: %s" % (label, key) for label, key in expected.items()), listing))
 
 

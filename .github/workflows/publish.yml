@@ -21,6 +21,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
@@ -84,13 +88,22 @@ jobs:
         with:
           python-version: "3.12"
 
-      # The series keeps the list of the defects it knows of; while one is open nothing that carries its engine is published.
+      # The series keeps the list of the defects it knows of; while one is open nothing that carries its engine is published. The series is private: it is
+      # read with a token of the engine's repository, and this log, which is public, gets the verdict and nothing of the series.
+      - name: The token of the engine's repository
+        id: series
+        uses: ./.github/actions/engine-token
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
       - name: The defect list of the series
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
-          repository: oss-invisible/firefox_antidetect_patch
+          repository: oss-invisible/engine
           ref: main
           path: .series
+          token: ${{ steps.series.outputs.token }}
+          persist-credentials: false
           # The whole of tools/ and of the decisions: open_defects.py imports its neighbours, and a failure names a decision file.
           sparse-checkout: |
             tools/
@@ -100,8 +113,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python .series/tools/open_defects.py --file .series/tools/open-defects.json --regressions .series/tools/regressions.json --kind release --release "${VERSION%%.*}"
-          rm -rf .series
+          if > /dev/null 2>&1 python .series/tools/open_defects.py --file .series/tools/open-defects.json --regressions .series/tools/regressions.json --kind release --release "${VERSION%%.*}"
+          then
+            echo "PASS open-defects: no known defect of the engine holds release ${VERSION%%.*}"
+            rm -rf .series
+          else
+            rm -rf .series
+            echo "FAIL open-defects: a known defect of the engine holds release ${VERSION%%.*}, or its list cannot be judged; the detail is not printed here, reproduce it in oss-invisible/engine with tools/open_defects.py"
+            exit 1
+          fi
 
       # The engine of this number is public, and its seal is the one the signed verdict must have proved.
       - name: engine-published (the release of the engine exists and its seal is the released file)
@@ -221,6 +241,8 @@ jobs:
       actions: read
     with:
       digests: ${{ needs.verify.outputs.digests }}
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   # The check the tag rule asks for on the commit: green only when the signature holds and, for an upload, the install holds.
   gate:

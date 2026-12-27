@@ -30,7 +30,7 @@ What each case reads:
 * C, ours: before the change the page has an IPv6 host in the /64 of the first exit; after the exit lost IPv6, on the same page and on a new page, it still has one in that /64 (no road was sent, the road of the launch stays), while the zone and
   the position follow.
 * D, ours: as said above, for each of ``refuse``, ``hold`` and ``drop``.
-* retail Firefox 159 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip), behind the same gateway by its prefs, in the three cases (and in the three modes of D): the launch succeeds, the page loads before and after ``declare_exit``, and a page loaded after it loads.
+* retail Firefox 162 (``INVPW_RETAIL_FIREFOX``; a missing reference is red, never a skip), behind the same gateway by its prefs, in the three cases (and in the three modes of D): the launch succeeds, the page loads before and after ``declare_exit``, and a page loaded after it loads.
   Its host candidates are those of the machine, not of the exit, so retail is judged on the outcome only.
 
 The declared difference, B: ``IPV6_HOST_AFTER_A_FAMILY_CHANGE``. It is the known limit of this version (CHANGELOG, "Known limit: when the exit changes family (it gains or loses IPv6), the road and the network WebRTC declares stay those of the launch";
@@ -47,7 +47,7 @@ meets one of them is not a failed measurement: the UDP of the new exit is not ca
 REFERENCE: ours launched afresh behind a gateway already on the SECOND exit (``SECOND_EXIT``, ``V6_OTHER_EXIT``) with ``udp_from_now(mode)`` called before the launch, so that its first measurement meets the mode, and one page that gathers once. Ours, with the exit IPv4 and IPv6 (``V6_EXIT``
 to ``V6_OTHER_EXIT``) as in A and the gateway set to the mode just before the change, reads: the gateway did receive an ASSOCIATE after the switch (without it the cell judges nothing: that red is "stuck", named, and it is not an outcome; it prints what the gateway saw), the page opens,
 the zone and the position are those of the new exit, a page opened after the change gathers as the reference does (the class of its IPv6 hosts is the reference's: none, all in the /64 of the second exit, all in the /64 of the first, or other; held until the product says it, with the guard), and no IPv6 host is in
-the /64 of the FIRST exit (the old exit is not left declared). Retail Firefox 159 behind the same gateway, with the same switch and the same change, is judged on the outcome only (the launch succeeds and the pages load): it sends no ASSOCIATE, so there is no counter to wait for in its case,
+the /64 of the FIRST exit (the old exit is not left declared). Retail Firefox 162 behind the same gateway, with the same switch and the same change, is judged on the outcome only (the launch succeeds and the pages load): it sends no ASSOCIATE, so there is no counter to wait for in its case,
 and the number the gateway counted is printed for information.
 
 Prediction of the red (a reasoning, not a run): on a wrapper without the road that follows the exit, an engine that takes the IPv6 host from the road it is sent is never told the second road and reads the IPv6 host from the road of the launch, so the two "after" tests of A read the /64 of the
@@ -336,7 +336,7 @@ def ours_behind_the_exit_that_changes(firefox_binary: str, declared: Any, mode: 
 
 
 def retail_through_a_change(v6_before: Optional[str], v6_after: Optional[str], udp_mode: Optional[str] = None) -> Dict[str, Any]:
-    """Retail Firefox 159 behind the gateway: the page, before the change, on the same page after it, and a page loaded after it. With ``udp_mode`` the gateway meets the UDP ASSOCIATEs that come from just before the change with that mode."""
+    """Retail Firefox 162 behind the gateway: the page, before the change, on the same page after it, and a page loaded after it. With ``udp_mode`` the gateway meets the UDP ASSOCIATEs that come from just before the change with that mode."""
     with Sites() as sites, coherent(exit_ip=EXIT, exit_ip6=v6_before) as gateway:
         serve(sites)
         prefs = dict(RETAIL_PREFS)

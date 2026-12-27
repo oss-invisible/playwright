@@ -54,6 +54,8 @@ def page_of(browser):
     server = browser.server
     context = server.object(server.handle(
         {"guid": browser.guid, "method": "newContext", "params": {}})["context"]["guid"])
+    # A listener, as `page.on("request")` leaves one: the server tells a request to whoever listens.
+    server.handle({"guid": context.guid, "method": "updateSubscription", "params": {"event": "request", "enabled": True}})
     return context, server.object(server.handle(
         {"guid": context.guid, "method": "newPage", "params": {"pageNumber": 0}})["page"]["guid"])
 
