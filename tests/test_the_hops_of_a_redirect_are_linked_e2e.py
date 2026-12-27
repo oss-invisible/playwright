@@ -6,6 +6,7 @@ import http.server
 import importlib
 import threading
 
+import _reference_profile
 import pytest
 
 CHAINS = {"/a": "/b", "/b": "/c", "/fa": "/fb", "/fb": "/fc"}
@@ -62,7 +63,7 @@ def test_the_hops_of_a_redirect_are_linked_as_on_stock(firefox_binary):
 
     async def on_stock():
         async with stock_playwright() as p:
-            browser = await p.firefox.launch()
+            browser = await p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
             try:
                 return await _chains(browser, base)
             finally:

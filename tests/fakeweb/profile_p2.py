@@ -16,6 +16,8 @@ import re
 import time
 from urllib.parse import parse_qsl, urlsplit
 
+import _reference_profile
+
 from fakeweb import sites
 from fakeweb.profile_p4 import HANG_GUARD_MS, at_the_site, first_line, timed_out
 
@@ -511,7 +513,7 @@ def run_on_candidate(sync_playwright, binary, origin, patterns, repetitions, lif
 
 def run_on_stock(sync_playwright, origin, patterns, repetitions, **kw):
     with sync_playwright() as p:
-        browser = p.firefox.launch()
+        browser = p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
         try:
             return drive(browser, origin, patterns, repetitions, **kw)
         finally:

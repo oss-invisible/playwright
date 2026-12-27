@@ -13,6 +13,7 @@ Known-bad input: a serializer that reads the property of that name from the page
 """
 from __future__ import annotations
 
+import _reference_profile
 import pytest
 from _popup_geometry import in_a_thread_of_its_own
 from _stock_twin import stock_client
@@ -60,7 +61,7 @@ def test_a_key_named_wrapped_js_object_costs_the_page_no_reading(firefox_binary)
 
     def on_stock():
         with stock_client()() as p:
-            browser = p.firefox.launch()
+            browser = p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
             try:
                 return _read(browser)
             finally:

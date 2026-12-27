@@ -15,6 +15,7 @@ import contextlib
 import http.server
 import threading
 
+import _reference_profile
 import pytest
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
@@ -113,7 +114,7 @@ def test_a_point_that_is_covered_is_reached_by_another_scroll_as_on_stock(firefo
     with _server() as port:
         def on_stock():
             with stock_client()() as p:
-                browser = p.firefox.launch()
+                browser = p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
                 try:
                     return _told(browser, port)
                 finally:

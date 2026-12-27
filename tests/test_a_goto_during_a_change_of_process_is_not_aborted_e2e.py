@@ -43,6 +43,7 @@ from _navigation_moved_trace import moved_lines, navigation_ids_of, read_trace
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
 from _stock_twin import OwnDisplay, stock_client
+import _reference_profile
 
 pytestmark = pytest.mark.e2e
 
@@ -186,7 +187,7 @@ def check_requests(failures, requests, expected, stock_requests, stock_failed, s
 def on_stock(sites, steps=rounds):
     def run():
         with stock_client()() as p, OwnDisplay() as display:
-            browser = p.firefox.launch(headless=False, env=display.environ())
+            browser = p.firefox.launch(headless=False, env=display.environ(), firefox_user_prefs=_reference_profile.prefs())
             try:
                 return steps(browser.new_context(), sites)
             finally:

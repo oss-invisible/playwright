@@ -17,6 +17,7 @@ import websockets  # noqa: F401 - the dev extra installs it: a missing one is a 
 from websockets.sync.server import serve
 
 from _servers import LocalServer
+import _reference_profile
 
 pytestmark = pytest.mark.e2e
 
@@ -182,7 +183,7 @@ def test_the_web_sockets_of_a_page_are_told_as_on_stock(firefox_binary, servers)
 
     async def on_stock():
         async with stock_playwright() as p:
-            browser = await p.firefox.launch()
+            browser = await p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
             try:
                 return await _what_the_client_is_told(browser, *servers)
             finally:

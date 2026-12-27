@@ -25,6 +25,7 @@ import time
 import zlib
 from http.server import BaseHTTPRequestHandler
 
+import _reference_profile
 import pytest
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
@@ -219,7 +220,7 @@ def test_a_broken_gzip_body_ends_as_on_stock(firefox_binary, case):
     with _site() as site:
         def on_stock():
             with stock_client()() as p, OwnDisplay() as display:
-                browser = p.firefox.launch(headless=False, env=display.environ())
+                browser = p.firefox.launch(headless=False, env=display.environ(), firefox_user_prefs=_reference_profile.prefs())
                 try:
                     return _reading(browser, read, site)
                 finally:

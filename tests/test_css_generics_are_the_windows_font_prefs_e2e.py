@@ -21,6 +21,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List
 
+import _reference_profile
 import pytest
 from _font_families import FAMILIES
 
@@ -182,6 +183,8 @@ def capture(retail: str) -> None:
         for name, value in (("browser.shell.checkDefaultBrowser", "false"), ("browser.aboutwelcome.enabled", "false"),
                             ("datareporting.policy.dataSubmissionEnabled", "false"), ("app.update.disabledForTesting", "true")):
             fh.write('user_pref("%s", %s);\n' % (name, value))
+        for name, value in _reference_profile.prefs().items():
+            fh.write("user_pref(%s, %s);\n" % (json.dumps(name), json.dumps(value)))
     process = subprocess.Popen([retail, "-headless", "-no-remote", "-wait-for-browser", "-profile", profile, "http://127.0.0.1:%d/" % server.server_port],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:

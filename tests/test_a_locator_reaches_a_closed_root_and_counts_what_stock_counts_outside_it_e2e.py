@@ -10,6 +10,7 @@ from __future__ import annotations
 import threading
 from http.server import BaseHTTPRequestHandler
 
+import _reference_profile
 import pytest
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
@@ -77,7 +78,7 @@ def test_locator_counts_differ_from_stock_only_by_what_the_closed_roots_hold(fir
     try:
         def on_stock():
             with stock_client()() as p:
-                browser = p.firefox.launch()
+                browser = p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
                 try:
                     return _read(browser, url)
                 finally:

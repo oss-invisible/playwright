@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler
 import pytest
 
 from _servers import LocalServer
+import _reference_profile
 
 pytestmark = pytest.mark.e2e
 
@@ -93,7 +94,7 @@ def test_a_mock_of_another_origin_is_read_as_on_stock(firefox_binary, site):
 
     async def on_stock():
         async with stock_playwright() as p:
-            browser = await p.firefox.launch()
+            browser = await p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
             try:
                 return await _what_the_page_reads(browser, site)
             finally:

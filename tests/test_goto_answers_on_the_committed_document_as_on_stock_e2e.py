@@ -8,6 +8,7 @@ from __future__ import annotations
 import http.server
 import threading
 
+import _reference_profile
 import pytest
 from _persona_live import stock_playwright
 from _popup_geometry import in_a_thread_of_its_own
@@ -62,7 +63,7 @@ def test_goto_answers_on_the_committed_document_when_the_page_moves_on_as_on_sto
 
     def on_stock():
         with stock_playwright()() as p:
-            browser = p.firefox.launch()
+            browser = p.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
             try:
                 return _goto_on_a_page_that_moves_on(browser, base, arrived, release)
             finally:

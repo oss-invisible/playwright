@@ -148,6 +148,7 @@ import ci_published_set as published_set  # noqa: E402  (install_candidate: the 
 import ci_host_gate as gate  # noqa: E402  (SEEDS)
 import ci_crash_evidence as crash  # noqa: E402  (the exit code is red, and what a bad end left is saved)
 from ci_crash_evidence import CrashWatcher, crash_report_dirs  # noqa: E402  (the collectors every launch shares)
+import _reference_profile  # noqa: E402  (what every launch of a reference is born with)
 
 FORMAT = "ab-host/2"
 EXPECTED_FORMAT = "ab-host-expected/1"
@@ -3139,7 +3140,7 @@ def run_stock(leg: str, audit_dir=None) -> dict:
                     return not_started(STOCK_NOT_INSTALLED % exe)
                 stock_phase("launch")
                 try:
-                    browser = p.firefox.launch(headless=True)
+                    browser = p.firefox.launch(headless=True, firefox_user_prefs=_reference_profile.prefs())
                 except Exception as exc:  # noqa: BLE001 - the reason is the verdict's
                     return not_started("the stock Firefox of Playwright did not start: %s" % (str(exc).strip().splitlines() or [repr(exc)])[0][:300])
                 parent = stock_browser_parent()

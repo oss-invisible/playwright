@@ -21,6 +21,7 @@ from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
 from _stock_twin import BrokenControl, OwnDisplay, stock_client
 from _waits import GESTURE_NEVER_EXPIRES, round_trip, wait_until
+import _reference_profile
 
 pytestmark = pytest.mark.e2e
 
@@ -123,7 +124,7 @@ def sites():
 def on_stock(sites, steps):
     def run():
         with stock_client()() as p, OwnDisplay() as display:
-            browser = p.firefox.launch(headless=False, env=display.environ(), firefox_user_prefs=GESTURE_NEVER_EXPIRES)
+            browser = p.firefox.launch(headless=False, env=display.environ(), firefox_user_prefs=_reference_profile.prefs(GESTURE_NEVER_EXPIRES))
             try:
                 return steps(browser.new_context(), sites)
             finally:

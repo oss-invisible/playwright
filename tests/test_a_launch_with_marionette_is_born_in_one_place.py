@@ -8,9 +8,11 @@ arguments of Marionette by hand has the prefs of its author, who can forget that
 from __future__ import annotations
 
 import ast
+import json
 from pathlib import Path
 
 import _marionette
+import _reference_profile
 
 HERE = Path(__file__).resolve()
 REPO = HERE.parents[1]
@@ -95,11 +97,13 @@ def test_a_launch_born_there_has_the_recommended_prefs_off(tmp_path):
     asked = {"remote.prefs.recommended": True, "marionette.port": None, "a.b": 1}
     held = {"remote.prefs.recommended": False, "marionette.port": 0, "a.b": 1}
     ours, stock = _marionette.launch(asked), _marionette.stock_launch(asked)
-    assert ours["extra_prefs"] == held and stock["firefox_user_prefs"] == held
+    # A reference (stock) also has the notices seen; ours takes them from the core.
+    assert ours["extra_prefs"] == held and stock["firefox_user_prefs"] == _reference_profile.prefs(held)
     assert ours["extra_args"] == stock["args"] == ["-marionette", "-remote-allow-system-access"]
     assert _marionette.launch()["extra_prefs"] == {"marionette.port": 0, "remote.prefs.recommended": False}
     argv = _marionette.command("firefox", tmp_path, asked, "-first-startup")
     assert argv == ["firefox", "-no-remote", "-profile", str(tmp_path), "-marionette", "-remote-allow-system-access", "-first-startup", "about:blank"]
-    assert (tmp_path / "user.js").read_text(encoding="utf-8") == 'user_pref("a.b", 1);\nuser_pref("marionette.port", 0);\nuser_pref("remote.prefs.recommended", false);\n'
+    written = sorted(_reference_profile.prefs(held).items())
+    assert (tmp_path / "user.js").read_text(encoding="utf-8") == "".join("user_pref(%s, %s);\n" % (json.dumps(name), json.dumps(value)) for name, value in written)
     _marionette.command("firefox", tmp_path, asked, recommended=True)
     assert 'user_pref("remote.prefs.recommended", true);\n' in (tmp_path / "user.js").read_text(encoding="utf-8")

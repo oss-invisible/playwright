@@ -14,6 +14,8 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
+import _reference_profile
+
 _ARGS = ("-marionette", "-remote-allow-system-access")
 #: What every launch with Marionette holds.
 PREFS = {"remote.prefs.recommended": False}
@@ -35,12 +37,12 @@ def launch(extra: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
 
 
 def stock_launch(extra: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
-    """The keywords of ``firefox.launch`` of a Playwright client."""
-    return {"args": list(_ARGS), "firefox_user_prefs": prefs(extra)}
+    """The keywords of ``firefox.launch`` of a Playwright client, a reference."""
+    return {"args": list(_ARGS), "firefox_user_prefs": prefs(_reference_profile.prefs(extra))}
 
 
 def command(executable: str, profile: Any, user_prefs: Mapping[str, Any], *before_url: str, recommended: bool = False) -> List[str]:
-    """Writes ``user.js`` into ``profile`` and returns the command line of a Firefox started by hand with Marionette, on ``about:blank``."""
-    written = sorted(prefs(user_prefs, recommended=recommended).items())
+    """Writes ``user.js`` into ``profile`` and returns the command line of a Firefox started by hand with Marionette (a reference), on ``about:blank``."""
+    written = sorted(prefs(_reference_profile.prefs(user_prefs), recommended=recommended).items())
     Path(profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(name), json.dumps(value)) for name, value in written), encoding="utf-8")
     return [executable, "-no-remote", "-profile", str(profile), *_ARGS, *before_url, "about:blank"]

@@ -13,6 +13,7 @@ from __future__ import annotations
 import threading
 from http.server import BaseHTTPRequestHandler
 
+import _reference_profile
 import pytest
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
@@ -127,7 +128,7 @@ def _ours(firefox_binary, url, **options):
 def _stock(url):
     def run():
         with stock_client()() as p, OwnDisplay() as display:
-            browser = p.firefox.launch(headless=False, env=display.environ())
+            browser = p.firefox.launch(headless=False, env=display.environ(), firefox_user_prefs=_reference_profile.prefs())
             try:
                 return _click(browser, url)
             finally:

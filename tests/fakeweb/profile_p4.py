@@ -29,6 +29,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 from fakeweb import journey_site
+import _reference_profile
 
 BLOCKED = ("image", "media")
 #: The guard against a HANG, not a measure of the speed of the machine: the deadline of every wait of the walk that has no time of its own
@@ -945,7 +946,7 @@ def run_on_stock(sync_playwright, origin_a, origin_o, rounds=1, moz_log_dir=None
         with _engine_log("stock", moz_log_dir, evidence_dir) as folder:
             # The explicit env carries MOZ_LOG and never DEBUG* (`_client_log` has already put the environment back); without `env` the
             # driver would give the browser the environment it started with, and MOZ_LOG set after that would not reach it.
-            browser = pw.firefox.launch(env=dict(os.environ)) if folder else pw.firefox.launch()
+            browser = pw.firefox.launch(env=dict(os.environ), firefox_user_prefs=_reference_profile.prefs()) if folder else pw.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
         try:
             return drive(browser, origin_a, origin_o, rounds, **kw)
         finally:

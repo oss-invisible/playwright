@@ -15,6 +15,7 @@ import pytest
 from _fission_frames import Sites, launch, new_page, wait_for
 from _persona_live import stock_playwright
 from _popup_geometry import in_a_thread_of_its_own
+import _reference_profile
 
 pytestmark = pytest.mark.e2e
 
@@ -77,7 +78,7 @@ def _as_stock(page, sites, steps):
     """`steps(page, sites)` returns the names it read: on stock Playwright's Firefox first, then on ours, equal."""
     def on_stock():
         with stock_playwright()() as p:
-            browser = p.firefox.launch(headless=True)
+            browser = p.firefox.launch(headless=True, firefox_user_prefs=_reference_profile.prefs())
             try:
                 control = browser.new_page()
                 control.goto(sites.url("A", "/top"))
