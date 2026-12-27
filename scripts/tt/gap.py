@@ -3,6 +3,7 @@ page and reads the same numbers; the arms differ in one thing from the arm befor
 
     python scripts/tt/gap.py <engine> <engine preloaded> <engine preloaded, no actor> <engine preloaded, no agents> <out.json>
 """
+import ctypes
 import json
 import os
 import statistics
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from ctypes import wintypes
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,6 +37,16 @@ win.focus();
 win.moveTo(0, 0);
 const box = win.gBrowser.selectedBrowser;
 win.resizeBy(w - box.clientWidth, h - box.clientHeight);"""
+
+
+def real_window():
+    """The size and class of the window Windows has in front: what the screen really holds, next to what the page reads."""
+    user32 = ctypes.windll.user32
+    hwnd = user32.GetForegroundWindow()
+    rect, cls = wintypes.RECT(), ctypes.create_unicode_buffer(64)
+    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    user32.GetClassNameW(hwnd, cls, 64)
+    return [rect.right - rect.left, rect.bottom - rect.top, cls.value]
 
 
 def resize(call):
@@ -73,7 +85,9 @@ class Marionette:
 
     def read(self):
         self.switch(self.handle)
-        return json.loads(self.call("content", "WebDriver:ExecuteScript", {"script": "return JSON.stringify(%s);" % READ, "args": []})["value"])
+        row = json.loads(self.call("content", "WebDriver:ExecuteScript", {"script": "return JSON.stringify(%s);" % READ, "args": []})["value"])
+        row["real"] = real_window()
+        return row
 
     def close(self):
         self.switch(self.handle)
@@ -165,18 +179,16 @@ def main():
     os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
     product, product_env = product_profile(engine)
     both = dict(product, **RETAIL_FOCUS_PREFS)
-    sessions = [retail_like(retail_executable(), dict(RETAIL_FOCUS_PREFS)), retail_like(retail_executable(), both),
-                retail_like(preloaded, both, product_env), retail_like(noactor, both, product_env)]
-    workers = [Worker(preloaded, 2841, "job"), Worker(noagents, 2842, "job"), Worker(preloaded, 2843, "job"), Worker(preloaded, 2844, "hidden")]
+    bare = dict(RETAIL_FOCUS_PREFS)
+    sessions = [retail_like(retail_executable(), dict(RETAIL_FOCUS_PREFS)), retail_like(preloaded, both, product_env),
+                retail_like(preloaded, bare, product_env), retail_like(preloaded, both), retail_like(preloaded, bare)]
+    workers = []
     drivers = {
         "1 retail": Marionette(sessions[0].call),
-        "2 retail, product prefs": Marionette(sessions[1].call),
-        "3a ours, no pipe, product prefs": Marionette(sessions[2].call),
-        "3b ours, no pipe, no actor, product prefs": Marionette(sessions[3].call),
-        "4a product (pipe), Marionette window, agents": Marionette(workers[0].call),
-        "4 product (pipe), Marionette window, no agents": Marionette(workers[1].call),
-        "5v product, client page, job desktop": Client(workers[2]),
-        "5 product as it is: client page, hidden desktop": Client(workers[3]),
+        "3a ours, no pipe, product prefs, product env": Marionette(sessions[1].call),
+        "3c ours, no pipe, no product prefs, product env": Marionette(sessions[2].call),
+        "3d ours, no pipe, product prefs, no env": Marionette(sessions[3].call),
+        "3e ours, no pipe, no product prefs, no env": Marionette(sessions[4].call),
     }
     site = run.Site("127.0.0.1")
     rows, order = [], list(drivers)
