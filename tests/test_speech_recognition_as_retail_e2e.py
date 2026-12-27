@@ -235,6 +235,7 @@ def test_the_time_of_an_answer_without_the_catalogue_is_the_time_of_the_session_
         _first_and_later(session), _first_and_later(declared), _margins(session), _first_and_later(broken), session, declared, broken)
     assert _as_the_session(declared, session), numbers
     assert not _as_the_session(broken, session), "the test is blind: a road told to wait nothing reads as the session's. " + numbers
+    assert False, "PROBELINE " + numbers
 
 
 def test_with_only_the_session_s_road_the_catalogue_is_asked_as_retail_asks_it(firefox_binary, engine_reaches, gateway, site, catalogue):
