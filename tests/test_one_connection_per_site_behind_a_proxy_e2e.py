@@ -42,8 +42,9 @@ ROADS = {"http": ("http", False, False), "https": ("https", False, False), "http
 HTTPS_VISITS = 5
 #: Visits behind an HTTPS proxy that speaks HTTP/2. Each visit is a new top-level site, so a new session with the proxy, and the browser reports that session under the site
 #: it was opened for: a browser that took it for a connection to the site does so only when the address of the name is known before the handshake with the proxy ends. Both
-#: happen inside the browser, and all it sends after it has the address goes over that session, so the lab cannot order them. A browser that took it so was seen on 2 of 5
-#: visits: 5 visits would miss it about 8 times in 100, 15 about 5 times in 10000.
+#: happen inside the browser, and all it sends after it has the address goes over that session, so the lab cannot order them. Against a browser without the hook of the engine
+#: that keeps the session from being taken so, this test is red only in some runs, 15 visits too: a green run does not prove the hook is there. Both without the hook:
+#: https://github.com/oss-invisible/playwright/actions/runs/52023388046 (red), https://github.com/oss-invisible/playwright/actions/runs/52027857556 (green).
 H2_PROXY_VISITS = 15
 
 
