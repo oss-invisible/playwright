@@ -157,6 +157,72 @@
    "SitkaText": true,
    "SitkaTextItalic": true
   },
+  "axes": {
+   "Bahnschrift 400 condensed": [
+    293.3333435058594,
+    3511040384
+   ],
+   "Bahnschrift 400 normal": [
+    394.5833435058594,
+    3424974964
+   ],
+   "Bahnschrift 500 condensed": [
+    293.3333435058594,
+    3511040384
+   ],
+   "Bahnschrift 500 normal": [
+    394.5833435058594,
+    3424974964
+   ],
+   "Bahnschrift 550 condensed": [
+    293.3333435058594,
+    1231411600
+   ],
+   "Bahnschrift 550 normal": [
+    394.5833435058594,
+    447485250
+   ],
+   "Bahnschrift 600 condensed": [
+    293.3333435058594,
+    1231411600
+   ],
+   "Bahnschrift 600 normal": [
+    394.5833435058594,
+    447485250
+   ],
+   "Segoe UI Variable 400 condensed": [
+    378.45001220703125,
+    3425003809
+   ],
+   "Segoe UI Variable 400 normal": [
+    378.45001220703125,
+    3425003809
+   ],
+   "Segoe UI Variable 500 condensed": [
+    378.45001220703125,
+    3425003809
+   ],
+   "Segoe UI Variable 500 normal": [
+    378.45001220703125,
+    3425003809
+   ],
+   "Segoe UI Variable 550 condensed": [
+    394.8666687011719,
+    3630907561
+   ],
+   "Segoe UI Variable 550 normal": [
+    394.8666687011719,
+    3630907561
+   ],
+   "Segoe UI Variable 600 condensed": [
+    394.8666687011719,
+    3630907561
+   ],
+   "Segoe UI Variable 600 normal": [
+    394.8666687011719,
+    3630907561
+   ]
+  },
   "before": {
    "Arial": true,
    "Sans Serif Collection": true,
@@ -208,10 +274,38 @@
     false,
     228.8000030517578
    ],
+   "Sitka Text": [
+    true,
+    236.73333740234375
+   ],
    "nosuchfamily": [
     false,
     228.8000030517578
    ]
+  },
+  "family_first_frame": {
+   "Segoe UI Variable Display": 252.76666259765625,
+   "Segoe UI Variable Small": 252.76666259765625,
+   "Segoe UI Variable Text": 252.76666259765625,
+   "Sitka Banner": 236.73333740234375,
+   "Sitka Display": 236.73333740234375,
+   "Sitka Heading": 236.73333740234375,
+   "Sitka Small": 236.73333740234375,
+   "Sitka Subheading": 236.73333740234375,
+   "Sitka Text": 236.73333740234375,
+   "nosuchfamily": 228.8000030517578
+  },
+  "family_first_worker": {
+   "Segoe UI Variable Display": 228.8000030517578,
+   "Segoe UI Variable Small": 228.8000030517578,
+   "Segoe UI Variable Text": 255.43333435058594,
+   "Sitka Banner": 228.8000030517578,
+   "Sitka Display": 228.8000030517578,
+   "Sitka Heading": 228.8000030517578,
+   "Sitka Small": 228.8000030517578,
+   "Sitka Subheading": 228.8000030517578,
+   "Sitka Text": 287.9333190917969,
+   "nosuchfamily": 228.8000030517578
   },
   "localized": {
    "宋体 400 normal": 208,
@@ -760,8 +854,8 @@
   }
  },
  "retail": {
-  "BuildID": "20261022150525",
-  "Version": "159.0",
-  "date": "2026-12-24"
+  "BuildID": "20261218144139",
+  "Version": "162.0.2",
+  "date": "2026-12-27"
  }
 }
