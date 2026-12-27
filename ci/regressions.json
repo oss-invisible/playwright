@@ -4220,6 +4220,17 @@
   "pr": "oss-invisible/playwright#795"
  },
  {
+  "test": "tests/test_a_waiting_passkey_request_takes_the_focus_of_its_page_as_on_retail_e2e.py::test_a_waiting_request_takes_the_focus_of_its_page_and_abort_gives_it_back",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F520: on a declared machine a page kept the focus while its passkey request waited (no blur, document.hasFocus() true), where the Windows dialog of retail Firefox takes it",
+  "fix": "oss-invisible/engine@f98d835c2c320aca96ff20667e738f01918c5639",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_persona_file_follows_the_session.py::test_a_change_of_the_exit_with_the_file_is_said_the_same_by_the_file_the_state_and_the_next_look_and_the_engine_is_sent_only_the_two_commands_it_has",
   "os": [
    "linux",
