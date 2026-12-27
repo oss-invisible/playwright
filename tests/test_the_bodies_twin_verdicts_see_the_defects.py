@@ -2,7 +2,7 @@
 
 ``tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py`` decides in pure functions over two records (retail Firefox 159 first, ours second): ``_own_problems`` (what is wrong
 with the record of one browser), ``_compare`` (ours against retail, the limits measured from retail's own spread in the run), ``_verdict`` (the message, or BROKEN CONTROL when the reference itself
-gives no reading) and ``_statistics`` (``load_SMALL``, ``y``, ``x`` and the mean of the lowest 90% of the durations of the cache hits). Without a browser, with records made here and with the
+gives no reading) and ``_statistics`` (``load_SMALL``, ``y``, ``x`` and the mean of the lowest 90% of the two times of the cache hits: the duration, and the time from the request to the response). Without a browser, with records made here and with the
 records of real runs (``tests/data/bodies_twin/``), this file proves what that verdict says:
 
 * ours with ``load_SMALL`` and ``y`` longer than retail's in every round, as the declaration of the engine has them, and every other reading as retail's is green;
@@ -12,6 +12,9 @@ records of real runs (``tests/data/bodies_twin/``), this file proves what that v
   (1 ms), before and after the bodies. Half a tick longer is green, one tick longer is red, and one tick longer is red also when one hit of retail took 9 ms (the longest tenth is left out of the
   mean, so a pause of the reference does not widen the limit); the data of a run of the candidate (ours 2, 2, 2, 1, 2 ms against retail's 1 ms, each repeated up to 200 hits) is green, with the
   difference of the two means recorded;
+* the time from the request to the response of a hit is judged as the duration is, by the same mean against the same limit, and not hit by hit: ours that reads 1 ms where retail reads 0 on
+  some hits is green while the means are less than a tick apart, half a tick longer on every hit is green, one tick longer is red and names this time and not the duration. How many hits read
+  exactly 0, ours and retail, is in the message of a red and in the record, and is not judged;
 * the difference of the engine is declared (``KNOWN_LOAD_DIFFERENCE``) and the verdict judges the readings that ``JUDGED`` names for the system of the run: ``load_SMALL`` and ``y`` on Linux,
   ``load_SMALL`` on Windows. A judged reading is green when the exact one-sided rank-sum p that ours is longer than retail, over the ``ROUNDS`` values of each browser, is at most ``ALPHA``
   (``_rank_sum_p``); above it, that reading is red on a line of its own that names it and says "the difference is closed, take its declaration out of this test". ``x`` is never judged, and
@@ -64,8 +67,14 @@ STAGES = ["before", "after"]
 DATA = Path(__file__).parent / "data" / "bodies_twin"
 
 
-def _hit(duration):
-    return {"transferSize": 0, "encodedBodySize": twin.CACHED_BYTES, "decodedBodySize": twin.CACHED_BYTES, "zero_phases": list(PHASES), "duration": duration}
+#: The time from the request to the response of the hits of a stage when nothing else is given: 0 on each, as Firefox 159 reads every hit.
+NO_RESPONSE_TIME = [0.0] * twin.CACHE_HITS
+
+
+def _hit(duration, to_response=0.0):
+    """One cache hit: its duration, and ``to_response`` ms from the request to the response, which is one of the phases of zero length only when it is 0."""
+    return {"transferSize": 0, "encodedBodySize": twin.CACHED_BYTES, "decodedBodySize": twin.CACHED_BYTES, "zero_phases": list(PHASES if to_response == 0 else PHASES[:3]),
+            "requestToResponse": to_response, "duration": duration}
 
 
 def _round(diff, y, small_load):
@@ -80,10 +89,11 @@ def _restat(record):
     return record
 
 
-def _record(hits_before=RETAIL_HITS, hits_after=RETAIL_HITS, diffs=RETAIL_DIFFS, ys=RETAIL_YS, smalls=RETAIL_SMALLS, usage=4096):
+def _record(hits_before=RETAIL_HITS, hits_after=RETAIL_HITS, diffs=RETAIL_DIFFS, ys=RETAIL_YS, smalls=RETAIL_SMALLS, usage=4096, responses_before=NO_RESPONSE_TIME,
+            responses_after=NO_RESPONSE_TIME):
     """One browser's record, as ``_measure`` returns it, from the numbers given."""
     record = {"estimate": {"before": {"usage": usage, "quota": 1 << 30}, "after": {"usage": usage, "quota": 1 << 30}},
-              "cache_hit": {"before": [_hit(d) for d in hits_before], "after": [_hit(d) for d in hits_after]},
+              "cache_hit": {"before": [_hit(d, r) for d, r in zip(hits_before, responses_before)], "after": [_hit(d, r) for d, r in zip(hits_after, responses_after)]},
               "cached_requests": {"before": 1, "after": 1},
               "bodies": {"asked": twin.BODIES, "served": twin.BODIES, "received": twin.BODIES * twin.MIB},
               "rounds": [_round(diff, y, small) for diff, y, small in zip(diffs, ys, smalls)]}
@@ -195,6 +205,45 @@ def test_the_hits_of_a_run_of_the_candidate_are_green_and_the_difference_is_reco
     assert round(recorded[stage]["difference_ms"], 1) == 0.8 and recorded[stage]["retail_ms"] == 1.0, recorded
     other = "after" if stage == "before" else "before"
     assert recorded[other]["difference_ms"] == 0.0, recorded
+
+
+def _every_other(extra):
+    """The times from the request to the response of a stage where half of the hits read ``extra`` ms and the others 0."""
+    return [0.0, extra] * (twin.CACHE_HITS // 2)
+
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_a_hit_that_reads_a_response_time_where_retails_reads_0_is_green_while_the_means_are_under_a_tick_apart(stage):
+    """The regression row: a hit of Firefox 162 has a response time of its own and reads exactly 0 only when both ends fall in one tick. The verdict that compared which phases are zero hit by
+    hit was red for every hit where retail read 0 and ours did not (and the other way round)."""
+    retail = _record(**{"responses_" + stage: _every_other(twin.TICK_MS)[::-1]})
+    ours = _ours(**{"responses_" + stage: _every_other(twin.TICK_MS)})
+    assert _problems(retail, ours) == ""
+
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_a_time_to_the_response_half_a_tick_longer_than_retails_is_green(stage):
+    assert _problems(_record(), _ours(**{"responses_" + stage: [0.5 * twin.TICK_MS] * twin.CACHE_HITS})) == ""
+
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_a_time_to_the_response_one_tick_longer_than_retails_is_red_and_names_the_reading(stage):
+    message = _problems(_record(), _ours(**{"responses_" + stage: [twin.TICK_MS] * twin.CACHE_HITS}))
+    assert ("the time from the request to the response (responseStart - requestStart) of a cache hit of %s %s the bodies, the mean of the lowest 90%% of 200 hits: ours 1.000 ms, retail 0.000 ms, "
+            "ours is 1.000 ms longer" % (twin.CACHED, stage)) in message, message
+    assert "reads zero_phases" not in message and "the duration (" not in message, message
+
+
+def test_how_many_hits_read_exactly_0_is_told_and_kept_and_not_judged():
+    """Retail reads 0 on every hit and ours on none, half a tick each: green. Beside a red of another reading the message tells the counts."""
+    retail, ours = _record(), _ours(responses_before=[0.5 * twin.TICK_MS] * twin.CACHE_HITS)
+    assert _problems(retail, ours) == ""
+    kept = twin._known_difference(retail, ours)["cache_hit_request_to_response"]
+    assert kept["before"] == {"retail_ms": 0.0, "ours_ms": 0.5, "difference_ms": 0.5, "retail_zero": 200, "ours_zero": 0}, kept
+    assert kept["after"] == {"retail_ms": 0.0, "ours_ms": 0.0, "difference_ms": 0.0, "retail_zero": 200, "ours_zero": 200}, kept
+    ours["estimate"]["after"] = {"usage": 4096 + 1, "quota": 1 << 30}
+    message = _problems(retail, ours)
+    assert "reads exactly 0 (not judged): before the bodies ours 0 of 200, retail 200 of 200; after the bodies ours 200 of 200, retail 200 of 200" in message, message
 
 
 def test_the_low_mean_leaves_out_the_longest_tenth():
@@ -335,9 +384,14 @@ def test_the_bytes_the_server_sends_are_the_bytes_of_before(site, path):
 #  The verdict on the load, over the rounds of each browser (exact one-sided rank-sum p), by system
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------
 def _fixture(name):
-    """The records of a real run (``tests/data/bodies_twin/SOURCES.md``), with the statistics that the test computes from their rounds and hits."""
+    """The records of a real run (``tests/data/bodies_twin/SOURCES.md``), with the statistics that the test computes from their rounds and hits. The runs are of Firefox 159, where every hit
+    reads 0 from the request to the response: the reduction keeps that as the phase of zero length and not as a number, which is written back here."""
     records = json.loads((DATA / (name + ".json")).read_text(encoding="utf-8"))
     for record in records.values():
+        for hits in record["cache_hit"].values():
+            for hit in hits:
+                assert twin.TIMED_PHASE in hit["zero_phases"], (name, hit)
+                hit[twin.TIMED_PHASE] = 0.0
         record["statistics"] = twin._statistics(record["rounds"], record["cache_hit"])
     return records
 
