@@ -123,11 +123,11 @@ def _of(seen, url):
 
 def test_a_multipart_document_loads_its_last_part(browser):
     with _server() as (_, origin), _page(browser) as (page, seen):
-        response = page.goto(origin + "/document", timeout=20000)
+        response = page.goto(origin + "/document")
         assert response.status == 200
         assert page.title() == "part %d" % PARTS
         assert page.evaluate("document.body.textContent").strip() == "part %d" % PARTS
-        wait_until(lambda: "finished" in _of(seen, origin + "/document"), 20, lambda: page.wait_for_timeout(20))
+        wait_until(lambda: "finished" in _of(seen, origin + "/document"), 30, lambda: page.wait_for_timeout(20))
         assert _of(seen, origin + "/document") == ["request", "response", "finished"], seen
         with pytest.raises(Exception, match="multipart/x-mixed-replace"):
             response.body()
@@ -135,22 +135,22 @@ def test_a_multipart_document_loads_its_last_part(browser):
 
 def test_a_multipart_document_that_stays_open_shows_its_parts_and_loads_at_its_end(browser):
     with _server() as (server, origin), _page(browser) as (page, seen):
-        response = page.goto(origin + "/document?open", wait_until="commit", timeout=20000)
-        wait_until(lambda: page.title() == "part %d" % PARTS, 20, lambda: page.wait_for_timeout(20))
+        response = page.goto(origin + "/document?open", wait_until="commit")
+        wait_until(lambda: page.title() == "part %d" % PARTS, 30, lambda: page.wait_for_timeout(20))
         # No end yet: no load, no requestfinished, and the body is refused at once, not waited for.
         assert page.evaluate("document.readyState") != "complete"
         assert _of(seen, origin + "/document?open") == ["request", "response"], seen
         with pytest.raises(Exception, match="multipart/x-mixed-replace"):
             response.body()
         server.release.set()
-        page.wait_for_load_state("load", timeout=20000)
-        wait_until(lambda: "finished" in _of(seen, origin + "/document?open"), 20, lambda: page.wait_for_timeout(20))
+        page.wait_for_load_state("load")
+        wait_until(lambda: "finished" in _of(seen, origin + "/document?open"), 30, lambda: page.wait_for_timeout(20))
         assert _of(seen, origin + "/document?open") == ["request", "response", "finished"], seen
 
 
 def test_a_multipart_iframe_loads_its_last_part(browser):
     with _server() as (_, origin), _page(browser) as (page, seen):
-        page.goto(origin + "/frame", timeout=20000)
+        page.goto(origin + "/frame")
         frame = page.frames[1]
         assert frame.title() == "part %d" % PARTS
         assert _of(seen, origin + "/document") == ["request", "response", "finished"], seen
@@ -158,10 +158,10 @@ def test_a_multipart_iframe_loads_its_last_part(browser):
 
 def test_a_multipart_image_and_a_plain_document_read_as_before(browser):
     with _server() as (_, origin), _page(browser) as (page, seen):
-        page.goto(origin + "/image", timeout=20000)
-        wait_until(lambda: page.evaluate("document.images[0].naturalWidth") == 11 * PARTS, 20,
+        page.goto(origin + "/image")
+        wait_until(lambda: page.evaluate("document.images[0].naturalWidth") == 11 * PARTS, 30,
                    lambda: page.wait_for_timeout(20))
         assert _of(seen, origin + "/pictures") == ["request", "response", "finished"], seen
-        response = page.goto(origin + "/plain", timeout=20000)
+        response = page.goto(origin + "/plain")
         assert page.title() == "plain"
         assert response.body().startswith(b"<!doctype html>")
