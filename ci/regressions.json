@@ -929,6 +929,149 @@
   "added": "2026-12-15"
  },
  {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be[top-key]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard the input of a client earlier in the life of a document than it could hear a user, and input sent that early could be lost (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be[top-move]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard the input of a client earlier in the life of a document than it could hear a user, and input sent that early could be lost (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be[top-click]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard the input of a client earlier in the life of a document than it could hear a user, and input sent that early could be lost (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be[top-wheel]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard the input of a client earlier in the life of a document than it could hear a user, and input sent that early could be lost (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be[frame-key]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard the input of a client earlier in the life of a document than it could hear a user, and input sent that early could be lost (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be[frame-move]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard the input of a client earlier in the life of a document than it could hear a user, and input sent that early could be lost (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be[frame-click]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard the input of a client earlier in the life of a document than it could hear a user, and input sent that early could be lost (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be[born-key]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard the input of a client earlier in the life of a document than it could hear a user, and input sent that early could be lost (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be[born-move]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard the input of a client earlier in the life of a document than it could hear a user, and input sent that early could be lost (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be[born-click]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard the input of a client earlier in the life of a document than it could hear a user, and input sent that early could be lost (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_a_humanized_gesture_is_heard_no_earlier_than_a_user_could_be[top-move]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard a humanized gesture of a client earlier in the life of a document than it could hear a user (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_a_humanized_gesture_is_heard_no_earlier_than_a_user_could_be[top-click]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard a humanized gesture of a client earlier in the life of a document than it could hear a user (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_a_humanized_gesture_is_heard_no_earlier_than_a_user_could_be[born-click]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page heard a humanized gesture of a client earlier in the life of a document than it could hear a user (F426)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_bodies_twin_verdicts_see_the_defects.py::test_the_records_of_a_published_gate_run_are_green_on_their_system[49629372938-windows]",
   "os": [
    "linux",
@@ -4717,6 +4860,17 @@
   "added": "2026-12-21"
  },
  {
+  "test": "tests/test_the_synthetic_bold_is_that_of_retail_e2e.py::test_the_synthetic_bold_and_the_optical_sizes_are_those_of_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "On Linux a family with no bold face got another synthetic bold than retail Firefox on Windows makes: other widths and other pixels (F358)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_transport_delivers_one_message_a_turn.py::test_the_waiter_of_an_event_is_listening_before_the_next_event_is_dispatched",
   "os": [
    "linux",
@@ -7414,6 +7568,50 @@
   "fix": "oss-invisible/playwright@983c39c7b65d375a4c3717a8764e07f054de36fc",
   "pr": "oss-invisible/playwright#814",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_text_leaves_are_those_of_retail[1.0]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "On Linux the text a page draws on a canvas had other pixels and other steps of glyph coverage than in retail Firefox on Windows (F100, F366)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_blended_text_is_that_of_retail[1.0]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "On Linux the text a page draws on a canvas over other colors had other pixels than in retail Firefox on Windows (F100, F366)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_text_leaves_are_those_of_retail[1.5]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "On Linux the text a page draws on a canvas had other pixels and other steps of glyph coverage than in retail Firefox on Windows (F100, F366)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_blended_text_is_that_of_retail[1.5]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "On Linux the text a page draws on a canvas over other colors had other pixels than in retail Firefox on Windows (F100, F366)",
+  "fix": "oss-invisible/engine@05f4ae7f4ba2a86f0ad191bce6f821c882363a01",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_dualstack_matrix_homes.py::test_each_run_is_given_the_network_its_reference_or_cell_declares_what_it_holds_back_and_the_order_of_its_answers",
