@@ -234,7 +234,8 @@ def heard_kind(url):
     return "script" if "/script-small/" in url else "cached" if url.endswith("/cached.bin") else "other"
 
 
-# The client's side of the arms of phase tap that change it (env PROBE_CLIENT): ``drop`` reads the pipe and throws the network events away unparsed; ``pin`` keeps the whole of this
+# The client's side of the arms of phase tap that change it (env PROBE_CLIENT): ``drop`` reads the pipe and throws the network events away unparsed; ``parse`` reads each one with
+# ``json.loads`` as the core does and throws it away; ``mute`` delivers them to the listeners of the core and not to the server of the package; ``pin`` keeps the whole of this
 # process on the last logical processor and the browser on the others.
 DROPPED = [0]
 PIN = None
@@ -253,6 +254,39 @@ def drop_network():
         return original(self, raw)
 
     connection.Connection._deliver = deliver
+
+
+def parse_network():
+    """As ``drop_network``, after the message has been parsed as the core parses it: what ``json.loads`` costs on top of the read."""
+    from invisible_core.juggler import connection
+
+    original = connection.Connection._deliver
+
+    def deliver(self, raw):
+        if raw.startswith(b'{"method":"Network.'):
+            json.loads(raw.decode("utf-8"))
+            DROPPED[0] += 1
+            return None
+        return original(self, raw)
+
+    connection.Connection._deliver = deliver
+
+
+def mute_server():
+    """The core parses every network event and hands it to its own listeners (the lifecycle of the page); the server of the package is given none, so it builds no request and no response
+    and tells the client of none. Set before a page exists: the server registers its listener when it builds the page."""
+    from invisible_playwright._juggler import server
+
+    original = server.PageDispatcher._route_juggler_event
+
+    def route(self, method, params, session):
+        if method.startswith("Network."):
+            if session == self.session:         # every page of the connection is offered every event: counted once
+                DROPPED[0] += 1
+            return None
+        return original(self, method, params, session)
+
+    server.PageDispatcher._route_juggler_event = route
 
 
 class Pin:
@@ -602,6 +636,10 @@ def main(mode, who, firefox, bodies_base):
     side = os.environ.get("PROBE_CLIENT")
     if side == "drop":
         drop_network()
+    elif side == "parse":
+        parse_network()
+    elif side == "mute":
+        mute_server()
     elif side == "pin":
         PIN = Pin()
     extra = {"extra_args": MARIONETTE_ARGS, "extra_prefs": {"marionette.port": 0}}

@@ -9,7 +9,8 @@ Phase ``net`` (pages of 100 scripts of 1 KiB, every fourth round 200 hits of the
 Every load of every arm also counts the entries of its scripts: when they are not 100 (F406) the line ``F406 <arm>`` says, for each name read twice, every field of its entries and how
 many requests the server saw for it in that load, and the names the server was not asked exactly once.
 Phase ``tap`` (the only one when ``PROBE_PHASE=tap``; pages of 100 scripts of 1 KiB, every fourth round 200 hits of the cache): what the network observation costs when it is written in C++
-(``arms_nettap.py``), beside ``ours``, ``off`` and ``retail``; every arm in a window in a container of its own. Before the times, not timed, each arm says what a page reads of
+(``arms_nettap.py``), beside ``ours``, ``off`` and ``retail``; every arm in a window in a container of its own. ``parse`` and ``mute`` are ``ours`` with a part of the client taken away (``one.py``: the
+message parsed and thrown away; the core alive and the server of the package deaf to the network), and their client hears of no request. Before the times, not timed, each arm says what a page reads of
 ``prefers-reduced-motion`` and how many channels of the scripts and of the cached resource carry the C++ tap; the run is red when the times would not hold (``tap_problems``).
 Phase ``window`` (the only one when ``PROBE_PHASE=window``): no Juggler; each arm starts a new browser per unit and loads the page twice in three new windows (``WINDOW``; ``one.py``, ``boot``).
 Phase ``container`` (the only one when ``PROBE_PHASE=container``): every arm loads the page of 100 scripts twice in a page of its own, and the arms differ in who drives the browser, in
@@ -40,10 +41,11 @@ NET = ["off", "ours", "ab", "abfix", "cpplist"]
 NET_ROUNDS = 24
 # The C++ tap (arms_nettap.py): each arm 40 loads and 10 batches of 200 hits.
 # F460 again with one size for both: ``retail-max`` is retail in a window of the content area of ours, ``retail`` keeps the window Firefox opens (1280 wide).
-TAP = ["retail", "retail-max", "ours", "off"]
+TAP = ["retail", "retail-max", "ours", "off", "parse", "mute"]
 SIZED = "retail-max"      # the arm that is given the content area ours reads
-CLIENT = {"offpin": "pin", "tap3drop": "drop", "tap3pin": "pin"}        # what one.py does to its own side on these arms (env PROBE_CLIENT)
-UNHEARD = ("off", "offpin", "tap3drop")                                 # the arms whose client hears of no request
+CLIENT = {"offpin": "pin", "tap3drop": "drop", "tap3pin": "pin", "parse": "parse", "mute": "mute"}        # what one.py does to its own side on these arms (env PROBE_CLIENT)
+UNHEARD = ("off", "offpin", "tap3drop", "parse", "mute")               # the arms whose client hears of no request
+TAKEN = ("drop", "parse", "mute")                                      # the client sides that take the network events away: how many is checked
 TAP_ROUNDS = 40
 # arm: (who drives, engine copy, tab or window, in a container of its own, no agents born in that container)
 CONTAINERS = {
@@ -63,7 +65,7 @@ WINDOW = ["r159", "r159m", "r159ui", "b", "p+motion", "p+uirest", "e", "e-motion
 WINDOW_ROUNDS = 10
 # name of the arm: the engine copy it runs (arms.py) and who drives it (one.py)
 ENGINE = {"retail": "ours", "m-ours": "ours", "m2": "off", "m2-shown": "off", "m2-a": "off-a", "m2-b": "off-b", "m2-c": "off-c", "m2-d": "off-d", "m2-e": "off-e", "m3": "off-m3", "off-shown": "off",
-          "offpin": "off", "tap3drop": "tap3p", "tap3pin": "tap3p", "retail-max": "ours"}
+          "offpin": "off", "tap3drop": "tap3p", "tap3pin": "tap3p", "retail-max": "ours", "parse": "ours", "mute": "ours"}
 WHO = {"retail": "retail", "retail-max": "retail", "m-ours": "m-ours", "m2": "m2", "m2-shown": "m2-shown", "m2-a": "m2", "m2-b": "m2", "m2-c": "m2", "m2-d": "m2", "m2-e": "m2", "m3": "m2", "off-shown": "off-shown"}
 
 
@@ -226,10 +228,10 @@ def tap_problems(record):
         if heard is None or (heard["script"] or heard["cached"] if name in UNHEARD else heard["script"] < 100):
             out.append("%s: the client was told of %s" % (name, heard))
         rows = record["tap"].get(name, [])
-        if CLIENT.get(name) == "drop":
+        if CLIENT.get(name) in TAKEN:
             least = min((row["dropped"] for row in rows), default=0)
             if value["count"]["dropped"] < 900 or least < 200:
-                out.append("%s: network messages thrown away: %d in the check, at least %d in a load" % (name, value["count"]["dropped"], least))
+                out.append("%s: network messages taken away: %d in the check, at least %d in a load" % (name, value["count"]["dropped"], least))
         if CLIENT.get(name) == "pin":
             seen = [value["count"]["pin"]] + [row["pin"] for row in rows]
             wrong = [item for item in seen if item != []]
