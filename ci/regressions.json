@@ -143,6 +143,17 @@
   "added": "2026-12-08"
  },
  {
+  "test": "tests/test_the_certificate_status_request_of_a_context_leaves_as_its_own_e2e.py::test_the_status_request_of_each_context_leaves_as_that_context_as_retail_writes_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The certificate status (OCSP) request made for a page left with the user agent and the language of the launch, not with those of the page's context: whoever runs the responder the certificate names was told two different browsers. (C31)",
+  "fix": "oss-invisible/firefox_antidetect_patch@165ee36ad3449ce66c2a79d5676b5664ba2fbea6",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_request_gc_releases_the_pages_the_cache_holds_e2e.py::test_a_page_left_before_request_gc_is_built_again_when_the_page_goes_back",
   "os": [
    "linux",
