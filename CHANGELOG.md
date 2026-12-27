@@ -6,7 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [80.71.0] - 2026-12-28
+
+### Added
+- `select_option(element=)` is served: the options named by element handles are chosen.
+- `hover(modifiers=)` is served: the pointer moves onto the element with those modifiers held.
+- `steps=` above 1 is served on `click`, `dblclick` and `drag_and_drop`: the pointer goes in that many moves, on the straight
+  line the caller asks for, as with `mouse.move(steps=)`; the point on the element is still chosen as before.
+
 ### Changed
+- Pins invisible-core 80.94.0 on the engine firefox-80 (Firefox 162.0.2).
 - **The browser takes commands only with a personal key, and a key turns tracking on.** Get it once with `invisible-playwright key`
   (you need a GitHub account); servers and CI pass it in `INVISIBLE_KEY`. Tracking is a diary of the commands your script
   sends to the browser, sent to the project's server when the browser closes. It is tied to your email address and can be used
@@ -30,23 +39,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   way. A covered point that is in view, the drop target of a drag and a scaled or nested frame scroll as before.
 
 ### Fixed
-- `context.on("pageload")` now runs once for a popup. It could run twice: once before the `page` event and once after it.
-
-## [80.71.0] - 2026-12-26
-
-### Added
-- `select_option(element=)` is served: the options named by element handles are chosen.
-- `hover(modifiers=)` is served: the pointer moves onto the element with those modifiers held.
-- `steps=` above 1 is served on `click`, `dblclick` and `drag_and_drop`: the pointer goes in that many moves, on the straight
-  line the caller asks for, as with `mouse.move(steps=)`; the point on the element is still chosen as before.
-
-### Changed
-- Pins invisible-core 80.94.0 on the engine firefox-80 (Firefox 162.0.2).
-
-### Fixed
 - `modifiers=` of `click`, `dblclick` and `hover` now presses the keys, as Playwright does: the page hears `keydown` before the
   mouse events and `keyup` after them. It heard mouse events with `ctrlKey` set and no key.
 - `dblclick(delay=)` and `click(click_count=, delay=)` now also wait `delay` between the clicks, not only between press and release.
+- `context.on("pageload")` now runs once for a popup. It could run twice: once before the `page` event and once after it.
 
 ## [79.70.0] - 2026-12-26
 
