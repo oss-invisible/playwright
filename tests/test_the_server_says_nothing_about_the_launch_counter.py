@@ -18,7 +18,7 @@ pytestmark = pytest.mark.unit
 def composed_session(monkeypatch):
     """The session the server composes for an unmarked launch, without composing one (that needs an engine)."""
     import invisible_playwright._session as session
-    monkeypatch.setattr(session, "default_session", lambda executable, proxy=None: ({"x": 1}, {}))
+    monkeypatch.setattr(session, "default_session", lambda executable, proxy=None, tracking_env=None: ({"x": 1}, {}))
 
 
 @pytest.mark.parametrize("marked", [False, True], ids=["bare launch", "marked launch"])
