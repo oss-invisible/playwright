@@ -25,7 +25,7 @@ from test_dualstack_matrix_verdict import SOCKS4_REFUSAL, fake_ports, record, re
 pytestmark = pytest.mark.unit
 
 CELL_ID = "proxy-socks4-v6"
-WEBRTC_COLUMNS = ["webrtc.host", "webrtc.reflexive", "webrtc.relation.host", "webrtc.relation.srflx"]
+WEBRTC_COLUMNS = ["webrtc.events", "webrtc.host", "webrtc.reflexive", "webrtc.relation.host", "webrtc.relation.srflx"]
 
 
 def the_cell() -> m.Cell:

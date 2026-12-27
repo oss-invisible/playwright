@@ -428,6 +428,8 @@ def test_the_webrtc_of_the_output_from_the_state_of_the_page():
     assert [c["address_class"] for c in result["candidates"]] == ["cli46.lan4", "cli46.lan6", "rt46.wan4"]
     assert result["relations"]["host_udp_ports_consecutive"] is True
     assert errors == ["webrtc: 1 candidate lines are not ICE candidates"]
+    heard = ["gathering:gathering", "gathering:complete", "candidate:null"]
+    assert cells.webrtc_result(dict(state, events=heard), True, [])["events"] == heard and result["events"] == [], "the order the page kept, and nothing where it kept none"
     text = json.dumps(result)
     for address in (home.v4.client, home.v6.client, lab.router("rt46").wan4.client):
         assert address not in text, "an address reached the output"
@@ -436,7 +438,7 @@ def test_the_webrtc_of_the_output_from_the_state_of_the_page():
 
 def test_a_webrtc_that_could_not_be_read_is_unmeasured_not_empty():
     result = cells.webrtc_unmeasured(True)
-    assert result["gathering"] == cells.UNMEASURED and result["candidates"] == [] and result["relations"]["host_udp_ports_consecutive"] is None
+    assert result["gathering"] == cells.UNMEASURED and result["candidates"] == [] and result["events"] == [] and result["relations"]["host_udp_ports_consecutive"] is None
 
 
 def test_an_error_carries_no_address():
@@ -511,6 +513,9 @@ def test_the_webrtc_script_keeps_the_two_connection_states_and_ends_at_the_faile
         assert "complete" not in body and not re.search(r"set(?:Timeout|Interval)\(", body), event
     gathering = handler_of(script, "icegatheringstatechange")
     assert "state.gathering = pc.iceGatheringState;" in gathering and "=== 'complete'" in gathering and "failed" not in gathering, "the gathering ends as before"
+    assert "if (state.candidates.length) { end(); } else { pc.getStats().then(function () { return pc.getStats(); }).then(end, end); }" in gathering, "a gathering that completes with no candidate waits for the failure behind it (bug 2087632)"
+    assert "state.events.push('gathering:' + pc.iceGatheringState);" in gathering and "state.events.push('ice:' + pc.iceConnectionState);" in handler_of(script, "iceconnectionstatechange")
+    assert "if (event.candidate === null) { state.events.push('candidate:null'); }" in script and script.count("state.events.push(") == 3, "the three events a page hears, in the order it hears them"
     assert script.count("state.done = true") == 4, "complete, the two failed, and the error of the page: nothing else ends the measurement"
     assert script.count("'failed'") == 2, "nothing but the two terminal states of the connection is read as failed"
 
@@ -628,7 +633,7 @@ def test_a_session_and_a_webrtc_are_read_when_asked():
     assert [c["address_class"] for c in record["webrtc"]["candidates"]] == ["cli46.lan4", "cli46.lan6", "rt46.wan4"]
     assert tab.visited[-1] == "https://dual.test:%d/family?v=0" % SITE_PORT, "WebRTC runs on a document of a destination the cell reached"
     assert record["errors"] == []
-    assert set(record["webrtc"]) == {"permission", "gathering", "ice_connection", "connection", "candidates", "relations", "get_user_media"}
+    assert set(record["webrtc"]) == {"permission", "gathering", "ice_connection", "connection", "candidates", "events", "relations", "get_user_media"}
 
 
 class FailedGatheringTab(FakeTab):
@@ -1205,6 +1210,27 @@ def test_the_retail_session_is_given_the_certificate_capability_and_the_prefs_of
     assert made["capabilities"] == {"acceptInsecureCerts": True} and made["executable"] == "firefox" and made["tab"] == "RetailTab" and made["closed"] is True
     assert made["prefs"]["network.http.happy_eyeballs_enabled"] is True and made["prefs"]["network.proxy.socks"] == "px.test"
     assert made["prefs"][HTTP3_PREF] is False and record["prefs_that_differ"][HTTP3_PREF] is False
+
+
+def test_the_record_of_a_retail_run_has_the_version_of_the_browser_it_ran(monkeypatch, tmp_path):
+    """The gathering that cannot start reads differently from retail 161 on (bug 2087632), so the control takes the version from the ``application.ini`` next to the executable the run launched."""
+    (tmp_path / "application.ini").write_text("[App]\nVersion=162.0.2\n", encoding="utf-8")
+    executable = str(tmp_path / "firefox")
+    assert cells.retail.retail_version(executable) == "162.0.2" and cells.retail.retail_version(str(tmp_path / "other" / "firefox")) is None
+
+    class Fake(cells.CellRetailSession):
+        def __enter__(self) -> "Fake":
+            return self
+
+        def __exit__(self, *exc: Any) -> None:
+            return None
+
+    monkeypatch.setattr(cells, "CellRetailSession", Fake)
+    monkeypatch.setattr(cells.retail, "retail_executable", lambda: executable)
+    monkeypatch.setattr(cells, "measure_tabs", lambda opened, case, record: None)
+    record = cells.new_record("retail", "unit")
+    cells.run_side("retail", parsed("retail"), record)
+    assert record["launch"]["ok"] is True and record["retail_version"] == "162.0.2"
 
 
 def test_both_browsers_are_given_the_pref_that_keeps_http3_on_with_the_root_of_the_lab(monkeypatch):

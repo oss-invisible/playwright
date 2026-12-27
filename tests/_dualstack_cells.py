@@ -757,7 +757,7 @@ SESSION_JS = "({timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, lang
 WEBRTC_READ_JS = "window.__cellRtc || null"
 
 _WEBRTC_START = """(function (cfg) {
-  var state = {done: false, gathering: 'new', ice_connection: null, connection: null, candidates: [], gum: null, error: null};
+  var state = {done: false, gathering: 'new', ice_connection: null, connection: null, candidates: [], events: [], gum: null, error: null};
   window.__cellRtc = state;
   var gather = function () {
     var pc = new RTCPeerConnection({iceServers: cfg.servers.map(function (url) { return {urls: url}; })});
@@ -766,14 +766,20 @@ _WEBRTC_START = """(function (cfg) {
     state.connection = pc.connectionState;
     pc.createDataChannel('cell');
     pc.addEventListener('icecandidate', function (event) {
+      if (event.candidate === null) { state.events.push('candidate:null'); }
       if (event.candidate && event.candidate.candidate) { state.candidates.push(event.candidate.candidate); }
     });
     pc.addEventListener('icegatheringstatechange', function () {
       state.gathering = pc.iceGatheringState;
-      if (pc.iceGatheringState === 'complete') { state.done = true; }
+      state.events.push('gathering:' + pc.iceGatheringState);
+      if (pc.iceGatheringState === 'complete') {
+        var end = function () { state.done = true; };
+        if (state.candidates.length) { end(); } else { pc.getStats().then(function () { return pc.getStats(); }).then(end, end); }
+      }
     });
     pc.addEventListener('iceconnectionstatechange', function () {
       state.ice_connection = pc.iceConnectionState;
+      state.events.push('ice:' + pc.iceConnectionState);
       if (pc.iceConnectionState === 'failed') { state.done = true; }
     });
     pc.addEventListener('connectionstatechange', function () {
@@ -797,9 +803,10 @@ _WEBRTC_START = """(function (cfg) {
 
 def webrtc_start_js(servers: Sequence[str], permission: bool) -> str:
     """The script that starts the measurement: with ``permission``, ``getUserMedia({audio: true})`` first; then an ``RTCPeerConnection`` with the ICE servers, a data channel, an offer, and the gathering
-    that ends at the event ``icegatheringstatechange`` to ``complete``, or at the event ``iceconnectionstatechange`` or ``connectionstatechange`` to ``failed`` (the terminal state of a gathering that cannot start, as
-    retail 159 on Windows behind a SOCKS proxy that resolves the names: the gathering stays ``new`` for ever and the ICE connection fails at once); no timer of the page. The state is kept in
-    ``window.__cellRtc``, with the two connection states the page read, and read by ``WEBRTC_READ_JS``."""
+    that ends at the event ``icegatheringstatechange`` to ``complete``, or at the event ``iceconnectionstatechange`` or ``connectionstatechange`` to ``failed``; no timer of the page.
+    Behind a SOCKS proxy that resolves the names retail on Windows cannot start the gathering: up to Firefox 160 it stays ``new`` for ever and the ICE connection fails at once, so ``failed`` ends the measurement; from Firefox 161 (bug 2087632) it
+    completes with no candidate and only then fails. So a gathering that completes with no candidate ends after two round trips of ``getStats`` through the thread of the transport, which the failure that follows it cannot be behind. The state is kept in
+    ``window.__cellRtc``, with the two connection states the page read and the order in which it heard the gathering states, the null candidate and the ICE states (``events``, no time), and read by ``WEBRTC_READ_JS``."""
     return _WEBRTC_START % json.dumps({"servers": list(servers), "permission": bool(permission)})
 
 
@@ -1827,7 +1834,7 @@ def relations_of(parsed: Sequence[Dict[str, Any]], public: Optional[Dict[int, An
 
 
 def webrtc_unmeasured(permission: bool) -> Dict[str, Any]:
-    return {"permission": permission, "gathering": UNMEASURED, "ice_connection": UNMEASURED, "connection": UNMEASURED, "candidates": [], "relations": relations_of([]), "get_user_media": None}
+    return {"permission": permission, "gathering": UNMEASURED, "ice_connection": UNMEASURED, "connection": UNMEASURED, "candidates": [], "events": [], "relations": relations_of([]), "get_user_media": None}
 
 
 def webrtc_result(state: Dict[str, Any], permission: bool, errors: List[str]) -> Dict[str, Any]:
@@ -1846,7 +1853,7 @@ def webrtc_result(state: Dict[str, Any], permission: bool, errors: List[str]) ->
         errors.append("webrtc: the page said %s" % redact(str(state["error"])))
     names = plan_names()
     return {"permission": permission, "gathering": state.get("gathering") or UNMEASURED, "ice_connection": state.get("ice_connection") or UNMEASURED, "connection": state.get("connection") or UNMEASURED,
-            "candidates": [describe_candidate(c, names) for c in parsed], "relations": relations_of(parsed, read_kept=lab.kept_udp_ports, errors=errors), "get_user_media": state.get("gum") if permission else None}
+            "candidates": [describe_candidate(c, names) for c in parsed], "events": [str(e) for e in state.get("events") or []], "relations": relations_of(parsed, read_kept=lab.kept_udp_ports, errors=errors), "get_user_media": state.get("gum") if permission else None}
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the measurement
@@ -2444,6 +2451,8 @@ def run_side(side: str, case: Dict[str, Any], record: Dict[str, Any]) -> None:
             started, returned = case[LAUNCH_STARTED], WALL()      # the one reading of the end of the launch: ``returned_seconds`` and the timeline have it
             record["launch"] = {"ok": True, "error": None, "returned_seconds": round(returned - started, 3)}
             record["exit_udp"] = opened.exit_udp
+            if side == "retail":      # what a retail browser does with a failure can change with its version (``_dualstack_matrix.no_gathering_problems``)
+                record["retail_version"] = retail.retail_version(retail.retail_executable())
             if side == "retail":      # registered after the session entered the stack, so it runs before the session ends its tree: the browser is closed as a user closes it, and the tree only if it did not close
                 stack.callback(close_retail, opened.default.session, record)
             if side == "retail" and case["read_prefs"]:
