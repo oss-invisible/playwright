@@ -201,7 +201,19 @@ def _retail(url: str, upload: str) -> Record:
             # OK by the command of its button, posted once, and not by Enter: the listeners hear the dialog closing with OK, however it was closed. Enter goes to
             # whatever has the focus, and on the runner the colour dialog was left open, the focus still on the grid of its basic colours, after the keys sent for it.
             system.press_ok(found[0])
-            wait_for("the dialog of the system on #%s never closed" % element, lambda: system.foreground()[0] != "#32770")
+            pressed = [time.monotonic()]
+
+            def closed() -> bool:
+                if system.foreground()[0] != "#32770":
+                    return True
+                if time.monotonic() - pressed[0] >= 5.0 and opened():
+                    # Still open long after OK: what was put in can be lost before OK is taken (the dialog then does not close), so it is put in and pressed again.
+                    fill_in(found[0])
+                    system.press_ok(found[0])
+                    pressed[0] = time.monotonic()
+                return False
+
+            wait_for("the dialog of the system on #%s never closed" % element, closed)
 
         def files() -> None:
             def name(window: Any) -> None:
