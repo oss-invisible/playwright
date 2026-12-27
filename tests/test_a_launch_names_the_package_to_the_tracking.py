@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import pytest
 
+import invisible_playwright
 from _lab_egress import an_exit
 from invisible_core import process as core_process
+from invisible_core import tracking
 from invisible_core.testing.tracking import lab_key
 from invisible_playwright import InvisiblePlaywright, __version__, _session
 from invisible_playwright._juggler import server as module
@@ -83,3 +85,12 @@ def test_the_launch_of_the_server_keeps_the_name_the_session_composed(monkeypatc
     finally:
         server.shutdown()
     assert seen.get("client") == BUILT_ON_IT, sorted(seen)
+
+
+@pytest.mark.parametrize("given, told", [(BUILT_ON_IT, BUILT_ON_IT), (None, TRACKING_CLIENT)])
+def test_the_package_offers_the_key_to_a_package_built_on_it(monkeypatch, given, told):
+    seen = []
+    monkeypatch.setattr(tracking, "get_key", lambda *a, **k: seen.append(k.get("client")))
+    invisible_playwright.get_key(client=given)
+    assert seen == [told]
+    assert "get_key" in invisible_playwright.__all__
