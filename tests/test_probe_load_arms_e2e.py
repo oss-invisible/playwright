@@ -6,6 +6,7 @@ Arms, alternated on one machine:
   nocopy      a copy of it that keeps no copy of any response body
   nolistener  a copy of it that puts no listener of the automation on the channel of a document
   plain       the browser of the run driven by Marionette, with no automation of ours in it
+  plainprefs  the same with the prefs the launcher gives ours
 
 ``PROBE_GESTURE`` is ``same`` (the second ``goto`` of the page already open) or ``new`` (the first load of a new window).
 Each browser of ours driven by the client runs in a process of its own: ``python <this file> <firefox> <gesture>``.
@@ -35,12 +36,13 @@ READ = """(() => { const n = performance.getEntriesByType('navigation')[0];
   return {v: [n.fetchStart, n.requestStart, n.responseStart, n.responseEnd, n.domInteractive, n.domContentLoadedEventEnd, n.loadEventEnd],
           gap: window.probe.gap}; })()"""
 FILE = "modules/juggler/NetworkObserver.js"
-MARK = "IOUtils.writeUTF8(PathUtils.join(Services.env.get('PROBE_MARK'), '%s'), '1')"
+MARK = ("{ try { const f = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile); f.initWithPath(%s); if (!f.exists()) f.create(0, 420); }"
+        " catch (e) { Cu.reportError(e); } }")
 EDITS = {
     "nocopy": ("  _keepBody() {\n",
-               "  _keepBody() {\n    if (!this.probeMarked) { this.probeMarked = 1; " + MARK % "nocopy" + "; }\n    return null;\n"),
+               "  _keepBody() {\n    if (!this.probeMarked) { this.probeMarked = 1; @MARK@ }\n    return null;\n"),
     "nolistener": ("this._originalListener = httpChannel.setNewListener(this);",
-                   "if (httpChannel.isMainDocumentChannel) " + MARK % "nolistener" + ";\n    else this._originalListener = httpChannel.setNewListener(this);"),
+                   "if (httpChannel.isMainDocumentChannel) @MARK@\n    else this._originalListener = httpChannel.setNewListener(this);"),
 }
 
 
@@ -75,7 +77,7 @@ def _arm(binary: str, gesture: str) -> None:
     try:
         with InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, humanize=False) as browser:
             driver = PlaywrightDriver(browser.new_context().new_page(), None)
-            print("ARM " + json.dumps({"ready": True}), flush=True)
+            print("ARM " + json.dumps({"ready": True, "prefs": browser._build_prefs()}), flush=True)
             for line in sys.stdin:
                 print("ARM " + json.dumps(_load(driver, json.loads(line)["url"], gesture)), flush=True)
     finally:
@@ -86,7 +88,7 @@ class _Ours:
     def __init__(self, binary: str, gesture: str, env: Dict[str, str], cwd: Path) -> None:
         self.process = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve()), binary, gesture], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         text=True, encoding="utf-8", errors="replace", env=dict(os.environ, PYTHONPATH=str(TESTS), **env), cwd=str(cwd))
-        self.answer()
+        self.ready = self.answer()
 
     def answer(self) -> Dict[str, Any]:
         assert self.process.stdout is not None
@@ -134,7 +136,12 @@ def _variant(binary: Path, arm: str, away: Path) -> Dict[str, Any]:
     count = source.count(old)
     if count != 1:
         raise RuntimeError("the text the arm %s replaces appears %d times" % (arm, count))
-    edited = source.replace(old, new)
+    mark = away / ("mark-%s" % arm)
+    mark.mkdir()
+    edited = source.replace(old, new.replace("@MARK@", MARK % json.dumps(str(mark / arm))))
+    print("variant %s: omni.ja %s, in it %s, precompiled %d, loose file %s" % (
+        arm, omni.exists(), [n for n in names if "NetworkObserver" in n] if omni.exists() else None,
+        sum(n.startswith(("jsloader", "jssubloader")) for n in names) if omni.exists() else 0, (root / FILE).exists()))
     if omni.exists():
         with zipfile.ZipFile(root / "omni.new", "w", zipfile.ZIP_STORED) as out:
             for name in names:
@@ -149,9 +156,7 @@ def _variant(binary: Path, arm: str, away: Path) -> Dict[str, Any]:
     seal = away / ("seal-%s.json" % arm)
     plan = json.loads((TESTS.parent / "probe" / "run.json").read_text(encoding="utf-8"))
     subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", str(program), "--tag", plan["tag"], "-o", str(seal)], check=True, stdout=subprocess.DEVNULL)
-    mark = away / ("mark-%s" % arm)
-    mark.mkdir()
-    return {"binary": str(program), "env": {"INVISIBLE_SEAL_FILE": str(seal), "INVPW_BINARY_PATH": str(program), "PROBE_MARK": str(mark)}, "mark": mark / arm}
+    return {"binary": str(program), "env": {"INVISIBLE_SEAL_FILE": str(seal), "INVPW_BINARY_PATH": str(program)}, "mark": mark / arm}
 
 
 def _trim(values: List[float]) -> float:
@@ -185,7 +190,7 @@ def test_probe_the_load_with_one_piece_taken_out(firefox_binary, monkeypatch):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     gesture = os.environ.get("PROBE_GESTURE", "same")
     machine = os.environ.get("PROBE_MACHINE", "0")
-    names = ("retail", "ours", "nocopy", "nolistener", "plain")
+    names = ("retail", "ours", "plainprefs", "nocopy", "nolistener", "plain")
     loads: Dict[str, List[Dict[str, Any]]] = {name: [] for name in names}
     orders = [names[turn:] + names[:turn] for turn in range(len(names))]
     orders += [tuple(reversed(order)) for order in orders]
@@ -199,14 +204,17 @@ def test_probe_the_load_with_one_piece_taken_out(firefox_binary, monkeypatch):
     try:
         with tempfile.TemporaryDirectory(prefix="invpw-arms-", ignore_cleanup_errors=True) as away:
             try:
-                for arm, executable in (("retail", retail_executable()), ("plain", firefox_binary)):
+                def twin(arm: str, executable: str, extra: Dict[str, Any]) -> None:
                     try:
-                        session = RetailSession(executable, CASES[CASE][0], prefs=RETAIL_FOCUS_PREFS)
+                        session = RetailSession(executable, CASES[CASE][0], prefs=dict(extra, **RETAIL_FOCUS_PREFS))
                         session.__enter__()
                         sessions[arm] = session
                         arms[arm] = RetailDriver(session)
                     except Exception as error:      # noqa: BLE001
                         print("arm %s not started: %s" % (arm, type(error).__name__))
+
+                twin("retail", retail_executable(), {})
+                twin("plain", firefox_binary, {})
                 for arm in ("ours", "nocopy", "nolistener"):
                     try:
                         if arm == "ours":
@@ -217,6 +225,8 @@ def test_probe_the_load_with_one_piece_taken_out(firefox_binary, monkeypatch):
                             marks[arm] = variant["mark"]
                     except Exception as error:      # noqa: BLE001
                         print("arm %s not started: %s %s" % (arm, type(error).__name__, str(error)[:200]))
+                if "ours" in arms:
+                    twin("plainprefs", firefox_binary, arms["ours"].ready["prefs"])
                 for turn in range(ROUNDS):
                     for name in orders[turn % len(orders)]:
                         if name not in arms:
