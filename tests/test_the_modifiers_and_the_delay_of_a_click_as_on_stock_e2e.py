@@ -8,6 +8,11 @@ clicks, so a page reads both.
 must read the same events with the same fields. Three records: stock; ours with no humanizing, equal to stock event by event; ours with the hand, which
 walks the pointer to the element, so its moves are more than stock's: they are left out of the comparison and held by what every record must hold, that
 an event says a modifier is down only between the ``keydown`` and the ``keyup`` of its key. Times are read only as "at least ``delay``".
+
+Two presses of the script that are not meant as a pair are more than the double click rectangle apart: the stock client sends every click with a
+count of 1, while here close presses count up as on Windows (``test_close_clicks_count_as_on_windows_e2e.py``), and a script runs faster than the
+double click time. The one difference left in the records is the trial: stock moves its pointer to the element, here a trial presses the keys and
+moves nothing.
 """
 from __future__ import annotations
 
@@ -55,12 +60,12 @@ def _steps(page):
     step("hover")
     page.hover("#a", modifiers=["Control"])
     step("control-or-meta")
-    page.click("#b", modifiers=["ControlOrMeta"])
+    page.click("#b", modifiers=["ControlOrMeta"], position={"x": 20, "y": 20})     # apart from the last press on it
     step("handle")
     page.query_selector("#a").click(modifiers=["Control"])
     step("held")
     page.keyboard.down("Shift")
-    page.click("#a", modifiers=["Shift"])      # named and held: not pressed again
+    page.click("#a", modifiers=["Shift"], position={"x": 30, "y": 30})     # named and held: not pressed again
     page.click("#b", modifiers=[])             # held and not named: up for the click, down after it
     page.click("#a")                           # no modifiers named: the held one stays
     page.keyboard.up("Shift")
@@ -117,6 +122,16 @@ def _still(log):
     return [event for event in log if event[0] not in _MOVES]
 
 
+def _without_moves_of(log, step):
+    current, kept = "", []
+    for event in log:
+        if event[0] == "step":
+            current = event[1]
+        if current != step or event[0] not in _MOVES:
+            kept.append(event)
+    return kept
+
+
 def _without_their_delay(record):
     """The steps of ``record`` whose two presses and two releases are not each ``DELAY`` after the one before."""
     short, step, stamps = [], "", {}
@@ -137,7 +152,9 @@ def test_the_modifiers_of_an_action_are_keys_as_on_stock(records):
     stock, ours, hand = records["stock"]["log"], records["ours"]["log"], records["hand"]["log"]
     assert stock[1][0] == "keydown" and stock[1][2] == "Control", "BROKEN CONTROL: %r" % stock[:4]
     assert _flags_without_their_key(stock) == [], "BROKEN CONTROL: %r" % _flags_without_their_key(stock)[:4]
-    assert ours == stock, both(CASE, records["stock"], records["ours"])
+    expected = _without_moves_of(stock, "trial")
+    assert len(expected) < len(stock), "BROKEN CONTROL: stock's trial did not move its pointer"
+    assert ours == expected, both(CASE, records["stock"], records["ours"])
     assert _flags_without_their_key(hand) == [], _flags_without_their_key(hand)[:4]
     assert _still(hand) == _still(stock), both(CASE, {"log": _still(stock)}, {"log": _still(hand)})
     moves = sum(1 for event in hand if event[0] == "mousemove")
