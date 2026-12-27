@@ -1,7 +1,7 @@
-"""How much retail Firefox 162.0.2 varies against itself in the race case of the data channel test (ten channels, the connection closed right after the last
-announcement: how many channels of the closing side still read "connecting"), session after session and machine after machine. Ours in the same job.
+"""Two copies of the same browser through the comparison of the data channel test (``_compare``: race case counted by rounds): retail against retail and ours
+against ours must stay green; ours against retail is judged by the same function.
 
-    python probe/dc_noise.py --out FILE [--retail 8] [--ours 4]
+    python probe/dc_noise.py --out FILE [--pairs 2]
 """
 from __future__ import annotations
 
@@ -20,34 +20,42 @@ from _fission_frames import Sites  # noqa: E402
 from _retail_reference import retail_executable  # noqa: E402
 
 
-def connecting(record: dict) -> int:
-    return sum(entry["channels"] for entry in record["ten"][case.RACE] if entry["said"]["stateOfMineAfterClose"] == "connecting")
+def summary(record: dict) -> str:
+    return ", ".join("%s %d channels in %d rounds" % (entry["said"]["stateOfMineAfterClose"], entry["channels"], entry["rounds"]) for entry in record["ten"][case.RACE])
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
-    parser.add_argument("--retail", type=int, default=8)
-    parser.add_argument("--ours", type=int, default=4)
+    parser.add_argument("--pairs", type=int, default=2)
     args = parser.parse_args()
-    executable = retail_executable() if args.retail else None
-    rows = []
+    executable = retail_executable()
+    records, reds, judged = {}, [], 0
     with Sites() as sites:
         sites.route("A", "/page", case.PAGE.replace("__ROUNDS__", json.dumps(case.ROUNDS)))
         url = sites.url("A", "/page")
-        for arm, times in (("retail", args.retail), ("ours", args.ours)):
-            for i in range(times):
-                started = time.time()
-                try:
+        for pair in range(args.pairs):
+            for arm in ("retail", "ours"):
+                for copy in (1, 2):
+                    started = time.time()
                     record = case._retail(executable, url) if arm == "retail" else case._ours(os.environ["INVPW_BINARY_PATH"], url)
-                    row = {"arm": arm, "i": i, "connecting": connecting(record), "of": 10 * case.ROUNDS[case.RACE], "record": record}
-                except Exception as error:  # noqa: BLE001 - the probe records it and goes on
-                    row = {"arm": arm, "i": i, "error": "%s: %s" % (type(error).__name__, error)}
-                row["seconds"] = round(time.time() - started, 1)
-                rows.append(row)
-                print(arm, i, row.get("connecting", row.get("error")), "of", row.get("of"), row["seconds"], "s", flush=True)
-                Path(args.out).write_text(json.dumps(rows), encoding="utf-8")
-    return 0
+                    records["%s %d.%d" % (arm, pair, copy)] = record
+                    Path(args.out).write_text(json.dumps(records), encoding="utf-8")
+                    print(arm, pair, copy, round(time.time() - started, 1), "s |", summary(record) if "failed" not in record else record, flush=True)
+                    if arm == "retail":
+                        case._control(record)
+            one = {name: records["%s %d.%s" % (name[0], pair, name[1])] for name in (("retail", "1"), ("retail", "2"), ("ours", "1"), ("ours", "2"))}
+            for name, ours, retail in (("retail against retail", one["retail", "2"], one["retail", "1"]), ("ours against ours", one["ours", "2"], one["ours", "1"]),
+                                       ("ours against retail", one["ours", "1"], one["retail", "1"])):
+                judged += 1
+                try:
+                    case._compare(ours, retail)
+                    print("GREEN", pair, name, flush=True)
+                except AssertionError as error:
+                    reds.append("%d %s" % (pair, name))
+                    print("RED", pair, name, str(error)[:600], flush=True)
+    print("judged %d, red %d %s" % (judged, len(reds), reds))
+    return 1 if reds else 0
 
 
 if __name__ == "__main__":
