@@ -9,7 +9,6 @@ Known-bad: `Server.handle` handing back the answer of `obj.call` as soon as it r
 """
 from __future__ import annotations
 
-import json
 import threading
 from types import SimpleNamespace
 from typing import Any, Dict, List
@@ -82,8 +81,7 @@ def _page() -> "tuple[Server, _Wire, _Engine, PageDispatcher]":
 
 def _calls(page: PageDispatcher, seq: int = 1) -> None:
     """The engine's `Page.bindingCalled`, as the reader hands it over."""
-    payload = json.dumps({"name": "notify", "seq": seq, "args": []}) + "\nhttp://here/"
-    page._on_binding_called({"executionContextId": "ctx-1", "payload": payload})
+    page._on_binding_called({"executionContextId": "ctx-1", "name": "notify", "seq": seq, "args": [], "address": "http://here/"})
 
 
 def _choosers(page: PageDispatcher, wire: _Wire) -> List[threading.Event]:

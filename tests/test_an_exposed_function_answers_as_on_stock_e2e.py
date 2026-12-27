@@ -9,11 +9,11 @@ The same document runs on stock Playwright's Firefox first and on ours second, d
 compared. The document's own timer makes the calls: an evaluate of the client would leave frames and builtins of its own in them.
 
 THE DECLARED DIFFERENCES, each asserted on both sides so that it is red when it goes away or changes:
+stock-test: tests/test_an_exposed_function_answers_as_on_stock_e2e.py::test_the_function_differs_from_stock_only_as_declared
 
 * the function is a function of the browser: `name` is the exposed name (stock: ``""``) and `toString` says native code;
 * a call returns a promise of the page's original `Promise` (stock: of whatever the page put on `window.Promise`);
 * the error a call rejects with has no `stack` of the driver's (stock: the Python traceback).
-stock-test: tests/test_an_exposed_function_answers_as_on_stock_e2e.py::test_the_function_differs_from_stock_only_as_declared
 
 Known-bad input: a serializer that reads a property stock does not read, or in another order, or that builds a Date, a RegExp or an
 Error differently -> the two records differ.
