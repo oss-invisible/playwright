@@ -1,1 +1,2 @@
 tests/test_moving_a_maximized_popup_restores_it_e2e.py::test_a_moved_maximized_popup_is_restored
+tests/test_the_font_names_are_those_of_retail_e2e.py::test_the_font_names_are_those_of_retail

@@ -4673,8 +4673,8 @@ class PageDispatcher(Dispatcher):
                session: str, conn, opener: Optional["PageDispatcher"]) -> None:
         """The rest of the construction, under `__init__`'s cleanup."""
         # ⛔ NOTHING HERE ASKS THE PAGE FOR AN ANSWER. A popup whose inline script opens a prompt answers no command until
-        # the prompt is closed, and only a client that has been told of the page can close it. No world is made here either: the
-        # core asks the engine for one at the first command that needs it, after the client has the page.
+        # the prompt is closed, and only a client that has been told of the page can close it. The two worlds are declared
+        # on the context (`init_script_list`), so the page is born with them.
         self.gone_while_building = False
         self.actions = context.browser.actions_for_page(
             session, self.lifecycle, self.injected, self.number)
@@ -8783,6 +8783,9 @@ class BrowserDispatcher(Dispatcher):
             follow = self._follows(params)
             params = self._given_the_session_s_values(params)
             try:
+                # The two worlds are declared first, so the proxy stays the last command about the context.
+                self.conn.send("Browser.setInitScripts",
+                               _address(context_id, {"scripts": init_script_list(())}), timeout=None)
                 self._apply_context_options(context_id, params)
             except BaseException:
                 # A context whose birth failed is not followed (`exit_follow.py`): it would stay "in birth" for the life of the browser.
@@ -9293,6 +9296,7 @@ class BrowserDispatcher(Dispatcher):
             written = params
             params = self._given_the_session_s_values(params, session=session_context)
             self.exit_follow.default_written = written if session else None
+            self.conn.send("Browser.setInitScripts", {"scripts": init_script_list(())}, timeout=None)
             self._apply_context_options(None, params)
             context = BrowserContextDispatcher(self.server, self, params, None)
             context.follows = follow
