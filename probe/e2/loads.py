@@ -1,0 +1,185 @@
+"""Probe: where does the time of a load of 100 small scripts go, and does the client of the test hold any body?
+
+A measurement, not a test, never merged. Every arm runs ``_measure`` of
+``tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py`` unchanged (the page of the hits, then the
+rounds of SMALL and LARGE loads in one window). What is added is the arms, and the count of the body files the engine keeps.
+
+Arms
+  retail        Mozilla's release, Marionette alone, as the test drives it.
+  engine        the engine under test started the same way: Marionette alone, the profile of retail.
+  engine-prefs  the same, and the profile also holds the prefs a launch of the product sets (read from one launch, kept in memory).
+  ours          the package with the engine, as the test drives it: the client listens to nothing.
+  ours-failed   the same with ``context.on("requestfailed")``: the engine observes the requests and keeps no body.
+  ours-bodies   the same with ``context.on("request" / "response" / "requestfinished")``: the engine keeps the bodies.
+
+``--machine N`` rotates the order of the arms. Rows: ``TRIAL {json}``, numbers and names of arms only. Times in ms.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import statistics
+import sys
+import traceback
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+WRAPPER = Path(os.environ.get("WRAPPER_DIR") or "wrapper").resolve()
+sys.path[:0] = [str(WRAPPER / "tests"), str(WRAPPER / "scripts")]
+
+ARMS = ("ours", "retail", "engine", "engine-prefs", "ours-failed", "ours-bodies")
+LISTENS = {"ours": (), "ours-failed": ("requestfailed",), "ours-bodies": ("request", "response", "requestfinished")}
+
+#: The names of the prefs a launch has set, with their values. Never printed: it stays in memory.
+DUMP_JS = """
+return JSON.stringify(Services.prefs.getChildList("").filter(n => Services.prefs.prefHasUserValue(n)).map(n => {
+  const t = Services.prefs.getPrefType(n);
+  return [n, t === 32 ? Services.prefs.getStringPref(n) : t === 64 ? Services.prefs.getIntPref(n) : Services.prefs.getBoolPref(n)];
+}));
+"""
+#: How many files of bodies the engine keeps for its client in this profile.
+COUNT_JS = """
+return (async () => {
+  const root = PathUtils.join(PathUtils.localProfileDir, "juggler-bodies");
+  let files = 0;
+  if (await IOUtils.exists(root))
+    for (const page of await IOUtils.getChildren(root))
+      files += (await IOUtils.getChildren(page)).length;
+  return JSON.stringify(files);
+})();
+"""
+
+
+def row(**fields):
+    print("TRIAL " + json.dumps(fields, separators=(",", ":")), flush=True)
+
+
+def told(error):
+    """The type and the start of the text of an error, and where the last frame of this tree raised it."""
+    frames = [f for f in traceback.extract_tb(error.__traceback__)]
+    where = "%s:%d" % (Path(frames[-1].filename).name, frames[-1].lineno) if frames else ""
+    return "%s at %s: %s" % (type(error).__name__, where, str(error).replace("\n", " ")[:200])
+
+
+def product_prefs(case, binary):
+    """One launch of the product, as the test starts it: the prefs it sets and the content area of its window."""
+    with case.launch_case(binary, case.CASE, **case._marionette.launch()) as browser:
+        context = browser.new_context()
+        page = context.new_page()
+        chrome = case.Chrome(page)
+        try:
+            prefs = {name: value for name, value in chrome.script(DUMP_JS)
+                     if not name.startswith(("marionette.", "remote."))}
+            content = case.PlaywrightDriver(page, chrome).scales()["chrome_inner"]
+        finally:
+            chrome.close()
+    return prefs, content
+
+
+def kept_files(case, site, driver):
+    """The body files after one LARGE load, in a page of its own, while the page is open."""
+    with case._fresh_page(driver) as page:
+        case._load(site, page, "big")
+        return driver.chrome.script(COUNT_JS)
+
+
+def measure(case, site, driver):
+    record = case._measure(site, driver)
+    return record, kept_files(case, site, driver)
+
+
+def run_arm(case, site, arm, binary, prefs, content):
+    if arm in LISTENS:
+        with case.launch_case(binary, case.CASE, **case._marionette.launch()) as browser:
+            context = browser.new_context()
+            for event in LISTENS[arm]:
+                context.on(event, lambda _: None)
+            page = context.new_page()
+            chrome = case.Chrome(page)
+            try:
+                return measure(case, site, case.PlaywrightDriver(page, chrome))
+            finally:
+                chrome.close()
+    executable = case.retail_executable() if arm == "retail" else binary
+    with case.RetailSession(executable, case.CASES[case.CASE][0], prefs=prefs if arm == "engine-prefs" else None, hidden=True) as session:
+        driver = case.RetailDriver(session)
+        driver.content = content
+        case._size_as_ours(driver)
+        return measure(case, site, driver)
+
+
+def run(machine):
+    import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as case
+
+    os.environ.setdefault("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
+    binary = os.environ["FF_EXE"]
+    prefs, content = product_prefs(case, binary)
+    row(kind="note", machine=machine, prefs_set=len(prefs), content=content)
+    shift = (machine - 1) % len(ARMS)
+    with case._Site() as site:
+        for turn, arm in enumerate(ARMS[shift:] + ARMS[:shift]):
+            try:
+                record, files = run_arm(case, site, arm, binary, prefs, content)
+            except Exception as error:      # noqa: BLE001  one arm that fails leaves the others
+                row(kind="error", machine=machine, arm=arm, error=told(error))
+                continue
+            stats = record["statistics"]
+            row(kind="arm", machine=machine, arm=arm, turn=turn, load_SMALL=stats["load_SMALL"], y=stats["y"], x=stats["x"],
+                body_files=files, hit_before=round(stats["hit"]["before"], 3), hit_after=round(stats["hit"]["after"], 3))
+            row(kind="raw", machine=machine, arm=arm, small_loads=stats["small_loads"], load_diffs=stats["load_diffs"])
+
+
+def report(folder):
+    import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as case
+
+    rows = {}
+    for path in sorted(Path(folder).rglob("probe.log")):
+        leg = path.parent.name.split("-", 1)[1].rsplit("-", 1)[0]
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if not line.startswith("TRIAL "):
+                continue
+            item = json.loads(line[6:])
+            if item["kind"] == "error":
+                print("ERROR", leg, item["machine"], item["arm"], item["error"])
+            elif item["kind"] in ("arm", "raw"):
+                rows.setdefault((leg, item["machine"]), {}).setdefault(item["arm"], {}).update(item)
+    for reading, raw in (("load_SMALL", "small_loads"), ("x", "load_diffs")):
+        print("\n== %s: median of the %d rounds (ms); against retail of the same machine: difference, exact one-sided p that the arm is longer"
+              % (reading, case.ROUNDS))
+        sums = {}
+        for (leg, machine), arms in sorted(rows.items()):
+            retail = arms.get("retail")
+            cells = []
+            for arm in ARMS:
+                got = arms.get(arm)
+                if not got:
+                    cells.append("%s -" % arm)
+                    continue
+                cell = "%s %.1f" % (arm, got[reading])
+                if retail and arm != "retail":
+                    difference = got[reading] - retail[reading]
+                    cell += " (%+.1f, p %.4f)" % (difference, case._rank_sum_p(retail[raw], got[raw]))
+                    sums.setdefault((leg, arm), []).append(difference)
+                cells.append(cell)
+            print("%s %d | %s" % (leg, machine, " | ".join(cells)))
+        for (leg, arm), values in sorted(sums.items()):
+            print("MEAN %s %s - retail: %+.1f ms over %d machines" % (leg, arm, statistics.fmean(values), len(values)))
+    print("\n== body files the engine keeps after a LARGE load")
+    for (leg, machine), arms in sorted(rows.items()):
+        print("%s %d | %s" % (leg, machine, " | ".join("%s %s" % (arm, arms[arm]["body_files"]) for arm in ARMS if arm in arms)))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--machine", type=int, default=1)
+    parser.add_argument("--report")
+    args = parser.parse_args()
+    if args.report:
+        report(args.report)
+    else:
+        run(args.machine)
+
+
+if __name__ == "__main__":
+    main()
