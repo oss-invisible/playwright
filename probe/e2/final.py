@@ -34,6 +34,7 @@ sys.path.insert(0, str(HERE))
 import parts  # noqa: E402
 
 ARMS = ("ours", "pila", "retail")
+PAIRS = (("ours-retail", "ours", "retail"), ("pila-retail", "pila", "retail"), ("pila-ours", "pila", "ours"))
 SCENES = ("short-same", "long-same", "long-new", "f290-same", "f290-new", "f290-warm", "f430")
 parts.COPY["pila"] = "pila"
 parts.UNPUBLISHED = ("pila",)
@@ -348,7 +349,7 @@ def report(folder):
             continue
         base = statistics.fmean(m["retail"] for m in whole)
         texts = []
-        for name, a, b in (("ours-retail", "ours", "retail"), ("pila-retail", "pila", "retail"), ("pila-ours", "pila", "ours")):
+        for name, a, b in PAIRS:
             difference = statistics.fmean(m[a] - m[b] for m in whole)
             same = abs(difference) < 1.0 or abs(difference) < 0.05 * abs(base)
             texts.append("%s %+.2f ms %+.1f%% %s [%s]" % (name, difference, 100 * difference / base if base else 0.0,

@@ -1,20 +1,20 @@
-name: probe-e2-early
+name: probe-e2-hundred
 
-# A measurement, never merged: a goto that waits for the commit or for DOMContentLoaded, in the engine under test as it
-# is, the same with the JavaScript of one branch and the package that goes with it, and Mozilla's release
-# (probe/e2/early.py). The texts of the second arm are not in this repository: they are read at a fixed commit of the
-# private one, used and removed in the same step. `refusal` gives the script a file with one count wrong on purpose and
-# reads that it says so and nothing more.
+# A measurement, never merged: the two small pages of the hundred scripts and of the thousand nodes (probe/e2/hundred.py),
+# in the engine under test as it is, with the JavaScript of an earlier commit put back, with the JavaScript of one
+# branch, and in Mozilla's release. The texts of the private arms are not in this repository: they are read at a fixed
+# commit of the private one, used and removed in the same step. `refusal` gives the script a file with one count wrong
+# on purpose and reads that it says so and nothing more.
 
 on:
   push:
-    branches: [probe/e2-early]
+    branches: [probe/e2-hundred]
 
 permissions:
   contents: read
 
 concurrency:
-  group: probe-e2-early-${{ github.ref_name }}
+  group: probe-e2-hundred-${{ github.ref_name }}
   cancel-in-progress: true
 
 env:
@@ -24,7 +24,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: c764aced93d891ee8a92d0fd649e3c79e5126048
+  VARIANTS_SHA: ab08e031bdb1ec01e868d28f0c02e1b524b4343c
 
 jobs:
   refusal:
@@ -95,7 +95,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        scenario: [goto-short, goto-long]
+        scenario: [hundred]
         leg: [win-x86_64, linux-x86_64]
         machine: [1]
     env:
@@ -200,16 +200,16 @@ jobs:
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
             -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
           set +e
-          VARIANTS_ONLY="ours pila" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          VARIANTS_ONLY="ours pila f463" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT ours: archives written 1, texts found \[[0-9, ]*\]|pila: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT ours: archives written 1, texts found \[[0-9, ]*\]|(pila|f463): (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
-          for variant in ours pila; do
+          for variant in ours pila f463; do
             python -m invisible_core seal --binary "$copies/$variant/$exe" --tag "$SEAL_TAG" -o "$copies/$variant.seal.json"
           done
           echo "VARIANTS_DIR=$copies" >> "$GITHUB_ENV"
@@ -225,7 +225,7 @@ jobs:
           set -uo pipefail
           set +e
           # Only the TRIAL rows (numbers and names of arms) leave the machine: the rest of the output stays in it.
-          cmd=(python probe/e2/early.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }})
+          cmd=(python probe/e2/hundred.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }})
           if [ "$GITHUB_JOB" = smoke ]; then cmd+=(--smoke); fi
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/run.out" 2>&1
@@ -252,7 +252,7 @@ jobs:
       fail-fast: false
       max-parallel: 16
       matrix:
-        scenario: [goto-short, goto-long]
+        scenario: [hundred]
         leg: [win-x86_64, linux-x86_64]
         machine: [1, 2, 3]
     env:
@@ -357,16 +357,16 @@ jobs:
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
             -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
           set +e
-          VARIANTS_ONLY="ours pila" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          VARIANTS_ONLY="ours pila f463" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT ours: archives written 1, texts found \[[0-9, ]*\]|pila: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT ours: archives written 1, texts found \[[0-9, ]*\]|(pila|f463): (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
-          for variant in ours pila; do
+          for variant in ours pila f463; do
             python -m invisible_core seal --binary "$copies/$variant/$exe" --tag "$SEAL_TAG" -o "$copies/$variant.seal.json"
           done
           echo "VARIANTS_DIR=$copies" >> "$GITHUB_ENV"
@@ -382,7 +382,7 @@ jobs:
           set -uo pipefail
           set +e
           # Only the TRIAL rows (numbers and names of arms) leave the machine: the rest of the output stays in it.
-          cmd=(python probe/e2/early.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }})
+          cmd=(python probe/e2/hundred.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }})
           if [ "$GITHUB_JOB" = smoke ]; then cmd+=(--smoke); fi
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/run.out" 2>&1
@@ -422,4 +422,4 @@ jobs:
           path: logs
       - name: The table
         run: |
-          python probe/e2/final.py --report logs
+          python probe/e2/hundred.py --report logs
