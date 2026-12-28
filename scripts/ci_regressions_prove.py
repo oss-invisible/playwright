@@ -14,6 +14,10 @@ A row cannot be proved on a system when every browser suite of that system that 
 browser sandbox of a normal user (``needs_userns``) or the dual-stack lab (the suites ``wrapper.e2e.dualstack.*``). The suite decides, never a list written by
 hand. Every other row is proved, and a row that does not fail, is skipped or errors on the old code is red (the rules of the checker).
 
+An heir (a row whose ``replaced.old`` is a row of main that the branch no longer holds) never leaves the proof in silence: the row of main it stands for would
+go with it. One that this system cannot run is named with the system of this run that proves it, on a ``JUDGE`` line, and is red when there is none. One whose
+fix is in another repository is proved by no run (that repository's registry does not hold it), so it is red unless it only gives main's test a new name.
+
 tests.yml splits the proof in two rounds (``--rows``): ``browserless`` proves in the short check the rows that open no browser, with no engine, and
 ``browser`` proves in the full round the ones that do and names the ones that cannot be proved here. Every new row belongs to one of the two, never to none.
 Without the option one round proves them all.
@@ -160,6 +164,62 @@ def of_round(rows: str, refused: list[tuple[dict, str]], engine: list[dict], pro
     return refused, engine, provable, set()
 
 
+def heirs_of_main(rows: list[dict], main_rows: list[dict]) -> dict[str, str]:
+    """{test of an heir: test of the row of main it stands for}: its ``replaced.old`` is a row of main that the branch no longer holds."""
+    gone = {row.get("test") for row in main_rows} - {row.get("test") for row in rows}
+    return {row["test"]: row["replaced"]["old"] for row in rows
+            if isinstance(row.get("test"), str) and isinstance(row.get("replaced"), dict) and row["replaced"].get("old") in gone}
+
+
+def proved_on(row: dict, suites: list[dict], os_name: str, repo: str) -> list[str]:
+    """The systems of this workflow other than `os_name` that run the row, each with the round that does it."""
+    found = []
+    for other in OSES:
+        _, engine, provable = split([row], suites, other, repo)
+        if other != os_name and provable:
+            found.append("%s (the %s rows)" % (other, "browser" if engine else "browserless"))
+    return found
+
+
+def this_run() -> str:
+    """The URL of the GitHub run of this job; "this run" outside GitHub."""
+    server, repo, run_id = (os.environ.get(name, "") for name in ("GITHUB_SERVER_URL", "GITHUB_REPOSITORY", "GITHUB_RUN_ID"))
+    return "%s/%s/actions/runs/%s" % (server, repo, run_id) if server and repo and run_id else "this run"
+
+
+def heirs_not_run_here(rows: list[dict], refused: list[tuple[dict, str]], suites: list[dict], core, args) -> int:
+    """Says where every heir of a row of main that this system does not run is proved; returns how many no run proves."""
+    main_rows, _ = core.load_registry(str(args.main_registry))
+    heirs = heirs_of_main(rows, main_rows or [])
+    why_refused = {row["test"]: why for row, why in refused}
+    unproved = 0
+    for row in rows:
+        test = row.get("test")
+        if test not in heirs or args.os_name not in row.get("os", []):
+            continue
+        overturned = row["replaced"].get("overturned")
+        if test in why_refused:
+            elsewhere = proved_on(row, suites, args.os_name, args.repo)
+            if elsewhere:
+                print("JUDGE %s: it stands for %s (a row of main) and is not run on %s (%s); it is proved on %s of %s%s"
+                      % (test, heirs[test], args.os_name, why_refused[test], ", ".join(elsewhere), this_run(),
+                         "; overturned: %s" % overturned if overturned else ""), flush=True)
+                continue
+            why = "%s on %s, and no other system of this workflow runs it" % (why_refused[test], args.os_name)
+            how = "keep the row of main, or give the heir a test that a job of this workflow can run"
+        # a gtest:, xpcshell: or compile: row names the run that proves it, and the checker reads that run
+        elif (str(row.get("fix", "")).partition("@")[0].lower() != args.repo.lower() and not test.startswith(("gtest:", "xpcshell:", "compile:"))
+                and (overturned or core._same_test(args.root, heirs[test], test) is not True)):
+            why = "its fix is not a commit of %s, and it does not say what the row of main says" % args.repo
+            how = ("keep the row of main, rename its test without changing it, or overturn its rule with a commit of this repository as `fix`")
+        else:
+            continue
+        print("FAIL %s: it stands for %s, a row of main, and nothing proves it: %s. The row of main would leave without a proof. Fix: %s."
+              % (test, heirs[test], why, how), flush=True)
+        unproved += 1
+    return unproved
+
+
 def _inputs(args):
     core = _load("core_regressions", args.checker)
     verdict = _load("ci_verdict", HERE / "ci_verdict.py")
@@ -193,10 +253,12 @@ def plan(args) -> int:
 
 def run(args, call=subprocess.run) -> int:
     rows, fresh, suites, core = _inputs(args)
-    refused, _, provable, left = of_round(args.rows, *split(fresh, suites, args.os_name, args.repo))
+    of_system = split(fresh, suites, args.os_name, args.repo)
+    refused, _, provable, left = of_round(args.rows, *of_system)
     gone = {row["test"] for row, _ in refused} | left
     work = Path(tempfile.mkdtemp(prefix="prove-rows-"))
-    broken = 0
+    # every refused row of the system, not only this round's: a round that leaves one to the other one says it too
+    broken = heirs_not_run_here(rows, of_system[0], suites, core, args)
     for number, row in enumerate(provable):
         why = passes_on_the_change(row, args.root, work / ("change-%d.xml" % number), core.PROVE_TIMEOUT)
         if why:

@@ -271,6 +271,71 @@ def test_a_row_of_the_base_is_not_proved_again_and_needs_no_engine(tmp_path, cap
     assert code == 0 and "no new row" in out, out
 
 
+GONE = "tests/test_gone.py::test_it"
+OVERTURNED = {"overturned": "the old rule asked for the wrong value"}
+
+
+def _heir(tmp_path: Path, file: str, oses: list[str], **more) -> tuple[Path, Path]:
+    """(the repository, the registry of the base). The base holds one row, `GONE`; the branch holds in its place a row on `file` that stands for it
+    (`replaced.old`) and names another fix, as an heir that overturns the rule does; `more` goes into `replaced`."""
+    repo, base = _repo(tmp_path, {file: FALLS}, {file: oses})
+    [row] = json.loads((repo / "ci" / "regressions.json").read_text(encoding="utf-8"))
+    base.write_text(json.dumps([{**row, "test": GONE, "defect": "the old rule", "fix": "%s@%s" % (REPO, "a" * 40)}]), encoding="utf-8")
+    row["replaced"] = {"old": GONE, "why": "the rule changed", "pr": "%s#2" % REPO, **more}
+    (repo / "ci" / "regressions.json").write_text(json.dumps([row]), encoding="utf-8")
+    return repo, base
+
+
+@pytest.mark.parametrize("file, more", [("tests/test_root_e2e.py", OVERTURNED), ("tests/test_box_e2e.py", OVERTURNED),
+                                        ("tests/test_lab_e2e.py", OVERTURNED), ("tests/test_lab_e2e.py", {})],
+                         ids=["root_overturned", "sandbox_overturned", "lab_overturned", "lab_other_fix"])
+@pytest.mark.parametrize("rows", ["browserless", "browser"])
+def test_an_heir_that_no_system_can_run_is_red(tmp_path, capfd, file, more, rows):
+    repo, base = _heir(tmp_path, file, ["linux"], **more)
+    code, out = _round(repo, base, rows, capfd)
+    assert code == 1, out
+    assert "FAIL %s::test_it: it stands for %s, a row of main, and nothing proves it" % (file, GONE) in out
+
+
+@pytest.mark.parametrize("rows", ["browserless", "browser"])
+def test_an_heir_that_the_other_system_runs_says_in_which_run_it_is_proved(tmp_path, capfd, monkeypatch, rows):
+    for name, value in (("GITHUB_SERVER_URL", "https://github.com"), ("GITHUB_REPOSITORY", REPO), ("GITHUB_RUN_ID", "7")):
+        monkeypatch.setenv(name, value)
+    repo, base = _heir(tmp_path, "tests/test_root_e2e.py", ["linux", "windows"], **OVERTURNED)
+    code, out = _round(repo, base, rows, capfd)
+    assert code == 0, out
+    assert ("JUDGE tests/test_root_e2e.py::test_it: it stands for %s (a row of main) and is not run on linux (needs root (suite wrapper.e2e.rooted)); "
+            "it is proved on windows (the browser rows) of https://github.com/%s/actions/runs/7; overturned: %s"
+            % (GONE, REPO, OVERTURNED["overturned"])) in out
+
+
+@pytest.mark.parametrize("body, more, red", [("assert 1 == 1", {}, False), ("assert 2 == 2", {}, True), ("assert 1 == 1", OVERTURNED, True)],
+                         ids=["renamed", "rewritten", "overturned"])
+def test_an_heir_whose_fix_is_in_another_repository_is_only_a_new_name(tmp_path, capfd, body, more, red):
+    repo = tmp_path / "repo"
+    (repo / "tests").mkdir(parents=True)
+    (repo / "ci" / "required-suites.d").mkdir(parents=True)
+    (repo / "ci" / "required-suites.d" / "consumed.json").write_text("[]", encoding="utf-8")
+    (repo / "tests" / "test_old.py").write_text("def test_it():\n    assert 1 == 1\n", encoding="utf-8")
+    _git(repo, "init", "-q")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "before")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    (repo / "tests" / "test_old.py").unlink()
+    (repo / "tests" / "test_new.py").write_text("def test_it():\n    %s\n" % body, encoding="utf-8")
+    old = {"test": "tests/test_old.py::test_it", "os": ["linux", "windows"], "defect": "the value was 1", "fix": "owner/engine@" + "b" * 40,
+           "pr": "owner/engine#1", "added": "2026-12-22"}
+    heir = {**old, "test": "tests/test_new.py::test_it", "replaced": {"old": old["test"], "why": "a new name", "pr": "%s#2" % REPO, **more}}
+    (repo / "ci" / "regressions.json").write_text(json.dumps([heir]), encoding="utf-8")
+    (repo / "ci" / "required-suites.json").write_text(json.dumps(SUITES), encoding="utf-8")
+    base = tmp_path / "base.json"
+    base.write_text(json.dumps([old]), encoding="utf-8")
+    code, out = _run(repo, base, "linux", capfd)
+    assert code == (1 if red else 0), out
+    named = "FAIL %s: it stands for %s, a row of main, and nothing proves it: its fix is not a commit of %s" % (heir["test"], old["test"], REPO)
+    assert (named in out) is red, out
+
+
 def test_without_the_registry_of_the_base_the_job_is_red_and_says_why(tmp_path):
     repo, base = _repo(tmp_path, {"tests/test_page_e2e.py": FALLS})
     base.unlink()
