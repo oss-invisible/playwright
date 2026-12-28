@@ -12,7 +12,9 @@ The `env` of the workflow says the second, and a short job says the first in its
 in every repository and with no `env`, by its own test, so while it is that job it keeps the limits of the workflow. A reusable workflow of another repository runs with its
 own `env`, not the one of the workflow that calls it, so its file needs the limits too. The shortest job that checks out must hold the worst case:
 three attempts that all stand still, and its own work. A git command of a `run` step that fetches blobs by itself (`sparse-checkout add` in a partial
-clone) is not tried again by anything, so its step tries it three times.
+clone) is not tried again by anything, so its step tries it three times, and its third try waits for a slow transfer: the tries of one job crawl
+together too often to cut all three. actions/checkout does not try again what its own `git checkout` fetches, so a tree whose folders a step adds
+with retries takes only named files in the action.
 
 The limits watch the transfer only: a connection that never gets through the handshake is not ended by them."""
 from __future__ import annotations
@@ -101,10 +103,11 @@ def wrong_limits(docs: dict) -> list:
 
 
 def set_elsewhere(docs: dict) -> list:
-    """The workflows that set a limit outside the `env` of the workflow and of its jobs: a step or a command would undo what the test reads."""
+    """The workflows that set a limit outside the `env` of the workflow and of its jobs: a step or a command would undo what the test reads.
+    The one line that lowers the limit for the third try of a loop of retries is not one."""
     out = []
     for name, text in docs.items():
-        said = len(re.findall("GIT_HTTP_LOW_SPEED_", re.sub(r"(?m)^[ \t]*#.*$", "", text)))
+        said = len(re.findall("GIT_HTTP_LOW_SPEED_", TRIED.sub(lambda loop: PATIENT.sub("", loop.group(0)), re.sub(r"(?m)^[ \t]*#.*$", "", text))))
         read = len(_set_limits(_top_env(text))) + sum(len(_set_limits(_job_env(block))) for block in jobs(text).values())
         if said != read:
             out.append(name)
@@ -238,6 +241,70 @@ def test_a_step_that_fetches_blobs_once_is_named():
             "green-after-three.yml": loop % (add, "          true\n"),
             "after-the-loop.yml": loop % ("true", "          %s\n          exit 1\n" % add)}
     assert tried_once(docs) == ["after-the-loop.yml", "green-after-three.yml", "once.yml"]
+
+
+PATIENT = re.compile(r"(?m)^[ \t]*if \[ \$attempt = 3 \]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi\n")
+
+
+def unpatient(docs: dict) -> list:
+    """The workflows with a loop of retries around a fetch of blobs whose third try cuts a slow transfer like the first two."""
+    return sorted(name for name, text in docs.items()
+                  if any(not PATIENT.search(loop) for loop in TRIED.findall(re.sub(r"(?m)^[ \t]*#.*$", "", text))))
+
+
+def test_the_third_try_waits_for_a_slow_transfer():
+    docs = every_workflow()
+    assert any(TRIED.search(text) for text in docs.values()), "no step tries a fetch of blobs: this test reads nothing"
+    assert unpatient(docs) == []
+
+
+def test_a_third_try_that_cuts_a_slow_transfer_is_named():
+    loop = ("        run: |\n          for attempt in 1 2 3; do\n%s            git -C wpt sparse-checkout add $folders && exit 0\n"
+            "          done\n          exit 1\n")
+    third = "            if [ $attempt = 3 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi\n"
+    docs = {"patient.yml": loop % third, "cuts.yml": loop % "", "every-try.yml": loop % "            export GIT_HTTP_LOW_SPEED_LIMIT=1000\n"}
+    assert unpatient(docs) == ["cuts.yml", "every-try.yml"]
+    assert set_elsewhere({name: "on: push\njobs:\n  a:\n    steps:\n%s" % text for name, text in docs.items()}) == ["every-try.yml"]
+    assert set_elsewhere({"outside.yml": "on: push\njobs:\n  a:\n    steps:\n      - run: |\n%s" % third}) == ["outside.yml"]
+
+
+ADDS = re.compile(r"\bgit\s+-C\s+(\S+)\s+sparse-checkout\s+(?:add|set)\b")
+
+
+def fetched_by_halves(docs: dict) -> list:
+    """`file / tree` of every tree whose folders a step adds with retries while its actions/checkout fetches more than named files: what the
+    action fetches, nothing tries again."""
+    out = []
+    for name, text in docs.items():
+        said = re.sub(r"(?m)^[ \t]*#.*$\n?", "", text)
+        for tree in sorted(set(ADDS.findall(said))):
+            for step in re.split(r"(?m)^(?=      - )", said):
+                if "actions/checkout@" not in step or not re.search(r"(?m)^          path: %s$" % re.escape(tree), step):
+                    continue
+                found = re.search(r"(?m)^          sparse-checkout:[ \t]*(?:\|\n((?:            .*\n)+)|(\S.*)$)", step)
+                patterns = (found.group(1) or found.group(2)).split() if found else []
+                named = patterns and all(p.startswith("/") and not p.endswith("/") and "*" not in p for p in patterns)
+                if not named or "sparse-checkout-cone-mode: false" not in step:
+                    out.append("%s / %s" % (name, tree))
+    return sorted(out)
+
+
+def test_a_tree_whose_folders_a_step_tries_is_not_fetched_by_the_action():
+    docs = every_workflow()
+    assert any(ADDS.search(text) for text in docs.values()), "no step adds folders to a tree: this test reads nothing"
+    assert fetched_by_halves(docs) == []
+
+
+def test_a_tree_fetched_by_halves_is_named():
+    step = ("      - uses: actions/checkout@0000\n        with:\n          path: wpt\n%s"
+            "      - run: git -C wpt sparse-checkout set docs\n")
+    one = "          sparse-checkout: /README.md\n          sparse-checkout-cone-mode: false\n"
+    docs = {"named.yml": step % one,
+            "folders.yml": step % "          sparse-checkout: |\n            docs\n            tools\n",
+            "a-folder.yml": step % "          sparse-checkout: /docs/\n          sparse-checkout-cone-mode: false\n",
+            "cone.yml": step % "          sparse-checkout: /README.md\n",
+            "everything.yml": step % ""}
+    assert fetched_by_halves(docs) == ["a-folder.yml / wpt", "cone.yml / wpt", "everything.yml / wpt", "folders.yml / wpt"]
 
 
 def test_a_workflow_without_the_limits_is_named():

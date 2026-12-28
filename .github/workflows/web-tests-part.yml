@@ -121,26 +121,18 @@ jobs:
           ref: ${{ steps.suite.outputs.sha }}
           path: wpt
           persist-credentials: false
-          sparse-checkout: |
-            docs
-            tools
-            resources
-            common
-            fonts
-            images
-            media
-            interfaces
-            css/support
-            css/fonts
-            html/resources
-            html/common
-            service-workers/service-worker/resources
+          # One named file: what the action's own checkout fetches from the partial clone, nothing tries again.
+          sparse-checkout: /README.md
+          sparse-checkout-cone-mode: false
       - name: The folders of the suite that folders.json names
-        # The add fetches the blobs of those folders from a partial clone, and nothing but this loop tries that fetch again.
+        # Setting the folders fetches their blobs from the partial clone, and nothing but this loop tries that fetch again. The tries of one
+        # job crawl together, so the third one waits for a slow transfer and gives up only one that stands still.
         run: |
+          base="docs tools resources common fonts images media interfaces css/support css/fonts html/resources html/common service-workers/service-worker/resources"
           folders=$(python wpt_bank/folders.py list | tr -d '\r')
           for attempt in 1 2 3; do
-            git -C wpt sparse-checkout add $folders && exit 0
+            if [ $attempt = 3 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi
+            git -C wpt sparse-checkout set --cone $base $folders && exit 0
             echo "try $attempt of 3 failed"
             sleep 15
           done
