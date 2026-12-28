@@ -2,7 +2,7 @@
 
 ``test_release_e2e.py`` and ``test_upgrade_e2e.py`` (pip, uv, PyPI, the GitHub release and API) can be red for a reason that is nobody's change, and the rule
 of the project is that no gate depends on a real site: the gates of a pull request and of a candidate (``e2e.yml``, ``scripts/run_e2e.py``, the hunt) must
-not collect them, and ``user-install.yml`` (the round after the publication, weekly and by hand) must still run both. See ``tests/_post_publication.py``.
+not collect them, and ``user-install.yml`` (the round after the publication, and by hand) must still run both. See ``tests/_post_publication.py``.
 
 * the helper: a file is left out unless the command line names it (as ``path`` or ``path::test``), and only the files of the list are touched;
 * a real collection (``pytest --collect-only``, no browser): ``-m e2e`` over the whole tests directory holds no test of the two files, and naming them

@@ -60,7 +60,12 @@ def _job(name: str) -> str:
 def test_the_proof_and_the_tag_work_on_the_released_commit():
     assert "release_line.py released" in _job("already-published")
     for name in ("verify", "tag"):
-        assert "ref: ${{ needs.already-published.outputs.sha }}" in _job(name), name
+        # The fact, not the form: the job is told the sha, ends on it, and its checkout takes no ref from another job
+        # (a computed ref in a checkout is what CodeQL reports as a way in for a poisoned cache).
+        job = _job(name)
+        assert "SHA: ${{ needs.already-published.outputs.sha }}" in job, name
+        assert 'test "$(git rev-parse HEAD)" = "$SHA"' in job, name
+        assert "ref: ${{" not in job, name
     assert '--target "$SHA"' in _job("tag") and "GITHUB_SHA" not in _job("tag")
 
 

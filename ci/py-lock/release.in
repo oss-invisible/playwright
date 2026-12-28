@@ -1,0 +1,14 @@
+# Input of the release lock; `python scripts/release_lock.py write` writes it and release.txt.
+# python-version: 3.11
+# exclude-newer: 2026-11-25T00:00:00Z
+# tools: build>=1 | hatchling>=1 | trove-classifiers | twine>=5
+# core-requires: what invisible_core depends on, as gate.in records it; the core itself is installed by its exact pin
+build>=1
+hatchling>=1
+maxminddb>=2.2
+platformdirs>=4
+psutil>=5.9
+requests[socks]>=2.31
+trove-classifiers
+twine>=5
+tzdata>=2024.1

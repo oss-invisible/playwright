@@ -30,6 +30,7 @@ import pytest
 
 from _ipv6_documentation import V6_EXIT, V6_EXIT_SAME_NET, V6_OTHER_EXIT, V6_OTHER_PREFIX, V6_PREFIX
 from _lab_egress import an_exit
+from _module_time import own_time
 from invisible_core import SessionLocale, _udp_exit
 from invisible_core._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms
 from invisible_playwright import _session
@@ -257,6 +258,8 @@ def test_with_no_proxy_or_no_launched_address_there_is_nothing_to_betray(monkeyp
 def _session_with(cls, launched):
     session = cls(seed=7, proxy=PROXY, udp_stun_servers=["198.51.100.5:19302"])
     session._exit = launched
+    # due now: `time.monotonic` counts from boot, and the default 0.0 is "not due" for the first 120 s of a machine
+    session._ultimo_controllo_uscita = _session.time.monotonic() - session._INTERVALLO_CONTROLLO_USCITA_S - 1
     session._locale = SessionLocale.of("en-US")
     session._timezone = session._launch_timezone = "Europe/Rome"
     return session
@@ -296,6 +299,12 @@ def test_a_drift_raises_nothing_and_the_session_follows_the_zone_the_core_decide
     session = _drift(cls, launched, now, monkeypatch)
     assert said in "; ".join(_session.exit_changes(launched, now)), "the control: the check measures a difference of this kind (%s)" % _said(launched, now)
     assert session._timezone == "Asia/Tokyo", "the session declares %r after the exit changed, expected the zone the core decided" % (session._timezone,)
+
+
+def test_the_check_of_a_session_built_here_is_due_on_a_machine_booted_a_moment_ago(monkeypatch):
+    own_time(monkeypatch, _session, monotonic=lambda: 30.0)
+    session = _drift(InvisiblePlaywright, _dual(seen=A4), _dual(seen=A4, v4=B4), monkeypatch)
+    assert session._timezone == "Asia/Tokyo", "the check did not run 30 s after boot"
 
 
 @pytest.mark.parametrize("cls", [InvisiblePlaywright, AsyncInvisiblePlaywright])

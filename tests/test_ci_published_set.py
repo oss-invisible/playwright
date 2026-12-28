@@ -705,9 +705,10 @@ def test_the_publication_writes_the_published_set_once_the_index_serves_it():
 # -
 # The wiring: the lock is kept equal to the index, and these tests are run by the rounds
 
-def test_a_workflow_keeps_the_lock_equal_to_the_index_every_day_and_on_a_pull_request_that_touches_it():
+def test_a_workflow_checks_the_lock_against_the_index_on_request_and_on_a_pull_request_that_touches_it():
     text = (ROOT / ".github" / "workflows" / "published-set.yml").read_text(encoding="utf-8")
-    assert 'cron: "' in text and "pull_request:" in text and "ci/py-lock/published.txt" in text and "scripts/ci_published_set.py" in text
+    assert "schedule:" not in text and "cron:" not in text, "nothing runs on a date: publish.yml writes the lock, this checks it"
+    assert "workflow_dispatch:" in text and "pull_request:" in text and "ci/py-lock/published.txt" in text and "scripts/ci_published_set.py" in text
     assert "python scripts/ci_published_set.py check" in text and "pip install" not in text, "it reads the index and installs nothing"
 
 

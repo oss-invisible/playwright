@@ -1,0 +1,95 @@
+name: publish-dry-run
+
+# The road of publish.yml, walked before the day: the same jobs and checks, without the upload, the tag and the release.
+#
+# A release pull request (into release/N.x, asking a version that is not out) is walked on its own tree, which already has the signed run of its line.
+# Any other change of the road is walked on the last release, the one tree that is certain to have a signed run: what the change breaks shows there.
+# A candidate is walked by publish-candidate.yml.
+
+on:
+  pull_request:
+    branches:
+      - main
+      - "release/**"
+    # What asks a release, then every file publish.yml runs: tests/test_the_dry_run_walks_the_whole_road.py follows its workflows, actions and
+    # scripts and is red for one that is not here.
+    paths:
+      - pyproject.toml
+      - CHANGELOG.md
+      - .github/actions/**
+      - .github/workflows/publish.yml
+      - .github/workflows/publish-dry-run.yml
+      - .github/workflows/user-install.yml
+      - .github/workflows/linux-deps.yml
+      - ci/py-lock/**
+      - scripts/publish_rehearsal.py
+      - scripts/release_line.py
+      - scripts/release_lock.py
+      - scripts/built_wheel.py
+      - scripts/ci_core_branch.py
+      - scripts/ci_engine_candidate.py
+      - scripts/ci_git_network.py
+      - scripts/ci_index_wait.py
+      - scripts/ci_ledger_added_versions.py
+      - scripts/ci_published_set.py
+      - scripts/ci_py_lock.py
+      - scripts/playwright_pin.txt
+      # The two files user-install.yml runs, by pattern: no other workflow may name them.
+      - tests/test_release_*.py
+      - tests/test_upgrade_*.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-dry-run-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Which tree is walked: the one that asks a release, or the last release again.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      replay: ${{ steps.plan.outputs.replay }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - id: asks
+        run: python3 scripts/release_line.py asks
+      - id: plan
+        shell: bash
+        env:
+          ASKS: ${{ steps.asks.outputs.asks }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          if [ "$ASKS" = yes ] && [[ "$BASE" == release/* ]]; then
+            echo "replay=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::this pull request asks a release: its own tree is walked"
+            exit 0
+          fi
+          LAST="$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')"
+          if [ -z "$LAST" ]; then
+            echo "::error::there is no release tag to walk again"
+            exit 1
+          fi
+          echo "replay=true" >> "$GITHUB_OUTPUT"
+          echo "::notice::no release is asked into a release branch: the road of $LAST is walked again"
+
+  dry-run:
+    needs: plan
+    # GitHub checks the permissions of every job of the called file before it starts, the skipped ones too, so they are all granted here. No job
+    # that runs in a dry run asks for more than reading: the ones that write are skipped, and the pypi environment admits no ref of a pull request.
+    permissions:
+      contents: write
+      id-token: write
+      pull-requests: write
+      actions: write
+      attestations: read
+    uses: ./.github/workflows/publish.yml
+    with:
+      dry_run: true
+      replay: ${{ needs.plan.outputs.replay == 'true' }}

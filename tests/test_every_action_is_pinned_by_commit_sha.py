@@ -217,3 +217,16 @@ def test_every_reusable_workflow_we_call_pins_what_it_uses_at_the_commit_we_call
 def test_a_reusable_workflow_that_calls_a_tag_inside_is_refused():
     inside = "on: workflow_call\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n"
     assert unpinned("core-noreply-identity.yml", inside)
+
+
+# The tests of the gate run the script of the verdict action itself, so the copy they run is the file at the commit the gate calls.
+# The pair below, the commit and the blob id of the file at it, is updated by hand when the gate moves to another commit.
+VERDICT_ACTION = ("c128b214d458d7b5ae14dda348c841813d7ff202", "601e632f772a3ca618343d052beeee78eab9ed99", "core-verdict.py")
+
+
+def test_the_copy_of_the_verdict_script_is_the_file_at_the_commit_the_gate_calls():
+    commit, blob, copy = VERDICT_ACTION
+    called = [ref for path in WORKFLOWS for ref in re.findall(r"uses: oss-invisible/core/\.github/actions/verdict@(\S+)",
+                                                             path.read_text(encoding="utf-8"))]
+    assert called and set(called) == {commit}, "the gate calls %s, the copy in tests/pinned is of %s: copy it again at that commit" % (called, commit)
+    assert _blob_id((VENDORED / copy).read_bytes()) == blob, "tests/pinned/%s is not the file at %s: copy it again byte for byte" % (copy, commit)

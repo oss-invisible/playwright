@@ -43,7 +43,7 @@ def test_branch_round_ignores_the_scratch_branches_and_no_real_branch():
 
 
 def test_a_pull_request_into_main_has_its_own_round():
-    assert re.search(r"^  pull_request:\n    branches: \[main\]$", _text("tests.yml"), re.MULTILINE)
+    assert re.search(r"^  pull_request:\n    branches: \[main, 'release/\*\*'\]$", _text("tests.yml"), re.MULTILINE)
     # the e2e of a pull request is the one tests.yml calls
     assert re.search(r"^    uses: \./\.github/workflows/e2e\.yml$", _text("tests.yml"), re.MULTILINE)
 

@@ -87,7 +87,7 @@ def _reference_offenders(name: str, source: str) -> list[int]:
             if called == "launch":
                 prefs = keywords.get("firefox_user_prefs")
                 text = "" if prefs is None else closure(prefs)
-            elif called == "Popen":
+            elif called in ("Popen", "_start_browser"):     # _start_browser: the Popen of RetailSession, with the command line its caller writes
                 text = closure(function)
             else:
                 continue

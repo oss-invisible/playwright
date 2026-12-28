@@ -214,9 +214,10 @@ def test_a_reading_that_is_zero_on_both_is_judged_in_ms(tmp_path, monkeypatch, m
     (lambda c: c["cases"][CASE][READ]["published"].update(between_runs=0.02, between_runs_from=[1, 2]), "between_runs is of a share against retail"),
     (lambda c: c["cases"][CASE][READ]["retail"].update(between_runs=-0.02, between_runs_from=[1, 2]), "between_runs is not a number from 0 up"),
     (lambda c: c["cases"][CASE][READ]["retail"].update(between_runs=0.02, between_runs_from=[1]), "between_runs_from names no two runs"),
+    (lambda c: c["cases"][CASE][READ].__setitem__("bare", entry(1.0, 0.03, 0.05)), "bare_from_engine is not a positive whole number"),
 ], ids=["no-rounds", "no-red-factor", "no-case", "an-unknown-reference", "no-estimating-run", "no-verifying-run", "an-empty-list-of-verifying-runs", "verified-on-its-own-run",
         "a-margin-under-zero", "a-share-of-zero", "no-fixed-part", "a-field-nobody-reads", "a-shift-with-no-runs", "a-shift-against-the-published-package", "a-shift-under-zero",
-        "a-shift-of-one-run"])
+        "a-shift-of-one-run", "a-bare-entry-with-no-engine-it-counts-from"])
 def test_a_config_that_cannot_judge_is_red(tmp_path, capsys, change, word):
     cfg = json.loads(json.dumps(CONFIG))
     change(cfg)
@@ -231,6 +232,9 @@ def test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_system
     for case, readings in WHOLE["cases"].items():
         assert set(readings) == set(twin.TIMES), case
         assert all(set(references) == set(judge.REFERENCES) for references in readings.values()), case
+        # what stands between the candidate and its own engine is declared as nothing
+        assert all((references["bare"]["share"], references["bare"]["fixed"]) == (1.0, 0) for references in readings.values()), case
+    assert WHOLE["bare_from_engine"] == 80
 
 
 #: The readings of the config of the repo that are ratios: (case, reading).
@@ -488,6 +492,82 @@ def test_the_config_of_the_repo_says_how_far_a_run_moves_for_every_share_against
         assert len(set(of_retail["between_runs_from"])) == len(of_retail["between_runs_from"]) > 2, (case, name)
     for case, readings in WHOLE["cases"].items():
         assert not [name for name, references in readings.items() if "between_runs" in references["published"]], case
+
+
+#: A reading against the engine alone, which counts from engine 80, beside the two references.
+BARE = dict(config({CASE: {READ: {"published": entry(1.0, 0.001, 0.05), "retail": entry(1.0, 0.001, 0.05), "bare": entry(1.0, 0.001, 0.05)}}}), bare_from_engine=80)
+ENGINE_80, ENGINE_79 = "80.94.0", "79.93.0"
+
+
+def _three(ours, bare=33.0, retail=None, published=None):
+    """A machine where the engine alone reads ``bare``, we read ``ours``, retail and the published package ``retail`` and ``published`` (ours when not said)."""
+    return {"candidate": {READ: ours}, "published": {READ: ours if published is None else published}, "retail": {READ: ours if retail is None else retail}, "bare": {READ: bare}}
+
+
+@pytest.mark.parametrize("ours, red", [(33.0, False), (35.0, True)], ids=["as-the-engine-alone", "6-percent-and-2-ms-over-it"])
+def test_from_engine_80_our_client_may_cost_a_page_nothing_beside_the_engine_alone(tmp_path, monkeypatch, capsys, ours, red):
+    assert red_of(tmp_path, monkeypatch, BARE, lambda machine: _three(ours), core=ENGINE_80) == red
+    assert ("%s %s against bare: %s" % (CASE, READ, "red" if red else "equal")) in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("line", [False, True], ids=["a-round", "the-line-of-a-release"])
+@pytest.mark.parametrize("ours, red", [(33.0, False), (35.0, True)], ids=["as-the-engine-alone", "over-it"])
+@pytest.mark.parametrize("retail", [20.0, 60.0], ids=["a-faster-retail", "a-slower-retail"])
+def test_from_engine_80_the_retail_of_linux_does_not_change_the_outcome(tmp_path, monkeypatch, capsys, retail, ours, red, line):
+    assert red_of(tmp_path, monkeypatch, BARE, lambda machine: _three(ours, retail=retail), line=line, core=ENGINE_80) == red
+    assert "against retail" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("ours, retail, against", [(33.0, 33.0, None), (35.0, 35.0, "bare"), (33.0, 36.0, "retail")], ids=["equal-to-both", "over-the-engine-alone", "apart-from-retail"])
+def test_from_engine_80_windows_is_judged_against_retail_and_against_the_engine_alone(tmp_path, monkeypatch, capsys, ours, retail, against):
+    cfg = dict(BARE, cases={"windows/new-page": BARE["cases"][CASE]})
+    # the published package stands from retail as declared, so what is left against retail is the candidate alone
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: _three(ours, retail=retail, published=retail), core=ENGINE_80) == (against is not None)
+    found = [line for line in capsys.readouterr().out.splitlines() if ": red," in line and " against " in line]
+    assert [line.split(" against ")[1].split(":")[0] for line in found] == ([against] if against else [])
+
+
+@pytest.mark.parametrize("core, red", [(ENGINE_79, False), (ENGINE_80, True)], ids=["engine-79-reads-and-prints", "engine-80-judges"])
+def test_the_engine_alone_is_read_and_gives_no_verdict_before_the_engine_it_counts_from(tmp_path, monkeypatch, capsys, core, red):
+    arms = {"candidate": {READ: 38.28}, "published": {READ: 38.28}, "retail": {READ: 38.28}, "bare": {READ: 33.0}}                  # 16% over the engine alone
+    assert red_of(tmp_path, monkeypatch, BARE, lambda machine: arms, core=core) == red
+    out = capsys.readouterr().out
+    said = "%s %s against bare: +16.0%% from the expected value on 3 machines, no verdict: the engine of this round is 79, the reference counts from 80" % (CASE, READ)
+    assert (said in out.splitlines()) == (not red)
+    assert ("%s %s against bare: red" % (CASE, READ) in out) == red
+
+
+def test_a_round_whose_records_do_not_name_one_engine_is_red(tmp_path, capsys):
+    for machine in range(1, 4):
+        write(tmp_path / "readings", CASE, "first", machine, _three(33.0), BARE["rounds"], core=ENGINE_80)
+    write(tmp_path / "readings", CASE, "first", 2, _three(33.0), BARE["rounds"], core=None)
+    assert look("first", tmp_path, BARE) == 1
+    assert "red: %s, first look, machine 2 names no version of the candidate's core" % CASE in capsys.readouterr().out
+    write(tmp_path / "readings", CASE, "first", 2, _three(33.0), BARE["rounds"], core=ENGINE_79)
+    assert look("first", tmp_path, BARE) == 1
+    assert "red: the machines of the round name cores of more than one engine: 79, 80" in capsys.readouterr().out
+
+
+def test_the_file_of_a_branch_cannot_move_the_engine_the_engine_alone_counts_from(tmp_path, monkeypatch, capsys):
+    assert red_of(tmp_path, monkeypatch, BARE, lambda machine: _three(35.0), branch=dict(BARE, bare_from_engine=81), core=ENGINE_80)
+    assert "%s %s against bare: red" % (CASE, READ) in capsys.readouterr().out
+
+
+#: (case, reading) of the config of the repo whose entry against the engine alone is a ratio.
+EVERY = [(case, name) for case, readings in WHOLE["cases"].items() for name, references in readings.items() if references["bare"].get("kind", "ratio") == "ratio"]
+
+
+@pytest.mark.parametrize("case, name", EVERY, ids=["%s-%s" % (case.replace("/", "-"), name) for case, name in EVERY])
+@pytest.mark.parametrize("change", ["as-the-engine-alone", "over-it"])
+def test_the_numbers_of_the_repo_see_our_client_cost_a_page_something(tmp_path, monkeypatch, capsys, change, case, name):
+    cfg = declared(case, name)
+    ours = 100.0
+    bare = ours / (1 + _beyond(cfg, case, name, "bare")) if change == "over-it" else ours
+    of_retail = cfg["cases"][case][name]["retail"]
+    retail = (ours - of_retail["fixed"]) / of_retail["share"]
+    arms = {"candidate": {name: ours}, "published": {name: ours}, "retail": {name: retail}, "bare": {name: bare}}
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms, core=ENGINE_80) == (change == "over-it")
+    assert ("%s %s against bare: red" % (case, name) in capsys.readouterr().out) == (change == "over-it")
 
 
 def _job(workflow: str, name: str) -> str:

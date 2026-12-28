@@ -21,6 +21,8 @@ import ci_two_looks as judge  # noqa: E402
 Arms = Mapping[str, Mapping[str, Any]]
 #: The version of the published package the readings made by hand name.
 VERSION = "1.0.0"
+#: The core of the candidate they name, whose first number is the engine of the round: the one of the rounds of main.
+CORE = "79.93.0"
 
 
 def git(folder: Path, *args: str) -> str:
@@ -70,11 +72,13 @@ def as_declared(cfg: Dict[str, Any], case: str, name: str, retail_ms: float) -> 
     return entry["fixed"] + entry["share"] * retail_ms
 
 
-def write(folder: Path, case: str, look: str, machine: int, arms: Arms, loads: int, version: Optional[str] = VERSION) -> Path:
+def write(folder: Path, case: str, look: str, machine: int, arms: Arms, loads: int, version: Optional[str] = VERSION, core: Optional[str] = CORE) -> Path:
     system, page = case.split("/")
     record = {"system": system, "case": page, "look": look, "machine": machine, "arms": {name: [dict(values) for _ in range(loads)] for name, values in arms.items()}}
     if version:
         record["versions"] = {"published": {"wrapper": version}}
+    if core:
+        record.setdefault("versions", {})["candidate"] = {"core": core}
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / ("times-%s-%s-%s-%d.json" % (system, page, look, machine))
     path.write_text(json.dumps(record), encoding="utf-8")
@@ -109,18 +113,19 @@ def asked(output: Path):
     return json.loads(output.read_text(encoding="utf-8").split("more=", 1)[1].splitlines()[0])
 
 
-def red_of(folder: Path, monkeypatch, cfg: Dict[str, Any], arms_of: Callable[[int], Arms], branch: Any = None, published: Any = None, line: bool = False) -> bool:
+def red_of(folder: Path, monkeypatch, cfg: Dict[str, Any], arms_of: Callable[[int], Arms], branch: Any = None, published: Any = None, line: bool = False,
+           core: Optional[str] = CORE) -> bool:
     """The two looks as the workflow runs them, with ``arms_of(machine)`` read on each machine and the published package read twice alike (unless the arms say what the second copy read): whether the verdict is red."""
     folder.mkdir(parents=True, exist_ok=True)
     output = folder / "output"
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     for case in cfg["cases"]:
         for machine in range(1, cfg["copies"] + 1):
-            write(folder / "readings", case, "first", machine, arms_of(machine), cfg["rounds"])
+            write(folder / "readings", case, "first", machine, arms_of(machine), cfg["rounds"], core=core)
     assert look("first", folder, cfg, branch, published, line) == 0
     for ask in asked(output):
         arms = dict(arms_of(ask["machine"]))
         if "published" in arms:
             arms.setdefault("published_bis", arms["published"])
-        write(folder / "readings", "%s/%s" % (ask["system"], ask["case"]), "second", ask["machine"], arms, cfg["rounds"])
+        write(folder / "readings", "%s/%s" % (ask["system"], ask["case"]), "second", ask["machine"], arms, cfg["rounds"], core=core)
     return look("verdict", folder, cfg, branch, published, line) == 1
