@@ -13,7 +13,7 @@
 # limitations under the License.
 
 import inspect
-from typing import Any, Callable, Dict, List, Optional, Sequence, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from invisible_playwright._pw._impl._errors import Error
 from invisible_playwright._pw._impl._map import Map
@@ -118,16 +118,32 @@ class ImplToApiMapping:
             raise Error("Maximum argument depth exceeded")
 
     def wrap_handler(self, handler: Callable[..., Any]) -> Callable[..., None]:
+        # inspect.signature costs several microseconds and a handler runs at
+        # every event, so what it says is kept here, on the wrapper, and lives
+        # and dies with the handler. It is asked again when the code of the
+        # function or a __signature__ is replaced, and at every event for a
+        # callable with no code of its own (a partial, an object).
+        read: Optional[Tuple[Any, Any, bool, int]] = None
+
         def wrapper_func(*args: Any) -> Any:
-            parameters = inspect.signature(handler).parameters
-            has_varargs = any(
-                parameter.kind == inspect.Parameter.VAR_POSITIONAL
-                for parameter in parameters.values()
-            )
-            arg_count = (
-                len(args)
-                if has_varargs
-                else sum(
+            nonlocal read
+            wrapped = getattr(handler, "__wrapped__", None)
+            function = handler if wrapped is None else inspect.unwrap(wrapped)
+            code = getattr(function, "__code__", None)
+            signature = getattr(handler, "__signature__", None)
+            known = read
+            if (
+                known is None
+                or code is None
+                or known[0] is not code
+                or known[1] is not signature
+            ):
+                parameters = inspect.signature(handler).parameters
+                has_varargs = any(
+                    parameter.kind == inspect.Parameter.VAR_POSITIONAL
+                    for parameter in parameters.values()
+                )
+                positional = sum(
                     parameter.kind
                     in (
                         inspect.Parameter.POSITIONAL_ONLY,
@@ -135,7 +151,8 @@ class ImplToApiMapping:
                     )
                     for parameter in parameters.values()
                 )
-            )
+                known = read = (code, signature, has_varargs, positional)
+            arg_count = len(args) if known[2] else known[3]
             return handler(
                 *list(map(lambda a: self.from_maybe_impl(a), args))[:arg_count]
             )
