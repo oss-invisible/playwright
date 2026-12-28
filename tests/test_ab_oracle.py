@@ -2248,3 +2248,43 @@ def test_a_pref_the_published_core_emits_is_compared_and_never_declared(monkeypa
     with pytest.raises(machine.NotTheSameMachine, match=r"screen\.min_track_width is 199 here and 198 in the candidate"):
         machine.bridge(exported, overlay={})
 
+
+
+def moused(offsets, off=(), prefix=""):
+    """visits() whose normal state saw the mouse with `offsets` and whose mousemoves were judged one at a time: `off` is what the judgement found."""
+    out = visits()
+    for key in out:
+        out[key][prefix + "state.normal"] = {"events": {"mousemove": offsets}}
+        out[key][prefix + gate.MOVES_OFF + "state.normal"] = list(off)
+    return out
+
+
+@pytest.mark.parametrize("prefix", ["", gate.RELAUNCH])
+def test_the_offsets_of_mousemoves_judged_on_both_sides_are_not_held_as_a_set(prefix):
+    """Which rows the cursor crosses differs between two runs, and with it the set of screen - client offsets: each mousemove is held to the formula for its row."""
+    report = run(moused([[0, 72], [0, 73]], prefix=prefix), moused([[0, 73]], prefix=prefix))
+    assert report["differences"] == [] and set(report["compared"].values()) == {8 if not prefix else 6}
+
+
+def test_one_mousemove_off_the_formula_is_red_on_the_side_that_read_it_and_on_both():
+    off = ["client 1,7 screen 1,80 at 0.667,6.667: the formula says client 1,7 screen 1,79"]
+    one = run(moused([[0, 73]]), moused([[0, 73]], off))
+    assert one["verdict"] == "red" and any("side B seed 11 dpr 1.0 ab.mousemoves_off_formula.state.normal" in p and off[0] in p for p in one["problems"])
+    both = run(moused([[0, 73]], off), moused([[0, 73]], off))
+    assert both["verdict"] == "red" and both["differences"] == []
+    assert {p.split(" seed")[0] for p in both["problems"]} == {"side A", "side B"}
+
+
+def test_the_offsets_are_held_as_a_set_when_a_side_has_no_judgement():
+    b = moused([[0, 73]])
+    for key in b:
+        del b[key][gate.MOVES_OFF + "state.normal"]
+    report = run(moused([[0, 72]]), b)
+    assert {d["leaf"] for d in report["differences"]} == {"state.normal.events.mousemove", "ab.mousemoves_off_formula.state.normal"}
+
+
+def test_the_offsets_of_a_click_are_still_held_as_a_set():
+    a, b = moused([[0, 73]]), moused([[0, 73]])
+    for key in a:
+        a[key]["state.normal"]["events"]["click"], b[key]["state.normal"]["events"]["click"] = [[0, 72]], [[0, 73]]
+    assert {d["leaf"] for d in run(a, b)["differences"]} == {"state.normal.events.click"}

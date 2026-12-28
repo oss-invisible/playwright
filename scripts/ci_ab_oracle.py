@@ -229,6 +229,16 @@ def _bare(leaf: str) -> str:
     return leaf[len(RELAUNCH):] if leaf.startswith(RELAUNCH) else leaf
 
 
+def judged_by_event(leaf: str, a: dict, b: dict) -> bool:
+    """Whether `leaf` is the offsets a state's mousemoves were seen with and both sides carry the judgement of those mousemoves one at a time (gate.MOVES_OFF). The set
+    of offsets depends on the rows the cursor crossed, which differ between two runs; the judgement holds each event to the formula for its own row, on each side."""
+    bare = _bare(leaf)
+    if not (bare.startswith(gate.STATE) and bare.endswith(".events.mousemove")):
+        return False
+    judgement = leaf[:len(leaf) - len(bare)] + gate.MOVES_OFF + bare[:-len(".events.mousemove")]
+    return judgement in a and judgement in b
+
+
 def comparable(items: dict) -> dict:
     """The leaves of one visit that are held to equality: everything but diag (a second launch's leaves keep their prefix)."""
     return {k: v for k, v in gate.leaves(items).items() if not gate.is_diag(_bare(k))}
@@ -467,6 +477,9 @@ def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None
         crashed = bool(died["A"] or died["B"])
         for side, found in died.items():
             crashes += [{"side": side, "seed": seed, "dpr": dpr, "launch": launch, "error": error, "step": step} for launch, error, step in found]
+        for side, leaves_of in (("A", la), ("B", lb)):
+            problems += ["side %s seed %d dpr %s %s: mousemoves off Firefox's formula: %s" % (side, seed, dpr, leaf, "; ".join(map(str, off)))
+                         for leaf, off in sorted(leaves_of.items()) if _bare(leaf).startswith(gate.MOVES_OFF) and off != []]
         for leaf in sorted(set(la) | set(lb)):
             if gate.matching(noise, _bare(leaf)):
                 excused += 1
@@ -478,6 +491,8 @@ def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None
                 continue
             second = leaf.startswith(RELAUNCH)
             count, again = count + (not second), again + second
+            if judged_by_event(leaf, la, lb):
+                continue
             va, vb = la.get(leaf, MISSING), lb.get(leaf, MISSING)
             if va != vb:
                 differences.append({"seed": seed, "dpr": dpr, "leaf": leaf, "a": _clip(va), "b": _clip(vb),

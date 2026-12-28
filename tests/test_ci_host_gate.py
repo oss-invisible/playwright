@@ -376,6 +376,7 @@ class FakePage:
     def __init__(self, raise_on=None):
         self.raise_on = raise_on
         self.calls, self.full, self.armed = [], False, False
+        self.moves = []
 
     def geometry(self):
         state = FULLSCREEN if self.full else NORMAL
@@ -398,11 +399,18 @@ class FakePage:
             return dict(ENTERED)
         elif expr == "__hostGateStates.measure()":
             return self.geometry()
+        elif expr == "__moves.clear()":
+            self.moves = []
+        elif expr == "__moves.take()":
+            return list(self.moves)
+        elif expr == gate.MOVES_LISTENERS:
+            pass
         else:
             assert expr == "__hostGateStates.clear()", expr
 
     def move(self, x, y):
         self.calls.append(("move", x, y))
+        self.moves.append([x, y, x, y + 100, x, y, 0, 100, 1])
 
     def click(self, x, y):
         self.calls.append(("click", x, y))
@@ -413,7 +421,12 @@ class FakePage:
 def test_drive_states_reaches_the_three_states_with_real_input():
     page = FakePage()
     items = gate.drive_states(page.evaluate, page.move, page.click)
-    assert list(items) == ["state.normal", "state.fullscreen", "state.after_fullscreen"]
+    assert list(items) == ["state.normal", "state.fullscreen", "state.after_fullscreen"] + [
+        "ab.mousemoves_off_formula.state.%s" % s for s in ("normal", "fullscreen", "after_fullscreen")]
+    assert [items[k] for k in list(items)[3:]] == [[], [], []]
+    # the listeners are in the page before the first move, and each state is judged on its own moves
+    assert page.calls.index(gate.MOVES_LISTENERS) < page.calls.index(("move", 940, 955 // 2))
+    assert page.calls.count("__moves.clear()") == page.calls.count("__moves.take()") == 3
     assert gate.check_invariants(gate.visit_states(items)) == []
     # the fullscreen click is on the button, after arm()
     assert page.calls.index(("click", 100, 40)) > page.calls.index("__hostGateStates.arm(%d)" % gate.STATE_TIMEOUT_MS)
@@ -429,6 +442,33 @@ def test_drive_states_records_a_failure_instead_of_raising():
     assert items["state.fullscreen"] == items["state.after_fullscreen"] == {"error": "RuntimeError: Target closed"}
     failed = {(inv.name, state) for inv, state, message in gate.check_invariants(gate.visit_states(items))}
     assert failed == {("measured", "fullscreen"), ("measured", "after_fullscreen")}
+
+
+#: Real readings at devicePixelRatio 1.5 with the content 109 device px down the screen (mozInnerScreenY 72.666...): rows 0, 10 and 101 of the viewport.
+ROWS_AT_150 = [[1, 0, 1, 73, 2 / 3, 0, 0, 218 / 3, 1.5], [1, 7, 1, 79, 2 / 3, 20 / 3, 0, 218 / 3, 1.5], [1, 67, 1, 140, 2 / 3, 202 / 3, 0, 218 / 3, 1.5]]
+
+
+def test_a_mousemove_is_held_to_the_formula_for_its_own_row():
+    assert gate.mousemoves_off_formula(ROWS_AT_150) == []
+    # the same content reads an offset of 73 in one row and 72 in another: each is right in its row only
+    assert {r[3] - r[1] for r in ROWS_AT_150} == {72, 73}
+
+
+def test_a_mousemove_off_the_formula_is_found():
+    for at, row in enumerate(ROWS_AT_150):
+        moved = row[:3] + [row[3] + 1] + row[4:]
+        assert len(gate.mousemoves_off_formula(ROWS_AT_150[:at] + [moved] + ROWS_AT_150[at + 1:])) == 1, row
+    # one rounding of the sum in place of two: client from the row, screen = client + the offset rounded on its own
+    once = ROWS_AT_150[1][:3] + [7 + 73] + ROWS_AT_150[1][4:]
+    assert gate.mousemoves_off_formula([once]) == ["client 1,7 screen 1,80 at 0.667,6.667: the formula says client 1,7 screen 1,79"]
+
+
+def test_a_mousemove_that_cannot_be_judged_counts_as_off():
+    no_sample = ROWS_AT_150[0][:4] + [None, None] + ROWS_AT_150[0][6:]
+    off_grid = ROWS_AT_150[0][:4] + [2 / 3, 0.3] + ROWS_AT_150[0][6:]
+    assert len(gate.mousemoves_off_formula([no_sample])) == len(gate.mousemoves_off_formula([off_grid])) == 1
+    assert gate.mousemoves_off_formula([]) == ["no mousemove"]
+    assert len(gate.mousemoves_off_formula([no_sample] * 40)) == 5
 
 
 def test_every_audio_type_the_page_asks_media_capabilities_is_one_the_api_takes():

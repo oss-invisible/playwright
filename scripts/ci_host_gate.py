@@ -182,10 +182,49 @@ STATE_TIMEOUT_MS = 5000
 #: window.fullScreen, how the transition went) is held to retail.
 REFERENCE_PENDING = (STATE,)
 
+#: The items {MOVES_OFF + "state.<name>": mousemoves_off_formula of that state}: under AB, so the A/B oracle holds them and the retail comparison does not.
+MOVES_OFF = AB + "mousemoves_off_formula."
+
+#: Installed by drive_states beside the page's own listeners: every mousemove with the point of the pointer sample before it, whose coordinates are fractional and so say
+#: which device pixel the event stands on, and with where the content stands on the screen when the event fires.
+MOVES_LISTENERS = """(() => {
+  let moves = [], last = null;
+  addEventListener('pointermove', e => { const c = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    const s = c.length ? c[c.length - 1] : e; last = [s.clientX, s.clientY]; }, true);
+  addEventListener('mousemove', e => { moves.push([e.clientX, e.clientY, e.screenX, e.screenY].concat(last || [null, null],
+    [mozInnerScreenX, mozInnerScreenY, devicePixelRatio])); last = null; }, true);
+  window.__moves = {clear() { moves = []; last = null; }, take: () => moves};
+})()"""
+
+
+def mousemoves_off_formula(moves: list) -> list:
+    """The first mousemoves of one state whose client and screen points are not the ones Firefox's own arithmetic gives for the device pixel the event stands on;
+    [] when every one is. A record is [clientX, clientY, screenX, screenY, x, y, mozInnerScreenX, mozInnerScreenY, devicePixelRatio], (x, y) the pointer sample's.
+
+    MouseEvent rounds the client point and the screen point to CSS px each on its own, from app units: with `apd = round(60 / devicePixelRatio)` app units to a
+    device pixel, the CSS value of the device column or row n is `(n * apd + 30) // 60`. The sample says (column, row) in the viewport, and mozInnerScreenX/Y say how
+    many device pixels the content stands from the corner of the screen (the height of this browser's toolbars is in it). So the screen - client pair a mousemove may
+    read depends on its own row, and which rows the cursor crosses is not a value of the browser. A mousemove with no sample, or whose sample is not on the device
+    grid, cannot be judged and counts as off. No mousemove at all is a finding too."""
+    if not moves:
+        return ["no mousemove"]
+    off = []
+    for *read, x, y, inner_x, inner_y, dpr in moves:
+        if x is None:
+            off.append("client %s,%s screen %s,%s with no pointer sample before it" % tuple(read))
+            continue
+        apd = round(60 / dpr)
+        column, row = round(x * 60 / apd), round(y * 60 / apd)
+        right = [(n * apd + 30) // 60 for n in (column, row, column + round(inner_x * dpr), row + round(inner_y * dpr))]
+        if read != right or abs(x * 60 / apd - column) > 0.01 or abs(y * 60 / apd - row) > 0.01:
+            off.append("client %s,%s screen %s,%s at %.3f,%.3f: the formula says client %d,%d screen %d,%d" % (tuple(read) + (x, y) + tuple(right)))
+    return off[:5]
+
 
 def drive_states(evaluate: Callable, move: Callable, click: Callable,
                  timeout_ms: int = STATE_TIMEOUT_MS) -> dict:
-    """The page's window in each of STATES, as items {state.<name>: values}.
+    """The page's window in each of STATES, as items {state.<name>: values}, and each state's mousemoves judged one at a time, as items
+    {MOVES_OFF + "state.<name>": mousemoves_off_formula}.
 
     evaluate runs an expression in the page and returns its (awaited) value;
     move and click are real input at a viewport point. In each state the mouse
@@ -197,10 +236,11 @@ def drive_states(evaluate: Callable, move: Callable, click: Callable,
     raises leaves {"error": ...} in the states not measured yet, which the
     'measured' invariant reports.
     """
-    states = {}
+    states, judged = {}, {}
 
     def measure(name, transition=None):
         evaluate("__hostGateStates.clear()")
+        evaluate("__moves.clear()")
         w, h = evaluate("[innerWidth, innerHeight]")
         x, y = w // 2, h // 2
         move(x - 20, y)
@@ -210,9 +250,11 @@ def drive_states(evaluate: Callable, move: Callable, click: Callable,
         if transition is not None:
             values["transition"] = transition
         states[name] = values
+        judged[MOVES_OFF + STATE + name] = mousemoves_off_formula(evaluate("__moves.take()"))
 
     try:
         button = evaluate("__hostGateStates.prepare()")
+        evaluate(MOVES_LISTENERS)
         measure("normal")
         evaluate("__hostGateStates.arm(%d)" % timeout_ms)
         click(button["x"], button["y"])
@@ -222,7 +264,7 @@ def drive_states(evaluate: Callable, move: Callable, click: Callable,
     except Exception as e:  # noqa: BLE001 - recorded, and failed by the 'measured' invariant
         for name in STATES:
             states.setdefault(name, {"error": "%s: %s" % (type(e).__name__, str(e)[:300])})
-    return {STATE + name: states[name] for name in STATES}
+    return {**{STATE + name: states[name] for name in STATES}, **judged}
 
 
 #: What a state is made of; the screen is {width, height, availWidth, availHeight}.
