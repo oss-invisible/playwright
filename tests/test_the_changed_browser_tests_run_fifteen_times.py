@@ -15,6 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("ci_changed_browser", ROOT / "scripts" / "ci_changed_browser.py")
 TOOL = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(TOOL)
+# The script of the verdict action of oss-invisible/core that the gate calls, a copy of it at the commit the gate pins.
+_copy = importlib.util.spec_from_file_location("core_verdict", ROOT / "tests" / "pinned" / "core-verdict.py")
+VERDICT = importlib.util.module_from_spec(_copy)
+_copy.loader.exec_module(VERDICT)
 
 
 def _read(name):
@@ -140,3 +144,62 @@ def test_every_full_round_runs_it_and_the_gate_asks_for_it():
     gate = _job("tests.yml", "gate")
     assert "changed-browser" in re.search(r"^    needs: \[([^\]]*)\]$", gate, re.M).group(1).split(", ")
     assert '"changed-browser=${{ needs.changed-browser.result }}"' in gate
+
+
+def _declared():
+    """The skips the gate declares on every event: the lines of its block that hold no expression."""
+    block = re.search(r"^( +)declared-skips: \|\n((?:\1 .*\n|\n)+)", _job("tests.yml", "gate"), re.M).group(2)
+    return VERDICT.names("\n".join(line for line in block.splitlines() if "${{" not in line))
+
+
+def _round(chosen, parts_ran=True):
+    """(needs, jobs) as the verdict action reads them on a round whose `pick` chose the systems `chosen`: a part of a system that was not chosen
+    is skipped, a skipped matrix under its name with the expression in it. `parts_ran=False`: the parts of the chosen systems were skipped too."""
+    def job(name, ran):
+        return {"name": "changed-browser / " + name, "run_attempt": 1, "status": "completed", "conclusion": "success" if ran else "skipped"}
+
+    def named(key):
+        return re.search(r"^    name: (.+)$", _job("changed-browser.yml", key), re.M).group(1)
+
+    jobs = [{"name": "gate", "run_attempt": 1, "status": "in_progress", "conclusion": None}, job(named("pick"), True)]
+    ran = "linux" in chosen and parts_ran
+    jobs.append(job(named("linux-deps") + (" / debs" if ran else ""), ran))
+    for system in TOOL.SYSTEMS:
+        name = named("run-" + system)
+        if system in chosen and parts_ran:
+            jobs += [job(name.replace("${{ matrix.leg }}", leg), True) for leg in TOOL.LEGS]
+        else:
+            jobs.append(job(name, False))
+    jobs.append(job(named("judge"), bool(chosen) and parts_ran))
+    return {"changed-browser": {"result": "success"}}, jobs
+
+
+@pytest.mark.parametrize("chosen", [("windows",), ("linux",), ()], ids=["windows-only", "linux-only", "no-browser-test"])
+def test_the_verdict_of_the_gate_is_green_when_only_what_was_not_chosen_is_skipped(chosen):
+    needs, jobs = _round(chosen)
+    assert VERDICT.judge(needs, jobs, 1, _declared(), [], "gate")[0] == []
+    assert TOOL.main(["gate", "--os", " ".join(chosen), "--judged", "success" if chosen else "skipped"]) == 0
+
+
+@pytest.mark.parametrize("judged", ["skipped", "failure", "cancelled", ""])
+def test_a_chosen_system_that_was_not_judged_is_red(judged, capsys):
+    assert TOOL.main(["gate", "--os", "linux windows", "--judged", judged]) == 1
+    assert "::error::changed-browser chose linux windows" in capsys.readouterr().out
+
+
+def test_a_chosen_system_whose_parts_were_skipped_is_red(tmp_path):
+    needs, jobs = _round(("linux",), parts_ran=False)
+    # The skips themselves are declared, so the verdict of the jobs passes them: the judge that ran with no junit file is what is red, and
+    # the gate when the judge did not run either.
+    assert VERDICT.judge(needs, jobs, 1, _declared(), [], "gate")[0] == []
+    assert TOOL.judge(tmp_path, ["linux"]) == ["changed-browser-linux-%s ran nothing, or left no junit file" % leg for leg in TOOL.LEGS]
+    assert TOOL.main(["gate", "--os", "linux", "--judged", "skipped"]) == 1
+
+
+def test_the_gate_is_given_what_was_chosen_and_what_was_judged():
+    called = re.search(r"^  workflow_call:\n(?:(?:    .*)?\n)+", _read("changed-browser.yml"), re.M).group(0)
+    assert "value: ${{ jobs.pick.outputs.systems }}" in called and "value: ${{ jobs.judge.result }}" in called
+    gate = _job("tests.yml", "gate")
+    step = gate[gate.index("- name: refuse unless nothing failed"):gate.index("- name: one verdict for every job of the run")]
+    assert ('python3 scripts/ci_changed_browser.py gate --os "${{ needs.changed-browser.outputs.systems }}" '
+            '--judged "${{ needs.changed-browser.outputs.judged }}"') in step

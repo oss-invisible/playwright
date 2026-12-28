@@ -1524,6 +1524,8 @@ jobs:
           if [ "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}" = "true" ] && [ "${{ needs.version.result }}" != "success" ]; then
             echo "version is ${{ needs.version.result }}, not success"; exit 1
           fi
+          # The jobs inside changed-browser skip by what the change holds, and those skips are declared below: a system it chose and did not judge is red here.
+          python3 scripts/ci_changed_browser.py gate --os "${{ needs.changed-browser.outputs.systems }}" --judged "${{ needs.changed-browser.outputs.judged }}"
           echo "ok"
 
       # The verdict of every job of every attempt (oss-invisible/core): a red run again until green stays red, and a skip is green only if it is declared here.
@@ -1549,6 +1551,12 @@ jobs:
             *engine starts
             *the core of the branch*built
             *linux-deps-prove
+            # the parts of changed-browser run only for the systems whose browser tests the change holds, and none holds none: a chosen system
+            # whose parts did not run is red in its judge ("ran nothing"), and a judge that did not run with a system chosen is refused above
+            changed-browser / linux-deps-changed-browser
+            changed-browser / repeated browser tests (linux*
+            changed-browser / repeated browser tests (windows*
+            changed-browser / repeated browser tests*judged
             ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && 'version' || '' }}
             ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'changed-tests, regressions-prove, *prove (*' || '' }}
             ${{ !startsWith(github.ref, 'refs/heads/engine/') && 'real-sites, launch-matrix, real-geoip-database' || '' }}

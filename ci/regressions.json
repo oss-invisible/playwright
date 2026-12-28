@@ -8602,5 +8602,16 @@
   "fix": "oss-invisible/playwright@3c69cf53f4845917ed71e2d5093557c042bb7a1e",
   "pr": "oss-invisible/playwright#847",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_round_of_the_merge_queue_runs_the_jobs_of_a_pull_request.py::test_every_job_a_green_round_can_skip_is_declared_to_the_verdict",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "gate was red on a green round whose change held browser tests for one system only, or none: the jobs of changed-browser for the other system are skipped and no skip of them was declared (run 52241724221, pull request 847)",
+  "fix": "oss-invisible/playwright@dfd4ef00c99b5ceafacc20d27ceb0e9aaa90bddb",
+  "pr": "oss-invisible/playwright#847",
+  "added": "2026-12-28"
  }
 ]
