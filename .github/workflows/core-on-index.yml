@@ -103,6 +103,11 @@ on:
           goes into the name of the artifact of the wheel too.
         type: string
         default: ''
+      # Declared so that the log of a job of this workflow lists this one, empty, and not the `patch` of a dispatch of the
+      # caller (e2e cells). Nothing passes it and nothing reads it.
+      patch:
+        type: string
+        default: ''
     outputs:
       available:
         description: >-
