@@ -11,10 +11,15 @@ The job `route` of .github/workflows/tests.yml runs it first. It answers three t
             a green run of a pull request, or of the merge queue, judged the same key; `run` names it).
 
 The gate of a green pull request run uploads the artifact `round-key-<key>`. A push of main, a queue entry and a branch push look for it. Any branch may
-upload an artifact of that name, so the run that did is what proves, and only when all four hold: it ran .github/workflows/tests.yml of this repository (never
-of a fork), of a pull request or of the queue; it ran on a commit of the very tree that is being routed, so its workflow is the one of this tree; it concluded
-with success and no job of it ended other than success or a skip; and it ran the whole round itself (its gate uploaded the proof, which a reused round and a
-short one do not). A round started by hand and a round of a line of the engine never reuse.
+upload an artifact of that name, so the run that did is what proves, and only when all of this holds: it ran .github/workflows/tests.yml of this repository
+(never of a fork), of a pull request or of the queue; its head is a commit of the very tree that is being routed; it is a run of a change toward main; it
+concluded with success and no job of it ended other than success or a skip; and it ran the whole round itself (its gate uploaded the proof, which a reused
+round and a short one do not). A round started by hand and a round of a line of the engine never reuse.
+
+A pull request run executes the workflow of the merge of its head with its base, which the tree of the head does not say: a second pull request of the same
+head toward another branch runs that branch's. So the base is read from GitHub: the merge commit the run executed (named on the workflows of this repository
+it called), whose first parent has to be on main and second to be the head of the run, and the base of that pull request has to be main. A run of the queue
+has to be on a queue of main. A base that cannot be read proves nothing.
 
 A full green round also says what it proved (`round.json`: the tree of the package, the commit and tree of the core, the engine with the sha256 of its archives,
 the list and the judge): in `round-key-<key>` with one row per line of the list, and, for a core built from a commit, in `round-core-<tree of the core>`, which the
@@ -32,6 +37,7 @@ Anything that cannot be asked or computed gives `full`: the answer to a doubt is
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -52,6 +58,9 @@ WORKFLOW = ".github/workflows/tests.yml"
 PROVING_EVENTS = ("pull_request", "merge_group")
 # The job and its step of tests.yml that upload the proof: the step runs in a full round only, after the verdict.
 PROOF_JOB, PROOF_STEP = "gate", "the proof of this round, under its key"
+# The branches the queue of main runs on, and the ref GitHub gives the merge commit of a pull request.
+QUEUE_OF_MAIN = "gh-readonly-queue/main/"
+MERGE_REF = re.compile(r"refs/pull/(\d+)/merge\Z")
 # The name of the job `short` of tests.yml, as its check run carries it.
 SHORT_JOB = "short check"
 # Read at the commit the round compares with: what judges the unit suite.
@@ -247,8 +256,29 @@ def whole_green_round(jobs):
                     for job in jobs))
 
 
+def toward_main(repo, run, api):
+    """Was `run`, of a pull request or of the queue, a run of a change toward main? Every answer is GitHub's, none the run's own record."""
+    if run.get("event") == "merge_group":
+        return str(run.get("head_branch", "")).startswith(QUEUE_OF_MAIN)
+    executed = set()
+    for called in run.get("referenced_workflows") or []:
+        merge = MERGE_REF.match(str(called.get("ref") or ""))
+        if merge and str(called.get("path", "")).startswith(repo + "/.github/workflows/"):
+            executed.add((int(merge.group(1)), called.get("sha")))
+    if len(executed) != 1:
+        return False
+    number, sha = executed.pop()
+    if (api("repos/%s/pulls/%d" % (repo, number)).get("base") or {}).get("ref") != "main":
+        return False
+    # The base of a pull request can be changed after its run; the parents of the merge commit the run executed cannot.
+    parents = [parent["sha"] for parent in api("repos/%s/git/commits/%s" % (repo, sha))["parents"]]
+    if len(parents) != 2 or parents[1] != run.get("head_sha"):
+        return False
+    return api("repos/%s/compare/%s...main?per_page=1" % (repo, parents[0])).get("status") in ("ahead", "identical")
+
+
 def prove(repo, key, tree, api=gh_api):
-    """The id of a whole green run of a pull request or of the queue, on a commit of `tree`, that judged `key`, or None."""
+    """The id of a whole green run of a change toward main, of a pull request or of the queue, on a commit of `tree`, that judged `key`, or None."""
     listed = api("repos/%s/actions/artifacts?name=%s%s&per_page=30" % (repo, ARTIFACT, key))
     for artifact in listed.get("artifacts", []):
         origin = artifact.get("workflow_run") or {}
@@ -257,7 +287,8 @@ def prove(repo, key, tree, api=gh_api):
         run = api("repos/%s/actions/runs/%d" % (repo, origin["id"]))
         if (str(run.get("path", "")).split("@")[0] == WORKFLOW and run.get("event") in PROVING_EVENTS
                 and run.get("conclusion") == "success" and (run.get("head_repository") or {}).get("full_name") == repo
-                and (run.get("head_commit") or {}).get("tree_id") == tree and whole_green_round(jobs_of(repo, run["id"], api))):
+                and (run.get("head_commit") or {}).get("tree_id") == tree and toward_main(repo, run, api)
+                and whole_green_round(jobs_of(repo, run["id"], api))):
             return run["id"]
     return None
 

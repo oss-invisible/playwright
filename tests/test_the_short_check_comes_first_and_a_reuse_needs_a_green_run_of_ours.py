@@ -205,8 +205,33 @@ def test_the_mode_of_a_round(event, ref, short, proof, mode):
 
 
 ORIGIN = {"id": 11, "head_repository_id": 1, "repository_id": 1}
+
+
+def _called(number, sha, repo="o/r", workflow="core-on-index.yml"):
+    """A workflow of the repository that a pull request run called, as GitHub names it: at the merge commit the run executed."""
+    return {"path": "%s/.github/workflows/%s@%s" % (repo, workflow, sha), "sha": sha, "ref": "refs/pull/%d/merge" % number}
+
+
 RUN = {"id": 11, "path": ".github/workflows/tests.yml@refs/heads/x", "event": "pull_request", "conclusion": "success",
-       "head_repository": {"full_name": "o/r"}, "head_commit": {"tree_id": "TREE"}}
+       "head_repository": {"full_name": "o/r"}, "head_commit": {"tree_id": "TREE"}, "head_sha": "HEAD", "head_branch": "x",
+       "referenced_workflows": [_called(7, "MERGE"), _called(7, "MERGE", workflow="e2e.yml")]}
+# A run of the queue of main: the commit it ran is its head, so GitHub's tree of the head is the tree that ran.
+OF_THE_QUEUE = {"event": "merge_group", "head_branch": "gh-readonly-queue/main/pr-7-abc", "referenced_workflows": []}
+# What the fake GitHub holds: the base of its pull requests today, the two parents of its merge commits (the base, then the head), and where main
+# stands against each base commit. Pull request 9 is a twin of 7: the same head, toward a line whose tests.yml was rewritten.
+PULLS = {7: "main", 9: "release/9"}
+PARENTS = {"MERGE": ["MAIN", "HEAD"], "TWIN": ["LINE", "HEAD"], "OTHERS": ["MAIN", "ANOTHER"]}
+MAIN_AGAINST = {"MAIN": "ahead", "TIP": "identical", "LINE": "diverged"}
+
+
+def _base(path, pulls=PULLS, parents=PARENTS):
+    """The answer about the base of a pull request run."""
+    if path.startswith("repos/o/r/pulls/"):
+        return {"base": {"ref": pulls[int(path.rsplit("/", 1)[1])]}}
+    if path.startswith("repos/o/r/git/commits/"):
+        return {"parents": [{"sha": sha} for sha in parents[path.rsplit("/", 1)[1]]]}
+    assert path.startswith("repos/o/r/compare/") and path.endswith("...main?per_page=1"), path
+    return {"status": MAIN_AGAINST[path[len("repos/o/r/compare/"):].split("...")[0]]}
 PROOF_STEP = "the proof of this round, under its key"
 # A full green round: jobs that succeeded, a job the round declared skipped, and the gate that uploaded the proof.
 FULL_ROUND = [{"name": "short check", "conclusion": "success"}, {"name": "launch-matrix", "conclusion": "skipped"},
@@ -219,18 +244,19 @@ def _page(jobs, path):
     return {"total_count": len(jobs), "jobs": jobs[(page - 1) * 100:page * 100]}
 
 
-def _proof(artifact=None, jobs=FULL_ROUND, **run):
+def _proof(artifact=None, jobs=FULL_ROUND, pulls=PULLS, parents=PARENTS, **run):
     def api(path):
         if path.startswith("repos/o/r/actions/artifacts?name=round-key-KEY&"):
             return {"artifacts": [dict({"expired": False, "workflow_run": ORIGIN}, **(artifact or {}))]}
         if path.startswith("repos/o/r/actions/runs/11/jobs?filter=latest&per_page=100&page="):
             return _page(jobs, path)
-        assert path == "repos/o/r/actions/runs/11", path
-        return dict(RUN, **run)
+        if path == "repos/o/r/actions/runs/11":
+            return dict(RUN, **run)
+        return _base(path, pulls, parents)
     return ROUND.prove("o/r", "KEY", "TREE", api)
 
 
-@pytest.mark.parametrize("run", [{}, {"event": "merge_group"}])
+@pytest.mark.parametrize("run", [{}, OF_THE_QUEUE])
 def test_a_green_run_of_ours_proves_its_key(run):
     assert _proof(**run) == 11
 
@@ -249,6 +275,30 @@ def test_a_green_run_of_ours_proves_its_key(run):
 ])
 def test_no_other_run_proves_a_key(artifact, run):
     assert _proof(artifact, **run) is None
+
+
+@pytest.mark.parametrize("asked", [
+    {"referenced_workflows": [_called(9, "TWIN")]},
+    {"referenced_workflows": [_called(9, "TWIN")], "pulls": {9: "main"}},
+    {"referenced_workflows": [_called(9, "MERGE")]},
+    {"referenced_workflows": [_called(7, "MERGE"), _called(9, "TWIN")]},
+    {"referenced_workflows": [_called(7, "OTHERS")]},
+    {"referenced_workflows": []},
+    {"referenced_workflows": None},
+    {"referenced_workflows": [dict(_called(7, "MERGE"), ref=None)]},
+    {"referenced_workflows": [_called(7, "MERGE", repo="another/r")]},
+    {"referenced_workflows": [dict(_called(7, "MERGE"), ref="refs/heads/refs/pull/7/merge")]},
+    dict(OF_THE_QUEUE, head_branch="gh-readonly-queue/release/9/pr-7-abc"),
+    dict(OF_THE_QUEUE, head_branch="x"),
+], ids=["twin-toward-a-line", "twin-retargeted-to-main-after-its-run", "base-is-not-main-today", "two-merge-commits", "the-merge-of-another-head",
+        "no-workflow-called", "none-said", "called-at-a-pinned-commit", "a-workflow-of-another-repository", "a-branch-named-like-a-merge-ref",
+        "the-queue-of-a-line", "a-queue-run-off-the-queue"])
+def test_only_a_run_of_a_change_toward_main_proves_a_key(asked):
+    assert _proof(**asked) is None
+
+
+def test_a_base_that_is_the_tip_of_main_is_on_main():
+    assert _proof(parents={"MERGE": ["TIP", "HEAD"]}) == 11
 
 
 def _gate(step="success", job="success"):
@@ -331,7 +381,9 @@ def _proving(repository, **run):
             return {"artifacts": [{"expired": False, "workflow_run": ORIGIN}]}
         if "/jobs?" in path:
             return _page(FULL_ROUND, path)
-        return proved
+        if "/actions/runs/" in path:
+            return proved
+        return _base(path)
     return api
 
 
@@ -357,6 +409,32 @@ def test_an_artifact_another_branch_uploaded_under_our_key_proves_nothing(tmp_pa
     forged = _proving(repository, head_branch="another-branch", head_commit={"tree_id": "0" * 40})
     found = ROUND.route(_env(), repository, forged, lambda root: ["x==1"])
     assert (found["mode"], found["run"]) == ("full", "")
+
+
+def test_a_twin_pull_request_toward_another_branch_proves_nothing(tmp_path):
+    # Two pull requests of one head: the run of the one toward a line executed the workflow of that line, and GitHub names the same head and tree.
+    repository = _repository(tmp_path)
+    found = ROUND.route(_env(), repository, _proving(repository, referenced_workflows=[_called(9, "TWIN")]), lambda root: ["x==1"])
+    assert (found["mode"], found["run"]) == ("full", "")
+
+
+@pytest.mark.parametrize("question", ["/pulls/", "/git/commits/", "/compare/"])
+def test_a_base_that_cannot_be_read_runs_the_round(tmp_path, question, capsys):
+    repository = _repository(tmp_path)
+    answering = _proving(repository)
+
+    def api(path):
+        if question in path:
+            raise subprocess.CalledProcessError(1, ["gh", "api", path])
+        return answering(path)
+    found = ROUND.route(_env(), repository, api, lambda root: ["x==1"])
+    assert (found["mode"], found["run"]) == ("full", "")
+    assert "the round runs" in capsys.readouterr().out
+
+
+def test_every_full_round_calls_a_workflow_of_this_repository_which_is_how_its_merge_commit_is_read():
+    job = _job("core-on-index")
+    assert "    uses: ./.github/workflows/core-on-index.yml\n" in job and "\n    if:" not in job
 
 
 def test_a_route_that_cannot_compute_its_key_runs_the_round(tmp_path, capsys):
