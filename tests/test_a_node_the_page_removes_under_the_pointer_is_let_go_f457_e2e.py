@@ -9,13 +9,15 @@ the pointer now, and the removed element is gone at a collection after that (``o
 
 The reading is the page's own: two ``page.request_gc()`` and then ``deref()`` on a ``WeakRef`` taken before the events. Another element, removed and kept by
 the page, reads as alive on both browsers, so the reading does see a node that something holds. For the element removed under the pointer the reference is
-the retail reading above, not the stock client: its browser still holds that element at the two collections that follow the move, and whether a collection
-finds it held depends on when it runs (retail itself held it at one collection taken at once after the move, and let it go a second later). No input of the
-system is needed: what is read is what the browser holds, not how the input was made.
+the retail reading above, not the stock client, and a collection taken at once after the move does not always let it go: retail held it at such a collection,
+with the ``mouseover`` already sent, and let it go a second later, and the stock client still holds it at those two collections in most runs. So for that
+element the collections go on until it is gone, for at most ``HOVER_SECONDS``. A node that something of the driver holds is not released by any number of
+collections, so it still fails. No input of the system is needed: what is read is what the browser holds, not how the input was made.
 """
 from __future__ import annotations
 
 import threading
+import time
 from http.server import BaseHTTPRequestHandler
 
 import _reference_profile
@@ -70,6 +72,10 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
+HOVER_SECONDS = 10.0
+HOVER_ALIVE = "() => window.refs.hover.deref() !== undefined"
+
+
 def _reading(browser, base):
     context = browser.new_context()
     try:
@@ -80,7 +86,13 @@ def _reading(browser, base):
         page.mouse.move(200, 230)
         page.request_gc()
         page.request_gc()
-        return page.evaluate(READ)
+        reading = page.evaluate(READ)
+        # The other elements keep the reading of the two collections above; only the hovered one is collected again, until it is gone.
+        end = time.monotonic() + HOVER_SECONDS
+        while reading["alive"]["hover"] and time.monotonic() < end:
+            page.request_gc()
+            reading["alive"]["hover"] = page.evaluate(HOVER_ALIVE)
+        return reading
     finally:
         context.close()
 
