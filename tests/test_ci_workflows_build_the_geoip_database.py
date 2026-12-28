@@ -122,3 +122,34 @@ def test_the_leg_verifies_after_the_tests_that_it_ran_with_the_pinned_database(n
     assert len(runs) == len(set(runs)), "%s: two runs of pytest write the same record of use" % name
     for record in runs:
         assert '--used "%s"' % (record or "$GEOIP_USED_OUT") in text, "%s: the record %s is never verified" % (name, record)
+
+
+#: Legs whose browser is not started by the pytest of this repository (the web platform suite, the suite of upstream, the snippet of the launch matrix): no record of
+#: use is written there (tests/geoip_used.py), and the published version runs in an environment of its own, so the last step of the leg also looks at what stayed on
+#: the machine: a database in the cache of the core is there only when a process of the leg went to GitHub for it.
+OUTSIDE_PYTEST = {
+    "web-tests-part.yml": "      - name: This part, on every side\n",
+    "official-suite.yml": "      - name: This part of the suite\n",
+    "firefox-launch-matrix.yml": "      - name: Run reporter's exact InvisiblePlaywright snippet\n",
+}
+#: The database is made before this step: `fetch`, in the action of the engine or in the step of the published version, reads the variable too.
+ENGINE_STEP = "      - name: The engine of the round\n"
+
+
+@pytest.mark.parametrize("name, browser_step", sorted(OUTSIDE_PYTEST.items()))
+def test_a_leg_outside_pytest_makes_the_database_first_and_looks_for_a_download_last(name, browser_step):
+    text = (WORKFLOWS / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert text.count(BUILD) == 1 and REAL not in text, name
+    assert text.index(BUILD) < text.index(ENGINE_STEP) < text.index(browser_step), name
+    assert "invisible_playwright fetch" not in text.split(BUILD)[0], "%s fetches before the database is made" % name
+    steps = [s for s in re.split(r"(?m)^(?=      - )", text) if s.startswith("      - name: The leg ran with the pinned GeoIP database\n")]
+    assert len(steps) == 1 and "        if: always()" in steps[0], name
+    assert "ci_lab_geoip.py verify --evidence " in steps[0] and " --no-download" in steps[0], name
+    assert text.index(browser_step) < text.index(steps[0]), "%s verifies before the browser ran" % name
+
+
+def test_every_workflow_that_takes_the_engine_of_a_round_makes_the_database():
+    texts = {p.name: p.read_text(encoding="utf-8").replace("\r\n", "\n") for p in WORKFLOWS.glob("*.yml")}
+    taking = sorted(name for name, text in texts.items() if "uses: ./.github/actions/engine\n" in text)
+    assert {"e2e.yml", "web-tests-part.yml", "official-suite.yml", "firefox-launch-matrix.yml"} <= set(taking), "the reader of the workflows lost some"
+    assert [name for name in taking if BUILD not in texts[name]] == []

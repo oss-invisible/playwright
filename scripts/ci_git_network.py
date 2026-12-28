@@ -5,29 +5,168 @@
 
 A step of a workflow that sends git to the network does it through this script (tests/test_a_step_asks_the_network_more_than_once.py reads the workflows).
 
-Why: a runner loses its network for some seconds now and then. On 2026-12-22 one job of the round of main got "Could not resolve host: github.com" for
-its `git fetch` of main, 15 s after a download that had worked (job 157779384623). The command had one try, so the round was red, and a red round of main is
-a release that waits for another commit. `actions/checkout` and pip try again by themselves; a git command written in a step does not.
+Why: a runner loses its network for some seconds now and then. On 2026-12-22 a job of a round got "Could not resolve host: github.com" for its
+`git fetch`, 15 s after a download that had worked. The command had one try, so the round was red. `actions/checkout` and pip try again by
+themselves; a git command written in a step does not.
 
 What is tried again is the transport of a commit, never a test: nothing about the product is read here. So every failure is tried again, whatever git says
 about it, and a command that fails every time ends the step with the exit code of git. `WAITS_S` is how long it waits before each new try, 110 s in all.
 
 A command that hangs is a failure too. Git gives up a transfer that stands still for 30 s (GIT_HTTP_LOW_SPEED_*, which leaves no lock file behind), and a
-command with no answer after `TRY_LIMIT_S` is ended (a `git ls-remote` got none for 120 s in job 155465175470 of the core).
+command with no answer after `TRY_LIMIT_S` is ended (a `git ls-remote` got none for 120 s in job 155465175470).
+
+Ending it ends the whole tree of the command and waits until none of its processes is left: git hands the transfer to children. An ended git also leaves
+its lock files behind, and every new try then stops at the first of them (job 161659522241: a `git fetch` ended after 120 s, and the four tries after it
+said "Unable to create .../shallow.lock: File exists"). So the `*.lock` files that appeared in the git folder during the ended try are removed. A lock that
+was there before the try is somebody else's: it stays, and the command is red with git's own words about it.
 """
 from __future__ import annotations
 
+import ctypes
 import os
+import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 WAITS_S = (5, 15, 30, 60)
 TRY_LIMIT_S = 120
 STANDS_STILL = {"GIT_HTTP_LOW_SPEED_LIMIT": "1000", "GIT_HTTP_LOW_SPEED_TIME": "30"}
+#: How long the processes of an ended command are waited for. One that is still there after it may still write, so its locks are left where they are.
+GONE_LIMIT_S = 30
+#: The commands that take a lock in the repository they run in. A `clone` or an `ls-remote` takes none there: a lock that appears meanwhile is not its own.
+LOCKING = ("fetch", "pull")
 
 
-def run(cmd, *, once=subprocess.run, sleep=time.sleep, say=lambda text: print(text, file=sys.stderr, flush=True), **kwargs):
+def _say(text: str) -> None:
+    print(text, file=sys.stderr, flush=True)
+
+
+def _git_folders(cmd, cwd=None, env=None) -> list:
+    """The git folder of the repository `cmd` fetches into, and the common one where that is a linked worktree; none for any other command."""
+    where, words = [], iter(cmd[1:])
+    for word in words:
+        if word in LOCKING:
+            break
+        if word == "-C":
+            where += ["-C", next(words, ".")]
+    else:
+        return []
+    done = subprocess.run(["git", *where, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], cwd=cwd, env=env,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    return sorted({Path(line) for line in done.stdout.splitlines()}) if done.returncode == 0 else []
+
+
+def _locks(folders) -> set:
+    return {lock for folder in folders for lock in folder.rglob("*.lock")}
+
+
+def _kernel32():
+    from ctypes import wintypes
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateJobObjectW.restype = wintypes.HANDLE
+    k.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    k.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    k.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    return k
+
+
+class _Tree:
+    """A command and every process it starts, so that all of them can be ended and waited for: a process group on Linux, a job object on Windows."""
+
+    def __init__(self, cmd, **kwargs):
+        self.job = None
+        if os.name != "nt":
+            self.proc = subprocess.Popen(cmd, start_new_session=True, **kwargs)
+            return
+        self.kernel = _kernel32()
+        ntdll = ctypes.WinDLL("ntdll")
+        ntdll.NtResumeProcess.argtypes = [ctypes.c_void_p]
+        # started suspended (0x4) and put in the job before its first instruction: no child of it can be born outside the job
+        self.proc = subprocess.Popen(cmd, creationflags=0x00000004, **kwargs)
+        self.job = self.kernel.CreateJobObjectW(None, None)
+        if not self.job or not self.kernel.AssignProcessToJobObject(self.job, int(self.proc._handle)):
+            self.proc.kill()
+            raise OSError(ctypes.get_last_error(), "the command cannot be put in a job object, so its tree could not be ended")
+        ntdll.NtResumeProcess(int(self.proc._handle))
+
+    def _living(self) -> int:
+        """How many processes of the tree are left. A dead one that nobody has read yet (a zombie) neither writes nor holds a file."""
+        if self.job:
+            counts = (ctypes.c_uint32 * 12)()  # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION: four 8-byte times, then 4-byte counts
+            if not self.kernel.QueryInformationJobObject(self.job, 1, counts, ctypes.sizeof(counts), None):
+                return 1
+            return counts[10]  # ActiveProcesses
+        if not os.path.isdir("/proc/self"):
+            try:
+                os.killpg(self.proc.pid, 0)
+            except ProcessLookupError:
+                return 0
+            return 1
+        living = 0
+        for stat in Path("/proc").glob("[0-9]*/stat"):
+            try:
+                state, _, group = stat.read_text(encoding="utf-8", errors="replace").rsplit(")", 1)[1].split()[:3]
+            except OSError:
+                continue
+            living += int(group) == self.proc.pid and state not in "ZX"
+        return living
+
+    def end(self, *, sleep=time.sleep) -> bool:
+        """End every process of the tree and wait for them: True when none is left."""
+        if self.job:
+            self.kernel.TerminateJobObject(self.job, 1)
+        else:
+            try:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        self.proc.wait()
+        last = time.monotonic() + GONE_LIMIT_S
+        while self._living():
+            if time.monotonic() > last:
+                return False
+            sleep(0.05)
+        return True
+
+    def close(self) -> None:
+        if self.job:
+            self.kernel.CloseHandle(self.job)
+            self.job = None
+
+
+def _wait(proc, timeout):
+    return proc.wait(timeout=timeout)
+
+
+def _once(cmd, *, check, timeout, **kwargs):
+    """`subprocess.run(cmd, check=..., timeout=...)` for a command that fetches: at the limit its whole tree is ended and gone before the error comes out,
+    and the lock files that appeared during the try are removed."""
+    folders = _git_folders(cmd, kwargs.get("cwd"), kwargs.get("env"))
+    before = _locks(folders)
+    tree = _Tree(cmd, **kwargs)
+    try:
+        code = _wait(tree.proc, timeout)
+    except BaseException:
+        if tree.end():
+            for lock in sorted(_locks(folders) - before):
+                lock.unlink(missing_ok=True)
+                _say("removed %s, left by the try that was ended" % lock)
+        else:
+            _say("a process of the ended command is still there after %d s: its lock files are left" % GONE_LIMIT_S)
+        raise
+    finally:
+        tree.close()
+    if check and code:
+        raise subprocess.CalledProcessError(code, cmd)
+    return subprocess.CompletedProcess(cmd, code)
+
+
+def run(cmd, *, once=_once, sleep=time.sleep, say=_say, **kwargs):
     """`subprocess.run(cmd, check=True)` with as many tries as `WAITS_S` has waits, and one more. The error of the last try is the one that is raised."""
     kwargs.setdefault("env", {**STANDS_STILL, **os.environ})
     for n, wait in enumerate((*WAITS_S, None), start=1):

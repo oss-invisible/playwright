@@ -4,8 +4,13 @@ and a call the verdict does not check passes with its pages unrun."""
 import fnmatch
 import importlib.util
 import json
+import os
 import pathlib
 import re
+import shutil
+import subprocess
+
+import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -91,6 +96,47 @@ def test_the_verdict_waits_for_every_job_and_takes_only_success():
     assert lax != WEB and unwaited(lax) == ["frequency"]
     deaf = WEB.replace("needs: [bank, frequency, ", "needs: [bank, ")
     assert deaf != WEB and unwaited(deaf) == ["frequency"]
+
+
+def test_a_run_by_hand_studies_the_pages_it_names_and_nothing_else():
+    """web-tests-pages.yml calls web-tests.yml with `pages`; in such a call only the pages run, and nothing gives a verdict."""
+    hand = (WORKFLOWS / "web-tests-pages.yml").read_text(encoding="utf-8")
+    assert re.search(r"(?m)^on:\n  workflow_dispatch:\n    inputs:\n      pages:$", hand) and "workflow_call" not in hand
+    jobs = jobs_of(hand)
+    assert list(jobs) == ["core", "study"] and "uses: ./.github/workflows/core-on-index.yml" in jobs["core"]
+    for given in ("uses: ./.github/workflows/web-tests.yml\n", "pages: ${{ inputs.pages }}", "core_source: ${{ needs.core.outputs.source }}",
+                  "core_artifact: ${{ needs.core.outputs.artifact }}", "core_sha: ${{ needs.core.outputs.core_sha }}"):
+        assert given in jobs["study"], given
+    called = jobs_of(WEB)
+    assert "pages: ${{ inputs.pages }}" in called["bank"]
+    for name in ("frequency", "settle-list", "verdict"):
+        assert re.search(r"(?m)^    if: .*inputs\.pages == ''$", called[name]), name
+    assert re.search(r"(?m)^    needs: settle-list$", called["settle"]) and "needs.settle-list.outputs.pages != ''" in called["settle"]
+
+
+def _bash():
+    if os.name == "nt":  # never the bash.exe of the Windows subsystem for Linux that sits in System32: the one of Git for Windows is on every runner
+        for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432"), "C:/Program Files"):
+            candidate = pathlib.Path(base or "C:/Program Files") / "Git" / "bin" / "bash.exe"
+            if candidate.is_file():
+                return str(candidate)
+    found = shutil.which("bash")
+    assert found, "no bash on this machine, and every runner of the rounds has one"
+    return found
+
+
+@pytest.mark.parametrize(("given", "read"), [
+    ("/dom/a.html", ["/dom/a.html"]),
+    ("/dom/a.html  /dom/b.any.html?x=1 2 /css/c.https.html ", ["/dom/a.html", "/dom/b.any.html?x=1 2", "/css/c.https.html"]),
+    ("/dom/a.html\n/dom/b.html", ["/dom/a.html", "/dom/b.html"]),
+    ("wpt_bank/probe.txt", None),
+])
+def test_the_pages_of_a_part_are_addresses_typed_by_hand_or_a_file(tmp_path, given, read):
+    """Runs the line of the step itself: addresses become the file run.py reads, a file name stays."""
+    line = next(line.strip() for line in PART.splitlines() if line.strip().startswith('if [[ "$PAGES" == /* ]]'))
+    done = subprocess.run([_bash(), "-c", line + '\ncat "$PAGES"'], cwd=ROOT, capture_output=True, text=True, check=True,
+                          env={**os.environ, "PAGES": given, "RUNNER_TEMP": tmp_path.as_posix()})
+    assert judge().pages_of(done.stdout) == (read or judge().pages_of((ROOT / given).read_text(encoding="utf-8")))
 
 
 def test_the_list_of_the_second_round_reads_the_parts_of_the_suite_alone():

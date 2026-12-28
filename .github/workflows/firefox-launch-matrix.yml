@@ -164,10 +164,18 @@ jobs:
       # ci/engine-candidate.json names a candidate) runs on that candidate, sealed with its tag; every other round, a line of the published engine included, runs on
       # the published sealed binary (`fetch`). The action says which it made (`mode`). The security state is set on every round whose core comes from a branch: a
       # candidate round does not call `fetch`, which is what makes it present; on the published path `fetch` makes it itself.
+      # There `fetch` downloads the latest one, as for a user: the key of a round does not hold it, so no verdict of this job is ever reused
+      # (tests/test_the_wheel_test_and_the_launch_matrix_run_in_a_round.py).
       - name: The security state (a fixed directory of the repository)
         if: needs.core-on-index.outputs.source == 'branch'
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The GeoIP database made by the repository (scripts/ci_lab_geoip.py: the same bytes on every run, the sha256 in ci/geoip.json). Without
+      # STEALTHFOX_GEOIP_MMDB the core downloads the latest one, which the key of a reuse does not hold: a green run would stand for other data.
+      # Before the first `fetch`, which reads the variable too.
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
       # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
       - name: A tracking key for the browsers of this job
         shell: bash
@@ -276,6 +284,14 @@ jobs:
 
 
           asyncio.run(main())
+
+      # The leg ran with that database and nothing of it downloaded another one (the browser runs outside the pytest that records it).
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        shell: bash
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$RUNNER_TEMP/geoip/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$RUNNER_TEMP/geoip/geoip-evidence.json" --no-download
 
       - name: Upload what the page read
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)

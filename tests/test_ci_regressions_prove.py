@@ -228,6 +228,42 @@ def test_the_retail_firefox_is_installed_for_a_row_of_a_suite_that_declares_it(t
     assert job.index("- name: The retail Firefox 162.0.2") < job.index("scripts/ci_regressions_prove.py run")
 
 
+# The short check proves the rows that open no browser (--rows browserless), the full round the ones that do (--rows browser): every new row is proved in one
+# of the two rounds, never in none.
+def _round(repo: Path, base: Path, rows: str, capfd, os_name: str = "linux") -> tuple[int, str]:
+    code = prove.main(_argv("run", repo, base, "--os", os_name, "--root", str(repo), "--rows", rows))
+    return code, capfd.readouterr().out.strip()
+
+
+def test_every_new_row_is_proved_in_exactly_one_of_the_two_rounds(tmp_path, capfd):
+    repo, base = _repo(tmp_path, {"tests/test_unit.py": FALLS, "tests/test_page_e2e.py": FALLS, "tests/test_box_e2e.py": FALLS})
+    code, short = _round(repo, base, "browserless", capfd)
+    assert code == 0, short
+    assert short.splitlines()[-1] == "proved 1, not provable here 0"
+    assert "test_page_e2e" not in short and "test_box_e2e" not in short, "a row of a browser was judged without one"
+    code, full = _round(repo, base, "browser", capfd)
+    assert code == 0, full
+    assert full.splitlines()[-1] == "proved 1, not provable here 1"
+    assert "NOT PROVABLE HERE tests/test_box_e2e.py::test_it" in full and "test_unit" not in full
+
+
+@pytest.mark.parametrize("file, red, green", [("tests/test_unit.py", "browserless", "browser"), ("tests/test_page_e2e.py", "browser", "browserless")])
+def test_a_row_that_is_no_proof_is_red_in_the_round_that_proves_it(tmp_path, capfd, file, red, green):
+    repo, base = _repo(tmp_path, {file: STAYS})
+    code, out = _round(repo, base, green, capfd)
+    assert code == 0, out
+    code, out = _round(repo, base, red, capfd)
+    assert code == 1 and file in out, out
+
+
+@pytest.mark.parametrize("rows, engine", [("browserless", "false"), ("browser", "true")])
+def test_the_round_without_a_browser_asks_for_no_engine(tmp_path, rows, engine):
+    repo, base = _repo(tmp_path, {"tests/test_unit.py": FALLS, "tests/test_page_e2e.py": FALLS})
+    output = tmp_path / "out.txt"
+    assert prove.main(_argv("plan", repo, base, "--output", str(output), "--rows", rows)) == 0
+    assert "engine_linux=%s" % engine in output.read_text(encoding="utf-8").splitlines()
+
+
 def test_a_row_of_the_base_is_not_proved_again_and_needs_no_engine(tmp_path, capfd):
     repo, base = _repo(tmp_path, {"tests/test_page_e2e.py": STAYS})
     base.write_text((repo / "ci" / "regressions.json").read_text(encoding="utf-8"), encoding="utf-8")
@@ -268,6 +304,24 @@ def test_the_gate_requires_the_proof_on_a_pull_request_and_on_a_branch():
     call = _job("regressions-prove", "tests.yml")
     assert "uses: ./.github/workflows/regressions-prove.yml" in call
     assert "github.event_name == 'pull_request' || github.ref != 'refs/heads/main'" in call
+
+
+def test_the_rows_without_a_browser_are_proved_in_the_short_check():
+    call = _job("regressions-first", "tests.yml")
+    assert "uses: ./.github/workflows/regressions-prove.yml" in call and "rows: browserless" in call
+    assert "needs: [core-on-index, route]" in call, "behind the short check it is not part of it"
+    assert "artifact: ${{ needs.core-on-index.outputs.artifact }}" in call
+    assert re.search(r"needs: \[[^\]]*\bregressions-first\b", _job("short", "tests.yml"))
+    gate = _job("gate", "tests.yml")
+    assert re.search(r"needs: \[[^\]]*\bregressions-first\b", gate)
+    assert 'needs.regressions-first.result }}" != "success"' in gate
+    assert "rows: browser\n" in _job("regressions-prove", "tests.yml"), "the full round proves the rest"
+
+
+def test_both_steps_of_the_proof_take_the_rows_of_their_round():
+    for job in ("prove-plan", "regressions-prove"):
+        body = _job(job)
+        assert "ROWS: ${{ inputs.rows }}" in body and '--rows "$ROWS"' in body, job
 
 
 def test_the_proof_runs_on_both_systems_and_installs_the_engine_only_when_the_plan_asks():

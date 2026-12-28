@@ -63,8 +63,10 @@ def test_the_proof_and_the_tag_work_on_the_released_commit():
         # The fact, not the form: the job is told the sha, ends on it, and its checkout takes no ref from another job
         # (a computed ref in a checkout is what CodeQL reports as a way in for a poisoned cache).
         job = _job(name)
-        assert "SHA: ${{ needs.already-published.outputs.sha }}" in job, name
-        assert 'test "$(git rev-parse HEAD)" = "$SHA"' in job, name
+        # Read in the step that moves the tree: the step that makes the release has a `SHA:` of its own, which proves nothing here.
+        step = re.search(r"^      - name: the tree of the commit the road named\n(?:(?:        .*)?\n)+", job, re.M).group(0)
+        assert "SHA: ${{ needs.already-published.outputs.sha }}" in step, name
+        assert 'test "$(git rev-parse HEAD)" = "$SHA"' in step, name
         assert "ref: ${{" not in job, name
     assert '--target "$SHA"' in _job("tag") and "GITHUB_SHA" not in _job("tag")
 

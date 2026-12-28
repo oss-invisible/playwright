@@ -6,7 +6,7 @@
 # second round of 100 passes per side (at most 40 pages), and the verdict judges it on that sample alone; so does a page retail is
 # silent on in its one leading pass. The rounds are web-tests-part.yml: the suite, the pages of wpt_bank/frequency.tsv and the
 # second round, each a call of its own.
-# Called by tests.yml, whose `gate` needs it, and by publish.yml before the upload.
+# Called by tests.yml, whose `gate` needs it, by publish.yml before the upload, and by web-tests-pages.yml with `pages`, a run by hand.
 name: web-tests
 
 on:
@@ -33,7 +33,7 @@ on:
         required: false
         default: ''
       pages:
-        description: A file of page addresses to study alone, ten times each on each side, in twenty parts per system. No verdict.
+        description: Pages to study alone, a file of addresses or the addresses, ten times each on each side, in twenty parts per system. No verdict.
         type: string
         required: false
         default: ''

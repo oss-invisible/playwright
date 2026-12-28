@@ -9,10 +9,14 @@ more requests stood between a tag and its upload with one try each: a tag cannot
 * and its tries are at least a minute apart from first to last: curl's own pauses (1, 2, 4 s) end in 7 s, and a host that answers 503 for longer is a red
   round (job 160718900559, 2026-12-26);
 * the script tries again whatever the error, waits longer each time, ends a command that hangs, and a command that never works is red with git's exit code;
+* ending a command ends its whole tree, and only the lock files born during that try are removed: an ended git leaves them, and every try after it stops at
+  the first of them (job 161659522241: `shallow.lock` after a fetch ended at 120 s);
+* `scripts/ci_git_network.py` is a copy of the core's script, byte for byte: its sha256 is pinned here.
 * the gate of a tag that asks whether the e2e is green (scripts/e2e_is_green.py) asks again when nothing was read, and never passes on a reading it does not have.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib
 import io
 import json
@@ -24,9 +28,11 @@ import urllib.error
 import urllib.parse
 from pathlib import Path
 
+import psutil
 import pytest
 
-pytestmark = pytest.mark.unit
+#: The limit of the mark only ends a test whose fake git neither says it is ready nor ends.
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -170,6 +176,143 @@ def test_the_command_of_the_workflows_brings_main_into_a_checkout_that_does_not_
     done = subprocess.run([sys.executable, str(ROOT / "scripts" / "ci_git_network.py"), *FETCH], cwd=near, env=env, capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
     assert git(near, "rev-parse", "refs/remotes/origin/main") == git(far, "rev-parse", "HEAD")
+
+
+# A git that hangs, with no network: it takes the lock a fetch takes, starts a child as git does for its transfer, and never answers. Every later try
+# stops at a lock that is there, with git's words, and works where none is.
+HANGING_GIT = """
+import subprocess, sys, time
+from pathlib import Path
+
+state, repo = Path(sys.argv[-1]), sys.argv[sys.argv.index("-C") + 1] if "-C" in sys.argv else "."
+folder = subprocess.run(["git", "-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True, check=True)
+lock = Path(folder.stdout.strip()) / "shallow.lock"
+if not (state / "child").exists():
+    if not lock.exists():
+        lock.write_text("of the try that hangs", encoding="utf-8")
+    # the child holds none of the pipe the fake git writes to, so ending the fake git alone closes it
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+    (state / "child").write_text(str(child.pid), encoding="utf-8")
+    print("ready", flush=True)
+    time.sleep(120)
+if lock.exists():
+    print("fatal: Unable to create '%s': File exists." % lock, file=sys.stderr)
+    sys.exit(128)
+"""
+# how long a try may take where the script has no seam to end it sooner: the fake git is ready well inside it
+HANG_LIMIT_S = 10
+
+
+class Hanging:
+    """A repository, a linked worktree of it, and the fake git that hangs on its first try."""
+
+    def __init__(self, network, monkeypatch, tmp_path):
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        self.repo, self.tree, self.state = tmp_path / "repo", tmp_path / "tree", tmp_path / "state"
+        self.repo.mkdir()
+        self.state.mkdir()
+        for args in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "--allow-empty", "-m", "one"],
+                     ["worktree", "add", "-q", "--detach", str(self.tree)]):
+            subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True, timeout=60)
+        self.fake = tmp_path / "git.py"
+        self.fake.write_text(HANGING_GIT, encoding="utf-8")
+        self.shallow = self.repo / ".git" / "shallow.lock"
+        self.said, self.ended, self.process = [], 0, None
+        monkeypatch.setattr(network, "TRY_LIMIT_S", HANG_LIMIT_S)
+        # the limit of the hanging try is reached when the fake git says it is ready, so no outcome here depends on the load of the runner
+        monkeypatch.setattr(network, "_wait", self._wait, raising=False)
+
+    def _wait(self, proc, timeout):
+        # the read returns when the fake git says it is ready, and hangs from then on, or when it ends without a word
+        with proc.stdout:
+            ready = proc.stdout.readline()
+        if ready:
+            self.ended += 1
+            self._child_process()      # made while the child lives
+            raise subprocess.TimeoutExpired(proc.args, timeout)
+        return proc.wait()
+
+    def child(self):
+        return int((self.state / "child").read_text(encoding="utf-8"))
+
+    def fetch(self, network, *where):
+        """The exit code the script would end with."""
+        try:
+            network.run([sys.executable, str(self.fake), *where, "fetch", str(self.state)], cwd=self.repo if not where else self.state, env=self.env,
+                        stdout=subprocess.PIPE, sleep=lambda seconds: None,
+                        say=self.said.append)
+        except subprocess.CalledProcessError as exc:
+            return exc.returncode
+        return 0
+
+    def _child_process(self):
+        """The child of the fake git, as an object made once: it holds the birth time, so a number the system gives again is not taken for it.
+        None when it ended before anything asked."""
+        if self.process is None:
+            try:
+                self.process = psutil.Process(self.child())
+            except psutil.NoSuchProcess:
+                pass
+        return self.process
+
+    def child_runs(self):
+        """Whether the child still runs; a dead one that nobody has read yet (a zombie) neither writes nor holds a file."""
+        process = self._child_process()
+        try:
+            return process is not None and process.is_running() and process.status() != psutil.STATUS_ZOMBIE
+        except psutil.NoSuchProcess:
+            return False
+
+    def clean_up(self):
+        if (self.state / "child").exists() and self.child_runs():
+            self.process.kill()
+
+
+@pytest.fixture
+def hanging(network, monkeypatch, tmp_path):
+    made = Hanging(network, monkeypatch, tmp_path)
+    yield made
+    made.clean_up()
+
+
+@pytest.mark.parametrize("folder", ["the working folder", "-C", "-C of a linked worktree"])
+def test_the_try_after_an_ended_one_does_not_stop_at_the_lock_it_left(network, hanging, folder):
+    where = {"the working folder": [], "-C": ["-C", str(hanging.repo)], "-C of a linked worktree": ["-C", str(hanging.tree)]}[folder]
+    code = hanging.fetch(network, *where)
+    assert code == 0, "the tries after the ended one stopped at its lock: %s" % hanging.said
+    assert hanging.said == ["%s %s gave no answer in %d s, try 1 of 5: again in 5 s" % (sys.executable, hanging.fake, HANG_LIMIT_S)]
+    assert not hanging.shallow.exists()
+
+
+def test_a_lock_that_was_there_before_the_try_is_not_touched_and_the_command_is_red(network, hanging):
+    hanging.shallow.write_text("of somebody else", encoding="utf-8")
+    assert hanging.fetch(network) == 128
+    assert len(hanging.said) == 5 and hanging.said[0].endswith("try 1 of 5: again in 5 s") and " exited 128, " in hanging.said[-1], hanging.said
+    assert hanging.shallow.read_text(encoding="utf-8") == "of somebody else"
+
+
+def test_the_processes_of_an_ended_command_are_gone_when_the_next_try_starts(network, hanging, monkeypatch):
+    monkeypatch.setattr(network, "WAITS_S", ())
+    with pytest.raises(subprocess.TimeoutExpired):
+        network.run([sys.executable, str(hanging.fake), "fetch", str(hanging.state)], cwd=hanging.repo, env=hanging.env, stdout=subprocess.PIPE,
+                    say=hanging.said.append)
+    assert not hanging.child_runs(), "the child of the ended command still runs: it can still write in the repository"
+
+
+@pytest.mark.parametrize("command", [["git", "ls-remote", "--heads", "origin"], ["git", "clone", "https://example.com/r.git"], ["git", "status"]])
+def test_a_command_that_takes_no_lock_in_the_repository_removes_none(network, command):
+    assert network._git_folders(command, cwd=ROOT) == []
+
+
+PINNED_SHA256 = "55dcdbf5ce74246988bbe8c7b0a4d186fe569a0911a6a398821b5d3b3a5caff2"
+
+
+def test_the_network_script_of_this_repository_is_the_pinned_copy_of_the_core():
+    found = hashlib.sha256((ROOT / "scripts" / "ci_git_network.py").read_bytes()).hexdigest()
+    assert found == PINNED_SHA256, (
+        "scripts/ci_git_network.py is not the pinned copy: the reference is the same file in the core (`oss-invisible/core`). A change is made there, "
+        "copied byte for byte here, and PINNED_SHA256 is updated (found %s)" % found)
 
 
 GREEN = [{"name": "e2e (linux, part 1)", "status": "completed", "conclusion": "success"}]

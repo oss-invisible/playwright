@@ -22,6 +22,10 @@ COPY ["package/", "${ROOT}/package/"]
 # A core and an engine under test, in place of the pinned core and of the fetched engine (both folders are empty otherwise). The core under test may be a
 # version that is on no index, so with it the package goes in without dependencies and every dependency but the core is installed by name.
 COPY ["core/", "${ROOT}/core/"]
+# The data the product would download on its first launch, as the repository fixes it (lab.py lab_data): the verdict of a cell is reused, so nothing it
+# reads may change from one day to the next.
+COPY ["data/", "${ROOT}/data/"]
+ENV STEALTHFOX_GEOIP_MMDB="${ROOT}/data/geoip-aio-all.mmdb" STEALTHFOX_SECURITY_STATE="${ROOT}/data/security-state"
 RUN if ls "$ROOT"/core/*.whl >/dev/null 2>&1; then \
       { "$ROOT/venv/bin/python" -m pip install --no-cache-dir "$ROOT"/core/*.whl \
         && "$ROOT/venv/bin/python" -m pip install --no-cache-dir --no-deps "$ROOT/package" \

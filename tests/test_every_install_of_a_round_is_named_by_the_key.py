@@ -153,7 +153,7 @@ def unread(found):
 CORE_ACTIONS = "oss-invisible/core/.github/"
 # The sets each action of another repository that the round uses needs, named with the commit. The actions of GitHub (actions/...) install nothing from an index.
 INSTALLS_OF_ACTIONS = {
-    CORE_ACTIONS + "actions/workflow-rules@a7c2948a630aa7c838ea0808e1c6a90d095de3d1": [("pyyaml==6.0.3",)],
+    CORE_ACTIONS + "actions/workflow-rules@525cf991f264d5fba8c72c3178baa315c7958861": [("pyyaml==6.0.3",)],
     # Installs only the wheels of a line, and a tree that names one has no key (tested below).
     CORE_ACTIONS + "actions/engine-candidate@12ec5b24cfee0eb0d7c8c09e31d25eef731db812": [],
     CORE_ACTIONS + "actions/verdict@c128b214d458d7b5ae14dda348c841813d7ff202": [],
@@ -363,8 +363,8 @@ def test_every_declared_line_is_still_there():
 
 
 def test_a_set_taken_off_the_key_is_caught(monkeypatch):
-    monkeypatch.setattr(ci_round, "INSTALLS", tuple(words for words in ci_round.INSTALLS if words != ("pip", "build", "twine")))
-    assert any("resolves pip build twine" in fault for fault in needed_sets(texts())[0])
+    monkeypatch.setattr(ci_round, "INSTALLS", tuple(words for words in ci_round.INSTALLS if words != ("pytest",)))
+    assert any("resolves pytest" in fault for fault in needed_sets(texts())[0])
 
 
 def test_no_other_installer_is_used():

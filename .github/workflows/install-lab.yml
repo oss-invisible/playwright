@@ -2,7 +2,8 @@ name: install-lab
 
 # A user's first install while GitHub or the disk misbehaves (tests/test_install_lab_*_e2e.py): the wheel of this tree in a clean venv, and a server of
 # the job in the place of github.com (the runner's hosts file). Each job has its throwaway runner: it edits that file. Called by tests.yml, whose `gate` waits
-# for it.
+# for it, twice: the tests that read only files of the repository, whose verdict is reused, and with `feed` the one that asks the real feed of Mozilla, which
+# is never reused (scripts/ci_round.py never_reused).
 on:
   workflow_call:
     secrets:
@@ -18,6 +19,11 @@ on:
         required: false
         default: ''
         type: string
+      feed:
+        description: Run the test that asks the real feed of the day, and only it.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -37,7 +43,7 @@ jobs:
     name: linux-deps-install-lab
     uses: ./.github/workflows/linux-deps.yml
     with:
-      name: install-lab
+      name: install-lab${{ inputs.feed && '-feed' || '' }}
       packages: xvfb
       playwright_wrapper_ref: ${{ github.sha }}
 
@@ -51,6 +57,7 @@ jobs:
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       # A browser starts only with a tracking key, signed with this laboratory secret.
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      FILES: ${{ inputs.feed && 'tests/test_install_lab_security_state_feed_e2e.py' || 'tests/test_install_lab_download_e2e.py tests/test_install_lab_geoip_e2e.py tests/test_install_lab_environment_e2e.py' }}
     strategy:
       fail-fast: false
       matrix:
@@ -128,9 +135,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          files="tests/test_install_lab_download_e2e.py tests/test_install_lab_geoip_e2e.py tests/test_install_lab_environment_e2e.py"
-          python -m pytest $files -m e2e -o addopts="" -v -rs -p no:rerunfailures --durations=0 | tee install-report.txt
-          held=$(python -m pytest $files -m e2e -o addopts="" --collect-only -q -p no:cacheprovider | grep -c '::')
+          python -m pytest $FILES -m e2e -o addopts="" -v -rs -p no:rerunfailures --durations=0 | tee install-report.txt
+          held=$(python -m pytest $FILES -m e2e -o addopts="" --collect-only -q -p no:cacheprovider | grep -c '::')
           summary=$(tail -n 1 install-report.txt)
           passed=$(echo "$summary" | grep -oE '[0-9]+ passed' | cut -d' ' -f1)
           echo "$passed of $held passed: $summary"

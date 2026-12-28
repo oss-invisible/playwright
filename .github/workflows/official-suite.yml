@@ -192,6 +192,12 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         if: matrix.side == 'ours'
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The GeoIP database made by the repository (scripts/ci_lab_geoip.py: the same bytes on every run, the sha256 in ci/geoip.json). Without
+      # STEALTHFOX_GEOIP_MMDB the core downloads the latest one, which the key of a reuse does not hold: a green run would stand for other data.
+      # Before the first `fetch`, which reads the variable too.
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        if: matrix.side == 'ours'
+        run: python scripts/ci_lab_geoip.py build
       - name: Where the core of this round comes from
         if: matrix.side == 'ours'
         id: origin
@@ -228,6 +234,12 @@ jobs:
         run: |
           RUN=(python official_suite/run.py --side "${{ matrix.side }}" --part "${{ matrix.part }}" --parts 14 --suite suite --out out)
           if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+      # The leg ran with that database and nothing of it downloaded another one (the browser runs outside the pytest that records it).
+      - name: The leg ran with the pinned GeoIP database
+        if: always() && matrix.side == 'ours'
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$RUNNER_TEMP/geoip/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$RUNNER_TEMP/geoip/geoip-evidence.json" --no-download
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

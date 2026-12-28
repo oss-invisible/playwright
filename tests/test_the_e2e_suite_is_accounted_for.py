@@ -88,6 +88,8 @@ EXCLUDED = {
         (_BOTH, ".github/workflows/install-lab.yml: it redirects the runner's hosts file to a server of its own and installs the wheel of the tree, so it runs alone on its runner"),
     "tests/test_install_lab_environment_e2e.py":
         (_BOTH, ".github/workflows/install-lab.yml: the same machine and server as test_install_lab_download_e2e.py, for the user's environment and the first launch"),
+    "tests/test_install_lab_security_state_feed_e2e.py":
+        (_BOTH, ".github/workflows/install-lab.yml: the same machine and server, in the job install-feed, never reused: it reads the real feed of the security state"),
     "tests/test_install_lab_geoip_e2e.py":
         (_BOTH, ".github/workflows/install-lab.yml: the same machine and server as test_install_lab_download_e2e.py, for the GeoIP database"),
     "tests/test_sizes_are_counted_as_on_stock_e2e.py":
@@ -353,7 +355,7 @@ EXCLUDED = {
         (("linux",), "the reference is retail Firefox on Windows, where the dialog of Windows Hello takes the focus: the rows of Windows run it"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 146
+EXCLUDED_COUNT = 147
 
 
 @functools.lru_cache(maxsize=None)

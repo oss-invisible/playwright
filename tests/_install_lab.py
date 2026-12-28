@@ -1,7 +1,7 @@
 """GitHub, played by this machine, for the tests of the install path.
 
 The hosts file of the runner sends ``github.com`` and ``api.github.com`` to a server of this module on 127.0.0.1, whose certificate is signed by a root the
-tests make and give to the installed product through ``SSL_CERT_FILE``. The bytes served are the real release assets, taken once before the redirection. A
+tests make and give to the installed product through ``SSL_CERT_FILE``. The engine served is the real release asset, taken once before the redirection (the GeoIP database is the one of the repository, _install_machine.py). A
 fault decides, per request, how the server misbehaves. Nothing of the product is changed: it asks the same names it asks on a user's machine.
 
 Only for a throwaway CI runner: it edits the machine's hosts file (and restores it). ``redirected`` refuses to run unless ``CI`` is set.
@@ -39,7 +39,7 @@ class Release:
         self.files = {f.name: f for f in files}
 
 
-def gh_release(repo: str, asset: str, into: Path, tag: str = "") -> Release:
+def gh_release(repo: str, asset: str, into: Path, tag: str) -> Release:
     """Take one real asset from GitHub with ``gh`` (the runner's token), before the names are redirected. Asked up to three times: this is the lab's own
     supply, not the product under test."""
     into.mkdir(parents=True, exist_ok=True)
@@ -52,7 +52,6 @@ def gh_release(repo: str, asset: str, into: Path, tag: str = "") -> Release:
                 return last.stdout.strip()
         raise AssertionError("gh {} failed: {}".format(" ".join(args), last.stderr[-1000:]))
 
-    tag = tag or gh("release", "view", "-R", repo, "--json", "tagName", "-q", ".tagName")
     gh("release", "download", tag, "-R", repo, "-p", asset, "-D", str(into), "--clobber")
     return Release(repo, tag, [into / asset])
 

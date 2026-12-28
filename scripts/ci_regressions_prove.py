@@ -13,6 +13,10 @@ needs in this repository and says what it cannot prove:
 A row cannot be proved on a system when every browser suite of that system that holds its test needs what this job does not have: root (``needs_root``), the
 browser sandbox of a normal user (``needs_userns``) or the dual-stack lab (the suites ``wrapper.e2e.dualstack.*``). The suite decides, never a list written by
 hand. Every other row is proved, and a row that does not fail, is skipped or errors on the old code is red (the rules of the checker).
+
+tests.yml splits the proof in two rounds (``--rows``): ``browserless`` proves in the short check the rows that open no browser, with no engine, and
+``browser`` proves in the full round the ones that do and names the ones that cannot be proved here. Every new row belongs to one of the two, never to none.
+Without the option one round proves them all.
 """
 from __future__ import annotations
 
@@ -28,6 +32,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OSES = ("linux", "windows")
+ROWS = ("", "browserless", "browser")  # which rows a round proves: all of them, those that open no browser, those that do
 DUALSTACK_PREFIX = "wrapper.e2e.dualstack."
 
 
@@ -144,6 +149,17 @@ def split(rows: list[dict], suites: list[dict], os_name: str, repo: str) -> tupl
     return refused, engine, provable
 
 
+def of_round(rows: str, refused: list[tuple[dict, str]], engine: list[dict], provable: list[dict]):
+    """What the round `rows` judges of a system's new rows: (the ones to name as not provable, the browser ones, the ones to prove, the tests it leaves to
+    the other round)."""
+    others = [row for row in provable if row not in engine]
+    if rows == "browserless":
+        return [], [], others, {row["test"] for row in engine} | {row["test"] for row, _ in refused}
+    if rows == "browser":
+        return refused, engine, engine, {row["test"] for row in others}
+    return refused, engine, provable, set()
+
+
 def _inputs(args):
     core = _load("core_regressions", args.checker)
     verdict = _load("ci_verdict", HERE / "ci_verdict.py")
@@ -162,7 +178,7 @@ def _inputs(args):
 def plan(args) -> int:
     _, fresh, suites, _ = _inputs(args)
     for os_name in OSES:
-        _, engine, _ = split(fresh, suites, os_name, args.repo)
+        engine = of_round(args.rows, *split(fresh, suites, os_name, args.repo))[1]
         lines = ["engine_%s=%s" % (os_name, "true" if engine else "false"),
                  "stock_%s=%s" % (os_name, "true" if wants_stock(engine, suites, os_name) else "false"),
                  "retail_%s=%s" % (os_name, "true" if wants_retail(engine, suites, os_name) else "false")]
@@ -177,8 +193,8 @@ def plan(args) -> int:
 
 def run(args, call=subprocess.run) -> int:
     rows, fresh, suites, core = _inputs(args)
-    refused, _, provable = split(fresh, suites, args.os_name, args.repo)
-    gone = {row["test"] for row, _ in refused}
+    refused, _, provable, left = of_round(args.rows, *split(fresh, suites, args.os_name, args.repo))
+    gone = {row["test"] for row, _ in refused} | left
     work = Path(tempfile.mkdtemp(prefix="prove-rows-"))
     broken = 0
     for number, row in enumerate(provable):
@@ -212,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
         cmd.add_argument("--main-registry", type=Path, required=True)
         cmd.add_argument("--suites", type=Path, default=Path("ci/required-suites.json"))
         cmd.add_argument("--repo", required=True)
+        cmd.add_argument("--rows", choices=ROWS, default="")
         if name == "plan":
             cmd.add_argument("--output", default=os.environ.get("GITHUB_OUTPUT"))
         else:

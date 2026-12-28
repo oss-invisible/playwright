@@ -79,7 +79,7 @@ def test_every_job_the_gate_needs_is_asked_for_success_in_a_full_round():
     assert all(name == job for name, job in pairs.items()), "a result under the name of another job"
     assert 'if [ "${pair#*=}" != "success" ]' in gate
     # the ones that may be skipped by the kind of the round have a refusal of their own
-    elsewhere = {"changed-tests", "version", "regressions-prove", "real-sites", "launch-matrix", "real-geoip-database", "copy-2", "copy-3"}
+    elsewhere = {"changed-tests", "version", "regressions-prove", "regressions-first", "real-sites", "launch-matrix", "real-geoip-database", "copy-2", "copy-3"}
     assert set(needed) - set(pairs) == elsewhere, "a job the gate needs and does not ask for: its skip would read green"
     for job in elsewhere:
         assert "needs.%s.result" % job in gate, job
@@ -97,6 +97,7 @@ def test_the_gate_asks_the_route_before_anything_else():
     (*PR, False, "unit-judge"),
     (*OF_A_BRANCH, True, "changed-tests"),
     (*OF_A_BRANCH, False, "wheel"),
+    (*OF_A_BRANCH, True, "regressions-first"),
     (*MAIN, True, "unit-first"),
 ])
 def test_a_skip_the_round_does_not_declare_is_red(event, ref, core, job):
@@ -108,6 +109,7 @@ def test_a_skip_the_round_does_not_declare_is_red(event, ref, core, job):
     (*OF_A_BRANCH, True, "version"),
     (*MAIN, True, "version"),
     (*MAIN, True, "changed-tests"),
+    (*MAIN, True, "regressions-first"),
     (*MAIN, False, "docs-api"),
     (*MAIN, False, "wheel"),
     (*MAIN, False, "unit-first"),
@@ -128,7 +130,7 @@ QUEUE = ("merge_group", "refs/heads/gh-readonly-queue/main/pr-7")
 
 
 def test_a_reused_round_still_asks_what_is_not_part_of_the_key():
-    needs = _ok("core-on-index", "noreply-identity", "list-against-main", "build", "user-install", route={"mode": "reuse", "run": "5"})
+    needs = _ok("core-on-index", "noreply-identity", "list-against-main", "build", "user-install", "install-feed", route={"mode": "reuse", "run": "5"})
     assert ROUND.gate_faults(needs, *MAIN) == []
     assert ROUND.gate_faults(needs, *QUEUE) == ["version: missing"]
     needs["list-against-main"] = {"result": "failure"}
@@ -138,8 +140,8 @@ def test_a_reused_round_still_asks_what_is_not_part_of_the_key():
 @pytest.mark.parametrize("of_the_round", [MAIN, QUEUE])
 def test_the_install_from_the_index_is_never_reused(of_the_round):
     needs = _ok("core-on-index", "noreply-identity", "list-against-main", "version", route={"mode": "reuse", "run": "5"})
-    needs.update({"build": {"result": "skipped"}, "user-install": {"result": "skipped"}})
-    assert ROUND.gate_faults(needs, *of_the_round) == ["build: skipped", "user-install: skipped"]
+    needs.update({"build": {"result": "skipped"}, "user-install": {"result": "skipped"}, "install-feed": {"result": "skipped"}})
+    assert ROUND.gate_faults(needs, *of_the_round) == ["build: skipped", "install-feed: skipped", "user-install: skipped"]
 
 
 def test_a_reused_push_of_a_branch_installs_nothing():
@@ -151,6 +153,25 @@ def test_the_build_of_a_reused_round_runs_where_the_gate_asks_for_it():
     assert condition.endswith("|| needs.route.outputs.install == 'true')")
     assert re.search(r"(?m)^      install: \$\{\{ steps\.route\.outputs\.install \}\}$", _job("route"))
     assert re.search(r"(?m)^    needs: \[build, core-on-index\]\n    if: \"!cancelled\(\) && needs\.build\.result == 'success'\"$", _job("user-install"))
+
+
+def _holds(condition, short, mode, install):
+    """What GitHub makes of the `if` of a job of a round that nobody cancelled and whose other needs answered yes."""
+    values = {"short.result": short, "route.outputs.mode": mode, "route.outputs.install": install, "core-on-index.outputs.available": "true"}
+    text = condition.replace("!cancelled()", "True").replace("&&", "and").replace("||", "or")
+    return eval(re.sub(r"needs\.([\w.-]+)", lambda found: repr(values[found.group(1)]), text))
+
+
+@pytest.mark.parametrize("job", ["build", "install-feed"])
+def test_a_job_excused_from_the_wait_still_cannot_start_after_a_red_short_check(job):
+    """The workflow rules excuse these two from waiting on the short check, for the reused round alone: nothing else may let them start."""
+    condition = re.search(r'(?m)^    if: "(.*)"$', _job(job)).group(1)
+    for short in ("failure", "cancelled", "skipped"):
+        assert not _holds(condition, short, "full", ""), short
+    assert not _holds(condition, "skipped", "short", "")
+    assert _holds(condition, "success", "full", "")
+    assert _holds(condition, "skipped", "reuse", "true")
+    assert _holds("!cancelled()", "failure", "full", "")  # the reading is not one that always says no
 
 
 @pytest.mark.parametrize("job", ["real-sites", "launch-matrix", "real-geoip-database"])
@@ -184,20 +205,58 @@ def test_the_mode_of_a_round(event, ref, short, proof, mode):
 
 
 ORIGIN = {"id": 11, "head_repository_id": 1, "repository_id": 1}
+
+
+def _called(number, sha, repo="o/r", workflow="core-on-index.yml"):
+    """A workflow of the repository that a pull request run called, as GitHub names it: at the merge commit the run executed."""
+    return {"path": "%s/.github/workflows/%s@%s" % (repo, workflow, sha), "sha": sha, "ref": "refs/pull/%d/merge" % number}
+
+
 RUN = {"id": 11, "path": ".github/workflows/tests.yml@refs/heads/x", "event": "pull_request", "conclusion": "success",
-       "head_repository": {"full_name": "o/r"}}
+       "head_repository": {"full_name": "o/r"}, "head_commit": {"tree_id": "TREE"}, "head_sha": "HEAD", "head_branch": "x",
+       "referenced_workflows": [_called(7, "MERGE"), _called(7, "MERGE", workflow="e2e.yml")]}
+# A run of the queue of main: the commit it ran is its head, so GitHub's tree of the head is the tree that ran.
+OF_THE_QUEUE = {"event": "merge_group", "head_branch": "gh-readonly-queue/main/pr-7-abc", "referenced_workflows": []}
+# What the fake GitHub holds: the base of its pull requests today, the two parents of its merge commits (the base, then the head), and where main
+# stands against each base commit. Pull request 9 is a twin of 7: the same head, toward a line whose tests.yml was rewritten.
+PULLS = {7: "main", 9: "release/9"}
+PARENTS = {"MERGE": ["MAIN", "HEAD"], "TWIN": ["LINE", "HEAD"], "OTHERS": ["MAIN", "ANOTHER"]}
+MAIN_AGAINST = {"MAIN": "ahead", "TIP": "identical", "LINE": "diverged"}
 
 
-def _proof(artifact=None, **run):
+def _base(path, pulls=PULLS, parents=PARENTS):
+    """The answer about the base of a pull request run."""
+    if path.startswith("repos/o/r/pulls/"):
+        return {"base": {"ref": pulls[int(path.rsplit("/", 1)[1])]}}
+    if path.startswith("repos/o/r/git/commits/"):
+        return {"parents": [{"sha": sha} for sha in parents[path.rsplit("/", 1)[1]]]}
+    assert path.startswith("repos/o/r/compare/") and path.endswith("...main?per_page=1"), path
+    return {"status": MAIN_AGAINST[path[len("repos/o/r/compare/"):].split("...")[0]]}
+PROOF_STEP = "the proof of this round, under its key"
+# A full green round: jobs that succeeded, a job the round declared skipped, and the gate that uploaded the proof.
+FULL_ROUND = [{"name": "short check", "conclusion": "success"}, {"name": "launch-matrix", "conclusion": "skipped"},
+              {"name": "gate", "conclusion": "success", "steps": [{"name": PROOF_STEP, "conclusion": "success"}]}]
+
+
+def _page(jobs, path):
+    """The answer of the list of the jobs of a run, one hundred a page, as GitHub gives it."""
+    page = int(path.rsplit("&page=", 1)[1])
+    return {"total_count": len(jobs), "jobs": jobs[(page - 1) * 100:page * 100]}
+
+
+def _proof(artifact=None, jobs=FULL_ROUND, pulls=PULLS, parents=PARENTS, **run):
     def api(path):
         if path.startswith("repos/o/r/actions/artifacts?name=round-key-KEY&"):
             return {"artifacts": [dict({"expired": False, "workflow_run": ORIGIN}, **(artifact or {}))]}
-        assert path == "repos/o/r/actions/runs/11", path
-        return dict(RUN, **run)
-    return ROUND.prove("o/r", "KEY", api)
+        if path.startswith("repos/o/r/actions/runs/11/jobs?filter=latest&per_page=100&page="):
+            return _page(jobs, path)
+        if path == "repos/o/r/actions/runs/11":
+            return dict(RUN, **run)
+        return _base(path, pulls, parents)
+    return ROUND.prove("o/r", "KEY", "TREE", api)
 
 
-@pytest.mark.parametrize("run", [{}, {"event": "merge_group"}])
+@pytest.mark.parametrize("run", [{}, OF_THE_QUEUE])
 def test_a_green_run_of_ours_proves_its_key(run):
     assert _proof(**run) == 11
 
@@ -211,9 +270,69 @@ def test_a_green_run_of_ours_proves_its_key(run):
     (None, {"event": "workflow_dispatch"}),
     (None, {"conclusion": "failure"}),
     (None, {"conclusion": None}),
+    (None, {"head_commit": {"tree_id": "OTHER"}}),
+    (None, {"head_commit": None}),
 ])
 def test_no_other_run_proves_a_key(artifact, run):
     assert _proof(artifact, **run) is None
+
+
+@pytest.mark.parametrize("asked", [
+    {"referenced_workflows": [_called(9, "TWIN")]},
+    {"referenced_workflows": [_called(9, "TWIN")], "pulls": {9: "main"}},
+    {"referenced_workflows": [_called(9, "MERGE")]},
+    {"referenced_workflows": [_called(7, "MERGE"), _called(9, "TWIN")]},
+    {"referenced_workflows": [_called(7, "OTHERS")]},
+    {"referenced_workflows": []},
+    {"referenced_workflows": None},
+    {"referenced_workflows": [dict(_called(7, "MERGE"), ref=None)]},
+    {"referenced_workflows": [_called(7, "MERGE", repo="another/r")]},
+    {"referenced_workflows": [dict(_called(7, "MERGE"), ref="refs/heads/refs/pull/7/merge")]},
+    dict(OF_THE_QUEUE, head_branch="gh-readonly-queue/release/9/pr-7-abc"),
+    dict(OF_THE_QUEUE, head_branch="x"),
+], ids=["twin-toward-a-line", "twin-retargeted-to-main-after-its-run", "base-is-not-main-today", "two-merge-commits", "the-merge-of-another-head",
+        "no-workflow-called", "none-said", "called-at-a-pinned-commit", "a-workflow-of-another-repository", "a-branch-named-like-a-merge-ref",
+        "the-queue-of-a-line", "a-queue-run-off-the-queue"])
+def test_only_a_run_of_a_change_toward_main_proves_a_key(asked):
+    assert _proof(**asked) is None
+
+
+def test_a_base_that_is_the_tip_of_main_is_on_main():
+    assert _proof(parents={"MERGE": ["TIP", "HEAD"]}) == 11
+
+
+def _gate(step="success", job="success"):
+    return {"name": "gate", "conclusion": job, "steps": [{"name": PROOF_STEP, "conclusion": step}]}
+
+
+@pytest.mark.parametrize("jobs", [
+    [],
+    [{"name": "short check", "conclusion": "success"}],
+    FULL_ROUND + [{"name": "wheel", "conclusion": "failure"}],
+    FULL_ROUND + [{"name": "wheel", "conclusion": "cancelled"}],
+    FULL_ROUND + [{"name": "wheel", "conclusion": None}],
+    [_gate(step="skipped")],
+    [_gate(job="failure")],
+    [{"name": "gate", "conclusion": "success", "steps": []}],
+    [{"name": "another job", "conclusion": "success", "steps": [{"name": PROOF_STEP, "conclusion": "success"}]}],
+], ids=["no-job", "no-gate", "a-job-failed", "a-job-cancelled", "a-job-not-ended", "a-reused-or-short-round", "gate-failed", "no-proof-step",
+        "proof-step-of-another-job"])
+def test_a_run_that_is_not_a_whole_green_round_proves_nothing(jobs):
+    assert _proof(jobs=jobs) is None
+
+
+def test_the_jobs_of_a_run_are_read_to_the_last_page():
+    many = [{"name": "leg %d" % number, "conclusion": "success"} for number in range(250)]
+    assert _proof(jobs=many + [_gate()]) == 11
+    assert _proof(jobs=many + [_gate(), {"name": "the last one", "conclusion": "failure"}]) is None
+
+
+def test_the_step_a_proof_is_known_by_is_the_one_only_a_full_round_runs():
+    gate = _job("gate")
+    assert "\n    name:" not in gate  # GitHub names the job by its id
+    step = gate.split("      - name: %s\n" % PROOF_STEP)[1].split("      - name:", 1)[0]
+    assert step.startswith("        if: needs.route.outputs.mode == 'full' && needs.route.outputs.key != ''\n")
+    assert "name: round-key-${{ needs.route.outputs.key }}" in step
 
 
 FULL_KEY = {"tree": "t", "core_source": "index", "core_sha": "1.0.0", "images": {"ubuntu-latest": "u1", "windows-latest": "w1"}, "lists": {"a": "b"}, "versions": ["x==1"]}
@@ -249,14 +368,28 @@ def _env(**extra):
                  "IMAGES": "ubuntu-latest=u\nwindows-latest=w\n"}, **extra)
 
 
-def _proving(path):
-    if "/artifacts?" in path:
-        return {"artifacts": [{"expired": False, "workflow_run": ORIGIN}]}
-    return RUN
+def _tree(repository):
+    return subprocess.run(["git", "-C", str(repository), "rev-parse", "HEAD^{tree}"], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _proving(repository, **run):
+    """A GitHub where one green run of a pull request, on the tree of `repository` unless `run` says otherwise, uploaded the proof."""
+    proved = {**RUN, "head_commit": {"tree_id": _tree(repository)}, **run}
+
+    def api(path):
+        if "/artifacts?" in path:
+            return {"artifacts": [{"expired": False, "workflow_run": ORIGIN}]}
+        if "/jobs?" in path:
+            return _page(FULL_ROUND, path)
+        if "/actions/runs/" in path:
+            return proved
+        return _base(path)
+    return api
 
 
 def test_a_push_of_main_whose_key_a_pull_request_judged_is_reused(tmp_path):
-    found = ROUND.route(_env(), _repository(tmp_path), _proving, lambda root: ["x==1"])
+    repository = _repository(tmp_path)
+    found = ROUND.route(_env(), repository, _proving(repository), lambda root: ["x==1"])
     assert (found["mode"], found["run"], found["base"]) == ("reuse", "11", "main") and len(found["key"]) == 64
     assert found["install"] == "true"
 
@@ -264,16 +397,51 @@ def test_a_push_of_main_whose_key_a_pull_request_judged_is_reused(tmp_path):
 def test_a_reused_round_starts_the_install_only_where_it_is_never_reused(tmp_path):
     repository = _repository(tmp_path)
     subprocess.run(["git", "-C", str(repository), "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
-    branch = ROUND.route(_env(ROUND_REF=OF_A_BRANCH[1], ROUND_BRANCH="fix/x"), repository, _proving, lambda root: ["x==1"])
+    branch = ROUND.route(_env(ROUND_REF=OF_A_BRANCH[1], ROUND_BRANCH="fix/x"), repository, _proving(repository), lambda root: ["x==1"])
     assert (branch["mode"], branch["install"]) == ("reuse", "")
     unproved = ROUND.route(_env(), repository, lambda path: {"artifacts": []}, lambda root: ["x==1"])
     assert (unproved["mode"], unproved["install"]) == ("full", "")
 
 
+def test_an_artifact_another_branch_uploaded_under_our_key_proves_nothing(tmp_path):
+    # A branch of this repository may rewrite the workflow and upload `round-key-<key>` from a green run of it: that run is of another tree.
+    repository = _repository(tmp_path)
+    forged = _proving(repository, head_branch="another-branch", head_commit={"tree_id": "0" * 40})
+    found = ROUND.route(_env(), repository, forged, lambda root: ["x==1"])
+    assert (found["mode"], found["run"]) == ("full", "")
+
+
+def test_a_twin_pull_request_toward_another_branch_proves_nothing(tmp_path):
+    # Two pull requests of one head: the run of the one toward a line executed the workflow of that line, and GitHub names the same head and tree.
+    repository = _repository(tmp_path)
+    found = ROUND.route(_env(), repository, _proving(repository, referenced_workflows=[_called(9, "TWIN")]), lambda root: ["x==1"])
+    assert (found["mode"], found["run"]) == ("full", "")
+
+
+@pytest.mark.parametrize("question", ["/pulls/", "/git/commits/", "/compare/"])
+def test_a_base_that_cannot_be_read_runs_the_round(tmp_path, question, capsys):
+    repository = _repository(tmp_path)
+    answering = _proving(repository)
+
+    def api(path):
+        if question in path:
+            raise subprocess.CalledProcessError(1, ["gh", "api", path])
+        return answering(path)
+    found = ROUND.route(_env(), repository, api, lambda root: ["x==1"])
+    assert (found["mode"], found["run"]) == ("full", "")
+    assert "the round runs" in capsys.readouterr().out
+
+
+def test_every_full_round_calls_a_workflow_of_this_repository_which_is_how_its_merge_commit_is_read():
+    job = _job("core-on-index")
+    assert "    uses: ./.github/workflows/core-on-index.yml\n" in job and "\n    if:" not in job
+
+
 def test_a_route_that_cannot_compute_its_key_runs_the_round(tmp_path, capsys):
     def broken(root):
         raise OSError("the index is down")
-    found = ROUND.route(_env(), _repository(tmp_path), _proving, broken)
+    repository = _repository(tmp_path)
+    found = ROUND.route(_env(), repository, _proving(repository), broken)
     assert (found["mode"], found["run"], found["key"], found["install"]) == ("full", "", "", "")
     assert "the round runs" in capsys.readouterr().out
 
