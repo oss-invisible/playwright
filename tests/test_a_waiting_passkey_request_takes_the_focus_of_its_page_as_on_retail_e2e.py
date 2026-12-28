@@ -1,12 +1,17 @@
 """A WebAuthn request that waits for a person takes the focus from its page, as the dialog of Windows Hello does on retail Firefox on Windows.
 
-THE SOURCE OF THE EXPECTATION is retail Firefox 162.0.2 on Windows runners with a desktop (probe run 52145413472, ``create()`` and ``get()`` of a page served by name): while the request waits the page
-reads one ``blur``, ``document.hasFocus()`` false and ``matches(':-moz-window-inactive')`` true, and its ``visibilityState`` does not change. The focus goes 117-163 ms after the request (38 requests),
-and 649, 887 and 917 ms after the first request of a session (three machines). ``abort()`` gives the focus back, and a new request made by the task that aborts ends in ``NotAllowedError``: the
-page does not have the focus yet, and the API refuses it.
+THE SOURCE OF THE EXPECTATION is retail Firefox 162.0.2 on Windows runners with a desktop: while the request waits and its dialog holds the foreground, the page reads one ``blur``,
+``document.hasFocus()`` false and ``matches(':-moz-window-inactive')`` true, and its ``visibilityState`` does not change. ``abort()`` gives the focus back, and a new request made by the task that
+aborts ends in ``NotAllowedError``: the page does not have the focus yet, and the API refuses it.
 
-The retail steps run in the row of Windows only, and on the first request of a session only: on two of the four machines of that run no later request kept the dialog open. Ours run the same steps on
-Windows and on Linux, for the first request and for a later one; the client still types, clicks, fills and navigates while a request waits, and only the page of the request loses the focus.
+The focus does not go in the task that asks: it goes when the dialog takes the foreground. That took 94 to 243 ms (median 135) on a machine that had shown the dialog before (106 requests, probe runs
+52145413472, 52149094685, 52150154884 and 52150440642) and 476 to 3295 ms for the first dialog of a freshly started machine (16 machines), so no time is asserted.
+
+Whether the dialog takes the foreground is up to the desktop: once input has been injected, the foreground lock of a runner can keep it behind, and the page of retail then keeps the focus (probe run
+52336045701). The retail step asks the system which of the two happened and requires the ``blur`` if, and only if, the dialog holds the foreground.
+
+The retail steps run in the row of Windows only, and on the first request of a session only: on two of four machines no later request kept the dialog open (probe run 52145413472). Ours run the same
+steps on Windows and on Linux, for the first request and for a later one; the client still types, clicks, fills and navigates while a request waits, and only the page of the request loses the focus.
 
 Red on an engine that leaves the focus to a page whose request waits.
 """
@@ -18,6 +23,7 @@ import time
 from typing import Any, List
 
 import pytest
+from _desktop_front import _user32, _visible_windows, _window
 from _fission_frames import Sites
 from _retail_reference import RetailSession, retail_executable
 from _waits import wait_until
@@ -31,10 +37,10 @@ DEADLINE_S = 20.0
 #: How long the two pages are watched for a focus that must not move.
 WATCHED_S = 1.0
 
-#: The floors of the time between a request and its ``blur``: under the shortest that retail took (649 ms for the first request of a session, 117 ms for a later one).
-#: No ceiling but the deadline: the time of a runner that is busy only adds.
-FIRST_BLUR_FLOOR_MS = 600
-LATER_BLUR_FLOOR_MS = 100
+#: The window of the dialog of Windows Hello (``CredentialUIBroker.exe``).
+DIALOG_CLASS = "Credential Dialog Xaml Host"
+#: How long a dialog that is on the screen may take to take the foreground. Retail's page read its ``blur`` at most 749 ms after the dialog was visible.
+TAKEN_S = 5.0
 
 PAGE = """<!doctype html><meta charset=utf-8><title>passkey</title>
 <script>
@@ -51,13 +57,17 @@ const request = (kind, signal) => kind === 'create'
   : navigator.credentials.get({signal, publicKey: {challenge: bytes(), rpId: location.hostname, timeout: 120000}});
 const end = promise => promise.then(() => ['resolved', ''], error => [error.name, error.message]);
 window.__ask = kind => {
-  const aborter = new AbortController(), asked = performance.now();
-  window.__blurredAfter = null;
+  const aborter = new AbortController();
   window.__ends = null;
-  window.addEventListener('blur', () => { window.__blurredAfter = performance.now() - asked; }, {once: true});
   window.__one = {kind, aborter, over: false};
   const one = window.__one;
   one.end = end(request(kind, aborter.signal)).then(read => { one.over = true; return read; });
+  window.__focusInItsTask = document.hasFocus();
+};
+window.__abort = () => {
+  const one = window.__one;
+  one.aborter.abort();
+  one.end.then(read => { window.__ends = [read]; });
 };
 // abort() and a new request made by the same task
 window.__abortAndAskAgain = () => {
@@ -94,6 +104,13 @@ def _read(page: Any, expected: Any, what: str = READ) -> Any:
     return page.evaluate("() => " + what)
 
 
+def _dialog_is_up(in_front: bool = False) -> bool:
+    """Whether the system shows the dialog of Windows Hello; with ``in_front``, whether that dialog holds the foreground."""
+    user32 = _user32()
+    windows = [user32.GetForegroundWindow() or 0] if in_front else _visible_windows(user32)
+    return any(_window(user32, window)[1] == DIALOG_CLASS for window in windows)
+
+
 def _open(context: Any, sites: Sites) -> Any:
     page = context.new_page()
     page.goto(sites.url("B", "/passkey"))
@@ -109,6 +126,7 @@ def _front(page: Any) -> None:
 def _ask(page: Any, kind: str) -> None:
     """A request of ``page``, waited for until the page has lost the focus."""
     page.evaluate("kind => window.__ask(kind)", kind)
+    assert page.evaluate("() => window.__focusInItsTask") is True, "the focus went in the task of the request, before any dialog can be up"
     seen = _read(page, WAITING)
     assert seen == WAITING, "the page while its request waits: %r" % seen
     assert page.evaluate("() => window.__one.over") is False, "the request did not wait: %r" % page.evaluate("() => window.__one.end")
@@ -127,11 +145,9 @@ def _abort_and_ask_again(page: Any) -> None:
 def test_a_waiting_request_takes_the_focus_of_its_page_and_abort_gives_it_back(kind, firefox_binary, sites):
     with launch_case(firefox_binary, CASE) as browser:
         page = _open(browser.new_context(), sites)
-        for floor in (FIRST_BLUR_FLOOR_MS, LATER_BLUR_FLOOR_MS):
+        for _request in ("the first of the session", "a later one"):
             _front(page)
             _ask(page, kind)
-            after = page.evaluate("() => window.__blurredAfter")
-            assert after >= floor, "the focus went %r ms after the request, before retail takes it" % after
             _abort_and_ask_again(page)
 
 
@@ -153,17 +169,29 @@ def test_retail_takes_the_focus_of_the_page_of_a_waiting_request_the_same_way(ki
         script("w.__log.length = 0")
         seen = read(READ)
         assert seen == BEFORE, "the retail page before the request: %r" % seen
+        assert wait_until(lambda: not _dialog_is_up(), DEADLINE_S, _pause), "a dialog of an earlier request is still on the desktop"
         script("w.__ask('%s')" % kind)
-        seen = read_until(WAITING)
-        assert seen == WAITING, "retail does not read what this file expects while its request waits: %r" % seen
-        after = read("window.__blurredAfter")
-        assert after >= FIRST_BLUR_FLOOR_MS, "retail took the focus %r ms after the first request of its session" % after
-        script("w.__abortAndAskAgain()")
-        wait_until(lambda: read("window.__ends") is not None, DEADLINE_S, _pause)
-        ends = read("window.__ends")
-        assert ends and ends[0][0] == "AbortError" and ends[1] == NOT_ALLOWED, "retail ends the two requests as %r" % ends
-        seen = read_until(OVER)
-        assert seen == OVER, "retail does not read what this file expects after abort(): %r" % seen
+        assert read("window.__focusInItsTask") is True, "retail took the focus in the task of the request"
+        assert wait_until(_dialog_is_up, DEADLINE_S, _pause), "retail showed no dialog for its request: %r" % read("window.__one.over")
+        if wait_until(lambda: _dialog_is_up(in_front=True), TAKEN_S, _pause):
+            seen = read_until(WAITING)
+            assert seen == WAITING, "retail does not read what this file expects while its dialog holds the foreground: %r" % seen
+            script("w.__abortAndAskAgain()")
+            wait_until(lambda: read("window.__ends") is not None, DEADLINE_S, _pause)
+            ends = read("window.__ends")
+            assert ends and ends[0][0] == "AbortError" and ends[1] == NOT_ALLOWED, "retail ends the two requests as %r" % ends
+            seen = read_until(OVER)
+            assert seen == OVER, "retail does not read what this file expects after abort(): %r" % seen
+        else:
+            seen = [read(READ), read("window.__one.over")]
+            assert seen == [BEFORE, False], "retail took the focus of its page while its dialog stayed behind: %r" % seen
+            script("w.__abort()")
+            wait_until(lambda: read("window.__ends") is not None, DEADLINE_S, _pause)
+            ends = read("window.__ends")
+            assert ends and ends[0][0] == "AbortError", "retail ends the aborted request as %r" % ends
+            seen = read(READ)
+            assert seen == BEFORE, "the retail page whose dialog stayed behind, after abort(): %r" % seen
+        assert wait_until(lambda: not _dialog_is_up(), DEADLINE_S, _pause), "the dialog stayed after abort()"
 
 
 def test_the_client_types_clicks_fills_and_navigates_while_a_request_waits(firefox_binary, sites):

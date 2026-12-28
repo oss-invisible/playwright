@@ -5,8 +5,8 @@ WHAT A PAGE READS: the bytes of ``getImageData`` of text drawn on a canvas, ``me
 tests/data/text_leaves_retail_162.json: the sha256 of each leaf as retail 162 reads it on Windows 11, with the same font files as the engine's (its
 "retail" entry says how: the reading of retail 159 with the alpha rounding of 162).
 
-DECLARED (F367): the leaves of OURS_DIFFERS are not yet those of retail. The set of leaves that differ is exactly that one: a new one is red, and
-one of the list that reads as retail is red too.
+DECLARED: the leaves of OURS_DIFFERS, none at either scale, are those that are not yet those of retail. The set of leaves that differ is exactly that
+one: a new one is red, and one of the list that reads as retail is red too.
 
 ONE EXPECTATION FOR BOTH SYSTEMS: the engine draws the text of a canvas with the same library on Windows and on Linux, so the two rounds expect the
 same bytes and the same lists, those of the retail of the system the Windows round runs on.
@@ -40,18 +40,7 @@ RECORD = "text_leaves_retail_162"
 PAGE_FILE = Path(__file__).resolve().parent.parent / "scripts" / "host_gate" / "host_gate_page.html"
 _BANNER = "// ================================================================= "
 
-_CANVAS_OF_1_5 = {
-    "Arial": ("7.digits", "8.word", "9.word", "10.digits", "11.digits", "12.digits", "12.word", "16.digits", "16.word"),
-    "sans-serif": ("7.digits", "8.word", "9.word", "10.digits", "11.digits", "12.digits", "12.word", "16.digits", "16.word"),
-    "Times New Roman": ("8.word", "11.word"),
-    "serif": ("8.word", "11.word"),
-}
-OURS_DIFFERS = {
-    "1.0": set(),
-    "1.5": {"text.canvas.%s.%s" % (font, leaf) for font, leaves in _CANVAS_OF_1_5.items() for leaf in leaves}
-    | {"text.fallback.math.%s" % font for font in ("monospace", "sans-serif", "serif")}
-    | {"text.svg.%s.%s" % (font, line) for font in ("Times New Roman", "serif") for line in ("plain", "underline", "overline", "linethrough")},
-}
+OURS_DIFFERS: Dict[str, set] = {"1.0": set(), "1.5": set()}
 
 
 def _page(section: str, following: str) -> bytes:

@@ -1,6 +1,6 @@
 {
  "os": "linux",
- "source": "GitHub Actions run 43661728392 (workflow page-bytes-reference-hunt, runner image ubuntu24 20261111.370.1), wrapper commit 455d5619e5, invisible-core 64.71.0, engine firefox-64_159.0_20261114003728, seed 42, locale en-US, timezone Europe/Rome, headless=True; 2 launches, every key below is equal in all of them. `pngs`: the PNG keys, compared on their length and decoded pixels because every PNG carries a per-launch chunk. The keys c2d.measure, c2d.text.* and dom.span_boxes are from GitHub Actions run 51527390354 (compositing-linux, engine 78), equal to run 51486927515: they follow the Windows 11 font files of the bundle and the DirectWrite code built on Linux. The gl* keys of the blend, math, triangle, texture.linear, texture.mip and float_target scenes are not from that run: they are from run 51529735099 (engine run 51519461973, core b78feea18429, two launches of two reads, all equal). The older values held the readback noise, which is gone: with it declared off the published engine 77 reads the same bytes as this engine on the texture keys and on gl2.float_target (runs 51530847725 and 51530929703): the texture keys now read those bytes, and gl2.float_target moves with the noise of the interpolators. The keys c2d.composite.getImageData, c2d.image.getImageData, c2d.image.jpeg, c2d.image.png, c2d.image.toBlob, c2d.image.webp and env.ua are read from retail Firefox 162.0.2 (win64, BuildID 20261218144139, installer sha256 5c5920bc40f1bc130adfefa1a97ccf39153f9fac7ebcacbb40788f605a7d7b93) on two windows-2025 runners, GitHub Actions run 52039786727 (workflow retail-reference-pages), four warm reads all equal, and they are what the engine 162 reads on Linux and Windows (run 52043218156). The c2d keys changed with Firefox 162, whose premultiply and unpremultiply of canvas pixels round to nearest (gfx/2d/Swizzle.cpp, gfx/2d/SwizzleGeneric.h). gl1.triangle.drawImage and gl2.triangle.drawImage are what the engine 162 reads (run 52043218156), like the other keys of the triangle scene with the interpolator noise of the engine on; the test also checks that each is the readPixels of the same page unpremultiplied as Firefox 162 does (gfx/2d/Swizzle.cpp).",
+ "source": "GitHub Actions run 43661728392 (workflow page-bytes-reference-hunt, runner image ubuntu24 20261111.370.1), wrapper commit 455d5619e5, invisible-core 64.71.0, engine firefox-64_159.0_20261114003728, seed 42, locale en-US, timezone Europe/Rome, headless=True; 2 launches, every key below is equal in all of them. `pngs`: the PNG keys, compared on their length and decoded pixels because every PNG carries a per-launch chunk. The keys c2d.measure, c2d.text.* and dom.span_boxes are from GitHub Actions run 51527390354 (compositing-linux, engine 78), equal to run 51486927515: they follow the Windows 11 font files of the bundle and the DirectWrite code built on Linux. The gl* keys of the blend, math, triangle, texture.linear, texture.mip and float_target scenes are not from that run: they are from run 51529735099 (engine run 51519461973, core b78feea18429, two launches of two reads, all equal). The older values held the readback noise, which is gone: with it declared off the published engine 77 reads the same bytes as this engine on the texture keys and on gl2.float_target (runs 51530847725 and 51530929703): the texture keys now read those bytes, and gl2.float_target moves with the noise of the interpolators. The keys c2d.composite.getImageData, c2d.image.getImageData, c2d.image.jpeg, c2d.image.png, c2d.image.toBlob, c2d.image.webp and env.ua are read from retail Firefox 162.0.2 (win64, BuildID 20261218144139, installer sha256 5c5920bc40f1bc130adfefa1a97ccf39153f9fac7ebcacbb40788f605a7d7b93) on two windows-2025 runners, GitHub Actions run 52039786727 (workflow retail-reference-pages), four warm reads all equal, and they are what the engine 162 reads on Linux and Windows (run 52043218156). The c2d keys changed with Firefox 162, whose premultiply and unpremultiply of canvas pixels round to nearest (gfx/2d/Swizzle.cpp, gfx/2d/SwizzleGeneric.h). gl1.triangle.drawImage and gl2.triangle.drawImage are what the engine 162 reads (run 52043218156), like the other keys of the triangle scene with the interpolator noise of the engine on; the test also checks that each is the readPixels of the same page unpremultiplied as Firefox 162 does (gfx/2d/Swizzle.cpp). The keys c2d.offscreen.getImageData and c2d.offscreen.convertToBlob are read from retail Firefox 162.0.2 (the same build) in GitHub Actions run 52039786727, a cold and two warm reads all equal.",
  "keys": {
   "c2d.composite.getImageData": {
    "h": "1ec7457e27445a",
@@ -35,7 +35,7 @@
    "n": 9461
   },
   "c2d.offscreen.getImageData": {
-   "h": "5a93b1c32ab60",
+   "h": "970eabfed469",
    "n": 51200
   },
   "c2d.scale.high.getImageData": {
@@ -329,11 +329,11 @@
    "sha256": "ca92da197c467966ab34af1e6c50f48047ff91107532177de34bf2ef41a88ecf"
   },
   "c2d.offscreen.convertToBlob": {
-   "n": 2687,
+   "n": 2258,
    "w": 160,
    "h": 80,
    "ct": 6,
-   "sha256": "38b7fa4aa1d61a5bae5b92e8b9216ff61ce4d4a8d15cc0fa6d8a8c8441a3fdb8"
+   "sha256": "d26deb3343e7a97a6b7c8b79dc5493171fa624e6c5b16d08530e3c237fe9d64c"
   },
   "c2d.scale.high.png": {
    "n": 47314,
