@@ -10113,5 +10113,16 @@
   "fix": "oss-invisible/playwright@28d39033c33ae03c9e66defac755c97dcb4516f7",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_what_a_page_says_before_its_announcement_follows_it.py::test_what_was_said_first_follows_the_page_event_once_errors_before_messages",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "what a popup wrote to the console and threw while it loaded reached the client before its `page` event, so a page.on(\"console\") or page.on(\"pageerror\") added at that event never heard it; stock Playwright says both after the event",
+  "fix": "oss-invisible/playwright@28ea3affc7cee1c9afa601ff07f318ad182e9792",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
  }
 ]
