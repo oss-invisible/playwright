@@ -505,6 +505,9 @@ def long_page(scenario, machine, failed):
         before = profiles_of(folder)
         extra = _marionette.launch(PRODUCT_FOCUS_PREFS)
         extra["extra_args"] += list(extra_args)
+        if PROFILE:                         # on Windows the quit starts a background task that deletes the cache: it
+            # inherits MOZ_PROFILER_SHUTDOWN and writes its own profile over the one of the browser
+            extra["extra_prefs"] = dict(extra["extra_prefs"], **{"network.cache.shutdown_purge_in_background_task": False})
         if persistent:
             extra["profile_dir"] = tempfile.mkdtemp(prefix="e2-profile-")
         own[arm] = Own()

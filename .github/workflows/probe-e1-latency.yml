@@ -95,7 +95,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        scenario: [long-same, long-profile]
+        scenario: [long-same]
         leg: [win-x86_64]
         machine: [1]
     env:
@@ -401,7 +401,7 @@ jobs:
           path: probe.log
 
   profile:
-    needs: smoke
+    needs: refusal
     name: ${{ matrix.scenario }} ${{ matrix.leg }} ${{ matrix.machine }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 60
@@ -560,6 +560,7 @@ jobs:
   frames:
     name: frames ${{ matrix.leg }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
+    if: false  # measured on this head in run 52384532739
     needs: refusal
     timeout-minutes: 40
     strategy:
