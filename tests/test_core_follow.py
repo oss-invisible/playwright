@@ -309,6 +309,114 @@ def test_advance_finds_the_commit_after_github_deleted_the_merged_head(tmp_path,
     assert f"{road.follow} is at {proposed}" in capsys.readouterr().out
 
 
+def _merged(road: Road, into: str, head: str, kind: str, name: str) -> None:
+    """The pull request of `head` into `into`, merged the way `kind` says, and its head deleted as `delete_branch_on_merge` does."""
+    work = road.clone(name, f"origin/{into}")
+    if kind == "merge":
+        _git(work, "merge", "--quiet", "--no-ff", "-m", f"Merge {head}", f"origin/{head}")
+    else:
+        _git(work, "merge", "--quiet", "--squash", f"origin/{head}")
+        _git(work, "commit", "--quiet", "-m", f"squash of {head}")
+    _git(work, "push", "--quiet", "origin", f"HEAD:refs/heads/{into}")
+    _git(work, "push", "--quiet", "origin", "--delete", head)
+
+
+def _on(road: Road, branch: str, files: dict, subject: str, name: str) -> str:
+    """One more commit on a branch of origin."""
+    work = road.clone(name, f"origin/{branch}")
+    sha = _write(work, files, subject)
+    _git(work, "push", "--quiet", "origin", f"HEAD:refs/heads/{branch}")
+    return sha
+
+
+@pytest.mark.parametrize("kind", ["merge", "squash"])
+def test_propose_replaces_a_follow_the_engine_line_took_and_the_release_line_did_not(tmp_path, monkeypatch, capsys, kind):
+    road = Road(tmp_path, monkeypatch)
+    assert road.run(road.clone("line", "origin/release/77.x"), "propose") == 0
+    _merged(road, ENGINE, "engine-" + road.follow, kind, "into-engine")
+    # The release line moves (a publication records itself), and a newer core comes out before the follow reached it.
+    moved = _on(road, "release/77.x", {"PUBLISHED.json": "{}\n"}, "record 77.12.0 as published", "record")
+    newer = "77.93.0"
+    monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL, newer: WHEEL})
+    engine = road.at(ENGINE)
+    assert road.run(road.clone("again", "origin/release/77.x"), "propose") == 0, capsys.readouterr().out
+    name = f"follow/core-{newer}-{moved[:8]}"
+    head = road.at(name)
+    assert road.at("engine-" + name) == head and road.at(ENGINE) == engine and road.at("release/77.x") == moved
+    assert _git(road.origin, "rev-parse", head + "^@").split() == [moved, engine]
+    assert sorted(_git(road.origin, "diff", "--name-only", moved, head).splitlines()) == NAMES
+    _merged(road, ENGINE, "engine-" + name, kind, "into-engine-again")
+    assert _git(road.origin, "rev-parse", ENGINE + "^{tree}") == _git(road.origin, "rev-parse", head + "^{tree}")
+    road.summary.unlink()
+    assert road.run(road.clone("main-checkout", "origin/main"), "advance", "--branch", name) == 0, capsys.readouterr().out
+    assert f"--base release/77.x --head {name} " in road.summary.read_text(encoding="utf-8")
+
+
+def test_propose_takes_an_engine_line_whose_tree_the_release_line_had(tmp_path, monkeypatch, capsys):
+    # One change brought to the two lines by two commits, and the release line changed the file again: a merge of the two lines
+    # conflicts, and the engine line holds nothing of its own.
+    road = Road(tmp_path, monkeypatch)
+    engine = _on(road, ENGINE, {"src/a.py": "1\n"}, "a fix, squashed into the engine line", "fix-engine")
+    _on(road, "release/77.x", {"src/a.py": "1\n"}, "a fix, squashed into the release line", "fix-release")
+    moved = _on(road, "release/77.x", {"src/a.py": "2\n"}, "and changed again", "fix-again")
+    assert road.run(road.clone("line", "origin/release/77.x"), "propose") == 0, capsys.readouterr().out
+    assert _git(road.origin, "rev-parse", road.at(f"follow/core-{CORE}-{moved[:8]}") + "^@").split() == [moved, engine]
+
+
+@pytest.mark.parametrize("left", ["a file of the product", "a newer core than the index offers"])
+def test_propose_does_not_replace_what_is_more_than_an_earlier_follow(tmp_path, monkeypatch, capsys, left):
+    road = Road(tmp_path, monkeypatch)
+    newer = "77.93.0"
+    if left == "a newer core than the index offers":
+        monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL, newer: WHEEL})
+    assert road.run(road.clone("line", "origin/release/77.x"), "propose") == 0
+    first = f"follow/core-{newer if left.startswith('a newer') else CORE}-{road.base[:8]}"
+    _merged(road, ENGINE, "engine-" + first, "merge", "into-engine")
+    _on(road, "release/77.x", {"PUBLISHED.json": "{}\n"}, "record 77.12.0 as published", "record")
+    if left == "a file of the product":
+        _on(road, ENGINE, {"src/a.py": "x\n"}, "a change the release line lacks", "product")
+        monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL, newer: WHEEL})
+    else:
+        monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL})
+    before = road.heads()
+    assert road.run(road.clone("again", "origin/release/77.x"), "propose") == 1
+    assert "does not keep its tree" in capsys.readouterr().out
+    assert road.heads() == before
+
+
+def test_advance_says_green_once_the_release_line_has_the_follow(tmp_path, monkeypatch, capsys):
+    road = Road(tmp_path, monkeypatch)
+    assert road.run(road.clone("line", "origin/release/77.x"), "propose") == 0
+    _merged(road, "release/77.x", road.follow, "merge", "into-release")
+    assert road.follow not in road.heads()
+    road.summary.unlink()
+    before = road.heads()
+    assert road.run(road.clone("main-checkout", "origin/main"), "advance", "--branch", road.follow) == 0, capsys.readouterr().out
+    said = road.summary.read_text(encoding="utf-8")
+    assert f"release/77.x pins invisible-core {CORE}" in said and "gh pr create" not in said
+    assert road.heads() == before
+
+
+def test_advance_is_red_on_a_branch_that_is_not_there_and_whose_core_the_line_lacks(tmp_path, monkeypatch, capsys):
+    road = Road(tmp_path, monkeypatch)
+    assert road.run(road.clone("main-checkout", "origin/main"), "advance", "--branch", road.follow) == 1
+    assert f"there is no branch {road.follow}" in capsys.readouterr().out
+    assert not road.summary.exists()
+
+
+def test_advance_refuses_a_second_parent_that_is_not_on_the_engine_line(tmp_path, monkeypatch, capsys):
+    road = Road(tmp_path, monkeypatch)
+    hand = road.clone("hand", "origin/release/77.x")
+    _git(hand, "checkout", "--quiet", "-b", "aside", road.base)
+    aside = _write(hand, {"src/a.py": "x\n"}, "a commit of no line")
+    name = _proposed(road, hand, {})
+    joined = _git(hand, "commit-tree", "HEAD^{tree}", "-p", road.base, "-p", aside, "-m", "release 77.13.0")
+    _git(hand, "push", "--quiet", "--force", "origin", f"{joined}:refs/heads/{name}")
+    assert road.run(road.clone("main-checkout", "origin/main"), "advance", "--branch", name) == 1
+    assert f"is not on {ENGINE}" in capsys.readouterr().out
+    assert not road.summary.exists()
+
+
 @pytest.mark.parametrize("line, why", [
     ({"ci/engine-candidate.json": None}, "has no ci/engine-candidate.json"),
     ({"engine": {"only-on-the-engine-line": "x\n"}}, "does not keep its tree"),

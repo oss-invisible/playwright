@@ -9,9 +9,11 @@ serves, commits the changes (the lock compiled by ci_py_lock.py against the core
 `engine-follow/core-<version>-<head of the line>`, the head of the pull request into `engine/firefox-N`, where tests.yml proves and signs its tree, and
 `follow/core-<version>-<head of the line>`, which `advance` reads and the pull request into the release line carries. GitHub deletes the head of a merged
 pull request, so one name would be gone by the time `advance` looks for it.
+A line that moved after the engine line took a follow is proposed again: the new commit replaces that follow, and has the tip of the engine line as its
+second parent so that the merge keeps its tree. It does so only when the engine line holds nothing else the release line lacks.
 
-`advance` runs from main once that round is green. The follow branch is data to it: one step ahead of `release/N.x`, nothing but what `follow` writes and the
-lock compiled again, a core proven as above, a tree that a green run of tests.yml on the engine line proved. Then it says how to bring it into `release/N.x`;
+`advance` runs from main once that round is green. With the core already pinned by `release/N.x` it says so and is green. Otherwise the follow branch is data
+to it: one step ahead of `release/N.x` (a second parent only from the engine line), nothing but what `follow` writes and the lock compiled again, a core proven as above, a tree that a green run of tests.yml on the engine line proved. Then it says how to bring it into `release/N.x`;
 that merge starts publish.yml.
 """
 from __future__ import annotations
@@ -220,13 +222,38 @@ def read(path: str) -> str:
     return Path(path).read_text(encoding="utf-8")
 
 
-def only_onto_the_engine_line(engine: str, head: str) -> None:
-    """Refuse a follow commit that would not enter the engine line with its own tree: the line holds changes the release line lacks."""
+def followed(commit: str) -> tuple:
+    """(pyproject, changelog, pointer) of a commit, as `only_the_follow` reads them."""
+    return tuple(git("show", f"{commit}:{path}") for path in (PYPROJECT, CHANGELOG, POINTER))
+
+
+def is_ancestor(commit: str, of: str) -> bool:
+    return subprocess.run(["git", "merge-base", "--is-ancestor", commit, of], capture_output=True, check=False).returncode == 0
+
+
+def only_an_earlier_follow(tip: str, core: str) -> bool:
+    """Whether all the engine line added since it left the release line is a follow of a core no newer than `core`."""
+    since = git("merge-base", "HEAD", tip).strip()
+    try:
+        only_the_follow(git("diff", "--name-only", since, tip).split(), followed(since), followed(tip))
+    except Refused:
+        return False
+    return key(pinned(followed(tip)[0])) <= key(core)
+
+
+def onto_the_engine_line(engine: str, core: str) -> str | None:
+    """None when the follow commit at HEAD, merged into the engine line, keeps its tree. Otherwise the tip of that line, which the commit then
+    has as its second parent, so that the merge keeps it: only when the line holds nothing the follow does not replace, that is a tree the
+    release line had, or an earlier follow that never reached it. Anything else is refused."""
     git("fetch", "--quiet", "origin", engine)
-    merged = subprocess.run(["git", "merge-tree", "--write-tree", f"origin/{engine}", head], capture_output=True, text=True, encoding="utf-8", check=False)
-    if merged.returncode or merged.stdout.split()[0] != git("rev-parse", f"{head}^{{tree}}").strip():
+    tip = git("rev-parse", f"origin/{engine}").strip()
+    merged = subprocess.run(["git", "merge-tree", "--write-tree", tip, "HEAD"], capture_output=True, text=True, encoding="utf-8", check=False)
+    if not merged.returncode and merged.stdout.split()[0] == git("rev-parse", "HEAD^{tree}").strip():
+        return None
+    if git("rev-parse", f"{tip}^{{tree}}").strip() not in git("log", "--format=%T", "HEAD").split() and not only_an_earlier_follow(tip, core):
         raise Refused(f"merged into {engine} the follow commit does not keep its tree: {engine} holds changes the release line lacks. "
                       "Bring them into the release line first.")
+    return tip
 
 
 def repository() -> str:
@@ -285,8 +312,11 @@ def cmd_propose(args) -> None:
                        (LOCK_IN, in_text), (LOCK_TXT, txt)):
         Path(path).write_text(text, encoding="utf-8", newline="\n")
     git("checkout", "--quiet", "-b", branch)
-    git("commit", "--quiet", "-m", f"release {number}: requires invisible-core {core}", "--", *TOUCHED)
-    only_onto_the_engine_line(engine_line(core), "HEAD")
+    subject = f"release {number}: requires invisible-core {core}"
+    git("commit", "--quiet", "-m", subject, "--", *TOUCHED)
+    second = onto_the_engine_line(engine_line(core), core)
+    if second:
+        git("update-ref", "HEAD", git("commit-tree", "HEAD^{tree}", "-p", "HEAD^", "-p", second, "-m", subject).strip())
     git("push", "--quiet", "--atomic", "origin", branch, f"{branch}:refs/heads/{engine_head(branch)}")
     say_propose(branch, number, core)
 
@@ -296,19 +326,25 @@ def cmd_advance(args) -> None:
     if named is None:
         raise Refused(f"{args.branch!r} is not a branch `propose` writes: follow/core-<X.Y.Z>-<8 hexadecimal digits>")
     core, major = ".".join(named.group(1, 2, 3)), named.group(1)
-    line = f"release/{major}.x"
-    git("fetch", "--quiet", "origin", line, args.branch)
+    line, engine = f"release/{major}.x", engine_line(core)
+    git("fetch", "--quiet", "origin", line, engine)
     base = git("rev-parse", f"origin/{line}").strip()
+    pin = pinned(git("show", f"{base}:{PYPROJECT}"))
+    if pin.split(".")[0] == major and key(pin) >= key(core):
+        return say(f"{line} pins invisible-core {pin}: {args.branch} has nothing left to bring to it")
+    if not git("ls-remote", "--heads", "origin", f"refs/heads/{args.branch}").strip():
+        raise Refused(f"there is no branch {args.branch} and {line} pins invisible-core {pin}: propose again")
+    git("fetch", "--quiet", "origin", args.branch)
     head = git("rev-parse", f"origin/{args.branch}").strip()
     print(f"{args.branch} is at {head}, {line} is at {base}")
-    if git("rev-parse", f"{head}^@").split() != [base] or not base.startswith(named.group(4)):
+    parents = git("rev-parse", f"{head}^@").split()
+    if parents[:1] != [base] or len(parents) > 2 or not base.startswith(named.group(4)):
         raise Refused(f"the commit is not one step ahead of {line}: the line moved, propose again")
+    if len(parents) == 2 and not is_ancestor(parents[1], f"origin/{engine}"):
+        raise Refused(f"the second parent of the follow commit, {parents[1]}, is not on {engine}")
 
-    def files(commit: str) -> tuple:
-        return tuple(git("show", f"{commit}:{path}") for path in (PYPROJECT, CHANGELOG, POINTER))
-
-    proposed = files(head)
-    only_the_follow(git("diff", "--name-only", base, head).split(), files(base), proposed)
+    proposed = followed(head)
+    only_the_follow(git("diff", "--name-only", base, head).split(), followed(base), proposed)
     if pinned(proposed[0]) != core:
         raise Refused(f"{args.branch} names invisible-core {core} and pins {pinned(proposed[0])}")
     only_the_lock((git("show", f"{head}:{LOCK_IN}"), git("show", f"{head}:{LOCK_TXT}")),
@@ -316,7 +352,6 @@ def cmd_advance(args) -> None:
     release_line.refuse_unnumbered_rows(git("show", f"{head}:ci/regressions.json"))
     proven_core(proposed[2], core, index_releases().get(core, []))
     number = VERSION.search(proposed[0]).group(2)
-    engine = engine_line(core)
     run = signed_run(repository(), engine, git("rev-parse", f"{head}^{{tree}}").strip())
     if run is None:
         into_engine = pull_request(engine, engine_head(args.branch), number, core)
