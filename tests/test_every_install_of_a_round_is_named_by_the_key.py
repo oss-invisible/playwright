@@ -155,7 +155,7 @@ CORE_ACTIONS = "oss-invisible/core/.github/"
 INSTALLS_OF_ACTIONS = {
     CORE_ACTIONS + "actions/workflow-rules@a7c2948a630aa7c838ea0808e1c6a90d095de3d1": [("pyyaml==6.0.3",)],
     # Installs only the wheels of a line, and a tree that names one has no key (tested below).
-    CORE_ACTIONS + "actions/engine-candidate@66cb65080154ebf399509193b32ed6e692c6dc4c": [],
+    CORE_ACTIONS + "actions/engine-candidate@12ec5b24cfee0eb0d7c8c09e31d25eef731db812": [],
     CORE_ACTIONS + "actions/verdict@c128b214d458d7b5ae14dda348c841813d7ff202": [],
     CORE_ACTIONS + "actions/attest-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d": [],
     CORE_ACTIONS + "actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d": [],
