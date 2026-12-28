@@ -128,19 +128,27 @@ def _at_the_speed_of_the_plan(moves, plans, what):
         assert step <= _longest_step(peak, ms), "%s: %.0f px in %.1f ms, the plan's peak is %.1f px/ms: %r" % (what, step, ms, peak, moves)
 
 
-def _pacer_reach(origin, evs):
-    """How far from the last point sent the pacer lets the next one lie after a skip, as the pacer works it out for this plan:
-    the plan's largest step, as many times as the plan has samples in `_pacing.REACH_SPAN_MS`, never less than twice."""
-    from invisible_core.juggler._pacing import Ev, Pacer
+#: The time of movement one event may stand in for when a machine is late: two of the 13 ms sample periods the plans had before
+#: they were sampled at the 8 ms report period (`invisible_core/juggler/_pacing.py`, REACH_SPAN_MS). Written here and not read
+#: from the pacer: a pacer that let a longer step out would move its own limit with it.
+REACH_SPAN_MS = 26.0
 
-    return Pacer([Ev(t, x, y) for t, x, y in evs], origin=origin)._reach
+
+def _plan_reach(evs):
+    """How far from the last point sent the next one may lie after a skip: the plan's largest step, as many times as
+    REACH_SPAN_MS holds samples of the plan at its median spacing, and never less than twice.
+
+    reach = max(2, floor(REACH_SPAN_MS / median gap between samples)) * largest step between two samples"""
+    gaps = sorted(b[0] - a[0] for a, b in zip(evs, evs[1:]) if b[0] > a[0])
+    samples = max(2, int(REACH_SPAN_MS // gaps[len(gaps) // 2])) if gaps else 2
+    return samples * max((math.hypot(b[1] - a[1], b[2] - a[2]) for a, b in zip(evs, evs[1:])), default=0.0)
 
 
 def _reach(plans):
     """The longest step the pacer can send: a plan's reach, or its first point from where the pointer stands."""
     reaches = []
     for origin, evs in plans:
-        reaches.append(max(_pacer_reach(origin, evs), math.hypot(evs[0][1] - origin[0], evs[0][2] - origin[1]) if evs else 0.0))
+        reaches.append(max(_plan_reach(evs), math.hypot(evs[0][1] - origin[0], evs[0][2] - origin[1]) if evs else 0.0))
     return max(reaches)
 
 
@@ -154,9 +162,9 @@ def _no_step_beyond_the_reach(moves, plans, what):
 
 def _every_planned_point_is_near_one_read(read, plans, what):
     """The page read the points of the plan but those the pacer merged: it drops one only while the next lies within its reach
-    of the last one sent (`_pacer_reach`)."""
+    of the last one sent (`_plan_reach`)."""
     for origin, evs in plans:
-        reach = _pacer_reach(origin, evs)
+        reach = _plan_reach(evs)
         heard = [(m[0], m[1]) for m in read] + [tuple(origin)]
         for _, x, y in evs:
             near = min(math.hypot(x - q[0], y - q[1]) for q in heard)
@@ -182,6 +190,7 @@ def _walked(seen, what):
     half = moves + [[last[0] + seen["width"] / 2, last[1], last[2], last[3] + 8.0]]
     with pytest.raises(AssertionError):
         _at_the_speed_of_the_plan(half, plans, what)
+    with pytest.raises(AssertionError):
         _no_step_beyond_the_reach(half, plans, what)
     _no_move_at_another_scroll_after_the_wheel(seen, what)
 
