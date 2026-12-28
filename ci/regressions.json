@@ -10195,5 +10195,27 @@
   "fix": "oss-invisible/playwright@d329bb9ecd1c3601f57eda5b26c3c1cd9ddd18c7",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_viewport_restores_the_window_as_retail_e2e.py::test_a_change_of_bar_moves_the_content_origin_of_every_frame",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "from the normal bar to the compact one at scale 1.25 the content origin that a document of the tab reads stayed at the old place (mozInnerScreenY of a frame 88 where retail Firefox reads 76) (F535); the page reading was red on the engine before the fix, run 52193011488, and this test needs the engine that holds the fix",
+  "fix": "oss-invisible/engine@e7449d06ffcfbce46389703b0f686d59d09f7e4c",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_change_of_bar_wakes_a_page_as_often_as_retail_e2e.py::test_a_change_of_bar_wakes_a_page_as_often_as_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "from the normal bar to the compact one at scale 1.25 the content origin that a document of the tab reads stayed at the old place (mozInnerScreenY of a frame 88 where retail Firefox reads 76) (F535); the page reading was red on the engine before the fix, run 52193011488, and this test needs the engine that holds the fix",
+  "fix": "oss-invisible/engine@e7449d06ffcfbce46389703b0f686d59d09f7e4c",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-28"
  }
 ]
