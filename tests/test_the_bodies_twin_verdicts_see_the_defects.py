@@ -8,8 +8,8 @@ records of real runs (``tests/data/bodies_twin/``), this file proves what that v
 * ours that reads as retail does is green;
 * each reading that must be the same, or inside its limit, is red when it is not, and the message names the reading: ``estimate()`` that moves in ours, ``usage`` other than retail's, a field
   of a cache hit that differs, the duration of the cache hit, a LARGE load that has 99 entries, a body that is not 1 MiB;
-* the limit of the time of a hit is the one of the module docstring: the mean of the lowest 90% of the 200 durations of ours is less than the same mean of retail plus one tick of the page's clock
-  (1 ms), before and after the bodies. Half a tick longer is green, one tick longer is red, and one tick longer is red also when one hit of retail took 9 ms (the longest tenth is left out of the
+* the limit of the time of a hit is the one of the module docstring: the mean of the lowest 90% of the 200 durations of ours is less than one tick of the page's clock away from that of retail, longer or shorter
+  (1 ms), before and after the bodies. Half a tick longer or shorter is green, one tick longer or shorter is red, and one tick longer is red also when one hit of retail took 9 ms (the longest tenth is left out of the
   mean, so a pause of the reference does not widen the limit); the data of a run of the candidate (ours 2, 2, 2, 1, 2 ms against retail's 1 ms, each repeated up to 200 hits) is green, with the
   difference of the two means recorded;
 * the time from the request to the response of a hit is judged as the duration is, by the same mean against the same limit, and not hit by hit: ours that reads 1 ms where retail reads 0 on
@@ -195,6 +195,25 @@ def _tick_longer(stage, extra, retail_hits=RETAIL_HITS):
 def test_a_cache_hit_half_a_tick_longer_than_retails_is_green(stage):
     retail, ours = _tick_longer(stage, 0.5 * twin.TICK_MS)
     assert _problems(retail, ours) == ""
+
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_a_cache_hit_one_tick_shorter_than_retails_is_red_and_names_the_reading(stage):
+    """A page reads a hit that is shorter than retail's as well as one that is longer: the two means are judged both ways."""
+    retail = _record(**{"hits_" + stage: [1.0 + twin.TICK_MS] * twin.CACHE_HITS})
+    message = _problems(retail, _ours())
+    assert ("the duration (responseEnd - startTime) of a cache hit of %s %s the bodies, the mean of the lowest 90%% of 200 hits: ours 1.000 ms, retail 2.000 ms, ours is 1.000 ms shorter"
+            % (twin.CACHED, stage)) in message, message
+    assert _problems(_record(**{"hits_" + stage: [1.0 + 0.5 * twin.TICK_MS] * twin.CACHE_HITS}), _ours()) == ""
+
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_a_time_to_the_response_one_tick_shorter_than_retails_is_red_and_names_the_reading(stage):
+    retail = _record(**{"responses_" + stage: [twin.TICK_MS] * twin.CACHE_HITS})
+    message = _problems(retail, _ours())
+    assert ("the time from the request to the response (responseStart - requestStart) of a cache hit of %s %s the bodies, the mean of the lowest 90%% of 200 hits: ours 0.000 ms, "
+            "retail 1.000 ms, ours is 1.000 ms shorter" % (twin.CACHED, stage)) in message, message
+    assert _problems(_record(**{"responses_" + stage: [0.5 * twin.TICK_MS] * twin.CACHE_HITS}), _ours()) == ""
 
 
 @pytest.mark.parametrize("stage", STAGES)

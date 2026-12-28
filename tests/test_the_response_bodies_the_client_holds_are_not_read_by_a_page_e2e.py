@@ -21,14 +21,14 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
     * every hit, before and after, reads ``transferSize``, ``encodedBodySize``, ``decodedBodySize`` and which of the redirect, the domain lookup and the connect last zero as retail reads them (no
       clock in these);
     * the time from the request to the response of a hit (``responseStart - requestStart``) is judged as the duration of a hit is (the next bullet): the mean of the lowest 90% of the 200 readings
-      of ours is less than the same mean of retail plus one tick of the page's clock, separately before and after the bodies. It is a time of the clock and not a length that is zero by the nature
+      of ours is less than one tick of the page's clock away from that of retail, longer or shorter, separately before and after the bodies. It is a time of the clock and not a length that is zero by the nature
       of a hit: a cache hit of Firefox 162 has a ``responseStart`` of its own, because ``nsHttpChannel::ReadFromCache`` sets ``mCacheReadStart = TimeStamp::Now()`` after it starts the read
       (netwerk/protocol/http/nsHttpChannel.cpp:6152-6153). Firefox 159.0 set none in the parent process, so ``PerformanceTimingData::ResponseStartHighRes`` took ``requestStart`` in its place
       (dom/performance/PerformanceTiming.cpp:768-775) and every hit read 0. With a time of its own, a hit reads 0 only when both ends fall in one tick, and retail against itself reads it on
       some hits and not on others: retail Firefox 162.0.2 read exactly 0 on 21 and 57 of 200 hits (before, after) on Windows and on 107 and 129 on Linux (run 52026988764). How many of the 200
       read exactly 0, retail and ours, is told in the message and in the record, and is not judged;
-    * the time of a hit: the mean of the lowest 90% of the 200 durations of ours (``_low_mean``: the longest tenth, where a pause of the machine falls, is left out) is less than the same mean of
-      retail plus ONE TICK of the page's clock, separately before and after the bodies. The clock of a page reads in steps of 1 ms (``privacy.resistFingerprinting.reduceTimerPrecision.microseconds``
+    * the time of a hit: the mean of the lowest 90% of the 200 durations of ours (``_low_mean``: the longest tenth, where a pause of the machine falls, is left out) is less than ONE TICK of the
+      page's clock away from the same mean of retail, longer or shorter, separately before and after the bodies. The clock of a page reads in steps of 1 ms (``privacy.resistFingerprinting.reduceTimerPrecision.microseconds``
       is 1000, modules/libpref/init/StaticPrefList.yaml:18372-18374, and ``nsRFPService::TimerResolution`` returns it for a page that does not resist fingerprinting,
       toolkit/components/resistfingerprinting/nsRFPService.cpp:548-555), so ``TICK_MS`` (1 ms) is the smallest difference that one reading of that clock can show, and a mean over 200 whole
       readings of a hit that lasts less than a tick reads below it;
@@ -50,7 +50,7 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
     counted as half (``_rank_sum_p``), is at most ``ALPHA`` (1/1000, a probability: no number of this file is a duration). Under 5% two times of a load are the same; a larger difference
     that the p does not separate is the spread of the rounds, which retail against itself reads too (below). The red names the reading, the two medians and the p. With 18 rounds each the
     smallest p is 1/C(36, 18) = 1/9075135300, and the p stays at most ``ALPHA`` with three rounds of retail above every round of ours (with 9 each one such round already gave 0.002, and a
-    longer load read as none). Ours shorter than retail is not judged, as with the hit of (a). The record keeps the three readings of both browsers, what ours is longer by, the p and
+    longer load read as none). Ours shorter than retail is not judged on the load. The record keeps the three readings of both browsers, what ours is longer by, the p and
     whether the reading is judged (``differences`` in the record of the run). Also each LARGE load has 100 entries of ``encodedBodySize`` 1 MiB and each SMALL one 100 entries, on both.
 
     WHAT IS JUDGED, AND WHY. The p below are exact one-sided rank-sum p that ours is longer, 9 rounds each (the rounds of the runs before ``ROUNDS`` was 18), from the published-gate runs 49535381093, 49589094287, 49603772095 and
@@ -655,7 +655,7 @@ def _load_problems(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
 
 
 def _compare(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
-    """Ours against retail: the readings that must be the same, the two times of a hit (each less than one tick of the page's clock longer), then the readings of the load
+    """Ours against retail: the readings that must be the same, the two times of a hit (each less than one tick of the page's clock away, longer or shorter), then the readings of the load
     (``_load_problems``)."""
     out: List[str] = []
     for stage in STAGES:
@@ -668,10 +668,10 @@ def _compare(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
                     out.append("hit %d of %s %s the bodies reads %s %r on ours and %r on retail" % (number, CACHED, stage, field, _field(entry_ours, field), _field(entry_retail, field)))
         for key, what in HIT_TIMES:
             time_retail, time_ours = retail["statistics"][key][stage], ours["statistics"][key][stage]
-            if time_ours >= time_retail + TICK_MS:
-                out.append("%s of a cache hit of %s %s the bodies, the mean of the lowest %d%% of %d hits: ours %.3f ms, retail %.3f ms, ours is %.3f ms longer; "
-                           "ours must be less than one tick of the page's clock (%.1f ms) longer, so under %.3f ms"
-                           % (what, CACHED, stage, LOW_PERCENT, CACHE_HITS, time_ours, time_retail, time_ours - time_retail, TICK_MS, time_retail + TICK_MS))
+            if abs(time_ours - time_retail) >= TICK_MS:
+                out.append("%s of a cache hit of %s %s the bodies, the mean of the lowest %d%% of %d hits: ours %.3f ms, retail %.3f ms, ours is %.3f ms %s; "
+                           "the two means must be less than one tick of the page's clock (%.1f ms) apart"
+                           % (what, CACHED, stage, LOW_PERCENT, CACHE_HITS, time_ours, time_retail, abs(time_ours - time_retail), "longer" if time_ours > time_retail else "shorter", TICK_MS))
     out.extend(_load_problems(retail, ours))
     return out
 
