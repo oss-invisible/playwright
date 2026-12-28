@@ -48,6 +48,7 @@ from urllib.parse import urlsplit
 import collections
 import time
 import warnings
+from types import SimpleNamespace
 from typing import Tuple, Any, Callable, Dict, List, Optional, Set
 
 from invisible_core.juggler import PageActs, popup_number
@@ -1674,6 +1675,14 @@ class FrameDispatcher(Dispatcher):
     detached = False
 
     def emit(self, method: str, params: Optional[Dict] = None) -> None:
+        if method in ("navigated", "loadstate") and params:
+            page = self.page
+            if getattr(page, "_said_after_birth", None) is not None:
+                with page._announce_lock:
+                    # What a popup's main frame does after the document it was born with waits for `page` (`_leave_birth`).
+                    if page._said_after_birth is not None and not page._announced and self is page.frame:
+                        page._keep_after_birth(method, params)
+                        return
         if method == "loadstate" and params:
             # ⛔ A LOAD STATE IS TOLD ONCE. The hand-over reconciles the frame with the lifecycle and the page's own listener then hears the
             # same `DOMContentLoaded`/`load`: whichever comes second finds the state already told and says nothing (a `page.on("load")`
@@ -4512,6 +4521,12 @@ class PageDispatcher(Dispatcher):
     #: True for a popup until the engine says its `Page.ready`: its initial about:blank is not told to the client before then
     #: (`say_initial_commit`). A page a caller asked for (`newPage`) never holds it.
     _holds_initial_commit = False
+    #: A popup's main frame as it was when the engine said its `Page.ready` (url, name, last commit, load states): the document the
+    #: client has at the `page` event. None until then, and for a page a caller asked for.
+    _born: Optional[SimpleNamespace] = None
+    #: The navigations and load states of that frame since it went on to another document or address, while the client has not the
+    #: page: `announce` says them after `page`. None while it has not gone on.
+    _said_after_birth: Optional[List] = None
     #: No hand until `_build` gives it one: a page without it acts as the
     #: caller wrote.
     pointer: Optional[Pointer] = None
@@ -4829,15 +4844,19 @@ class PageDispatcher(Dispatcher):
         # ⛔ WITH WHAT THE LIFECYCLE ALREADY KNOWS OF IT, as every other frame is made (`frame_for`): the initializer is a snapshot, and
         # a popup commits and loads on its own time - what it did between its attach and this line was heard by the lifecycle and by
         # nobody that tells the client.
-        known = self.lifecycle.frame(self.main_frame_id)
-        url = getattr(known, "url", "") or ""
+        # ⛔ THE COPY FIRST: `_born` is set before anything the engine sent after the ready is applied, so while it is None the copy
+        # holds nothing of what came after.
+        known = self._document_of(self.lifecycle.frame(self.main_frame_id))
+        if self._born is not None:
+            known = self._born
+        url = known.url
         if self._holds_initial_commit and self._last_commit(known) is None:
             url = ""
         self.frame = FrameDispatcher(
             server, self, self.main_frame_id,
             url=url,
-            name=getattr(known, "name", "") or "",
-            load_states=sorted(getattr(known, "states", []) or []) or None,
+            name=known.name,
+            load_states=sorted(known.states) or None,
             told_commit=self._last_commit(known))
         viewport = self.told_viewport()
         # `pageNumber` is ours, not Playwright's: the number the page's
@@ -4912,9 +4931,9 @@ class PageDispatcher(Dispatcher):
         return self.initializer
 
     def announce(self, context: "BrowserContextDispatcher", replay: bool) -> None:
-        """Tell the client of the page (the context's `page` event), then of the page errors and the console messages said before
-        it and, for a popup, of the load states it reached before, which it has not heard: under one lock, so what is said live in
-        between waits for what came first.
+        """Tell the client of the page (the context's `page` event), then of the navigations a popup made since it was born
+        (`_leave_birth`), of the page errors and the console messages said before the announcement and, for a popup, of the load
+        states it reached before, which it has not heard: under one lock, so what is said live in between waits for what came first.
 
         ⛔ THE ERRORS AND THE MESSAGES COME AFTER `page`, THE ERRORS FIRST, AS IN PLAYWRIGHT: its `Page` keeps what is said before it
         is initialized and `_markInitialized` emits `page`, then every page error, then every console message. Said before `page`,
@@ -4927,21 +4946,30 @@ class PageDispatcher(Dispatcher):
             if self._announced_closed:
                 self._announced = True
                 self._said_before_announcement = []
+                self._said_after_birth = None
                 self._unsaid_errors, self._unsaid_console = [], []
                 return
             context.emit("page", {"page": self.channel})
+            moved, self._said_after_birth = self._said_after_birth or [], None
+            self._announced = True
+            # The states a document reached after birth are said last, so that a caller who waits for `load` has the messages.
+            reached = [p for _, p in moved if p.get("add") in ("domcontentloaded", "load", "networkidle")]
+            for method, params in moved:
+                if params not in reached:
+                    self.frame.emit(method, params)
             for failure in self._unsaid_errors:
                 context.emit("pageError", failure)
             for entry in self._unsaid_console:
                 context.emit("console", entry)
             self._unsaid_errors, self._unsaid_console = [], []
             earlier, self._said_before_announcement = self._said_before_announcement, []
-            self._announced = True
             if replay:
                 for frame, params in earlier:
                     if not frame.detached:
                         frame.told_states.discard(params["add"])      # the initializer may carry it: the emit would call it a duplicate
                         frame.emit("loadstate", params)
+            for params in reached:
+                self.frame.emit("loadstate", params)
 
     def say_initial_commit(self) -> None:
         """Say the initial about:blank a popup was holding, once the engine has said its `Page.ready`; called before the `page` event.
@@ -4957,6 +4985,37 @@ class PageDispatcher(Dispatcher):
             known = self.lifecycle.frame(self.frame.frame_id)
             if known is not None:
                 self._reconcile_frame(self.frame, known)
+
+    @staticmethod
+    def _document_of(known: Any) -> SimpleNamespace:
+        """A copy of what the lifecycle holds for a frame (None: a frame it does not have): its own record moves on."""
+        return SimpleNamespace(url=getattr(known, "url", "") or "", name=getattr(known, "name", "") or "",
+                               _commits=list(getattr(known, "_commits", None) or [])[-1:],
+                               states=set(getattr(known, "states", None) or ()))
+
+    def _leave_birth(self, frame: "FrameDispatcher") -> None:
+        """Called before the client is told that a popup's main frame went to another document or address, under the lifecycle's lock.
+
+        ⛔ AT THE `page` EVENT THE CLIENT HAS THE ADDRESS THE POPUP WAS BORN WITH, AS IN PLAYWRIGHT, whose `Page` emits `page` at the
+        ready, before it hears the frame's next navigation. Ours is announced a round trip later (`settle_events`), so a navigation
+        the opener started at once (`w = window.open(''); w.location = url`) was told first and the client read the destination.
+        The birth document is said now, if the client has not it yet, and what comes after waits for `announce`."""
+        born = self._born
+        if born is None:
+            return
+        with self._announce_lock:
+            if frame is not self.frame or self._announced or self._said_after_birth is not None:
+                return
+            self._holds_initial_commit = False      # it is ready: its initial about:blank is its address
+            self._reconcile_frame(frame, born)
+            self._said_after_birth = []
+
+    def _keep_after_birth(self, method: str, params: Dict) -> None:
+        """Keep a navigation or a load state for `announce`; under `_announce_lock`."""
+        if method == "loadstate" and params.get("remove"):
+            # A commit drops the states of the document before it.
+            self._said_after_birth = [e for e in self._said_after_birth if e[1] != {"add": params["remove"]}]
+        self._said_after_birth.append((method, dict(params)))
 
     def _is_held_initial_commit(self, frame: "FrameDispatcher", commit: Any) -> bool:
         return self._holds_initial_commit and frame is self.frame and commit is None
@@ -5123,6 +5182,9 @@ class PageDispatcher(Dispatcher):
     def _reconcile_frame(self, frame: "FrameDispatcher", known: Any) -> None:
         url, name = known.url or "", known.name or ""
         commit = self._last_commit(known)
+        born = self._born
+        if born is not None and known is not born and (url, name, commit) != (born.url, born.name, self._last_commit(born)):
+            self._leave_birth(frame)
         # A document the client was not told: a different address or name, or the same ones with another commit (a reload, a
         # navigation to the same address, between the snapshot and the hook).
         if url and not self._is_held_initial_commit(frame, commit) and (
@@ -5198,6 +5260,7 @@ class PageDispatcher(Dispatcher):
             # to answer with a Response. There is no document here, so there
             # is nothing to announce - the same shape upstream's
             # `_onSameDocumentNavigation` sends.
+            self._leave_birth(child)
             child.url = url or ""
             child.emit("navigated", {"url": child.url, "name": child.name})
             self._tell_all_calls()
@@ -5218,6 +5281,7 @@ class PageDispatcher(Dispatcher):
             # the page is closed: `_deliver` would not have delivered it.
             if self._announced_closed or self._is_held_initial_commit(child, navigation):
                 return
+            self._leave_birth(child)
             self._forget_said_before_announcement(child)
             for state in ("commit", "domcontentloaded", "load", "networkidle"):
                 child.emit("loadstate", {"remove": state})
@@ -5245,6 +5309,9 @@ class PageDispatcher(Dispatcher):
             return
         if method == "Page.navigationCommitted":
             self._visit(params.get("url"))
+        if method == "Page.ready" and self._popup and self._born is None:
+            # ⛔ HERE, on the reader's way: the lifecycle has heard the ready and nothing the engine sent after it.
+            self._born = self._document_of(self.lifecycle.frame(self.lifecycle.main_frame))
         if self._held is not None:
             with self._held_lock:
                 if self._held is not None:
