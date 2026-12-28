@@ -19,7 +19,7 @@ inputs:
     description: The machines the first look asked for (the output `more` of its judgment), '[]' when none.
     required: true
   line:
-    description: Whether the round is the one of the line of a release, 'true' or 'false': the judge reads no ref.
+    description: "Whether the round is the one of the line of a release, 'true' or 'false' (the judge reads no ref)."
     required: true
 runs:
   using: composite

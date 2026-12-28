@@ -55,7 +55,7 @@ OPTIONAL = {"playwright"}
 KNOWN_DISTRIBUTIONS = {
     "_pytest": "pytest", "pytest": "pytest", "aioquic": "aioquic", "cryptography": "cryptography", "h2": "h2", "hyperframe": "hyperframe",
     "maxminddb": "maxminddb", "packaging": "packaging", "platformdirs": "platformdirs", "playwright": "playwright", "psutil": "psutil",
-    "requests": "requests", "websockets": "websockets",
+    "requests": "requests", "websockets": "websockets", "yaml": "pyyaml",
 }
 
 PIP_INSTALL = re.compile(r"\bpip3?\s+install\b")

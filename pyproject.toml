@@ -117,7 +117,7 @@ dependencies = [
 remote = ["websockets>=13"]
 # hyperframe is held below 6.2: h2 4.4.1 has no handler for the PriorityUpdateFrame (RFC 9218) that hyperframe 6.2.0 now parses, so a PRIORITY_UPDATE frame
 # (Firefox sends it; tests/_wire_capture.py receives it) raises KeyError at h2/connection.py in receive_data. Raise the limit when h2 handles that frame.
-dev = ["websockets>=13", "aioquic>=1.2", "pytest>=7", "build>=1", "ruff>=0.6", "pytest-timeout>=2", "pytest-xdist>=3", "playwright==1.61.0", "cryptography>=41", "h2>=4,<5", "hyperframe>=6.1,<6.2"]
+dev = ["websockets>=13", "aioquic>=1.2", "pytest>=7", "build>=1", "ruff>=0.6", "pytest-timeout>=2", "pytest-xdist>=3", "playwright==1.61.0", "cryptography>=41", "h2>=4,<5", "hyperframe>=6.1,<6.2", "pyyaml>=6"]
 
 [tool.pytest.ini_options]
 markers = [
