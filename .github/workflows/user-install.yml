@@ -306,7 +306,13 @@ jobs:
               print("no report written; the step above did not run", file=sys.stderr)
               sys.exit(1)
           text = report.read_text(encoding="utf-8", errors="ignore")
-          m = re.search(r"(\d+) passed", text)
+          # Only pytest's own final line counts, "=== N passed ... in 1.2s ===": the id of a test can hold "14 passed" too,
+          # and it is printed first. No final line: the run did not finish, and that is red.
+          final = re.findall(r"(?m)^=+ (.*) in [0-9.]+s(?: \([^)]*\))? =+$", text)
+          if not final:
+              print("e2e-report.txt has no final line of pytest (=== ... in ...s ===): the run did not finish", file=sys.stderr)
+              sys.exit(1)
+          m = re.search(r"(\d+) passed", final[-1])
           passed = int(m.group(1)) if m else 0
           if passed < 6:
               print(f"only {passed} test(s) actually ran (expected at least 6) - a suite that skipped "
