@@ -158,9 +158,11 @@ INSTALLS_OF_ACTIONS = {
     # Installs only the wheels of a line, and a tree that names one has no key (tested below).
     CORE_ACTIONS + "actions/engine-candidate@12ec5b24cfee0eb0d7c8c09e31d25eef731db812": [],
     CORE_ACTIONS + "actions/verdict@c128b214d458d7b5ae14dda348c841813d7ff202": [],
+    # Runs its own script over the change and installs nothing.
+    CORE_ACTIONS + "actions/published-names@5cc98c2f95914e4331f47ff13d0ac148c94ead1a": [],
     CORE_ACTIONS + "actions/attest-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d": [],
     CORE_ACTIONS + "actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d": [],
-    CORE_ACTIONS + "workflows/noreply-identity.yml@1baf9479b288a2563010945ca9233c8b1db91202": [],
+    CORE_ACTIONS + "workflows/noreply-identity.yml@b0c4914343521e49da5063817eddda27e3517d4c": [],
 }
 # The words of an install that change nothing about what is resolved.
 PLAIN_OPTIONS = ("--upgrade", "--quiet", "-q", "--disable-pip-version-check", "--force-reinstall")

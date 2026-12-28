@@ -229,6 +229,7 @@ jobs:
             tests.yml:regressions-first = a part of the short check, which needs it
             tests.yml:build = it runs after a green short check, or in a reused round of main and of the queue, where no short check runs and the run with the same key stands for it: user-install, never reused, installs these files
             tests.yml:install-feed = it runs after a green short check, or in a reused round of main and of the queue: it asks the real feed, so its verdict is never reused
+            tests.yml:published-names = reads the change as data and runs none of its code, so it waits for nothing: a reused round reads the texts of the merge too
             tests.yml:gate = the one verdict of the round: it has to run to be red when the short check or any job fails, since GitHub counts a skipped required check as passed
             branch.yml:verdict = the one verdict of a branch push: it has to run to be red when the round fails or is cancelled
             branch.yml:route = it chooses which round a push starts and runs no check; the round it starts begins with the short check
@@ -438,7 +439,7 @@ jobs:
   # email (author, committer, tagger). The judge lives in oss-invisible/core and
   # is read from its main, never from this branch.
   noreply-identity:
-    uses: oss-invisible/core/.github/workflows/noreply-identity.yml@1baf9479b288a2563010945ca9233c8b1db91202 # core main, the last change of noreply-identity.yml
+    uses: oss-invisible/core/.github/workflows/noreply-identity.yml@b0c4914343521e49da5063817eddda27e3517d4c # core main, the last change of noreply-identity.yml
 
   # An early answer, not the verdict: the test files this change touches run alone, a few minutes into the round, so a red in one of them is seen before the
   # suites that hold it end. .github/workflows/changed-tests.yml says what it runs.
@@ -1452,8 +1453,25 @@ jobs:
       - name: The real GeoIP database - the product's road, the lab database against it, every zone known
         run: python scripts/ci_real_geoip_check.py
 
+  # No name and no detail we do not publish enters this public repository. The job reads the change as data and runs
+  # none of its code, so it waits for nothing and has no `if`: a reused round reads the texts of the merge too.
+  published-names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oss-invisible/core/.github/actions/published-names@5cc98c2f95914e4331f47ff13d0ac148c94ead1a # core main, the published-names action
+        with:
+          key: ${{ secrets.INVISIBLE_NAMES_KEY }}
+
   gate:
-    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, changed-browser, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, install-feed, noreply-identity, list-against-main, regressions-first, regressions-prove, official, web-tests, two-looks, route, image, static, unit-first, unit-judge, short]
+    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, changed-browser, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, install-feed, noreply-identity, list-against-main, regressions-first, regressions-prove, official, web-tests, two-looks, route, image, static, unit-first, unit-judge, short, published-names]
     if: always()
     runs-on: ubuntu-latest
     # id-token and attestations are used only on a line round, but a job cannot ask for them by event: every caller of this workflow grants them.
@@ -1610,6 +1628,7 @@ jobs:
             "user-install=${{ needs.user-install.result }}" \
             "list-against-main=${{ needs.list-against-main.result }}" \
             "noreply-identity=${{ needs.noreply-identity.result }}" \
+            "published-names=${{ needs.published-names.result }}" \
             "version-raised=${{ needs.version-raised.result }}" \
             "changed-browser=${{ needs.changed-browser.result }}" \
             "unit-first=${{ needs.unit-first.result }}" \
