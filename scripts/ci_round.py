@@ -65,7 +65,6 @@ INSTALLS = (
     (UV,),
     ("pip",),
     ("pip==26.2",),
-    ("pip", "build", "twine"),
     ("pytest",),
     (".",),
     (".", "maxminddb"),

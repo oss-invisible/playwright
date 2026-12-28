@@ -320,8 +320,8 @@ def test_every_declared_line_is_still_there():
 
 
 def test_a_set_taken_off_the_key_is_caught(monkeypatch):
-    monkeypatch.setattr(ci_round, "INSTALLS", tuple(words for words in ci_round.INSTALLS if words != ("pip", "build", "twine")))
-    assert any("resolves pip build twine" in fault for fault in needed_sets(texts())[0])
+    monkeypatch.setattr(ci_round, "INSTALLS", tuple(words for words in ci_round.INSTALLS if words != ("pytest",)))
+    assert any("resolves pytest" in fault for fault in needed_sets(texts())[0])
 
 
 def test_no_other_installer_is_used():

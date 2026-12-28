@@ -1301,8 +1301,10 @@ jobs:
       - uses: ./.github/actions/core-from-branch
         with:
           artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - run: python -m pip install --upgrade pip build twine
-      - run: python -m build
+      # What this job builds is what a release uploads. Its tools come from the lock with hashes, and the build is not isolated: hatchling is
+      # the locked one, not what the index serves at that minute.
+      - run: python scripts/release_lock.py install
+      - run: python -m build --no-isolation
       - name: twine check
         run: twine check dist/*
       - id: describe
