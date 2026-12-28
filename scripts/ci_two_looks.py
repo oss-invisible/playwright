@@ -48,6 +48,10 @@ broken bench is only ever two times a step or more apart. SECOND LOOK, on those 
 each reading in doubt on all the machines, red beyond the larger of ``red`` x noise / sqrt(copies + more) and the margin; and if the second copy stands from the first one by more than the margin on
 the mean of the machines of the second look, the bench is broken and nothing it read can be trusted: red.
 
+A READING THAT CAME WITH AN ENGINE. The numbers of main are read by the rounds of every branch, and a reading can be of a test that only the line of the next engine has: ``readings_from_engine`` of the
+file of main names it with that engine. In a round of an older one it is not asked for and gives no verdict, a line says so for each case that has it, and its testcase of the junit is skipped. From
+that engine on it is judged as any other, so a machine that did not read it is red. The file of a branch cannot move the engine.
+
 A ROUND MAY ONLY TIGHTEN. ``--config`` is the file of main, so that a branch does not judge itself; a change that closes a difference would then be red by the numbers it replaces. With ``--branch``,
 the file of the commit, an entry against ``retail`` takes its ``share`` and ``fixed`` from there when they declare less of a difference: same ``kind``, ``noise`` and ``margin``, and on every
 machine of the first look an expected value between what retail reads there and the one main expects (never a difference on the other side). Every other difference of that file is ignored.
@@ -88,13 +92,15 @@ REFERENCES = ("published", "retail", BARE)
 FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified", "between_runs", "between_runs_from")
 #: What the workflow sets to ``true`` on the line of a release, and the row that judges retail there as it reads.
 LINE = "LINE_OF_A_RELEASE"
+#: The key of the config that names the readings which count from an engine, each with it.
+SINCE = "readings_from_engine"
 RAW = "retail-raw"
 #: The readings the published package is never taken away from (the module's AGAINST RETAIL).
 NOT_NETTED = ("scripts_load", "scripts_load_listening", "nodes_made", "nodes_layout")
 #: One step of the clock a page reads a time with, in ms: ``privacy.resistFingerprinting.reduceTimerPrecision.microseconds`` is 1000 (modules/libpref/init/StaticPrefList.yaml), and a page that
 #: does not resist fingerprinting is clamped to it (``TimerResolution``, toolkit/components/resistfingerprinting/nsRFPService.cpp).
 STEP_MS = 1.0
-#: The step of a cross-origin isolated page, in ms, and the readings of a page that is one (``tests/_hundred_scripts.py``).
+#: The step of a cross-origin isolated page, in ms, and the readings of a page that is one (the page of a thousand nodes, read by the test of the line of engine 80).
 ISOLATED_STEP_MS = 0.02
 ISOLATED_READINGS = ("nodes_made", "nodes_layout")
 #: The config in the tree of a commit, and the key of a record that holds what its published package was published with: (version, cases).
@@ -127,6 +133,9 @@ def check_config(config: Dict[str, Any]) -> List[str]:
         out.append("config: no case")
     elif any(BARE in (references or {}) for readings in config["cases"].values() for references in (readings or {}).values()) and not _run(config.get("bare_from_engine")):
         out.append("config: bare_from_engine is not a positive whole number")
+    since = config.get(SINCE, {})
+    if not (isinstance(since, dict) and all(map(_run, since.values()))):
+        out.append("config: %s does not give each reading a positive whole number" % SINCE)
     for case, readings in (config.get("cases") or {}).items():
         if not readings:
             out.append("config: %s has no reading" % case)
@@ -380,6 +389,22 @@ def engine_of(records: Records) -> Tuple[Optional[int], str]:
     return (found.pop() if found else None), ""
 
 
+def not_yet(config: Dict[str, Any], engine: Optional[int]) -> List[str]:
+    """The readings a round of ``engine`` does not count: the module's A READING THAT CAME WITH AN ENGINE."""
+    return [reading for reading, first in config.get(SINCE, {}).items() if engine is None or engine < first]
+
+
+def without(config: Dict[str, Any], readings: List[str]) -> Dict[str, Any]:
+    """``config`` with none of ``readings`` in any case."""
+    return dict(config, cases={case: {reading: references for reading, references in of_case.items() if reading not in readings} for case, of_case in config["cases"].items()})
+
+
+def no_verdict_yet(config: Dict[str, Any], readings: List[str], engine: int) -> List[str]:
+    """A line for each case and reading of ``readings``, which a round of ``engine`` does not count."""
+    return ["%s %s: no verdict, the engine of this round is %d, the reading counts from %d" % (case, reading, engine, config[SINCE][reading])
+            for case, of_case in config["cases"].items() for reading in of_case if reading in readings]
+
+
 def _rows(case: str, references: Dict[str, Any], bare: bool) -> List[Tuple[str, Dict[str, Any]]]:
     """The rows a reading is judged by: the references of the config that count in this round and, on the line of a release, retail as it reads."""
     counted = dict(references)
@@ -428,7 +453,7 @@ def _why(deviations: List[float], entry: Dict[str, Any], reference: str, factor:
 def _machines(records: Records, case: str, look: str, wanted: range, problems: List[str]) -> Optional[List[Dict[str, Any]]]:
     missing = [machine for machine in wanted if (case, look, machine) not in records]
     if missing:
-        problems.append("%s: the %s look has no reading of machine %s" % (case, look, ", ".join(map(str, missing))))
+        problems.append("%s: measure not finished, the %s look has no reading of machine %s" % (case, look, ", ".join(map(str, missing))))
         return None
     return [records[(case, look, machine)] for machine in wanted]
 
@@ -459,12 +484,14 @@ def doubted(found: Dict[Tuple[str, str, str], bool]) -> List[str]:
 
 
 def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str, str, str], bool], problems: List[str],
-                why: Dict[Tuple[str, str, str], str], bare: bool) -> Dict[Tuple[str, str, str], bool]:
-    """(case, reading, reference) -> red. A reading the first look found equal is not red; one in doubt is judged on the machines of both looks. ``why`` takes what each red one says."""
-    red = {key: False for key in found}
+                why: Dict[Tuple[str, str, str], str], bare: bool) -> Dict[Tuple[str, str, str], Optional[bool]]:
+    """(case, reading, reference) -> red. A reading the first look found equal is not red; one in doubt is judged on the machines of both looks, and is None, neither equal nor red, when
+    a machine of the second look left no reading (a job cut at its limit). ``why`` takes what each red one says."""
+    red: Dict[Tuple[str, str, str], Optional[bool]] = {key: False for key in found}
     for case in doubted(found):
         more = _machines(records, case, "second", second_machines(config), problems)
         if more is None:
+            red.update({key: None for key, doubt in found.items() if doubt and key[0] == case})
             continue
         both = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1)] + more
         for reading, references in config["cases"][case].items():
@@ -567,7 +594,7 @@ def _declared(config: Dict[str, Any], bare: bool) -> List[Tuple[str, str, str]]:
 
 
 def write_junit(folder: Path, config: Dict[str, Any], branch: Optional[Path], judged: Dict[Tuple[str, str, str], bool], why: Dict[Tuple[str, str, str], str],
-                problems: List[str], bare: bool) -> None:
+                problems: List[str], bare: bool, later: List[str]) -> None:
     """``folder``/result-two-looks-<system>/two-looks.xml of each system: the JUNIT in the module."""
     broken = list(problems)
     declared = set(_declared(config, bare))
@@ -583,23 +610,27 @@ def write_junit(folder: Path, config: Dict[str, Any], branch: Optional[Path], ju
             declared |= set(_declared(theirs, bare))
     module, function = MEASURED.split("::")
     classname = module[:-len(".py")].replace("/", ".")
-    suites: Dict[str, List[Tuple[str, str, List[str]]]] = {}
+    suites: Dict[str, List[Tuple[str, str, List[str], str]]] = {}
     for case, reading in sorted({(case, reading) for case, reading, _ in declared}):
         said = []
-        for key in sorted(key for key in declared if key[:2] == (case, reading)):
+        skipped = "no verdict: the reading counts from engine %d, and the round is of an older one" % config[SINCE][reading] if reading in later and not broken else ""
+        for key in sorted(key for key in declared if key[:2] == (case, reading) and reading not in later):
             if key not in judged:
                 said.append("not judged against %s: the numbers of main do not have it, or a machine that reads it is not there" % key[2])
             elif judged[key]:
                 said.append("red against %s, %s" % (key[2], why.get(key, "")))
         system, page = case.split("/")
-        suites.setdefault(system, []).append(("%s[%s]" % (function, page), "%s %s" % (case, reading), said + broken))
+        suites.setdefault(system, []).append(("%s[%s]" % (function, page), "%s %s" % (case, reading), said + broken, skipped))
     for system, cases in suites.items():
-        suite = ElementTree.Element("testsuite", name="two-looks", tests=str(len(cases)), failures=str(sum(1 for _, _, said in cases if said)))
-        for name, reading, said in cases:
+        suite = ElementTree.Element("testsuite", name="two-looks", tests=str(len(cases)), failures=str(sum(1 for _, _, said, _ in cases if said)),
+                                    skipped=str(sum(1 for _, _, _, skipped in cases if skipped)))
+        for name, reading, said, skipped in cases:
             testcase = ElementTree.SubElement(suite, "testcase", classname=classname, name=name)
             ElementTree.SubElement(ElementTree.SubElement(testcase, "properties"), "property", name="reading", value=reading)
             if said:
                 ElementTree.SubElement(testcase, "failure", message="%s: %s" % (reading, "; ".join(said)))
+            elif skipped:
+                ElementTree.SubElement(testcase, "skipped", message="%s: %s" % (reading, skipped))
         target = folder / ("result-two-looks-%s" % system)
         target.mkdir(parents=True, exist_ok=True)
         ElementTree.ElementTree(suite).write(target / "two-looks.xml", encoding="utf-8", xml_declaration=True)
@@ -626,10 +657,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         config, taken = tightened(config, args.branch, records)
         for line in taken:
             print(line)
-    engine, unnamed = engine_of(records) if "bare_from_engine" in config else (None, "")
+    engine, unnamed = engine_of(records) if "bare_from_engine" in config or SINCE in config else (None, "")
     if unnamed:
         problems.append(unnamed)
-    bare = engine is not None and engine >= config["bare_from_engine"]
+    bare = engine is not None and "bare_from_engine" in config and engine >= config["bare_from_engine"]
+    later = not_yet(config, engine)
+    whole, config = config, without(config, later)                  # the junit names them too, skipped
     found = first_look(config, records, problems, bare)
     why: Dict[Tuple[str, str, str], str] = {}
     again = doubted(found)
@@ -646,16 +679,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     if any(reference == RAW for _, _, reference in judged):
         print("this is the line of a release: retail is judged as it reads too (%s)" % RAW)
     for key, is_bad in sorted(judged.items()):
-        print("%s %s against %s: %s%s" % (*key, bad if is_bad else "equal", ", " + why[key] if key in why else ""))
+        said = "in doubt, measure not finished" if is_bad is None else bad if is_bad else "equal"
+        print("%s %s against %s: %s%s" % (*key, said, ", " + why[key] if key in why else ""))
     lines = unseen(config, records, bare) + of_the_published(config, records, bare)
     if engine is not None and not bare:
         lines += only_read(config, records, engine)
+    if engine is not None:
+        lines += no_verdict_yet(whole, later, engine)
     for line in lines:
         print(line)
     for problem in problems:
         print("red: %s" % problem)
     if args.junit:
-        write_junit(args.junit, config, args.branch, judged, why, problems, bare)
+        write_junit(args.junit, whole, args.branch, judged, why, problems, bare, later)
     return 1 if problems or (args.look == "verdict" and any(judged.values())) else 0
 
 

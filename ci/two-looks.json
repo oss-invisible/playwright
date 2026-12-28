@@ -5,6 +5,7 @@
   "doubt": 1.5,
   "red": 3.7,
   "bare_from_engine": 80,
+  "readings_from_engine": {"scripts_load": 80, "scripts_load_listening": 80, "nodes_made": 80, "nodes_layout": 80},
   "cases": {
     "linux/new-page": {
       "dom_content_loaded": {
