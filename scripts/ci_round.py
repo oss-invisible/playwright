@@ -73,6 +73,7 @@ INSTALLS = (
     ("build-system",),
     ("invisible-core",),
     ("playwright-pin",),
+    ("playwright==1.61.0",),  # the official side of official-suite.yml
     ("invisible-playwright",),
     ("invisible-playwright", "pytest>=7", "cryptography>=41", "certifi"),
     ("pyyaml==6.0.3",),  # the workflow-rules action of the core

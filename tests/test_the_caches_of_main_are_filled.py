@@ -1,22 +1,25 @@
 """`main` fills its own caches: when a push to main reuses the verdict of the pull request no suite runs there, and a pull request reads the caches of
 its base branch. main-cache.yml asks for every package list any workflow asks linux-deps.yml for, and for the Python of every job that caches pip."""
+import os
 import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
 
 import pytest
 
-from _round_workflows import called, every_workflow, jobs, labels, matrix_of, values
+from _round_workflows import WORKFLOWS, called, every_workflow, jobs, labels, matrix_of, values
 
 pytestmark = pytest.mark.unit
 
 CACHE = "main-cache.yml"
 PIP_JOBS = ("pip-linux", "pip-windows")
 FAMILY = {"ubuntu": "Linux", "windows": "Windows"}
-# A call may take its list from an output of a job of its own file. It is then the list of another call, and only while the step that writes the output
-# runs the command named here: (file, the expression) -> (the file and the job of the call that owns the list, the writing job, its command).
-# The command reads that list from the file itself (tests/test_a_try_run_is_never_a_verdict.py asks it).
-TAKEN_FROM = {
-    ("e2e-cells.yml", "${{ needs.plan.outputs.packages }}"): ("e2e.yml", "linux-deps-e2e", "plan", "python3 scripts/ci_e2e_cells.py plan"),
-}
+# The one shape of a computed list this test can follow to its source.
+FROM_A_JOB = re.compile(r"\$\{\{ needs\.([\w-]+)\.outputs\.([\w-]+) \}\}")
+FROM_A_STEP = re.compile(r"\$\{\{ steps\.([\w-]+)\.outputs\.([\w-]+) \}\}")
+SCRIPT_STEP = r"id: %s\n        run: python3 scripts/(\w+)\.py (\w+)\s*"
 
 
 def _given(block, key):
@@ -25,17 +28,41 @@ def _given(block, key):
     return found.group(1).strip("'\"") if found else ""
 
 
+def _written_by(script, command, documents):
+    """{output: value} the script writes when it runs over these workflows, in a tree of its own that holds nothing else."""
+    with tempfile.TemporaryDirectory() as folder:
+        tree = Path(folder)
+        for part in ("scripts", "tests", ".github/workflows"):
+            (tree / part).mkdir(parents=True)
+        (tree / "scripts" / script.name).write_bytes(script.read_bytes())
+        (tree / "tests" / "named.py").write_text("", encoding="utf-8")
+        for name, text in documents.items():
+            (tree / ".github" / "workflows" / name).write_text(text, encoding="utf-8")
+        written = tree / "written"
+        written.write_text("", encoding="utf-8")
+        env = dict(os.environ, GITHUB_OUTPUT=str(written), CELLS_TESTS="tests/named.py", CELLS_OS="both", CELLS_REPEAT="1")
+        subprocess.run([sys.executable, str(tree / "scripts" / script.name), command], env=env, capture_output=True, check=False, timeout=60)
+        return dict(line.split("=", 1) for line in written.read_text(encoding="utf-8").splitlines() if "=" in line)
+
+
 def _list_of(documents, name, block):
-    """The packages a call asks for. An expression nobody declares stays as written, and no row of main-cache.yml is equal to it."""
+    """The packages a call asks for. A computed list is followed to where it comes from: the output of a job of the same file, the one step that
+    writes it, and the script that step runs, run here over the same workflows. Any other way stays as written, and no row of main-cache.yml is
+    equal to an expression."""
     said = _given(block, "packages")
-    if (name, said) not in TAKEN_FROM:
+    from_job = FROM_A_JOB.fullmatch(said)
+    if not from_job:
         return said
-    owner, call, job, command = TAKEN_FROM[name, said]
-    writer = jobs(documents[name])[job]
-    wrote = any(step.startswith("id: plan\n") and re.search(r"(?m)^        run: %s$" % re.escape(command), step) for step in _steps(writer))
-    if _given(writer, "packages") != "${{ steps.plan.outputs.packages }}" or not wrote:
+    writer = jobs(documents[name]).get(from_job.group(1), "")
+    from_step = FROM_A_STEP.fullmatch(_given(writer, from_job.group(2)))
+    if not from_step:
         return said
-    return _given(jobs(documents[owner])[call], "packages")
+    step, output = from_step.groups()
+    ran = [found for found in (re.fullmatch(SCRIPT_STEP % re.escape(step), one) for one in _steps(writer)) if found]
+    if len(ran) != 1:
+        return said
+    script = WORKFLOWS.parents[1] / "scripts" / (ran[0].group(1) + ".py")
+    return _written_by(script, ran[0].group(2), documents).get(output, said)
 
 
 def _lists_asked(documents):
@@ -102,20 +129,30 @@ def _cells(command="python3 scripts/ci_e2e_cells.py plan", output="${{ steps.pla
             "      name: cells\n      packages: ${{ needs.plan.outputs.packages }}\n      playwright_wrapper_ref: ${{ github.sha }}\n") % (output, command)
 
 
-def test_a_list_taken_from_the_e2e_is_the_one_main_keeps():
-    documents = dict(every_workflow(), **{"e2e-cells.yml": _cells()})
-    assert _lists_asked(documents) == _lists_filled(documents[CACHE])
+def _asked_by_the_cells(documents):
+    return _list_of(documents, "e2e-cells.yml", jobs(documents["e2e-cells.yml"])["linux-deps-cells"])
 
 
-@pytest.mark.parametrize("cells", [_cells(command="echo packages=vim >> $GITHUB_OUTPUT"), _cells(output="vim")],
-                         ids=["another-command", "another-output"])
+def test_a_computed_list_is_what_its_script_writes_and_main_keeps_it():
+    documents = every_workflow()
+    kept = {packages for packages, _, _ in _lists_filled(documents[CACHE])}
+    source = _given(jobs(documents["e2e.yml"])["linux-deps-e2e"], "packages").strip("'\"")
+    assert _asked_by_the_cells(documents) == source and source in kept
+    assert _asked_by_the_cells(dict(documents, **{"e2e-cells.yml": _cells()})) == source
+
+    moved = dict(documents, **{"e2e.yml": documents["e2e.yml"].replace(source, source + " vim")})
+    assert _asked_by_the_cells(moved) == source + " vim", "the list is read from its source, not from a row of this test"
+    assert _asked_by_the_cells(moved) not in kept
+
+
+@pytest.mark.parametrize("cells", [
+    _cells(command="echo packages=vim >> $GITHUB_OUTPUT"),
+    _cells(command="python3 scripts/ci_e2e_cells.py pinned-core"),  # a script that writes no list
+    _cells(output="vim"),
+    _cells(command="python3 scripts/ci_e2e_cells.py plan\n        env:\n          X: y"),
+], ids=["another-command", "a-command-that-writes-none", "another-output", "a-step-with-more-than-its-command"])
 def test_a_list_from_anywhere_else_is_a_list_main_does_not_keep(cells):
     documents = dict(every_workflow(), **{"e2e-cells.yml": cells})
-    assert _lists_asked(documents) - _lists_filled(documents[CACHE])
-
-
-def test_a_list_taken_by_a_file_nobody_declares_is_a_list_main_does_not_keep():
-    documents = dict(every_workflow(), **{"e2e-other.yml": _cells()})
     assert _lists_asked(documents) - _lists_filled(documents[CACHE])
 
 

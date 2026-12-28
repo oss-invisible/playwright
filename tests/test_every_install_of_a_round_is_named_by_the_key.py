@@ -8,6 +8,10 @@ named with the commit and the sets it installs (INSTALLS_OF_ACTIONS): a new comm
   * an `apt-get install --no-download`: the packages come from the cache of linux-deps.yml, whose key is the runner image and the list;
   * a line of DECLARED, with its reason.
 
+The reader does not guess the other way: a line of a step that names pip, uv, uvx or pipx (or that installs with apt) is red unless it is an
+install read above, a form of HARMLESS_VERBS or a `pip download --no-deps` of exact versions, a label, or a line of DECLARED_LINES. A new way to
+write an install is therefore red until the reader learns it. A folded `run: >` is read as the one command YAML makes of it.
+
 A file a step downloads is the list of the patch series (`ci_round.SERIES_URL`, its hash is in the key) or a line of DECLARED_DOWNLOADS. No other
 installer is used.
 
@@ -47,10 +51,30 @@ DECLARED = {
 DECLARED_DOWNLOADS = {
     ("linux-deps.yml", "$u"): "the .deb files of the cache, one cache for one runner image and one list",
 }
+# (file, the whole line) that names a tool and installs nothing the reader can read, and why that is right.
+DECLARED_LINES = {
+    ('tests.yml', 'failure|cancelled) echo "an install instruction is not uv"; exit 1 ;;'):
+        'prose: the message of a step that looks for the word uv',
+    ('user-install.yml', '("pip", [sys.executable, "-m", "pip", "download", "--no-deps", "--no-cache-dir", "--disable-pip-version-check", "--quiet",'):
+        'asks the index for the published wheel: a download of it alone, to a new temporary folder',
+    ('user-install.yml', '("uv", [sys.executable, "-m", "uv", "pip", "compile", "-", "--no-deps", "--no-cache", "--quiet"], f"{dist}=={version}\\n"),'):
+        'asks the index whether uv resolves the published version: nothing is installed',
+    ('user-install.yml', 'print(f"::notice::pip and uv resolve {dist} {version} from the index, {need} rounds in a row (attempt {n})")'):
+        'prose: the notice of the two answers',
+    ('core-on-index.yml', 'f"the index no `pip install` in this repository can resolve, so "'):
+        'prose: the message of an assertion',
+}
 SERIES_AS_WRITTEN = ci_round.SERIES_URL % "${REF%$'\\r'}"
 OTHER_INSTALLERS = re.compile(r"(?<![`\w-])(?:npm (?:i|ci|install)|choco install|winget install|cargo install|gem install|dnf install|zypper in)\b")
 INSTALL = re.compile(r"(?<![`\w-])(pip|apt-get(?: \$APT)?) install(?![\w-])")
-LOCAL = (".", ".[dev]", "./core-under-test", "$1", "$BUILT_WHEEL")
+UNREAD = "not a form the reader reads"
+APT_INSTALL = re.compile(r"(?<![\w-])apt(?:-get)?(?![\w-])[^;&|#\n]*?(?<![\w-])install(?![\w-])")
+TOOL = re.compile(r"(?:(?<![\w-])|(?<=-m))(?:pip3?(?:\.\d+)?|pipx|uvx?)(?![\w-])")
+# What may follow the name of a tool that installs nothing.
+HARMLESS_VERBS = ("--version", "freeze", "list", "check", "cache")
+DOWNLOAD_OPTIONS = ("--no-deps", "--no-cache-dir", "--quiet", "--disable-pip-version-check")
+# A YAML line that names a tool and runs nothing.
+LABEL = re.compile(r"^\s*(?:- )?(?:name|description): |^\s*cache: pip\s*$")
 
 
 def texts():
@@ -63,8 +87,22 @@ def texts():
 
 
 def lines_of(text):
-    """The command lines: a line that ends in a backslash is one with the next, the label of `limited N "..."` is not a command."""
-    return re.sub(r'limited \d+ "[^"]*"', "", text.replace("\\\n", " ")).split("\n")
+    """The command lines: a line that ends in a backslash is one with the next, so are the lines of a folded block (`run: >`), and the label of
+    `limited N "..."` is not a command."""
+    lines, column = [], None
+    for line in re.sub(r'limited \d+ "[^"]*"', "", text.replace("\\\n", " ")).split("\n"):
+        if column is not None and line.strip() and len(line) - len(line.lstrip()) > column:
+            lines[-1] += " " + line.strip()
+            continue
+        folded = re.match(r"([ \t]*(?:- )?)[\w-]+: >[+-]?[ \t]*$", line)
+        column = len(folded.group(1)) if folded else None
+        lines.append(line)
+    return lines
+
+
+def command_of(after):
+    """What of `after` belongs to the command it starts: up to the next command, redirection or comment."""
+    return re.split(r" #|;|&&|\|\|| \| | \d?>[^=]| >>?[ \t]", after + " ")[0]
 
 
 def installs(found):
@@ -72,10 +110,39 @@ def installs(found):
     out = []
     for name, text in found.items():
         for line in lines_of(text):
-            match = INSTALL.search(line)
-            if match:
-                rest = re.split(r" #|;|&&|\|\|| \| | \d?>[^=]| >>?[ \t]", line[match.end():] + " ")[0].strip()
-                out.append((name, match.group(1).split()[0], rest))
+            for match in INSTALL.finditer(line):
+                out.append((name, match.group(1).split()[0], command_of(line[match.end():]).strip()))
+    return out
+
+
+def harmless(after):
+    """Whether what follows the name of a tool installs nothing: a verb of HARMLESS_VERBS, or a download of exact versions and nothing that comes with them."""
+    words = command_of(after).split()
+    if words[:1] != ["download"]:
+        return words[:1] != [] and words[0] in HARMLESS_VERBS
+    try:
+        words = shlex.split(command_of(after))[1:]
+    except ValueError:
+        return False
+    for option in ("--dest", "-d"):
+        while option in words:
+            del words[words.index(option):words.index(option) + 2]
+    asked = [word for word in words if word not in DOWNLOAD_OPTIONS]
+    return "--no-deps" in words and asked != [] and all(re.fullmatch(r"[\w.\[\]-]+==(?:[\w.+!-]|\$\{\{[^}]*\}\})+", word) for word in asked)
+
+
+def unread(found):
+    """["file: line"] of the lines that name a package tool in a way the reader does not read."""
+    out = []
+    for name, text in found.items():
+        for line in lines_of(text):
+            if LABEL.search(line) or (name, line.strip()) in DECLARED_LINES:
+                continue
+            read = [(match.start(), match.end() + len(command_of(line[match.end():])))
+                    for pattern in (INSTALL, BUILDS) for match in pattern.finditer(line)]
+            named = [match for match in TOOL.finditer(line) if not harmless(line[match.end():])] + list(APT_INSTALL.finditer(line))
+            if any(not any(start <= match.start() < end for start, end in read) for match in named):
+                out.append("%s: %s" % (name, line.strip()))
     return out
 
 
@@ -150,7 +217,7 @@ def needed_sets(found):
         for used in re.findall(r"(?m)^\s*(?:- )?uses:[ \t]*([^\s#]+)", text):
             if not used.startswith(("actions/", "./")):
                 listed.append((name, "uses " + used, INSTALLS_OF_ACTIONS.get(used)))
-    faults, needed = [], set()
+    faults, needed = ["%s: %s" % (line, UNREAD) for line in unread(found)], set()
     for name, command, sets in listed:
         if sets is None:
             faults.append("%s: %s: not an install the key can name" % (name, command))
@@ -202,12 +269,48 @@ def test_every_declared_install_is_still_there():
     ('pip install "$SOMETHING"', "not an install the key can name"),
     ("sudo apt-get install -y jq", "not an install the key can name"),
     ("echo\n        uses: someone/action@0123456789012345678901234567890123456789", "not an install the key can name"),
+    ("if x; then python -m pip install .; else python -m pip install pyyaml; fi", "resolves pyyaml"),  # the second command of a line
+    (">\n          python -m pip\n          install pyyaml", "resolves pyyaml"),  # a folded `run: >` is one command
+    ("pip3 install pyyaml", UNREAD),
+    ("python -mpip install pyyaml", UNREAD),
+    ("pip --quiet install pyyaml", UNREAD),
+    ("pip wheel --no-deps . && pip3 wheel pyyaml", UNREAD),
+    ("uv run pytest", UNREAD),
+    ("uv sync", UNREAD),
+    ("uv tool install ruff", UNREAD),
+    ("uv pip install pytest", UNREAD),
+    ("uvx ruff check", UNREAD),
+    ("pipx install ruff", UNREAD),
+    ("pip list; venv/bin/pip3 install pyyaml", UNREAD),
+    ("pip download pyyaml==6.0.3", UNREAD),  # without --no-deps what comes with it is not fixed
+    ('pip download --no-deps "pyyaml>=6"', UNREAD),
+    ('pip download --no-deps "pyyaml==6.*"', UNREAD),
+    ("pip download --no-deps -r requirements.txt", UNREAD),
+    ("pip download --no-deps --index-url https://example.com pyyaml==6.0.3", UNREAD),
+    ("apt-get -y install jq", UNREAD),
+    ("sudo apt install jq", UNREAD),
 ])
 def test_an_install_without_its_set_is_caught(command, fault):
     found = texts()
     found["tests.yml"] += "\n      - run: " + command + "\n"
     faults = needed_sets(found)[0]
     assert len(faults) == 1 and fault in faults[0], faults
+
+
+@pytest.mark.parametrize("command", [
+    "pip --version", "python -m pip freeze > seen.txt", "pip list", "python -m pip check", "pip cache purge",
+    'pip download --no-deps --dest "$RUNNER_TEMP/wheel" "invisible-core==${{ needs.a.outputs.pin }}"', "uv --version",
+])
+def test_a_form_that_installs_nothing_is_let_through(command):
+    found = texts()
+    found["tests.yml"] += "\n      - run: " + command + "\n"
+    assert needed_sets(found)[0] == []
+
+
+def test_every_declared_line_is_still_there():
+    found = texts()
+    there = {(name, line.strip()) for name, text in found.items() for line in lines_of(text)}
+    assert [key for key in DECLARED_LINES if key not in there] == []
 
 
 def test_a_set_taken_off_the_key_is_caught(monkeypatch):
