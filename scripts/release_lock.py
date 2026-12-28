@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """The tools publish.yml installs, from a lock with hashes (ci/py-lock/release.txt). The publication installs nothing else.
 
-A tool installed without a hash runs beside the signed files and, in the job that uploads, beside the right to upload: whatever it resolved to that
-day could rewrite them. So:
+The publication's tools come from a locked list, each entry with its version and its hashes. This file writes that list and installs it:
 
 `write` writes ci/py-lock/release.in and release.txt: the tools below and what the core depends on, as the header of gate.in records it (a new
     dependency of the core is red in tests/test_publish_rehearsal.py until this is run again);
