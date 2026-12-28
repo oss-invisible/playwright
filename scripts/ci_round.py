@@ -296,8 +296,9 @@ def short_faults(needs, event, ref):
 
 
 def never_reused(event, ref):
-    """The jobs that run even when the rest is reused: the install from the index, on main and in the merge queue."""
-    return ["build", "user-install"] if event == "merge_group" or ref == "refs/heads/main" else []
+    """The jobs that run even when the rest is reused, on main and in the merge queue: the install from the index, and the first install that asks the real
+    feed of the security state (install-feed), whose data the key does not hold."""
+    return ["build", "user-install", "install-feed"] if event == "merge_group" or ref == "refs/heads/main" else []
 
 
 def gate_faults(needs, event, ref):

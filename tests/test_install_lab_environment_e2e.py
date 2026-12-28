@@ -3,22 +3,20 @@
 The same machine and server as ``tests/test_install_lab_download_e2e.py``. Each test is one way a real environment went wrong, named in its docstring. A message
 that names a command is followed: the command it prints is run, and it must fix what the message says is broken.
 
+The one test that asks the real feed of Mozilla is in ``tests/test_install_lab_security_state_feed_e2e.py``.
+
 Run by the ``install-lab`` job of ``.github/workflows/install-lab.yml`` on Linux and Windows, never by the other e2e runs: it edits the runner's hosts file.
 
     INVPW_E2E_WHEEL=dist/<wheel> pytest tests/test_install_lab_environment_e2e.py -m e2e -o addopts=""
 """
 from __future__ import annotations
 
-import datetime
-import json
 import os
 import re
 import shlex
 import shutil
 import subprocess
 import sys
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import _install_machine as um
@@ -162,56 +160,15 @@ def test_the_version_of_an_editable_install_is_the_version_of_the_code(links, tm
 
 # ── the first launch ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-class _Page(BaseHTTPRequestHandler):
-    def log_message(self, *args) -> None:
-        pass
-
-    def do_GET(self) -> None:
-        body = b"<!doctype html><title>the first page</title>"
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-
-@pytest.fixture(scope="module")
-def page_url():
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _Page)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield f"http://127.0.0.1:{server.server_address[1]}/"
-    server.shutdown()
-    server.server_close()
-
-
-_LAUNCH = """
-import sys
-import invisible_playwright
-with invisible_playwright.InvisiblePlaywright(headless=True) as browser:
-    page = browser.new_page()
-    page.goto(sys.argv[1])
-    print("TITLE", page.title())
-print("VERSION", invisible_playwright.__version__)
-"""
-
-
-def _launch(machine, url: str, env: dict) -> str:
-    done = _run([machine.python, "-c", _LAUNCH, url], env)
-    said = done.stdout + done.stderr
-    assert done.returncode == 0 and "TITLE the first page" in done.stdout, said[-4000:]
-    return said
-
-
 def test_the_first_launch_of_a_clean_install_opens_a_page_and_the_second_asks_github_for_nothing(machine, github, page_url):
     """Nothing installed but the wheel, and nothing in the cache: the launch downloads what it needs and opens a page; the next one asks GitHub for nothing."""
-    said = _launch(machine, page_url, machine.env)
+    said = um.launch(machine, page_url, machine.env)
     assert ("api", github.engine, "ok") in github.log or ("direct", github.engine, "ok") in github.log, github.log
     wheel = Path(os.environ["INVPW_E2E_WHEEL"]).name.split("-")[1]
     assert f"VERSION {wheel}" in said, said[-2000:]
     assert machine.leftovers() == [], said[-2000:]
     github.reset()
-    _launch(machine, page_url, machine.env)
+    um.launch(machine, page_url, machine.env)
     assert github.log == [], github.log
 
 
@@ -234,36 +191,3 @@ def test_the_command_of_the_message_about_a_wrong_engine_exists_and_repairs_it(m
     repair = _run(_printed_command(broken.stderr, machine.python, after=r"fix\s*:\s*"), machine.env)
     fixed = _run([machine.python, "-c", _RESOLVE, engine], machine.env)
     assert fixed.returncode == 0, (repair.stdout + repair.stderr + fixed.stderr)[-4000:]
-
-
-# ── a new engine over old security state ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-def test_a_launch_of_a_new_engine_over_old_security_state_makes_it_again(machine, page_url):
-    """A launch with a new engine and security state of ten days or more ran with empty or old data (registry C113 to C115). This test asks the real feed of
-    Mozilla: only GitHub is redirected."""
-    env = {k: v for k, v in machine.env.items() if k != "STEALTHFOX_SECURITY_STATE"}
-    _launch(machine, page_url, env)
-    root = Path(_ok([machine.python, "-c", "from invisible_core._security_state import _root; print(_root())"], env).strip().splitlines()[-1])
-    now = datetime.datetime.now(datetime.UTC)
-    then = (now - datetime.timedelta(days=11)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    other = "generated-19700101000000"           # the generation of an engine that is not this one
-    aged = []
-    for manifest in root.glob("*/*.json"):
-        data = json.loads(manifest.read_text(encoding="utf-8"))
-        if "collections" not in data or "updated_utc" not in data:
-            continue
-        data["updated_utc"] = then
-        manifest.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-        for generation in list(manifest.parent.glob("generated-*")):
-            result = generation / "securitystate-result.json"
-            made = json.loads(result.read_text(encoding="utf-8"))
-            made["generated_utc"] = then
-            result.write_text(json.dumps(made), encoding="utf-8")
-            generation.rename(manifest.parent / other)
-            aged.append(manifest.parent / other)
-    assert aged, f"the first launch left no security state in {root}"
-    said = _launch(machine, page_url, env)
-    fresh = [json.loads((g / "securitystate-result.json").read_text(encoding="utf-8")).get("generated_utc", "")
-             for g in root.glob("*/generated-*") if g.name != other]
-    assert any(stamp > then for stamp in fresh), (fresh, said[-3000:])
-    assert "the security state was generated" not in said, said[-3000:]

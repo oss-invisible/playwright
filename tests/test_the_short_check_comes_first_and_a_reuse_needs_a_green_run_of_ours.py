@@ -130,7 +130,7 @@ QUEUE = ("merge_group", "refs/heads/gh-readonly-queue/main/pr-7")
 
 
 def test_a_reused_round_still_asks_what_is_not_part_of_the_key():
-    needs = _ok("core-on-index", "noreply-identity", "list-against-main", "build", "user-install", route={"mode": "reuse", "run": "5"})
+    needs = _ok("core-on-index", "noreply-identity", "list-against-main", "build", "user-install", "install-feed", route={"mode": "reuse", "run": "5"})
     assert ROUND.gate_faults(needs, *MAIN) == []
     assert ROUND.gate_faults(needs, *QUEUE) == ["version: missing"]
     needs["list-against-main"] = {"result": "failure"}
@@ -140,8 +140,8 @@ def test_a_reused_round_still_asks_what_is_not_part_of_the_key():
 @pytest.mark.parametrize("of_the_round", [MAIN, QUEUE])
 def test_the_install_from_the_index_is_never_reused(of_the_round):
     needs = _ok("core-on-index", "noreply-identity", "list-against-main", "version", route={"mode": "reuse", "run": "5"})
-    needs.update({"build": {"result": "skipped"}, "user-install": {"result": "skipped"}})
-    assert ROUND.gate_faults(needs, *of_the_round) == ["build: skipped", "user-install: skipped"]
+    needs.update({"build": {"result": "skipped"}, "user-install": {"result": "skipped"}, "install-feed": {"result": "skipped"}})
+    assert ROUND.gate_faults(needs, *of_the_round) == ["build: skipped", "install-feed: skipped", "user-install: skipped"]
 
 
 def test_a_reused_push_of_a_branch_installs_nothing():

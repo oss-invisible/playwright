@@ -98,7 +98,7 @@ def test_a_workflow_of_another_repository_runs_again_on_every_reuse():
 
     needs = {"route": {"result": "success", "outputs": {"mode": "reuse", "run": "11"}},
              "core-on-index": {"result": "success"}, "list-against-main": {"result": "success"},
-             "build": {"result": "success"}, "user-install": {"result": "success"}}
+             "build": {"result": "success"}, "user-install": {"result": "success"}, "install-feed": {"result": "success"}}
     assert _round().gate_faults(needs, "push", "refs/heads/main") == ["noreply-identity: missing"]
 
 

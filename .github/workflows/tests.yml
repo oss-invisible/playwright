@@ -1212,6 +1212,16 @@ jobs:
     with:
       artifact: ${{ needs.core-on-index.outputs.artifact }}
 
+  # The one first install that asks the real feed of Mozilla (install-lab.yml with `feed`): it reads data of the day, so no verdict of it is reused and it
+  # runs in a reused round of main and of the queue too (scripts/ci_round.py never_reused).
+  install-feed:
+    needs: [core-on-index, route, short]
+    if: "!cancelled() && (needs.short.result == 'success' && needs.route.outputs.mode == 'full' || needs.route.outputs.install == 'true') && needs.core-on-index.outputs.available == 'true'"
+    uses: ./.github/workflows/install-lab.yml
+    with:
+      artifact: ${{ needs.core-on-index.outputs.artifact }}
+      feed: true
+
   # `gate` is the ONLY context main requires, so a check this job does not wait
   # for is a check the branch protection cannot see. It waited for three of the
   # five, and the two it left out are not minor ones: `english` is the gate
@@ -1365,7 +1375,7 @@ jobs:
         run: python scripts/ci_real_geoip_check.py
 
   gate:
-    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, changed-browser, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-first, regressions-prove, official, web-tests, two-looks, route, image, static, unit-first, unit-judge, short]
+    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, changed-browser, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, install-feed, noreply-identity, list-against-main, regressions-first, regressions-prove, official, web-tests, two-looks, route, image, static, unit-first, unit-judge, short]
     if: always()
     runs-on: ubuntu-latest
     # id-token and attestations are used only on a line round, but a job cannot ask for them by event: every caller of this workflow grants them.
@@ -1414,6 +1424,7 @@ jobs:
           echo "version:       ${{ needs.version.result }}"
           echo "install-job:   ${{ needs.install-job.result }}"
           echo "install-lab:   ${{ needs.install-lab.result }}"
+          echo "install-feed:  ${{ needs.install-feed.result }}"
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
           echo "list-against-main: ${{ needs.list-against-main.result }}"
           echo "official:      ${{ needs.official.result }}"
@@ -1462,6 +1473,9 @@ jobs:
           esac
           case "${{ needs.install-lab.result }}" in
             failure|cancelled) echo "a first install with GitHub misbehaving is red"; exit 1 ;;
+          esac
+          case "${{ needs.install-feed.result }}" in
+            failure|cancelled) echo "a first install against the real feed of the security state is red"; exit 1 ;;
           esac
           # The proof of the new rows: on a pull request or a branch it must have run and passed, on main it does not run.
           if [ "${{ (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && needs.core-on-index.outputs.available == 'true' }}" = "true" ]; then
@@ -1528,6 +1542,7 @@ jobs:
             "fakeweb=${{ needs.fakeweb.result }}" \
             "linux-images=${{ needs.linux-images.result }}" \
             "install-lab=${{ needs.install-lab.result }}" \
+            "install-feed=${{ needs.install-feed.result }}" \
             "official=${{ needs.official.result }}" \
             "finished-task=${{ needs.finished-task.result }}" \
             "web-tests=${{ needs.web-tests.result }}" \
