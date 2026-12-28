@@ -22,6 +22,12 @@ concurrency:
   group: main-cache
   cancel-in-progress: false
 
+env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   debs:
     name: debs ${{ matrix.name }}
@@ -29,12 +35,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: browser, packages: 'xvfb strace gdb elfutils iproute2 nftables libnss3-tools libavcodec60 openbox', playwright: true }
-          - { name: hunt, packages: 'xvfb openbox', playwright: true }
+          - { name: browser, packages: 'xvfb strace gdb elfutils iproute2 nftables libnss3-tools libavcodec60 openbox libxtst6', playwright: true }
+          - { name: hunt, packages: 'xvfb openbox libxtst6', playwright: true }
           - { name: xvfb, packages: 'xvfb', playwright: true }
           - { name: official, packages: 'xvfb libnss3-tools', playwright: true }
           - { name: real-sites, packages: 'xvfb libgtk-3-0 libdbus-glib-1-2 libasound2t64', playwright: true }
-          - { name: prove, packages: 'xvfb strace gdb elfutils iproute2 nftables libnss3-tools openbox', playwright: true }
+          - { name: prove, packages: 'xvfb strace gdb elfutils iproute2 nftables libnss3-tools openbox libxtst6', playwright: true }
           - { name: two-looks, packages: 'xvfb libnss3-tools libavcodec60 openbox', playwright: true }
           - { name: user-install, packages: 'xvfb libgtk-3-0 libdbus-glib-1-2 libasound2t64', playwright: false }
           - { name: web-tests, packages: 'xvfb libnss3-tools pulseaudio pulseaudio-utils', playwright: true }
