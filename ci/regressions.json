@@ -8636,13 +8636,14 @@
    "linux",
    "windows"
   ],
-  "defect": "the telemetry of the browser's parent, named in a CONNECT on the road of the launch, made a browser test red each time a ping left at a moment of its own",
-  "fix": "oss-invisible/playwright@07ccfa86463d400591f30e7ec4122e0a7bb43e0a",
+  "defect": "the lab excused a CONNECT naming the telemetry of the browser's parent on a road that accepts addresses, where no name is excused",
+  "fix": "oss-invisible/playwright@ae800c276b0201b5caaf2b2c156c13a3f650c7ff",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24",
   "replaced": {
    "old": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_telemetry_of_the_parent_may_be_named_only_on_the_road_of_the_launch",
    "why": "the lab excuses no name on a road that accepts addresses: a DoH confirmation that the close cancels writes nothing any more, so the road of a launch stays accepted to its end and the telemetry is not named; the test holds the stricter rule, that such a CONNECT is red like the name of a page",
+   "overturned": "the old rule excused that name on the road of the launch, so a browser that named a host on a road that accepts addresses passed; the excuse stood on a red of the lab's own close, not on anything retail does",
    "pr": "oss-invisible/playwright#0"
   }
  },
@@ -9367,13 +9368,14 @@
    "linux",
    "windows"
   ],
-  "defect": "The lab had no rule for a background service of Firefox named on the road of a launch after its close began (F369: the road is written doh-none at the close), so a run was red on ads.mozilla.org when the new tab page preloaded at the close asked it (run 51870536723)",
-  "fix": "oss-invisible/playwright@9333638c916bdf7da516b8eaa776be4a070cb742",
+  "defect": "the lab excused a background host of Firefox named after the close of the launch began on a road that accepts addresses, where no name is excused",
+  "fix": "oss-invisible/playwright@ae800c276b0201b5caaf2b2c156c13a3f650c7ff",
   "pr": "oss-invisible/playwright#828",
   "added": "2026-12-26",
   "replaced": {
    "old": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_a_background_host_may_be_named_only_after_the_close_of_the_launch_began",
    "why": "the lab excuses no name on a road that accepts addresses: a DoH confirmation that the close cancels writes nothing any more, so the road of a launch stays accepted to its end; the test holds the stricter rule, that a background host named after the close began is red like any other name",
+   "overturned": "the old rule excused a name for coming after the close began, on a road written doh-none at the close; a confirmation the close cancels writes nothing any more, so the road stays accepted and the name is red",
    "pr": "oss-invisible/playwright#0"
   }
  },
