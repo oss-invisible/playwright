@@ -40,6 +40,11 @@ on:
         description: the oss-invisible/playwright ref whose scripts/playwright_pin.txt names the Playwright of `install-deps firefox`; empty for none
         type: string
         default: ''
+      # Declared so that the log of a job of this workflow lists this one, empty, and not the `patch` of a dispatch of the
+      # caller (e2e cells). Nothing passes it and nothing reads it.
+      patch:
+        type: string
+        default: ''
     outputs:
       artifact:
         description: the artifact that holds the repository

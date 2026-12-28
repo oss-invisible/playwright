@@ -76,6 +76,13 @@ def test_a_line_that_adds_a_secret_is_refused_and_the_value_is_not_printed(sampl
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("head", ["++ b/", "++ /dev/null "])
+def test_an_added_line_that_looks_like_the_header_of_a_file_is_read_like_any_other(head):
+    found = tp.problems(diff_of("tests/test_x.py", head + SAMPLES[0]))
+    assert len(found) == 1 and SAMPLES[0] not in found[0]
+
+
+@pytest.mark.unit
 def test_a_line_that_takes_a_secret_away_is_not_refused():
     assert tp.problems(diff_of("tests/test_x.py", "KEY = None", removed="KEY = '%s'" % SAMPLES[0])) == []
 

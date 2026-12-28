@@ -7,9 +7,11 @@ A run with a patch is a try and never a verdict: what it tests is in no commit.
                        base and applies it, in the current directory. The workflow names the file, and runs a copy of this script
                        taken before the checkout: the base may not hold it.
 
-`patch` is a `git diff` from `base` (the commit of the run when empty), gzip in base64. Its text is never passed to an env,
-a command or an action, which the log of a run prints. An input does not pass the push protection of the repository, so a
-patch that adds something shaped like a secret is refused here, and so is a binary change, which cannot be read.
+`patch` is a `git diff` from `base` (the commit of the run when empty), gzip in base64. Its text is not printed in the log
+of the run: no step is handed it, and a called workflow declares an empty input of that name (tests/test_a_try_run_is_never_a_verdict.py).
+It is not a secret for all that: the run is public, it names the files the patch changes, and a failure shows the lines it ran.
+An input does not pass the push protection of the repository, so a patch that adds something shaped like a secret is refused
+here, and so is a binary change, which cannot be read.
 """
 from __future__ import annotations
 
@@ -74,8 +76,7 @@ def problems(diff: bytes) -> list[str]:
         if line.startswith(("Binary files ", "GIT binary patch")):
             bad.append("%s: a binary change cannot be read: push a branch instead" % path)
             continue
-        if line.startswith(("+++ b/", "+++ /dev/null", "--- a/", "--- /dev/null")):
-            continue
+        # Every line that starts with `+`, the `+++` header of a file too: an added line that starts with `++` looks like one.
         if line.startswith("+"):
             found = next((what for what, pattern in SECRETS if re.search(pattern, line)), None)
             if found:

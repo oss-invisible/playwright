@@ -8,6 +8,9 @@
 # TRY WITHOUT A PUSH: `patch` is a difference, gzip in base64, applied before anything of the tree runs (scripts/ci_try_patch.py, which says
 # what it refuses), to `base` or to the commit of the run. Such a run is titled `try`, and like every run of this file it is never a verdict
 # (tests/test_a_try_run_is_never_a_verdict.py). No job here saves a cache entry.
+# The log of the run does not print the text of the patch: no step is handed it, and every workflow called here declares an empty `patch` of
+# its own, or its jobs would list the one of the dispatch among their inputs. The run is public all the same: it names the files the patch
+# changes and a failure shows the lines it ran, and a patch does not pass the push protection of the repository.
 name: e2e cells
 run-name: "${{ (inputs.patch != '' || inputs.base != '') && 'try' || 'e2e cells' }}: ${{ inputs.tests }} (${{ inputs.os }})"
 
