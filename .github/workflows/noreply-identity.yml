@@ -1,10 +1,10 @@
 name: noreply-identity
-# Pushes the gate does not see: branches other than main and tags. Pull requests and
-# main go through the gate of tests.yml, and so does the merge queue (its branches are
-# gh-readonly-queue/**, judged by the merge_group run of tests.yml).
+# Tags only. A push of a branch needs no run: the repository ruleset "noreply identity only" refuses on every branch, with no
+# bypass, a commit whose author or committer email is not a noreply one. The tagger of an annotated tag is no commit, so that
+# rule does not read it: this workflow does. Pull requests and the merge queue are judged by the same job of tests.yml, which
+# `gate` waits for.
 on:
   push:
-    branches-ignore: [main, "gh-readonly-queue/**"]
     tags: ["**"]
 permissions:
   contents: read
