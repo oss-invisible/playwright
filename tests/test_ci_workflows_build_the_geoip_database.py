@@ -22,6 +22,8 @@ RUNS_PYTEST = {
     "tests.yml#first-rest": "      - name: Run pytest (every file outside the row of the gate)\n",
     "e2e.yml": "      - name: Run this part of the e2e under a virtual display, without the root ones\n",
     "e2e.yml#windows": "      - name: Run this part of the e2e\n",
+    "e2e.yml#control-a": "      - name: The keyboard shortcut selects all (the browser opens on the runner's desktop, as in e2e-hunt.yml)\n",
+    "e2e.yml#arm-fonts": "      - name: Run the font tests\n",
     "e2e.yml#network": "      - name: Run the network oracle's A/A\n",
     "e2e.yml#network-windows": "      - name: Run the network oracle's A/A\n",
     "e2e.yml#network-cells": "      - name: Run the CONNECTs to a proxy that asks for credentials, retail and ours\n",
@@ -43,7 +45,7 @@ RUNS_PYTEST = {
 }
 
 
-JOBS = {"e2e.yml": "e2e-linux", "e2e.yml#windows": "e2e-windows", "e2e.yml#control-a": "e2e-windows-control-a", "e2e.yml#network": "e2e-network",
+JOBS = {"e2e.yml": "e2e-linux", "e2e.yml#windows": "e2e-windows", "e2e.yml#control-a": "e2e-windows-control-a", "e2e.yml#arm-fonts": "e2e-windows-arm-fonts", "e2e.yml#network": "e2e-network",
         "e2e.yml#network-windows": "e2e-network-windows", "e2e.yml#network-cells": "e2e-network-cells", "e2e.yml#network-cells-doh": "e2e-network-cells", "e2e.yml#network-cells-slow-doh": "e2e-network-cells", "e2e.yml#network-cells-speak": "e2e-network-cells", "e2e.yml#network-cells-connect-https-rr": "e2e-network-cells",
         "e2e.yml#network-cells-windows": "e2e-network-cells-windows", "e2e.yml#network-cells-windows-doh": "e2e-network-cells-windows", "e2e.yml#network-cells-windows-slow-doh": "e2e-network-cells-windows", "e2e.yml#network-cells-windows-speak": "e2e-network-cells-windows", "e2e.yml#network-cells-windows-connect-https-rr": "e2e-network-cells-windows", "e2e.yml#fakeweb": "e2e-fakeweb", "e2e.yml#fakeweb-windows": "e2e-fakeweb-windows",
         "e2e.yml#host": "e2e-host", "e2e.yml#host-windows": "e2e-host-windows",
@@ -153,3 +155,29 @@ def test_every_workflow_that_takes_the_engine_of_a_round_makes_the_database():
     taking = sorted(name for name, text in texts.items() if "uses: ./.github/actions/engine\n" in text)
     assert {"e2e.yml", "web-tests-part.yml", "official-suite.yml", "firefox-launch-matrix.yml"} <= set(taking), "the reader of the workflows lost some"
     assert [name for name in taking if BUILD not in texts[name]] == []
+
+
+def _jobs_of(text):
+    """{job: its lines without comments} of a workflow (PyYAML is not a dependency of this package)."""
+    body = "\n".join(line for line in text.split("\njobs:\n", 1)[-1].split("\n") if not line.lstrip().startswith("#"))
+    return {m.group(1): m.group(0) for m in re.finditer(r"(?ms)^  ([A-Za-z0-9_-]+):[ ]*\n.*?(?=^  [A-Za-z0-9_-]+:[ ]*\n|\Z)", body)}
+
+
+def _engine_jobs_without_the_database(text):
+    return sorted(job for job, body in _jobs_of(text).items() if "uses: ./.github/actions/engine\n" in body and BUILD not in body)
+
+
+def test_every_job_that_takes_the_engine_of_a_round_makes_the_database():
+    """Judged job by job: a database made by a neighbour job of the same file does nothing for the job that launches."""
+    found = {}
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        without = _engine_jobs_without_the_database(path.read_text(encoding="utf-8").replace("\r\n", "\n"))
+        if without:
+            found[path.name] = without
+    assert found == {}
+
+
+def test_a_job_that_takes_the_engine_and_makes_no_database_is_caught_beside_one_that_does():
+    text = ("on: push\njobs:\n  made:\n    steps:\n      - uses: ./.github/actions/engine\n      - run: python %s\n"
+            "  new:\n    steps:\n      # %s\n      - uses: ./.github/actions/engine\n" % (BUILD, BUILD))
+    assert _engine_jobs_without_the_database(text) == ["new"]

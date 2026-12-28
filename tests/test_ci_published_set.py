@@ -698,12 +698,12 @@ def test_the_publication_writes_the_published_set_once_the_index_serves_it():
     job = text[text.index("\n  published-set:\n"):]
     assert "needs: [already-published, upload, on-index]" in job
     # The branch of the ledger entry, reached by a step: no checkout takes a ref from another job (that step is run in
-    # tests/test_the_dry_run_walks_the_whole_road.py).
+    # tests/test_the_dry_run_walks_the_whole_road.py). It goes into the one pull request of the publication: a line takes no push.
     job = job[:job.index("\n  tag:\n")]
-    assert "BRANCH: ${{ needs.upload.outputs.branch }}" in job and "branch: ${{ steps.ledger.outputs.branch }}" in text and "ref: ${{" not in job
-    assert 'git fetch --no-tags --depth=1 origin "$BRANCH"' in job and "git checkout --quiet --detach FETCH_HEAD" in job
+    assert "needs.upload.outputs.branch != ''" in job and "branch: ${{ steps.ledger.outputs.branch }}" in text and "ref: ${{" not in job
+    assert 'git fetch --no-tags --depth=1 origin "ledger/$VERSION"' in job and "git checkout --quiet --detach FETCH_HEAD" in job
     assert 'python scripts/ci_published_set.py resolve --at-least "$VERSION" --write' in job
-    assert 'git push origin "HEAD:refs/heads/$BRANCH"' in job and "--force" not in job and "push -f" not in job
+    assert 'git push origin "HEAD:refs/heads/ledger/$VERSION"' in job and "--force" not in job and "push -f" not in job
 
 
 # -
