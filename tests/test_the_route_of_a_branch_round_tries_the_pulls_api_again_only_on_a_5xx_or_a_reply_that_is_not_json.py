@@ -13,10 +13,13 @@ The rule (the step and its script are read, and the script is run under bash wit
   every fall says which error, which try of 3 and how long it waits;
 * three falls end in a FAIL that says the API answered a 5xx or a reply that is not JSON three times (never an empty list, never "no pull request");
 * any other error (401, 403, 404, 422, any other text) is the end at once: one try, no wait, a FAIL that names the status and the first line of the body;
-* what the script writes on stdout is the numbers of the pull requests and nothing else, whatever fell before.
+* what the script writes on stdout is the numbers of the pull requests and nothing else, whatever fell before;
+* every base the script asks for is one that the round of a pull request (`on.pull_request` of tests.yml) listens to, and that block narrows nothing but
+  the base: a pull request the branch round leaves the commit to always starts a round (a pull request stacked on another branch is not one).
 """
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
 import shutil
@@ -30,6 +33,7 @@ pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "ci_open_pull_requests.sh"
 BRANCH_YML = ROOT / ".github" / "workflows" / "branch.yml"
+TESTS_YML = ROOT / ".github" / "workflows" / "tests.yml"
 
 # The n-th call answers the file answer.<n> (the last answer repeats): line 1 the exit code, line 2 what is written on stdout, the rest on stderr.
 _GH = """#!/usr/bin/env bash
@@ -213,3 +217,49 @@ def test_an_error_that_is_not_a_5xx_after_a_5xx_ends_there(tmp_path):
 def test_a_missing_input_is_a_fail_before_any_call(tmp_path, missing):
     rc, out, err, args, sleeps = _run(tmp_path, [(0, "7", "")], **{missing: None})
     assert rc == 1 and args == [] and "FAIL ci_open_pull_requests.sh needs %s" % missing in err, (rc, args, err)
+
+
+# ---------------------------------------------------------------------------------------- a round is left to a pull request only if one starts there
+
+
+def _left_to_nobody(script: str, workflow: str) -> list[str]:
+    """Why a pull request the script finds might start no round of tests.yml (empty: every one it can find starts one)."""
+    block = re.search(r"(?m)^  pull_request:\n((?:    .*\n)+)", workflow)
+    assert block, "tests.yml runs on pull requests"
+    keys = re.findall(r"(?m)^    ([a-z-]+):", block.group(1))
+    faults = ["the trigger is narrowed by %s" % key for key in keys if key != "branches"]
+    listened = re.search(r"(?m)^    branches: \[(.*)\]$", block.group(1))
+    assert listened, "the bases of a pull request round are one line: branches: [...]"
+    patterns = [name.strip().strip("'\"") for name in listened.group(1).split(",")]
+    calls = [line for line in script.splitlines() if re.search(r"\bgh api\b.*/pulls\b", line)]
+    assert calls, "the script asks the pulls API"
+    for call in calls:
+        base = re.search(r"-f base=([^\s\"']+)", call)
+        if not base:
+            faults.append("a call asks for the pull requests of every base")
+        elif not any(fnmatch.fnmatchcase(base.group(1), pattern) for pattern in patterns):
+            faults.append("tests.yml does not listen to the base %s" % base.group(1))
+    return faults
+
+
+def test_the_pull_request_the_branch_round_leaves_the_commit_to_starts_a_round():
+    assert _left_to_nobody(SCRIPT.read_text(encoding="utf-8"), TESTS_YML.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize("old, new, fault", [
+    ("-f base=main", "", "every base"),
+    ("-f base=main", "-f base=next", "does not listen to the base next"),
+], ids=["no-base-filter", "a-base-nobody-listens-to"])
+def test_a_script_that_could_find_a_pull_request_without_a_round_is_caught(old, new, fault):
+    script = SCRIPT.read_text(encoding="utf-8")
+    assert old in script
+    faults = _left_to_nobody(script.replace(old, new), TESTS_YML.read_text(encoding="utf-8"))
+    assert faults and fault in faults[0], faults
+
+
+def test_a_trigger_narrowed_by_more_than_the_base_is_caught():
+    workflow = TESTS_YML.read_text(encoding="utf-8")
+    narrowed = workflow.replace("  pull_request:\n", "  pull_request:\n    paths-ignore: ['docs/**']\n", 1)
+    assert narrowed != workflow
+    faults = _left_to_nobody(SCRIPT.read_text(encoding="utf-8"), narrowed)
+    assert faults == ["the trigger is narrowed by paths-ignore"], faults

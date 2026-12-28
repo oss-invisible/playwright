@@ -322,7 +322,10 @@ def test_the_suite_before_the_upload_runs_on_the_workers_of_a_round():
     """What a round proves is the suite on its workers, and the upload takes the files of that signed round: publish.yml runs no suite of its own (one process gave a red on a version number that was then never published)."""
     workflows = _REPO / ".github" / "workflows"
     rounds = _workers_of_the_suite((workflows / "tests.yml").read_text(encoding="utf-8"))
-    assert len(rounds) == 2 and len(set(rounds)) == 1 and rounds[0].startswith("-n 4 --dist loadfile"), rounds
+    # `unit` (the whole suite, and what the row leaves out) and `unit-first` part 6 (what the row leaves out); parts 1-5 run the row by argument file
+    assert len(rounds) == 3 and len(set(rounds)) == 1 and rounds[0].startswith("-n 4 --dist loadfile"), rounds
+    parts = [line for line in (workflows / "tests.yml").read_text(encoding="utf-8").splitlines() if '"@$RUNNER_TEMP/unit_part.txt"' in line]
+    assert len(parts) == 1 and rounds[0] in parts[0], "the parts of the row run on other workers than the suite: %r" % (parts,)
     assert _workers_of_the_suite((workflows / "publish.yml").read_text(encoding="utf-8")) == [], "publish.yml runs a suite of its own: what is uploaded is what the signed round proved"
     assert _workers_of_the_suite("        run: python -m pytest -q\n") == [""], "one process is seen as such"
 

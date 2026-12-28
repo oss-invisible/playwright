@@ -4,8 +4,9 @@ The job `route` of .github/workflows/tests.yml runs it first. It answers three t
 
   * `base`  the branch this tree is compared with: the base of the pull request, `main` for main, the queue and a line of the engine, the branch itself for
             a `release/**` branch, else the nearest of main and release/* (scripts/ci_changed_tests.py);
-  * `key`   the hash of everything that decides a verdict: the tree, the core of the round, the list and the judge of the base, the runner images, the
-            versions the index serves today;
+  * `key`   the hash of everything that decides a verdict: the tree, the core of the round, the list and the judge of the base, the image of every runner it
+            judges on, and what a step installs, downloads or checks out from a place that moves (the versions the index serves today, the patch series, the
+            files of the core's main);
   * `mode`  `full` (the short check, then every job), `short` (the short check only: a push of a branch with no pull request) or `reuse` (nothing runs:
             a green run of a pull request, or of the merge queue, judged the same key; `run` names it).
 
@@ -34,6 +35,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -50,6 +52,14 @@ PROVING_EVENTS = ("pull_request", "merge_group")
 SHORT_JOB = "short check"
 # Read at the commit the round compares with: what judges the unit suite.
 LISTS = ("ci/required-suites.json", "ci/required-suites.d", "ci/retired-tests.json", "scripts/ci_verdict.py")
+# What a step of a round installs from the index with no version of its own, besides what pyproject.toml asks for, and the published package the jobs
+# that compare with a release install as a user does. tests/test_every_install_of_a_round_is_named_by_the_key.py holds every install to these.
+TOOLS = ("pip", "build", "twine", "pytest", "maxminddb", "cryptography", "certifi")
+PUBLISHED = ("invisible-playwright",)
+# The one file a job downloads from a branch that moves: the list of the patch series (web-tests.yml).
+SERIES_URL = "https://raw.githubusercontent.com/oss-invisible/firefox_antidetect_patch/%s/SERIES"
+# What a round reads from the main branch of the core (a checkout with `ref: main`): the regression checker, the retail scripts and the captures.
+CORE_MAIN_READ = ("captures/runner", "scripts/ci_regressions.py", "scripts/ci_skips.py", "scripts/retail")
 
 
 def _git(root, *args):
@@ -88,10 +98,11 @@ def lists_of(commit, root=ROOT):
 
 
 def requirements(pyproject_text):
-    """What the suites install from the index: every dependency and every dev extra, the core aside (the key names the core of the round itself)."""
-    project = tomllib.loads(pyproject_text)["project"]
-    wanted = list(project.get("dependencies", [])) + list(project.get("optional-dependencies", {}).get("dev", []))
-    return [r for r in wanted if not r.replace("_", "-").lower().startswith("invisible-core")]
+    """What the suites install from the index: every dependency (the core of the round with them), every dev extra and the build backend."""
+    data = tomllib.loads(pyproject_text)
+    project = data["project"]
+    return (list(project.get("dependencies", [])) + list(project.get("optional-dependencies", {}).get("dev", []))
+            + list(data.get("build-system", {}).get("requires", [])))
 
 
 def resolved_versions(report):
@@ -99,18 +110,42 @@ def resolved_versions(report):
     return sorted("%s==%s" % (item["metadata"]["name"].lower(), item["metadata"]["version"]) for item in report["install"])
 
 
-def resolve_today(root=ROOT):
+def series_today(root=ROOT):
+    """The sha256 of the list of the patch series, at the commit web-tests.yml reads it at."""
+    ref = subprocess.run([sys.executable, str(root / "wpt_bank" / "folders.py"), "ref"], cwd=str(root), check=True, capture_output=True, text=True,
+                         timeout=60).stdout.strip()
+    with urllib.request.urlopen(SERIES_URL % ref, timeout=60) as reply:
+        return hashlib.sha256(reply.read()).hexdigest()
+
+
+def core_main_today(api=None):
+    """["core-main:<path>@<sha>"] of what a round reads from the core's main: a change of one of them ends the reuse."""
+    found = {entry["path"]: entry["sha"] for entry in (api or gh_api)("repos/%s/git/trees/main?recursive=1" % CORE_REPO)["tree"]}
+    return ["core-main:%s@%s" % (path, found[path]) for path in CORE_MAIN_READ]
+
+
+def resolve_today(root=ROOT, run=subprocess.run, series=series_today, core=core_main_today):
+    """What a round would install and download today. A core of a branch is found through PIP_FIND_LINKS (the action core-from-branch sets it)."""
+    wanted = requirements((root / "pyproject.toml").read_text(encoding="utf-8"))
+    found = {"series@" + series(root), *core()}
     with tempfile.TemporaryDirectory() as tmp:
-        report = Path(tmp) / "report.json"
-        wanted = requirements((root / "pyproject.toml").read_text(encoding="utf-8"))
-        subprocess.run([sys.executable, "-m", "pip", "install", "--dry-run", "--ignore-installed", "--quiet", "--report", str(report), *wanted],
-                       check=True, timeout=300)
-        return resolved_versions(json.loads(report.read_text(encoding="utf-8")))
+        # Three resolutions of their own: a tool or the published package may be at a version the constraints of this tree would forbid.
+        for name, packages in (("project", wanted), ("tools", list(TOOLS)), ("published", list(PUBLISHED))):
+            report = Path(tmp) / (name + ".json")
+            run([sys.executable, "-m", "pip", "install", "--dry-run", "--ignore-installed", "--quiet", "--report", str(report), *packages],
+                check=True, timeout=300)
+            found.update(resolved_versions(json.loads(report.read_text(encoding="utf-8"))))
+    return sorted(found)
+
+
+def images_of(text):
+    """{label: image} of the `label=image` lines of IMAGES: one line for every runner label the round judges on."""
+    return dict(line.partition("=")[::2] for line in text.split())
 
 
 def key_of(tree, core_source, core_sha, images, lists, versions):
     """One hash over everything that decides a verdict. A part that is unknown gives no key ("")."""
-    if not tree or not core_source or not all(images.values()) or not versions:
+    if not tree or not core_source or not images or not all(images.values()) or not versions:
         return ""
     parts = {"tree": tree, "core": [core_source, core_sha], "images": images, "lists": lists, "versions": versions}
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode("utf-8")).hexdigest()
@@ -149,7 +184,7 @@ def route(env, root=ROOT, api=gh_api, resolve=resolve_today):
     base = base_line(event, ref, env.get("ROUND_BASE_REF", ""), branch, root)
     key, proof, tree, lists = "", None, "", {}
     try:
-        images = {"linux": env.get("IMAGE_LINUX", ""), "windows": env.get("IMAGE_WINDOWS", "")}
+        images = images_of(env.get("IMAGES", ""))
         lists = lists_of(lists_commit(event, ref, base, env.get("ROUND_QUEUE_BASE", "")), root)
         tree = _git(root, "rev-parse", "HEAD^{tree}")
         key = key_of(tree, env.get("CORE_SOURCE", ""), env.get("CORE_SHA", ""), images, lists, resolve(root))
@@ -158,7 +193,8 @@ def route(env, root=ROOT, api=gh_api, resolve=resolve_today):
     except (subprocess.SubprocessError, OSError, ValueError, KeyError) as exc:
         print("the key or its proof could not be computed, so the round runs: %s: %s" % (type(exc).__name__, exc))
     mode = mode_of(event, ref, env.get("SHORT") == "true", proof)
-    return {"mode": mode, "base": base, "key": key, "run": str(proof or ""), "tree": tree, "lists": json.dumps(lists, sort_keys=True)}
+    install = "true" if mode == "reuse" and never_reused(event, ref) else ""  # the jobs a reused round starts all the same
+    return {"mode": mode, "base": base, "key": key, "run": str(proof or ""), "tree": tree, "lists": json.dumps(lists, sort_keys=True), "install": install}
 
 
 def may_skip(event, ref, core_available):
@@ -189,6 +225,11 @@ def short_faults(needs, event, ref):
     return faults(needs, may_skip(event, ref, core))
 
 
+def never_reused(event, ref):
+    """The jobs that run even when the rest is reused: the install from the index, on main and in the merge queue."""
+    return ["build", "user-install"] if event == "merge_group" or ref == "refs/heads/main" else []
+
+
 def gate_faults(needs, event, ref):
     """What makes the gate red before it reads any suite."""
     route_job = needs.get("route") or {}
@@ -199,8 +240,8 @@ def gate_faults(needs, event, ref):
         return faults({"short": needs.get("short")})
     if not outputs.get("run"):
         return ["route: a reuse without the run that proves it"]
-    # A reused round still asks what is not part of the key: the identity of the commits, the list, the version.
-    asked = ["core-on-index", "noreply-identity", "list-against-main"] + (["version"] if event in PROVING_EVENTS else [])
+    # A reused round still asks what is not part of the key (the identity of the commits, the list, the version) and what is never reused.
+    asked = ["core-on-index", "noreply-identity", "list-against-main"] + (["version"] if event in PROVING_EVENTS else []) + never_reused(event, ref)
     return faults({job: needs.get(job) for job in asked})
 
 

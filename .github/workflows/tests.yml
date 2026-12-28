@@ -68,35 +68,37 @@ jobs:
   # minutes starts nothing else. When `short` is green the long jobs start together and run to their end. A push of a branch with no pull request
   # runs the short check alone; a push of main, a queue entry and a branch push whose tree was judged already run nothing (job `route`).
   #
-  # The image of each runner is part of the key of a round (scripts/ci_round.py): another image is another round.
-  image-linux:
-    name: the runner image (linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    outputs:
-      image: ${{ steps.image.outputs.image }}
-    steps:
-      - id: image
-        run: echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-
-  image-windows:
-    name: the runner image (windows)
-    runs-on: windows-latest
+  # The image of every runner a round judges on is part of its key (scripts/ci_round.py): another image is another round. The labels are those
+  # of the `runs-on` of this workflow and of every workflow it calls (tests/test_the_key_of_a_round_names_every_runner_image.py).
+  image:
+    name: the runner image (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [ubuntu-latest, ubuntu-24.04, windows-latest, windows-2022, windows-2025]
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 3
     env:
-      TEMP: 'D:\a\_temp'
-      TMP: 'D:\a\_temp'
+      TEMP: ${{ startsWith(matrix.label, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.label, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    # One output for each label (a dot and a dash are not wanted in a name): each leg writes its own, and the job hands out all of them.
     outputs:
-      image: ${{ steps.image.outputs.image }}
+      ubuntu_latest: ${{ steps.image.outputs.ubuntu_latest }}
+      ubuntu_24_04: ${{ steps.image.outputs.ubuntu_24_04 }}
+      windows_latest: ${{ steps.image.outputs.windows_latest }}
+      windows_2022: ${{ steps.image.outputs.windows_2022 }}
+      windows_2025: ${{ steps.image.outputs.windows_2025 }}
     steps:
       - id: image
         shell: bash
-        run: echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+        env:
+          LABEL: ${{ matrix.label }}
+        run: echo "${LABEL//[.-]/_}=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
 
   # The branch this tree is compared with, the key of what would be judged, and whether a green run judged it already (scripts/ci_round.py).
   route:
     name: the route of this round
-    needs: [core-on-index, image-linux, image-windows]
+    needs: [core-on-index, image]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     outputs:
@@ -106,6 +108,7 @@ jobs:
       run: ${{ steps.route.outputs.run }}
       tree: ${{ steps.route.outputs.tree }}
       lists: ${{ steps.route.outputs.lists }}
+      install: ${{ steps.route.outputs.install }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -113,6 +116,10 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
+      # The core of the round, where the index does not serve its pin yet: the resolution below finds its wheel.
+      - uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
       - name: the line, the key of what would be judged, and whether it is judged already
         id: route
         env:
@@ -124,8 +131,12 @@ jobs:
           SHORT: ${{ inputs.short }}
           CORE_SOURCE: ${{ needs.core-on-index.outputs.source }}
           CORE_SHA: ${{ needs.core-on-index.outputs.core_sha }}
-          IMAGE_LINUX: ${{ needs.image-linux.outputs.image }}
-          IMAGE_WINDOWS: ${{ needs.image-windows.outputs.image }}
+          IMAGES: |
+            ubuntu-latest=${{ needs.image.outputs.ubuntu_latest }}
+            ubuntu-24.04=${{ needs.image.outputs.ubuntu_24_04 }}
+            windows-latest=${{ needs.image.outputs.windows_latest }}
+            windows-2022=${{ needs.image.outputs.windows_2022 }}
+            windows-2025=${{ needs.image.outputs.windows_2025 }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: python scripts/ci_round.py
@@ -177,8 +188,7 @@ jobs:
         with:
           short-check: tests.yml:short
           exceptions: |
-            tests.yml:image-linux = the image of the runner is part of the key of the round, read before the round is chosen
-            tests.yml:image-windows = the image of the runner is part of the key of the round, read before the round is chosen
+            tests.yml:image = the images of the runners are part of the key of the round, read before the round is chosen
             tests.yml:core-on-index = the core of the round, which every check installs
             tests.yml:route = it chooses what the round runs
             tests.yml:static = a part of the short check
@@ -205,6 +215,7 @@ jobs:
             real-sites.yml = it starts on a change to its own list and scripts, or when another workflow calls it; inside another round its caller decides what it waits for
             user-install.yml = it starts on a change to PUBLISHED.json or by hand; inside another round its caller decides what it waits for
             linux-deps.yml = it downloads system packages for the job that called it
+            main-cache.yml = it fills the caches of main after a push and judges no change
             release-pr.yml = its checks need `build`, which first waits for the short check of tests.yml on the same commit: a `needs` cannot cross into another workflow
             scratch-branches.yml = a one-minute verdict on the name and the base of a pull request to release/**; it installs nothing
 
@@ -402,6 +413,16 @@ jobs:
     if: needs.core-on-index.outputs.available == 'true' && github.ref != 'refs/heads/main' && needs.route.outputs.mode != 'reuse'
     uses: ./.github/workflows/changed-tests.yml
     with:
+      artifact: ${{ needs.core-on-index.outputs.artifact }}
+
+  # THE BROWSER TESTS THE CHANGE ADDS OR TOUCHES, fifteen times each (changed-browser.yml): ten in a row and five on machines of their own.
+  changed-browser:
+    needs: [route, short, core-on-index]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full'
+    uses: ./.github/workflows/changed-browser.yml
+    with:
+      source: ${{ needs.core-on-index.outputs.source }}
+      core_sha: ${{ needs.core-on-index.outputs.core_sha }}
       artifact: ${{ needs.core-on-index.outputs.artifact }}
 
   # THE RARE REDS (scripts/ci_hunt.py). A pull request whose version is not main's runs each unit leg five times and the e2e three times, side by side,
@@ -1210,7 +1231,8 @@ jobs:
   # THE BUILT PACKAGE OF A LINE ROUND, built once: the suites below run these bytes and `gate` signs them; publish.yml uploads them without building.
   build:
     needs: [route, short, core-on-index]
-    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full'
+    # Also in a reused round of main and of the queue: the install from the index (user-install) is never reused, and it installs these files.
+    if: "!cancelled() && (needs.short.result == 'success' && needs.route.outputs.mode == 'full' || needs.route.outputs.install == 'true')"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1319,7 +1341,7 @@ jobs:
         run: python scripts/ci_real_geoip_check.py
 
   gate:
-    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests, two-looks, route, image-linux, image-windows, static, unit-first, unit-judge, short]
+    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, changed-browser, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests, two-looks, route, image, static, unit-first, unit-judge, short]
     if: always()
     runs-on: ubuntu-latest
     # id-token and attestations are used only on a line round, but a job cannot ask for them by event: every caller of this workflow grants them.
@@ -1456,8 +1478,7 @@ jobs:
           # A full round: every job of it is `success`. `failure`, `cancelled` and `skipped` are red alike.
           for pair in \
             "route=${{ needs.route.result }}" \
-            "image-linux=${{ needs.image-linux.result }}" \
-            "image-windows=${{ needs.image-windows.result }}" \
+            "image=${{ needs.image.result }}" \
             "core-on-index=${{ needs.core-on-index.result }}" \
             "static=${{ needs.static.result }}" \
             "english=${{ needs.english.result }}" \
@@ -1471,6 +1492,7 @@ jobs:
             "list-against-main=${{ needs.list-against-main.result }}" \
             "noreply-identity=${{ needs.noreply-identity.result }}" \
             "version-raised=${{ needs.version-raised.result }}" \
+            "changed-browser=${{ needs.changed-browser.result }}" \
             "unit-first=${{ needs.unit-first.result }}" \
             "unit-judge=${{ needs.unit-judge.result }}" \
             "short=${{ needs.short.result }}" \

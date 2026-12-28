@@ -1831,7 +1831,7 @@
   "added": "2026-12-18"
  },
  {
-  "test": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_both_rounds_when_no_pull_request_covers_the_commit",
+  "test": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_the_short_round_when_no_pull_request_covers_the_commit",
   "os": [
    "linux",
    "windows"
@@ -1839,7 +1839,12 @@
   "defect": "a push of a branch without a pull request ran neither tests.yml nor e2e.yml: both run on pull requests against main and on main only, so a branch was judged only once someone opened a pull request",
   "fix": "oss-invisible/playwright@9ed500cf58c9d1d7de95b5a2ef3d66eee9171339",
   "pr": "oss-invisible/playwright#696",
-  "added": "2026-12-18"
+  "added": "2026-12-18",
+  "replaced": {
+   "old": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_both_rounds_when_no_pull_request_covers_the_commit",
+   "why": "a push of a branch without a pull request runs the short check alone; every suite, the e2e included, runs on the pull request",
+   "pr": "oss-invisible/playwright#__PR__"
+  }
  },
  {
   "test": "tests/test_dualstack_proxies.py::test_a_names_only_socks5_proxy_refuses_an_address_written_as_a_name_with_reply_2",

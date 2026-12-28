@@ -124,12 +124,44 @@ def test_a_declared_skip_never_covers_a_failure(result):
     assert ROUND.short_faults(needs, *MAIN) == ["wheel: %s" % result]
 
 
+QUEUE = ("merge_group", "refs/heads/gh-readonly-queue/main/pr-7")
+
+
 def test_a_reused_round_still_asks_what_is_not_part_of_the_key():
-    needs = _ok("core-on-index", "noreply-identity", "list-against-main", route={"mode": "reuse", "run": "5"})
+    needs = _ok("core-on-index", "noreply-identity", "list-against-main", "build", "user-install", route={"mode": "reuse", "run": "5"})
     assert ROUND.gate_faults(needs, *MAIN) == []
-    assert ROUND.gate_faults(needs, "merge_group", "refs/heads/gh-readonly-queue/main/pr-7") == ["version: missing"]
+    assert ROUND.gate_faults(needs, *QUEUE) == ["version: missing"]
     needs["list-against-main"] = {"result": "failure"}
     assert ROUND.gate_faults(needs, *MAIN) == ["list-against-main: failure"]
+
+
+@pytest.mark.parametrize("of_the_round", [MAIN, QUEUE])
+def test_the_install_from_the_index_is_never_reused(of_the_round):
+    needs = _ok("core-on-index", "noreply-identity", "list-against-main", "version", route={"mode": "reuse", "run": "5"})
+    needs.update({"build": {"result": "skipped"}, "user-install": {"result": "skipped"}})
+    assert ROUND.gate_faults(needs, *of_the_round) == ["build: skipped", "user-install: skipped"]
+
+
+def test_a_reused_push_of_a_branch_installs_nothing():
+    assert ROUND.never_reused(*OF_A_BRANCH) == []
+
+
+def test_the_build_of_a_reused_round_runs_where_the_gate_asks_for_it():
+    condition = re.search(r'(?m)^    if: "(.*)"$', _job("build")).group(1)
+    assert condition.endswith("|| needs.route.outputs.install == 'true')")
+    assert re.search(r"(?m)^      install: \$\{\{ steps\.route\.outputs\.install \}\}$", _job("route"))
+    assert re.search(r"(?m)^    needs: \[build, core-on-index\]\n    if: \"!cancelled\(\) && needs\.build\.result == 'success'\"$", _job("user-install"))
+
+
+@pytest.mark.parametrize("job", ["real-sites", "launch-matrix", "real-geoip-database"])
+def test_the_real_sites_and_their_like_run_on_a_line_only_and_a_line_never_reuses(job):
+    assert "startsWith(github.ref, 'refs/heads/engine/')" in re.search(r"(?m)^    if: .*$", _job(job)).group(0)
+    assert ROUND.mode_of("push", "refs/heads/engine/firefox-81", False, 5) == "full"
+
+
+def test_the_hunt_reads_no_key():
+    hunt = (ROOT / ".github" / "workflows" / "e2e-hunt.yml").read_text(encoding="utf-8")
+    assert "ci_round" not in hunt and "round-key" not in hunt
 
 
 def test_a_reuse_without_the_run_that_proves_it_is_red():
@@ -184,16 +216,16 @@ def test_no_other_run_proves_a_key(artifact, run):
     assert _proof(artifact, **run) is None
 
 
-FULL_KEY = {"tree": "t", "core_source": "index", "core_sha": "1.0.0", "images": {"linux": "u1", "windows": "w1"}, "lists": {"a": "b"}, "versions": ["x==1"]}
+FULL_KEY = {"tree": "t", "core_source": "index", "core_sha": "1.0.0", "images": {"ubuntu-latest": "u1", "windows-latest": "w1"}, "lists": {"a": "b"}, "versions": ["x==1"]}
 
 
-@pytest.mark.parametrize("part, unknown", [("tree", ""), ("core_source", ""), ("images", {"linux": "u1", "windows": ""}), ("versions", [])])
+@pytest.mark.parametrize("part, unknown", [("tree", ""), ("core_source", ""), ("images", {"ubuntu-latest": "u1", "windows-latest": ""}), ("images", {}), ("versions", [])])
 def test_a_part_of_the_key_that_is_unknown_gives_no_key(part, unknown):
     assert ROUND.key_of(**dict(FULL_KEY, **{part: unknown})) == ""
 
 
 @pytest.mark.parametrize("part, other", [
-    ("tree", "u"), ("core_source", "branch"), ("core_sha", "1.0.1"), ("images", {"linux": "u2", "windows": "w1"}), ("lists", {"a": "c"}),
+    ("tree", "u"), ("core_source", "branch"), ("core_sha", "1.0.1"), ("images", {"ubuntu-latest": "u2", "windows-latest": "w1"}), ("lists", {"a": "c"}),
     ("versions", ["x==2"]),
 ])
 def test_every_part_of_the_key_changes_it(part, other):
@@ -214,7 +246,7 @@ def _repository(tmp_path):
 
 def _env(**extra):
     return dict({"ROUND_EVENT": "push", "ROUND_REF": "refs/heads/main", "REPO": "o/r", "CORE_SOURCE": "index", "CORE_SHA": "1.0.0",
-                 "IMAGE_LINUX": "u", "IMAGE_WINDOWS": "w"}, **extra)
+                 "IMAGES": "ubuntu-latest=u\nwindows-latest=w\n"}, **extra)
 
 
 def _proving(path):
@@ -226,13 +258,23 @@ def _proving(path):
 def test_a_push_of_main_whose_key_a_pull_request_judged_is_reused(tmp_path):
     found = ROUND.route(_env(), _repository(tmp_path), _proving, lambda root: ["x==1"])
     assert (found["mode"], found["run"], found["base"]) == ("reuse", "11", "main") and len(found["key"]) == 64
+    assert found["install"] == "true"
+
+
+def test_a_reused_round_starts_the_install_only_where_it_is_never_reused(tmp_path):
+    repository = _repository(tmp_path)
+    subprocess.run(["git", "-C", str(repository), "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
+    branch = ROUND.route(_env(ROUND_REF=OF_A_BRANCH[1], ROUND_BRANCH="fix/x"), repository, _proving, lambda root: ["x==1"])
+    assert (branch["mode"], branch["install"]) == ("reuse", "")
+    unproved = ROUND.route(_env(), repository, lambda path: {"artifacts": []}, lambda root: ["x==1"])
+    assert (unproved["mode"], unproved["install"]) == ("full", "")
 
 
 def test_a_route_that_cannot_compute_its_key_runs_the_round(tmp_path, capsys):
     def broken(root):
         raise OSError("the index is down")
     found = ROUND.route(_env(), _repository(tmp_path), _proving, broken)
-    assert (found["mode"], found["run"], found["key"]) == ("full", "", "")
+    assert (found["mode"], found["run"], found["key"], found["install"]) == ("full", "", "", "")
     assert "the round runs" in capsys.readouterr().out
 
 

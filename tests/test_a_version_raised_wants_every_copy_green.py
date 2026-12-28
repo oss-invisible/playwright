@@ -234,7 +234,7 @@ def test_no_declared_skip_of_the_gate_admits_a_job_that_has_to_run():
         "web-tests / verdict", "web-tests / linux part 0", "e2e / e2e (windows, part 1)", "e2e / e2e (dualstack, linux, pair 1)",
         "the suite list against main", "the README promises nothing it cannot support",
         "two-looks", "two-looks / look (ubuntu-24.04, new-page, 1)", "two-looks / first look", "two-looks / verdict",
-        "route", "static", "image-linux", "image-windows", "short check", "unit-first", "unit-judge", "user-install",
+        "route", "static", "image", "the runner image (ubuntu-24.04)", "short check", "unit-first", "unit-judge", "user-install",
     ]
     assert [n for n in must_run if _admitted(n, patterns)] == []
     # and each skip of a line round that leaves the version alone is still declared, the names with a comma included
