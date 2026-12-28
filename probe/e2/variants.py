@@ -22,24 +22,17 @@ import zlib
 from pathlib import Path
 
 #: (file, text, what stands in its place, how many times the text is there). ``toString`` takes the arguments and does nothing.
-NO_PROXY_FILTER = (
-    ("juggler/EarlyProxyHold.js", ".registerChannelFilter(", ".toString(", 1),
-    ("juggler/NetworkObserver.js", ".registerChannelFilter(", ".toString(", 1),
-)
-NO_TAP = (("juggler/NetworkObserver.js", ".start(", ".toString(", 1),)
 NO_PAGE_ACTORS = (("juggler/components/Juggler.js", "registerFrameActors();", "registerFrameActors.toString();", 1),)
 
 PRIVATE = "from the file"
 #: arm -> its edits
 VARIANTS = {
     "ours": (),
-    "neither": NO_PROXY_FILTER + NO_TAP,
-    "noactors": NO_PROXY_FILTER + NO_TAP + NO_PAGE_ACTORS,
-    "p1": PRIVATE,
-    "p12": PRIVATE,
+    "bare": NO_PAGE_ACTORS,
+    "a1": PRIVATE,
+    "a12": PRIVATE,
+    "a123": PRIVATE,
 }
-#: arms whose pages no client can drive: they measure themselves
-PAGELESS = {"noactors"}
 
 
 def entries(data):

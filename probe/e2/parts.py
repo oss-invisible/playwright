@@ -1,22 +1,31 @@
 """Probe: where do the milliseconds go in a frame of another site (F290) and in the load of a long page (F372, F460)?
 
 A measurement, not a test, never merged. The pages and the servers are those of the tests of the package (``tests/`` at the
-commit the job checks out). Every arm takes parts of the engine's JavaScript away; all arms of a machine run at once and
-take turns, so the differences are paired.
+commit the job checks out). All arms of a machine run at once, each with a browser of its own, and take turns, so the
+differences are paired.
 
-Arms
-  ours            the package with the engine under test, unchanged.
-  ours-<copy>     the same with a copy of probe/e2/variants.py: the calls its edits name do nothing.
-                  A copy whose pages no client can drive (``variants.PAGELESS``) gets its first address on its command
-                  line, and the page takes every next step from the answer to its own post.
-  engine-user     the unchanged copy started as retail-user: no client at all.
+Arms of the frame scenarios
+  ours            the package with the engine under test, unchanged, driven by its client.
+  ours-<copy>     the same with a copy of probe/e2/variants.py.
   retail-user     Mozilla's release, a profile used once before, the address on the command line while it was closed,
                   nobody driving it.
   retail          Mozilla's release driven by its Marionette, as the test drives it.
 
+Arms of long-new and long-same: every one is driven by Marionette with the same gesture (new window, sized as the page of
+ours, SETTLE_S, Navigate), every profile is new.
+  retail          Mozilla's release.
+  engine          the engine under test with no package at all.
+  ours-bare       the package, the copy whose page processes get no actors; its client attaches to no window.
+  ours-unattached the package, unchanged; its client attaches to no window.
+  ours            the package as it is used: its client attaches to every window.
+  ours-<copy>     the same with a copy of probe/e2/variants.py.
+
+Arms of long-new-settled: the gesture of the client against the one of retail, with and without SETTLE_S before the goto.
+
 Phases: ``fresh`` right after the start of the browsers, ``rest`` after REST_S seconds in which every browser stood still.
 
-Rows: ``TRIAL {json}``, numbers and names of arms only. Times in ms. The run ends red when an arm gave no reading.
+Rows: ``TRIAL {json}``, numbers and names of arms only. Times in ms. The run ends red when an arm gave no reading, or
+when in some turn the arms differ on "the page is in another process than the first document of its window".
 ``--smoke``: two loads per arm, to see that every arm works; its numbers are not a measure.
 """
 from __future__ import annotations
@@ -43,22 +52,26 @@ import variants  # noqa: E402
 WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
 CASE = "1920x1080-dpr1.0"
-#: arm of the package -> the copy it runs
-COPY = {("ours" if name == "ours" else "ours-" + name): name for name in variants.VARIANTS}
-PAGELESS = tuple(arm for arm, copy in COPY.items() if copy in variants.PAGELESS)
-DRIVEN = tuple(arm for arm in COPY if arm not in PAGELESS)
+#: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
+COPY = {"ours": "ours", "ours-a1": "a1", "ours-a12": "a12", "ours-a123": "a123", "ours-bare": "bare", "ours-unattached": "ours",
+        "ours-client": "ours", "ours-client-2s": "ours", "engine": "ours"}
 #: arms whose edits are not published: an error of theirs may quote them, so only its type leaves the machine
 UNPUBLISHED = tuple(arm for arm, copy in COPY.items() if variants.VARIANTS[copy] == variants.PRIVATE)
-SELF = PAGELESS + ("engine-user", "retail-user")        # driven by their own page
-ARMS = DRIVEN + SELF + ("retail",)
+ARMS_OF = {
+    "f290-new": ("ours", "ours-a1", "ours-a12", "ours-a123", "retail-user", "retail"),
+    "f290-warm": ("ours", "ours-a1", "ours-a12", "ours-a123", "retail-user", "retail"),
+    "long-new": ("engine", "ours-bare", "ours-unattached", "ours", "ours-a123", "retail"),
+    "long-same": ("engine", "ours-bare", "ours-unattached", "ours", "ours-a123", "retail"),
+    "long-new-settled": ("ours-client", "ours-client-2s", "retail-0s", "retail-2s"),
+}
 #: Turns of each phase: (fresh, rest).
-TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (8, 24)}
+TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (8, 24), "long-new-settled": (8, 24)}
 REST_S = 30
-#: arms a scenario runs without: the frame scenarios take the first change alone, and with the second one the frame of
-#: another site never told its time (run 52328032586, 4 of 4 jobs)
-LEFT_OUT = {"f290-new": ("ours-p12",), "f290-warm": ("ours-p12",)}
 SMOKE = False
-LONG_READINGS = ("dom_content_loaded", "load", "longest_gap")
+LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
+#: The process of the document the selected tab of the newest window shows.
+PID_JS = """const w = Array.from(Services.wm.getEnumerator("navigator:browser")).pop();
+return JSON.stringify(w.gBrowser.selectedBrowser.browsingContext.currentWindowGlobal.osPid);"""
 
 
 def row(**values):
@@ -197,10 +210,10 @@ class Failed:
             error=type(error).__name__ if arm in UNPUBLISHED else told(error))
 
 
-def take_turns(scenario, machine, visit, failed, pause, times, keep, summarise):
+def take_turns(scenario, machine, visit, failed, pause, keep, summarise):
     """``visit(arm)`` for every arm in a Williams square, the fresh turns and then, after the rest, the others."""
     fresh, rest = (1, 1) if SMOKE else TURNS[scenario]
-    square = orders(list(ARMS))
+    square = orders(list(ARMS_OF[scenario]))
     turn = (machine - 1) % len(square)
     for phase, turns in (("fresh", fresh), ("rest", rest)):
         if phase == "rest":
@@ -235,6 +248,8 @@ def f290(scenario, machine, failed):
     from _window_origin import CASES, DEADLINE_S
 
     keep_site = scenario == "f290-warm"
+    arms = ARMS_OF[scenario]
+    driven, alone = tuple(a for a in arms if a in COPY), ("retail-user",)
     # Every arm reads the same bytes: the answer to the post is empty for the driven arms and the next address for the others.
     sent = b"body: JSON.stringify(e.data)});"
     assert case._PAGES["/top"].count(sent) == 1, "the page of the test changed"
@@ -258,10 +273,10 @@ def f290(scenario, machine, failed):
             case.LocalServer.__init__(self, ("0.0.0.0", 0), Onward)
             self.times, self.arrived, self.onward = {}, {}, queue.Queue()
 
-    sites = {arm: OnwardSite() if arm in SELF else case._Site() for arm in ARMS}
+    sites = {arm: OnwardSite() if arm in alone else case._Site() for arm in arms}
     for site in sites.values():
         threading.Thread(target=site.serve_forever, daemon=True).start()
-    times = {phase: {arm: [] for arm in ARMS} for phase in ("fresh", "rest")}
+    times = {phase: {arm: [] for arm in arms} for phase in ("fresh", "rest")}
     counter = [0]
 
     def address():
@@ -279,7 +294,7 @@ def f290(scenario, machine, failed):
 
     own, releases, pages = {}, [], {}
     try:
-        for arm in DRIVEN:
+        for arm in driven:
             try:
                 own[arm] = Own()
                 own[arm].open(arm)
@@ -288,15 +303,9 @@ def f290(scenario, machine, failed):
                 failed.add(arm, error)
         shape = own["ours"].call(lambda: pages["ours"].evaluate("[outerWidth, outerHeight]"))
         row(kind="note", scenario=scenario, machine=machine, outer=shape)
-        for arm in PAGELESS:
+        for arm in alone:
             try:
-                own[arm] = Own()
-                first(arm, lambda url, arm=arm: own[arm].open(arm, extra_args=on_the_command_line(url, shape)))
-            except Exception as error:  # noqa: BLE001
-                failed.add(arm, error)
-        for arm, binary in (("engine-user", binary_of("ours")), ("retail-user", retail_executable())):
-            try:
-                release = user_release(binary, {})
+                release = user_release(retail_executable(), {})
                 releases.append(release)
                 window_of(release, shape)
                 first(arm, release.start)
@@ -307,11 +316,11 @@ def f290(scenario, machine, failed):
         reference.warm = True
         with reference as session:
             session.set_window_size(tuple(shape))
-            served = dict.fromkeys(ARMS, 0)
+            served = dict.fromkeys(arms, 0)
 
             def visit(arm):
                 served[arm] += 1
-                if arm in SELF:
+                if arm in alone:
                     name = "u%d" % served[arm]
                     arrived = sites[arm].arrived[name] = threading.Event()
                     sites[arm].onward.put(url_of(arm, name))
@@ -331,12 +340,11 @@ def f290(scenario, machine, failed):
                 if not keep_site:
                     threading.Event().wait(case.PAUSE_MS / 1000)
 
-            take_turns(scenario, machine, visit, failed, pause, times, keep,
+            take_turns(scenario, machine, visit, failed, pause, keep,
                        lambda phase: arm_rows(scenario, machine, phase, "ms", times[phase]))
     finally:
-        for arm in SELF:
-            if isinstance(sites[arm], OnwardSite):
-                sites[arm].onward.put("")
+        for arm in alone:
+            sites[arm].onward.put("")
         for release in releases:
             release.remove()
         for browser in own.values():
@@ -344,181 +352,235 @@ def f290(scenario, machine, failed):
         for site in sites.values():
             site.shutdown()
             site.server_close()
-    return [arm for arm in ARMS if not times["rest"][arm]]
+    return [arm for arm in arms if not times["rest"][arm]]
 
 
 # --- F372 and F460: a long page in another language ---------------------------------------------------------------
 
-#: What the page tells by itself, 2.1 s after its load: the times of ``READ_JS`` of the test. Before the script of the test, in every arm.
-REPORTER = """<script>addEventListener('load', () => setTimeout(() => {
-  const n = performance.getEntriesByType('navigation')[0], p = window.probe;
-  fetch('/report', {method: 'POST', body: JSON.stringify({dom_content_loaded: n.domContentLoadedEventEnd - n.responseEnd,
-    load: n.loadEventEnd - n.responseEnd, longest_gap: p.gap, inner: [innerWidth, innerHeight], shown: document.visibilityState})})
-  .then(r => r.text()).then(t => {
-    if (t === 'again') location.href = location.href;
-    else if (t === 'close') close();
-    else if (t === 'next') { open(location.href, '_blank', 'noopener'); close(); }
-  });
-}, 2100));</script>"""
-#: What an arm that opens its next window itself needs.
-OPENS_ITSELF = {"dom.disable_open_during_load": False, "browser.link.open_newwindow": 2, "dom.allow_scripts_to_close_windows": True}
+def profiles_of(folder):
+    """The ``-profile`` folders of the running engine processes whose executable is under ``folder``."""
+    import psutil
+
+    under = os.path.normcase(os.path.realpath(folder)) + os.sep
+    found = set()
+    for process in psutil.process_iter(["exe", "cmdline"]):
+        exe, command = process.info["exe"], process.info["cmdline"]
+        if exe and command and "-profile" in command[:-1] and os.path.normcase(os.path.realpath(exe)).startswith(under):
+            found.add(command[command.index("-profile") + 1])
+    return found
+
+
+def attached(profile):
+    """A Marionette session on a browser that is already running, and the driver the test has for retail."""
+    import webfont_probe
+    from _retail_reference import RetailDriver, RetailSession
+
+    session = RetailSession.__new__(RetailSession)
+    session._marionette = webfont_probe._Marionette(webfont_probe.marionette_active_port(Path(profile), timeout=120))
+    session._context = None
+    session._marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
+    return RetailDriver(session)
+
+
+def pid_of(session):
+    return json.loads(session.call("chrome", "WebDriver:ExecuteScript", {"script": PID_JS, "args": []})["value"])
+
+
+def unlike(changes):
+    """The turns in which the arms do not agree on "the process changed after the answer": ``changes`` is
+    {turn: {arm: True or False}}."""
+    return sorted(turn for turn, by_arm in changes.items() if len(set(by_arm.values())) > 1)
+
+
+def process_rows(scenario, machine, changes):
+    """One row per arm and one for the check. True when some turn differs."""
+    arms = sorted({arm for by_arm in changes.values() for arm in by_arm})
+    for arm in arms:
+        seen = [by_arm[arm] for by_arm in changes.values() if arm in by_arm]
+        row(kind="process", scenario=scenario, machine=machine, arm=arm, changed=sum(seen), n=len(seen))
+    differ = unlike(changes)
+    row(kind="check", scenario=scenario, machine=machine, turns=len(changes), differ=len(differ),
+        first=[["%s-%d" % turn, changes[turn]] for turn in differ[:3]])
+    return bool(differ)
 
 
 def long_page(scenario, machine, failed):
+    import _marionette
     import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as case
+    from _hundred_scripts import PAGE_SIZE, SETTLE_S, size_as_page
     from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession, retail_executable
-    from _stock_twin import RETAIL_FOCUS_PREFS
-    from _window_origin import CASES
+    from _stock_twin import PRODUCT_FOCUS_PREFS, RETAIL_FOCUS_PREFS
+    from _waits import wait_until
+    from _window_origin import CASES, DEADLINE_S
+    from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import _fresh_page
 
+    arms = ARMS_OF[scenario]
     same_page = scenario == "long-same"
-
-    def reporting(site, arm):
-        site.reports, site.answers = queue.Queue(), queue.Queue()
-
-        def do_POST(handler):
-            body = handler.rfile.read(int(handler.headers.get("Content-Length", 0)))
-            answer = ""
-            if arm in SELF:  # the page waits for its next step
-                site.reports.put(json.loads(body))
-                try:
-                    answer = site.answers.get(timeout=900)
-                except queue.Empty:
-                    pass
-            data = answer.encode("ascii")
-            handler.send_response(200)
-            handler.send_header("Content-Type", "text/plain")
-            handler.send_header("Content-Length", str(len(data)))
-            handler.end_headers()
-            handler.wfile.write(data)
-
-        site._handler = type("Reporting", (site._handler,), {"do_POST": do_POST})
-        return site
-
-    sites = {arm: reporting(case._Site(REPORTER), arm) for arm in ARMS}
-    times = {phase: {reading: {arm: [] for arm in ARMS} for reading in LONG_READINGS} for phase in ("fresh", "rest")}
-    sizes, shown = {}, {}
+    #: ms between the window and the goto of the arm
+    delays = {arm: 0 if arm in ("ours-client", "retail-0s") else int(SETTLE_S * 1000) for arm in arms}
+    sites = {arm: case._Site() for arm in arms}
+    times = {phase: {reading: {arm: [] for arm in arms} for reading in LONG_READINGS} for phase in ("fresh", "rest")}
+    sizes, changes = {}, {}
+    own, sessions, drivers = {}, {}, {}
     for site in sites.values():
         site.__enter__()
-    own, releases, drivers = {}, {}, {}
 
-    def report_of(arm):
-        told_by_page = sites[arm].reports.get(timeout=90)
-        sizes[arm] = told_by_page["inner"]
-        shown.setdefault(arm, {}).setdefault(told_by_page["shown"], 0)
-        shown[arm][told_by_page["shown"]] += 1
-        return told_by_page
+    def ready(page):
+        wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
 
+    def launch(arm, persistent, extra_args=()):
+        folder = Path(os.environ["VARIANTS_DIR"]) / COPY[arm]
+        before = profiles_of(folder)
+        extra = _marionette.launch(PRODUCT_FOCUS_PREFS)
+        extra["extra_args"] += list(extra_args)
+        if persistent:
+            extra["profile_dir"] = tempfile.mkdtemp(prefix="e2-profile-")
+        own[arm] = Own()
+        own[arm].open(arm, **extra)
+        if persistent:
+            return extra["profile_dir"]
+        if not extra_args:                  # no window at start-up: Marionette answers once there is one
+            page = own[arm].call(lambda: own[arm].browser.new_context().new_page())
+            drivers[arm] = PlaywrightDriver(page, None)
+        wait_until(lambda: profiles_of(folder) - before, 60, lambda: threading.Event().wait(0.2))
+        new = profiles_of(folder) - before
+        assert len(new) == 1, "%d new profiles" % len(new)
+        return new.pop()
+
+    def release(arm, binary):
+        reference = RetailSession(binary, CASES[CASE][0], prefs=RETAIL_FOCUS_PREFS, hidden=True)
+        reference.__enter__()
+        sessions[arm] = reference
+        drivers[arm] = RetailDriver(reference)
+
+    def client_visit(arm):
+        def steps():                        # in the thread of the client of this arm
+            with _fresh_page(drivers[arm]) as page:
+                session, first = marionettes[arm].session, None
+                if delays[arm]:
+                    first = pid_of(session)
+                    page.wait_for_timeout(delays[arm])
+                page.goto(sites[arm].url("/page"))
+                page.move(960, 540)
+                ready(page)
+                after = None if first is None else pid_of(session)
+                return page.eval(case.READ_JS)["times"], page.eval(PAGE_SIZE), None if first is None else after != first
+
+        return own[arm].call(steps)
+
+    def marionette_visit(arm, size):
+        driver = drivers[arm] if arm in sessions else marionettes[arm]
+        session = driver.session
+        with case._new_window(driver) as page:
+            size_as_page(page, size)
+            first = None
+            if delays[arm]:
+                if not same_page:
+                    first = pid_of(session)
+                page.wait_for_timeout(delays[arm])
+            if same_page:
+                page.goto(sites[arm].url("/page"))
+                ready(page)
+                first = pid_of(session)
+            page.goto(sites[arm].url("/page"))
+            ready(page)
+            after = None if first is None else pid_of(session)
+            return page.eval(case.READ_JS)["times"], page.eval(PAGE_SIZE), None if first is None else after != first
+
+    marionettes, size, shape, red = {}, None, None, False
     try:
-        for arm in DRIVEN:
+        for arm in arms:                    # the first arm of ours gives the size every window is sized to
+            if arm not in ("ours", "ours-a123", "ours-client", "ours-client-2s"):
+                continue
             try:
-                own[arm] = Own()
-                own[arm].open(arm)
-
-                def base(arm=arm):
-                    page = own[arm].browser.new_context().new_page()
-                    drivers[arm] = PlaywrightDriver(page, None)
-                    return page
-
-                page = own[arm].call(base)
-                if arm == "ours":
-                    shape = own[arm].call(lambda: page.evaluate("[outerWidth, outerHeight]"))
-                got = own[arm].call(lambda arm=arm: case._load(sites[arm], drivers[arm], False, False))
-                sizes[arm] = got["inner"]
-            except Exception as error:  # noqa: BLE001
-                failed.add(arm, error)
-        size = sizes["ours"]
-        for arm in PAGELESS:
-            try:
-                own[arm] = Own()
-                own[arm].open(arm, extra_args=on_the_command_line(sites[arm].url("/page"), shape), extra_prefs=OPENS_ITSELF)
-                report_of(arm)
-            except Exception as error:  # noqa: BLE001
-                failed.add(arm, error)
-        for arm, binary in (("engine-user", binary_of("ours")), ("retail-user", retail_executable())):
-            try:
-                releases[arm] = user_release(binary, {"dom.allow_scripts_to_close_windows": True})
-                window_of(releases[arm], shape)
-                sites[arm].answers.put("")          # the first window stays open
-                releases[arm].start(sites[arm].url("/page"))
-                report_of(arm)
-            except Exception as error:  # noqa: BLE001
-                failed.add(arm, error)
-
-        reference = RetailSession(retail_executable(), CASES[CASE][0], prefs=RETAIL_FOCUS_PREFS, hidden=True)
-        reference.warm = True
-        with reference as session:
-            retail = RetailDriver(session)
-            got = case._load(sites["retail"], retail, False, False, size)
-            sizes["retail"] = got["inner"]
-
-            def visit(arm):
-                if arm in releases:
-                    while not sites[arm].reports.empty():
-                        sites[arm].reports.get_nowait()
-                    for answer in (("again", "close") if same_page else ("close",)):
-                        sites[arm].answers.put(answer)
-                    releases[arm].start("-new-window", sites[arm].url("/page"), waiting=False, log=False)
-                    for _ in range(2 if same_page else 1):
-                        told_by_page = report_of(arm)
-                    threading.Event().wait(0.5)     # the window closes itself after the answer
-                    return told_by_page
-                if arm in PAGELESS:                 # its page is waiting for the answer
-                    sites[arm].answers.put("again" if same_page else "next")
-                    told_by_page = report_of(arm)
-                    threading.Event().wait(0.5)
-                    return told_by_page
-                if arm == "retail":
-                    got = case._load(sites[arm], retail, same_page, False, size)
+                persistent = arm in ("ours", "ours-a123")
+                profile = launch(arm, persistent)
+                marionettes[arm] = attached(profile)
+                if persistent:
+                    page = own[arm].call(own[arm].browser.new_page)
                 else:
-                    got = own[arm].call(lambda: case._load(sites[arm], drivers[arm], same_page, False))
-                sizes[arm] = got["inner"]
-                return got["times"]
+                    page = drivers[arm].page
+                if size is None:
+                    size = own[arm].call(lambda: page.evaluate("[innerWidth, innerHeight]"))
+                    shape = own[arm].call(lambda: page.evaluate("[outerWidth, outerHeight]"))
+                if persistent:
+                    own[arm].call(page.close)
+            except Exception as error:  # noqa: BLE001
+                failed.add(arm, error)
+        row(kind="note", scenario=scenario, machine=machine, size=size, outer=shape)
+        for arm in arms:
+            try:
+                if arm in ("ours-bare", "ours-unattached"):
+                    marionettes[arm] = attached(launch(arm, False, on_the_command_line("about:blank", shape)))
+                elif arm == "engine":
+                    release(arm, binary_of("ours"))
+                elif arm.startswith("retail"):
+                    release(arm, retail_executable())
+            except Exception as error:  # noqa: BLE001
+                failed.add(arm, error)
 
-            def keep(phase, arm, got):
-                for reading in LONG_READINGS:
-                    times[phase][reading][arm].append(got[reading])
+        served = dict.fromkeys(arms, 0)
 
-            def summarise(phase):
-                for reading in LONG_READINGS:
-                    arm_rows(scenario, machine, phase, reading, times[phase][reading])
+        def visit(arm):
+            served[arm] += 1
+            if arm.startswith("ours-client"):
+                return client_visit(arm)
+            return marionette_visit(arm, size)
 
-            take_turns(scenario, machine, visit, failed, lambda: None, times, keep, summarise)
-            row(kind="note", scenario=scenario, machine=machine, inner=sizes, shown=shown)
+        def keep(phase, arm, got):
+            times_of, sizes[arm], changed = got
+            times_of["after_dcl"] = times_of["load"] - times_of["dom_content_loaded"]
+            for reading in LONG_READINGS:
+                times[phase][reading][arm].append(times_of[reading])
+            if changed is not None:
+                changes.setdefault((phase, len(times[phase]["load"][arm])), {})[arm] = changed
+
+        def summarise(phase):
+            for reading in LONG_READINGS:
+                arm_rows(scenario, machine, phase, reading, times[phase][reading])
+
+        take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
+        row(kind="note", scenario=scenario, machine=machine, inner=sizes, served=served)
+        red = process_rows(scenario, machine, changes)
     finally:
-        for arm in SELF:
-            sites[arm].answers.put("")
-        for release in releases.values():
-            release.remove()
+        for driver in marionettes.values():
+            driver.session._marionette.close()
+        for reference in sessions.values():
+            try:
+                reference.__exit__(None, None, None)
+            except Exception as error:  # noqa: BLE001
+                row(kind="error", scenario=scenario, machine=machine, arm="close", error=type(error).__name__)
         for browser in own.values():
             browser.close()
         for site in sites.values():
             site.__exit__(None, None, None)
-    return [arm for arm in ARMS if not times["rest"]["load"][arm]]
+    if red:
+        RED.append("process")
+    return [arm for arm in arms if not times["rest"]["load"][arm]]
 
 
 # --- the table ----------------------------------------------------------------------------------------------------
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
-    ("P1 taken away", "ours", "ours-p1"),
-    ("P1 and P2 taken away", "ours", "ours-p12"),
-    ("P2 on top of P1", "ours-p1", "ours-p12"),
-    ("proxy filter and network tap", "ours", "ours-neither"),
-    ("actors in the page process", "ours-neither", "ours-noactors"),
-    ("P1 and P2 against no actors at all", "ours-p12", "ours-noactors"),
-    ("binary, against retail", "engine-user", "retail-user"),
+    ("actors in the page process", "ours-unattached", "ours-bare"),
+    ("the client attached to the window", "ours", "ours-unattached"),
+    ("the whole product against no actors", "ours", "ours-bare"),
+    ("Juggler in the parent, and the prefs", "ours-bare", "engine"),
+    ("binary, against retail", "engine", "retail"),
+    ("E1 change 1", "ours", "ours-a1"),
+    ("E1 change 2 on top of 1", "ours-a1", "ours-a12"),
+    ("E1 change 3 on top of 1 and 2", "ours-a12", "ours-a123"),
+    ("E1 changes 1, 2 and 3", "ours", "ours-a123"),
+    ("TOTAL ours - retail", "ours", "retail"),
+    ("TOTAL with E1 - retail", "ours-a123", "retail"),
     ("TOTAL ours - retail opened from a link", "ours", "retail-user"),
-    ("TOTAL P1 - retail opened from a link", "ours-p1", "retail-user"),
-    ("TOTAL P1+P2 - retail opened from a link", "ours-p12", "retail-user"),
-    ("TOTAL ours - retail of the test", "ours", "retail"),
-    ("TOTAL P1 - retail of the test", "ours-p1", "retail"),
-    ("TOTAL P1+P2 - retail of the test", "ours-p12", "retail"),
+    ("TOTAL with E1 - retail opened from a link", "ours-a123", "retail-user"),
+    ("client, goto at once", "ours-client", "retail-0s"),
+    ("client, goto after the wait", "ours-client-2s", "retail-2s"),
+    ("what the wait takes away from ours", "ours-client", "ours-client-2s"),
+    ("what the wait takes away from retail", "retail-0s", "retail-2s"),
 )
-
-
-def parts_of():
-    named = {arm for _, a, b in PARTS for arm in (a, b)}
-    return PARTS + tuple(("copy " + COPY[arm], "ours", arm) for arm in DRIVEN + PAGELESS if arm not in named)
 
 
 def report(folder):
@@ -533,26 +595,28 @@ def report(folder):
             if item["kind"] == "arm":
                 key = (item["scenario"], item["reading"], item["phase"], item["leg"])
                 cells.setdefault(key, {}).setdefault(item["machine"], {})[item["arm"]] = item["middle"]
-            elif item["kind"] in ("error", "note"):
+            elif item["kind"] in ("error", "note", "process", "check"):
                 others.append(item)
     for key, machines in sorted(cells.items()):
         print("== %s %s %s %s" % key)
-        arms = {arm: [m[arm] for m in machines.values() if arm in m] for arm in ARMS}
+        arms = {arm: [m[arm] for m in machines.values() if arm in m] for arm in ARMS_OF[key[0]]}
         print("   ms, mean of the machines: " + ", ".join("%s %.2f" % (arm, statistics.fmean(v)) for arm, v in arms.items() if v))
-        for name, a, b in parts_of():
+        for name, a, b in PARTS:
             pairs = [m[a] - m[b] for m in machines.values() if a in m and b in m]
             if pairs:
-                print("   PART %-40s %+8.2f ms  (%s - %s; machines %s)" % (
+                print("   PART %-42s %+8.2f ms  (%s - %s; machines %s)" % (
                     name, statistics.fmean(pairs), a, b, ", ".join("%+.2f" % v for v in pairs)))
     for item in others:
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"f290-new": f290, "f290-warm": f290, "long-new": long_page, "long-same": long_page}
+SCENARIOS = {"f290-new": f290, "f290-warm": f290, "long-new": long_page, "long-same": long_page, "long-new-settled": long_page}
+#: what made the run red besides an arm with no reading
+RED = []
 
 
 def main():
-    global SMOKE, DRIVEN, ARMS
+    global SMOKE
     parser = argparse.ArgumentParser()
     parser.add_argument("--scenario", choices=sorted(SCENARIOS))
     parser.add_argument("--machine", type=int, default=1)
@@ -563,18 +627,15 @@ def main():
         report(args.report)
         return
     SMOKE = args.smoke
-    left_out = LEFT_OUT.get(args.scenario, ())
-    DRIVEN = tuple(arm for arm in DRIVEN if arm not in left_out)
-    ARMS = tuple(arm for arm in ARMS if arm not in left_out)
     failed = Failed(args.scenario, args.machine)
     try:
         without = SCENARIOS[args.scenario](args.scenario, args.machine, failed)
     except BaseException as error:  # noqa: BLE001
         row(kind="error", scenario=args.scenario, machine=args.machine, arm="all", error=type(error).__name__)
         without = ["all"]
-    row(kind="note", scenario=args.scenario, machine=args.machine, arms_without_a_number=without, arms_failed=sorted(failed.arms))
+    row(kind="note", scenario=args.scenario, machine=args.machine, arms_without_a_number=without, arms_failed=sorted(failed.arms), red=RED)
     sys.stdout.flush()
-    os._exit(1 if without or failed.arms else 0)
+    os._exit(1 if without or failed.arms or RED else 0)
 
 
 if __name__ == "__main__":
