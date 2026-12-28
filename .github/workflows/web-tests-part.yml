@@ -54,9 +54,10 @@ permissions:
 
 # For the engine download.
 env:
-  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
-  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
-  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  # git gives up a transfer that crawls (under LIMIT bytes a second for TIME seconds), and actions/checkout tries it again: without this, one fetch
+  # the server never answers, or answers very slowly, holds its job until the time limit. Under 50 kB/s for 60 s a slow fetch is let finish; a job
+  # of ten minutes or less says its own tighter values (tests/test_a_stalled_git_fetch_ends.py reads every job for them).
+  GIT_HTTP_LOW_SPEED_LIMIT: "50000"
   GIT_HTTP_LOW_SPEED_TIME: "60"
   GITHUB_TOKEN: ${{ github.token }}
 
@@ -135,7 +136,15 @@ jobs:
             html/common
             service-workers/service-worker/resources
       - name: The folders of the suite that folders.json names
-        run: git -C wpt sparse-checkout add $(python wpt_bank/folders.py list | tr -d '\r')
+        # The add fetches the blobs of those folders from a partial clone, and nothing but this loop tries that fetch again.
+        run: |
+          folders=$(python wpt_bank/folders.py list | tr -d '\r')
+          for attempt in 1 2 3; do
+            git -C wpt sparse-checkout add $folders && exit 0
+            echo "try $attempt of 3 failed"
+            sleep 15
+          done
+          exit 1
       - name: the core built from the branch (a branch round whose pin is not on the index yet)
         uses: ./.github/actions/core-from-branch
         with:
