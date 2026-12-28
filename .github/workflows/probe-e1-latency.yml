@@ -1,11 +1,11 @@
 name: probe-e1-latency
 
-# A measurement, never merged. One long page loaded twice in the same window, every arm driven with the same gesture:
-# the package with the head of the driver, the same with no client on its pages, the same without page actors, and
-# Mozilla's release; then the same page with the profiler on, and what a client is told of a frame of another site that
-# leaves inside its own load. The texts of the head are not in this repository: they are read at a fixed commit of the
-# private one, used and removed in the same step. `refusal` gives the script a file with one count wrong on purpose and
-# reads that it says so and nothing more.
+# A measurement, never merged. One long page, every arm driven with the same gesture and recording itself with the
+# profiler: the package with the head of the driver, the same with no client on its pages, the same without page actors,
+# and Mozilla's release. Told: what is on the main threads between the end of the answer and DOMContentLoaded. The
+# texts of the head are not in this repository: they are read at a fixed commit of the private one, used and removed in
+# the same step. `refusal` gives the script a file with one count wrong on purpose and reads that it says so and nothing
+# more.
 
 on:
   push:
@@ -87,6 +87,7 @@ jobs:
           [ "$code" = 1 ]
           grep -qE '^head: conto diverso' "$RUNNER_TEMP/copies.out"
   smoke:
+    if: false  # measured on this head in run 52404135433
     needs: refusal
     name: smoke ${{ matrix.scenario }} ${{ matrix.leg }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
@@ -244,6 +245,7 @@ jobs:
           path: probe.log
 
   trials:
+    if: false  # measured on this head in run 52404135433
     needs: smoke
     name: ${{ matrix.scenario }} ${{ matrix.leg }} ${{ matrix.machine }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
@@ -612,7 +614,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
-      - name: The package, the engine, Playwright
+      - name: The package, the engine, Mozilla's release
         shell: bash
         run: |
           set -euo pipefail
@@ -627,14 +629,29 @@ jobs:
             exe=ff/firefox
           fi
           chmod +x "$exe" 2>/dev/null || true
-          python -m pip install --quiet "playwright==1.61.0"
+          mkdir "$RUNNER_TEMP/release-dl" "$RUNNER_TEMP/release"
+          base="https://archive.mozilla.org/pub/firefox/releases/$RELEASE_VERSION"
           if [ "$RUNNER_OS" = Windows ]; then
-            python -m playwright install firefox > /dev/null
+            curl -fsSL --retry 4 -o "$RUNNER_TEMP/release-dl/setup.exe" "$base/win64/en-US/Firefox%20Setup%20$RELEASE_VERSION.exe"
+            sha256sum "$RUNNER_TEMP/release-dl/setup.exe"
+            7z x -y -o"$RUNNER_TEMP/release" "$RUNNER_TEMP/release-dl/setup.exe" > /dev/null
+            rm -f "$RUNNER_TEMP/release/core/updater.exe"
+            release="$(cygpath -w "$RUNNER_TEMP/release/core/firefox.exe")"
+            grep -E '^(Version|BuildID)=' "$RUNNER_TEMP/release/core/application.ini"
+            echo "FF_EXE=$(cygpath -w "$PWD/$exe")" >> "$GITHUB_ENV"
           else
             sudo apt-get update -qq
             sudo apt-get install -y -qq xvfb dbus-x11 openbox libxtst6 > /dev/null
-            python -m playwright install --with-deps firefox > /dev/null 2>&1
+            python -m playwright install-deps firefox > /dev/null 2>&1 || true
+            curl -fsSL --retry 4 -o "$RUNNER_TEMP/release-dl/firefox.tar.xz" "$base/linux-x86_64/en-US/firefox-$RELEASE_VERSION.tar.xz"
+            sha256sum "$RUNNER_TEMP/release-dl/firefox.tar.xz"
+            tar -xJf "$RUNNER_TEMP/release-dl/firefox.tar.xz" -C "$RUNNER_TEMP/release"
+            rm -f "$RUNNER_TEMP/release/firefox/updater"
+            release="$RUNNER_TEMP/release/firefox/firefox"
+            grep -E '^(Version|BuildID)=' "$RUNNER_TEMP/release/firefox/application.ini"
+            echo "FF_EXE=$PWD/$exe" >> "$GITHUB_ENV"
           fi
+          echo "INVPW_RETAIL_FIREFOX=$release" >> "$GITHUB_ENV"
       - name: The inputs of a launch (seal, key, GeoIP database, certificates)
         shell: bash
         env:
@@ -693,7 +710,7 @@ jobs:
 
   report:
     needs: [trials, profile]
-    if: always()
+    if: false  # measured on this head in run 52404135433
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

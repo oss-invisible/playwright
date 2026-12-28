@@ -22,7 +22,7 @@ ours, SETTLE_S, Navigate), every profile is new.
 
 Here (probe/e1) long-same has four arms, and both ours copies and the bare one run the head of the driver (probe/e2/
 variants.py): ours, ours-unattached, ours-bare, retail. long-profile is long-same for ours and ours-unattached with the
-profiler on: rows of probe/e1/profile_rows.py, its times are not a measure.
+profiler on: rows of probe/e1/timeline.py, its times are not a measure.
 
 Arms of long-new-settled: the gesture of the client against the one of retail, with and without SETTLE_S before the goto.
 
@@ -53,7 +53,7 @@ HERE = Path(__file__).resolve().parent
 WRAPPER = Path(os.environ.get("WRAPPER_DIR") or "wrapper").resolve()
 sys.path[:0] = [str(WRAPPER / "tests"), str(WRAPPER / "scripts"), str(HERE.parent / "e3"), str(HERE.parent / "e1"), str(HERE)]
 
-import profile_rows  # noqa: E402
+import timeline  # noqa: E402
 import variants  # noqa: E402
 
 WINDOWS = sys.platform == "win32"
@@ -66,10 +66,10 @@ COPY = {"ours": "ours", "ours-unattached": "ours", "ours-bare": "bare"}
 UNPUBLISHED = tuple(COPY)
 ARMS_OF = {
     "long-same": ("ours", "ours-unattached", "ours-bare", "retail"),
-    "long-profile": ("ours", "ours-unattached"),
+    "long-profile": ("ours", "ours-unattached", "ours-bare", "retail"),
 }
 #: Turns of each phase: (fresh, rest).
-TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (4, 10)}
+TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -87,6 +87,10 @@ def row(**values):
 PROFILE = None
 
 
+#: the times of the navigation, in ms from its start
+TIMING_JS = """(() => { const n = performance.getEntriesByType('navigation')[0];
+  return Object.fromEntries(['fetchStart', 'requestStart', 'responseStart', 'responseEnd', 'domInteractive',
+    'domContentLoadedEventStart', 'domContentLoadedEventEnd', 'loadEventEnd'].map(k => [k, n[k]])); })()"""
 #: written by the browser while it runs: the file that MOZ_PROFILER_SHUTDOWN writes at the quit does not parse
 DUMP_JS = """const done = arguments[arguments.length - 1];
 Services.profiler.dumpProfileToFileAsync(arguments[0]).then(() => done("written"), error => done(String(error.name)));"""
@@ -94,8 +98,8 @@ Services.profiler.dumpProfileToFileAsync(arguments[0]).then(() => done("written"
 
 def profiled():
     """The variables that make the browser launched now record itself."""
-    return {"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_INTERVAL": "0.5", "MOZ_PROFILER_STARTUP_FEATURES": "js",
-            "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain", "MOZ_PROFILER_STARTUP_ENTRIES": "16777216"}
+    return {"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_INTERVAL": "0.25", "MOZ_PROFILER_STARTUP_FEATURES": "js,cpu,ipcmessages",
+            "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain", "MOZ_PROFILER_STARTUP_ENTRIES": "33554432"}
 
 
 def dump_profiles(scenario, machine, drivers, failed):
@@ -112,15 +116,21 @@ def dump_profiles(scenario, machine, drivers, failed):
 
 
 def profile_report(scenario, machine, arms, failed):
-    for arm in arms:
+    names = timeline.Names()
+    for arm in sorted(arms, key=lambda arm: arm not in timeline.ARMS_WITH_PUBLIC_NAMES):  # the release first
         path = os.path.join(PROFILE["folder"], arm + ".json")
         try:
             row(kind="note", scenario=scenario, machine=machine, arm=arm, profile_bytes=os.path.getsize(path))
-            items = profile_rows.read(path, PROFILE["windows"][arm])
+            profile, items = timeline.read(path)
+            if profile is not None:
+                if arm in timeline.ARMS_WITH_PUBLIC_NAMES:
+                    names.learn(profile)
+                items = list(timeline.rows(profile, PROFILE["windows"][arm], names))
             for item in items:
                 row(scenario=scenario, machine=machine, arm=arm, **item)
-            if not any(item.get("samples_in_windows") for item in items):
-                raise RuntimeError("no sample of the profile falls in a document")
+            del profile
+            if not any(item.get("found") for item in items):
+                raise RuntimeError("no document is found in the profile")
         except Exception as error:  # noqa: BLE001
             failed.add(arm, error)
         finally:
@@ -581,8 +591,8 @@ def long_page(scenario, machine, failed):
             after = None if first is None else pid_of(session)
             readings = page.eval(case.READ_JS)["times"]
             if PROFILE:
-                began = page.eval("performance.timeOrigin")
-                PROFILE["windows"][arm].append((began, began + readings["load"], asked, read, pid_of(session)))
+                timing = page.eval(TIMING_JS)
+                PROFILE["windows"][arm].append((asked, read, pid_of(session), timing))
             return readings, page.eval(PAGE_SIZE), None if first is None else after != first
 
     marionettes, size, shape, red = {}, None, None, False
@@ -623,7 +633,7 @@ def long_page(scenario, machine, failed):
                 elif arm == "engine-prefs":
                     release(arm, binary_of("ours"), package)
                 elif arm.startswith("retail"):
-                    release(arm, retail_executable())
+                    release(arm, retail_executable(), ({}, profiled()) if PROFILE else None)
             except Exception as error:  # noqa: BLE001
                 failed.add(arm, error)
 
@@ -651,7 +661,7 @@ def long_page(scenario, machine, failed):
         row(kind="note", scenario=scenario, machine=machine, inner=sizes, served=served)
         red = process_rows(scenario, machine, changes)
         if PROFILE:
-            dump_profiles(scenario, machine, marionettes, failed)
+            dump_profiles(scenario, machine, dict({arm: drivers[arm] for arm in sessions}, **marionettes), failed)
     finally:
         for driver in marionettes.values():
             driver.session._marionette.close()
