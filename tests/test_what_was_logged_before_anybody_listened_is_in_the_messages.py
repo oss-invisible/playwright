@@ -180,3 +180,20 @@ def test_a_process_that_does_not_answer_leaves_the_log_as_it_is(opened, read, ev
     engine.stuck = True
     assert read(server, page) == ["heard"]
     assert engine.bounds == [30.0], "the bound of a command nobody gave a timeout"
+
+
+#: Every type the engine's `Runtime.console` can carry, and what `console_message.type` says for it on stock Playwright. The engine
+#: has two sources (juggler content/Runtime.js): the values of `consoleLevelToProtocolType` for what a script says with `console.*`,
+#: and `typeNames` for the lines of Firefox's console service (debug, info, warn, error). Stock's server passes each on as it is but
+#: `warn` (`_onConsole`, server/firefox/ffPage.ts, v1.61).
+_STOCK_TYPES = dict({kind: kind for kind in (
+    "dir", "log", "debug", "info", "error", "warning", "dirxml", "table", "trace", "clear", "startGroup", "startGroupCollapsed",
+    "endGroup", "assert", "profile", "profileEnd", "count", "countReset", "timeLog", "timeEnd", "timeStamp")}, warn="warning")
+
+
+def test_every_type_the_engine_can_say_is_told_as_stock_tells_it(opened):
+    engine, server, page = opened
+    for said in _STOCK_TYPES:
+        _says(engine, ("Runtime.console", {"type": said, "args": [{"value": said}]}))
+    told = server.handle({"guid": page.guid, "method": "consoleMessages", "params": {}})["messages"]
+    assert {message["text"]: message["type"] for message in told} == _STOCK_TYPES

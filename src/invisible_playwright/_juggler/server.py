@@ -3662,6 +3662,19 @@ def _said_at(params: Dict) -> float:
     return time.monotonic() - (params.get("age") or 0) / 1000 if params.get("late") else time.monotonic()
 
 
+#: What `console_message.type` says for each type the engine's `Runtime.console` can carry, as stock Playwright says it: the values of
+#: `consoleLevelToProtocolType` (what a script says with `console.*`) and `typeNames` (the lines of Firefox's console service), both of
+#: juggler content/Runtime.js. The console service names a warning `warn`, which stock's server turns into `warning` (`_onConsole`,
+#: server/firefox/ffPage.ts); it passes every other type on as it is, a type that is not here too.
+_CONSOLE_TYPES = {
+    "assert": "assert", "clear": "clear", "count": "count", "countReset": "countReset", "debug": "debug", "dir": "dir",
+    "dirxml": "dirxml", "endGroup": "endGroup", "error": "error", "info": "info", "log": "log", "profile": "profile",
+    "profileEnd": "profileEnd", "startGroup": "startGroup", "startGroupCollapsed": "startGroupCollapsed", "table": "table",
+    "timeEnd": "timeEnd", "timeLog": "timeLog", "timeStamp": "timeStamp", "trace": "trace", "warn": "warning",
+    "warning": "warning",
+}
+
+
 class _Logged(dict):
     """A console message or a page error in its page's log, with when it was said (`_said_at`): not a field of the event."""
     at = 0.0
@@ -5454,9 +5467,10 @@ class PageDispatcher(Dispatcher):
                 self.lifecycle.document_opened(marked[0])
                 marked[1].set()
                 return
+            said = params.get("type") or "log"
             entry = _Logged({
                 "page": self.channel,
-                "type": params.get("type") or "log",
+                "type": _CONSOLE_TYPES.get(said, said),
                 "text": text,
                 "args": [],
                 "location": _location(params.get("location")),
