@@ -43,11 +43,36 @@ def _moves(words: list[str]) -> bool:
     return False
 
 
+def _apart(line: str) -> tuple[str, list[str]]:
+    """(the line with each outermost `$( )` written as the word `$_`, what each of them holds): a substitution is a command of its own and,
+    for the command around it, a part of one word."""
+    outer, inner, depth, start, at = [], [], 0, 0, 0
+    while at < len(line):
+        if not depth and line.startswith("$(", at):
+            outer.append("$_")
+            depth, start, at = 1, at + 2, at + 2
+            continue
+        if not depth:
+            outer.append(line[at])
+        elif line[at] in "()":
+            depth += 1 if line[at] == "(" else -1
+            if not depth:
+                inner.append(line[start:at])
+        at += 1
+    if depth:
+        inner.append(line[start:])
+    return "".join(outer), inner
+
+
 def _shell(line: str) -> bool:
     """Whether a shell line holds a command that moves a ref. A line that cannot be split and says push is taken as one."""
-    # A backtick starts a command; three quotes open a docstring of Python (in a heredoc), they are not quotes of the shell.
-    for mark in ("`", '"""', "'''"):
+    # Three quotes open a docstring of Python (in a heredoc), they are not quotes of the shell. Two backticks are a `$( )`.
+    for mark in ('"""', "'''"):
         line = line.replace(mark, " ; ")
+    parts = line.split("`")
+    line, inside = _apart(parts[0] + "".join(("$(" if at % 2 == 0 else ")") + part for at, part in enumerate(parts[1:])))
+    if any(_shell(part) for part in inside):
+        return True
     lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
     lexer.whitespace_split, lexer.commenters = True, ""
     try:
@@ -196,6 +221,12 @@ def test_no_workflow_and_no_script_writes_a_line():
     'sh -c "$cmd push origin HEAD',
     '"""git push origin HEAD',
     r'& "C:\Program Files\Git\bin\git.exe" push origin HEAD',
+    pytest.param('git -C $(pwd) push origin HEAD', id="substitution-as-a-value"),
+    pytest.param('git -C $(git rev-parse --show-toplevel) push origin HEAD:release/80.x', id="substitution-with-words"),
+    pytest.param('git --git-dir=$(pwd)/.git push origin HEAD', id="substitution-inside-a-word"),
+    pytest.param('git -C $(dirname $(pwd)) push origin HEAD', id="substitution-in-a-substitution"),
+    pytest.param('git -C `pwd` push origin HEAD', id="backticks-as-a-value"),
+    pytest.param('echo $( (cd tree) ; git push origin HEAD )', id="subshell-in-a-substitution"),
 ])
 def test_the_reading_sees_every_way_to_write_a_line(line):
     assert _writes("x", "  " + line) == [("x", line)]
@@ -212,6 +243,9 @@ def test_the_reading_sees_every_way_to_write_a_line(line):
     '# git push origin HEAD:release/80.x',
     'sh -c "$cmd origin HEAD',
     'git stash; echo push',
+    'git -C $(pwd) stash push --quiet',
+    'echo $(git stash) push',
+    'git -C $(pwd) status; echo push',
     '"""Does this run admit the list? Only when this push changes it.',
 ])
 def test_the_reading_passes_what_writes_no_ref_of_a_line(line):
