@@ -400,5 +400,22 @@ class InvisiblePlaywright(_session.CommonLaunch):
 # the type instead of matching sentences.
 from invisible_playwright._pw._impl._errors import (  # noqa: E402
     Error, TargetClosedError, TimeoutError)
+from . import _webauthn  # noqa: E402
 
-__all__ = ["InvisiblePlaywright", "Error", "TargetClosedError", "TimeoutError", "expect"]
+
+async def webauthn_request_pending(page) -> bool:
+    """Whether a page of ``page``'s tab waits on a WebAuthn request (a passkey or security-key prompt no tool can reach).
+
+    The engine is asked from a thread of its own, so the loop goes on serving the other pages while it answers.
+    Raises ``NotImplementedError`` on an engine without the command. See ``_webauthn``."""
+    return await off_the_loop(_webauthn.request_pending, page)
+
+
+async def cancel_webauthn_request(page) -> bool:
+    """Cancel the WebAuthn request ``page``'s tab waits on, as the prompt's Cancel button does: the page reads the
+    rejection a person's Cancel gives. False, and nothing done, when none waits. See ``_webauthn``."""
+    return await off_the_loop(_webauthn.cancel_request, page)
+
+
+__all__ = ["InvisiblePlaywright", "Error", "TargetClosedError", "TimeoutError", "expect",
+           "webauthn_request_pending", "cancel_webauthn_request"]

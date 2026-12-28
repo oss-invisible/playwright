@@ -306,9 +306,12 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.coherence.3: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
     "tests/test_every_road_reads_one_value_seeds_4_e2e.py":
         (_BOTH, "wrapper.e2e.coherence.4: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
+    "tests/test_a_webauthn_request_the_client_cancels_is_rejected_as_by_cancel_e2e.py":
+        (_BOTH, "needs an engine with automation/webauthn-cancel (oss-invisible/firefox_antidetect_patch#179), which no released engine has: on any other it skips, and a skip is red in the "
+                "verdict. It goes into a row of each system with the engine that carries the folder"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 125
+EXCLUDED_COUNT = 126
 
 
 @functools.lru_cache(maxsize=None)
