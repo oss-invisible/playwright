@@ -8569,5 +8569,16 @@
   "fix": "oss-invisible/playwright@33a8ea91aa5091e15344764f6d77ca748868551c",
   "pr": "oss-invisible/playwright#840",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_unit_job_judges_the_exact_counts_of_the_gate.py::test_the_count_of_a_run_is_the_one_of_the_final_line_of_pytest",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the floor on the number of tests took the first \"N passed\" of the report, which can be the id of a test: a green run of 13130 tests was refused as 14 (run 52235778405, the four pytest jobs that have the step)",
+  "fix": "oss-invisible/playwright@3c69cf53f4845917ed71e2d5093557c042bb7a1e",
+  "pr": "oss-invisible/playwright#847",
+  "added": "2026-12-28"
  }
 ]
