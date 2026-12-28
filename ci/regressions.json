@@ -10091,5 +10091,16 @@
   "fix": "oss-invisible/playwright@6d979dece155d2f80e04c7c1a2720a65547e5a0b",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_viewport_command_answers_with_the_final_window_e2e.py::test_the_outer_size_is_final_when_the_viewport_command_answers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "right after set_viewport_size a page could read the outerHeight of the window before the command: a viewport on the other side of 720 px of window height sizes the window twice, once for the content and once for the bar above it, and the command answered before the document had the new outer size",
+  "fix": "oss-invisible/engine@33f0d3e4bed0f797a4e166955dacf0f6bea30a48",
+  "pr": "oss-invisible/engine#0",
+  "added": "2026-12-28"
  }
 ]
