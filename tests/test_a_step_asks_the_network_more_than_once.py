@@ -22,13 +22,13 @@ import io
 import json
 import os
 import re
-import signal
 import subprocess
 import sys
 import urllib.error
 import urllib.parse
 from pathlib import Path
 
+import psutil
 import pytest
 
 #: The limit of the mark only ends a test whose fake git neither says it is ready nor ends.
@@ -202,32 +202,6 @@ if lock.exists():
 HANG_LIMIT_S = 10
 
 
-def _alive(pid):
-    if os.name == "nt":
-        import ctypes
-
-        kernel = ctypes.WinDLL("kernel32")
-        kernel.OpenProcess.restype = ctypes.c_void_p
-        kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
-        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-        handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
-        if not handle:
-            return False
-        try:
-            return kernel.WaitForSingleObject(handle, 0) == 0x102  # WAIT_TIMEOUT: still running
-        finally:
-            kernel.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    stat = Path("/proc/%d/stat" % pid)
-    try:
-        return stat.read_text(encoding="utf-8", errors="replace").rsplit(")", 1)[1].split()[0] not in "ZX"
-    except OSError:
-        return not Path("/proc/self").exists()
-
-
 class Hanging:
     """A repository, a linked worktree of it, and the fake git that hangs on its first try."""
 
@@ -242,7 +216,7 @@ class Hanging:
         self.fake = tmp_path / "git.py"
         self.fake.write_text(HANGING_GIT, encoding="utf-8")
         self.shallow = self.repo / ".git" / "shallow.lock"
-        self.said, self.ended = [], 0
+        self.said, self.ended, self.process = [], 0, None
         monkeypatch.setattr(network, "TRY_LIMIT_S", HANG_LIMIT_S)
         # the limit of the hanging try is reached when the fake git says it is ready, so no outcome here depends on the load of the runner
         monkeypatch.setattr(network, "_wait", self._wait, raising=False)
@@ -253,6 +227,7 @@ class Hanging:
             ready = proc.stdout.readline()
         if ready:
             self.ended += 1
+            self._child_process()      # made while the child lives
             raise subprocess.TimeoutExpired(proc.args, timeout)
         return proc.wait()
 
@@ -269,12 +244,27 @@ class Hanging:
             return exc.returncode
         return 0
 
+    def _child_process(self):
+        """The child of the fake git, as an object made once: it holds the birth time, so a number the system gives again is not taken for it.
+        None when it ended before anything asked."""
+        if self.process is None:
+            try:
+                self.process = psutil.Process(self.child())
+            except psutil.NoSuchProcess:
+                pass
+        return self.process
+
+    def child_runs(self):
+        """Whether the child still runs; a dead one that nobody has read yet (a zombie) neither writes nor holds a file."""
+        process = self._child_process()
+        try:
+            return process is not None and process.is_running() and process.status() != psutil.STATUS_ZOMBIE
+        except psutil.NoSuchProcess:
+            return False
+
     def clean_up(self):
-        if (self.state / "child").exists() and _alive(self.child()):
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/F", "/PID", str(self.child())], capture_output=True, check=False)
-            else:
-                os.kill(self.child(), signal.SIGKILL)
+        if (self.state / "child").exists() and self.child_runs():
+            self.process.kill()
 
 
 @pytest.fixture
@@ -305,7 +295,7 @@ def test_the_processes_of_an_ended_command_are_gone_when_the_next_try_starts(net
     with pytest.raises(subprocess.TimeoutExpired):
         network.run([sys.executable, str(hanging.fake), "fetch", str(hanging.state)], cwd=hanging.repo, env=hanging.env, stdout=subprocess.PIPE,
                     say=hanging.said.append)
-    assert not _alive(hanging.child()), "the child of the ended command still runs: it can still write in the repository"
+    assert not hanging.child_runs(), "the child of the ended command still runs: it can still write in the repository"
 
 
 @pytest.mark.parametrize("command", [["git", "ls-remote", "--heads", "origin"], ["git", "clone", "https://example.com/r.git"], ["git", "status"]])

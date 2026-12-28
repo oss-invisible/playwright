@@ -33,6 +33,12 @@
    "the entry is popped when the launch of that connection ends, while the connection is alive"
   ]
  },
+ "scripts/ci_git_network.py": {
+  "by-number": [
+   2,
+   "the process group of the Popen the object holds: SIGKILL is sent before wait() reaps its leader, so the number cannot have been given again; signal 0 only asks, on a system with no /proc, and ends nothing"
+  ]
+ },
  "scripts/ci_host_gate.py": {
   "id": [
    2,
