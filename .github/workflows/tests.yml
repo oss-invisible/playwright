@@ -211,6 +211,7 @@ jobs:
             core-on-index.yml = it answers whether the core of the pin is on the index and runs no check of its own; its caller decides what waits for it
             firefox-launch-matrix.yml = its own run starts on a change to this file or by hand; inside another round its caller decides what it waits for
             noreply-identity.yml = it reads only the identities of a pushed tag
+            publish-dry-run.yml = it walks the publication road on a pull request that touches it, without the upload, the tag and the release: a `needs` cannot cross into another workflow
             publish-wiki.yml = it publishes the wiki from main after the round of the pull request; it judges no code
             publish.yml = the release road: it runs on a push to release/** after the round of the merged pull request, and its jobs publish or check what was already proved
             published-set.yml = it reads only the index, on the pull request that touches its lock or its script; it installs nothing
