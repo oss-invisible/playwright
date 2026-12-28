@@ -1,12 +1,15 @@
 """Rule ci-14: the regression registry (ci/regressions.json) is checked in the required verdict, with the checker of the core's main.
 
-The registry starts empty. The full check (every test of the registry is collected, covered by a suite, and the list only grows against main) runs in
-CI, in the step of `tests.yml` this file reads; the checker is never copied here. What is checked here: the step exists in the job the verdict `gate`
-needs, on the Linux leg only, the checker and its sibling come from the core at main (never from this branch) and the step fails when the core has
-none, the step passes the suites and the registry of main; and the REAL checker, run on registries this file writes, is red on a row naming a test
-this repository does not collect and green on the empty registry. The checker is the core's: its path is in INVISIBLE_CORE_MAIN_CHECKER (the CI step
+The full check (every test of the registry is collected, covered by a suite, and the list only grows against main) is a step of `tests.yml`, never a
+test: it collects every file the registry names and asks git about every row, so it takes longer with every row, and a test that repeated it under a
+limit of its own became red on a loaded runner with nothing wrong. What is checked here: the step is in the job the verdict `gate` needs and in a
+part of the short check, the short check and `gate` are red without that part, the checker and its sibling come from the core at main (never from this
+branch) and the step fails when the core has none, the step passes the suites and the registry of main; and the REAL checker, run on registries this
+file writes, is red on a row naming a test this repository does not collect and green on the empty registry. The round of the core that runs this
+package's unit suite runs the same check as a step of its own. The checker is the core's: its path is in INVISIBLE_CORE_MAIN_CHECKER (the CI step
 that checks out the core's main sets it); a test that cannot find it FAILS, it never skips.
 """
+import importlib
 import json
 import os
 import re
@@ -136,9 +139,35 @@ def test_a_row_naming_a_test_that_its_file_does_not_hold_is_red(tmp_path):
     assert out.count("FAIL") == 1, "one problem, one line: " + out
 
 
-def test_the_registry_of_the_repository_is_green_with_the_real_checker():
-    code, out = _run_checker(REGISTRY)
-    assert code == 0, out
+def _needs(job):
+    found = re.search(r"\n    needs: \[([^\]]*)\]", _job(job))
+    return found.group(1).replace(" ", "").split(",")
+
+
+def test_the_whole_registry_is_checked_by_a_step_the_short_check_cannot_do_without():
+    job = _job("unit-first")
+    step = _step(job, "Check the regression registry")
+    assert "\n        if: always() && matrix.part == 6\n" in step
+    assert "6" in re.search(r"\n        part: \[([^\]]*)\]", job).group(1).replace(" ", "").split(",")
+    commands = [line.strip() for line in step.split("run: |\n", 1)[1].splitlines() if line.strip() and not line.strip().startswith("#")]
+    assert commands[-1] == ('python "$%s" check --registry ci/regressions.json "${main_args[@]}" --root . --suites ci/required-suites.json' % CHECKER_VAR), \
+        "the step ends with the checker, so its exit code is the step's"
+    assert 'git show "$MAIN_PIN:ci/regressions.json"' in step and "--main-registry" in step
+    assert "continue-on-error" not in job
+    check = job.index("      - name: Check the regression registry\n")
+    assert job.index("git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main") < check
+    assert job.index("The regression checker of the core's main (a core main without it is red)") < check
+    # obligatory: the short check and the verdict wait for the job, and the script that judges the short check is red without it
+    assert "unit-first" in _needs("short") and "run: python3 scripts/ci_round.py short\n" in _job("short")
+    assert {"short", "unit-first"} <= set(_needs("gate"))
+    sys.path.insert(0, str(ROOT / "scripts"))
+    judge = importlib.import_module("ci_round")
+    green = {name: {"result": "success"} for name in _needs("short")}
+    green["core-on-index"]["outputs"] = {"available": "true"}
+    for event, ref in (("push", "refs/heads/ci/a-branch"), ("pull_request", "refs/pull/1/merge"), ("merge_group", "refs/heads/gh-readonly-queue/main/pr-1")):
+        assert judge.short_faults(green, event, ref) == []
+        for result in ("failure", "skipped", "cancelled"):
+            assert judge.short_faults({**green, "unit-first": {"result": result}}, event, ref) == ["unit-first: %s" % result]
 
 
 def test_the_registry_is_a_json_array_and_every_row_names_a_test_file_that_exists():
