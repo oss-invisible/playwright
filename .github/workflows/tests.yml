@@ -121,7 +121,7 @@ jobs:
         with:
           artifact: ${{ needs.core-on-index.outputs.artifact }}
       # The resolver of the key (ci_round.UV): it answers for every system and Python of the round, not only for this runner.
-      - run: python -m pip install --quiet "uv==0.14.0"
+      - run: python -m pip install --require-hashes -r ci/py-lock/route.txt
       - name: the line, the key of what would be judged, and whether it is judged already
         id: route
         env:
@@ -186,7 +186,7 @@ jobs:
         run: python -m ruff check --select B023 --no-cache --output-format concise tests scripts
 
       - name: the rules every workflow of this repository keeps
-        uses: oss-invisible/core/.github/actions/workflow-rules@a7c2948a630aa7c838ea0808e1c6a90d095de3d1 # core main, the workflow-rules action
+        uses: oss-invisible/core/.github/actions/workflow-rules@525cf991f264d5fba8c72c3178baa315c7958861 # core main, the workflow-rules action
         with:
           short-check: tests.yml:short
           exceptions: |
@@ -207,6 +207,11 @@ jobs:
             tests.yml:version-raised = a part of the short check
             tests.yml:unit-first = a part of the short check
             tests.yml:unit-judge = a part of the short check
+            tests.yml:regressions-first = a part of the short check, which needs it
+            tests.yml:build = it runs after a green short check, or in a reused round of main and of the queue, where no short check runs and the run with the same key stands for it: user-install, never reused, installs these files
+            tests.yml:install-feed = it runs after a green short check, or in a reused round of main and of the queue: it asks the real feed, so its verdict is never reused
+            tests.yml:gate = the one verdict of the round: it has to run to be red when the short check or any job fails, since GitHub counts a skipped required check as passed
+            branch.yml:verdict = the one verdict of a branch push: it has to run to be red when the round fails or is cancelled
             branch.yml:route = it chooses which round a push starts and runs no check; the round it starts begins with the short check
             core-on-index.yml = it answers whether the core of the pin is on the index and runs no check of its own; its caller decides what waits for it
             firefox-launch-matrix.yml = its own run starts on a change to this file or by hand; inside another round its caller decides what it waits for
@@ -984,10 +989,23 @@ jobs:
           fi
           python "$RUNNER_TEMP/main/ci_verdict.py" judge --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --junit "$RUNNER_TEMP/unit-junit.xml" --binary "$(python -c 'import sys; print(sys.executable)')" --main-required "$RUNNER_TEMP/main/required-suites.json"
 
+  # THE ROWS OF THE REGISTRY THAT OPEN NO BROWSER are proved here, in the short check: such a proof takes a minute or two, and a row that is no proof was
+  # seen only after the long jobs. main has no row of its own to prove.
+  regressions-first:
+    name: regressions-first
+    needs: [core-on-index, route]
+    if: needs.core-on-index.outputs.available == 'true' && needs.route.outputs.mode != 'reuse' && github.ref != 'refs/heads/main'
+    uses: ./.github/workflows/regressions-prove.yml
+    with:
+      artifact: ${{ needs.core-on-index.outputs.artifact }}
+      core-source: ${{ needs.core-on-index.outputs.source }}
+      core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      rows: browserless
+
   # WHAT EVERY LONG JOB WAITS FOR. Green only when every job it names is green; a skip is green only where the round says why (scripts/ci_round.py).
   short:
     name: short check
-    needs: [route, core-on-index, static, english, claims, way-in, install-job, docs-api, wheel, list-against-main, noreply-identity, changed-tests, version, version-raised, unit-first, unit-judge]
+    needs: [route, core-on-index, static, english, claims, way-in, install-job, docs-api, wheel, list-against-main, noreply-identity, changed-tests, version, version-raised, unit-first, unit-judge, regressions-first]
     if: ${{ !cancelled() && needs.route.outputs.mode != 'reuse' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1012,7 +1030,7 @@ jobs:
   # name never changes.
   #
   # SKIPPED IS NOT GREEN: the gate wants `success` from every job it names. A skip is green only where the round says why: a short round or a reused
-  # verdict (the job `route`, held by scripts/ci_round.py gate), `version` outside a pull request, the changed test files on a push of main, and the
+  # verdict (the job `route`, held by scripts/ci_round.py gate), `version` outside a pull request, the changed test files and the new rows on a push of main, and the
   # jobs of the built package outside a line. A short check that failed, with every long job skipped after it, is red.
   # The guides are the surface a stranger copies first, and until 2026-09-08
   # nothing read them: one page published `page.accessibility.snapshot()`, which
@@ -1199,6 +1217,16 @@ jobs:
     with:
       artifact: ${{ needs.core-on-index.outputs.artifact }}
 
+  # The one first install that asks the real feed of Mozilla (install-lab.yml with `feed`): it reads data of the day, so no verdict of it is reused and it
+  # runs in a reused round of main and of the queue too (scripts/ci_round.py never_reused).
+  install-feed:
+    needs: [core-on-index, route, short]
+    if: "!cancelled() && (needs.short.result == 'success' && needs.route.outputs.mode == 'full' || needs.route.outputs.install == 'true') && needs.core-on-index.outputs.available == 'true'"
+    uses: ./.github/workflows/install-lab.yml
+    with:
+      artifact: ${{ needs.core-on-index.outputs.artifact }}
+      feed: true
+
   # `gate` is the ONLY context main requires, so a check this job does not wait
   # for is a check the branch protection cannot see. It waited for three of the
   # five, and the two it left out are not minor ones: `english` is the gate
@@ -1217,7 +1245,7 @@ jobs:
   # exits 1 without saying which of five inputs went red is a gate somebody has
   # to open five tabs to read.
   # The rows a change adds to the registry are proved in their own file (.github/workflows/regressions-prove.yml): on the rounds of a pull request and of a
-  # branch, main has no row of its own to prove.
+  # branch, main has no row of its own to prove. regressions-first, in the short check, proves the rows that open no browser; this one proves the rest.
   regressions-prove:
     name: regressions-prove
     needs: [core-on-index, route, short]
@@ -1227,6 +1255,7 @@ jobs:
       artifact: ${{ needs.core-on-index.outputs.artifact }}
       core-source: ${{ needs.core-on-index.outputs.source }}
       core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      rows: browser
 
   # The upstream test suite of the client on this wrapper, against stock (official-suite.yml). The gate needs it.
   official:
@@ -1277,8 +1306,21 @@ jobs:
       - uses: ./.github/actions/core-from-branch
         with:
           artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - run: python -m pip install --upgrade pip build twine
-      - run: python -m build
+      # What this job builds is what a release uploads. Its tools come from the lock with hashes, and the build is not isolated: hatchling is
+      # the locked one, not what the index serves at that minute.
+      # A line carries a pointer, and publish.yml installs the wheel of the run it names, refused when it is not the core pyproject.toml pins. The round
+      # that signs the tree of the line installs it the same way, so such a pointer is red before release/N.x has moved.
+      - name: the tools of the build, and on a line the core its pointer names
+        env:
+          CORE_REF: ${{ inputs.core_ref }}
+        run: |
+          set -euo pipefail
+          if [ -f ci/engine-candidate.json ] && [ -z "$CORE_REF" ]; then
+            python scripts/release_lock.py install --core-wheel "$RUNNER_TEMP/core-dist"
+          else
+            python scripts/release_lock.py install
+          fi
+      - run: python -m build --no-isolation
       - name: twine check
         run: twine check dist/*
       - id: describe
@@ -1351,7 +1393,7 @@ jobs:
         run: python scripts/ci_real_geoip_check.py
 
   gate:
-    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, changed-browser, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests, two-looks, route, image, static, unit-first, unit-judge, short]
+    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, changed-browser, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, install-feed, noreply-identity, list-against-main, regressions-first, regressions-prove, official, web-tests, two-looks, route, image, static, unit-first, unit-judge, short]
     if: always()
     runs-on: ubuntu-latest
     # id-token and attestations are used only on a line round, but a job cannot ask for them by event: every caller of this workflow grants them.
@@ -1400,6 +1442,7 @@ jobs:
           echo "version:       ${{ needs.version.result }}"
           echo "install-job:   ${{ needs.install-job.result }}"
           echo "install-lab:   ${{ needs.install-lab.result }}"
+          echo "install-feed:  ${{ needs.install-feed.result }}"
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
           echo "list-against-main: ${{ needs.list-against-main.result }}"
           echo "official:      ${{ needs.official.result }}"
@@ -1449,10 +1492,16 @@ jobs:
           case "${{ needs.install-lab.result }}" in
             failure|cancelled) echo "a first install with GitHub misbehaving is red"; exit 1 ;;
           esac
+          case "${{ needs.install-feed.result }}" in
+            failure|cancelled) echo "a first install against the real feed of the security state is red"; exit 1 ;;
+          esac
           # The proof of the new rows: on a pull request or a branch it must have run and passed, on main it does not run.
           if [ "${{ (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && needs.core-on-index.outputs.available == 'true' }}" = "true" ]; then
             if [ "${{ needs.regressions-prove.result }}" != "success" ]; then
               echo "a row this change adds to the registry is not proved: regressions-prove ${{ needs.regressions-prove.result }}"; exit 1
+            fi
+            if [ "${{ needs.regressions-first.result }}" != "success" ]; then
+              echo "a row this change adds to the registry is not proved: regressions-first ${{ needs.regressions-first.result }}"; exit 1
             fi
           fi
           # Unlike the checks above this one must be `success`: it runs on every
@@ -1511,6 +1560,7 @@ jobs:
             "fakeweb=${{ needs.fakeweb.result }}" \
             "linux-images=${{ needs.linux-images.result }}" \
             "install-lab=${{ needs.install-lab.result }}" \
+            "install-feed=${{ needs.install-feed.result }}" \
             "official=${{ needs.official.result }}" \
             "finished-task=${{ needs.finished-task.result }}" \
             "web-tests=${{ needs.web-tests.result }}" \
@@ -1559,7 +1609,7 @@ jobs:
             changed-browser / repeated browser tests (windows*
             changed-browser / repeated browser tests*judged
             ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && 'version' || '' }}
-            ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'changed-tests, regressions-prove, *prove (*' || '' }}
+            ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'changed-tests, regressions-first, regressions-prove, *prove (*' || '' }}
             ${{ !startsWith(github.ref, 'refs/heads/engine/') && 'real-sites, launch-matrix, real-geoip-database' || '' }}
             ${{ startsWith(github.ref, 'refs/heads/engine/') && '*admit (*, *admission report' || '' }}
             # a short round runs the short check alone, a reused one runs nothing again; `ci_round.py gate` above holds what each must still have run

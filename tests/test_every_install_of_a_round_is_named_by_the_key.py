@@ -35,6 +35,7 @@ pytestmark = pytest.mark.unit
 
 ROOT = WORKFLOWS.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import ci_py_lock  # noqa: E402
 import ci_round  # noqa: E402
 
 DOCUMENTS = every_workflow()
@@ -152,7 +153,7 @@ def unread(found):
 CORE_ACTIONS = "oss-invisible/core/.github/"
 # The sets each action of another repository that the round uses needs, named with the commit. The actions of GitHub (actions/...) install nothing from an index.
 INSTALLS_OF_ACTIONS = {
-    CORE_ACTIONS + "actions/workflow-rules@a7c2948a630aa7c838ea0808e1c6a90d095de3d1": [("pyyaml==6.0.3",)],
+    CORE_ACTIONS + "actions/workflow-rules@525cf991f264d5fba8c72c3178baa315c7958861": [("pyyaml==6.0.3",)],
     # Installs only the wheels of a line, and a tree that names one has no key (tested below).
     CORE_ACTIONS + "actions/engine-candidate@66cb65080154ebf399509193b32ed6e692c6dc4c": [],
     CORE_ACTIONS + "actions/verdict@c128b214d458d7b5ae14dda348c841813d7ff202": [],
@@ -320,8 +321,8 @@ def test_every_declared_line_is_still_there():
 
 
 def test_a_set_taken_off_the_key_is_caught(monkeypatch):
-    monkeypatch.setattr(ci_round, "INSTALLS", tuple(words for words in ci_round.INSTALLS if words != ("pip", "build", "twine")))
-    assert any("resolves pip build twine" in fault for fault in needed_sets(texts())[0])
+    monkeypatch.setattr(ci_round, "INSTALLS", tuple(words for words in ci_round.INSTALLS if words != ("pytest",)))
+    assert any("resolves pytest" in fault for fault in needed_sets(texts())[0])
 
 
 def test_no_other_installer_is_used():
@@ -514,8 +515,11 @@ def test_the_resolution_covers_every_python_the_package_accepts(tmp_path, monkey
 
 def test_the_route_installs_the_resolver_at_its_version_before_it_asks():
     route = (WORKFLOWS / "tests.yml").read_text(encoding="utf-8").split("\n  route:\n")[1].split("\n  static:\n")[0]
-    install = 'python -m pip install --quiet "%s"' % ci_round.UV
+    install = "python -m pip install --require-hashes -r ci/py-lock/route.txt\n"
     assert install in route and route.index(install) < route.index("python scripts/ci_round.py")
+    assert "uv==" not in route, "the resolver of the key comes from its hashed lock, not from the index by its version alone"
+    locked = ci_py_lock.parse_lock((ROOT / "ci" / "py-lock" / "route.txt").read_text(encoding="utf-8"))
+    assert [("%s==%s" % (name, version), bool(hashes)) for name, version, _, hashes in locked] == [(ci_round.UV, True)]
 
 
 def test_a_resolution_that_names_nothing_gives_no_key(tmp_path):

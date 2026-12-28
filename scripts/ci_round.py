@@ -10,9 +10,16 @@ The job `route` of .github/workflows/tests.yml runs it first. It answers three t
   * `mode`  `full` (the short check, then every job), `short` (the short check only: a push of a branch with no pull request) or `reuse` (nothing runs:
             a green run of a pull request, or of the merge queue, judged the same key; `run` names it).
 
-The gate of a green pull request run uploads the artifact `round-key-<key>`. A push of main, a queue entry and a branch push look for it, and only a run of
-.github/workflows/tests.yml of this repository (never of a fork), of a pull request or of the queue, concluded with success, proves anything. A round started
-by hand and a round of a line of the engine never reuse.
+The gate of a green pull request run uploads the artifact `round-key-<key>`. A push of main, a queue entry and a branch push look for it. Any branch may
+upload an artifact of that name, so the run that did is what proves, and only when all of this holds: it ran .github/workflows/tests.yml of this repository
+(never of a fork), of a pull request or of the queue; its head is a commit of the very tree that is being routed; it is a run of a change toward main; it
+concluded with success and no job of it ended other than success or a skip; and it ran the whole round itself (its gate uploaded the proof, which a reused
+round and a short one do not). A round started by hand and a round of a line of the engine never reuse.
+
+A pull request run executes the workflow of the merge of its head with its base, which the tree of the head does not say: a second pull request of the same
+head toward another branch runs that branch's. So the base is read from GitHub: the merge commit the run executed (named on the workflows of this repository
+it called), whose first parent has to be on main and second to be the head of the run, and the base of that pull request has to be main. A run of the queue
+has to be on a queue of main. A base that cannot be read proves nothing.
 
 A full green round also says what it proved (`round.json`: the tree of the package, the commit and tree of the core, the engine with the sha256 of its archives,
 the list and the judge): in `round-key-<key>` with one row per line of the list, and, for a core built from a commit, in `round-core-<tree of the core>`, which the
@@ -30,6 +37,7 @@ Anything that cannot be asked or computed gives `full`: the answer to a doubt is
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -41,6 +49,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ci_changed_tests  # noqa: E402  (a sibling script)
+import ci_py_lock  # noqa: E402  (a sibling script)
 import ci_verdict  # noqa: E402  (a sibling script)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,13 +57,18 @@ ARTIFACT = "round-key-"
 CORE_REPO = "oss-invisible/core"
 WORKFLOW = ".github/workflows/tests.yml"
 PROVING_EVENTS = ("pull_request", "merge_group")
+# The job and its step of tests.yml that upload the proof: the step runs in a full round only, after the verdict.
+PROOF_JOB, PROOF_STEP = "gate", "the proof of this round, under its key"
+# The branches the queue of main runs on, and the ref GitHub gives the merge commit of a pull request.
+QUEUE_OF_MAIN = "gh-readonly-queue/main/"
+MERGE_REF = re.compile(r"refs/pull/(\d+)/merge\Z")
 # The name of the job `short` of tests.yml, as its check run carries it.
 SHORT_JOB = "short check"
 # Read at the commit the round compares with: what judges the unit suite.
 LISTS = ("ci/required-suites.json", "ci/required-suites.d", "ci/retired-tests.json", "scripts/ci_verdict.py")
-# The resolver of the key, at this version (the job `route` installs it), and the lowest Python the package takes (`requires-python`): the resolution
+# The resolver of the key (the job `route` installs it from its hashed lock), and the lowest Python the package takes (`requires-python`): the resolution
 # holds for every system and every Python from there, not for the machine the route runs on.
-UV = "uv==0.14.0"
+UV = ci_py_lock.UV
 PYTHON = "3.11"
 # One set for every way a step of the round installs from the index, worded as the command words it: a command is one resolution. Resolved together, the
 # constraint of one holds a package back and the key misses the version another command gets. `.` is the tree with its dependencies, `build-system` the
@@ -62,10 +76,8 @@ PYTHON = "3.11"
 # `suite/` or `wpt/` file a requirements file of an upstream suite, at the commit the tree names. tests/test_every_install_of_a_round_is_named_by_the_key.py
 # reads the workflows and refuses a command with no set and a set no command installs.
 INSTALLS = (
-    (UV,),
     ("pip",),
     ("pip==26.2",),
-    ("pip", "build", "twine"),
     ("pytest",),
     (".",),
     (".", "maxminddb"),
@@ -225,8 +237,48 @@ def gh_api(path):
     return json.loads(done.stdout)
 
 
-def prove(repo, key, api=gh_api):
-    """The id of a green run of a pull request or of the queue that judged `key`, or None."""
+def jobs_of(repo, run, api):
+    """Every job of the latest attempt of a run."""
+    jobs, page = [], 1
+    while True:
+        answer = api("repos/%s/actions/runs/%d/jobs?filter=latest&per_page=100&page=%d" % (repo, run, page))
+        jobs += answer["jobs"]
+        if not answer["jobs"] or len(jobs) >= answer["total_count"]:
+            return jobs
+        page += 1
+
+
+def whole_green_round(jobs):
+    """No job ended other than success or a skip, and the gate uploaded the proof: the run is neither a reused round nor a short one."""
+    return (all(job.get("conclusion") in ("success", "skipped") for job in jobs)
+            and any(job.get("name") == PROOF_JOB and job.get("conclusion") == "success"
+                    and any(step.get("name") == PROOF_STEP and step.get("conclusion") == "success" for step in job.get("steps") or [])
+                    for job in jobs))
+
+
+def toward_main(repo, run, api):
+    """Was `run`, of a pull request or of the queue, a run of a change toward main? Every answer is GitHub's, none the run's own record."""
+    if run.get("event") == "merge_group":
+        return str(run.get("head_branch", "")).startswith(QUEUE_OF_MAIN)
+    executed = set()
+    for called in run.get("referenced_workflows") or []:
+        merge = MERGE_REF.match(str(called.get("ref") or ""))
+        if merge and str(called.get("path", "")).startswith(repo + "/.github/workflows/"):
+            executed.add((int(merge.group(1)), called.get("sha")))
+    if len(executed) != 1:
+        return False
+    number, sha = executed.pop()
+    if (api("repos/%s/pulls/%d" % (repo, number)).get("base") or {}).get("ref") != "main":
+        return False
+    # The base of a pull request can be changed after its run; the parents of the merge commit the run executed cannot.
+    parents = [parent["sha"] for parent in api("repos/%s/git/commits/%s" % (repo, sha))["parents"]]
+    if len(parents) != 2 or parents[1] != run.get("head_sha"):
+        return False
+    return api("repos/%s/compare/%s...main?per_page=1" % (repo, parents[0])).get("status") in ("ahead", "identical")
+
+
+def prove(repo, key, tree, api=gh_api):
+    """The id of a whole green run of a change toward main, of a pull request or of the queue, on a commit of `tree`, that judged `key`, or None."""
     listed = api("repos/%s/actions/artifacts?name=%s%s&per_page=30" % (repo, ARTIFACT, key))
     for artifact in listed.get("artifacts", []):
         origin = artifact.get("workflow_run") or {}
@@ -234,7 +286,9 @@ def prove(repo, key, api=gh_api):
             continue
         run = api("repos/%s/actions/runs/%d" % (repo, origin["id"]))
         if (str(run.get("path", "")).split("@")[0] == WORKFLOW and run.get("event") in PROVING_EVENTS
-                and run.get("conclusion") == "success" and (run.get("head_repository") or {}).get("full_name") == repo):
+                and run.get("conclusion") == "success" and (run.get("head_repository") or {}).get("full_name") == repo
+                and (run.get("head_commit") or {}).get("tree_id") == tree and toward_main(repo, run, api)
+                and whole_green_round(jobs_of(repo, run["id"], api))):
             return run["id"]
     return None
 
@@ -258,7 +312,7 @@ def route(env, root=ROOT, api=gh_api, resolve=resolve_today):
         tree = _git(root, "rev-parse", "HEAD^{tree}")
         key = key_of(tree, env.get("CORE_SOURCE", ""), env.get("CORE_SHA", ""), images, lists, resolve(root))
         if key and mode_of(event, ref, False, True) == "reuse":
-            proof = prove(env["REPO"], key, api)
+            proof = prove(env["REPO"], key, tree, api)
     except (subprocess.SubprocessError, OSError, ValueError, KeyError) as exc:
         print("the key or its proof could not be computed, so the round runs: %s: %s" % (type(exc).__name__, exc))
     mode = mode_of(event, ref, env.get("SHORT") == "true", proof)
@@ -273,6 +327,7 @@ def may_skip(event, ref, core_available):
         allowed.add("version")  # no version to compare outside a pull request and the queue
     if ref == "refs/heads/main" and event != "pull_request":
         allowed.add("changed-tests")  # main has no line to compare its test files with
+        allowed.add("regressions-first")  # nor a row of its own to prove
     if not core_available and event == "push" and ref == "refs/heads/main":
         # The window between a merge that pins a core and the publication of that core.
         allowed |= {"docs-api", "wheel", "unit-first", "unit-judge"}
@@ -295,8 +350,9 @@ def short_faults(needs, event, ref):
 
 
 def never_reused(event, ref):
-    """The jobs that run even when the rest is reused: the install from the index, on main and in the merge queue."""
-    return ["build", "user-install"] if event == "merge_group" or ref == "refs/heads/main" else []
+    """The jobs that run even when the rest is reused, on main and in the merge queue: the install from the index, and the first install that asks the real
+    feed of the security state (install-feed), whose data the key does not hold."""
+    return ["build", "user-install", "install-feed"] if event == "merge_group" or ref == "refs/heads/main" else []
 
 
 def gate_faults(needs, event, ref):

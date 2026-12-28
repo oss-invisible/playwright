@@ -123,7 +123,7 @@ jobs:
           fi
           released=$(GITHUB_OUTPUT= python3 scripts/release_line.py released)
           git checkout --quiet --detach "${released#sha=}"
-          test "$(git rev-parse HEAD)" = "$SHA"
+          test "$(git rev-parse HEAD)" = "$SHA" || { echo "::error::the tree is at $(git rev-parse HEAD), not at the commit the road named, $SHA"; exit 1; }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
@@ -179,7 +179,7 @@ jobs:
           set -euo pipefail
           mv .road "$RUNNER_TEMP/road"
           echo "The steps that say \$RUNNER_TEMP/road run the scripts and install from the locked lists of the commit of this run, $GITHUB_SHA."
-          echo "Every other file is that of the walked commit, $(git rev-parse HEAD)."
+          echo "The other steps read this repository as it is at the walked commit, $(git rev-parse HEAD). The workflow, publish.yml itself, is that of the commit of this run."
           (cd "$RUNNER_TEMP/road" && find ci/py-lock scripts -type f | LC_ALL=C sort) | while IFS= read -r file; do
             cmp -s "$file" "$RUNNER_TEMP/road/$file" || echo "from the commit of this run: $file"
           done
@@ -425,8 +425,7 @@ jobs:
     environment: pypi          # the trust relationship lives HERE, behind the gate
     permissions:
       id-token: write          # trusted publishing; no token in a secret anywhere
-      contents: write          # to commit the ledger entry back
-      pull-requests: write     # and to open one when protection declines the push
+      contents: write          # to push the branch of the ledger entry
     outputs:
       branch: ${{ steps.ledger.outputs.branch }}
     steps:
@@ -450,34 +449,25 @@ jobs:
           git config user.name "feder-cr"
           git config user.email "85809106+feder-cr@users.noreply.github.com"
           python scripts/release_line.py ledger --default "${{ github.event.repository.default_branch }}"
+      # The line takes no push: the entry goes on the branch of this publication, the published set on top of it, and one pull request brings both.
       - name: push the ledger entry
         if: steps.ledger.outputs.branch != ''
         env:
           BRANCH: ${{ steps.ledger.outputs.branch }}
           VERSION: ${{ steps.ledger.outputs.version }}
         run: |
-          if git push origin "HEAD:refs/heads/$BRANCH"; then
-            echo "::notice::ledger entry for $VERSION committed to $BRANCH"
-            exit 0
-          fi
-          echo "the direct push was declined; falling back to a branch and a pull request"
-          LEDGER_BRANCH="ledger/$VERSION"
-          if ! git push -f origin "HEAD:refs/heads/$LEDGER_BRANCH"; then
-            echo "::error::the ledger entry for $VERSION reached NEITHER $BRANCH NOR a branch of its own. It exists only in this run. Back-fill it by hand from the artifacts the index serves, or the next release is refused over a missing entry."
+          set -euo pipefail
+          if ! git push -f origin "HEAD:refs/heads/ledger/$VERSION"; then
+            echo "::error::the ledger entry for $VERSION reached no branch. It exists only in this run. Back-fill it by hand from the artifacts the index serves, or the next release is refused over a missing entry."
             exit 1
           fi
-          echo "::notice::the ledger entry for $VERSION is preserved on branch $LEDGER_BRANCH"
-          CODE=$(curl -s -o /tmp/pr.json -w '%{http_code}' -X POST \
-            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/pulls" \
-            -d "{\"title\":\"record $VERSION as published\",\"head\":\"$LEDGER_BRANCH\",\"base\":\"$BRANCH\",\"body\":\"The upload succeeded and the ledger could not be pushed to $BRANCH directly: branch protection declines this token, which has no bypass. Merging this keeps the next release from being refused over a missing entry.\"}")
-          if [ "$CODE" = "201" ] || [ "$CODE" = "422" ]; then
-            echo "::error::the ledger for $VERSION is NOT on $BRANCH. Branch $LEDGER_BRANCH carries it and a pull request is open (HTTP $CODE; 422 means one already exists). Merge it before the next release."
-          else
-            echo "::error::the ledger for $VERSION is NOT on $BRANCH. Branch $LEDGER_BRANCH carries it and the pull request could NOT be created (HTTP $CODE - 403 means the repository forbids Actions from creating pull requests). Open and merge it by hand before the next release."
-          fi
-          exit 0
+          {
+            echo "### $VERSION is published and $BRANCH does not record it yet"
+            echo "Once this run is over, open and merge its pull request:"
+            echo
+            echo "    gh pr create -R $GITHUB_REPOSITORY --base $BRANCH --head ledger/$VERSION --title \"record $VERSION as published\" --body \"\""
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::the ledger entry for $VERSION is on ledger/$VERSION; $BRANCH takes it by a pull request"
 
   # What the index serves is, file by file, what the line built and signed.
   on-index:
@@ -522,8 +512,14 @@ jobs:
       contents: write          # to commit the published set
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-        with:
-          ref: ${{ needs.upload.outputs.branch }}
+      # A step, not a `ref:` on the checkout: no checkout of this file takes a ref computed by another job.
+      - name: the branch that took the ledger entry
+        env:
+          VERSION: ${{ needs.already-published.outputs.version }}
+        run: |
+          set -euo pipefail
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "ledger/$VERSION"
+          git checkout --quiet --detach FETCH_HEAD
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
@@ -534,17 +530,17 @@ jobs:
         run: |
           python scripts/ci_published_set.py resolve --at-least "$VERSION" --write
           if git diff --quiet -- ci/py-lock/published.txt; then
-            echo "::notice::the published set on $BRANCH already names the last release"
+            echo "::notice::the published set on ledger/$VERSION already names the last release"
             exit 0
           fi
           git config user.name "feder-cr"
           git config user.email "85809106+feder-cr@users.noreply.github.com"
           git commit -m "ci: the published set after $VERSION" -- ci/py-lock/published.txt
-          if git push origin "HEAD:refs/heads/$BRANCH"; then
-            echo "::notice::published set committed to $BRANCH"
+          if git push origin "HEAD:refs/heads/ledger/$VERSION"; then
+            echo "::notice::the published set is on ledger/$VERSION: the pull request into $BRANCH takes it with the ledger entry"
             exit 0
           fi
-          echo "::error::$VERSION IS published, but ci/py-lock/published.txt could not be pushed to $BRANCH. On a branch of $BRANCH run: python scripts/ci_published_set.py resolve --write, commit and merge it."
+          echo "::error::$VERSION IS published, but ci/py-lock/published.txt could not be pushed to ledger/$VERSION. On that branch run: python scripts/ci_published_set.py resolve --write, commit and push it before its pull request into $BRANCH is merged."
           exit 1
 
   # Last, apart from the upload and redoable by hand: the tag and the GitHub release, created in one call with the files in it
@@ -577,7 +573,7 @@ jobs:
           fi
           released=$(GITHUB_OUTPUT= python3 scripts/release_line.py released)
           git checkout --quiet --detach "${released#sha=}"
-          test "$(git rev-parse HEAD)" = "$SHA"
+          test "$(git rev-parse HEAD)" = "$SHA" || { echo "::error::the tree is at $(git rev-parse HEAD), not at the commit the road named, $SHA"; exit 1; }
       - uses: ./.github/actions/built-wheel
         with:
           digests: ${{ needs.verify.outputs.digests }}

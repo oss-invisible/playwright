@@ -42,6 +42,7 @@ ONLY_IN_THE_REAL_ROAD = {
     ("on-index", "the simple index lists this version"): ("upload",),
     ("counters", "start the counters of this repository"): ("upload",),
     ("published-set", "actions/checkout"): ("upload",),
+    ("published-set", "the branch that took the ledger entry"): ("upload",),
     ("published-set", "write the published set, and commit it"): ("upload",),
     ("tag", "tag v<version> and its GitHub release, with the signed files"): ("tag", "release"),
 }
@@ -593,9 +594,87 @@ def test_the_tree_moves_to_the_commit_the_road_named(tmp_path, replay, head, nam
                          capture_output=True, text=True, timeout=60)
     if walked is None:
         assert ran.returncode != 0, "the step goes on in a tree that is not the one the road named"
+        # A red that says why: the two commits, not a silent `test`.
+        assert f"the tree is at {commits[head]}, not at the commit the road named, {commits[named]}" in ran.stdout + ran.stderr, ran.stdout + ran.stderr
     else:
         assert ran.returncode == 0, ran.stdout + ran.stderr
         assert git("rev-parse", "HEAD") == commits[walked]
+
+
+def test_the_published_set_lands_on_the_branch_that_took_the_ledger_entry(tmp_path):
+    # The job moves to that branch with a step of its own, from a checkout of the commit of the run that is one commit deep. It is the branch of the
+    # publication, `ledger/<version>`, for both commits: one pull request brings them to the line.
+    steps = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["published-set"]["steps"]
+    assert label(steps[0]) == "actions/checkout" and not steps[0].get("with")
+    by_name = {label(s): s for s in steps}
+    move, write = by_name["the branch that took the ledger entry"], by_name["write the published set, and commit it"]
+    assert move["env"]["VERSION"] == write["env"]["VERSION"] == "${{ needs.already-published.outputs.version }}"
+    assert write["env"]["BRANCH"] == "${{ needs.upload.outputs.branch }}", "the line the messages of the step name"
+
+    origin, seed, work = tmp_path / "origin.git", tmp_path / "seed", tmp_path / "work"
+    seed.mkdir()
+    git, env = _git_in(seed)
+    git("init", "-q", "-b", "main")
+    (seed / "scripts").mkdir()
+    shutil.copy(_REPO / "scripts" / "ci_git_network.py", seed / "scripts" / "ci_git_network.py")
+    (seed / "ci" / "py-lock").mkdir(parents=True)
+
+    def commit(subject, text):
+        (seed / "ci" / "py-lock" / "published.txt").write_text(text, encoding="utf-8", newline="\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", subject)
+        return git("rev-parse", "HEAD")
+
+    released = commit("the release pull request", "old\n")
+    git("branch", "release/79.x")
+    git("checkout", "-q", "-b", "ledger/79.70.0")
+    ledger = commit("record 79.70.0 as published", "older\n")
+    git("checkout", "-q", "main")
+    git("clone", "-q", "--bare", str(seed), str(origin))
+    git("clone", "-q", "--depth=1", "--branch=main", origin.as_uri(), str(work))
+    work_git, work_env = _git_in(work)
+
+    (tmp_path / "step.sh").write_text(move["run"] + "\n" + write["run"], encoding="utf-8", newline="\n")
+    real = pathlib.Path(sys.executable).as_posix()
+    (tmp_path / "stub.sh").write_text(
+        'python() { case "$1" in scripts/ci_published_set.py) printf "new\\n" > ci/py-lock/published.txt;; *) "%s" "$@";; esac; }\n' % real,
+        encoding="utf-8", newline="\n")
+    ran = subprocess.run([_bash(), (tmp_path / "step.sh").as_posix()], cwd=work,
+                         env=dict(work_env, BASH_ENV=(tmp_path / "stub.sh").as_posix(), BRANCH="release/79.x", VERSION="79.70.0"),
+                         capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    served = _git_in(origin)[0]
+    assert served("rev-parse", "ledger/79.70.0^") == ledger, "the set is not committed on top of the ledger entry"
+    assert served("show", "ledger/79.70.0:ci/py-lock/published.txt") == "new"
+    assert served("rev-parse", "release/79.x") == served("rev-parse", "main") == released, "a line is pushed"
+
+
+def test_the_ledger_entry_goes_on_a_branch_of_its_own_and_the_run_says_its_pull_request(tmp_path):
+    steps = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["upload"]["steps"]
+    (step,) = [s for s in steps if label(s) == "push the ledger entry"]
+    origin, work = tmp_path / "origin.git", tmp_path / "work"
+    work.mkdir()
+    git, env = _git_in(work)
+    git("init", "-q", "-b", "release/79.x")
+    git("commit", "-q", "--allow-empty", "-m", "the release pull request")
+    released = git("rev-parse", "HEAD")
+    git("clone", "-q", "--bare", str(work), str(origin))
+    git("remote", "add", "origin", origin.as_uri())
+    git("commit", "-q", "--allow-empty", "-m", "record 79.70.0 as published")
+    ledger = git("rev-parse", "HEAD")
+    (tmp_path / "step.sh").write_text("set -e\n" + step["run"], encoding="utf-8", newline="\n")
+    summary = tmp_path / "summary.md"
+    ran = subprocess.run([_bash(), (tmp_path / "step.sh").as_posix()], cwd=work,
+                         env=dict(env, BRANCH="release/79.x", VERSION="79.70.0", GITHUB_REPOSITORY="o/r", GITHUB_STEP_SUMMARY=summary.as_posix()),
+                         capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    served = _git_in(origin)[0]
+    assert served("rev-parse", "ledger/79.70.0") == ledger
+    assert served("rev-parse", "release/79.x") == released, "the line is pushed"
+    said = summary.read_text(encoding="utf-8")
+    assert ('gh pr create -R o/r --base release/79.x --head ledger/79.70.0 --title "record 79.70.0 as published" --body ""') in said
+    upload = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["upload"]
+    assert "pull-requests" not in upload["permissions"] and "api.github.com" not in step["run"] and "secrets." not in step["run"]
 
 
 def test_a_replay_installs_from_the_lock_of_the_change_and_says_which_files_are_of_it(tmp_path):
@@ -624,6 +703,8 @@ def test_a_replay_installs_from_the_lock_of_the_change_and_says_which_files_are_
     said = [line.split(": ", 1)[1] for line in ran.stdout.splitlines() if line.startswith("from the commit of this run: ")]
     assert said == ["ci/py-lock/release.txt", "scripts/new_tool.py"], ran.stdout
     assert "the-sha-of-the-run" in ran.stdout and git("rev-parse", "HEAD") in ran.stdout, ran.stdout
+    # The workflow that runs these steps is not a file of the walked tree, and the log does not say it is.
+    assert "publish.yml itself, is that of the commit of this run" in ran.stdout and "Every other file" not in ran.stdout, ran.stdout
 
     road = runner / "road"
     asked = "import sys; sys.path.insert(0, sys.argv[1]); import ci_py_lock; print((ci_py_lock.LOCK_DIR / 'release.txt').read_text())"
