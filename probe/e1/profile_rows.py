@@ -145,7 +145,39 @@ def rows(profile, windows):
                        "whole": round(counted[process, key, "whole"] / documents, 3)}
 
 
+def loads(text):
+    """``(profile, rows)``. A text that is not one JSON value is told in numbers only (where the reading stopped and the
+    codes of the characters there), then read as far as it goes."""
+    try:
+        return json.loads(text), []
+    except json.JSONDecodeError as error:
+        broken = {"kind": "broken", "msg": error.msg, "at": error.pos, "of": len(text),
+                  "chars": [ord(c) for c in text[max(error.pos - 1, 0):error.pos + 2]],
+                  "last": [ord(c) for c in text.rstrip()[-2:]]}
+    try:  # a control character inside a string
+        return json.loads(text, strict=False), [dict(broken, read="lenient")]
+    except json.JSONDecodeError:
+        pass
+    # the parent writes itself first and then, one after the other, the processes that had left
+    nested = re.search(r'"processes"\s*:\s*\[', text)
+    try:
+        profile = json.loads(text[:nested.end()] + "]}", strict=False) if nested else None
+    except json.JSONDecodeError:
+        profile = None
+    if profile is None:
+        return {"meta": {"startTime": 0, "interval": 1}, "threads": [], "processes": []}, [dict(broken, read="none")]
+    decoder, at, separator = json.JSONDecoder(strict=False), nested.end(), re.compile(r"[\s,]*")
+    while True:
+        at = separator.match(text, at).end()
+        try:
+            one, at = decoder.raw_decode(text, at)
+        except json.JSONDecodeError:
+            break
+        profile["processes"].append(one)
+    return profile, [dict(broken, read="parts", processes=len(profile["processes"]), up_to=at)]
+
+
 def read(path, windows):
     with open(path, encoding="utf-8", errors="replace") as handle:
-        profile = json.load(handle)
-    return list(seen(profile, windows)) + list(rows(profile, windows))
+        profile, told = loads(handle.read())
+    return told + list(seen(profile, windows)) + list(rows(profile, windows))
