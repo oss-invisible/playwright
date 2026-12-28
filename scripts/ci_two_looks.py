@@ -70,7 +70,9 @@ look would stand within the limit of the verdict (a slow machine under an entry 
 
 THE JUNIT. With ``--junit <folder>``, ``verdict`` writes ``<folder>/result-two-looks-<system>/two-looks.xml``: a testcase per case and reading, under the node of the reading test with the case as
 parameter, the reading in its property ``reading``. It fails when a reference of the reading is red, when one that the file of main or of the commit declares was not judged (main does not have it
-yet, or a machine is not there), and when the round has any ``red:`` line at all: a reading nobody judged is not a pass. The exit code is the same with or without it.
+yet, or a machine is not there): a reading nobody judged is not a pass. A ``red:`` line about one reading of one case (the bench broken on it, a value of it missing or with no ratio) fails that
+testcase and no other; any other ``red:`` line is about the round (a machine missing, read twice or not asked for, a file that is no reading, a version nobody can name) and fails every testcase.
+The exit code is the same with or without it.
 
 Each testcase says how many machines read its case in each look (the properties ``first_look_machines`` and ``second_look_machines``), and each reading judged says what EQUAL asks: ``equal``
 (yes or no; no on a round with any ``red:`` line), ``deviation`` (the mean, in percent), ``deviation_ms`` (the mean difference) and ``machines`` (on how many).
@@ -352,6 +354,16 @@ def tightened(config: Dict[str, Any], path: Path, records: Records) -> Tuple[Dic
     return out, taken
 
 
+class _OfReading(str):
+    """A ``red:`` line about one reading of one case (the bench broken on it, a value of it missing): the junit fails that testcase with it and no other. A line of any other kind takes the
+    trust away from the round and fails every testcase."""
+
+    def __new__(cls, case: str, reading: str, line: str) -> "_OfReading":
+        out = super().__new__(cls, line)
+        out.of = (case, reading)
+        return out
+
+
 def told_apart(difference_ms: float, step_ms: float = STEP_MS) -> bool:
     """Whether a page can tell apart two times ``difference_ms`` from each other (the module's TWO TIMES ARE EQUAL)."""
     return abs(difference_ms) >= step_ms
@@ -515,7 +527,9 @@ def first_look(config: Dict[str, Any], records: Records, problems: List[str], ba
         for reading, references in readings.items():
             for reference, entry in _rows(case, references, bare):
                 differences: List[float] = []
-                values = _deviations(machines, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems, differences)
+                lines: List[str] = []
+                values = _deviations(machines, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), lines, differences)
+                problems += [_OfReading(case, reading, line) for line in lines]
                 if len(values) == len(machines):
                     out[(case, reading, reference)] = _beyond(values, differences, reading, entry, reference, config["doubt"])
     return out
@@ -598,21 +612,23 @@ def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str,
             continue
         both = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1)] + more
         for reading, references in config["cases"][case].items():
+            lines: List[str] = []
             if "published" in references:                              # the identical copy, on every reading of the case
                 entry = dict(references["published"], fixed=0, share=1)      # a copy is expected to read what the other one reads
                 apart: List[float] = []
-                copies = _deviations(more, COPY, "published", reading, entry, config["rounds"], "%s, the identical copy" % case, problems, apart)
+                copies = _deviations(more, COPY, "published", reading, entry, config["rounds"], "%s, the identical copy" % case, lines, apart)
                 if len(copies) == len(more):
                     if abs(sum(copies) / len(copies)) > entry["margin"] and _apart(apart, reading):
-                        problems.append("%s %s: the bench is broken, two copies of the published package stand apart by more than the margin" % (case, reading))
+                        lines.append("%s %s: the bench is broken, two copies of the published package stand apart by more than the margin" % (case, reading))
             for reference, entry in _rows(case, references, bare):
                 if found.get((case, reading, reference)):
                     differences: List[float] = []
-                    values = _deviations(both, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), problems, differences)
+                    values = _deviations(both, CANDIDATE, reference, reading, entry, config["rounds"], "%s against %s" % (case, reference), lines, differences)
                     if len(values) == len(both):
                         red[(case, reading, reference)] = _beyond(values, differences, reading, entry, reference, config["red"])
                         if red[(case, reading, reference)]:
                             why[(case, reading, reference)] = _why(values, entry, reference, config["red"], reading not in NOT_NETTED)
+            problems += [_OfReading(case, reading, line) for line in lines]
     return red
 
 
@@ -699,7 +715,7 @@ def _declared(config: Dict[str, Any], bare: bool) -> List[Tuple[str, str, str]]:
 def write_junit(folder: Path, config: Dict[str, Any], branch: Optional[Path], judged: Dict[Tuple[str, str, str], bool], why: Dict[Tuple[str, str, str], str],
                 problems: List[str], bare: bool, later: List[str], records: Records, equal: Dict[Tuple[str, str], Tuple[str, int, Optional[Tuple[Optional[str], float, float]]]]) -> None:
     """``folder``/result-two-looks-<system>/two-looks.xml of each system: the JUNIT in the module."""
-    broken = list(problems)
+    broken = [line for line in problems if not isinstance(line, _OfReading)]
     declared = set(_declared(config, bare))
     if branch is not None:
         try:
@@ -722,8 +738,9 @@ def write_junit(folder: Path, config: Dict[str, Any], branch: Optional[Path], ju
                 said.append("not judged against %s: the numbers of main do not have it, or a machine that reads it is not there" % key[2])
             elif judged[key]:
                 said.append("red against %s, %s" % (key[2], why.get(key, "")))
+        own = [line for line in problems if isinstance(line, _OfReading) and line.of == (case, reading)]
         system, page = case.split("/")
-        suites.setdefault(system, []).append(("%s[%s]" % (function, page), "%s %s" % (case, reading), said + broken, skipped))
+        suites.setdefault(system, []).append(("%s[%s]" % (function, page), "%s %s" % (case, reading), said + own + broken, skipped))
     for system, cases in suites.items():
         suite = ElementTree.Element("testsuite", name="two-looks", tests=str(len(cases)), failures=str(sum(1 for _, _, said, _ in cases if said)),
                                     skipped=str(sum(1 for _, _, _, skipped in cases if skipped)))

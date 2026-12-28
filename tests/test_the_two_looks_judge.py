@@ -963,7 +963,34 @@ def test_what_a_round_did_not_read_fails_the_testcases(tmp_path, missing):
         next((tmp_path / "readings").glob("times-windows-*-2.json")).unlink()
     assert _verdict_junit(tmp_path, cfg) == 1
     for system, case in (("linux", CASE), ("windows", OTHER)):
-        assert _failures(tmp_path, system)["%s %s" % (case, READ)], system
+        # a machine that is missing takes the trust away from the round; a reading a machine did not take, from that reading alone
+        fails = missing != "a-reading" or system == "windows"
+        assert (_failures(tmp_path, system)["%s %s" % (case, READ)] is not None) == fails, system
+
+
+def test_a_broken_bench_fails_the_testcase_of_its_reading_and_no_other(tmp_path, capsys):
+    cfg = config({CASE: TWO_READINGS["cases"][CASE], OTHER: CONFIG["cases"][CASE]})
+    slow = _with_load(SLOW)
+    _first_look(tmp_path, slow, cfg=cfg)
+    _first_look(tmp_path, case=OTHER, cfg=cfg)
+    _second_look(tmp_path, slow, cfg=cfg, copy={READ: 13.0, "load": SAME["published"][READ]})
+    assert _verdict_junit(tmp_path, cfg) == 1
+    assert "red: %s %s: the bench is broken" % (CASE, READ) in capsys.readouterr().out
+    linux = _failures(tmp_path, "linux")
+    assert "the bench is broken" in linux["%s %s" % (CASE, READ)]
+    assert linux["%s load" % CASE] is None
+    assert _failures(tmp_path, "windows") == {"%s %s" % (OTHER, READ): None}
+
+
+def test_a_fault_of_the_round_beside_a_broken_bench_fails_every_testcase(tmp_path):
+    slow = _with_load(SLOW)
+    _first_look(tmp_path, slow, cfg=TWO_READINGS)
+    _second_look(tmp_path, slow, cfg=TWO_READINGS, copy={READ: 13.0, "load": SAME["published"][READ]})
+    (tmp_path / "readings" / "other.json").write_text("{}", encoding="utf-8")
+    assert _verdict_junit(tmp_path, TWO_READINGS) == 1
+    said = _failures(tmp_path, "linux")
+    assert all("other.json is not a reading of a machine" in failure for failure in said.values())
+    assert "the bench is broken" not in said["%s load" % CASE]
 
 
 def test_a_reading_of_the_commit_that_the_numbers_of_main_do_not_judge_fails_its_testcase(tmp_path):
