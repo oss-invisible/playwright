@@ -984,10 +984,23 @@ jobs:
           fi
           python "$RUNNER_TEMP/main/ci_verdict.py" judge --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --junit "$RUNNER_TEMP/unit-junit.xml" --binary "$(python -c 'import sys; print(sys.executable)')" --main-required "$RUNNER_TEMP/main/required-suites.json"
 
+  # THE ROWS OF THE REGISTRY THAT OPEN NO BROWSER are proved here, in the short check: such a proof takes a minute or two, and a row that is no proof was
+  # seen only after the long jobs. main has no row of its own to prove.
+  regressions-first:
+    name: regressions-first
+    needs: [core-on-index, route]
+    if: needs.core-on-index.outputs.available == 'true' && needs.route.outputs.mode != 'reuse' && github.ref != 'refs/heads/main'
+    uses: ./.github/workflows/regressions-prove.yml
+    with:
+      artifact: ${{ needs.core-on-index.outputs.artifact }}
+      core-source: ${{ needs.core-on-index.outputs.source }}
+      core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      rows: browserless
+
   # WHAT EVERY LONG JOB WAITS FOR. Green only when every job it names is green; a skip is green only where the round says why (scripts/ci_round.py).
   short:
     name: short check
-    needs: [route, core-on-index, static, english, claims, way-in, install-job, docs-api, wheel, list-against-main, noreply-identity, changed-tests, version, version-raised, unit-first, unit-judge]
+    needs: [route, core-on-index, static, english, claims, way-in, install-job, docs-api, wheel, list-against-main, noreply-identity, changed-tests, version, version-raised, unit-first, unit-judge, regressions-first]
     if: ${{ !cancelled() && needs.route.outputs.mode != 'reuse' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1012,7 +1025,7 @@ jobs:
   # name never changes.
   #
   # SKIPPED IS NOT GREEN: the gate wants `success` from every job it names. A skip is green only where the round says why: a short round or a reused
-  # verdict (the job `route`, held by scripts/ci_round.py gate), `version` outside a pull request, the changed test files on a push of main, and the
+  # verdict (the job `route`, held by scripts/ci_round.py gate), `version` outside a pull request, the changed test files and the new rows on a push of main, and the
   # jobs of the built package outside a line. A short check that failed, with every long job skipped after it, is red.
   # The guides are the surface a stranger copies first, and until 2026-09-08
   # nothing read them: one page published `page.accessibility.snapshot()`, which
@@ -1217,7 +1230,7 @@ jobs:
   # exits 1 without saying which of five inputs went red is a gate somebody has
   # to open five tabs to read.
   # The rows a change adds to the registry are proved in their own file (.github/workflows/regressions-prove.yml): on the rounds of a pull request and of a
-  # branch, main has no row of its own to prove.
+  # branch, main has no row of its own to prove. regressions-first, in the short check, proves the rows that open no browser; this one proves the rest.
   regressions-prove:
     name: regressions-prove
     needs: [core-on-index, route, short]
@@ -1227,6 +1240,7 @@ jobs:
       artifact: ${{ needs.core-on-index.outputs.artifact }}
       core-source: ${{ needs.core-on-index.outputs.source }}
       core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      rows: browser
 
   # The upstream test suite of the client on this wrapper, against stock (official-suite.yml). The gate needs it.
   official:
@@ -1351,7 +1365,7 @@ jobs:
         run: python scripts/ci_real_geoip_check.py
 
   gate:
-    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, changed-browser, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests, two-looks, route, image, static, unit-first, unit-judge, short]
+    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, changed-browser, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-first, regressions-prove, official, web-tests, two-looks, route, image, static, unit-first, unit-judge, short]
     if: always()
     runs-on: ubuntu-latest
     # id-token and attestations are used only on a line round, but a job cannot ask for them by event: every caller of this workflow grants them.
@@ -1453,6 +1467,9 @@ jobs:
           if [ "${{ (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && needs.core-on-index.outputs.available == 'true' }}" = "true" ]; then
             if [ "${{ needs.regressions-prove.result }}" != "success" ]; then
               echo "a row this change adds to the registry is not proved: regressions-prove ${{ needs.regressions-prove.result }}"; exit 1
+            fi
+            if [ "${{ needs.regressions-first.result }}" != "success" ]; then
+              echo "a row this change adds to the registry is not proved: regressions-first ${{ needs.regressions-first.result }}"; exit 1
             fi
           fi
           # Unlike the checks above this one must be `success`: it runs on every
@@ -1559,7 +1576,7 @@ jobs:
             changed-browser / repeated browser tests (windows*
             changed-browser / repeated browser tests*judged
             ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && 'version' || '' }}
-            ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'changed-tests, regressions-prove, *prove (*' || '' }}
+            ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'changed-tests, regressions-first, regressions-prove, *prove (*' || '' }}
             ${{ !startsWith(github.ref, 'refs/heads/engine/') && 'real-sites, launch-matrix, real-geoip-database' || '' }}
             ${{ startsWith(github.ref, 'refs/heads/engine/') && '*admit (*, *admission report' || '' }}
             # a short round runs the short check alone, a reused one runs nothing again; `ci_round.py gate` above holds what each must still have run

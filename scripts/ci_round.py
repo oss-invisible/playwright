@@ -273,6 +273,7 @@ def may_skip(event, ref, core_available):
         allowed.add("version")  # no version to compare outside a pull request and the queue
     if ref == "refs/heads/main" and event != "pull_request":
         allowed.add("changed-tests")  # main has no line to compare its test files with
+        allowed.add("regressions-first")  # nor a row of its own to prove
     if not core_available and event == "push" and ref == "refs/heads/main":
         # The window between a merge that pins a core and the publication of that core.
         allowed |= {"docs-api", "wheel", "unit-first", "unit-judge"}

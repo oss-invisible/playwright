@@ -79,7 +79,7 @@ def test_every_job_the_gate_needs_is_asked_for_success_in_a_full_round():
     assert all(name == job for name, job in pairs.items()), "a result under the name of another job"
     assert 'if [ "${pair#*=}" != "success" ]' in gate
     # the ones that may be skipped by the kind of the round have a refusal of their own
-    elsewhere = {"changed-tests", "version", "regressions-prove", "real-sites", "launch-matrix", "real-geoip-database", "copy-2", "copy-3"}
+    elsewhere = {"changed-tests", "version", "regressions-prove", "regressions-first", "real-sites", "launch-matrix", "real-geoip-database", "copy-2", "copy-3"}
     assert set(needed) - set(pairs) == elsewhere, "a job the gate needs and does not ask for: its skip would read green"
     for job in elsewhere:
         assert "needs.%s.result" % job in gate, job
@@ -97,6 +97,7 @@ def test_the_gate_asks_the_route_before_anything_else():
     (*PR, False, "unit-judge"),
     (*OF_A_BRANCH, True, "changed-tests"),
     (*OF_A_BRANCH, False, "wheel"),
+    (*OF_A_BRANCH, True, "regressions-first"),
     (*MAIN, True, "unit-first"),
 ])
 def test_a_skip_the_round_does_not_declare_is_red(event, ref, core, job):
@@ -108,6 +109,7 @@ def test_a_skip_the_round_does_not_declare_is_red(event, ref, core, job):
     (*OF_A_BRANCH, True, "version"),
     (*MAIN, True, "version"),
     (*MAIN, True, "changed-tests"),
+    (*MAIN, True, "regressions-first"),
     (*MAIN, False, "docs-api"),
     (*MAIN, False, "wheel"),
     (*MAIN, False, "unit-first"),
