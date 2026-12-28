@@ -24,10 +24,6 @@ on:
         description: The version is already out; walk its road again, without asking whether it is free
         type: boolean
         default: false
-      ref:
-        description: The commit or tag to release (empty, the commit of the run)
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -53,10 +49,19 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
           fetch-depth: 0
-          ref: ${{ inputs.ref }}
-      # The head of the line without what an earlier publication of it wrote on top: that is what was proved and is tagged.
-      - id: commit
-        run: python3 scripts/release_line.py released
+      # The head of the line without what an earlier publication of it wrote on top: that is what was proved and is tagged. A replay walks the last
+      # release instead, and the file picks it: a ref given by a caller would be code from anywhere, run with what this workflow can reach.
+      - name: the commit that is released (a replay walks the last release again)
+        id: commit
+        shell: bash
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
+        run: |
+          set -euo pipefail
+          if [ "$REPLAY" = true ]; then
+            git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
+          fi
+          python3 scripts/release_line.py released
       - id: probe
         shell: bash
         env:

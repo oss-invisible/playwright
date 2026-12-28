@@ -44,7 +44,7 @@ ONLY_IN_THE_REAL_ROAD = {
 
 # Where a job of both roads reads which road it is on. Nothing else may.
 DIFFERENT_IN_THE_DRY_RUN = {
-    ("already-published", "actions/checkout"): "the dry run can replay the tag of the last release",
+    ("already-published", "the commit that is released (a replay walks the last release again)"): "the dry run can replay the last release",
     ("verify", "open-defects (no known defect is open)"): "a replay reports an open defect and goes on: the list judges a new publication",
     ("verify", "version gate"): "a replay does not ask the index whether the version is free: it is not",
     ("gate", "verify and user-install passed"): "the dry run always asks for the install, whatever the index serves",
@@ -412,6 +412,43 @@ def test_a_replay_waits_for_the_version_it_walks(tmp_path):
     assert ran.returncode == 0, ran.stderr
     (waited,) = [line.split() for line in ran.stdout.splitlines() if "ci_index_wait.py" in line]
     assert waited[2:] == ["invisible-playwright==79.67.0"], waited
+
+
+def test_no_input_chooses_the_code_the_road_checks_out():
+    # publish.yml runs what it checks out, and by hand it runs in the context of the default branch: a ref taken from a caller would be any code at
+    # all, with the cache of that branch open to it. What a dry run may walk besides its own commit is decided here, inside the file.
+    jobs = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]
+    chosen = [(name, step["with"]["ref"]) for name, job in jobs.items() for step in job.get("steps", [])
+              if str(step.get("uses", "")).startswith("actions/checkout@") and "inputs." in str((step.get("with") or {}).get("ref", ""))]
+    assert chosen == []
+
+
+@pytest.mark.parametrize("replay, walked", [("", "main"), ("false", "main"), ("true", "v79.10.0")])
+def test_a_replay_walks_the_last_release(tmp_path, replay, walked):
+    steps = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["already-published"]["steps"]
+    (step,) = [s for s in steps if label(s) == "the commit that is released (a replay walks the last release again)"]
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+    def git(*args):
+        base = ["git", "-c", "user.name=test", "-c", "user.email=test@users.noreply.github.com", "-c", "commit.gpgsign=false",
+                "-c", "tag.gpgsign=false", "-c", "core.hooksPath=no-hooks"]
+        return subprocess.run(base + list(args), cwd=repo, env=env, capture_output=True, text=True, check=True, timeout=60).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    commits = {}
+    for name in ("v79.9.0", "v79.10.0", "main"):
+        git("commit", "-q", "--allow-empty", "-m", name)
+        commits[name] = git("rev-parse", "HEAD")
+        if name != "main":
+            git("tag", name)
+    (tmp_path / "step.sh").write_text(step["run"], encoding="utf-8", newline="\n")
+    (tmp_path / "stub.sh").write_text('python3() { echo "walked $(git rev-parse HEAD)"; }\n', encoding="utf-8", newline="\n")
+    ran = subprocess.run([_bash(), (tmp_path / "step.sh").as_posix()], cwd=repo, env=dict(env, BASH_ENV=(tmp_path / "stub.sh").as_posix(), REPLAY=replay),
+                         capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, ran.stderr
+    assert f"walked {commits[walked]}" in ran.stdout, ran.stdout
 
 
 # What GitHub gives the step: `inputs` is empty on a push and on a dispatch, so REPLAY is empty there.
