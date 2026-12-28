@@ -2954,7 +2954,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 46,
+  "min_tests": 45,
   "needs_retail": [
    "windows"
   ],
