@@ -20,6 +20,13 @@ on:
         description: the `artifact` output of core-on-index.yml
         type: string
         default: ''
+    outputs:
+      systems:
+        description: the systems whose changed browser tests are repeated, empty when the change has none
+        value: ${{ jobs.pick.outputs.systems }}
+      judged:
+        description: the result of the job that judges the repeated runs
+        value: ${{ jobs.judge.result }}
 
 permissions:
   contents: read
