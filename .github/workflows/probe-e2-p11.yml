@@ -1,20 +1,20 @@
-name: probe-e2-p8
+name: probe-e2-p11
 
-# A measurement, never merged: a long page in another language with every driven arm making the same gesture, the parts of
-# its time (probe/e2/parts.py), and a frame of another site, with the changes of the engine's JavaScript under study (arms
-# a1, a12, a123, probe/e2/variants.py) against the engine as it is and Mozilla's release. The texts of those changes are
-# not in this repository: they are read at a fixed commit of the private one, used and removed in the same step.
-# `refusal` gives the script a file with one count wrong on purpose and reads that it says so and nothing more.
+# A measurement, never merged: one long page loaded twice in the same window, every arm driven with the same gesture. It
+# splits the time of the package without page actors over the engine alone: the preferences and the environment the
+# package gives, then parts taken away one at a time (arms b1 to b5, probe/e2/variants.py). Their texts are not in this
+# repository: they are read at a fixed commit of the private one, used and removed in the same step. `refusal` gives the
+# script a file with one count wrong on purpose and reads that it says so and nothing more.
 
 on:
   push:
-    branches: [probe/e2-p8-long]
+    branches: [probe/e2-p11]
 
 permissions:
   contents: read
 
 concurrency:
-  group: probe-e2-p8-${{ github.ref_name }}
+  group: probe-e2-p11-${{ github.ref_name }}
   cancel-in-progress: true
 
 env:
@@ -24,7 +24,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 497565ba3d72f221cd6af2ffcc5487f76d1d4fd4
+  VARIANTS_SHA: 8787bddb4b6d9f70c0fc9c8833f942bc3f4991ba
 
 jobs:
   refusal:
@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      VARIANTS_SHA: 46415b7ca67b58799d3dc8c46f97643c2236f468
+      VARIANTS_SHA: d40340145b4f9b73c3e72dcdc48cd17932c80164
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: A read token for the archive
@@ -81,12 +81,12 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|bare): archives written 1, texts found \[[0-9, ]*\]|a[0-9]+: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|bare): archives written 1, texts found \[[0-9, ]*\]|[ab][0-9]+: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 1 ]
-          grep -qE '^a1: conto diverso' "$RUNNER_TEMP/copies.out"
-          grep -qE '^a123: conto ok' "$RUNNER_TEMP/copies.out"
+          grep -qE '^b1: conto diverso' "$RUNNER_TEMP/copies.out"
+          grep -qE '^b5: conto ok' "$RUNNER_TEMP/copies.out"
   smoke:
     needs: refusal
     name: smoke ${{ matrix.scenario }} ${{ matrix.leg }}
@@ -96,7 +96,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        scenario: [long-new, long-same]
+        scenario: [long-same]
         leg: [win-x86_64, linux-x86_64]
         machine: [1]
     env:
@@ -206,7 +206,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|bare): archives written 1, texts found \[[0-9, ]*\]|a[0-9]+: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|bare): archives written 1, texts found \[[0-9, ]*\]|[ab][0-9]+: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -250,12 +250,11 @@ jobs:
       fail-fast: false
       max-parallel: 16
       matrix:
-        # the two scenarios that did not pass their fuse in run 52336670039; the other three run on probe/e2-p8
-        scenario: [long-new, long-same]
+        scenario: [long-same]
         leg: [win-x86_64, linux-x86_64]
         machine: [1, 2, 3, 4, 5]
         exclude:
-          # five machines for the long page on Windows, three everywhere else
+          # five machines on Windows, three on Linux
           - {leg: linux-x86_64, machine: 4}
           - {leg: linux-x86_64, machine: 5}
     env:
@@ -365,7 +364,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|bare): archives written 1, texts found \[[0-9, ]*\]|a[0-9]+: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|bare): archives written 1, texts found \[[0-9, ]*\]|[ab][0-9]+: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]

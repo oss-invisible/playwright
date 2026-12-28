@@ -29,9 +29,11 @@ PRIVATE = "from the file"
 VARIANTS = {
     "ours": (),
     "bare": NO_PAGE_ACTORS,
-    "a1": PRIVATE,
-    "a12": PRIVATE,
-    "a123": PRIVATE,
+    "b1": PRIVATE,
+    "b2": PRIVATE,
+    "b3": PRIVATE,
+    "b4": PRIVATE,
+    "b5": PRIVATE,
 }
 
 

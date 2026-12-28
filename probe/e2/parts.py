@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 import queue
@@ -52,20 +53,17 @@ import variants  # noqa: E402
 WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
 CASE = "1920x1080-dpr1.0"
+#: the copies of probe/e2/variants.py whose edits are private: each takes one part away from ours-bare
+PARTS_OFF = ("b1", "b2", "b3", "b4", "b5")
 #: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
-COPY = {"ours": "ours", "ours-a1": "a1", "ours-a12": "a12", "ours-a123": "a123", "ours-bare": "bare", "ours-unattached": "ours",
-        "ours-client": "ours", "ours-client-2s": "ours", "engine": "ours"}
+COPY = {"ours": "ours", "ours-bare": "bare", "engine": "ours", "engine-prefs": "ours", **{"bare-" + b: b for b in PARTS_OFF}}
 #: arms whose edits are not published: an error of theirs may quote them, so only its type leaves the machine
 UNPUBLISHED = tuple(arm for arm, copy in COPY.items() if variants.VARIANTS[copy] == variants.PRIVATE)
 ARMS_OF = {
-    "f290-new": ("ours", "ours-a1", "ours-a12", "ours-a123", "retail-user", "retail"),
-    "f290-warm": ("ours", "ours-a1", "ours-a12", "ours-a123", "retail-user", "retail"),
-    "long-new": ("engine", "ours-bare", "ours-unattached", "ours", "ours-a123", "retail"),
-    "long-same": ("engine", "ours-bare", "ours-unattached", "ours", "ours-a123", "retail"),
-    "long-new-settled": ("ours-client", "ours-client-2s", "retail-0s", "retail-2s"),
+    "long-same": ("engine", "engine-prefs", "ours", "ours-bare", *("bare-" + b for b in PARTS_OFF), "retail"),
 }
 #: Turns of each phase: (fresh, rest).
-TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (8, 24), "long-new-settled": (8, 24)}
+TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -191,6 +189,42 @@ def window_of(release, shape):
     window = {"screenX": "0", "screenY": "0", "width": str(int(shape[0])), "height": str(int(shape[1])), "sizemode": "normal"}
     Path(release.profile, "xulstore.json").write_text(
         json.dumps({"chrome://browser/content/browser.xhtml": {"main-window": window}}), encoding="utf-8")
+
+
+#: variables of the display of a session are its own, never those of another browser
+OWN_DISPLAY = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+
+
+def of_the_package():
+    """The preferences in ``user.js`` of the browser ``ours`` runs, and what its environment has more than ours: what the
+    package gives the engine. Neither is ever printed."""
+    import psutil
+
+    under = os.path.normcase(os.path.realpath(Path(binary_of("ours")).parent)) + os.sep
+    for process in psutil.process_iter(["exe", "cmdline"]):
+        exe, line = process.info["exe"], process.info["cmdline"] or []
+        if (exe and os.path.normcase(os.path.realpath(exe)).startswith(under) and "-contentproc" not in line
+                and "-profile" in line[:-1]):
+            text = Path(line[line.index("-profile") + 1], "user.js").read_text("utf-8")
+            prefs = dict(json.loads("[%s]" % inner) for inner in re.findall(r"^user_pref\((.*)\);\r?$", text, re.M))
+            variables = {name: value for name, value in process.environ().items()
+                         if os.environ.get(name) != value and name not in OWN_DISPLAY}
+            return prefs, variables
+    raise RuntimeError("the browser of ours was not found")
+
+
+@contextlib.contextmanager
+def with_variables(variables):
+    before = {name: os.environ.get(name) for name in variables}
+    os.environ.update(variables)
+    try:
+        yield
+    finally:
+        for name, value in before.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
 
 
 def on_the_command_line(address, shape):
@@ -447,9 +481,11 @@ def long_page(scenario, machine, failed):
         assert len(new) == 1, "%d new profiles" % len(new)
         return new.pop()
 
-    def release(arm, binary):
-        reference = RetailSession(binary, CASES[CASE][0], prefs=RETAIL_FOCUS_PREFS, hidden=True)
-        reference.__enter__()
+    def release(arm, binary, package=None):
+        prefs, variables = package or ({}, {})
+        reference = RetailSession(binary, CASES[CASE][0], prefs=dict(RETAIL_FOCUS_PREFS, **prefs), hidden=True)
+        with with_variables(variables):
+            reference.__enter__()
         sessions[arm] = reference
         drivers[arm] = RetailDriver(reference)
 
@@ -490,10 +526,10 @@ def long_page(scenario, machine, failed):
     marionettes, size, shape, red = {}, None, None, False
     try:
         for arm in arms:                    # the first arm of ours gives the size every window is sized to
-            if arm not in ("ours", "ours-a123", "ours-client", "ours-client-2s"):
+            if arm not in ("ours", "ours-client", "ours-client-2s"):
                 continue
             try:
-                persistent = arm in ("ours", "ours-a123")
+                persistent = arm == "ours"
                 profile = launch(arm, persistent)
                 # NewSession is answered only once a window exists, and the engine starts with none (-silent). The first
                 # window stays open, as the one Mozilla's release holds: the session asks NewWindow from it.
@@ -505,12 +541,23 @@ def long_page(scenario, machine, failed):
             except Exception as error:  # noqa: BLE001
                 failed.add(arm, error)
         row(kind="note", scenario=scenario, machine=machine, size=size, outer=shape)
+        package = None
+        if "engine-prefs" in arms:
+            try:
+                package = of_the_package()      # read while the browser of ours is the only one of its copy
+                row(kind="note", scenario=scenario, machine=machine, preferences=len(package[0]), variables=len(package[1]))
+            except Exception as error:  # noqa: BLE001
+                failed.add("engine-prefs", error)
         for arm in arms:
             try:
-                if arm in ("ours-bare", "ours-unattached"):
+                if arm in failed.arms:
+                    continue
+                if arm in ("ours-bare", "ours-unattached") or arm.startswith("bare-"):
                     marionettes[arm] = attached(launch(arm, False, on_the_command_line("about:blank", shape)))
                 elif arm == "engine":
                     release(arm, binary_of("ours"))
+                elif arm == "engine-prefs":
+                    release(arm, binary_of("ours"), package)
                 elif arm.startswith("retail"):
                     release(arm, retail_executable())
             except Exception as error:  # noqa: BLE001
@@ -560,23 +607,18 @@ def long_page(scenario, machine, failed):
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
-    ("actors in the page process", "ours-unattached", "ours-bare"),
-    ("the client attached to the window", "ours", "ours-unattached"),
-    ("the whole product against no actors", "ours", "ours-bare"),
-    ("Juggler in the parent, and the prefs", "ours-bare", "engine"),
-    ("binary, against retail", "engine", "retail"),
-    ("E1 change 1", "ours", "ours-a1"),
-    ("E1 change 2 on top of 1", "ours-a1", "ours-a12"),
-    ("E1 change 3 on top of 1 and 2", "ours-a12", "ours-a123"),
-    ("E1 changes 1, 2 and 3", "ours", "ours-a123"),
+    ("preferences and environment of the package", "engine-prefs", "engine"),
+    ("ours-bare against the engine with them", "ours-bare", "engine-prefs"),
+    ("part b1", "ours-bare", "bare-b1"),
+    ("part b2", "ours-bare", "bare-b2"),
+    ("part b3", "ours-bare", "bare-b3"),
+    ("part b4", "ours-bare", "bare-b4"),
+    ("part b5", "ours-bare", "bare-b5"),
+    ("ours-bare against the engine", "ours-bare", "engine"),
+    ("page actors and the client", "ours", "ours-bare"),
+    ("engine - retail", "engine", "retail"),
+    ("ours-bare - retail", "ours-bare", "retail"),
     ("TOTAL ours - retail", "ours", "retail"),
-    ("TOTAL with E1 - retail", "ours-a123", "retail"),
-    ("TOTAL ours - retail opened from a link", "ours", "retail-user"),
-    ("TOTAL with E1 - retail opened from a link", "ours-a123", "retail-user"),
-    ("client, goto at once", "ours-client", "retail-0s"),
-    ("client, goto after the wait", "ours-client-2s", "retail-2s"),
-    ("what the wait takes away from ours", "ours-client", "ours-client-2s"),
-    ("what the wait takes away from retail", "retail-0s", "retail-2s"),
 )
 
 
