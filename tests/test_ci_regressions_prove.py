@@ -82,6 +82,8 @@ def _repo(tmp_path: Path, tests: dict[str, str], rows_os: dict[str, list[str]] |
     (repo / "src" / "mod.py").write_text("def value():\n    return 1\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "before")
+    # main of the repository stays at the commit before the fix, as in the checkout of a pull request: the checker takes what comes after it for the change.
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     (repo / "src" / "mod.py").write_text("def value():\n    return 2\n", encoding="utf-8")
     for name, source in tests.items():
         (repo / name).write_text(source, encoding="utf-8")
