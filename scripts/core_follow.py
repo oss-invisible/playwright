@@ -1,16 +1,23 @@
-"""A release line follows invisible-core by itself: the pin, the number, a changelog entry and the gate lock, nothing else.
+"""A release line follows invisible-core by itself: the pin, the number, a changelog entry, the gate lock and the two fields of the engine pointer
+that name the core, nothing else.
 
-`propose` runs in core-follow.yml, started by hand after a release of the core, on the checked out line. It reads the index and nothing else: when the
-newest invisible-core of the line's engine is the one already pinned it does nothing. When it is newer it commits the
-changes (the lock compiled by ci_py_lock.py against the core at its tag) on a branch of its own, `follow/core-<version>-<head of the line>`, and names it in $GITHUB_OUTPUT.
+No line is pushed: `release/N.x` and `engine/firefox-N` move by a pull request, and these commands write its command.
 
-`advance` runs on that branch after tests.yml and e2e.yml are green on its commit. It refuses a commit that is not one
-step ahead of the line, or that differs by any line from what `follow` writes and from the lock compiled again, and then fast-forwards the line to it.
-The tag is cut afterwards by `release_line.py decide`, on that same commit.
+`propose` runs in core-follow.yml, started by hand from main after a release of the core, in a checkout of the line. When the index has nothing newer of the
+line's engine than the pinned core it does nothing. When it has, it takes the run of the core's line (`engine/firefox-N`) that built the very wheel the index
+serves, commits the changes (the lock compiled by ci_py_lock.py against the core at its tag) and pushes that one commit under two names:
+`engine-follow/core-<version>-<head of the line>`, the head of the pull request into `engine/firefox-N`, where tests.yml proves and signs its tree, and
+`follow/core-<version>-<head of the line>`, which `advance` reads and the pull request into the release line carries. GitHub deletes the head of a merged
+pull request, so one name would be gone by the time `advance` looks for it.
+
+`advance` runs from main once that round is green. The follow branch is data to it: one step ahead of `release/N.x`, nothing but what `follow` writes and the
+lock compiled again, a core proven as above, a tree that a green run of tests.yml on the engine line proved. Then it says how to bring it into `release/N.x`;
+that merge starts publish.yml.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -22,7 +29,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_engine_candidate as candidate  # noqa: E402
 import ci_py_lock as lock  # noqa: E402
+import release_line  # noqa: E402
 
 PYPROJECT = "pyproject.toml"
 CHANGELOG = "CHANGELOG.md"
@@ -30,7 +39,12 @@ LOCK_IN = "ci/py-lock/gate.in"
 LOCK_TXT = "ci/py-lock/gate.txt"
 PLAYWRIGHT_PIN = "scripts/playwright_pin.txt"
 CORE_PYPROJECT = "https://raw.githubusercontent.com/oss-invisible/core/v{}/pyproject.toml"
-TOUCHED = [CHANGELOG, LOCK_IN, LOCK_TXT, PYPROJECT]
+POINTER = candidate.POINTER
+TOUCHED = [CHANGELOG, POINTER, LOCK_IN, LOCK_TXT, PYPROJECT]
+#: The workflow of the core that builds and attests its wheel.
+CORE_SIGNER = "oss-invisible/core/.github/workflows/ci.yml"
+#: The only name of a follow branch: the core, and the head of the line it was made on.
+FOLLOW = re.compile(r"follow/core-([0-9]+)\.([0-9]+)\.([0-9]+)-([0-9a-f]{8})")
 PIN = re.compile(r'("invisible[-_]core==)([0-9]+\.[0-9]+\.[0-9]+)(")')
 VERSION = re.compile(r'(?m)^(version = ")([0-9]+\.[0-9]+\.[0-9]+)(")')
 UNRELEASED = "## [Unreleased]\n"
@@ -70,17 +84,109 @@ def follow(pyproject: str, changelog: str, core: str, date: str) -> tuple[str, s
             changelog.replace(UNRELEASED, section, 1), number)
 
 
+def pointer_after(pointer: str, run_id: int, commit: str) -> str:
+    """The pointer of the line with the run of the core's line that built the followed core, and its commit: the two fields that change."""
+    data = json.loads(pointer)
+    data["core_run"], data["core_commit"] = run_id, commit
+    return json.dumps(data, indent=2) + "\n"
+
+
 def only_the_follow(names: list, line: tuple, head: tuple) -> None:
-    """Refuse a commit whose pin, number and changelog entry are not exactly what `follow` writes.
-    `line` and `head` are (pyproject, changelog); the lock is compared by `only_the_lock`."""
+    """Refuse a commit whose pin, number, changelog entry and pointer are not exactly what `follow` and `pointer_after` write.
+    `line` and `head` are (pyproject, changelog, pointer); the lock is compared by `only_the_lock`."""
     if sorted(names) != sorted(TOUCHED):
         raise Refused(f"the follow commit touches {TOUCHED}, and touches {names}")
     old, core = pinned(line[0]), pinned(head[0])
     if key(core) <= key(old) or core.split(".")[0] != old.split(".")[0]:
         raise Refused(f"the pin goes from {old} to {core}: only a newer core of the same engine is followed")
     dated = re.search(rf"{re.escape(UNRELEASED)}\n## \[[0-9.]+\] - (\d{{4}}-\d{{2}}-\d{{2}})\n", head[1])
-    if dated is None or follow(line[0], line[1], core, dated.group(1))[:2] != tuple(head):
+    if dated is None or follow(line[0], line[1], core, dated.group(1))[:2] != tuple(head[:2]):
         raise Refused("the follow commit differs from the pin, the number and the changelog entry")
+    try:
+        said = json.loads(head[2])
+        expected = pointer_after(line[2], said["core_run"], said["core_commit"])
+    except (ValueError, KeyError, TypeError) as exc:
+        raise Refused(f"{POINTER} of the follow commit is not the pointer of the line ({exc})") from exc
+    if head[2] != expected:
+        raise Refused(f"the follow commit changes more of {POINTER} than core_run and core_commit")
+
+
+def attested(wheel: str, commit: str) -> None:
+    """Refuse a wheel that the core's workflow did not build from this commit."""
+    done = subprocess.run(["gh", "attestation", "verify", wheel, "--repo", candidate.CORE_REPO, "--signer-workflow", CORE_SIGNER, "--source-digest", commit],
+                          capture_output=True, text=True, encoding="utf-8", check=False)
+    if done.returncode:
+        raise Refused(f"the wheel of the core has no attestation of {CORE_SIGNER} at {commit}: {done.stderr.strip()}")
+
+
+def api(path: str) -> dict:
+    """The answer of GitHub to `path`, asked through the one door of ci_engine_candidate.py."""
+    try:
+        return json.loads(candidate._ask(path))
+    except (candidate.GhError, TypeError, ValueError) as exc:
+        raise Refused(f"GitHub did not answer {path} ({exc})") from exc
+
+
+def engine_line(core: str) -> str:
+    return f"engine/firefox-{core.split('.')[0]}"
+
+
+def engine_head(branch: str) -> str:
+    """The second name of the follow commit: the head of the pull request into the engine line, deleted when it is merged."""
+    return f"engine-{branch}"
+
+
+def proven_core(pointer: str, core: str, files: list) -> None:
+    """Refuse a pointer unless its run of the core is green on the core's line of this engine and built this version, byte for byte the wheel the
+    index serves (`files`, the index's list of that version), with the attestation of its commit."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "pointer.json"
+        path.write_text(pointer, encoding="utf-8", newline="\n")
+        try:
+            said = candidate.read_pointer(path, "scripts/core_follow.py")
+            engine = engine_line(core)
+            if said["line"] != engine:
+                raise Refused(f"{POINTER} is of the line {said['line']} and invisible-core {core} is of {engine}")
+            run = api(f"repos/{candidate.CORE_REPO}/actions/runs/{said['core_run']}")
+            asked = {"conclusion": "success", "event": "push", "head_branch": engine}
+            found = {k: run.get(k) for k in asked}
+            if found != asked or (run.get("head_repository") or {}).get("full_name") != candidate.CORE_REPO:
+                raise Refused(f"the run {said['core_run']} of the core is not a green push of {engine}: {found}")
+            candidate.cmd_core_wheel(argparse.Namespace(pointer=str(path), dest=folder))
+        except candidate.Red as why:
+            raise Refused(str(why)) from why
+        wheels = sorted(Path(folder).glob("invisible_core-*.whl"))
+        if len(wheels) != 1 or not wheels[0].name.startswith(f"invisible_core-{core}-"):
+            raise Refused(f"the run {said['core_run']} of the core built {[w.name for w in wheels]}, not invisible-core {core}")
+        served = [f["digests"]["sha256"] for f in files if f["filename"] == wheels[0].name and not f.get("yanked")]
+        if served != [hashlib.sha256(wheels[0].read_bytes()).hexdigest()]:
+            raise Refused(f"the index does not serve the bytes of {wheels[0].name} that the run {said['core_run']} of the core built")
+        attested(str(wheels[0]), said["core_commit"])
+
+
+def core_run_for(pointer: str, core: str, files: list) -> tuple[int, str]:
+    """(run, commit) of the newest green run of the core's line that built the wheel the index serves for `core`."""
+    engine = engine_line(core)
+    runs = api(f"repos/{candidate.CORE_REPO}/actions/workflows/ci.yml/runs?branch={engine}&event=push&status=success&per_page=30")
+    refused = []
+    for run in runs.get("workflow_runs", []):
+        try:
+            proven_core(pointer_after(pointer, run["id"], run["head_sha"]), core, files)
+        except Refused as why:
+            refused.append(f"run {run['id']}: {why}")
+            continue
+        return run["id"], run["head_sha"]
+    raise Refused(f"no run of the core on {engine} is the source of the invisible-core {core} the index serves. "
+                  + ("; ".join(refused[:3]) or "It has no green run."))
+
+
+def signed_run(repo: str, engine: str, tree: str) -> int | None:
+    """The green run of tests.yml on the engine line that proved this tree, as publish.yml looks for it, or None."""
+    runs = api(f"repos/{repo}/actions/workflows/tests.yml/runs?branch={engine}&event=push&status=success&per_page=30")
+    for run in runs.get("workflow_runs", []):
+        if api(f"repos/{repo}/git/commits/{run['head_sha']}")["tree"]["sha"] == tree:
+            return run["id"]
+    return None
 
 
 def compiled_lock(pyproject: str, core: str, playwright_pin: str, line_in: str) -> tuple[str, str]:
@@ -114,34 +220,39 @@ def read(path: str) -> str:
     return Path(path).read_text(encoding="utf-8")
 
 
-def answer(branch: str) -> None:
-    print(f"branch={branch}")
-    out = os.environ.get("GITHUB_OUTPUT")
-    if out:
-        with open(out, "a", encoding="utf-8") as fh:
-            fh.write(f"branch={branch}\n")
+def only_onto_the_engine_line(engine: str, head: str) -> None:
+    """Refuse a follow commit that would not enter the engine line with its own tree: the line holds changes the release line lacks."""
+    git("fetch", "--quiet", "origin", engine)
+    merged = subprocess.run(["git", "merge-tree", "--write-tree", f"origin/{engine}", head], capture_output=True, text=True, encoding="utf-8", check=False)
+    if merged.returncode or merged.stdout.split()[0] != git("rev-parse", f"{head}^{{tree}}").strip():
+        raise Refused(f"merged into {engine} the follow commit does not keep its tree: {engine} holds changes the release line lacks. "
+                      "Bring them into the release line first.")
 
 
-def last_round(branch: str) -> dict | None:
-    """The newest core-follow run of the branch, or None when none was started."""
-    done = subprocess.run(["gh", "run", "list", "--workflow", "core-follow.yml", "--branch", branch, "--limit", "1",
-                           "--json", "status,conclusion,url"], capture_output=True, text=True, encoding="utf-8", check=False)
-    if done.returncode:
-        raise Refused(f"the round of {branch} was not read: {done.stderr.strip()}")
-    runs = json.loads(done.stdout)
-    return runs[0] if runs else None
+def repository() -> str:
+    return os.environ.get("GITHUB_REPOSITORY") or "oss-invisible/playwright"
 
 
-def proposed_again(branch: str, run: dict | None) -> str:
-    """The branch to start a round on when it is already proposed: "" while its round answers for it. A round that
-    ended without moving the line is refused, so the run that proposes it again is red until someone looks at it."""
-    if run is None:
-        print(f"{branch} is proposed and no round was started")
-        return branch
-    if run["status"] == "completed" and run["conclusion"] != "success":
-        raise Refused(f"the round of {branch} ended {run['conclusion']} and the line does not move: {run['url']}")
-    print(f"{branch} is already proposed: its round answers for it")
-    return ""
+def pull_request(base: str, branch: str, number: str, core: str) -> str:
+    return f'gh pr create -R {repository()} --base {base} --head {branch} --title "release {number}: requires invisible-core {core}" --body ""'
+
+
+def say(*lines: str) -> None:
+    """Print, and write in the summary of the job."""
+    text = "\n".join(lines) + "\n"
+    print(text, end="")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as fh:
+            fh.write(text)
+
+
+def say_propose(branch: str, number: str, core: str) -> None:
+    engine = engine_line(core)
+    say(f"{branch} is proposed. Open and merge the pull request into {engine}:", "",
+        f"    {pull_request(engine, engine_head(branch), number, core)}", "",
+        "and when tests.yml of that push is green:", "",
+        f"    gh workflow run core-follow.yml -R {repository()} -f branch={branch}")
 
 
 def index_releases() -> dict:
@@ -155,39 +266,64 @@ def index_releases() -> dict:
 def cmd_propose(args) -> None:
     pyproject, changelog = read(PYPROJECT), read(CHANGELOG)
     pin = pinned(pyproject)
-    core = newest(index_releases(), pin.split(".")[0])
+    releases = index_releases()
+    core = newest(releases, pin.split(".")[0])
     if core is None or key(core) <= key(pin):
         print(f"invisible-core {pin} is pinned and the index has nothing newer of its engine")
-        return answer("")
+        return
     branch = f"follow/core-{core}-{git('rev-parse', '--short=8', 'HEAD').strip()}"
-    if git("ls-remote", "--heads", "origin", branch).strip():
-        return answer(proposed_again(branch, last_round(branch)))
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     new_pyproject, new_changelog, number = follow(pyproject, changelog, core, today)
-    Path(PYPROJECT).write_text(new_pyproject, encoding="utf-8", newline="\n")
-    Path(CHANGELOG).write_text(new_changelog, encoding="utf-8", newline="\n")
+    if git("ls-remote", "--heads", "origin", branch).strip():
+        return say_propose(branch, number, core)
+    if not Path(POINTER).is_file():
+        raise Refused(f"the line has no {POINTER}: without it publish.yml takes the core from the index and the line was never proved on it")
+    pointer = read(POINTER)
+    run, commit = core_run_for(pointer, core, releases[core])
     in_text, txt = compiled_lock(new_pyproject, core, read(PLAYWRIGHT_PIN), read(LOCK_IN))
-    Path(LOCK_IN).write_text(in_text, encoding="utf-8", newline="\n")
-    Path(LOCK_TXT).write_text(txt, encoding="utf-8", newline="\n")
+    for path, text in ((PYPROJECT, new_pyproject), (CHANGELOG, new_changelog), (POINTER, pointer_after(pointer, run, commit)),
+                       (LOCK_IN, in_text), (LOCK_TXT, txt)):
+        Path(path).write_text(text, encoding="utf-8", newline="\n")
     git("checkout", "--quiet", "-b", branch)
     git("commit", "--quiet", "-m", f"release {number}: requires invisible-core {core}", "--", *TOUCHED)
-    git("push", "--quiet", "origin", branch)
-    answer(branch)
+    only_onto_the_engine_line(engine_line(core), "HEAD")
+    git("push", "--quiet", "--atomic", "origin", branch, f"{branch}:refs/heads/{engine_head(branch)}")
+    say_propose(branch, number, core)
 
 
 def cmd_advance(args) -> None:
-    git("fetch", "--quiet", "origin", args.line)
-    base = f"origin/{args.line}"
-    if git("rev-parse", "HEAD^@").split() != [git("rev-parse", base).strip()]:
-        raise Refused(f"the commit is not one step ahead of {args.line}: the line moved, the next run proposes again")
-    only_the_follow(git("diff", "--name-only", base, "HEAD").split(),
-                    (git("show", f"{base}:{PYPROJECT}"), git("show", f"{base}:{CHANGELOG}")),
-                    (git("show", f"HEAD:{PYPROJECT}"), git("show", f"HEAD:{CHANGELOG}")))
-    pyproject = git("show", f"HEAD:{PYPROJECT}")
-    only_the_lock((git("show", f"HEAD:{LOCK_IN}"), git("show", f"HEAD:{LOCK_TXT}")),
-                  compiled_lock(pyproject, pinned(pyproject), git("show", f"{base}:{PLAYWRIGHT_PIN}"), git("show", f"{base}:{LOCK_IN}")))
-    git("push", "--quiet", "origin", f"HEAD:refs/heads/{args.line}")
-    print(f"{args.line} advanced")
+    named = FOLLOW.fullmatch(args.branch)
+    if named is None:
+        raise Refused(f"{args.branch!r} is not a branch `propose` writes: follow/core-<X.Y.Z>-<8 hexadecimal digits>")
+    core, major = ".".join(named.group(1, 2, 3)), named.group(1)
+    line = f"release/{major}.x"
+    git("fetch", "--quiet", "origin", line, args.branch)
+    base = git("rev-parse", f"origin/{line}").strip()
+    head = git("rev-parse", f"origin/{args.branch}").strip()
+    print(f"{args.branch} is at {head}, {line} is at {base}")
+    if git("rev-parse", f"{head}^@").split() != [base] or not base.startswith(named.group(4)):
+        raise Refused(f"the commit is not one step ahead of {line}: the line moved, propose again")
+
+    def files(commit: str) -> tuple:
+        return tuple(git("show", f"{commit}:{path}") for path in (PYPROJECT, CHANGELOG, POINTER))
+
+    proposed = files(head)
+    only_the_follow(git("diff", "--name-only", base, head).split(), files(base), proposed)
+    if pinned(proposed[0]) != core:
+        raise Refused(f"{args.branch} names invisible-core {core} and pins {pinned(proposed[0])}")
+    only_the_lock((git("show", f"{head}:{LOCK_IN}"), git("show", f"{head}:{LOCK_TXT}")),
+                  compiled_lock(proposed[0], core, git("show", f"{base}:{PLAYWRIGHT_PIN}"), git("show", f"{base}:{LOCK_IN}")))
+    release_line.refuse_unnumbered_rows(git("show", f"{head}:ci/regressions.json"))
+    proven_core(proposed[2], core, index_releases().get(core, []))
+    number = VERSION.search(proposed[0]).group(2)
+    engine = engine_line(core)
+    run = signed_run(repository(), engine, git("rev-parse", f"{head}^{{tree}}").strip())
+    if run is None:
+        into_engine = pull_request(engine, engine_head(args.branch), number, core)
+        raise Refused(f"no green run of tests.yml on {engine} proved the tree of {args.branch}. Open and merge `{into_engine}`, "
+                      "wait for the round of that push, then run this again")
+    say(f"tests.yml run {run} on {engine} proved the tree of {head}. Open and merge the pull request into {line}; the merge starts publish.yml:", "",
+        f"    {pull_request(line, args.branch, number, core)}")
 
 
 def main(argv=None) -> int:
@@ -195,11 +331,11 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("propose")
     advance = sub.add_parser("advance")
-    advance.add_argument("--line", required=True)
+    advance.add_argument("--branch", required=True)
     args = ap.parse_args(argv)
     try:
         (cmd_propose if args.cmd == "propose" else cmd_advance)(args)
-    except Refused as why:
+    except (Refused, release_line.Refused) as why:
         print(f"::error::{why}")
         return 1
     return 0

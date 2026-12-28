@@ -43,7 +43,7 @@ on:
         required: false
         default: false
         type: boolean
-  # tests.yml calls this file on every push of main and every pull request (and branch.yml, release-line.yml and core-follow.yml call it through
+  # tests.yml calls this file on every push of main and every pull request (and branch.yml calls it through
   # tests.yml): `gate` waits for it. The inputs of the dispatch read as empty there.
   # tests.yml calls it twice more on a pull request that raises the version (scripts/ci_hunt.py): `copy` keeps the artifacts and the concurrency group
   # of the two copies apart, they are in one run.

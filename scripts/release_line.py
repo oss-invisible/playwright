@@ -16,8 +16,8 @@ but PUBLISHED.json and the date `record` sets in CHANGELOG.md.
 index serves. publish.yml refuses the same gap, when the browser of the release is already public.
 
 `released` runs first in publish.yml. It names the commit that is released: HEAD without the commits an earlier publication
-wrote on top of it (the ledger entry and the published set). Their trees were never proved, so a run by hand after the
-upload judges and tags the commit under them.
+wrote on top of it (the ledger entry and the published set), as commits of the line or as the merge of their pull request.
+Their trees were never proved, so a run by hand after the upload judges and tags the commit under them.
 
 Each writes `key=value` lines to $GITHUB_OUTPUT when it is set, and print them.
 """
@@ -176,15 +176,30 @@ REGISTER_COMMITS = (
 )
 
 
+def is_register_commit(sha: str) -> bool:
+    subject = git("log", "-1", "--format=%s", sha)
+    allowed = next((files for pattern, files in REGISTER_COMMITS if re.fullmatch(pattern, subject)), None)
+    return allowed is not None and set(git("diff", "--name-only", f"{sha}^", sha).splitlines()) <= allowed
+
+
+def is_register_merge(sha: str) -> bool:
+    """The merge of the pull request of a publication: two parents, only register commits on the merged side, and only their files changed."""
+    parents = git("rev-list", "--parents", "-n", "1", sha).split()[1:]
+    if len(parents) != 2:
+        return False
+    merged = git("rev-list", f"{parents[0]}..{parents[1]}").split()
+    files = set().union(*(files for _, files in REGISTER_COMMITS))
+    return (bool(merged) and all(is_register_commit(commit) for commit in merged)
+            and set(git("diff", "--name-only", parents[0], sha).splitlines()) <= files)
+
+
 def released_commit(head: str) -> str:
-    """`head` without the register commits on top of it. A commit with one of their subjects and any other file stays."""
+    """`head` without the register commits, or their merged pull requests, on top of it. A commit with one of their subjects and
+    any other file stays."""
     sha = git("rev-parse", head)
-    while True:
-        subject = git("log", "-1", "--format=%s", sha)
-        allowed = next((files for pattern, files in REGISTER_COMMITS if re.fullmatch(pattern, subject)), None)
-        if allowed is None or not set(git("diff", "--name-only", f"{sha}^", sha).splitlines()) <= allowed:
-            return sha
+    while is_register_commit(sha) or is_register_merge(sha):
         sha = git("rev-parse", f"{sha}^")
+    return sha
 
 
 def cmd_released(args) -> None:
