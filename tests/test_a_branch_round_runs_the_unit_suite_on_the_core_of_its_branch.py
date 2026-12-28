@@ -463,14 +463,15 @@ def test_the_workflow_gives_the_command_the_core_line_and_the_file_of_this_repos
     assert "--line-file ci/core-line" in (ROOT / ".github" / "workflows" / "core-on-index.yml").read_text(encoding="utf-8")
     name = s.read_core_line(ROOT / "ci" / "core-line")
     assert name is None or name != "main"
-    assert s.release_line_problem(os.environ, name) is None
+    of_this_run = (os.environ.get(key, "") for key in ("GITHUB_REPOSITORY", "GITHUB_REF_NAME", "GITHUB_BASE_REF"))
+    assert s.release_line_problem(name, *of_this_run) is None
 
 
 def test_a_round_on_a_release_branch_takes_only_a_release_line_of_the_core():
     s = _script()
 
     def problem(line, ref, base="", repository="oss-invisible/playwright"):
-        return s.release_line_problem({"GITHUB_REPOSITORY": repository, "GITHUB_REF_NAME": ref, "GITHUB_BASE_REF": base}, line)
+        return s.release_line_problem(line, repository, ref, base)
 
     work = "r80/core-port-union-7"
     queued = "gh-readonly-queue/main/pr-12-" + SHA

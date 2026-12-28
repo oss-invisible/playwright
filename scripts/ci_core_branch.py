@@ -247,15 +247,15 @@ def read_core_line(path) -> str | None:
     return names[0]
 
 
-def release_line_problem(env, line: str | None) -> str | None:
-    """Why ``line``, the branch the line file names, cannot stand on the branch this round writes, or None. ``env`` is the environment of
-    the run: the branch is the base of a pull request, the base in the name of a queue entry, else the ref itself. Nothing is said of
-    another repository (the core runs this suite on a tree of this one, on a branch of its own)."""
-    if line is None or env.get("GITHUB_REPOSITORY") != "oss-invisible/playwright":
+def release_line_problem(line: str | None, repository: str, ref_name: str, base_ref: str) -> str | None:
+    """Why ``line``, the branch the line file names, cannot stand on the branch this round writes, or None. The round is named by the
+    repository, the ref and the base of its run, all given by the caller: the branch is the base of a pull request, the base in the name
+    of a queue entry, else the ref itself. Nothing is said of another repository (the core runs this suite on a tree of this one, on a
+    branch of its own)."""
+    if line is None or repository != "oss-invisible/playwright":
         return None
-    ref = env.get("GITHUB_REF_NAME", "")
-    queued = _QUEUE_BASE.fullmatch(ref)
-    target = env.get("GITHUB_BASE_REF") or (queued.group("base") if queued else ref)
+    queued = _QUEUE_BASE.fullmatch(ref_name)
+    target = base_ref or (queued.group("base") if queued else ref_name)
     release = _RELEASE_BRANCH.fullmatch(target)
     if target != "main" and not release:
         return None
