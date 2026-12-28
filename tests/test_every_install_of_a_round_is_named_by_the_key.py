@@ -161,7 +161,7 @@ INSTALLS_OF_ACTIONS = {
     CORE_ACTIONS + "actions/published-names@5cc98c2f95914e4331f47ff13d0ac148c94ead1a": [],
     CORE_ACTIONS + "actions/attest-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d": [],
     CORE_ACTIONS + "actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d": [],
-    CORE_ACTIONS + "workflows/noreply-identity.yml@1baf9479b288a2563010945ca9233c8b1db91202": [],
+    CORE_ACTIONS + "workflows/noreply-identity.yml@b0c4914343521e49da5063817eddda27e3517d4c": [],
 }
 # The words of an install that change nothing about what is resolved.
 PLAIN_OPTIONS = ("--upgrade", "--quiet", "-q", "--disable-pip-version-check", "--force-reinstall")

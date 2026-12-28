@@ -171,8 +171,8 @@ jobs:
 VENDORED = Path(__file__).resolve().parent / "pinned"
 REUSABLE = {
     # uses (without @) -> (commit our callers pin, git blob id of the file at that commit, vendored copy)
-    "oss-invisible/core/.github/workflows/noreply-identity.yml": ("1baf9479b288a2563010945ca9233c8b1db91202",
-                                                                  "0fb97825b60feae542d90f593c9921b598a55e0c", "core-noreply-identity.yml"),
+    "oss-invisible/core/.github/workflows/noreply-identity.yml": ("b0c4914343521e49da5063817eddda27e3517d4c",
+                                                                  "b4fe8299f2f437efc4492d5909db5fc5cea02b93", "core-noreply-identity.yml"),
 }
 
 

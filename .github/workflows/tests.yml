@@ -418,7 +418,7 @@ jobs:
   # email (author, committer, tagger). The judge lives in oss-invisible/core and
   # is read from its main, never from this branch.
   noreply-identity:
-    uses: oss-invisible/core/.github/workflows/noreply-identity.yml@1baf9479b288a2563010945ca9233c8b1db91202 # core main, the last change of noreply-identity.yml
+    uses: oss-invisible/core/.github/workflows/noreply-identity.yml@b0c4914343521e49da5063817eddda27e3517d4c # core main, the last change of noreply-identity.yml
 
   # An early answer, not the verdict: the test files this change touches run alone, a few minutes into the round, so a red in one of them is seen before the
   # suites that hold it end. .github/workflows/changed-tests.yml says what it runs.
