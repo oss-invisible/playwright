@@ -93,6 +93,6 @@ def test_it_waits_for_the_core_it_was_told_to_expect():
     text = (ROOT / ".github" / "workflows" / "core-follow.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
     triggers = text.split("\njobs:\n", 1)[0]
     assert "\n      expect:\n" in triggers
-    assert "schedule:" not in triggers and "cron:" not in triggers, "nothing runs on a date: the publication of a core dispatches it, or a person"
+    assert "schedule:" not in triggers and "cron:" not in triggers, "nothing runs on a date: a person dispatches it, or the publication of a core once it does"
     propose = text.split("\n  propose:\n", 1)[1].split("\n  tests:\n", 1)[0]
     assert propose.index('ci_index_wait.py "invisible-core==$EXPECT"') < propose.index("core_follow.py propose")

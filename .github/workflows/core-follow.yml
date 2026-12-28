@@ -2,8 +2,9 @@ name: core-follow
 
 # The release line follows invisible-core by itself (scripts/core_follow.py).
 #
-# Started by the publication of a core (its publish.yml dispatches this file with `expect`, the version it just uploaded) or by hand. It first waits until the
-# index lists `expect`, then reads the index and nothing else: with the pin already at the newest core of the line's engine nothing
+# Started by hand after each release of the core (`gh workflow run core-follow.yml -f expect=<version>`): the publish.yml of the core does not dispatch this
+# file yet. With `expect` it first waits until the index lists that version, then reads the index and nothing else: with the pin already at the newest core of
+# the line's engine nothing
 # more happens. With a newer core it commits the pin, the number, the changelog entry and the gate lock on a `follow/` branch and starts
 # this workflow on it, where tests.yml runs whole on that commit (the workflows of the browser with it). Green, the line is fast-forwarded to the
 # commit, which is then tagged and published as any release of the line. Red, the branch stays and the line does not move.
