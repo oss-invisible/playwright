@@ -147,8 +147,30 @@ def test_every_other_job_that_installs_the_package_gets_the_same_wheel_first():
     assert len(wheel) == 1 and len(built) == 1 and wheel[0] < built[0], "build makes the package after the wheel of the core branch is installed"
     assert "artifact: ${{ needs.core-on-index.outputs.artifact }}" in steps[wheel[0]]
     jobs = re.findall(r"^  ([A-Za-z0-9_-]+):[ ]*\n", text, re.M)
-    others = [n for n in jobs if n not in JOBS_THAT_INSTALL + ("build",) and "core-on-index" in _job(text, n).split("    steps:")[0] and "pip install" in _job(text, n)]
+    others = [n for n in jobs if n not in JOBS_THAT_INSTALL + ("build",) and "core-on-index" in _job(text, n).split("    steps:")[0]
+              and _installs_without_the_wheel(_job(text, n))]
     assert others == [], "jobs of tests.yml that wait for core-on-index, install with pip and get no wheel of the core branch: %s" % others
+
+
+def _installs_without_the_wheel(job):
+    """Whether a step of the job installs with pip and no step before it installed the wheel of the core branch of this round."""
+    for step in _steps(job):
+        if ("uses: " + USE_ACTION) in step and "artifact: ${{ needs.core-on-index.outputs.artifact }}" in step:
+            return False
+        if "pip install" in step:
+            return True
+    return False
+
+
+_WHEEL = "      - uses: %s\n        with:\n          artifact: ${{ needs.core-on-index.outputs.artifact }}\n" % USE_ACTION
+_TOOL = "      - run: python -m pip install uv\n"
+
+
+@pytest.mark.parametrize("steps, without", [(_WHEEL + _TOOL, False), (_TOOL, True), (_TOOL + _WHEEL, True),
+                                            ("      - uses: %s\n" % USE_ACTION + _TOOL, True), (_WHEEL, False)],
+                         ids=["wheel-first", "no-wheel", "wheel-after", "wheel-of-nothing", "no-install"])
+def test_a_job_that_installs_before_the_wheel_of_the_round_is_named(steps, without):
+    assert _installs_without_the_wheel("    needs: [core-on-index]\n    steps:\n" + steps) is without
 
 
 def test_the_install_lab_installs_the_package_so_a_round_without_a_pointer_has_the_core_of_the_pin():

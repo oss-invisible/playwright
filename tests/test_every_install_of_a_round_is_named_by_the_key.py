@@ -17,17 +17,23 @@ A checkout of the core's main (`ref: main`) takes only paths of `ci_round.CORE_M
 What the key does not hold, on purpose: what is installed inside the containers of linux-images (their base images are fixed by digest, the packages
 of their distribution are not), and the .deb files a cache of linux-deps.yml holds (one cache for one image and one list).
 """
+import json
 import re
 import shlex
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
-import ci_round
 from _round_workflows import WORKFLOWS, closure, every_workflow, jobs
 
 pytestmark = pytest.mark.unit
 
 ROOT = WORKFLOWS.parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_round  # noqa: E402
+
 DOCUMENTS = every_workflow()
 ROUND = closure(DOCUMENTS)
 
@@ -209,22 +215,88 @@ def test_a_change_of_a_file_read_from_the_core_main_changes_what_is_resolved():
         ci_round.core_main_today(lambda path: {"tree": []})
 
 
-def test_the_key_takes_the_three_resolutions_and_the_series(tmp_path, monkeypatch):
-    import json
-
-    (tmp_path / "pyproject.toml").write_text('[build-system]\nrequires = ["hatchling"]\n[project]\ndependencies = ["invisible-core==9.1.0"]\n'
-                                             '[project.optional-dependencies]\ndev = ["pytest<9"]\n', encoding="utf-8")
-    asked = []
-
+def _index(versions, asked=None):
+    """The two resolvers over one fake index. `pip install --dry-run` answers for the machine that asks (Linux, one Python: no requirement with a
+    marker here is true on it); `uv pip compile --universal` answers for every system and Python, one line a requirement with its marker."""
     def run(command, **kwargs):
-        report = command[command.index("--report") + 1]
-        packages = command[command.index("--report") + 2:]
-        asked.append(packages)
-        found = [{"metadata": {"name": re.match(r"[A-Za-z0-9_-]+", item).group(0), "version": str(len(asked))}} for item in packages]
+        if command[0] == "uv":
+            wanted = [line for line in Path(command[3]).read_text(encoding="utf-8").splitlines() if line]
+        else:
+            report = command[command.index("--report") + 1]
+            wanted = command[command.index("--report") + 2:]
+        if asked is not None:
+            asked.append((command, wanted))
+        found = []
+        for item in wanted:
+            requirement, _, marker = item.partition(";")
+            name = re.match(r"[A-Za-z0-9_-]+", requirement.strip()).group(0)
+            found.append((name, versions.get(name, "1"), marker.strip()))
+        if command[0] == "uv":
+            text = "".join("%s==%s%s\n" % (name, version, " ; " + marker if marker else "") for name, version, marker in found)
+            return subprocess.CompletedProcess(command, 0, stdout=text)
         with open(report, "w", encoding="utf-8") as handle:
-            json.dump({"install": found}, handle)
+            json.dump({"install": [{"metadata": {"name": name, "version": version}} for name, version, marker in found if not marker]}, handle)
+        return subprocess.CompletedProcess(command, 0, stdout="")
 
-    found = ci_round.resolve_today(tmp_path, run=run, series=lambda root: "abc", core=lambda: ["core-main:x@y"])
-    assert asked == [["invisible-core==9.1.0", "pytest<9", "hatchling"], list(ci_round.TOOLS), list(ci_round.PUBLISHED)]
-    assert "invisible-core==1" in found and "series@abc" in found and "invisible-playwright==3" in found and "core-main:x@y" in found
-    assert {"pytest==1", "pytest==2"} <= set(found), "a tool is listed at its own version too"
+    return run
+
+
+def _tree(tmp_path):
+    (tmp_path / "pyproject.toml").write_text('''[build-system]
+requires = ["hatchling"]
+[project]
+dependencies = ["invisible-core==9.1.0", "winonly>=1 ; sys_platform == 'win32'", "oldpython>=1 ; python_version < '3.12'"]
+[project.optional-dependencies]
+dev = ["pytest<9"]
+''', encoding="utf-8")
+    return tmp_path
+
+
+def _resolved(root, run):
+    return ci_round.resolve_today(root, run=run, series=lambda root: "abc", core=lambda: ["core-main:x@y"])
+
+
+def test_the_key_takes_the_three_resolutions_and_the_series(tmp_path):
+    asked = []
+    found = _resolved(_tree(tmp_path), _index({}, asked))
+    assert [wanted for _, wanted in asked] == [
+        ["invisible-core==9.1.0", "winonly>=1 ; sys_platform == 'win32'", "oldpython>=1 ; python_version < '3.12'", "pytest<9", "hatchling"],
+        list(ci_round.TOOLS), list(ci_round.PUBLISHED)]
+    assert {"invisible-core==1", "series@abc", "invisible-playwright==1", "core-main:x@y", "pytest==1"} <= set(found)
+
+
+@pytest.mark.parametrize("name", ["winonly", "oldpython"], ids=["a-dependency-of-windows", "a-dependency-of-another-python"])
+def test_a_new_version_of_a_dependency_the_machine_of_the_route_does_not_install_changes_the_key(tmp_path, name):
+    def key(version):
+        versions = _resolved(_tree(tmp_path), _index({name: version}))
+        return ci_round.key_of("tree", "index", "sha", {"ubuntu-latest": "image"}, {}, versions)
+
+    assert key("1") and key("1") != key("2")
+
+
+def test_the_resolution_covers_every_python_the_package_accepts(tmp_path, monkeypatch):
+    import tomllib
+
+    lowest = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["requires-python"]
+    assert lowest == ">=" + ci_round.PYTHON
+    asked = []
+    monkeypatch.delenv("PIP_FIND_LINKS", raising=False)
+    _resolved(_tree(tmp_path), _index({}, asked))
+    for command, _ in asked:
+        assert command[:3] == ["uv", "pip", "compile"] and "--universal" in command and "--find-links" not in command
+        assert command[command.index("--python-version") + 1] == ci_round.PYTHON
+    del asked[:]
+    monkeypatch.setenv("PIP_FIND_LINKS", "a-core-wheel-of-a-branch")
+    _resolved(_tree(tmp_path), _index({}, asked))
+    assert all(command[command.index("--find-links") + 1] == "a-core-wheel-of-a-branch" for command, _ in asked), asked
+
+
+def test_the_route_installs_the_resolver_at_its_version_before_it_asks():
+    route = (WORKFLOWS / "tests.yml").read_text(encoding="utf-8").split("\n  route:\n")[1].split("\n  static:\n")[0]
+    install = 'python -m pip install --quiet "%s"' % ci_round.UV
+    assert install in route and route.index(install) < route.index("python scripts/ci_round.py")
+
+
+def test_a_resolution_that_names_nothing_gives_no_key(tmp_path):
+    with pytest.raises(ValueError):
+        _resolved(_tree(tmp_path), lambda command, **kwargs: subprocess.CompletedProcess(command, 0, stdout="# nothing\n"))

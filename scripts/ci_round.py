@@ -5,8 +5,8 @@ The job `route` of .github/workflows/tests.yml runs it first. It answers three t
   * `base`  the branch this tree is compared with: the base of the pull request, `main` for main, the queue and a line of the engine, the branch itself for
             a `release/**` branch, else the nearest of main and release/* (scripts/ci_changed_tests.py);
   * `key`   the hash of everything that decides a verdict: the tree, the core of the round, the list and the judge of the base, the image of every runner it
-            judges on, and what a step installs, downloads or checks out from a place that moves (the versions the index serves today, the patch series, the
-            files of the core's main);
+            judges on, and what a step installs, downloads or checks out from a place that moves (the versions the index serves today for every system and
+            Python of the round, the patch series, the files of the core's main);
   * `mode`  `full` (the short check, then every job), `short` (the short check only: a push of a branch with no pull request) or `reuse` (nothing runs:
             a green run of a pull request, or of the merge queue, judged the same key; `run` names it).
 
@@ -56,6 +56,10 @@ LISTS = ("ci/required-suites.json", "ci/required-suites.d", "ci/retired-tests.js
 # that compare with a release install as a user does. tests/test_every_install_of_a_round_is_named_by_the_key.py holds every install to these.
 TOOLS = ("pip", "build", "twine", "pytest", "maxminddb", "cryptography", "certifi")
 PUBLISHED = ("invisible-playwright",)
+# The resolver of the key, at this version (the job `route` installs it), and the lowest Python the package takes (`requires-python`): the resolution
+# holds for every system and every Python from there, not for the machine the route runs on.
+UV = "uv==0.14.0"
+PYTHON = "3.11"
 # The one file a job downloads from a branch that moves: the list of the patch series (web-tests.yml).
 SERIES_URL = "https://raw.githubusercontent.com/oss-invisible/firefox_antidetect_patch/%s/SERIES"
 # What a round reads from the main branch of the core (a checkout with `ref: main`): the regression checker, the retail scripts and the captures.
@@ -105,15 +109,26 @@ def requirements(pyproject_text):
             + list(data.get("build-system", {}).get("requires", [])))
 
 
-def resolved_versions(report):
-    """The sorted `name==version` of a `pip install --dry-run --report` file."""
-    return sorted("%s==%s" % (item["metadata"]["name"].lower(), item["metadata"]["version"]) for item in report["install"])
+def compile_with_uv(requirements_of, run=subprocess.run):
+    """`name==version ; marker` for every system and Python the round can run on, so a dependency only Windows or only one Python installs is named too.
+    A core of a branch is found through PIP_FIND_LINKS (the action core-from-branch sets it). A resolution that fails or names nothing raises."""
+    links = os.environ.get("PIP_FIND_LINKS")
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "requirements.in"
+        source.write_text("\n".join(requirements_of) + "\n", encoding="utf-8")
+        command = ["uv", "pip", "compile", str(source), "--universal", "--python-version", PYTHON, "--no-header", "--no-annotate"]
+        done = run(command + (["--find-links", links] if links else []), check=True, capture_output=True, text=True, encoding="utf-8", timeout=300)
+    lines = [line.strip() for line in done.stdout.splitlines() if "==" in line and not line.lstrip().startswith("#")]
+    if not lines:
+        raise ValueError("uv pip compile named no package")
+    return lines
 
 
 def series_today(root=ROOT):
     """The sha256 of the list of the patch series, at the commit web-tests.yml reads it at."""
-    ref = subprocess.run([sys.executable, str(root / "wpt_bank" / "folders.py"), "ref"], cwd=str(root), check=True, capture_output=True, text=True,
-                         timeout=60).stdout.strip()
+    ref = subprocess.run([sys.executable, str(root / "wpt_bank" / "folders.py"), "ref"], cwd=str(root), check=True, capture_output=True,
+                         text=True, encoding="utf-8",
+                         env=dict(os.environ, PYTHONUTF8="1"), timeout=60).stdout.strip()
     with urllib.request.urlopen(SERIES_URL % ref, timeout=60) as reply:
         return hashlib.sha256(reply.read()).hexdigest()
 
@@ -125,16 +140,12 @@ def core_main_today(api=None):
 
 
 def resolve_today(root=ROOT, run=subprocess.run, series=series_today, core=core_main_today):
-    """What a round would install and download today. A core of a branch is found through PIP_FIND_LINKS (the action core-from-branch sets it)."""
+    """What a round would install and download today, on any machine of the round."""
     wanted = requirements((root / "pyproject.toml").read_text(encoding="utf-8"))
     found = {"series@" + series(root), *core()}
-    with tempfile.TemporaryDirectory() as tmp:
-        # Three resolutions of their own: a tool or the published package may be at a version the constraints of this tree would forbid.
-        for name, packages in (("project", wanted), ("tools", list(TOOLS)), ("published", list(PUBLISHED))):
-            report = Path(tmp) / (name + ".json")
-            run([sys.executable, "-m", "pip", "install", "--dry-run", "--ignore-installed", "--quiet", "--report", str(report), *packages],
-                check=True, timeout=300)
-            found.update(resolved_versions(json.loads(report.read_text(encoding="utf-8"))))
+    # Three resolutions of their own: a tool or the published package may be at a version the constraints of this tree would forbid.
+    for packages in (wanted, list(TOOLS), list(PUBLISHED)):
+        found.update(compile_with_uv(packages, run))
     return sorted(found)
 
 

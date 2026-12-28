@@ -120,6 +120,8 @@ jobs:
       - uses: ./.github/actions/core-from-branch
         with:
           artifact: ${{ needs.core-on-index.outputs.artifact }}
+      # The resolver of the key (ci_round.UV): it answers for every system and Python of the round, not only for this runner.
+      - run: python -m pip install --quiet "uv==0.14.0"
       - name: the line, the key of what would be judged, and whether it is judged already
         id: route
         env:
