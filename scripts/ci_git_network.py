@@ -12,8 +12,9 @@ themselves; a git command written in a step does not.
 What is tried again is the transport of a commit, never a test: nothing about the product is read here. So every failure is tried again, whatever git says
 about it, and a command that fails every time ends the step with the exit code of git. `WAITS_S` is how long it waits before each new try, 110 s in all.
 
-A command that hangs is a failure too. Git gives up a transfer that stands still for 30 s (GIT_HTTP_LOW_SPEED_*, which leaves no lock file behind), and a
-command with no answer after `TRY_LIMIT_S` is ended (a `git ls-remote` got none for 120 s in job 155465175470).
+A command that hangs is a failure too. Git gives up a transfer that stands still for 30 s (GIT_HTTP_LOW_SPEED_*, set over what the environment says;
+it leaves no lock file behind), and a command with no answer after `TRY_LIMIT_S` is ended (a `git ls-remote` got none for 120 s in job
+155465175470).
 
 Ending it ends the whole tree of the command and waits until none of its processes is left: git hands the transfer to children. An ended git also leaves
 its lock files behind, and every new try then stops at the first of them (job 161659522241: a `git fetch` ended after 120 s, and the four tries after it
@@ -168,7 +169,9 @@ def _once(cmd, *, check, timeout, **kwargs):
 
 def run(cmd, *, once=_once, sleep=time.sleep, say=_say, **kwargs):
     """`subprocess.run(cmd, check=True)` with as many tries as `WAITS_S` has waits, and one more. The error of the last try is the one that is raised."""
-    kwargs.setdefault("env", {**STANDS_STILL, **os.environ})
+    given = kwargs.get("env")
+    # over the environment, never under it: a workflow sets limits of its own for the git it runs, and a command of this script has these
+    kwargs["env"] = {**(os.environ if given is None else given), **STANDS_STILL}
     for n, wait in enumerate((*WAITS_S, None), start=1):
         try:
             return once(cmd, check=True, timeout=TRY_LIMIT_S, **kwargs)
