@@ -8591,5 +8591,27 @@
   "fix": "oss-invisible/playwright@bb3e0bc3e88f5a049641a4a3b6a334aedc18e39c",
   "pr": "oss-invisible/playwright#845",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_unit_job_judges_the_exact_counts_of_the_gate.py::test_the_count_of_a_run_is_the_one_of_the_final_line_of_pytest",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the floor on the number of tests took the first \"N passed\" of the report, which can be the id of a test: a green run of 13130 tests was refused as 14 (run 52235778405, the four pytest jobs that have the step)",
+  "fix": "oss-invisible/playwright@3c69cf53f4845917ed71e2d5093557c042bb7a1e",
+  "pr": "oss-invisible/playwright#847",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_skips_of_changed_browser_are_declared.py::test_every_job_of_changed_browser_that_a_change_can_skip_is_declared",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "gate was red on a green round whose change held browser tests for one system only, or none: the jobs of changed-browser for the other system are skipped and no skip of them was declared (run 52241724221, pull request 847)",
+  "fix": "oss-invisible/playwright@dfd4ef00c99b5ceafacc20d27ceb0e9aaa90bddb",
+  "pr": "oss-invisible/playwright#847",
+  "added": "2026-12-28"
  }
 ]

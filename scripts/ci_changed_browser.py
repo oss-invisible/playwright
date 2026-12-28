@@ -6,6 +6,7 @@ defect, and so is one that fails every time.
 
     ci_changed_browser.py pick --base SHA      the files to repeat per system, written to $GITHUB_OUTPUT
     ci_changed_browser.py judge DIR --os NAME  the junit files of every leg, DIR/changed-browser-NAME-LEG/
+    ci_changed_browser.py gate --os NAME --judged RESULT  for the gate: a system that was chosen has been judged
 
 Which files: the changed test files that a row of the required suites runs in the ordinary browser environment
 (the engine under a display, the retail and the stock Firefox at hand, no root). A browser test that only a
@@ -125,6 +126,13 @@ def cmd_judge(args) -> int:
     return 1 if faults else 0
 
 
+def cmd_gate(args) -> int:
+    if args.os.split() and args.judged != "success":
+        print("::error::changed-browser chose %s and its judge is %r, not success" % (args.os, args.judged))
+        return 1
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -136,6 +144,10 @@ def main(argv=None) -> int:
     two.add_argument("dir")
     two.add_argument("--os", required=True, help="the systems that had files to repeat")
     two.set_defaults(run=cmd_judge)
+    three = sub.add_parser("gate")
+    three.add_argument("--os", required=True, help="the systems `pick` chose, empty when it chose none")
+    three.add_argument("--judged", required=True, help="the result of the judge job")
+    three.set_defaults(run=cmd_gate)
     args = parser.parse_args(argv)
     return args.run(args)
 

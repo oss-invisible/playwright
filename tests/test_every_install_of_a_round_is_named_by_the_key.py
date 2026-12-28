@@ -102,7 +102,7 @@ def lines_of(text):
 
 def command_of(after):
     """What of `after` belongs to the command it starts: up to the next command, redirection or comment."""
-    return re.split(r" #|;|&&|\|\|| \| | \d?>[^=]| >>?[ \t]", after + " ")[0]
+    return re.split(r" #|;|&&|(?<![<>&])&(?![&>\d])|\|\|| \| | \d?>[^=]| >>?[ \t]", after + " ")[0]
 
 
 def installs(found):
@@ -115,9 +115,12 @@ def installs(found):
     return out
 
 
-def harmless(after):
-    """Whether what follows the name of a tool installs nothing: a verb of HARMLESS_VERBS, or a download of exact versions and nothing that comes with them."""
+def harmless(tool, after):
+    """Whether what follows the name of a tool installs nothing: a verb of HARMLESS_VERBS, or a download of exact versions and nothing that comes with them.
+    `uvx` has no verb: its first word is the package it installs and runs, so only `uvx --version` installs nothing."""
     words = command_of(after).split()
+    if tool == "uvx":
+        return words[:1] == ["--version"]
     if words[:1] != ["download"]:
         return words[:1] != [] and words[0] in HARMLESS_VERBS
     try:
@@ -140,7 +143,7 @@ def unread(found):
                 continue
             read = [(match.start(), match.end() + len(command_of(line[match.end():])))
                     for pattern in (INSTALL, BUILDS) for match in pattern.finditer(line)]
-            named = [match for match in TOOL.finditer(line) if not harmless(line[match.end():])] + list(APT_INSTALL.finditer(line))
+            named = [match for match in TOOL.finditer(line) if not harmless(match.group(), line[match.end():])] + list(APT_INSTALL.finditer(line))
             if any(not any(start <= match.start() < end for start, end in read) for match in named):
                 out.append("%s: %s" % (name, line.strip()))
     return out
@@ -280,8 +283,11 @@ def test_every_declared_install_is_still_there():
     ("uv tool install ruff", UNREAD),
     ("uv pip install pytest", UNREAD),
     ("uvx ruff check", UNREAD),
+    ("uvx list", UNREAD),  # for uvx the first word is the package it installs, not a verb
+    ("uvx check", UNREAD),
     ("pipx install ruff", UNREAD),
     ("pip list; venv/bin/pip3 install pyyaml", UNREAD),
+    ("python -m build & uv sync", UNREAD),  # a single `&` starts another command
     ("pip download pyyaml==6.0.3", UNREAD),  # without --no-deps what comes with it is not fixed
     ('pip download --no-deps "pyyaml>=6"', UNREAD),
     ('pip download --no-deps "pyyaml==6.*"', UNREAD),
