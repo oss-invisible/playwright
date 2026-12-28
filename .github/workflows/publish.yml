@@ -4,6 +4,9 @@ name: publish
 # that signature against the tree that entered release/N.x, installs the very files the way a user does, uploads them and only then
 # creates the tag and the GitHub release. Nothing is built and no round is run a second time.
 #
+# The same road is walked for a pull request by publish-dry-run.yml, which calls this file with `dry_run: true`: the same jobs and the same checks,
+# without the upload, the tag and the release. A check added here runs in both, or tests/test_the_dry_run_walks_the_whole_road.py is red.
+#
 # The tag and the GitHub release are the last job and are apart from the upload: when the upload is done and the tag job is red (a tag rule
 # that does not admit the number yet), start this workflow by hand on the same branch and only that job runs.
 
@@ -12,12 +15,22 @@ on:
     branches:
       - "release/**"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      dry_run:
+        type: boolean
+        default: true
+      replay:
+        description: The version is already out; walk its road again, without asking whether it is free
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: publish
+  # A dry run never waits for a publication and never holds one up.
+  group: ${{ inputs.dry_run && format('publish-dry-run-road-{0}', github.run_id) || 'publish' }}
   cancel-in-progress: false
 
 env:
@@ -36,9 +49,19 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
           fetch-depth: 0
-      # The head of the line without what an earlier publication of it wrote on top: that is what was proved and is tagged.
-      - id: commit
-        run: python3 scripts/release_line.py released
+      # The head of the line without what an earlier publication of it wrote on top: that is what was proved and is tagged. A replay walks the last
+      # release instead, and the file picks it: a ref given by a caller would be code from anywhere, run with what this workflow can reach.
+      - name: the commit that is released (a replay walks the last release again)
+        id: commit
+        shell: bash
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
+        run: |
+          set -euo pipefail
+          if [ "$REPLAY" = true ]; then
+            git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
+          fi
+          python3 scripts/release_line.py released
       - id: probe
         shell: bash
         env:
@@ -65,7 +88,7 @@ jobs:
   # Every condition of a publication that is a fact to read, and the signed files. Red here: nothing is uploaded and nothing is tagged.
   verify:
     needs: already-published
-    if: needs.already-published.outputs.present != 'yes' || needs.already-published.outputs.tagged != 'yes'
+    if: inputs.dry_run || needs.already-published.outputs.present != 'yes' || needs.already-published.outputs.tagged != 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -98,9 +121,19 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: open-defects (no known defect is open)
         shell: bash
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
         run: |
           set -euo pipefail
-          python .series/tools/open_defects.py --file .series/tools/open-defects.json --regressions .series/tools/regressions.json --kind release --release "${VERSION%%.*}"
+          judge() {
+            python .series/tools/open_defects.py --file .series/tools/open-defects.json --regressions .series/tools/regressions.json --kind release --release "${VERSION%%.*}"
+          }
+          # A replay walks the road of a version that is out: the list of today judges a new publication, which this is not.
+          if [ "$REPLAY" != true ]; then
+            judge
+          elif ! judge; then
+            echo "::warning::a new publication of firefox-${VERSION%%.*} would be refused today: a known defect is open (the list is above)"
+          fi
           rm -rf .series
 
       # The engine of this number is public, and its seal is the one the signed verdict must have proved.
@@ -150,10 +183,16 @@ jobs:
           python scripts/ci_index_wait.py "invisible-core==$WANT" || { echo "Publish the core FIRST, then this package." >&2; exit 1; }
 
       - name: version gate
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
         run: |
           python -m pip install --upgrade pip build hatchling
           python -m pip install -e .
-          python -m invisible_core.release check --verify-index
+          if [ "$REPLAY" = true ]; then
+            python -m invisible_core.release check
+          else
+            python -m invisible_core.release check --verify-index
+          fi
 
       # The run that proved and signed these files: the last green run of tests.yml on the engine line whose tree is the one that entered.
       - name: Find the signed run of this tree
@@ -214,7 +253,7 @@ jobs:
   # The very files, installed the way a user installs them, with the engine downloaded from the public release.
   user-install:
     needs: [already-published, verify]
-    if: needs.already-published.outputs.present != 'yes'
+    if: inputs.dry_run || needs.already-published.outputs.present != 'yes'
     uses: ./.github/workflows/user-install.yml
     permissions:
       contents: read
@@ -225,22 +264,70 @@ jobs:
   # The check the tag rule asks for on the commit: green only when the signature holds and, for an upload, the install holds.
   gate:
     needs: [already-published, verify, user-install]
-    if: ${{ !cancelled() && (needs.already-published.outputs.present != 'yes' || needs.already-published.outputs.tagged != 'yes') }}
+    if: ${{ !cancelled() && (inputs.dry_run || needs.already-published.outputs.present != 'yes' || needs.already-published.outputs.tagged != 'yes') }}
     runs-on: ubuntu-latest
     steps:
       - name: verify and user-install passed
         shell: bash
         env:
-          PRESENT: ${{ needs.already-published.outputs.present }}
+          PRESENT: ${{ !inputs.dry_run && needs.already-published.outputs.present || 'no' }}
           VERIFY: ${{ needs.verify.result }}
           INSTALL: ${{ needs.user-install.result }}
         run: |
           if [ "$VERIFY" != success ]; then echo "::error::verify is $VERIFY"; exit 1; fi
           if [ "$PRESENT" != yes ] && [ "$INSTALL" != success ]; then echo "::error::user-install is $INSTALL"; exit 1; fi
 
+  # What the index and GitHub will judge at the upload, the tag and the release, asked without doing any of the three. Dry run only: on the day
+  # they judge it themselves.
+  rehearse:
+    needs: [already-published, verify]
+    if: ${{ inputs.dry_run && !cancelled() && needs.already-published.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      VERSION: ${{ needs.already-published.outputs.version }}
+      SHA: ${{ needs.already-published.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - run: python -m pip install trove-classifiers
+      - name: the signed files, sha256 computed again
+        if: needs.verify.result == 'success'
+        uses: ./.github/actions/built-wheel
+        with:
+          digests: ${{ needs.verify.outputs.digests }}
+          path: dist
+      - name: the package, as the index will judge it
+        if: needs.verify.result == 'success'
+        env:
+          REPLAY: ${{ inputs.replay && '--replay' || '' }}
+        run: python scripts/publish_rehearsal.py package dist --version "$VERSION" $REPLAY
+      - name: the index serves the signed files (a version already out)
+        if: inputs.replay && needs.verify.result == 'success'
+        env:
+          DIGESTS: ${{ needs.verify.outputs.digests }}
+        run: |
+          python scripts/built_wheel.py on-index invisible-playwright "$VERSION" "$DIGESTS"
+          python scripts/ci_index_wait.py "invisible-playwright==$VERSION"
+      # Also when verify is red: every reason the day would stop for is worth seeing in one run.
+      - name: the rules of GitHub that will judge the tag and the upload
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPLAY: ${{ inputs.replay && '--replay' || '' }}
+        run: python scripts/publish_rehearsal.py rules --repo "$GITHUB_REPOSITORY" --version "$VERSION" --sha "$SHA" $REPLAY
+      - name: what a dry run does not try
+        if: ${{ !cancelled() }}
+        run: python scripts/publish_rehearsal.py outside
+
   upload:
     needs: [already-published, verify, gate]
-    if: needs.already-published.outputs.present != 'yes'
+    if: ${{ !inputs.dry_run && needs.already-published.outputs.present != 'yes' }}
     runs-on: ubuntu-latest
     environment: pypi          # the trust relationship lives HERE, behind the gate
     permissions:
@@ -303,7 +390,7 @@ jobs:
   # What the index serves is, file by file, what the line built and signed.
   on-index:
     needs: [already-published, verify, upload]
-    if: needs.already-published.outputs.present != 'yes'
+    if: ${{ !inputs.dry_run && needs.already-published.outputs.present != 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -320,9 +407,23 @@ jobs:
       - name: the simple index lists this version
         run: python scripts/ci_index_wait.py --self
 
+  # The launch counter is written when a version is out: the publication is the fact it waits for, so it is the one that starts it.
+  counters:
+    needs: [on-index]
+    if: ${{ !inputs.dry_run && !cancelled() && needs.on-index.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: start the counters of this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run counters.yml -R "$GITHUB_REPOSITORY" --ref main
+
   published-set:
     needs: [already-published, upload, on-index]
-    if: needs.already-published.outputs.present != 'yes' && needs.upload.outputs.branch != ''
+    if: ${{ !inputs.dry_run && needs.already-published.outputs.present != 'yes' && needs.upload.outputs.branch != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -359,7 +460,7 @@ jobs:
   tag:
     needs: [already-published, verify, gate, upload, on-index]
     if: >-
-      ${{ !cancelled() && needs.gate.result == 'success' && needs.already-published.outputs.tagged != 'yes'
+      ${{ !inputs.dry_run && !cancelled() && needs.gate.result == 'success' && needs.already-published.outputs.tagged != 'yes'
           && (needs.on-index.result == 'success' || needs.already-published.outputs.present == 'yes') }}
     runs-on: ubuntu-latest
     permissions:
