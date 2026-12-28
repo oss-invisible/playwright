@@ -10080,5 +10080,16 @@
   "fix": "oss-invisible/playwright@148aed88c42d5db0814d971b52d5599e0afb9f28",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_linux_images_verdict.py::test_the_download_folder_of_the_session_language_is_retail_behaviour",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a session in another language than the reference makes its own downloads folder in HOME, as the retail of that language does, and the Linux images suite read it as a leftover: six cells red on a runner whose exit address drew zh-CN",
+  "fix": "oss-invisible/playwright@6d979dece155d2f80e04c7c1a2720a65547e5a0b",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
  }
 ]
