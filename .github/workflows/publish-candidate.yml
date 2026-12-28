@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   # Whether there is something to try, and the wait for the round of this commit. A full round takes about 26 minutes and may queue first, the wait
   # gives up after 90, and a free machine that waits asks for no permission to start anything.
