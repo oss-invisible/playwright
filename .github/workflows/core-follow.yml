@@ -2,14 +2,20 @@ name: core-follow
 
 # The release line follows invisible-core by itself (scripts/core_follow.py).
 #
-# On the timer this reads the index and nothing else: with the pin already at the newest core of the line's engine nothing
+# Started by hand after each release of the core (`gh workflow run core-follow.yml -f expect=<version>`): the publish.yml of the core does not dispatch this
+# file yet. With `expect` it first waits until the index lists that version, then reads the index and nothing else: with the pin already at the newest core of
+# the line's engine nothing
 # more happens. With a newer core it commits the pin, the number, the changelog entry and the gate lock on a `follow/` branch and starts
 # this workflow on it, where tests.yml runs whole on that commit (the workflows of the browser with it). Green, the line is fast-forwarded to the
 # commit, which is then tagged and published as any release of the line. Red, the branch stays and the line does not move.
 on:
-  schedule:
-    - cron: "*/30 * * * *"
   workflow_dispatch:
+    inputs:
+      expect:
+        description: "invisible-core version the caller just published: the run waits until the index lists it. Empty: take what the index has"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -33,7 +39,11 @@ jobs:
         id: propose
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECT: ${{ inputs.expect }}
         run: |
+          if [ -n "$EXPECT" ]; then
+            python scripts/ci_index_wait.py "invisible-core==$EXPECT"
+          fi
           MAJOR=$(grep -m1 '^version = ' pyproject.toml | cut -d'"' -f2 | cut -d. -f1)
           LINE="release/$MAJOR.x"
           if ! git rev-parse --verify --quiet "origin/$LINE" > /dev/null; then

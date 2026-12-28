@@ -4,7 +4,8 @@
 # settle it (wpt_bank/unstable.tsv) or wpt_bank/differences.tsv lists it, a listed one that no longer differs is red, and the lists only
 # shorten (unstable.tsv grows only with the study of retail that proves the line). A sub-test red with mixed outcomes on a side puts its page in a
 # second round of 100 passes per side (at most 40 pages), and the verdict judges it on that sample alone; so does a page retail is
-# silent on in its one leading pass. The rounds are web-tests-part.yml.
+# silent on in its one leading pass. The rounds are web-tests-part.yml: the suite, the pages of wpt_bank/frequency.tsv and the
+# second round, each a call of its own.
 # Called by tests.yml, whose `gate` needs it, and by publish.yml before the upload.
 name: web-tests
 
@@ -53,6 +54,17 @@ jobs:
       core_sha: ${{ inputs.core_sha }}
       pages: ${{ inputs.pages }}
 
+  # The pages of wpt_bank/frequency.tsv. A call of their own, so that the list of the second round does not wait for them: it
+  # comes from the pages of the suite alone.
+  frequency:
+    if: inputs.pages == ''
+    uses: ./.github/workflows/web-tests-part.yml
+    with:
+      core_artifact: ${{ inputs.core_artifact }}
+      core_source: ${{ inputs.core_source }}
+      core_sha: ${{ inputs.core_sha }}
+      frequency: true
+
   # The pages the first round leaves red with mixed outcomes: the second round runs them alone, and the verdict judges them on it.
   settle-list:
     needs: bank
@@ -71,7 +83,8 @@ jobs:
         with: { python-version: '3.11' }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: wpt-*
+          # The parts of the suite alone: those of the frequency pages may still run.
+          pattern: wpt-*-[0-9]*
           path: reports
       - id: list
         name: The pages of the second round
@@ -98,7 +111,7 @@ jobs:
       exclude: ${{ needs.settle-list.outputs.exclude }}
 
   verdict:
-    needs: [bank, settle-list, settle]
+    needs: [bank, frequency, settle-list, settle]
     if: always() && inputs.pages == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -139,11 +152,13 @@ jobs:
         if: always()
         env:
           PART: ${{ needs.bank.result }}
+          FREQUENCY: ${{ needs.frequency.result }}
           LIST: ${{ needs.settle-list.result }}
           PAGES: ${{ needs.settle-list.outputs.pages }}
           SECOND: ${{ needs.settle.result }}
         run: |
           [ "$PART" = success ] || { echo "a part of the suite did not end: $PART"; exit 1; }
+          [ "$FREQUENCY" = success ] || { echo "a part of the frequency pages did not end: $FREQUENCY"; exit 1; }
           [ "$LIST" = success ] || { echo "the list of the second round was not written: $LIST"; exit 1; }
           [ "$PAGES" = 0 ] || [ "$SECOND" = success ] || { echo "the second round of $PAGES pages did not end: $SECOND"; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

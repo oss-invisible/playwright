@@ -31,6 +31,8 @@ EXEMPT: dict[tuple[str, str], str] = {}
 CONDITIONAL = re.compile(
     r"^\$\{\{\s*startsWith\((?P<ctx>(?:matrix|inputs)\.\w+),\s*'windows'\)\s*&&\s*'(?P<win>[^']*)'\s*\|\|\s*'(?P<other>[^']*)'\s*\}\}$")
 CONTEXT = re.compile(r"^\$\{\{\s*(?:matrix|inputs)\.(\w+)\s*\}\}$")
+CHOICE = re.compile(
+    r"^\$\{\{\s*(?P<ctx>(?:matrix|inputs)\.\w+)\s*==\s*'(?P<is>[^']*)'\s*&&\s*'(?P<then>[^']*)'\s*\|\|\s*'(?P<other>[^']*)'\s*\}\}$")
 JOB = re.compile(r"^  ([\w-]+):\s*$")
 
 
@@ -94,10 +96,13 @@ def windows_jobs_without_temp_on_d(name: str, text: str) -> list[str]:
         runs_on = _field(block, "runs-on")
         if runs_on is None or (name, job_id) in EXEMPT:
             continue
-        m = CONTEXT.match(runs_on)
+        m, choice = CONTEXT.match(runs_on), CHOICE.match(runs_on)
         if m:
             context = re.search(r"(matrix|inputs)", runs_on).group(1)
             legs = [(v, {context + "." + m.group(1): v}) for v in _values_of(text, block, context, m.group(1))]
+        elif choice:
+            # one of two labels, picked by one value: two legs, and the leg of that value knows it
+            legs = [(choice.group("then"), {choice.group("ctx"): choice.group("is")}), (choice.group("other"), {})]
         else:
             legs = [(runs_on, {})]
         env = _env(block)
@@ -130,13 +135,14 @@ def test_the_windows_jobs_that_launch_a_browser_are_all_seen():
         text = path.read_text(encoding="utf-8")
         for job_id, block in _jobs(text).items():
             runs_on = _field(block, "runs-on") or ""
-            m = CONTEXT.match(runs_on)
+            m, choice = CONTEXT.match(runs_on), CHOICE.match(runs_on)
             values = _values_of(text, block, re.search(r"(matrix|inputs)", runs_on).group(1), m.group(1)) if m else [runs_on]
+            values = [choice.group("then"), choice.group("other")] if choice else values
             if any("windows" in v for v in values):
                 seen[(path.name, job_id)] = True
     expected = {("e2e.yml", "e2e-windows"), ("e2e.yml", "e2e-windows-control-a"), ("fakeweb.yml", "walk"), ("tests.yml", "unit"),
                 ("firefox-launch-matrix.yml", "smoke"), ("real-sites.yml", "round"), ("real-sites.yml", "admit"),
-                ("user-install.yml", "install"), ("e2e-hunt.yml", "hunt")}
+                ("user-install.yml", "install"), ("e2e-hunt.yml", "hunt"), ("two-looks.yml", "more")}
     assert expected <= set(seen), "the check does not see %s" % sorted(expected - set(seen))
 
 
@@ -163,5 +169,10 @@ def test_the_check_sees_what_it_is_meant_to_see():
     include = "    strategy:\n      matrix:\n        include:\n          - { os: linux, runner: ubuntu-24.04 }\n          - { os: windows, runner: windows-2022 }\n"
     assert len(check("x.yml", _wf("${{ matrix.runner }}", None, include))) == 2, "a Windows leg of an `include` matrix was not seen"
     assert check("x.yml", _wf("ubuntu-24.04")) == [], "a Linux job was judged"
+    picked = "${{ matrix.system == 'windows' && 'windows-latest' || 'ubuntu-24.04' }}"
+    by_system = cond.replace("matrix.os", "matrix.system")
+    assert check("x.yml", _wf(picked, [("TEMP", by_system), ("TMP", by_system)])) == []
+    assert len(check("x.yml", _wf(picked, [("TEMP", "/tmp"), ("TMP", "/tmp")]))) == 2, "the Windows leg of a picked label was not seen"
+    assert len(check("x.yml", _wf(picked, [("TEMP", cond), ("TMP", cond)]))) == 2, "a TEMP that looks at another value than the label passed"
     inputs = "on:\n  workflow_dispatch:\n    inputs:\n      os:\n        type: choice\n        options:\n          - ubuntu-24.04\n          - windows-latest\n"
     assert len(check("x.yml", inputs + _wf("${{ inputs.os }}"))) == 2, "a Windows option of a workflow input was not seen"

@@ -1,0 +1,274 @@
+name: changed-browser
+
+# The browser tests a pull request adds or touches run fifteen times each: ten in a row on one machine (the row leg) and once on each of
+# five more machines, with browsers of their own. Different outcomes on the same code are a defect, and so is failing every time.
+# scripts/ci_changed_browser.py picks the files (the ones a row of the suite runs in the ordinary environment) and judges the junit files.
+# Called by tests.yml in every full round; a round that changed no such file ends after `pick`.
+
+on:
+  workflow_call:
+    inputs:
+      source:
+        description: the `source` output of core-on-index.yml
+        type: string
+        required: true
+      core_sha:
+        description: the `core_sha` output of core-on-index.yml
+        type: string
+        default: ''
+      artifact:
+        description: the `artifact` output of core-on-index.yml
+        type: string
+        default: ''
+    outputs:
+      systems:
+        description: the systems whose changed browser tests are repeated, empty when the change has none
+        value: ${{ jobs.pick.outputs.systems }}
+      judged:
+        description: the result of the job that judges the repeated runs
+        value: ${{ jobs.judge.result }}
+
+permissions:
+  contents: read
+  # actions: read, because .github/actions/core-from-branch downloads the artifact of this run with `gh run download`.
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  pick:
+    name: pick the changed browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      linux: ${{ steps.pick.outputs.linux }}
+      windows: ${{ steps.pick.outputs.windows }}
+      systems: ${{ steps.pick.outputs.systems }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The test files this pull request (or queue entry) adds or touches
+        id: pick
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: python scripts/ci_changed_browser.py pick --base "$BASE_SHA"
+
+  linux-deps:
+    name: linux-deps-changed-browser
+    needs: pick
+    if: needs.pick.outputs.linux != ''
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: changed-browser
+      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools libavcodec60 openbox
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  run-linux:
+    name: repeated browser tests (linux, ${{ matrix.leg }})
+    needs: [pick, linux-deps]
+    if: needs.pick.outputs.linux != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [row, new-1, new-2, new-3, new-4, new-5]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: How many seeds the A/A of each oracle visits (all of them when the pull request touches the oracle)
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: python scripts/ci_ab_pr_seeds.py "$BASE_SHA" >> "$GITHUB_ENV"
+      - name: the core built from the branch (a round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ inputs.artifact }}
+      - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The Linux packages (the linux-deps job above, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (the repository of the linux-deps job)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: Playwright's own Firefox (the control of some suites)
+        run: python -m playwright install firefox
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ inputs.source }}
+          core-sha: ${{ inputs.core_sha }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
+      - name: The add-on of the redirect e2e (pinned by sha256)
+        shell: bash
+        run: python scripts/ci_lab_addon.py fetch
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
+      - name: The changed browser tests, ten times in a row on the row leg and once on each of the others
+        timeout-minutes: 75
+        env:
+          PYTHONUNBUFFERED: "1"
+          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
+          INVPW_E2E_JUNIT_DIR: ${{ runner.temp }}/changed-junit
+          FILES: ${{ needs.pick.outputs.linux }}
+          LEG: ${{ matrix.leg }}
+        run: |
+          times=1; if [ "$LEG" = row ]; then times=10; fi
+          for _ in $(seq "$times"); do printf '%s\n' $FILES; done > "$RUNNER_TEMP/repeat.txt"
+          python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/run_e2e.py "$FF" -n 1 --keep-duplicates "@$RUNNER_TEMP/repeat.txt"
+      - name: The junit files of this leg, for the judge
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: changed-browser-linux-${{ matrix.leg }}
+          path: ${{ runner.temp }}/changed-junit
+          overwrite: true
+          if-no-files-found: ignore
+          retention-days: 14
+      # Its name stays outside the pattern the judge downloads.
+      - name: The memory guard log and what the tests kept
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: evidence-changed-browser-linux-${{ matrix.leg }}
+          path: ${{ runner.temp }}/invpw-evidence
+          overwrite: true
+          if-no-files-found: ignore
+          retention-days: 14
+
+  run-windows:
+    name: repeated browser tests (windows, ${{ matrix.leg }})
+    needs: pick
+    if: needs.pick.outputs.windows != ''
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [row, new-1, new-2, new-3, new-4, new-5]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - name: The runner's screen is 1920x1080, larger than the browser window is tall (read back)
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
+          if ($b.Width -lt 1920 -or $b.Height -lt 1080) { Write-Error "the runner's screen is $($b.Width)x$($b.Height), not 1920x1080"; exit 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: How many seeds the A/A of each oracle visits (all of them when the pull request touches the oracle)
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: python scripts/ci_ab_pr_seeds.py "$BASE_SHA" >> "$GITHUB_ENV"
+      - name: the core built from the branch (a round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ inputs.artifact }}
+      - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: Playwright's own Firefox (the control of some suites)
+        run: python -m playwright install firefox
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ inputs.source }}
+          core-sha: ${{ inputs.core_sha }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The add-on of the redirect e2e (pinned by sha256)
+        run: python scripts/ci_lab_addon.py fetch
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
+      - name: The changed browser tests, ten times in a row on the row leg and once on each of the others
+        timeout-minutes: 75
+        env:
+          PYTHONUNBUFFERED: "1"
+          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
+          INVPW_E2E_JUNIT_DIR: ${{ runner.temp }}/changed-junit
+          FILES: ${{ needs.pick.outputs.windows }}
+          LEG: ${{ matrix.leg }}
+        run: |
+          times=1; if [ "$LEG" = row ]; then times=10; fi
+          for _ in $(seq "$times"); do printf '%s\n' $FILES; done > "$RUNNER_TEMP/repeat.txt"
+          python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/run_e2e.py "$FF" -n 1 --keep-duplicates "@$RUNNER_TEMP/repeat.txt"
+      - name: The junit files of this leg, for the judge
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: changed-browser-windows-${{ matrix.leg }}
+          path: ${{ runner.temp }}/changed-junit
+          overwrite: true
+          if-no-files-found: ignore
+          retention-days: 14
+      # Its name stays outside the pattern the judge downloads.
+      - name: The memory guard log and what the tests kept
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: evidence-changed-browser-windows-${{ matrix.leg }}
+          path: ${{ runner.temp }}/invpw-evidence
+          overwrite: true
+          if-no-files-found: ignore
+          retention-days: 14
+
+  judge:
+    name: repeated browser tests, judged
+    needs: [pick, run-linux, run-windows]
+    if: always() && needs.pick.result == 'success' && needs.pick.outputs.systems != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: changed-browser-*
+          path: results
+      - name: The same good outcome every time, on every leg
+        env:
+          SYSTEMS: ${{ needs.pick.outputs.systems }}
+        run: python scripts/ci_changed_browser.py judge results --os "$SYSTEMS"

@@ -5,7 +5,7 @@ The resolver trap is a counting resolver that /etc/resolv.conf is pointed at, an
 None, the assertions on the machine's resolver are skipped without a word, and a test whose whole point is "the machine's resolver was not asked" goes green having asked nothing.
 The rows keep these tests (the judge against main refuses a test that leaves a row: ci_verdict.py `against_main`), so they are run once more where the trap can run:
 
-* the root step of part 1 of e2e.yml (the one of ``wrapper.e2e.udp.exit``, `INVPW_REQUIRE_TRAP=1` already in its sudo environment): the DoH, realness and resolver-race tests,
+* the root step of part 7 of e2e.yml (the one of ``wrapper.e2e.udp.exit``, `INVPW_REQUIRE_TRAP=1` already in its sudo environment): the DoH, realness and resolver-race tests,
   and the sandbox node (which also stays in the sandbox step, where no trap can be made);
 * a root step of part 4: the tests of the context rows (``wrapper.e2e.context.egress`` and ``wrapper.e2e.context.sink``), among them the turn-name file, whose row is in part 1:
   the step of part 4 takes it, as the plan says.
@@ -65,8 +65,8 @@ WORKFLOW = ROOT / ".github" / "workflows" / "e2e.yml"
 REQUIRED = ROOT / "ci" / "required-suites.json"
 SANDBOX_ROW = "wrapper.e2e.udp.sandbox"
 SANDBOX_NODE = "tests/test_ice_names_by_the_context_proxy_e2e.py::test_a_gateway_without_udp_resolves_the_ice_name_then_ends_in_701"
-#: The parts that have such a step: the root step of part 1 and the root step of part 4.
-STEP_PARTS = ("1", "4")
+#: The parts that have such a step: the root step of part 7 and the root step of part 4.
+STEP_PARTS = ("7", "4")
 #: What the trap asks, by name: the fixture `trap`, and the two names of the test helpers that start one.
 TRAP_PARAMETER = "trap"
 TRAP_NAMES = frozenset({"ResolverTrap", "_trap_policy"})
@@ -80,7 +80,7 @@ NOT_IN_THE_PARTS = {
         "wrapper.e2e.doh_native only (Linux, as root: it rewrites /etc/resolv.conf), with the retail Firefox as control, which the whole-suite rows do not have; "
         "test_the_native_lookup_file_is_held_by_its_root_row_only_and_cannot_pass_in_a_part says what of that this repository can read",
     PRIVATE_RESOLVER_FILE:
-        "wrapper.e2e.udp.exit only (Linux, as root): it runs in the root step of part 1 (ROOT_FILES), which is not a line of a part; its probe opens a ResolverTrap inside the private resolver of "
+        "wrapper.e2e.udp.exit only (Linux, as root): it runs in the root step of part 7 (ROOT_FILES), which is not a line of a part; its probe opens a ResolverTrap inside the private resolver of "
         "scripts/ci_run_in_private_resolver.sh and the test reads the file of the machine around it, so it cannot be a test of a part run as the runner user",
 }
 #: Modules of the closure of the e2e files of Linux (the files themselves, and every module of tests/, scripts/ and src/ that they import) that name the trap in their text and in which

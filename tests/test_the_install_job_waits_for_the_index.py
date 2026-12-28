@@ -381,8 +381,9 @@ def test_the_install_job_takes_the_version_of_a_pull_request_from_the_ledger_and
     wait = text.index("- name: wait for the index to serve this version")
     assert step < wait, "the version is computed after the wait that needs it"
     block = text[step:wait]
-    assert "if: github.event_name == 'pull_request'" in block
+    assert "if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && inputs.digests == ''" in block
     assert "github.event.pull_request.base.sha" in block and "scripts/ci_ledger_added_versions.py" in block
+    assert "github.event.merge_group.base_sha" in block and "github.event.merge_group.head_sha" in block
     assert 'INVPW_E2E_VERSION=$version" >> "$GITHUB_ENV"' in block
     assert 'os.environ["INVPW_E2E_VERSION"]' in text[wait:]
 

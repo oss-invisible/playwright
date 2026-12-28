@@ -33,8 +33,9 @@
 # outlives the window by months. A red run during a publish is correct and
 # readable. See core-on-index.yml, which makes the same argument at length.
 #
-# A RELEASE. publish.yml calls it before the upload, and release-pr.yml calls it on the pull request that raises the number: the same install, with the
-# built wheel in place of the name (`INVPW_E2E_WHEEL`), its dependencies from the index. The upload waits for it.
+# THE BUILT WHEEL. tests.yml calls it on every full round, publish.yml calls it before the upload, and release-pr.yml calls it on the pull request that raises
+# the number: the same install, with the built wheel in place of the name (`INVPW_E2E_WHEEL`), its dependencies from the index as they are that day. That is
+# where the drift of the world shows (a new Playwright, a release asset moved, a lagging mirror): nothing here runs on a date. The upload waits for it.
 #
 # WHY BOTH OPERATING SYSTEMS.
 # Windows is the primary target, and the two most recent defects were
@@ -52,6 +53,10 @@ on:
         description: "sha256 of the built package (publish.yml, release-pr.yml); empty: the index or git"
         type: string
         default: ""
+      core_artifact:
+        description: "name of the artifact holding the core wheel built from the branch (core-on-index.yml); empty: the core is on the index"
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       source:
@@ -60,13 +65,6 @@ on:
         default: index
         type: choice
         options: [index, git]
-  schedule:
-    # Weekly (Monday). The published artifacts do not change on their own, but
-    # everything around them does: pip resolves a new Playwright, GitHub moves a
-    # release asset, an index mirror lags. Those break users without any commit
-    # here, so a run triggered only by pushes would never see them. Weekly is
-    # enough to catch that drift without adding a Windows job to the queue daily.
-    - cron: "17 6 * * 1"
   # ⛔ THE LEDGER PULL REQUEST, not `release: published` ([B347], core
   # 50.48.0). The Release is created by the publish workflow with GITHUB_TOKEN,
   # and an event that token causes starts no other workflow: on `release:` this
@@ -82,11 +80,11 @@ permissions:
   contents: read
   actions: read
 
-# Only a new push to a ledger pull request cancels the run it supersedes. The
-# weekly schedule and a manual run (both on main) never cancel each other.
+# Only a new push to a pull request cancels the run it supersedes. A manual run
+# never cancels another.
 concurrency:
-  # called, `github.workflow` is the caller's name and the three checks of one run would share it: a name of its own.
-  group: user-install-${{ inputs.digests != '' && 'built-' || '' }}${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  # called, `github.workflow` is the caller's name: two callers on one pull request (tests.yml and release-pr.yml) each get a group of their own.
+  group: user-install-${{ inputs.digests != '' && format('built-{0}-', github.workflow) || '' }}${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -128,8 +126,22 @@ jobs:
       # A rule test of the unit suite (the install job has every module its tests import) holds every third-party module the tests import to that lock.
       - name: Test harness only
         run: python -m pip install --require-hashes -r ci/py-lock/gate.txt
+      # A round whose pinned core is not on the index yet: the built wheel finds it here. Nothing is installed in this job's Python (the test makes its own venv).
+      - name: The core wheel built from the branch
+        if: inputs.core_artifact != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ inputs.core_artifact }}
+          path: ${{ runner.temp }}/core-wheel
+      - name: pip and uv find the core wheel of the branch
+        if: inputs.core_artifact != ''
+        shell: bash
+        run: |
+          echo "PIP_FIND_LINKS=$RUNNER_TEMP/core-wheel" >> "$GITHUB_ENV"
+          echo "UV_FIND_LINKS=$RUNNER_TEMP/core-wheel" >> "$GITHUB_ENV"
+      # After the step above, on purpose: with a pointer the core wheel of the line's run, the one that will be published, is what pip and uv find.
       - name: The engine of the line, where fetch looks (a line round)
-        if: startsWith(github.ref, 'refs/heads/engine/')
+        if: startsWith(github.ref, 'refs/heads/engine/') || (inputs.core_artifact != '' && hashFiles('ci/engine-candidate.json') != '')
         uses: ./.github/actions/line-engine
 
       # ⛔ THE VERSION OF A LEDGER PULL REQUEST IS THE ONE IT ADDS TO PUBLISHED.json, NOT THE ONE THE TREE DECLARES.
@@ -138,13 +150,13 @@ jobs:
       # pyproject.toml could never end and the PR could never merge. The versions are compared as data: the ledger at the base of the pull
       # request against the ledger at its head. Nothing added is an error (there is no release to check), and so is more than one (the job
       # installs and launches one version). INVPW_E2E_VERSION then carries it to the wait, the install and the launch below, in every step.
-      # A scheduled or dispatched run has no pull request and no such version: it installs the latest, as before.
+      # A dispatched run has no pull request and no such version: it installs the latest.
       - name: the version this ledger pull request records
-        if: github.event_name == 'pull_request' && inputs.digests == ''
+        if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && inputs.digests == ''
         shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
           set -euo pipefail
           python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
@@ -175,11 +187,11 @@ jobs:
       # a no. Bounded at ten minutes: a forgotten publish still fails, and it fails HERE, saying that the index does not have the
       # version, instead of three steps later as a test that compares two versions.
       #
-      # Only on the ledger pull request. A scheduled or dispatched run is not
+      # Only on the ledger pull request. A dispatched run is not
       # racing anything, and a wait there would hide a real absence behind ten
       # minutes of polling.
       - name: wait for the index to serve this version
-        if: github.event_name == 'pull_request' && inputs.digests == ''
+        if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && inputs.digests == ''
         shell: bash
         run: |
           python - <<'PY'
@@ -294,7 +306,13 @@ jobs:
               print("no report written; the step above did not run", file=sys.stderr)
               sys.exit(1)
           text = report.read_text(encoding="utf-8", errors="ignore")
-          m = re.search(r"(\d+) passed", text)
+          # Only pytest's own final line counts, "=== N passed ... in 1.2s ===": the id of a test can hold "14 passed" too,
+          # and it is printed first. No final line: the run did not finish, and that is red.
+          final = re.findall(r"(?m)^=+ (.*) in [0-9.]+s(?: \([^)]*\))? =+$", text)
+          if not final:
+              print("e2e-report.txt has no final summary line (=== ... in ...s ===): the run did not finish", file=sys.stderr)
+              sys.exit(1)
+          m = re.search(r"(\d+) passed", final[-1])
           passed = int(m.group(1)) if m else 0
           if passed < 6:
               print(f"only {passed} test(s) actually ran (expected at least 6) - a suite that skipped "
