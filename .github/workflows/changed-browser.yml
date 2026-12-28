@@ -40,7 +40,10 @@ permissions:
   actions: read
 
 env:
-  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  # git gives up a transfer that crawls (under LIMIT bytes a second for TIME seconds), and actions/checkout tries it again: without this, one fetch
+  # the server never answers, or answers very slowly, holds its job until the time limit. Under 50 kB/s for 60 s a slow fetch is let finish; a job
+  # of ten minutes or less says its own tighter values (the test of stalled git fetches reads every job for them).
+  GIT_HTTP_LOW_SPEED_LIMIT: "50000"
   GIT_HTTP_LOW_SPEED_TIME: "60"
   GITHUB_TOKEN: ${{ github.token }}
 
@@ -49,6 +52,10 @@ jobs:
     name: pick the changed browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # a job this short does not live through a crawling fetch: given up under 500 kB/s for 20 s, then tried again
+      GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+      GIT_HTTP_LOW_SPEED_TIME: "20"
     outputs:
       linux: ${{ steps.pick.outputs.linux }}
       windows: ${{ steps.pick.outputs.windows }}
@@ -309,6 +316,10 @@ jobs:
     if: always() && needs.pick.result == 'success' && needs.pick.outputs.systems != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # a job this short does not live through a crawling fetch: given up under 500 kB/s for 20 s, then tried again
+      GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+      GIT_HTTP_LOW_SPEED_TIME: "20"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
