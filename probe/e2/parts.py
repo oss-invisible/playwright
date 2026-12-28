@@ -102,7 +102,8 @@ SEEN = {}
 def seen(arm, values, prefix=""):
     for key, value in values.items():
         counts = SEEN.setdefault(prefix + key, {}).setdefault(arm, {})
-        text = json.dumps(value, sort_keys=True, separators=(",", ":"))
+        # the visit is named after the arm (the probe's own label), and a same-site referrer carries it
+        text = re.sub(r"visit=[a-z]+-", "visit=", json.dumps(value, sort_keys=True, separators=(",", ":")))
         counts[text] = counts.get(text, 0) + 1
 
 
