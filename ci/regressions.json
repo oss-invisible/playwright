@@ -10491,5 +10491,29 @@
   "fix": "oss-invisible/playwright@b05c4d318342bba033d4589a12fe2b36ce845a44",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_ab_realm_canvases_are_those_of_retail_e2e.py::test_the_canvases_of_every_realm_are_those_of_retail",
+  "os": ["linux", "windows"],
+  "defect": "Text drawn on a canvas, in the frames and the workers of a page, differed from retail Firefox (F528)",
+  "fix": "oss-invisible/engine@2171c6160dd168c9e6f42ea467082d5c18a2858b",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_new_page_tells_the_errors_and_sockets_of_its_first_lines_as_on_stock_e2e.py::test_the_errors_and_sockets_of_the_first_lines_of_a_new_page_are_told_as_on_stock",
+  "os": ["linux", "windows"],
+  "defect": "The errors and the sockets of the first lines of a new page were not told to the client, unlike stock Playwright (F530)",
+  "fix": "oss-invisible/playwright@2dcc96480904690e7106f26a0b36008037407d81",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_start_of_a_video_e2e.py::test_the_start_of_a_video_takes_the_time_of_retail",
+  "os": ["linux", "windows"],
+  "defect": "A video started later than on retail Firefox (F415)",
+  "fix": "oss-invisible/engine@77bb283f9d6c4431d9dbbdbed22c784faa248dd1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
  }
 ]
