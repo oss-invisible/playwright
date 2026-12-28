@@ -10,8 +10,10 @@ frame, a navigation, a load state - are also said again by the reconciliation, w
 
 One event of each family (console, pageError, dialog, crash), in this order, at every placement among FOUR points of the passage (before the
 snapshot of the initializer, as the main frame's dispatcher is made, as the events are installed, after): 35 cases, none sampled. Each must
-be told once, in the order of arrival, a dialog must be known to the page (`_dialogs_open`) so that the client can accept it, and the
-console message must be in the page's log.
+be told once, a dialog must be known to the page (`_dialogs_open`) so that the client can accept it, and the console message must be in the
+page's log. A dialog and a crash are told as they come, in their order; the page error and the console message come before the announcement
+at all four points, and are told after `page`, the error first, as stock Playwright tells them (`Page._markInitialized`, driver 1.61.1
+coreBundle.js:21441-21446).
 
 Known-bad input: the hand-over as it was (only `Network.*` given back) -> every order with an event before the end of `_install_events`.
 """
@@ -32,6 +34,7 @@ from test_every_order_of_the_events_of_a_popup_gives_one_page_event import FRAME
 pytestmark = pytest.mark.unit
 
 FAMILIES = ["console", "pageError", "dialog", "crash"]
+TOLD = ["dialog", "crash", "page", "pageError", "console"]
 
 
 def _send(conn, family):
@@ -93,7 +96,7 @@ def _run(placement, accept=False):
             assert _wait(lambda: "page" in trace), "the popup was never announced"
             assert _wait(lambda: _thread() is None), "the adoption thread never ended"
             page = browser._page_targets.get(TARGET)
-            result = [t for t in trace if t != "page"], sorted(page._dialogs_open), len(page._console_log)
+            result = list(trace), sorted(page._dialogs_open), len(page._console_log)
             if accept:
                 # the client accepts the dialog, as a handler of `page.on("dialog")` does: the answer reaches the engine
                 server.object(dialog_guids[0]).call("accept", {})
@@ -113,7 +116,7 @@ def test_one_event_of_each_family_reaches_the_client_once_and_in_order_at_every_
         count += 1
         told, dialogs, console_entries = _run(combo)[:3]
         problems = []
-        if told != FAMILIES:
+        if told != TOLD:
             problems.append("the client was told %s" % told)
         if dialogs != ["d1"]:
             problems.append("the dialog is %s for the page: the client cannot accept it" % (dialogs,))

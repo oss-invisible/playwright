@@ -3658,6 +3658,14 @@ class _Logged(dict):
     at = 0.0
 
 
+def _keep_unsaid(held: list, entry: "_Logged") -> None:
+    """Keep one console message or page error said before its page is announced, as Playwright's `Page` does: at most 200 of a kind,
+    the oldest twenty dropped when there is one more (`ensureArrayLimit(array, 200)`)."""
+    held.append(entry)
+    if len(held) > 200:
+        del held[:20]
+
+
 class _OnDemand(Dispatcher):
     """A protocol object the client hears of only when something has to name it. As in Playwright's server, which makes the dispatcher of a
     Request or of a Response when somebody listens for it: a request nobody asks about costs no message.
@@ -4688,6 +4696,9 @@ class PageDispatcher(Dispatcher):
         self._announce_lock = threading.RLock()
         self._announced = False
         self._said_before_announcement: List = []
+        #: The page errors and the console messages said before the page is announced, for `announce` to tell the client after `page`.
+        self._unsaid_errors: List = []
+        self._unsaid_console: List = []
         # ⛔ SUBSCRIBE AND BE HANDED THE MISSED EVENTS IN ONE STEP, with the events of the sessions held (`events_gate`): an event the
         # engine's reader delivers between the subscription and the replay would reach the lifecycle BEFORE the older ones the replay
         # brings, and the lifecycle would end at the older state (a popup at about:blank after its destination committed). Nothing in the
@@ -4901,8 +4912,13 @@ class PageDispatcher(Dispatcher):
         return self.initializer
 
     def announce(self, context: "BrowserContextDispatcher", replay: bool) -> None:
-        """Tell the client of the page (the context's `page` event) and, for a popup, then say the load states it reached before,
-        which it has not heard: under one lock, so a state said live in between waits for the ones that came first."""
+        """Tell the client of the page (the context's `page` event), then of the page errors and the console messages said before
+        it and, for a popup, of the load states it reached before, which it has not heard: under one lock, so what is said live in
+        between waits for what came first.
+
+        ⛔ THE ERRORS AND THE MESSAGES COME AFTER `page`, THE ERRORS FIRST, AS IN PLAYWRIGHT: its `Page` keeps what is said before it
+        is initialized and `_markInitialized` emits `page`, then every page error, then every console message. Said before `page`,
+        a `page.on("console")` added at that event never heard what a popup's document said while it loaded."""
         # ⛔ NOT A PAGE THAT WAS CLOSED BEFORE ITS ANNOUNCEMENT (the context or the browser closed while it was being adopted): the close
         # has sent `close` and `__dispose__` for its guid, and a `page` event that names it makes the client throw. The close's lock first,
         # as in `_deliver`: the close is either over (nothing is announced) or waits for the announcement (and follows it).
@@ -4911,8 +4927,14 @@ class PageDispatcher(Dispatcher):
             if self._announced_closed:
                 self._announced = True
                 self._said_before_announcement = []
+                self._unsaid_errors, self._unsaid_console = [], []
                 return
             context.emit("page", {"page": self.channel})
+            for failure in self._unsaid_errors:
+                context.emit("pageError", failure)
+            for entry in self._unsaid_console:
+                context.emit("console", entry)
+            self._unsaid_errors, self._unsaid_console = [], []
             earlier, self._said_before_announcement = self._said_before_announcement, []
             self._announced = True
             if replay:
@@ -5376,7 +5398,11 @@ class PageDispatcher(Dispatcher):
             # A `late` one was said before anybody listened: the log holds it, and no listener is told of what is past.
             if not params.get("late"):
                 self._remember(self._console_log, entry)
-                self.context.emit("console", entry)
+                # Under `_close_lock` (`_deliver`), as `announce`: the announcement is either over or waits for this one.
+                if self._announced:
+                    self.context.emit("console", entry)
+                else:
+                    _keep_unsaid(self._unsaid_console, entry)
             elif entry.at > self._console_cleared_at:
                 self._remember(self._console_log, entry)
         elif method == "Page.uncaughtError":
@@ -5389,7 +5415,10 @@ class PageDispatcher(Dispatcher):
             failure.at = _said_at(params)
             if not params.get("late"):
                 self._remember(self._error_log, failure)
-                self.context.emit("pageError", failure)
+                if self._announced:
+                    self.context.emit("pageError", failure)
+                else:
+                    _keep_unsaid(self._unsaid_errors, failure)
             elif failure.at > self._error_cleared_at:
                 self._remember(self._error_log, failure)
         elif method == "Page.dialogOpened":

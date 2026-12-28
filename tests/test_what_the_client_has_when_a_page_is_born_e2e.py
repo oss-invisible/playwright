@@ -3,7 +3,8 @@
 A record of the engine as it is, written ahead of a change in where Juggler's agents of a new window are born: not in the window's
 initial ``about:blank`` but with the first document that commits, with a command of the client, or at the end of a load that commits
 none. The values below were read on the engine before the change, and the change keeps each one but one: a dropped popup has no
-address yet at its context "page" event, which is what stock Playwright reads.
+address yet at its context "page" event, which is what stock Playwright reads. The console and the errors a listener of the page
+hears are stock Playwright's, not what was read then: the server says them after the `page` event.
 
 Every test builds one dictionary of what it saw and compares it whole, so a red names every value that moved at once. Order comes
 from events (the server's record of a request, a sentinel message, a second popup opened after the first), never from a pause.
@@ -361,9 +362,10 @@ def test_the_console_and_the_error_of_a_popup_reach_the_client(context, page, si
         # The name is apart from the message, as stock Playwright splits an error (`_page_error`, held by
         # test_a_page_error_carries_the_name_message_and_stack_stock_gives.py).
         "weberror of the context": ["popup-boom"],
-        # A listener added on the page at its context "page" event does not hear what the document said while loading.
-        "console of the page": ["sentinel"],
-        "pageerror of the page": [],
+        # A listener added on the page at its context "page" event hears what the document said while loading: stock Playwright
+        # keeps it and says it after `page`, the errors first (`Page._markInitialized`, driver 1.61.1 coreBundle.js:21441-21446).
+        "console of the page": ["popup-log", "sentinel"],
+        "pageerror of the page": ["popup-boom"],
     }, seen
 
 

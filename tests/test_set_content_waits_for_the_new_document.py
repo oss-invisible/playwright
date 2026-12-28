@@ -40,7 +40,7 @@ def _page():
     """The part of the page dispatcher `op_set_content` and its marker use."""
     seen = {"opened": [], "logged": [], "emitted": [], "states": []}
     page = SimpleNamespace(
-        channel={"guid": "page"}, _console_log=[], _set_content_markers={},
+        channel={"guid": "page"}, _console_log=[], _set_content_markers={}, _announced=True,
         lifecycle=SimpleNamespace(
             document_opened=seen["opened"].append,
             state_wait=lambda frame_id, state, **kwargs: _StateWait(lambda: seen["states"].append(state))),

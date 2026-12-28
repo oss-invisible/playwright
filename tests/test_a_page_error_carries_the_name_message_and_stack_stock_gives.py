@@ -21,6 +21,7 @@ def _told(message, stack):
     page = PageDispatcher.__new__(PageDispatcher)
     page.guid = "page@test"
     page._error_log = []
+    page._announced = True
     live = []
     page.context = type("Context", (), {"emit": lambda _self, name, params: live.append((name, params))})()
     page._on_juggler_event("Page.uncaughtError", {"message": message, "stack": stack, "location": {

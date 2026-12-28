@@ -316,7 +316,8 @@
    "tests/test_every_order_of_the_events_of_a_popup_gives_one_page_event.py",
    "tests/test_no_event_of_any_family_is_lost_by_the_hand_over.py",
    "tests/test_page_number_follows_the_call.py",
-   "tests/test_the_hand_over_of_a_popup_holds_under_concurrency.py"
+   "tests/test_the_hand_over_of_a_popup_holds_under_concurrency.py",
+   "tests/test_what_a_page_says_before_its_announcement_follows_it.py"
   ],
   "marker": "unit",
   "needs_root": false,
@@ -1588,6 +1589,7 @@
    "tests/test_wait_for_function_waits_the_polling_interval.py",
    "tests/test_wait_for_timeout.py",
    "tests/test_webrtc_realness.py",
+   "tests/test_what_a_page_says_before_its_announcement_follows_it.py",
    "tests/test_what_the_client_sends_is_served_or_refused.py",
    "tests/test_what_was_logged_before_anybody_listened_is_in_the_messages.py",
    "tests/test_wire_capture.py",
@@ -2234,6 +2236,7 @@
    "tests/test_wait_for_function_waits_the_polling_interval.py",
    "tests/test_wait_for_timeout.py",
    "tests/test_webrtc_realness.py",
+   "tests/test_what_a_page_says_before_its_announcement_follows_it.py",
    "tests/test_what_the_client_sends_is_served_or_refused.py",
    "tests/test_what_was_logged_before_anybody_listened_is_in_the_messages.py",
    "tests/test_wire_capture.py",
