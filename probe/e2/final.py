@@ -33,11 +33,11 @@ sys.path.insert(0, str(HERE))
 
 import parts  # noqa: E402
 
-ARMS = ("ours", "pila", "retail")
-PAIRS = (("ours-retail", "ours", "retail"), ("pila-retail", "pila", "retail"), ("pila-ours", "pila", "ours"))
+ARMS = ("ours", "testa", "retail")
+PAIRS = (("ours-retail", "ours", "retail"), ("testa-retail", "testa", "retail"), ("testa-ours", "testa", "ours"))
 SCENES = ("short-same", "long-same", "long-new", "f290-same", "f290-new", "f290-warm", "f430")
-parts.COPY["pila"] = "pila"
-parts.UNPUBLISHED = ("pila",)
+parts.COPY["testa"] = "testa"
+parts.UNPUBLISHED = ("testa",)
 parts.ARMS_OF = {scene: ARMS for scene in SCENES}
 #: Turns of each phase: (fresh, rest).
 parts.TURNS = {"short-same": (12, 36), "long-same": (10, 30), "long-new": (8, 24), "f290-same": (48, 192),
@@ -186,6 +186,11 @@ def short_same(scene, machine, failed):
     return [arm for arm in ARMS if not times["rest"]["load"][arm]]
 
 
+#: the three pieces of an opening, from the key to the server: until the new document's navigation began, from there until
+#: it asked, from there until the server had it
+CUTS = ("key-to-navigation", "navigation-to-request", "request-to-server")
+
+
 # --- F430: the first request of a popup, a tab and a link ----------------------------------------------------------
 
 #: blocks of each arm in each phase: the six orders of the three arms
@@ -207,7 +212,10 @@ def f430(scene, machine, failed):
     now_arm = [None]
     told = b"new BroadcastChannel('opening').postMessage(seq);"
     assert case.PAGE.count(told) == 1, "the page of the test changed"
-    case.PAGE = case.PAGE.replace(told, b"""navigator.sendBeacon('/v', JSON.stringify({run: 'v', values: {opener: !!window.opener, name: window.name,
+    when = {}
+    case.PAGE = case.PAGE.replace(told, b"""const nav = performance.getEntriesByType('navigation')[0];
+  navigator.sendBeacon('/v', JSON.stringify({run: 'v', when: [new URLSearchParams(location.search).get('run'), seq, performance.timeOrigin,
+    nav.requestStart], values: {opener: !!window.opener, name: window.name,
     referrer: document.referrer.replace(/:\\d+/, '').replace(/run=[\\w-]+/, ''), history: history.length, inner: [innerWidth, innerHeight],
     outer: [outerWidth, outerHeight], visibility: document.visibilityState, focus: document.hasFocus(), navigation: performance.getEntriesByType('navigation')[0].type}}));
   """ + told)
@@ -223,6 +231,7 @@ def f430(scene, machine, failed):
             if self.path == "/v":
                 data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 parts.seen(now_arm[0], data["values"], "opened ")
+                when[data["when"][0], data["when"][1]] = data["when"][2:]
                 return self._answer(204)
             return super().do_POST()
 
@@ -272,7 +281,8 @@ def f430(scene, machine, failed):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/o?run=" % server.server_address[1]
     square = parts.orders(list(ARMS))[: 1 if parts.SMOKE else F430_BLOCKS]
-    got = {phase: {form: {arm: [] for arm in ARMS} for form in case.FORMS} for phase in ("fresh", "rest")}
+    readings = [*case.FORMS, *(form + " " + label for form in case.FORMS for label in CUTS)]
+    got = {phase: {name: {arm: [] for arm in ARMS} for name in readings} for phase in ("fresh", "rest")}
 
     async def phase_of(phase, ours, retail, keys):
         shape = None
@@ -293,11 +303,22 @@ def f430(scene, machine, failed):
                     if arm == "ours" and shape is None:
                         shape = where
                     parts.seen(arm, {"window of the opener": where})
+                    cuts = {}
+                    for (name, seq), (origin, asked) in list(when.items()):
+                        if name != run or seq < case.WARMUP or (name, seq) not in case.ARRIVED:
+                            continue
+                        arrived, down = case.ARRIVED[name, seq]
+                        cut = cuts.setdefault(case.FORMS[seq % len(case.FORMS)], ([], [], []))
+                        for part, value in zip(cut, (origin - down, asked, arrived - origin - asked)):
+                            part.append(value)
+                    for form, three in cuts.items():
+                        for label, values in zip(CUTS, three):
+                            got[phase][form + " " + label][arm].append(case.middle(values))
                     for form, values in times.items():
                         got[phase][form][arm].append(case.middle(values))
                 except Exception as error:  # noqa: BLE001  one arm that fails leaves the others
                     failed.add(arm, error)
-        for form in case.FORMS:
+        for form in readings:
             for arm in ARMS:
                 values = got[phase][form][arm]
                 if values:

@@ -36,6 +36,7 @@ VARIANTS = {
     "b5": PRIVATE,
     "pila": PRIVATE,
     "f463": PRIVATE,
+    "testa": PRIVATE,
 }
 
 

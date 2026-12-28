@@ -7,13 +7,13 @@ name: probe-e2-final
 
 on:
   push:
-    branches: [probe/e2-head]
+    branches: [probe/e2-f430h]
 
 permissions:
   contents: read
 
 concurrency:
-  group: probe-e2-head-${{ github.ref_name }}
+  group: probe-e2-f430h-${{ github.ref_name }}
   cancel-in-progress: true
 
 env:
@@ -23,7 +23,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: c764aced93d891ee8a92d0fd649e3c79e5126048
+  VARIANTS_SHA: 36ef4b70f7ed88c5442e5dfb8fd078126bf9f9fe
 
 jobs:
   refusal:
@@ -94,7 +94,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        scenario: [short-same, long-same, long-new, f290-same, f290-new, f290-warm, f430]
+        scenario: [f430]
         leg: [win-x86_64, linux-x86_64]
         machine: [1]
     env:
@@ -199,16 +199,16 @@ jobs:
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
             -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
           set +e
-          VARIANTS_ONLY="ours pila" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          VARIANTS_ONLY="ours testa" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT ours: archives written 1, texts found \[[0-9, ]*\]|pila: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT ours: archives written 1, texts found \[[0-9, ]*\]|testa: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
-          for variant in ours pila; do
+          for variant in ours testa; do
             python -m invisible_core seal --binary "$copies/$variant/$exe" --tag "$SEAL_TAG" -o "$copies/$variant.seal.json"
           done
           echo "VARIANTS_DIR=$copies" >> "$GITHUB_ENV"
@@ -251,9 +251,9 @@ jobs:
       fail-fast: false
       max-parallel: 16
       matrix:
-        scenario: [short-same, long-same, long-new, f290-same, f290-new, f290-warm, f430]
+        scenario: [f430]
         leg: [win-x86_64, linux-x86_64]
-        machine: [1, 2, 3]
+        machine: [1, 2, 3, 4, 5, 6]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -356,16 +356,16 @@ jobs:
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
             -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
           set +e
-          VARIANTS_ONLY="ours pila" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          VARIANTS_ONLY="ours testa" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT ours: archives written 1, texts found \[[0-9, ]*\]|pila: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT ours: archives written 1, texts found \[[0-9, ]*\]|testa: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
-          for variant in ours pila; do
+          for variant in ours testa; do
             python -m invisible_core seal --binary "$copies/$variant/$exe" --tag "$SEAL_TAG" -o "$copies/$variant.seal.json"
           done
           echo "VARIANTS_DIR=$copies" >> "$GITHUB_ENV"
