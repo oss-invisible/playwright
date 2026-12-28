@@ -4523,7 +4523,7 @@ class PageDispatcher(Dispatcher):
     _holds_initial_commit = False
     #: A popup's main frame as it was when the engine said its `Page.ready` (url, name, last commit, load states): the document the
     #: client has at the `page` event. None until then, and for a page a caller asked for.
-    _born: Optional[SimpleNamespace] = None
+    _birth_document: Optional[SimpleNamespace] = None
     #: The navigations and load states of that frame since it went on to another document or address, while the client has not the
     #: page: `announce` says them after `page`. None while it has not gone on.
     _said_after_birth: Optional[List] = None
@@ -4844,11 +4844,11 @@ class PageDispatcher(Dispatcher):
         # ⛔ WITH WHAT THE LIFECYCLE ALREADY KNOWS OF IT, as every other frame is made (`frame_for`): the initializer is a snapshot, and
         # a popup commits and loads on its own time - what it did between its attach and this line was heard by the lifecycle and by
         # nobody that tells the client.
-        # ⛔ THE COPY FIRST: `_born` is set before anything the engine sent after the ready is applied, so while it is None the copy
+        # ⛔ THE COPY FIRST: `_birth_document` is set before anything the engine sent after the ready is applied, so while it is None the copy
         # holds nothing of what came after.
         known = self._document_of(self.lifecycle.frame(self.main_frame_id))
-        if self._born is not None:
-            known = self._born
+        if self._birth_document is not None:
+            known = self._birth_document
         url = known.url
         if self._holds_initial_commit and self._last_commit(known) is None:
             url = ""
@@ -5000,7 +5000,7 @@ class PageDispatcher(Dispatcher):
         ready, before it hears the frame's next navigation. Ours is announced a round trip later (`settle_events`), so a navigation
         the opener started at once (`w = window.open(''); w.location = url`) was told first and the client read the destination.
         The birth document is said now, if the client has not it yet, and what comes after waits for `announce`."""
-        born = self._born
+        born = self._birth_document
         if born is None:
             return
         with self._announce_lock:
@@ -5182,7 +5182,7 @@ class PageDispatcher(Dispatcher):
     def _reconcile_frame(self, frame: "FrameDispatcher", known: Any) -> None:
         url, name = known.url or "", known.name or ""
         commit = self._last_commit(known)
-        born = self._born
+        born = self._birth_document
         if born is not None and known is not born and (url, name, commit) != (born.url, born.name, self._last_commit(born)):
             self._leave_birth(frame)
         # A document the client was not told: a different address or name, or the same ones with another commit (a reload, a
@@ -5309,9 +5309,9 @@ class PageDispatcher(Dispatcher):
             return
         if method == "Page.navigationCommitted":
             self._visit(params.get("url"))
-        if method == "Page.ready" and self._popup and self._born is None:
+        if method == "Page.ready" and self._popup and self._birth_document is None:
             # ⛔ HERE, on the reader's way: the lifecycle has heard the ready and nothing the engine sent after it.
-            self._born = self._document_of(self.lifecycle.frame(self.lifecycle.main_frame))
+            self._birth_document = self._document_of(self.lifecycle.frame(self.lifecycle.main_frame))
         if self._held is not None:
             with self._held_lock:
                 if self._held is not None:

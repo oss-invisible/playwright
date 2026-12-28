@@ -19,6 +19,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from invisible_playwright._juggler.dispatcher import Server
 from invisible_playwright._juggler.server import FrameDispatcher, PageDispatcher
 
 pytestmark = pytest.mark.unit
@@ -145,6 +146,9 @@ def _popup(born):
     frame.page, frame.frame_id, frame.url, frame.name = page, "F", "", ""
     frame.told_commit, frame.told_states = None, {"commit"}
     page.frame = frame
+    # REGISTERED, AS THE SERVER LEAVES IT: the registry writes marks of its own on a dispatcher, and the state of a page must not share
+    # their names.
+    Server().register(page)
     return page, told
 
 
