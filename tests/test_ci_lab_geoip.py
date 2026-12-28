@@ -240,3 +240,26 @@ def test_the_case_of_the_exit_that_gains_ipv6_gains_the_ipv6_of_the_second_exit_
     for fixture in ("gains_ipv6", "retail_gains_ipv6"):
         names = {n.id for n in ast.walk(fixtures[fixture]) if isinstance(n, ast.Name)}
         assert "V6_OTHER_EXIT" in names and "V6_EXIT" not in names, "%s gains the IPv6 of %s" % (fixture, sorted(names & {"V6_EXIT", "V6_OTHER_EXIT"}))
+
+
+def test_a_database_left_in_the_cache_of_the_core_says_a_process_of_the_leg_went_to_github(tmp_path, monkeypatch, database):
+    """A leg whose browser runs outside the pytest of this repository writes no record of use, and a process that lost the variable downloads the
+    latest database and says nothing about it: what it leaves in the cache of the core is the only sign."""
+    from invisible_core import _geoip_db
+
+    cache = tmp_path / "cache" / "geoip"
+    monkeypatch.setattr(_geoip_db, "_geoip_root", lambda: cache)
+    pin = tmp_path / "geoip.json"
+    pin.write_text(json.dumps({"mmdb_sha256": lab.sha256_of(database)}), encoding="utf-8")
+    seen = tmp_path / "evidence.json"
+    seen.write_text(json.dumps(lab.evidence({lab.ENV: str(database)})), encoding="utf-8")
+    asked = ["verify", "--pin", str(pin), "--evidence", str(seen), "--no-download"]
+
+    assert lab.main(asked) == 0
+    left = cache / "2026.01.01" / lab.FILE_NAME
+    left.parent.mkdir(parents=True)
+    left.write_bytes(b"the latest database")
+    problems = lab.verify(lab.load_pin(pin), seen, no_download=True)
+    assert len(problems) == 1 and str(left) in problems[0]
+    assert lab.main(asked) == 1
+    assert lab.verify(lab.load_pin(pin), seen) == [], "a leg of pytest is read from its record of use"
