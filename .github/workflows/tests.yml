@@ -398,8 +398,14 @@ jobs:
         #
         # Zero violations in all three repos when this was added, so it is a
         # gate rather than a cleanup backlog. Keep it that way.
+        #
+        # F823 (a local read before it is assigned) joins them: a local variable
+        # that takes the name of a function of the module makes every earlier
+        # use in that function raise UnboundLocalError. It bit on 2026-12-28,
+        # when a variable `ended` hid the context manager `ended()` of the
+        # dual-stack lab and twelve jobs of one round went red at run time.
         run: |
-          python -m ruff check --select F821,F811,F601 --no-cache --output-format concise .
+          python -m ruff check --select F821,F811,F601,F823 --no-cache --output-format concise .
 
       - name: closures made in a loop bind the loop variables they read
         # B023 only, on tests/ and scripts/. The defect it forbids is a closure
