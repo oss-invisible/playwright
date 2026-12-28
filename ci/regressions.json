@@ -10184,5 +10184,16 @@
   "fix": "oss-invisible/playwright@28ea3affc7cee1c9afa601ff07f318ad182e9792",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_a_round_on_a_release_branch_takes_only_a_release_line_of_the_core",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the line file of the core could name a work branch on a release branch of this repository (main, release/<N>.x, engine/firefox-<N>): every round there was green with a core that is not the one the release is made with",
+  "fix": "oss-invisible/playwright@d329bb9ecd1c3601f57eda5b26c3c1cd9ddd18c7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
  }
 ]
