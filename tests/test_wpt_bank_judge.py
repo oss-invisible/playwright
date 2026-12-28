@@ -811,6 +811,43 @@ def test_a_linux_page_judged_against_a_silent_windows_retail_runs_again_with_it(
     assert [line for line in reds(lists(), got, settled=second_of(30, 0, ("windows", "linux"))) if line.startswith("second round, linux")]
 
 
+def silent_on_linux():
+    """The Linux retail of the job and ours give nothing in their one pass, the Windows retail the page is judged against answers:
+    the two passes of Linux differ from it, one outcome on each side."""
+    got = silent_round(("windows", "linux"))
+    got["results"]["windows", "/a.html"] = {("retail", 0): PASS, ("ours", 0): PASS}
+    got["results"]["linux", "/a.html"] = {("retail", 0): SILENT_PAGE, ("ours", 0): SILENT_PAGE}
+    return got
+
+
+def test_a_page_silent_in_the_first_round_is_judged_on_the_second_in_whatever_it_differed():
+    got = silent_on_linux()
+    assert judge.settle_pages(lists(), judge.compare(got, lists())[0], judge.unheard(lists(), got)) == [("linux", "/a.html")]
+    assert reds(lists(), got, settled=second_of(4, 3, ("linux",))) == []
+
+
+def test_a_silent_page_that_only_ours_keeps_silent_in_the_second_round_is_red():
+    found = reds(lists(), silent_on_linux(), settled=second_of(judge.FREQUENCY_PASSES, 0, ("linux",)))
+    assert found and all(line.startswith("second round, linux /a.html") for line in found), found
+
+
+@pytest.mark.parametrize("second", [None, nothing_ran(), second_of(0, 0, ("linux",), passes=99)], ids=["none", "nothing", "a pass short"])
+def test_a_silent_page_without_its_whole_second_round_keeps_the_reds_of_the_first(second):
+    found = reds(lists(), silent_on_linux(), settled=second)
+    assert [line for line in found if "not listed" in line] and [line for line in found if "gives nothing in retail" in line], found
+
+
+def test_a_page_there_for_a_mixed_difference_keeps_the_one_with_one_outcome_each_side():
+    got = first_round(3)
+    for number in range(11):
+        got["results"]["windows", "/a.html"]["ours", number] = page(("t", int(number < 3), None), ("u", 1, None))
+        got["results"]["windows", "/a.html"]["retail", number] = page(("t", 0, None), ("u", 0, None))
+    second = frequency_round(0, 0)
+    for key in second["results"]:
+        second["results"][key] = {run: page(("t", 0, None), ("u", 0, None)) for run in second["results"][key]}
+    assert [line.split(":")[0] for line in reds(lists(), got, settled=second)] == ["windows /a.html u"]
+
+
 def timed(seconds, pages=1, system="windows"):
     """<pages> pages of the second round that took <seconds> a pass on each side in the first."""
     keys = [(system, f"/{n}.html") for n in range(pages)]

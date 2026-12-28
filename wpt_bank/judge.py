@@ -41,12 +41,16 @@ that differences.tsv does not list, on that second sample ONLY, never added to t
 pass is missing. A sub-test differs from retail if ours fails more often than retail (one-sided Fisher, p < SIGNIFICANT) or if one
 outcome does not come as often in the two (two-sided, p < FREQUENCY_P), and such a difference is red or written as above (the smaller
 of the two p). settled.tsv holds the counts of the three arms. A difference with one
-outcome on each side is red at once: it is not settled by a second round.
+outcome on each side is red at once: it is not settled by a second round, except on a page that is there because retail gave
+nothing in its first pass (below).
 stock-test: tests/test_wpt_bank_judge.py::test_the_second_round_is_judged_against_the_published_version_too
 
 A page that gives nothing in the retail pass that leads it and that muted.tsv does not list has one pass of proof too: it goes in the
 same list (with its Linux page when that one is judged against the silent Windows retail), and the second round compares (harness)
 NO_RESULT and TIMEOUT as any outcome. It is red as giving nothing only if retail gives nothing in all of its passes there.
+When retail answers there, the verdict of that page is the one of the second round: what its first pass differed in, in whatever
+shape, is judged again, but for the sub-tests differences.tsv lists. Without all the passes of retail the reds of the first round stay.
+stock-test: tests/test_wpt_bank_judge.py::test_a_page_silent_in_the_first_round_is_judged_on_the_second_in_whatever_it_differed
 
 `judge.py <reports> <out> [--base <commit>] [--release] [--settled <reports>]` is red when:
 
@@ -530,6 +534,8 @@ def settle(lists: dict, got: dict, differences: dict, settled: dict, known: list
         if len(passes) == FREQUENCY_PASSES:
             (judged if any(map(answered, passes)) else mute).add(key)
     counts = {key: value for key, value in counts.items() if key not in lists["differences"] and key[:2] not in mute}
+    # A page retail was silent on went there for that: whatever its one pass differed in, mixed or not, the second round says it again.
+    replaced |= {key for key in differences if key[:2] in judged and key not in lists["differences"]}
     reds += [f"missing in the second round: {line}" for line in lacking]
     found, already, apart_ = frequency_judged(counts, lists.get("known", {}), second=True)
     reds += ["second round, " + line for line in found]
