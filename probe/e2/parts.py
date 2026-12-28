@@ -54,6 +54,8 @@ ARMS = DRIVEN + SELF + ("retail",)
 #: Turns of each phase: (fresh, rest).
 TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (8, 24)}
 REST_S = 30
+#: arms a scenario runs without: with ours-p2 the frame of another site never told its time (run 52328032586, 4 of 4 jobs)
+LEFT_OUT = {"f290-new": ("ours-p2",), "f290-warm": ("ours-p2",)}
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap")
 
@@ -548,7 +550,7 @@ SCENARIOS = {"f290-new": f290, "f290-warm": f290, "long-new": long_page, "long-s
 
 
 def main():
-    global SMOKE
+    global SMOKE, DRIVEN, ARMS
     parser = argparse.ArgumentParser()
     parser.add_argument("--scenario", choices=sorted(SCENARIOS))
     parser.add_argument("--machine", type=int, default=1)
@@ -559,6 +561,9 @@ def main():
         report(args.report)
         return
     SMOKE = args.smoke
+    left_out = LEFT_OUT.get(args.scenario, ())
+    DRIVEN = tuple(arm for arm in DRIVEN if arm not in left_out)
+    ARMS = tuple(arm for arm in ARMS if arm not in left_out)
     failed = Failed(args.scenario, args.machine)
     try:
         without = SCENARIOS[args.scenario](args.scenario, args.machine, failed)
