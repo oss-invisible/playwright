@@ -8899,5 +8899,16 @@
   "fix": "oss-invisible/playwright@a33821906073c6ebd88886e674fb5052a37d15fe",
   "pr": "oss-invisible/playwright#853",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_every_workflow_of_another_repository_that_checks_out_for_us_ends_a_stalled_fetch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The identity workflow of the core we call at a fixed commit checked out twice with no limit of a stalled fetch, because a reusable workflow does not take the env of its caller",
+  "fix": "oss-invisible/playwright@f6f909cd7d30f6a4a17a0e09f2af71e5718b8225",
+  "pr": "oss-invisible/playwright#853",
+  "added": "2026-12-28"
  }
 ]
