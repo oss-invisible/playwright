@@ -10515,5 +10515,13 @@
   "fix": "oss-invisible/engine@77bb283f9d6c4431d9dbbdbed22c784faa248dd1",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_worker_answers_a_page_that_waits_for_it_as_on_retail_e2e.py::test_the_worker_of_a_page_looked_at_while_it_starts_answers_a_page_that_waits_for_it",
+  "os": ["linux", "windows"],
+  "defect": "A page that waited busily for its worker was answered late or never, more often than on retail Firefox (F413)",
+  "fix": "oss-invisible/engine@1186856fc76af8eacbb7246448a017fdc361b041",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
  }
 ]
