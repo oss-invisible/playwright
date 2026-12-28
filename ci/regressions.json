@@ -8943,5 +8943,16 @@
   "fix": "oss-invisible/playwright@2588c1fea8157e8998d0f4d2f736ec8c467dc032",
   "pr": "oss-invisible/playwright#855",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_a_tree_whose_folders_a_step_tries_is_not_fetched_by_the_action",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "actions/checkout fetched the blobs of the web tests suite from a partial clone, which nothing tries again, and a cut transfer ended the job",
+  "fix": "oss-invisible/playwright@b5f163f2f57a53330cb7fb37eb9e06654d4ad127",
+  "pr": "oss-invisible/playwright#855",
+  "added": "2026-12-28"
  }
 ]
