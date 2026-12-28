@@ -363,7 +363,7 @@ def test_propose_takes_an_engine_line_whose_tree_the_release_line_had(tmp_path, 
     assert _git(road.origin, "rev-parse", road.at(f"follow/core-{CORE}-{moved[:8]}") + "^@").split() == [moved, engine]
 
 
-@pytest.mark.parametrize("left", ["a file of the product", "a newer core than the index offers"])
+@pytest.mark.parametrize("left", ["a file of the product", "a dependency in its pyproject.toml", "a newer core than the index offers"])
 def test_propose_does_not_replace_what_is_more_than_an_earlier_follow(tmp_path, monkeypatch, capsys, left):
     road = Road(tmp_path, monkeypatch)
     newer = "77.93.0"
@@ -375,6 +375,11 @@ def test_propose_does_not_replace_what_is_more_than_an_earlier_follow(tmp_path, 
     _on(road, "release/77.x", {"PUBLISHED.json": "{}\n"}, "record 77.12.0 as published", "record")
     if left == "a file of the product":
         _on(road, ENGINE, {"src/a.py": "x\n"}, "a change the release line lacks", "product")
+        monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL, newer: WHEEL})
+    elif left == "a dependency in its pyproject.toml":
+        # A file the follow writes too: only its content says that the engine line changed more than a follow does.
+        text = _git(road.origin, "show", ENGINE + ":pyproject.toml").replace("\n]", '\n    "extra==1.0",\n]') + "\n"
+        _on(road, ENGINE, {"pyproject.toml": text}, "a dependency the release line lacks", "product")
         monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL, newer: WHEEL})
     else:
         monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL})
@@ -395,6 +400,26 @@ def test_advance_says_green_once_the_release_line_has_the_follow(tmp_path, monke
     said = road.summary.read_text(encoding="utf-8")
     assert f"release/77.x pins invisible-core {CORE}" in said and "gh pr create" not in said
     assert road.heads() == before
+
+
+def test_advance_is_not_green_on_a_branch_that_is_there_while_the_release_line_pins_an_older_core(tmp_path, monkeypatch, capsys):
+    # The release line took an earlier follow of the same engine; the newer one is proposed and no round proved it yet.
+    road = Road(tmp_path, monkeypatch)
+    assert road.run(road.clone("line", "origin/release/77.x"), "propose") == 0
+    _merged(road, "release/77.x", road.follow, "merge", "into-release")
+    newer = "77.93.0"
+    monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL, newer: WHEEL})
+    monkeypatch.setattr(cf, "core_run_for", lambda pointer, core, files: (12, "d" * 40))  # another core is another run and commit
+    assert road.run(road.clone("again", "origin/release/77.x"), "propose") == 0, capsys.readouterr().out
+    name = f"follow/core-{newer}-{road.at('release/77.x')[:8]}"
+    assert road.at(name)
+    monkeypatch.setattr(cf, "signed_run", lambda repo, engine, tree: None)
+    road.summary.unlink()
+    capsys.readouterr()
+    assert road.run(road.clone("main-checkout", "origin/main"), "advance", "--branch", name) == 1
+    out = capsys.readouterr().out
+    assert f"no green run of tests.yml on {ENGINE} proved the tree of {name}" in out and "nothing left" not in out
+    assert not road.summary.exists()
 
 
 def test_advance_is_red_on_a_branch_that_is_not_there_and_whose_core_the_line_lacks(tmp_path, monkeypatch, capsys):
