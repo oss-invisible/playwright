@@ -18,6 +18,13 @@ Windows (it holds ``OS_NAME == "windows"`` or ``sys.platform == "win32"``) is as
 the variable.
 
 A step that sets it under ``if: matrix.part == N`` serves only those parts: every row of the job that declares ``needs_retail`` for the system of the job must be one of them.
+
+THE LOCALIZED BUILDS. A file that calls ``localized_executable(`` compares with Mozilla's installer of one language, which the action fetches only where its ``locales``
+input names it: empty means none. Every Windows part whose row holds such a file must be a part for which ``locales`` is not empty. The plan of the parts moves files
+between them, so the parts are read from the rows, never written here.
+
+THE KNOWN-BAD INPUT. ``locales: ${{ matrix.part == 8 && ... || '' }}`` with a test of the Japanese build in the row of part 11: red in every run with
+"holds no localized retail Firefox", a reference that nothing fetched.
 """
 import json
 import re
@@ -44,6 +51,9 @@ SUITE = re.compile(r'--suite\s+"([\w.]+)\$\{\{\s*matrix\.part\s*\}\}"')
 TEST_FILE = re.compile(r"tests/test_\w+\.py")
 JOB = re.compile(r"^  ([\w-]+):\s*$")
 PART_STEP = re.compile(r"if:[^\n]*matrix\.part == (\d+)\s*\n(?:\s+timeout-minutes:[^\n]*\n)?\s+uses: \./\.github/actions/retail-firefox")
+#: what in a test file asks for a localized build, and the line of the action that fetches them
+LOCALIZED_ASKS = "localized_executable("
+LOCALES = re.compile(r"(?m)^\s+locales:\s*(.+?)\s*$")
 #: the helpers' functions that reach the retail build
 ENTRY_POINTS = entry_points({p.stem: p.read_text(encoding="utf-8") for p in (ROOT / "tests").glob("_*.py")})
 
@@ -112,6 +122,28 @@ def problems(workflow_text: str, rows: List[dict], read: Callable[[str], Optiona
                 for row in rows:
                     if row["id"].startswith(prefix) and system in (row.get("needs_retail") or []) and row["id"][len(prefix):] not in served:
                         bad.append("job %s fetches the retail Firefox 162.0.2 on the parts %s only, and the row %s declares needs_retail" % (job, sorted(served), row["id"]))
+    return bad
+
+
+def localized_problems(workflow_text: str, rows: List[dict], read: Callable[[str], Optional[str]]) -> List[str]:
+    """One line per Windows part whose row holds a file that asks for a localized build and for which the job fetches none."""
+    bad = []
+    for job, body in jobs_of(workflow_text).items():
+        if not runs_on_windows(body):
+            continue
+        given = LOCALES.findall(body)
+        # an expression serves the parts it names, a plain non-empty text serves every part, and no input serves none
+        everywhere = any("${{" not in value and value.strip("'\"") for value in given)
+        served = {part for value in given if "${{" in value for part in re.findall(r"matrix\.part == (\d+)", value)}
+        for prefix in SUITE.findall(body):
+            for row in rows:
+                part = row["id"][len(prefix):]
+                if not row["id"].startswith(prefix) or everywhere or part in served:
+                    continue
+                for name in sorted({entry.split("::")[0] for entry in row["tests"]}):
+                    if LOCALIZED_ASKS in (read(name) or ""):
+                        bad.append("job %s runs %s in the row %s and fetches no localized retail Firefox for part %s: name that part in the `locales` expression of "
+                                   "./.github/actions/retail-firefox" % (job, name, row["id"], part))
     return bad
 
 
@@ -203,6 +235,27 @@ def test_a_step_that_serves_one_part_is_red_when_another_row_of_the_job_needs_th
 def test_a_comment_that_names_the_action_sets_nothing():
     commented = "      # uses: ./.github/actions/retail-firefox, retail-env, %s\n" % VARIABLE
     assert len(problems(WINDOWS_JOB % commented, ROWS, FILES.get)) == 1
+
+
+def test_every_part_that_runs_a_test_of_a_localized_build_fetches_the_localized_builds():
+    rows = real_rows()
+    assert any(LOCALIZED_ASKS in (read_test(entry.split("::")[0]) or "") for row in rows for entry in row["tests"]), "no row holds a test of a localized build: the detection is broken"
+    bad = localized_problems(WORKFLOW.read_text(encoding="utf-8"), rows, read_test)
+    assert not bad, "%d fault(s) in .github/workflows/e2e.yml:\n  %s" % (len(bad), "\n  ".join(bad))
+
+
+@pytest.mark.parametrize("locales, red", [
+    ("", True),
+    ("${{ matrix.part == 8 && 'ja' || '' }}", True),
+    ("${{ (matrix.part == 4 || matrix.part == 8) && 'ja' || '' }}", False),
+    ("de ja", False),
+])
+def test_a_part_that_asks_for_a_localized_build_is_red_unless_the_locales_input_serves_it(locales, red):
+    step = STEP + ("        with:\n          locales: %s\n" % locales if locales else "")
+    read = {"tests/test_ask_on_windows.py": 'executable = localized_executable("ja")\n'}.get
+    bad = localized_problems(WINDOWS_JOB % step, ROWS, read)
+    assert bool(bad) is red, bad
+    assert not red or ("part 4" in bad[0] and "tests/test_ask_on_windows.py" in bad[0]), bad
 
 
 # ---------------------------------------------------------------- what else a row asks of the job that runs it: Playwright's own Firefox, the telemetry host at the loopback
