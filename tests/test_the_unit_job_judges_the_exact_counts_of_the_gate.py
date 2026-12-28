@@ -11,6 +11,9 @@ The green case is the workflow of the repository.
 """
 import json
 import re
+import subprocess
+import sys
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -220,3 +223,32 @@ def test_the_row_the_job_judges_exists_and_is_exact(os_name):
     rows = rows["suites"] if isinstance(rows, dict) else rows
     row = [r for r in rows if r["id"] == "wrapper.unit.all." + os_name]
     assert len(row) == 1 and row[0]["exact"] is True and os_name in row[0]["os"]
+
+
+#: The steps that refuse a run in which too few tests ran, each with the report its pytest run writes.
+COUNTS = [("tests.yml", "Refuse a run in which the suite deselected itself", "tests-report.txt"),
+          ("user-install.yml", "Refuse a run in which nothing actually ran", "e2e-report.txt")]
+COUNT_IDS = ["the-unit-legs", "the-release-e2e"]
+# A test's name can hold a count (the suite has one with "14 passed" in its id), and pytest prints that name before its own final line.
+NAMED = "tests/test_x.py::test_y[(1 failed, 14000 passed)] PASSED\n"
+
+
+def _count(tmp_path, workflow, step, report, text):
+    """The program of the step, run as it is written on a report written here."""
+    source = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+    program = source.split("- name: %s\n" % step)[1].split("<<'PY'\n")[1].split("\n          PY\n")[0]
+    (tmp_path / report).write_text(text, encoding="utf-8")
+    return subprocess.run([sys.executable, "-I", "-c", textwrap.dedent(program)], cwd=tmp_path, capture_output=True, text=True)
+
+
+@pytest.mark.parametrize("workflow, step, report", COUNTS, ids=COUNT_IDS)
+def test_the_count_of_a_run_is_the_one_of_the_final_line_of_pytest(tmp_path, workflow, step, report):
+    done = _count(tmp_path, workflow, step, report, NAMED + "========== 13130 passed, 20 skipped, 13 warnings in 627.15s (0:10:27) ==========\n")
+    assert done.returncode == 0 and "13130" in done.stdout, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("workflow, step, report", COUNTS, ids=COUNT_IDS)
+@pytest.mark.parametrize("last", ["", "============================ 400 skipped in 1.02s ============================\n"], ids=["no-final-line", "nothing-passed"])
+def test_a_run_whose_final_line_counts_no_pass_is_red(tmp_path, workflow, step, report, last):
+    done = _count(tmp_path, workflow, step, report, NAMED + last)
+    assert done.returncode == 1, done.stdout + done.stderr
