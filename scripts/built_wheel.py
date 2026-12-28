@@ -1,6 +1,8 @@
 """The package of a release is built once, and every check before the upload installs those very bytes.
 
 `describe DIR` runs in the job `build`: the sha256 of the wheel and of the sdist, as one JSON output (`digests`).
+`signed PREDICATE DIR` runs in a publication, right after the signature is verified and before anything is installed: it refuses a DIR that is not
+exactly the files the signed verdict lists, and outputs those sha256, which every later step compares with.
 `check DIR DIGESTS` runs in whoever takes the artifact: the files of DIR are exactly those of DIGESTS, byte for byte; it
 outputs the path of the wheel. `on-index NAME VERSION DIGESTS` runs after the upload: the index serves this version with
 exactly those files and those sha256, the only thing that could not be proved before.
@@ -87,6 +89,18 @@ def cmd_describe(args) -> None:
     answer(digests=json.dumps(built, separators=(",", ":"), sort_keys=True))
 
 
+def cmd_signed(args) -> None:
+    verdict = json.loads(Path(args.predicate).read_text(encoding="utf-8"))
+    signed = (verdict.get("package") or {}).get("files")
+    if not signed:
+        raise Refused("the signed verdict lists no file of a package")
+    wrong = differences(signed, digests_of(Path(args.dir)))
+    if wrong:
+        raise Refused("the files are not what was signed: " + "; ".join(wrong))
+    one_wheel(signed)
+    answer(digests=json.dumps(signed, separators=(",", ":"), sort_keys=True))
+
+
 def cmd_check(args) -> None:
     built = json.loads(args.digests)
     directory = Path(args.dir)
@@ -107,6 +121,9 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     describe = sub.add_parser("describe")
     describe.add_argument("dir")
+    signed = sub.add_parser("signed")
+    signed.add_argument("predicate")
+    signed.add_argument("dir")
     check = sub.add_parser("check")
     check.add_argument("dir")
     check.add_argument("digests")
@@ -116,7 +133,7 @@ def main(argv=None) -> int:
     on_index.add_argument("digests")
     args = ap.parse_args(argv)
     try:
-        {"describe": cmd_describe, "check": cmd_check, "on-index": cmd_on_index}[args.cmd](args)
+        {"describe": cmd_describe, "signed": cmd_signed, "check": cmd_check, "on-index": cmd_on_index}[args.cmd](args)
     except Refused as why:
         print(f"::error::{why}")
         return 1

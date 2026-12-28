@@ -8613,5 +8613,16 @@
   "fix": "oss-invisible/playwright@dfd4ef00c99b5ceafacc20d27ceb0e9aaa90bddb",
   "pr": "oss-invisible/playwright#847",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_dry_run_walks_the_whole_road.py::test_no_job_the_dry_run_walks_checks_out_a_computed_ref",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "publish.yml checked out a ref taken from an output of another job and then ran code of that tree: CodeQL reported five steps of verify as open to cache poisoning (actions/cache-poisoning/poisonable-step)",
+  "fix": "oss-invisible/playwright@4fcfc86cfe7a66428b501e206fa4ef2c2ce08194",
+  "pr": "oss-invisible/playwright#848",
+  "added": "2026-12-28"
  }
 ]
