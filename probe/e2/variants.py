@@ -31,11 +31,13 @@ PRIVATE = "from the file"
 #: arm -> its edits
 VARIANTS = {
     "ours": (),
+    "nohold": (),  # the head without the last change of the driver (probe/e1: what a client is told of a frame)
     "bare": NO_PAGE_ACTORS,
     "base": (),
 }
-#: the copies that keep the driver of the archive; every other one runs the head
+#: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ("base",)
+TEXTS = {"nohold": "nohold"}
 
 
 def entries(data):
@@ -92,7 +94,8 @@ def main():
     engine, copies = Path(sys.argv[1]), Path(sys.argv[2])
     only = os.environ.get("VARIANTS_ONLY", "").split()
     try:
-        head = [tuple(edit) for edit in json.loads(Path(os.environ["VARIANTS_FILE"]).read_text("utf-8"))["head"]]
+        data = json.loads(Path(os.environ["VARIANTS_FILE"]).read_text("utf-8"))
+        texts = {key: [tuple(edit) for edit in data[key]] for key in ["head", *TEXTS.values()]}
     except BaseException as error:  # noqa: BLE001  nothing of the file may be printed, a traceback neither
         print("head: non applicato (%s)" % type(error).__name__)
         sys.exit(1)
@@ -100,7 +103,7 @@ def main():
     for variant, edits in VARIANTS.items():
         if only and variant not in only:
             continue
-        private = () if variant in AS_BUILT else head
+        private = () if variant in AS_BUILT else texts[TEXTS.get(variant, "head")]
         try:
             archives, found = copy_with(engine, copies / variant, [*private, *edits], bool(private))
             right = archives == 1 and all(found.get((file, text), 0) == times for file, text, _, times in private)
@@ -108,8 +111,8 @@ def main():
             print("head: non applicato (%s)" % type(error).__name__)
             sys.exit(1)
         if private:
-            print("head: conto %s" % ("ok" if right and head else "diverso"))
-            refused = refused or not (right and head)
+            print("head: conto %s" % ("ok" if right else "diverso"))
+            refused = refused or not right
         public = [found.get((file, text), 0) for file, text, _, _ in edits]
         print("VARIANT %s: archives written %d, texts found %s" % (variant, archives, public))
         refused = refused or archives != 1 or public != [times for _, _, _, times in edits]
