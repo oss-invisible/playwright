@@ -175,6 +175,11 @@ jobs:
           python -m pip install ".[dev]" -r wpt/tools/serve/requirements.txt -r wpt/tools/manifest/requirements.txt -r wpt/tools/webtransport/requirements.txt
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The GeoIP database made by the repository (scripts/ci_lab_geoip.py: the same bytes on every run, the sha256 in ci/geoip.json). Without
+      # STEALTHFOX_GEOIP_MMDB the core downloads the latest one, which the key of a reuse does not hold: a green run would stand for other data.
+      # Before the first `fetch`, which reads the variable too.
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -228,12 +233,21 @@ jobs:
           JOBS: ${{ inputs.settle != '' && fromJSON(inputs.jobs)[startsWith(matrix.os, 'windows') && 'windows' || 'linux'] || 25 }}
           SHARDS: ${{ inputs.pages != '' && 20 || (startsWith(matrix.os, 'windows') && 36 || 28) }}
         run: |
+          # A run by hand gives the addresses themselves, each from "/"; the other callers give a file. The shell writes the file: a "/..."
+          # argument given to a Windows program is turned into a Windows path.
+          if [[ "$PAGES" == /* ]]; then printf '%s\n' "$PAGES" | sed -E 's# +/#\n/#g; s# +$##' > "$RUNNER_TEMP/pages.txt"; PAGES="$RUNNER_TEMP/pages.txt"; fi
           RUN=(python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out out
                --shards "$SHARDS")
           if [[ "$PART" == f* ]]; then RUN+=(--shard 0 --frequency "${PART#f}" --jobs "$JOBS" --published "$PUBLISHED_PYTHON"); else RUN+=(--shard "$PART"); fi
           if [ -n "$SETTLE" ]; then RUN+=(--settle "$RUNNER_TEMP/settle/settle.txt"); fi
           if [ -n "$PAGES" ]; then mkdir -p out; RUN+=(--pages "$PAGES" --repeats 10); export INVPW_KEEP_LOG="$PWD/out"; fi
           if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+      # The leg ran with that database and nothing of it downloaded another one (the browser runs outside the pytest that records it).
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$RUNNER_TEMP/geoip/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$RUNNER_TEMP/geoip/geoip-evidence.json" --no-download
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

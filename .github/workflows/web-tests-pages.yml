@@ -1,0 +1,34 @@
+# One or a few pages of web-platform-tests, tried by hand on the ref of the run: ten passes of each on each side, this wrapper and retail
+# Firefox, the reports in the artifacts of the parts, no suite and no verdict. It is web-tests.yml called with `pages`. A workflow of its
+# own: a job for a run by hand inside web-tests.yml would show up skipped in every round, and the gate of tests.yml reds a skip it does
+# not declare.
+name: web-tests-pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: Page addresses of web-platform-tests, each from "/", separated by spaces.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  core:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+      caller: web-tests-pages
+
+  study:
+    needs: core
+    if: needs.core.outputs.available == 'true'
+    uses: ./.github/workflows/web-tests.yml
+    with:
+      core_artifact: ${{ needs.core.outputs.artifact }}
+      core_source: ${{ needs.core.outputs.source }}
+      core_sha: ${{ needs.core.outputs.core_sha }}
+      pages: ${{ inputs.pages }}

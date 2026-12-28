@@ -10,9 +10,11 @@ where it does not, ours either works or says what the system lacks. The cells wh
 without the libraries), so a cell that stops opening it, or starts to, is red.
 """
 import hashlib
+import importlib.util
 import itertools
 import json
 import os
+import pathlib
 import re
 import shutil
 import subprocess
@@ -255,6 +257,23 @@ def build_image(command, log, env=None):
         raise subprocess.CalledProcessError(code, command)
 
 
+def _script(name):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, "..", "..", "scripts", name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def lab_data(into):
+    """The data the product would download on its first launch, as the repository fixes it: the GeoIP database (scripts/ci_lab_geoip.py) and the security
+    state (ci/security-state/). The image names both (Dockerfile): the verdict of a cell is reused, so nothing it reads may change from one day to the next."""
+    repo = os.path.join(HERE, "..", "..")
+    geoip, state = _script("ci_lab_geoip"), _script("ci_lab_security_state")
+    geoip.build(geoip.load_pin(os.path.join(repo, "ci", "geoip.json")), pathlib.Path(into))
+    pin = os.path.join(repo, "ci", "security-state.pin.json")
+    shutil.copytree(state.resolve(state.load_pin(pin), pin), os.path.join(into, "security-state"))
+
+
 def cell(cell_id, out, engine=None, seal=None, core=None):
     """`engine`: a folder with a `firefox` to run instead of the one the package fetches, with its `seal` file when it is not the package's own.
     `core`: the wheel of an `invisible_core` to run instead of the one the package pins (the core under test of a candidate).
@@ -285,6 +304,7 @@ def cell(cell_id, out, engine=None, seal=None, core=None):
         shutil.copy(core, os.path.join(context, "core"))
     if seal:
         shutil.copy(seal, os.path.join(context, "engine", "seal.json"))
+    lab_data(os.path.join(context, "data"))
     args = {"BASE": image["base"], "SETUP": image["setup"], "DEPS": image["deps"] if spec["variant"] == "deps" else "true",
             "PY": image["python"], "ROOT": root}
     build = ["docker", "build", "--progress=plain", "-t", "census", "--secret", "id=gh,env=GITHUB_TOKEN"]

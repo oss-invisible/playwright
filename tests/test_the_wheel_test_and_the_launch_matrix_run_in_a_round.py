@@ -16,8 +16,12 @@ What is held, reading the workflows as text (no YAML library is a dependency of 
     wheel, a launch skipped or red is red for the call (job ``launched``), and with a built package the core comes from the index only;
   * every workflow that starts on a ``workflow_run`` refuses a publication of a fork: a fork can give a workflow of its own the name ``publish``. The ``if``
     of every job that needs no other, and of every job whose ``if`` reads the conclusion, asks for the conclusion ``success`` AND for
-    ``head_repository.full_name == github.repository``.
+    ``head_repository.full_name == github.repository``;
+  * the verdict of the launch matrix is never reused by the key of a round. On the published path ``fetch`` downloads the latest security state (the path of a
+    user), which the key does not hold: the same code on another day is another verdict. So every job that calls the matrix sits in a workflow with no ``route``
+    job (no reuse), or runs only on a line of the engine, which ``scripts/ci_round.py`` never reuses.
 """
+import importlib.util
 import re
 import shlex
 from pathlib import Path
@@ -182,6 +186,38 @@ def launch_matrix_problems(launch_yml: str, tests_yml: str) -> List[str]:
     return out
 
 
+ENGINE_LINE_ONLY = "    if: startsWith(github.ref, 'refs/heads/engine/') && "
+
+
+def launch_reuse_problems(workflows: Dict[str, str], mode_of) -> List[str]:
+    """How a verdict of the launch matrix could stand for a later run of the same code, in {file name: text} with ``mode_of`` of the round (empty: no way)."""
+    out, called = [], 0
+    for file, text in sorted(workflows.items()):
+        jobs = jobs_of(text)
+        for name, body in jobs.items():
+            if "uses: ./" + LAUNCH_PATH not in body:
+                continue
+            called += 1
+            condition = next((line for line in body.splitlines() if line.startswith("    if:")), "")
+            if "route" in jobs and (not condition.startswith(ENGINE_LINE_ONLY) or "||" in condition):
+                out.append(f"{file}: the job `{name}` can run in a round that is reused later: its `if` is not `startsWith(github.ref, 'refs/heads/engine/') && ...`")
+    if not called:
+        out.append("no workflow calls the matrix: this check reads nothing")
+    for event in ("push", "merge_group", "workflow_dispatch"):
+        # 5 stands for a green run that judged the same key: the same code, whatever security state is served today.
+        mode = mode_of(event, "refs/heads/engine/firefox-99", False, 5)
+        if mode != "full":
+            out.append(f"a {event} round of a line of the engine is `{mode}` with a green run of the same key: the matrix would not launch again")
+    return out
+
+
+def _mode_of():
+    spec = importlib.util.spec_from_file_location("ci_round", ROOT / "scripts" / "ci_round.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.mode_of
+
+
 def fork_guard_problems(workflows: Dict[str, str]) -> List[str]:
     """What, in {file name: text}, would run on a `workflow_run` that a fork started (empty: nothing)."""
     out = []
@@ -288,3 +324,30 @@ def test_the_fork_check_is_red_on_a_new_workflow_with_no_guard():
     new = ("on:\n  workflow_run:\n    workflows: [publish]\n    types: [completed]\n"
            "jobs:\n  go:\n    runs-on: ubuntu-latest\n    steps:\n      - run: 'true'\n")
     assert fork_guard_problems({"new.yml": new}), "the check stays green on a new workflow with no guard"
+
+
+def test_a_verdict_of_the_launch_matrix_is_never_reused():
+    problems = launch_reuse_problems(_workflows(), _mode_of())
+    assert not problems, "the launch matrix downloads a security state the key does not hold, so its verdict is never reused:\n  " + "\n  ".join(problems)
+
+
+REUSE_BREAKS = {
+    "the job runs in every full round": ("startsWith(github.ref, 'refs/heads/engine/') && !cancelled()", "!cancelled()"),
+    "the job runs on a line or anywhere else": ("startsWith(github.ref, 'refs/heads/engine/') && !cancelled()",
+                                                "startsWith(github.ref, 'refs/heads/engine/') || !cancelled()"),
+}
+
+
+@pytest.mark.parametrize("what", sorted(REUSE_BREAKS))
+def test_the_reuse_check_is_red_when_the_matrix_may_run_in_a_round_that_is_reused(what):
+    old, new = REUSE_BREAKS[what]
+    workflows = _workflows()
+    workflows[TESTS.name] = _break(workflows[TESTS.name], "launch-matrix", old, new)
+    assert launch_reuse_problems(workflows, _mode_of()), f"the check stays green when {what}"
+
+
+def test_the_reuse_check_is_red_when_a_line_of_the_engine_is_reused():
+    def reuses(event, ref, short, proof):
+        return "reuse" if proof else "full"
+
+    assert launch_reuse_problems(_workflows(), reuses), "the check stays green on a round rule that reuses a line of the engine"

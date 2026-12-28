@@ -2,7 +2,7 @@
 
     python scripts/ci_lab_geoip.py build    [--pin ci/geoip.json] [--dest DIR]     # writes DIR/geoip-aio-all.mmdb, exports STEALTHFOX_GEOIP_MMDB
     python scripts/ci_lab_geoip.py evidence [--out result/geoip.json]               # what the environment of THIS command says
-    python scripts/ci_lab_geoip.py verify   [--pin ci/geoip.json] --evidence FILE [--used FILE]   # exit 1: the leg did not run with the pinned database
+    python scripts/ci_lab_geoip.py verify   [--pin ci/geoip.json] --evidence FILE [--used FILE] [--no-download]   # exit 1: the leg did not run with the pinned database
 
 Why this exists (run 43211837926, the root legs of the realness suite): without ``STEALTHFOX_GEOIP_MMDB`` the core asked GitHub which GeoIP
 database is the latest on every call, from the python of the test, and a resolver trap counted those names (github.com, api.github.com) as the
@@ -315,14 +315,22 @@ def evidence(environ=None) -> dict:
     return out
 
 
-def verify(pin: dict, evidence_file, used_file=None) -> list:
+def downloaded() -> list:
+    """The databases in the cache of the core of this python. A leg with the variable set never goes to GitHub, so one is there only when a process of
+    the leg lost the variable and downloaded the latest one."""
+    from invisible_core import _geoip_db
+    return sorted(str(path) for path in _geoip_db._geoip_root().glob("*/*.mmdb"))
+
+
+def verify(pin: dict, evidence_file, used_file=None, no_download=False) -> list:
     """The reasons a leg did not run with the pinned database ([] = it did). The same reading as the judge's (scripts/ci_verdict.py), and
     independent of it: a step of the workflow runs this, so that a judge that does not know the evidence yet (the first merge to main ends that)
     is not the only thing standing between a leg with no database and a green run.
 
     ``evidence_file``: what the environment said BEFORE pytest was launched (the ``evidence`` command). ``used_file``: what the process of the
     tests used (tests/geoip_used.py, written when pytest ends): the variable at the end, the sha256 of that file, and how many times the core went
-    to GitHub for a database, which has to be none."""
+    to GitHub for a database, which has to be none. ``no_download``: for a leg whose browser runs outside that pytest and writes no such record: the
+    cache of the core has to hold no database."""
     problems = []
 
     def read(path, what):
@@ -351,6 +359,8 @@ def verify(pin: dict, evidence_file, used_file=None) -> list:
             problems.append("the core asked GitHub for a database %s time(s) during the run: it went past STEALTHFOX_GEOIP_MMDB" % data["asked_github"])
         if what == "record of use" and data.get("missing_workers"):
             problems.append("the worker(s) %s of the run left no record of what they asked GitHub: the count of the run is not whole" % ", ".join(data["missing_workers"]))
+    if no_download:
+        problems += ["a database was downloaded during the leg, a process of it went past STEALTHFOX_GEOIP_MMDB: %s" % path for path in downloaded()]
     return problems
 
 
@@ -366,6 +376,7 @@ def main(argv=None) -> int:
     v.add_argument("--pin", default="ci/geoip.json")
     v.add_argument("--evidence", required=True)
     v.add_argument("--used", default=None)
+    v.add_argument("--no-download", action="store_true", help="the cache of the core has to hold no database (a leg that writes no record of use)")
     ns = ap.parse_args(argv)
     if ns.cmd == "build":
         try:
@@ -386,7 +397,7 @@ def main(argv=None) -> int:
         return 0
     if ns.cmd == "verify":
         try:
-            problems = verify(load_pin(ns.pin), ns.evidence, ns.used)
+            problems = verify(load_pin(ns.pin), ns.evidence, ns.used, ns.no_download)
         except Refused as exc:
             print("ci_lab_geoip: %s" % exc, file=sys.stderr)
             return 1
