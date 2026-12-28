@@ -5,9 +5,15 @@ without what the call starts. Every copy, the unchanged one too, gets its omni.j
 
 Every edit names one file of the engine's JavaScript, the text to replace, what stands in its place and how many times
 the text must be there: any other count stops the run. A new arm is one entry of ``VARIANTS``.
+
+The edits of an arm marked ``PRIVATE`` are not written here: they come from the JSON file named by ``VARIANTS_FILE``
+(arm -> list of [file, text, what stands in its place, times]). Of such an arm only its name and whether the counts are
+right are printed, never a text, a file or a count, in an error too.
 """
 from __future__ import annotations
 
+import json
+import os
 import shutil
 import struct
 import sys
@@ -23,13 +29,14 @@ NO_PROXY_FILTER = (
 NO_TAP = (("juggler/NetworkObserver.js", ".start(", ".toString(", 1),)
 NO_PAGE_ACTORS = (("juggler/components/Juggler.js", "registerFrameActors();", "registerFrameActors.toString();", 1),)
 
+PRIVATE = "from the file"
 #: arm -> its edits
 VARIANTS = {
     "ours": (),
-    "nofilter": NO_PROXY_FILTER,
-    "nostart": NO_TAP,
     "neither": NO_PROXY_FILTER + NO_TAP,
     "noactors": NO_PROXY_FILTER + NO_TAP + NO_PAGE_ACTORS,
+    "p1": PRIVATE,
+    "p2": PRIVATE,
 }
 #: arms whose pages no client can drive: they measure themselves
 PAGELESS = {"noactors"}
@@ -61,7 +68,7 @@ def is_the_file(name, wanted):
     return folder in name.split("/") and (name == rest or name.endswith("/" + rest))
 
 
-def rewrite(archive, edits, found):
+def rewrite(archive, edits, found, private=False):
     files = list(entries(archive.read_bytes()))
     if not any(is_the_file(name, "juggler/NetworkObserver.js") for name, _ in files):
         return 0
@@ -69,24 +76,46 @@ def rewrite(archive, edits, found):
         for name, body in files:
             for file, text, instead, _ in edits:
                 if is_the_file(name, file):
+                    if private:
+                        body = body.replace(b"\r\n", b"\n")
                     found[file, text] = found.get((file, text), 0) + body.count(text.encode("utf-8"))
                     body = body.replace(text.encode("utf-8"), instead.encode("utf-8"))
             out.writestr(name, body)
     return 1
 
 
+def copy_with(engine, folder, edits, private):
+    """One copy of the engine with ``edits``; the archives written and, for every edit, how often its text was there."""
+    shutil.copytree(engine, folder, symlinks=True)
+    found = {}
+    archives = sum(rewrite(path, edits, found, private) for path in sorted(folder.rglob("omni.ja")))
+    return archives, found
+
+
 def main():
     engine, copies = Path(sys.argv[1]), Path(sys.argv[2])
+    refused = False
     for variant, edits in VARIANTS.items():
-        folder = copies / variant
-        shutil.copytree(engine, folder, symlinks=True)
-        found = {}
-        archives = sum(rewrite(path, edits, found) for path in sorted(folder.rglob("omni.ja")))
+        if edits == PRIVATE:
+            try:
+                wanted = [tuple(edit) for edit in json.loads(Path(os.environ["VARIANTS_FILE"]).read_text("utf-8"))[variant]]
+                archives, found = copy_with(engine, copies / variant, wanted, True)
+                right = archives == 1 and bool(wanted) and all(
+                    found.get((file, text), 0) == times for file, text, _, times in wanted)
+                print("%s: conto %s" % (variant, "ok" if right else "diverso"))
+            except BaseException as error:  # noqa: BLE001  nothing of the file may be printed, a traceback neither
+                right = False
+                print("%s: non applicato (%s)" % (variant, type(error).__name__))
+            refused = refused or not right
+            continue
+        archives, found = copy_with(engine, copies / variant, edits, False)
         print("VARIANT %s: archives written %d, texts found %s" % (variant, archives, sorted(found.values())))
         assert archives == 1, variant
         for file, text, _, times in edits:
             assert found.get((file, text), 0) == times, "%s: %r in %s found %d times, expected %d" % (
                 variant, text, file, found.get((file, text), 0), times)
+    if refused:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

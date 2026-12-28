@@ -47,6 +47,8 @@ CASE = "1920x1080-dpr1.0"
 COPY = {("ours" if name == "ours" else "ours-" + name): name for name in variants.VARIANTS}
 PAGELESS = tuple(arm for arm, copy in COPY.items() if copy in variants.PAGELESS)
 DRIVEN = tuple(arm for arm in COPY if arm not in PAGELESS)
+#: arms whose edits are not published: an error of theirs may quote them, so only its type leaves the machine
+UNPUBLISHED = tuple(arm for arm, copy in COPY.items() if variants.VARIANTS[copy] == variants.PRIVATE)
 SELF = PAGELESS + ("engine-user", "retail-user")        # driven by their own page
 ARMS = DRIVEN + SELF + ("retail",)
 #: Turns of each phase: (fresh, rest).
@@ -188,7 +190,8 @@ class Failed:
 
     def add(self, arm, error):
         self.arms.add(arm)
-        row(kind="error", scenario=self.scenario, machine=self.machine, arm=arm, error=told(error))
+        row(kind="error", scenario=self.scenario, machine=self.machine, arm=arm,
+            error=type(error).__name__ if arm in UNPUBLISHED else told(error))
 
 
 def take_turns(scenario, machine, visit, failed, pause, times, keep, summarise):
@@ -494,14 +497,18 @@ def long_page(scenario, machine, failed):
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
-    ("proxy filter of the JavaScript", "ours", "ours-nofilter"),
-    ("network tap and observer", "ours", "ours-nostart"),
-    ("both", "ours", "ours-neither"),
+    ("P1 taken away", "ours", "ours-p1"),
+    ("P2 taken away", "ours", "ours-p2"),
+    ("proxy filter and network tap", "ours", "ours-neither"),
     ("actors in the page process", "ours-neither", "ours-noactors"),
-    ("rest of the client's JavaScript", "ours-noactors", "engine-user"),
+    ("P2 against no actors at all", "ours-p2", "ours-noactors"),
     ("binary, against retail", "engine-user", "retail-user"),
     ("TOTAL ours - retail opened from a link", "ours", "retail-user"),
+    ("TOTAL P1 - retail opened from a link", "ours-p1", "retail-user"),
+    ("TOTAL P2 - retail opened from a link", "ours-p2", "retail-user"),
     ("TOTAL ours - retail of the test", "ours", "retail"),
+    ("TOTAL P1 - retail of the test", "ours-p1", "retail"),
+    ("TOTAL P2 - retail of the test", "ours-p2", "retail"),
 )
 
 
@@ -556,7 +563,7 @@ def main():
     try:
         without = SCENARIOS[args.scenario](args.scenario, args.machine, failed)
     except BaseException as error:  # noqa: BLE001
-        row(kind="error", scenario=args.scenario, machine=args.machine, arm="all", error=told(error))
+        row(kind="error", scenario=args.scenario, machine=args.machine, arm="all", error=type(error).__name__)
         without = ["all"]
     row(kind="note", scenario=args.scenario, machine=args.machine, arms_without_a_number=without, arms_failed=sorted(failed.arms))
     sys.stdout.flush()

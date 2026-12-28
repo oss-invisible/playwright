@@ -1,0 +1,88 @@
+name: probe-e2-p12
+
+# A measurement, never merged: a frame of another site and a long page with two changes of the engine's JavaScript (arms
+# p1 and p2, probe/e2/variants.py), against the engine as it is and Mozilla's release. The texts of the two changes are
+# not in this repository: they are read at a fixed commit of the private one, used and removed in the same step.
+# `refusal` gives the script a file with one count wrong on purpose and reads that it says so and nothing more.
+
+on:
+  push:
+    branches: [probe/e2-p12]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-e2-p12
+  cancel-in-progress: true
+
+env:
+  # the archives of the engine under test (a run of the code repository), and the package that drives it
+  BUILD_RUN: "52180600477"
+  CORE_REF: a7763bec4c5b8cea72f7626c4de89fec08c9d065
+  WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
+  SEAL_TAG: firefox-80
+  RELEASE_VERSION: "162.0.2"
+  VARIANTS_SHA: a226ea4c84fabb597fa3c6d62920c345824c8089
+
+jobs:
+  refusal:
+    name: a wrong count is refused
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VARIANTS_SHA: 03b1e1a707dbb864deda1f07c9e187d326673df4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: A read token for the archive
+        id: read
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-actions: read
+      - name: A read token for the texts of the private arms
+        id: texts
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+      - name: The archive under test
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-linux-x86_64
+          path: art
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ steps.read.outputs.token }}
+          repository: oss-invisible/engine
+      - name: The script refuses and names the arm only
+        shell: bash
+        env:
+          TEXTS_TOKEN: ${{ steps.texts.outputs.token }}
+        run: |
+          set -euo pipefail
+          mkdir ff
+          set -- art/firefox-*-stealth-linux-x86_64.*
+          tar xzf "$1" -C ff
+          copies="$RUNNER_TEMP/copies"
+          texts="$RUNNER_TEMP/variants.json"
+          trap 'rm -f "$texts"' EXIT
+          curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
+            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
+          set +e
+          VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          code=$?
+          set -e
+          rm -f "$texts"
+          # only lines of these two shapes may leave the machine, whatever the script wrote
+          allowed='^(VARIANT (ours|neither|noactors): archives written 1, texts found \[[0-9, ]*\]|p[0-9]: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
+          echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
+          [ "$code" = 1 ]
+          grep -qE '^p1: conto diverso' "$RUNNER_TEMP/copies.out"
+          grep -qE '^p2: conto ok' "$RUNNER_TEMP/copies.out"
