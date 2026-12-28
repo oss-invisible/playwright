@@ -97,6 +97,8 @@ def where(error):
 
 #: what the pages read besides times: reading -> arm -> value -> how often
 SEEN = {}
+#: the arm whose values are compared with those of ``ours``
+NEW_ARM = "pila"
 
 
 def seen(arm, values, prefix=""):
@@ -108,14 +110,14 @@ def seen(arm, values, prefix=""):
 
 
 def values_rows(scenario, machine):
-    """One row per reading whose values in ``ours`` and in ``pila`` are not the same ones, and one with the count.
+    """One row per reading whose values in ``ours`` and in the new arm are not the same ones, and one with the count.
     True when there is such a reading."""
-    differ = [key for key, arms in sorted(SEEN.items()) if set(arms.get("ours", {})) != set(arms.get("pila", {}))]
+    differ = [key for key, arms in sorted(SEEN.items()) if set(arms.get("ours", {})) != set(arms.get(NEW_ARM, {}))]
     for key in differ:
         row(kind="values", scenario=scenario, machine=machine, reading=key,
             **{arm: [[text[:700], count] for text, count in list(counts.items())[:4]] for arm, counts in SEEN[key].items()})
     row(kind="values-check", scenario=scenario, machine=machine, compared=len(SEEN), differ=len(differ),
-        retail_differs=[key for key, arms in sorted(SEEN.items()) if "retail" in arms and set(arms["retail"]) != set(arms.get("pila", {}))])
+        retail_differs=[key for key, arms in sorted(SEEN.items()) if "retail" in arms and set(arms["retail"]) != set(arms.get(NEW_ARM, {}))])
     return bool(differ)
 
 

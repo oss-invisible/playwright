@@ -38,6 +38,7 @@ PAIRS = (("ours-retail", "ours", "retail"), ("testa-retail", "testa", "retail"),
 SCENES = ("short-same", "long-same", "long-new", "f290-same", "f290-new", "f290-warm", "f430")
 parts.COPY["testa"] = "testa"
 parts.UNPUBLISHED = ("testa",)
+parts.NEW_ARM = "testa"
 parts.ARMS_OF = {scene: ARMS for scene in SCENES}
 #: Turns of each phase: (fresh, rest).
 parts.TURNS = {"short-same": (12, 36), "long-same": (10, 30), "long-new": (8, 24), "f290-same": (48, 192),
