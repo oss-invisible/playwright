@@ -495,16 +495,13 @@ def long_page(scenario, machine, failed):
             try:
                 persistent = arm in ("ours", "ours-a123")
                 profile = launch(arm, persistent)
+                # NewSession is answered only once a window exists, and the engine starts with none (-silent). The first
+                # window stays open, as the one Mozilla's release holds: the session asks NewWindow from it.
+                page = own[arm].call(own[arm].browser.new_page) if persistent else drivers[arm].page
                 marionettes[arm] = attached(profile)
-                if persistent:
-                    page = own[arm].call(own[arm].browser.new_page)
-                else:
-                    page = drivers[arm].page
                 if size is None:
                     size = own[arm].call(lambda: page.evaluate("[innerWidth, innerHeight]"))
                     shape = own[arm].call(lambda: page.evaluate("[outerWidth, outerHeight]"))
-                if persistent:
-                    own[arm].call(page.close)
             except Exception as error:  # noqa: BLE001
                 failed.add(arm, error)
         row(kind="note", scenario=scenario, machine=machine, size=size, outer=shape)
