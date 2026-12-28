@@ -310,7 +310,7 @@ jobs:
           # and it is printed first. No final line: the run did not finish, and that is red.
           final = re.findall(r"(?m)^=+ (.*) in [0-9.]+s(?: \([^)]*\))? =+$", text)
           if not final:
-              print("e2e-report.txt has no final line of pytest (=== ... in ...s ===): the run did not finish", file=sys.stderr)
+              print("e2e-report.txt has no final summary line (=== ... in ...s ===): the run did not finish", file=sys.stderr)
               sys.exit(1)
           m = re.search(r"(\d+) passed", final[-1])
           passed = int(m.group(1)) if m else 0
