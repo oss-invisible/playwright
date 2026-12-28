@@ -340,6 +340,40 @@ def test_propose_replaces_a_follow_the_engine_line_took_and_the_release_line_did
     assert f"--base release/77.x --head {name} " in road.summary.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("newer", [False, True], ids=["the same core", "a newer core"])
+@pytest.mark.parametrize("kind", ["merge", "squash"])
+def test_propose_replaces_a_follow_after_an_earlier_one_went_through_both_lines(tmp_path, monkeypatch, capsys, kind, newer):
+    road = Road(tmp_path, monkeypatch)
+    second, last = "77.93.0", "77.95.0" if newer else "77.93.0"
+    runs = {CORE: (11, COMMIT), "77.93.0": (12, "e" * 40), "77.95.0": (13, "f" * 40)}
+    monkeypatch.setattr(cf, "core_run_for", lambda pointer, core, files: runs[core])
+    # A first follow goes through the two lines.
+    assert road.run(road.clone("line", "origin/release/77.x"), "propose") == 0
+    _merged(road, ENGINE, "engine-" + road.follow, kind, "into-engine")
+    _merged(road, "release/77.x", road.follow, kind, "into-release")
+    # The next one reaches the engine line only, and the release line moves.
+    monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL, second: WHEEL})
+    taken = f"follow/core-{second}-{road.at('release/77.x')[:8]}"
+    assert road.run(road.clone("second", "origin/release/77.x"), "propose") == 0, capsys.readouterr().out
+    _merged(road, ENGINE, "engine-" + taken, kind, "into-engine-again")
+    moved = _on(road, "release/77.x", {"PUBLISHED.json": "{}\n"}, "record 77.13.0 as published", "record")
+    monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL, second: WHEEL, last: WHEEL})
+    engine = road.at(ENGINE)
+    capsys.readouterr()
+    assert road.run(road.clone("third", "origin/release/77.x"), "propose") == 0, capsys.readouterr().out
+    name = f"follow/core-{last}-{moved[:8]}"
+    head = road.at(name)
+    assert road.at("engine-" + name) == head and road.at(ENGINE) == engine and road.at("release/77.x") == moved
+    # The engine line is a second parent only when a merge would not keep the tree without it.
+    assert _git(road.origin, "rev-parse", head + "^@").split() in ([moved], [moved, engine])
+    assert sorted(_git(road.origin, "diff", "--name-only", moved, head).splitlines()) == NAMES
+    _merged(road, ENGINE, "engine-" + name, kind, "into-engine-last")
+    assert _git(road.origin, "rev-parse", ENGINE + "^{tree}") == _git(road.origin, "rev-parse", head + "^{tree}")
+    road.summary.unlink()
+    assert road.run(road.clone("main-checkout", "origin/main"), "advance", "--branch", name) == 0, capsys.readouterr().out
+    assert f"--base release/77.x --head {name} " in road.summary.read_text(encoding="utf-8")
+
+
 def test_propose_takes_an_engine_line_whose_tree_the_release_line_had(tmp_path, monkeypatch, capsys):
     # One change brought to the two lines by two commits, and the release line changed the file again: a merge of the two lines
     # conflicts, and the engine line holds nothing of its own.

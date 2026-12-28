@@ -50,6 +50,8 @@ FOLLOW = re.compile(r"follow/core-([0-9]+)\.([0-9]+)\.([0-9]+)-([0-9a-f]{8})")
 PIN = re.compile(r'("invisible[-_]core==)([0-9]+\.[0-9]+\.[0-9]+)(")')
 VERSION = re.compile(r'(?m)^(version = ")([0-9]+\.[0-9]+\.[0-9]+)(")')
 UNRELEASED = "## [Unreleased]\n"
+#: How far back on the release line the state an earlier follow was made on is looked for.
+LOOK_BACK = 100
 
 
 class Refused(Exception):
@@ -232,13 +234,18 @@ def is_ancestor(commit: str, of: str) -> bool:
 
 
 def only_an_earlier_follow(tip: str, core: str) -> bool:
-    """Whether all the engine line added since it left the release line is a follow of a core no newer than `core`."""
-    since = git("merge-base", "HEAD", tip).strip()
-    try:
-        only_the_follow(git("diff", "--name-only", since, tip).split(), followed(since), followed(tip))
-    except Refused:
-        return False
-    return key(pinned(followed(tip)[0])) <= key(core)
+    """Whether the tip of the engine line holds nothing of its own: it differs from a state of the release line, the one the commit at HEAD is on
+    or an earlier one, only by the follow of a core no newer than `core`. That follow never reached the release line and this one takes its place."""
+    for state in git("rev-list", "--first-parent", f"--max-count={LOOK_BACK}", "HEAD^").split():
+        names = git("diff", "--name-only", state, tip).split()
+        if sorted(names) != sorted(TOUCHED):
+            continue
+        try:
+            only_the_follow(names, followed(state), followed(tip))
+        except Refused:
+            continue
+        return key(pinned(followed(tip)[0])) <= key(core)
+    return False
 
 
 def onto_the_engine_line(engine: str, core: str) -> str | None:
