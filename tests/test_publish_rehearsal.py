@@ -21,6 +21,7 @@ sys.path.insert(0, str(_REPO / "scripts"))
 import built_wheel  # noqa: E402
 import ci_py_lock  # noqa: E402
 import publish_rehearsal as rehearsal  # noqa: E402
+import release_lock  # noqa: E402
 
 _KNOWN = {"Programming Language :: Python :: 3"}
 
@@ -261,3 +262,173 @@ def test_an_install_that_fails_stops_the_publication(monkeypatch):
     monkeypatch.chdir(_REPO)
     assert release_lock.main(["install", "--core"]) == 0
     assert ran == release_lock.commands((_REPO / "pyproject.toml").read_text(encoding="utf-8"), core=True)
+
+
+# ----------------------------------------------------------------------------------------------- a candidate: what only the release day brings
+
+
+@pytest.fixture
+def summary(tmp_path, monkeypatch):
+    path = tmp_path / "summary.md"
+    path.write_text("", encoding="utf-8")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(path))
+    return lambda: path.read_text(encoding="utf-8")
+
+
+def test_the_waits_of_the_release_day_are_a_closed_list(summary):
+    assert set(rehearsal.WAITS) == {"engine-published", "core-on-index", "open-defects", "tag-rule"}
+    with pytest.raises(ValueError, match="not a wait of the release day"):
+        rehearsal.wait("the-install-failed", version="1")
+    assert summary() == ""
+
+
+def test_an_engine_that_is_not_public_yet_is_a_wait_with_what_closes_it(summary, capsys):
+    asked = []
+
+    def nothing(path):
+        asked.append(path)
+
+    assert rehearsal.engine_public("firefox-80", api=nothing) is False
+    assert asked == ["repos/oss-invisible/firefox_antidetect_patch/releases/tags/firefox-80"]
+    assert "release day: engine-published: publish the release firefox-80 of oss-invisible/firefox_antidetect_patch" in summary()
+    assert "::error::" not in capsys.readouterr().err
+
+
+def test_an_engine_that_is_already_public_is_no_wait(summary):
+    assert rehearsal.engine_public("firefox-79", api=lambda path: {"tag_name": "firefox-79"}) is True
+    assert summary() == ""
+
+
+def test_the_commands_of_a_candidate_answer_and_print_the_wait(summary, capsys, monkeypatch):
+    monkeypatch.setattr(rehearsal, "gh", lambda path: None)
+    assert rehearsal.main(["engine-public", "--tag", "firefox-80"]) == 0
+    assert capsys.readouterr().out == "no\n"
+    assert rehearsal.main(["core-wait", "--version", "80.93.0"]) == 0
+    assert "publish invisible-core 80.93.0 to the index" in summary()
+
+
+_HEAD = "open since 2026-12-01: F380 (mouse)\nopen since 2026-12-20: F394 (wheel) only in one job\n"
+_OPEN = _HEAD + "RED: 2 known defects are open, and no release is made while one is\n"
+
+
+def test_open_defects_are_a_wait_that_names_them(tmp_path, summary, capsys):
+    (tmp_path / "judge.txt").write_text(_OPEN, encoding="utf-8")
+    assert rehearsal.main(["open-defects", str(tmp_path / "judge.txt")]) == 0
+    assert "RED: 2 known defects are open" in capsys.readouterr().out, "what the judge said is printed"
+    assert "release day: open-defects: close each of F380, F394 " in summary()
+
+
+@pytest.mark.parametrize("said", [
+    "RED: the known defects cannot be read: no such file\n",
+    "RED: tools/open-defects.json is wrong:\n  a row without an id\n",
+    "Traceback (most recent call last):\nKeyError: 'rows'\n",
+    "",
+    _HEAD + "RED: 3 known defects are open, and no release is made while one is\n",
+    "RED: something else\n" + _OPEN,
+])
+def test_any_other_red_of_the_defect_list_is_no_wait(tmp_path, summary, said):
+    (tmp_path / "judge.txt").write_text(said, encoding="utf-8")
+    assert rehearsal.main(["open-defects", str(tmp_path / "judge.txt")]) == 1
+    assert "release day:" not in summary()
+
+
+
+
+def test_a_tag_rule_that_does_not_admit_the_new_number_yet_is_a_wait(summary):
+    api = _api(tagged=False)
+    refused, _ = rehearsal.rules_findings("o/r", "80.1.0", "abc", replay=False, api=api)
+    assert refused and all("tag_name_pattern" in line for line in refused), "without a candidate it is red"
+    refused, _ = rehearsal.rules_findings("o/r", "80.1.0", "abc", replay=False, api=api, candidate=True)
+    assert [line for line in refused if "tag_name_pattern" in line] == []
+    assert "release day: tag-rule: let the tag rule of ruleset " in summary() and "v80.1.0" in summary()
+
+
+def test_the_other_refusals_of_the_tag_stay_red_on_a_candidate(summary):
+    answers = dict(_api(tagged=False).__self__)
+    answers["repos/o/r/git/commits/abc"] = {**_COMMIT, "committer": {"email": "someone@example.org"}}
+    refused, _ = rehearsal.rules_findings("o/r", "80.1.0", "abc", replay=False, api=answers.get, candidate=True)
+    assert len(refused) == 1 and "committer_email_pattern" in refused[0], refused
+    refused, _ = rehearsal.rules_findings("o/r", "79.70.0", "abc", replay=False, api=_api(tagged=True), candidate=True)
+    assert len(refused) == 1 and "already exists" in refused[0], refused
+    answers["repos/o/r/rulesets?includes_parents=true&targets=tag&per_page=100"] = []
+    refused, _ = rehearsal.rules_findings("o/r", "80.1.0", "abc", replay=False, api=answers.get, candidate=True)
+    assert any("no active tag ruleset" in line for line in refused), refused
+
+
+def test_the_core_of_a_line_is_installed_from_the_wheel_of_its_run(tmp_path, monkeypatch):
+    pyproject = (_REPO / "pyproject.toml").read_text(encoding="utf-8")
+    pin = ci_py_lock.wrapper_sources(pyproject)["core_version"]
+    wheel = tmp_path / f"invisible_core-{pin}-py3-none-any.whl"
+    with pytest.raises(SystemExit, match=f"not invisible_core {pin}"):
+        release_lock.commands(pyproject, core=True, wheels=tmp_path)
+    wheel.write_bytes(b"")
+    (tmp_path / "invisible_core-0.0.1-py3-none-any.whl").write_bytes(b"")
+    tools, core, check = release_lock.commands(pyproject, core=True, wheels=tmp_path)
+    assert core[-1] == str(wheel) and "--no-deps" in core and check[-1] == "check"
+    assert release_lock.commands(pyproject, core=True)[1][-1] == f"invisible_core=={pin}", "without a wheel the pin is taken from the index"
+
+
+# ----------------------------------------------------------------------------------------------- the round of the line a candidate waits for
+
+
+def _rounds(*answers):
+    """An `api` that answers the list of runs one poll at a time, the last answer for ever; an exception is raised."""
+    left, asked = list(answers), []
+
+    def api(path):
+        asked.append(path)
+        answer = left.pop(0) if len(left) > 1 else left[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return {"workflow_runs": answer}
+
+    return api, asked
+
+
+def _run(status, conclusion=None, number=7, branch="engine/firefox-80"):
+    return {"id": number, "head_branch": branch, "status": status, "conclusion": conclusion}
+
+
+def _waited(api, limit=600):
+    now = [0.0]
+
+    def sleep(seconds):
+        now[0] += seconds
+
+    return rehearsal.line_round("o/r", "abc", "engine/firefox-80", api=api, sleep=sleep, clock=lambda: now[0], limit=limit)
+
+
+def test_the_round_of_the_line_is_waited_for_until_it_ends():
+    api, asked = _rounds([], [_run("queued")], RuntimeError("gh api: HTTP 502"), [_run("in_progress")], [_run("completed", "success")])
+    assert _waited(api) == "success"
+    assert len(asked) == 5
+    assert asked[0] == "repos/o/r/actions/workflows/tests.yml/runs?head_sha=abc&event=push&per_page=30"
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "cancelled", "timed_out"])
+def test_a_line_that_is_not_green_ends_the_wait_at_once(conclusion):
+    api, asked = _rounds([_run("completed", conclusion)])
+    assert _waited(api) == conclusion and len(asked) == 1
+
+
+def test_the_newest_run_of_this_branch_is_the_one_that_counts():
+    api, _ = _rounds([_run("completed", "success", number=5), _run("completed", "failure", number=9),
+                      _run("completed", "success", number=11, branch="engine/firefox-80-prova")])
+    assert _waited(api) == "failure"
+
+
+def test_a_round_that_never_ends_is_not_waited_for_past_the_limit():
+    api, asked = _rounds([_run("in_progress")])
+    assert _waited(api, limit=600) == ""
+    assert 5 < len(asked) < 20, len(asked)
+
+
+@pytest.mark.parametrize("conclusion, code, said", [
+    ("success", 0, "the line is green"),
+    ("failure", 1, "::error::the line is not green (failure), nothing to try"),
+    ("", 1, "::error::the line is not green (not finished), nothing to try"),
+])
+def test_the_command_of_the_wait(monkeypatch, capsys, conclusion, code, said):
+    monkeypatch.setattr(rehearsal, "line_round", lambda repo, sha, branch: conclusion)
+    assert rehearsal.main(["line-round", "--repo", "o/r", "--sha", "abc", "--branch", "engine/firefox-80"]) == code
+    assert said in capsys.readouterr().out

@@ -3,10 +3,20 @@
     python scripts/publish_rehearsal.py package dist --version 1.2.3 [--replay]
     python scripts/publish_rehearsal.py rules --repo owner/name --version 1.2.3 --sha <commit> [--replay]
     python scripts/publish_rehearsal.py outside
+    python scripts/publish_rehearsal.py engine-public --tag firefox-9
+    python scripts/publish_rehearsal.py core-wait --version 9.2.3
+    python scripts/publish_rehearsal.py open-defects judge.txt
+    python scripts/publish_rehearsal.py line-round --repo owner/name --sha <commit> --branch engine/firefox-9
 
 ``package`` reads the two files as the index will: their names, their size, the metadata inside them, and whether the version is free.
 ``rules`` reads, with ``gh api`` and only reading, the rulesets that will judge the tag and the branches the ``pypi`` environment admits.
 ``outside`` prints what a dry run cannot try. ``--replay`` walks the road of a version that is already out: it must be on the index and tagged.
+
+The other four are for a candidate, the dry run of an engine line that has not gone out. ``line-round`` waits for the round of the commit on its
+line. What is missing only because the day of the release has not come is one of the four ``WAITS``: each is written to the summary of the run with
+what closes it, and is not red. ``engine-public`` answers yes or no, ``core-wait`` writes the wait of the core, ``open-defects`` reads what the judge
+of the defect list printed and takes only its red for defects that are open, and ``rules --candidate`` waits for a tag rule that does not admit the
+number yet.
 
 Standard library only, plus ``trove_classifiers`` (the list the index itself validates against) for ``package``. Exit 0, or 1 with every problem."""
 from __future__ import annotations
@@ -40,6 +50,17 @@ NOT_REHEARSED: dict[str, tuple[str, str]] = {
     "tag": ("GitHub creates the tag: its rules are read here, the creation is not tried", "seconds"),
     "release": ("GitHub creates the release with the signed files", "seconds"),
 }
+
+SERIES = "oss-invisible/firefox_antidetect_patch"
+# What only the day of a release brings, each with what closes it. A closed list: everything else that is red on a candidate is red.
+WAITS = {
+    "engine-published": "publish the release {tag} of " + SERIES,
+    "core-on-index": "publish invisible-core {version} to the index",
+    "open-defects": "close each of {ids} with its test in " + SERIES + " (tools/open-defects.json)",
+    "tag-rule": "let the tag rule of {rulesets} admit {tag}",
+}
+# A full round of a line takes about 26 minutes and may queue first.
+LINE_ROUND_LIMIT = 90 * 60
 
 # Rules of a tag ruleset that cannot stop the creation of a new tag.
 _HARMLESS = ("deletion", "update", "non_fast_forward")
@@ -186,12 +207,16 @@ def gh(path: str):
     raise RuntimeError(f"gh api {path}: {done.stderr.strip()}")
 
 
-def rules_findings(repo: str, version: str, sha: str, replay: bool, api=gh) -> tuple[list[str], list[str]]:
+def rules_findings(repo: str, version: str, sha: str, replay: bool, api=gh, candidate: bool = False) -> tuple[list[str], list[str]]:
     tag, branch = f"v{version}", f"release/{version.split('.')[0]}.x"
     listed = api(f"repos/{repo}/rulesets?includes_parents=true&targets=tag&per_page=100") or []
     rulesets = [r for r in (api(f"repos/{repo}/rulesets/{entry['id']}?includes_parents=true") for entry in listed) if r]
     commit = api(f"repos/{repo}/git/commits/{sha}")
     out = [f"the commit {sha} could not be read"] if commit is None else tag_rule_problems(rulesets, tag, commit)
+    named = [line for line in out if ": tag_name_pattern " in line]
+    if candidate and named:
+        wait("tag-rule", rulesets=", ".join(line.split(": tag_name_pattern ")[0] for line in named), tag=tag)
+        out = [line for line in out if line not in named]
     existing = [what for what, path in (("tag", f"repos/{repo}/git/ref/tags/{tag}"), ("release", f"repos/{repo}/releases/tags/{tag}"))
                 if api(path) is not None]
     if replay and len(existing) != 2:
@@ -206,6 +231,62 @@ def rules_findings(repo: str, version: str, sha: str, replay: bool, api=gh) -> t
     return out + refused, waits
 
 
+# ----------------------------------------------------------------------------------------------- a candidate
+
+
+def _summary(text: str) -> None:
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write(text + "\n")
+
+
+def wait(name: str, **what: str) -> None:
+    """Write one wait of the release day, with what closes it. The notice goes to stderr: the output of a command is read by a step."""
+    if name not in WAITS:
+        raise ValueError(f"{name!r} is not a wait of the release day")
+    text = f"release day: {name}: {WAITS[name].format(**what)}"
+    print(f"::notice::{text}", file=sys.stderr)
+    _summary(text)
+
+
+def engine_public(tag: str, api=gh) -> bool:
+    """Whether the engine of `tag` has its release; a wait if it has not."""
+    if api(f"repos/{SERIES}/releases/tags/{tag}") is not None:
+        return True
+    wait("engine-published", tag=tag)
+    return False
+
+
+def open_defects_wait(said: str) -> bool:
+    """Whether the only red of the judge of the defect list is that defects are open: then a wait that names them."""
+    reds = [line for line in said.splitlines() if line.startswith("RED:")]
+    ids = re.findall(r"^open since \d{4}-\d{2}-\d{2}: (\S+) \(", said, re.MULTILINE)
+    if not ids or reds != [f"RED: {len(ids)} known defects are open, and no release is made while one is"]:
+        return False
+    wait("open-defects", ids=", ".join(ids))
+    return True
+
+
+def line_round(repo: str, sha: str, branch: str, api=gh, sleep=time.sleep, clock=time.monotonic, limit: float = LINE_ROUND_LIMIT) -> str:
+    """The conclusion of the round of `sha` on `branch` once it has ended, or "" when it has not ended within `limit` seconds."""
+    deadline = clock() + limit
+    while True:
+        try:
+            answer = api(f"repos/{repo}/actions/workflows/tests.yml/runs?head_sha={sha}&event=push&per_page=30") or {}
+            runs = [run for run in answer.get("workflow_runs", []) if run.get("head_branch") == branch]
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            print(f"the runs could not be read, asking again: {error}", file=sys.stderr)
+            runs = []
+        if runs:
+            newest = max(runs, key=lambda run: run["id"])
+            if newest.get("status") == "completed":
+                return newest.get("conclusion") or "no conclusion"
+        if clock() >= deadline:
+            return ""
+        sleep(60)
+
+
 # ----------------------------------------------------------------------------------------------- the command line
 
 
@@ -216,10 +297,7 @@ def outside() -> str:
 
 def _say(text: str) -> None:
     print(text)
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        with open(summary, "a", encoding="utf-8") as handle:
-            handle.write(text + "\n")
+    _summary(text)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -233,12 +311,39 @@ def main(argv: list[str] | None = None) -> int:
     for command in (package, rules):
         command.add_argument("--version", required=True)
         command.add_argument("--replay", action="store_true")
+    rules.add_argument("--candidate", action="store_true")
     commands.add_parser("outside")
+    commands.add_parser("engine-public").add_argument("--tag", required=True)
+    commands.add_parser("core-wait").add_argument("--version", required=True)
+    commands.add_parser("open-defects").add_argument("said", type=Path)
+    line = commands.add_parser("line-round")
+    for name in ("--repo", "--sha", "--branch"):
+        line.add_argument(name, required=True)
     args = parser.parse_args(argv)
 
     if args.command == "outside":
         _say(outside())
         return 0
+    if args.command == "engine-public":
+        print("yes" if engine_public(args.tag, api=gh) else "no")
+        return 0
+    if args.command == "core-wait":
+        wait("core-on-index", version=args.version)
+        return 0
+    if args.command == "open-defects":
+        said = args.said.read_text(encoding="utf-8")
+        print(said)
+        if open_defects_wait(said):
+            return 0
+        _say("::error::the defect list is red for a reason that is not a wait of the release day")
+        return 1
+    if args.command == "line-round":
+        conclusion = line_round(args.repo, args.sha, args.branch)
+        if conclusion == "success":
+            _say("line-round: the line is green")
+            return 0
+        _say(f"::error::the line is not green ({conclusion or 'not finished'}), nothing to try")
+        return 1
     notes: list[str] = []
     if args.command == "package":
         from trove_classifiers import classifiers
@@ -246,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
         problems = package_problems(args.dist, args.version, set(classifiers))
         problems += free_problems(version_on_index(args.version), args.version, args.replay)
     else:
-        problems, notes = rules_findings(args.repo, args.version, args.sha, args.replay)
+        problems, notes = rules_findings(args.repo, args.version, args.sha, args.replay, candidate=args.candidate)
     for note in notes:
         _say(f"::notice::{note}")
     for problem in problems:

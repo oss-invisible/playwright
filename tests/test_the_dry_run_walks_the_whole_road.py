@@ -1,5 +1,8 @@
 """The dry run of publish.yml walks the whole road of a publication, or a release can still fail on the day for a check nothing had run.
 
+On an engine line that has not gone out yet (a candidate) the same road is walked with the engine of the train. What only the day of the release brings
+is then waited for instead of judged, and only the four things of ``publish_rehearsal.WAITS``; the publication itself stays what it was.
+
 Four releases of these projects stopped on publication day at a check that runs only there, with everything else green. publish.yml is now also called by
 publish-dry-run.yml with ``dry_run: true``: the same jobs and the same checks, without the upload, the tag and the release. This file holds the two roads
 together. What is only in the real road is a closed list, each entry under one of the three things of ``publish_rehearsal.NOT_REHEARSED``; what the real road
@@ -48,7 +51,18 @@ DIFFERENT_IN_THE_DRY_RUN = {
     ("already-published", "the commit that is released (a replay walks the last release again)"): "the dry run can replay the last release",
     ("verify", "open-defects (no known defect is open)"): "a replay reports an open defect and goes on: the list judges a new publication",
     ("verify", "version gate"): "a replay does not ask the index whether the version is free: it is not",
+    ("verify", "engine-published (the release of the engine exists and its seal is the released file)"):
+        "a candidate takes the seal of its train while the engine is not public",
+    ("verify", "the pinned invisible-core is ON THE INDEX"): "a candidate takes the core of its line while the index does not have it",
     ("gate", "verify and user-install passed"): "the dry run always asks for the install, whatever the index serves",
+}
+
+
+# What says that this is a candidate: a dry run, of its own commit, on an engine line. Never true in a publication.
+CANDIDATE = "${{ inputs.dry_run && !inputs.replay && startsWith(github.ref, 'refs/heads/engine/firefox-') }}"
+# The steps a candidate alone runs, each with its whole condition. Everything else runs on both roads without one.
+ONLY_ON_A_CANDIDATE = {
+    ("verify", "the seal and the core wheel of the train (a candidate)"): "env.CANDIDATE == 'true' && hashFiles('ci/engine-candidate.json') != ''",
 }
 
 
@@ -233,7 +247,7 @@ def evaluate(condition: str, dry_run: bool):
 
 
 # The road a step reads: the inputs of the call, or the event that started the run.
-_READS_THE_ROAD = re.compile(r"\binputs\.|github\.event_name|GITHUB_EVENT_NAME|github\.ref\b|GITHUB_REF\b")
+_READS_THE_ROAD = re.compile(r"\binputs\.|github\.event_name|GITHUB_EVENT_NAME|github\.ref\b|GITHUB_REF\b|\bCANDIDATE\b")
 _WRITES = re.compile(r"\bsecrets\.")
 
 
@@ -259,7 +273,10 @@ def dry_run_problems(text: str) -> list[str]:
                      or any(_WRITES.search(str(s)) for s in job.get("steps", [])))
         if may_write and in_dry is not False:
             out.append(f"job {name!r} can write or holds a secret, and it runs in the dry run")
-    if "write" in str(workflow.get("permissions", "")) or _READS_THE_ROAD.search(str(workflow.get("env", ""))):
+    env = dict(workflow.get("env") or {})
+    if env.get("CANDIDATE") == CANDIDATE:
+        del env["CANDIDATE"]
+    if "write" in str(workflow.get("permissions", "")) or _READS_THE_ROAD.search(str(env)):
         out.append("the workflow-wide `permissions` or `env` differ between the two roads or can write")
 
     shared_steps = [s for job in both.values() for s in job.get("steps", [])]
@@ -294,7 +311,7 @@ def dry_run_problems(text: str) -> list[str]:
     if install.get("uses") != "./.github/workflows/user-install.yml" or (install.get("with") or {}).get("digests") != "${{ needs.verify.outputs.digests }}":
         out.append("job 'user-install' is required on both roads, installing the files of the digests of verify")
 
-    seen_different = set()
+    seen_different, seen_candidate = set(), []
     for name, job in both.items():
         rest = {k: v for k, v in job.items() if k not in ("if", "steps", "needs")}
         if _READS_THE_ROAD.search(str(rest)):
@@ -303,6 +320,9 @@ def dry_run_problems(text: str) -> list[str]:
             out.append(f"job {name!r} has continue-on-error")
         for step in job.get("steps", []):
             key = (name, label(step))
+            if key in ONLY_ON_A_CANDIDATE and step.get("if") == ONLY_ON_A_CANDIDATE[key] and "continue-on-error" not in step:
+                seen_candidate.append(key)
+                continue
             if "if" in step or "continue-on-error" in step:
                 out.append(f"step {key[1]!r} of job {name!r} can be skipped or can fail unnoticed")
             if _READS_THE_ROAD.search(str(step)):
@@ -311,6 +331,7 @@ def dry_run_problems(text: str) -> list[str]:
                 else:
                     out.append(f"step {key[1]!r} of job {name!r} reads which road it is on: a check that differs in the dry run proves nothing")
     assert shared_steps, "no job is on both roads: the reader did not read the file"
+    out += [f"the step {key[1]!r} of job {key[0]!r} is not there once, with its condition" for key in ONLY_ON_A_CANDIDATE if seen_candidate.count(key) != 1]
     out += [f"DIFFERENT_IN_THE_DRY_RUN names {key!r}, which does not read the road" for key in DIFFERENT_IN_THE_DRY_RUN if key not in seen_different]
     return out
 
@@ -675,11 +696,17 @@ def files_of_the_road() -> set[str]:
 
 
 def uncovered(paths: list[str], files: set[str]) -> list[str]:
-    return sorted(f for f in files if not any(f.startswith(p[:-2]) if p.endswith("/**") else f == p for p in paths))
+    # As GitHub reads a paths filter: `**` crosses directories, `*` stays within one.
+    patterns = [re.escape(p).replace(r"\*\*", ".*").replace(r"\*", "[^/]*") for p in paths]
+    return sorted(f for f in files if not any(re.fullmatch(p, f) for p in patterns))
 
 
 def _paths_of_the_dry_run() -> list[str]:
     return read_workflow((_WORKFLOWS / "publish-dry-run.yml").read_text(encoding="utf-8"))["on"]["pull_request"]["paths"]
+
+
+def test_a_pattern_of_one_directory_does_not_cover_a_file_below_it():
+    assert uncovered(["tests/*.py", "scripts/**"], {"tests/deep/a.py", "tests/a.py", "scripts/deep/b.py"}) == ["tests/deep/a.py"]
 
 
 def test_a_change_of_any_file_of_the_road_starts_the_dry_run():
@@ -692,8 +719,266 @@ def test_a_change_of_any_file_of_the_road_starts_the_dry_run():
 @pytest.mark.parametrize("dropped, missed", [
     (".github/actions/**", ".github/actions/built-wheel/action.yml"),
     (".github/workflows/linux-deps.yml", ".github/workflows/linux-deps.yml"),
+    ("tests/test_release_*.py", "tests/test_release_e2e.py"),
 ])
 def test_a_file_of_the_road_outside_the_paths_is_red(dropped, missed):
     paths = _paths_of_the_dry_run()
     assert dropped in paths
     assert missed in uncovered([p for p in paths if p != dropped], files_of_the_road())
+
+
+# ----------------------------------------------------------------------------------------------- a candidate
+
+
+_ENGINE = "engine-published (the release of the engine exists and its seal is the released file)"
+_CORE = "the pinned invisible-core is ON THE INDEX"
+_TRAIN = "the seal and the core wheel of the train (a candidate)"
+
+
+def _verify_step(name: str) -> dict:
+    steps = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["verify"]["steps"]
+    (step,) = [s for s in steps if label(s) == name]
+    return step
+
+
+def _run_step(tmp_path, script: str, stubs: str, **env):
+    """The script of a step as GitHub runs a `shell: bash` one (`-eo pipefail`), with `stubs` in place of the programs it calls."""
+    (tmp_path / "step.sh").write_text(script, encoding="utf-8", newline="\n")
+    (tmp_path / "stubs.sh").write_text(stubs, encoding="utf-8", newline="\n")
+    for name in ("output.txt", "env.txt", "calls.txt"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+    base = {k: v for k, v in os.environ.items() if k not in ("CANDIDATE", "REPLAY", "GH_TOKEN")}
+    env = dict(base, BASH_ENV=(tmp_path / "stubs.sh").as_posix(), RUNNER_TEMP=tmp_path.as_posix(), GITHUB_OUTPUT=(tmp_path / "output.txt").as_posix(),
+               GITHUB_ENV=(tmp_path / "env.txt").as_posix(), CALLS=(tmp_path / "calls.txt").as_posix(), **env)
+    ran = subprocess.run([_bash(), "-eo", "pipefail", "step.sh"], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    read = {name: (tmp_path / f"{name}.txt").read_text(encoding="utf-8") for name in ("output", "env", "calls")}
+    return ran, read
+
+
+def test_candidate_is_never_true_in_a_publication_or_in_a_replay():
+    assert read_workflow(_PUBLISH.read_text(encoding="utf-8"))["env"]["CANDIDATE"] == CANDIDATE
+    for weaker in ("inputs.dry_run && ", "!inputs.replay && "):
+        text = _changed("  CANDIDATE: " + CANDIDATE, "  CANDIDATE: " + CANDIDATE.replace(weaker, ""))
+        assert "the workflow-wide `permissions` or `env` differ between the two roads or can write" in dry_run_problems(text), weaker
+
+
+@pytest.mark.parametrize("added, problem", [
+    ("        if: env.CANDIDATE == 'true'\n", "can be skipped"),
+    ("        env:\n          LINE: ${{ env.CANDIDATE }}\n", "reads which road it is on"),
+])
+def test_another_check_that_a_candidate_weakens_is_red(added, problem):
+    found = dry_run_problems(_changed("      - name: twine check\n", "      - name: twine check\n" + added))
+    assert any(problem in f and "twine check" in f for f in found), found
+
+
+def test_the_step_of_the_train_runs_on_a_candidate_and_on_nothing_else():
+    condition = ONLY_ON_A_CANDIDATE[("verify", _TRAIN)]
+    found = dry_run_problems(_changed("        if: " + condition + "\n", "        if: hashFiles('ci/engine-candidate.json') != ''\n"))
+    assert any("can be skipped" in f and _TRAIN in f for f in found) and any("is not there once" in f for f in found), found
+
+
+def test_the_seal_and_the_core_of_the_train_come_from_the_run_the_pointer_names(tmp_path):
+    step = _verify_step(_TRAIN)
+    assert step["shell"] == "bash"
+    seal = '{"tag": "firefox-80"}'
+    maker = ("import sys, zipfile\n"
+             "with zipfile.ZipFile(sys.argv[1] + '/invisible_core-80.93.0-py3-none-any.whl', 'w') as wheel:\n"
+             f"    wheel.writestr('invisible_core/seal.json', {seal!r})\n")
+    (tmp_path / "maker.py").write_text(maker, encoding="utf-8")
+    python = f'"{pathlib.Path(sys.executable).as_posix()}"'
+    stubs = ('python() { case "$1" in *ci_engine_candidate.py) echo "$2 $3" >> "$CALLS"; [ "$FAILS" != yes ] && mkdir -p "$4" && '
+             + python + ' "$RUNNER_TEMP/maker.py" "$4";; *) ' + python + ' "$@";; esac; }\n')
+    ran, read = _run_step(tmp_path, step["run"], stubs, FAILS="no")
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert read["calls"] == "core-wheel --dest\n"
+    assert (tmp_path / "train" / "seal.json").read_text(encoding="utf-8") == seal
+    shutil.rmtree(tmp_path / "train")
+    ran, _ = _run_step(tmp_path, step["run"], stubs, FAILS="yes")
+    assert ran.returncode != 0 and not (tmp_path / "train" / "seal.json").exists(), ran.stdout
+
+
+_ENGINE_STUBS = ('gh() { echo "gh $1 $2" >> "$CALLS"; }\n'
+                 'python() { echo "python ${1##*/} ${*:2}" >> "$CALLS"; echo "$PUBLIC"; return "${FAILS:-0}"; }\n')
+_FROM_THE_RELEASE = ["gh release download", "gh release verify-asset"]
+
+
+@pytest.mark.parametrize("candidate, public, asked", [
+    ("", "no", _FROM_THE_RELEASE),
+    ("false", "no", _FROM_THE_RELEASE),
+    ("true", "yes", ["python publish_rehearsal.py engine-public --tag firefox-80"] + _FROM_THE_RELEASE),
+    ("true", "no", ["python publish_rehearsal.py engine-public --tag firefox-80"]),
+])
+def test_the_engine_comes_from_its_release_unless_a_candidate_finds_none(tmp_path, candidate, public, asked):
+    (tmp_path / "train").mkdir()
+    (tmp_path / "train" / "seal.json").write_text("the seal of the train", encoding="utf-8")
+    ran, read = _run_step(tmp_path, _verify_step(_ENGINE)["run"], _ENGINE_STUBS, CANDIDATE=candidate, PUBLIC=public, VERSION="80.1.0")
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert read["calls"].splitlines() == asked
+    assert read["env"] == "ENGINE_TAG=firefox-80\n"
+    seal = tmp_path / "engine" / "seal.json"
+    assert (seal.read_text(encoding="utf-8") if seal.exists() else None) == ("the seal of the train" if public == "no" and candidate == "true" else None)
+
+
+@pytest.mark.parametrize("train, public, fails", [(False, "no", "0"), (True, "no", "1"), (True, "perhaps", "0"), (True, "", "0")])
+def test_a_candidate_without_an_engine_to_read_is_red(tmp_path, train, public, fails):
+    if train:
+        (tmp_path / "train").mkdir()
+        (tmp_path / "train" / "seal.json").write_text("seal", encoding="utf-8")
+    ran, read = _run_step(tmp_path, _verify_step(_ENGINE)["run"], _ENGINE_STUBS, CANDIDATE="true", PUBLIC=public, FAILS=fails, VERSION="80.1.0")
+    assert ran.returncode != 0 and read["env"] == "", ran.stdout + ran.stderr
+
+
+_CORE_STUBS = 'curl() { echo "$CODE"; }\npython() { echo "${1##*/} ${*:2}" >> "$CALLS"; }\n'
+
+
+@pytest.mark.parametrize("candidate, code, wheel, passes, calls, taken", [
+    ("", "200", True, True, ["ci_index_wait.py invisible-core==80.93.0"], False),
+    ("true", "200", True, True, ["ci_index_wait.py invisible-core==80.93.0"], False),
+    ("", "404", True, False, [], False),
+    ("false", "404", True, False, [], False),
+    ("true", "404", True, True, ["publish_rehearsal.py core-wait --version 80.93.0"], True),
+    ("true", "404", False, False, [], False),
+    ("true", "500", True, False, [], False),
+])
+def test_a_core_that_is_not_on_the_index_is_waited_for_on_a_candidate_alone(tmp_path, candidate, code, wheel, passes, calls, taken):
+    step = _verify_step(_CORE)
+    assert step["id"] == "core"
+    (tmp_path / "pyproject.toml").write_text('dependencies = [\n  "invisible-core==80.93.0",\n]\n', encoding="utf-8")
+    if wheel:
+        (tmp_path / "core-dist").mkdir()
+        (tmp_path / "core-dist" / "invisible_core-80.93.0-py3-none-any.whl").write_bytes(b"")
+    ran, read = _run_step(tmp_path, step["run"], _CORE_STUBS, CANDIDATE=candidate, CODE=code)
+    assert (ran.returncode == 0) is passes, ran.stdout + ran.stderr
+    assert read["calls"].splitlines() == calls
+    assert read["output"] == (f"wheels={tmp_path.as_posix()}/core-dist\n" if taken else "")
+
+
+@pytest.mark.parametrize("wheels, install", [("", "install --core"), ("/tmp/core-dist", "install --core-wheel /tmp/core-dist")])
+def test_the_version_gate_installs_the_core_of_the_road(tmp_path, wheels, install):
+    step = _verify_step("version gate")
+    assert step["env"]["CORE_WHEELS"] == "${{ steps.core.outputs.wheels }}"
+    ran, read = _run_step(tmp_path, step["run"], 'python() { echo "${1##*/} ${*:2}" >> "$CALLS"; }\n', CORE_WHEELS=wheels, REPLAY="false")
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert read["calls"].splitlines() == ["release_lock.py " + install, "-m invisible_core.release check --verify-index"]
+
+
+@pytest.mark.parametrize("candidate, judge, rehearsal, passes, excused", [
+    ("true", "0", "0", True, False),
+    ("true", "1", "0", True, True),
+    ("true", "1", "1", False, True),
+    ("", "1", "0", False, False),
+])
+def test_an_open_defect_is_waited_for_on_a_candidate_alone(tmp_path, candidate, judge, rehearsal, passes, excused):
+    stubs = ('python() { case "$1" in *open_defects.py) echo "the judge spoke"; return "$JUDGE";; '
+             '*) echo "${1##*/} $2 $(cat "$3")" >> "$CALLS"; return "$REHEARSAL";; esac; }\n')
+    ran, read = _run_step(tmp_path, _verify_step("open-defects (no known defect is open)")["run"], stubs,
+                          CANDIDATE=candidate, REPLAY="false", JUDGE=judge, REHEARSAL=rehearsal, VERSION="80.1.0")
+    assert (ran.returncode == 0) is passes, ran.stdout + ran.stderr
+    assert read["calls"].splitlines() == (["publish_rehearsal.py open-defects the judge spoke"] if excused else [])
+    assert "the judge spoke" in ran.stdout + read["calls"], "what the judge said is not lost"
+
+
+def test_the_rules_are_asked_for_a_candidate_as_for_one(tmp_path):
+    rehearse = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["rehearse"]
+    (step,) = [s for s in rehearse["steps"] if label(s) == "the rules of GitHub that will judge the tag and the upload"]
+    assert step["env"]["CANDIDATE_FLAG"] == "${{ env.CANDIDATE == 'true' && '--candidate' || '' }}"
+    assert "$CANDIDATE_FLAG" in step["run"]
+
+
+def test_the_install_of_a_candidate_takes_the_engine_of_the_line_or_is_red():
+    steps = read_workflow((_WORKFLOWS / "user-install.yml").read_text(encoding="utf-8"))["jobs"]
+    used = [s for job in steps.values() for s in job.get("steps", []) if s.get("uses") == "./.github/actions/line-engine"]
+    assert used and all("startsWith(github.ref, 'refs/heads/engine/')" in s["if"] and "continue-on-error" not in s for s in used)
+
+
+# ----------------------------------------------------------------------------------------------- the candidate walks it by itself
+
+
+def _dry_run_workflow() -> dict:
+    return read_workflow((_WORKFLOWS / "publish-dry-run.yml").read_text(encoding="utf-8"))
+
+
+_WAIT = "the round of this commit on its line is green"
+
+
+def candidate_start_problems(workflow: dict) -> list[str]:
+    """Why a push to an engine line would not walk the dry run of its own commit once its round is green."""
+    out = []
+    on = workflow.get("on") or {}
+    push = on.get("push")
+    if not isinstance(push, dict) or "engine/firefox-*" not in str(push.get("branches")) or "paths" in push:
+        out.append("publish-candidate.yml does not start on every push to an engine line")
+    if "pull_request" in on:
+        out.append("publish-candidate.yml walks a pull request, which publish-dry-run.yml already does")
+    job = workflow["jobs"]["round"]
+    if (job.get("permissions") or {}).get("actions") != "read" or "write" in str(job.get("permissions")):
+        out.append("the job that waits reads the runs, and writes nothing")
+    wait = [s for s in job["steps"] if label(s) == _WAIT]
+    if len(wait) != 1 or "continue-on-error" in wait[0]:
+        return out + ["the job `round` does not wait for the round of the line"]
+    if wait[0].get("if") != "steps.tree.outputs.candidate == 'true'":
+        out.append("the wait is not for every candidate and nothing else")
+    if "publish_rehearsal.py line-round" not in wait[0].get("run", ""):
+        out.append("the wait does not ask for the round of the line")
+    if [label(s) for s in job["steps"]].index(_WAIT) < [s.get("id") for s in job["steps"]].index("tree"):
+        out.append("the wait comes before it is known whether there is a candidate")
+    # A full round takes about 26 minutes, and it may queue first.
+    if int(job.get("timeout-minutes", "0")) < 90:
+        out.append("the job ends before a full round that queued can")
+    walk = workflow["jobs"]["dry-run"]
+    (dry,) = [j for j in _dry_run_workflow()["jobs"].values() if "uses" in j]
+    if walk.get("needs") != "round" or walk.get("if") != "needs.round.outputs.candidate == 'true'":
+        out.append("the dry run does not wait for the round, or walks without a candidate")
+    with_ = walk.get("with") or {}
+    if walk.get("uses") != dry["uses"] or str(with_.get("dry_run")).lower() != "true" or str(with_.get("replay")).lower() != "false":
+        out.append("the candidate does not walk publish.yml dry, on its own tree")
+    if walk.get("permissions") != dry["permissions"]:
+        out.append("the permissions of the walk are not the ones of the dry run")
+    return out
+
+
+def _candidate_workflow() -> dict:
+    return read_workflow((_WORKFLOWS / "publish-candidate.yml").read_text(encoding="utf-8"))
+
+
+def test_a_push_to_an_engine_line_walks_the_road_after_its_round():
+    assert candidate_start_problems(_candidate_workflow()) == []
+
+
+def test_a_candidate_run_that_does_not_wait_or_does_not_start_is_red():
+    workflow = _candidate_workflow()
+    del workflow["on"]["push"]
+    workflow["jobs"]["round"]["steps"] = [s for s in workflow["jobs"]["round"]["steps"] if label(s) != _WAIT]
+    assert candidate_start_problems(workflow) == ["publish-candidate.yml does not start on every push to an engine line",
+                                                  "the job `round` does not wait for the round of the line"]
+
+
+@pytest.mark.parametrize("key, value, problem", [
+    ("if", "always()", "the dry run does not wait for the round, or walks without a candidate"),
+    ("with", {"dry_run": "false", "replay": "false"}, "the candidate does not walk publish.yml dry, on its own tree"),
+    ("with", {"dry_run": "true", "replay": "true"}, "the candidate does not walk publish.yml dry, on its own tree"),
+    ("permissions", {"contents": "write"}, "the permissions of the walk are not the ones of the dry run"),
+])
+def test_a_candidate_walk_that_is_not_the_dry_run_is_red(key, value, problem):
+    workflow = _candidate_workflow()
+    workflow["jobs"]["dry-run"][key] = value
+    assert candidate_start_problems(workflow) == [problem]
+
+
+@pytest.mark.parametrize("tagged, candidate", [(False, "true"), (True, "false")])
+def test_a_line_is_a_candidate_until_its_version_has_a_tag(tmp_path, tagged, candidate):
+    (step,) = [s for s in _candidate_workflow()["jobs"]["round"]["steps"] if s.get("id") == "tree"]
+    stubs = 'git() { [ "$1 $4" = "rev-parse refs/tags/v80.1.0" ] || return 9; [ "$TAGGED" = yes ]; }\n'
+    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "80.1.0"\n', encoding="utf-8")
+    ran, read = _run_step(tmp_path, step["run"], stubs, TAGGED="yes" if tagged else "no")
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert read["output"] == f"candidate={candidate}\n", ran.stdout
+
+
+@pytest.mark.parametrize("base, asks, replay", [("main", "no", "true"), ("release/80.x", "yes", "false"), ("", "no", "true")])
+def test_what_the_dry_run_walks(tmp_path, base, asks, replay):
+    (step,) = [s for s in _dry_run_workflow()["jobs"]["plan"]["steps"] if s.get("id") == "plan"]
+    stubs = 'git() { case "$1" in for-each-ref) echo v79.67.0;; *) return 9;; esac; }\n'
+    ran, read = _run_step(tmp_path, step["run"], stubs, BASE=base, ASKS=asks)
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert read["output"] == f"replay={replay}\n", ran.stdout

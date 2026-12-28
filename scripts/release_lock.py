@@ -9,6 +9,7 @@ day could rewrite them. So:
 `install` installs the lock with --require-hashes and wheels only;
 `install --core` adds the invisible_core that the pyproject.toml of the working directory pins, without dependencies, and `pip check` refuses a
     dependency the lock does not hold. The core is ours and is taken by its exact version.
+`install --core-wheel DIR` does the same from the wheel of that version in DIR: a candidate, whose core is not on the index yet.
 """
 from __future__ import annotations
 
@@ -59,12 +60,18 @@ def write(uv: str, exclude_newer: str | None) -> None:
     TXT_PATH.write_text(header(in_text) + "\n".join(entries) + "\n", encoding="utf-8", newline="\n")
 
 
-def commands(pyproject_text: str, core: bool) -> list[list[str]]:
+def commands(pyproject_text: str, core: bool, wheels: Path | None = None) -> list[list[str]]:
     pip = [sys.executable, "-m", "pip"]
     out = [pip + ["install", "--require-hashes", "--only-binary=:all:", "-r", str(TXT_PATH)]]
     if core:
         pin = lock.wrapper_sources(pyproject_text)["core_version"]
-        out.append(pip + ["install", "--no-deps", "--only-binary=:all:", "invisible_core==%s" % pin])
+        wanted = "invisible_core==%s" % pin
+        if wheels is not None:
+            found = sorted(wheels.glob("invisible_core-%s-*.whl" % pin))
+            if len(found) != 1:
+                raise SystemExit("the core wheel in %s is not invisible_core %s, the version pyproject.toml pins" % (wheels, pin))
+            wanted = str(found[0])
+        out.append(pip + ["install", "--no-deps", "--only-binary=:all:", wanted])
         out.append(pip + ["check"])
     return out
 
@@ -74,6 +81,7 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     install = sub.add_parser("install")
     install.add_argument("--core", action="store_true")
+    install.add_argument("--core-wheel", type=Path, default=None)
     writing = sub.add_parser("write")
     writing.add_argument("--uv", default="uv")
     writing.add_argument("--exclude-newer", default=None)
@@ -81,8 +89,9 @@ def main(argv=None) -> int:
     if args.cmd == "write":
         write(args.uv, args.exclude_newer)
         return 0
-    pyproject = Path("pyproject.toml").read_text(encoding="utf-8") if args.core else ""
-    for command in commands(pyproject, args.core):
+    core = args.core or args.core_wheel is not None
+    pyproject = Path("pyproject.toml").read_text(encoding="utf-8") if core else ""
+    for command in commands(pyproject, core, args.core_wheel):
         subprocess.run(command, check=True)
     return 0
 

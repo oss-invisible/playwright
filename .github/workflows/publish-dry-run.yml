@@ -4,6 +4,7 @@ name: publish-dry-run
 #
 # A release pull request (into release/N.x, asking a version that is not out) is walked on its own tree, which already has the signed run of its line.
 # Any other change of the road is walked on the last release, the one tree that is certain to have a signed run: what the change breaks shows there.
+# A candidate is walked by publish-candidate.yml.
 
 on:
   pull_request:
@@ -25,14 +26,17 @@ on:
       - scripts/release_line.py
       - scripts/release_lock.py
       - scripts/built_wheel.py
+      - scripts/ci_core_branch.py
+      - scripts/ci_engine_candidate.py
       - scripts/ci_git_network.py
       - scripts/ci_index_wait.py
       - scripts/ci_ledger_added_versions.py
       - scripts/ci_published_set.py
       - scripts/ci_py_lock.py
       - scripts/playwright_pin.txt
-      - tests/test_release_e2e.py
-      - tests/test_upgrade_e2e.py
+      # The two files user-install.yml runs, by pattern: no other workflow may name them.
+      - tests/test_release_*.py
+      - tests/test_upgrade_*.py
   workflow_dispatch:
 
 permissions:

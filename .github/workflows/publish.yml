@@ -7,6 +7,9 @@ name: publish
 # The same road is walked for a pull request by publish-dry-run.yml, which calls this file with `dry_run: true`: the same jobs and the same checks,
 # without the upload, the tag and the release. A check added here runs in both, or tests/test_the_dry_run_walks_the_whole_road.py is red.
 #
+# A push to an engine line that has not gone out is walked too (a CANDIDATE): the engine and the core are then those of the train, and what only the day
+# of the release brings is written in the summary as a wait, with what closes it (scripts/publish_rehearsal.py, WAITS). Everything else is red.
+#
 # The tag and the GitHub release are the last job and are apart from the upload: when the upload is done and the tag job is red (a tag rule
 # that does not admit the number yet), start this workflow by hand on the same branch and only that job runs.
 
@@ -35,6 +38,8 @@ concurrency:
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
+  # A dry run of its own commit on an engine line. Never true in a publication, which runs on release/ and has no inputs.
+  CANDIDATE: ${{ inputs.dry_run && !inputs.replay && startsWith(github.ref, 'refs/heads/engine/firefox-') }}
 
 jobs:
   # The commit that is released, whether its version is on the index, and whether its tag exists.
@@ -129,8 +134,15 @@ jobs:
             python .series/tools/open_defects.py --file .series/tools/open-defects.json --regressions .series/tools/regressions.json --kind release --release "${VERSION%%.*}"
           }
           # A replay walks the road of a version that is out: the list of today judges a new publication, which this is not.
+          # A candidate waits for the defects that are open, and for nothing else the judge can say.
           if [ "$REPLAY" != true ]; then
-            judge
+            if [ "${CANDIDATE:-}" != true ]; then
+              judge
+            elif judge > "$RUNNER_TEMP/defects.txt" 2>&1; then
+              cat "$RUNNER_TEMP/defects.txt"
+            else
+              python scripts/publish_rehearsal.py open-defects "$RUNNER_TEMP/defects.txt"
+            fi
           elif ! judge; then
             echo "::warning::a new publication of firefox-${VERSION%%.*} would be refused today: a known defect is open (the list is above)"
           fi
@@ -149,6 +161,20 @@ jobs:
         shell: bash
         run: mv .road "$RUNNER_TEMP/road"
 
+      # A candidate: the engine of this number may not be public yet, and the core of the line may not be on the index. Both are then those of the
+      # train: the run of the core's line that ci/engine-candidate.json names, its wheel checked against the digest GitHub gives, and the seal that
+      # wheel carries. The signed verdict below must have proved that very seal, with the sha256 of each engine archive.
+      - name: the seal and the core wheel of the train (a candidate)
+        if: env.CANDIDATE == 'true' && hashFiles('ci/engine-candidate.json') != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python "$RUNNER_TEMP/road/scripts/ci_engine_candidate.py" core-wheel --dest "$RUNNER_TEMP/core-dist"
+          mkdir -p "$RUNNER_TEMP/train"
+          python -c 'import glob, sys, zipfile; (wheel,) = glob.glob(sys.argv[1] + "/invisible_core-*.whl"); open(sys.argv[2], "wb").write(zipfile.ZipFile(wheel).read("invisible_core/seal.json"))' "$RUNNER_TEMP/core-dist" "$RUNNER_TEMP/train/seal.json"
+
       # The engine of this number is public, and its seal is the one the signed verdict must have proved.
       - name: engine-published (the release of the engine exists and its seal is the released file)
         shell: bash
@@ -158,8 +184,17 @@ jobs:
           set -euo pipefail
           TAG="firefox-${VERSION%%.*}"
           mkdir -p "$RUNNER_TEMP/engine"
-          gh release download "$TAG" -R oss-invisible/firefox_antidetect_patch -p seal.json -D "$RUNNER_TEMP/engine"
-          gh release verify-asset "$TAG" "$RUNNER_TEMP/engine/seal.json" -R oss-invisible/firefox_antidetect_patch
+          RELEASED=yes
+          if [ "${CANDIDATE:-}" = true ]; then
+            RELEASED=$(python "$RUNNER_TEMP/road/scripts/publish_rehearsal.py" engine-public --tag "$TAG")
+          fi
+          case "$RELEASED" in
+            yes) gh release download "$TAG" -R oss-invisible/firefox_antidetect_patch -p seal.json -D "$RUNNER_TEMP/engine"
+                 gh release verify-asset "$TAG" "$RUNNER_TEMP/engine/seal.json" -R oss-invisible/firefox_antidetect_patch ;;
+            no) cp "$RUNNER_TEMP/train/seal.json" "$RUNNER_TEMP/engine/seal.json" ;;
+            *) echo "::error::whether $TAG is public could not be told: '$RELEASED'" >&2
+               exit 1 ;;
+          esac
           echo "ENGINE_TAG=$TAG" >> "$GITHUB_ENV"
 
       - name: number (the first number is the engine of the seal)
@@ -177,6 +212,7 @@ jobs:
         run: python -c 'import sys, pathlib; sys.path.insert(0, "scripts"); import release_line as r; r.refuse_unnumbered_rows(pathlib.Path(r.REGISTRY).read_text(encoding="utf-8"))'
 
       - name: the pinned invisible-core is ON THE INDEX
+        id: core
         shell: bash
         run: |
           WANT=$(grep -m1 -oE 'invisible[-_]core==[0-9]+\.[0-9]+\.[0-9]+' pyproject.toml | cut -d= -f3)
@@ -186,6 +222,11 @@ jobs:
             exit 1
           fi
           CODE=$(curl -sS --retry 5 --retry-all-errors --retry-delay 15 --max-time 60 -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/invisible-core/$WANT/json")
+          if [ "${CANDIDATE:-}" = true ] && [ "$CODE" = 404 ] && ls "$RUNNER_TEMP/core-dist/invisible_core-$WANT-"*.whl >/dev/null 2>&1; then
+            python "$RUNNER_TEMP/road/scripts/publish_rehearsal.py" core-wait --version "$WANT"
+            echo "wheels=$RUNNER_TEMP/core-dist" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$CODE" != "200" ]; then
             echo "invisible-core $WANT is not on the index (HTTP $CODE)." >&2
             echo "Publish the core FIRST, then this package. In this order every" >&2
@@ -252,8 +293,13 @@ jobs:
       - name: version gate
         env:
           REPLAY: ${{ inputs.dry_run && inputs.replay }}
+          CORE_WHEELS: ${{ steps.core.outputs.wheels }}
         run: |
-          python "$RUNNER_TEMP/road/scripts/release_lock.py" install --core
+          if [ -n "$CORE_WHEELS" ]; then
+            python "$RUNNER_TEMP/road/scripts/release_lock.py" install --core-wheel "$CORE_WHEELS"
+          else
+            python "$RUNNER_TEMP/road/scripts/release_lock.py" install --core
+          fi
           if [ "$REPLAY" = true ]; then
             python -m invisible_core.release check
           else
@@ -343,7 +389,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPLAY: ${{ inputs.replay && '--replay' || '' }}
-        run: python scripts/publish_rehearsal.py rules --repo "$GITHUB_REPOSITORY" --version "$VERSION" --sha "$SHA" $REPLAY
+          CANDIDATE_FLAG: ${{ env.CANDIDATE == 'true' && '--candidate' || '' }}
+        run: python scripts/publish_rehearsal.py rules --repo "$GITHUB_REPOSITORY" --version "$VERSION" --sha "$SHA" $REPLAY $CANDIDATE_FLAG
       - name: what a dry run does not try
         if: ${{ !cancelled() }}
         run: python scripts/publish_rehearsal.py outside
