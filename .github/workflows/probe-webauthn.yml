@@ -1,4 +1,4 @@
-name: probe webauthn focus (study, never merged)
+name: probe webauthn first abort (study, never merged)
 
 on:
   push:
@@ -48,21 +48,17 @@ jobs:
         run: |
           python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail"
           python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
-      - name: Retail, which request takes the focus of its page (by the input the desktop received before)
+      - name: Retail, how long the cancel of the first request of a session takes on a machine already used
         timeout-minutes: 25
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           OUT="$(cygpath -m "$RUNNER_TEMP/out")"
-          for arm in quiet click alt quiet-after; do
-            python -u probe/wa_focus.py --arm "$arm" --out "$OUT/$arm.json" || echo "$arm arm failed"
-          done
-          ls "$OUT"
-          [ "$(ls "$OUT" | wc -l)" -eq 4 ]
+          python -u probe/wa_first.py --out "$OUT/first-abort.json"
       - name: Upload what the probe saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: probe-webauthn-focus-${{ matrix.shard }}-${{ github.run_attempt }}
+          name: probe-webauthn-first-${{ matrix.shard }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/out
           if-no-files-found: ignore
           retention-days: 3
