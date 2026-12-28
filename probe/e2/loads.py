@@ -13,6 +13,9 @@ Arms
   ours-bodies   the same with ``context.on("request" / "response" / "requestfinished")``: the engine keeps the bodies.
 
 ``--machine N`` rotates the order of the arms. Rows: ``TRIAL {json}``, numbers and names of arms only. Times in ms.
+
+After the reading of the test, ``PHASE_LOADS`` more SMALL loads in the same window tell where the time of a request goes,
+from the Resource Timing entries of the page: the means over the 100 scripts and the loads of each phase.
 """
 from __future__ import annotations
 
@@ -42,6 +45,34 @@ return (async () => {
   return JSON.stringify(files);
 })();
 """
+
+
+PHASE_LOADS = 6  # the first is not read
+PHASE_JS = """(() => {
+  const nav = performance.getEntriesByType('navigation')[0];
+  const res = performance.getEntriesByType('resource').filter(e => e.name.includes('/script-small/'));
+  const mean = read => res.reduce((sum, e) => sum + read(e), 0) / res.length;
+  const sorted = res.map(e => e.responseStart).sort((a, b) => a - b);
+  return {count: res.length,
+    before_request: mean(e => e.requestStart - e.fetchStart),
+    to_response: mean(e => e.responseStart - e.requestStart),
+    response: mean(e => e.responseEnd - e.responseStart),
+    connect: mean(e => e.connectEnd - e.connectStart),
+    start_after_document: Math.min(...res.map(e => e.startTime)) - nav.responseStart,
+    span_of_responses: sorted[sorted.length - 1] - sorted[0],
+    after_last: nav.loadEventStart - Math.max(...res.map(e => e.responseEnd)),
+    load: nav.loadEventStart};
+})()"""
+
+
+def phases(case, site, driver):
+    reads = []
+    for turn in range(PHASE_LOADS):
+        case._load(site, driver, "small")
+        if turn:
+            reads.append(driver.eval(PHASE_JS))
+    assert all(read["count"] == case.BODIES for read in reads)
+    return {name: round(statistics.fmean(read[name] for read in reads), 3) for name in reads[0] if name != "count"}
 
 
 def row(**fields):
@@ -94,7 +125,8 @@ def kept_files(case, site, driver):
 
 def measure(case, site, driver):
     record = case._measure(site, driver)
-    return record, kept_files(case, site, driver)
+    files = kept_files(case, site, driver)
+    return record, files, phases(case, site, driver)
 
 
 def run_arm(case, site, arm, binary, prefs, extra, content):
@@ -134,13 +166,14 @@ def run(machine):
     with case._Site() as site:
         for turn, arm in enumerate(ARMS[shift:] + ARMS[:shift]):
             try:
-                record, files = run_arm(case, site, arm, binary, prefs, extra, content)
+                record, files, told_phases = run_arm(case, site, arm, binary, prefs, extra, content)
             except Exception as error:      # noqa: BLE001  one arm that fails leaves the others
                 row(kind="error", machine=machine, arm=arm, error=told(error))
                 continue
             stats = record["statistics"]
             row(kind="arm", machine=machine, arm=arm, turn=turn, load_SMALL=stats["load_SMALL"], y=stats["y"], x=stats["x"],
                 body_files=files, hit_before=round(stats["hit"]["before"], 3), hit_after=round(stats["hit"]["after"], 3))
+            row(kind="phases", machine=machine, arm=arm, phases=told_phases)
             row(kind="raw", machine=machine, arm=arm, small_loads=stats["small_loads"], load_diffs=stats["load_diffs"])
 
 
@@ -156,7 +189,7 @@ def report(folder):
             item = json.loads(line[6:])
             if item["kind"] == "error":
                 print("ERROR", leg, item["machine"], item["arm"], item["error"])
-            elif item["kind"] in ("arm", "raw"):
+            elif item["kind"] in ("arm", "raw", "phases"):
                 rows.setdefault((leg, item["machine"]), {}).setdefault(item["arm"], {}).update(item)
     for reading, raw in (("load_SMALL", "small_loads"), ("x", "load_diffs")):
         print("\n== %s: median of the %d rounds (ms); against retail of the same machine: difference, exact one-sided p that the arm is longer"
@@ -179,6 +212,20 @@ def report(folder):
             print("%s %d | %s" % (leg, machine, " | ".join(cells)))
         for (leg, arm), values in sorted(sums.items()):
             print("MEAN %s %s - retail: %+.1f ms over %d machines" % (leg, arm, statistics.fmean(values), len(values)))
+    print("\n== phases of a SMALL load (ms), arm - retail of the same machine, mean over the machines")
+    diffs = {}
+    for (leg, machine), arms in sorted(rows.items()):
+        retail = arms.get("retail", {}).get("phases")
+        for arm in ARMS:
+            got = arms.get(arm, {}).get("phases")
+            if retail and got:
+                for name, value in got.items():
+                    diffs.setdefault((leg, arm, name), []).append(value - retail[name])
+                diffs.setdefault((leg, arm, "_"), [])
+    for leg, arm in sorted({(leg, arm) for leg, arm, _ in diffs}):
+        print("PHASES %s %s | %s" % (leg, arm, " | ".join(
+            "%s %+.2f" % (name, statistics.fmean(values)) for (l, a, name), values in diffs.items()
+            if (l, a) == (leg, arm) and values)))
     print("\n== body files the engine keeps after a LARGE load")
     for (leg, machine), arms in sorted(rows.items()):
         print("%s %d | %s" % (leg, machine, " | ".join("%s %s" % (arm, arms[arm]["body_files"]) for arm in ARMS if arm in arms)))
