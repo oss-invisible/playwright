@@ -67,7 +67,7 @@ def predicted(files, seconds, procs=PROCS, overhead=OVERHEAD_S, extra=0.0, new=N
     workers = [0.0] * procs
     for _, (par, _wall, _count) in sorted(measured, key=lambda x: (-x[1][2], x[0])):
         heapq.heapreplace(workers, workers[0] + par)
-    return overhead + extra + max(workers) + sum(v[1] for _, v in measured)
+    return overhead + extra + max(workers) + math.fsum(v[1] for _, v in measured)
 
 
 def bound(files, seconds, goal, extra=0.0):
@@ -86,7 +86,7 @@ def deal(files, seconds, count, goal, extra=None):
         held, steps = parts[number - 1] + [name], extra.get(number, 0.0)
         took = predicted(held, seconds, extra=steps)
         over = max(0.0, took - bound(held, seconds, goal, steps))
-        return over, took - predicted(parts[number - 1], seconds, extra=steps), took, sum(map(weight, parts[number - 1])), number
+        return over, took - predicted(parts[number - 1], seconds, extra=steps), took, math.fsum(map(weight, parts[number - 1])), number
 
     for name in sorted(files, key=lambda f: (-weight(f), f)):
         parts[min(range(1, count + 1), key=lambda n: cost(n, name)) - 1].append(name)
@@ -222,7 +222,7 @@ def write(rows, data, collected, fragments, installs=legs):
         for row in old:
             for entry in row["tests"]:
                 entries[entry.split("::")[0]].add(entry)
-        new = [sum(v[i] for v in seconds.values()) / len(seconds) for i in range(3)]
+        new = [math.fsum(v[i] for v in seconds.values()) / len(seconds) for i in range(3)]
         parts = plan(entries, seconds, extra=extra)
         for name in sorted(f for f in entries if f not in seconds):
             best = min(range(len(parts)), key=lambda i: (predicted(parts[i] + [name], seconds, extra=extra.get(i + 1, 0.0), new=new), i))

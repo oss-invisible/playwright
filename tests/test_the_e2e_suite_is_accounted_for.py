@@ -34,6 +34,7 @@ from __future__ import annotations
 import collections
 import functools
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -564,6 +565,22 @@ def test_the_rows_of_a_system_are_the_plan_of_the_measured_seconds_and_the_job_r
     seconds, extra = _measured(system)
     assert plan_problems(rows, seconds, system, extra=extra) == []
     assert matrix_problems(E2E_YML.read_text(encoding="utf-8"), SUITE_JOBS[system], len(rows)) == []
+
+
+def test_the_plan_of_the_parts_is_the_same_whatever_sum_does_with_floats(monkeypatch):
+    """Python 3.12 compensates the float ``sum``, 3.11 adds the values one by one, and the test files of this repository run on both. A tie that the last bit
+    breaks moved a file to another part: the rows written under one interpreter were not the plan under the other."""
+    ways = {"one by one": lambda values, start=0: functools.reduce(lambda total, value: total + value, values, start),
+            "compensated": lambda values, start=0: start + math.fsum(values)}
+    for system in SUITE_JOBS:
+        rows = plan_e2e_parts.part_rows(ci_verdict.effective_rows(REQUIRED), system)
+        files = {entry.split("::")[0] for row in rows for entry in row["tests"]}
+        seconds, extra = _measured(system)
+        plans = {}
+        for name, way in ways.items():
+            monkeypatch.setattr(plan_e2e_parts, "sum", way, raising=False)
+            plans[name] = plan_e2e_parts.plan(files, seconds, extra=extra)
+        assert plans["one by one"] == plans["compensated"], system
 
 
 def test_a_part_that_is_not_the_plan_is_over_the_limit_or_is_not_run_is_red():
