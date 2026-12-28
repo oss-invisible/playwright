@@ -698,7 +698,9 @@ def _value(values, expression):
 
 
 def skippable(event, load, file="tests.yml", inputs=()):
-    """[(job id, name)] of the jobs that some green round of `event` skips, by the name the API gives them (a matrix unexpanded)."""
+    """[(job id, name)] of the jobs that some green round of `event` skips, by the name the API gives them (a matrix unexpanded).
+
+    It does not see the jobs inside a reusable workflow of another repository: only those of this one are read."""
     spec = load(file)
     events = spec.get("on")
     declared = ((events.get("workflow_call") or {}) if isinstance(events, dict) else {}).get("inputs") or {}
