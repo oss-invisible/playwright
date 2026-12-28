@@ -85,6 +85,14 @@ def told(error):
     return "%s at %s: %s" % (type(error).__name__, " ".join(frames), re.sub(r"tk1\.[\w.-]+|(chrome|resource)://\S+", "[cut]", first)[:200])
 
 
+def where(error):
+    """The type of an error, the call of the client that raised it and the lines of Python it went through. Never its
+    message: an arm whose edits are private may be quoted there."""
+    call = re.match(r"(?:Page|Frame|Browser|BrowserContext|Locator)\.\w+", str(error))
+    frames = ["%s:%d" % (Path(f.filename).name, f.lineno) for f in traceback.extract_tb(error.__traceback__)][-8:]
+    return "%s %s at %s" % (type(error).__name__, call.group(0) if call else "-", " ".join(frames))
+
+
 #: what the pages read besides times: reading -> arm -> value -> how often
 SEEN = {}
 
@@ -274,7 +282,7 @@ class Failed:
     def add(self, arm, error):
         self.arms.add(arm)
         row(kind="error", scenario=self.scenario, machine=self.machine, arm=arm,
-            error=type(error).__name__ if arm in UNPUBLISHED else told(error))
+            error=where(error) if arm in UNPUBLISHED else told(error))
 
 
 def take_turns(scenario, machine, visit, failed, pause, keep, summarise):
