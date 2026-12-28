@@ -52,14 +52,40 @@ PROVING_EVENTS = ("pull_request", "merge_group")
 SHORT_JOB = "short check"
 # Read at the commit the round compares with: what judges the unit suite.
 LISTS = ("ci/required-suites.json", "ci/required-suites.d", "ci/retired-tests.json", "scripts/ci_verdict.py")
-# What a step of a round installs from the index with no version of its own, besides what pyproject.toml asks for, and the published package the jobs
-# that compare with a release install as a user does. tests/test_every_install_of_a_round_is_named_by_the_key.py holds every install to these.
-TOOLS = ("pip", "build", "twine", "pytest", "maxminddb", "cryptography", "certifi")
-PUBLISHED = ("invisible-playwright",)
 # The resolver of the key, at this version (the job `route` installs it), and the lowest Python the package takes (`requires-python`): the resolution
 # holds for every system and every Python from there, not for the machine the route runs on.
 UV = "uv==0.14.0"
 PYTHON = "3.11"
+# One set for every way a step of the round installs from the index, worded as the command words it: a command is one resolution. Resolved together, the
+# constraint of one holds a package back and the key misses the version another command gets. `.` is the tree with its dependencies, `build-system` the
+# isolated environment that builds a source folder, `invisible-core` the core the tree names, `playwright-pin` the Playwright of scripts/playwright_pin.txt, and a
+# `suite/` or `wpt/` file a requirements file of an upstream suite, at the commit the tree names. tests/test_every_install_of_a_round_is_named_by_the_key.py
+# reads the workflows and refuses a command with no set and a set no command installs.
+INSTALLS = (
+    (UV,),
+    ("pip",),
+    ("pip==26.2",),
+    ("pip", "build", "twine"),
+    ("pytest",),
+    (".",),
+    (".", "maxminddb"),
+    (".[dev]",),
+    ("build-system",),
+    ("invisible-core",),
+    ("playwright-pin",),
+    ("invisible-playwright",),
+    ("invisible-playwright", "pytest>=7", "cryptography>=41", "certifi"),
+    ("pyyaml==6.0.3",),  # the workflow-rules action of the core
+    ("suite/requirements.txt", "suite/local-requirements.txt"),
+    (".[dev]", "wpt/tools/serve/requirements.txt", "wpt/tools/manifest/requirements.txt", "wpt/tools/webtransport/requirements.txt"),
+)
+# What hatchling asks for on top of the build requirements of pyproject.toml, for an editable install.
+EDITABLE = "editables~=0.3"
+# The upstream suites: the folder the round checks each one out into, the file of the tree that names the commit, and the repository.
+UPSTREAM = {"suite": ("official_suite/SHA", "microsoft/playwright-python"), "wpt": ("wpt_bank/SHA", "web-platform-tests/wpt")}
+RAW_URL = "https://raw.githubusercontent.com/%s/%s/%s"
+# The pointer of an engine line: the wheels it names are installed, and their dependencies are not those of this tree.
+POINTER = "ci/engine-candidate.json"
 # The one file a job downloads from a branch that moves: the list of the patch series (web-tests.yml).
 SERIES_URL = "https://raw.githubusercontent.com/oss-invisible/firefox_antidetect_patch/%s/SERIES"
 # What a round reads from the main branch of the core (a checkout with `ref: main`): the regression checker, the retail scripts and the captures.
@@ -101,12 +127,41 @@ def lists_of(commit, root=ROOT):
     return found
 
 
-def requirements(pyproject_text):
-    """What the suites install from the index: every dependency (the core of the round with them), every dev extra and the build backend."""
+def upstream_today(root=ROOT):
+    """{the path a command names: the text of that requirements file} of the upstream suites, at the commits the tree names."""
+    found = {}
+    for path in sorted({word for words in INSTALLS for word in words if word.split("/")[0] in UPSTREAM}):
+        folder, inside = path.split("/", 1)
+        pin, repo = UPSTREAM[folder]
+        commit = (root / pin).read_text(encoding="utf-8").strip()
+        with urllib.request.urlopen(RAW_URL % (repo, commit, inside), timeout=60) as reply:
+            found[path] = reply.read().decode("utf-8")
+    return found
+
+
+def lines_asked(path, text):
+    """The requirements of an upstream file. An option (`-r`, `-e`, `--index-url`) names more than the file says, so it gives no key."""
+    lines = [line.split(" #")[0].strip() for line in text.splitlines()]
+    lines = [line for line in lines if line and not line.startswith("#")]
+    if any(line.startswith("-") for line in lines):
+        raise ValueError("%s has an option line, which the key cannot read" % path)
+    return lines
+
+
+def requirement_sets(pyproject_text, playwright_pin, upstream):
+    """{the words of the command: what it asks the index for}, one for every set of INSTALLS."""
     data = tomllib.loads(pyproject_text)
     project = data["project"]
-    return (list(project.get("dependencies", [])) + list(project.get("optional-dependencies", {}).get("dev", []))
-            + list(data.get("build-system", {}).get("requires", [])))
+    dependencies = list(project.get("dependencies", []))
+    of_tree = {
+        ".": dependencies,
+        ".[dev]": dependencies + list(project.get("optional-dependencies", {}).get("dev", [])),
+        "build-system": list(data.get("build-system", {}).get("requires", [])) + [EDITABLE],
+        "invisible-core": [line for line in dependencies if line.lower().replace("_", "-").startswith("invisible-core")],
+        "playwright-pin": ["playwright==" + playwright_pin],
+    }
+    of_tree.update({path: lines_asked(path, text) for path, text in upstream.items()})
+    return {" ".join(words): [line for word in words for line in of_tree.get(word, [word])] for words in INSTALLS}
 
 
 def compile_with_uv(requirements_of, run=subprocess.run):
@@ -139,13 +194,15 @@ def core_main_today(api=None):
     return ["core-main:%s@%s" % (path, found[path]) for path in CORE_MAIN_READ]
 
 
-def resolve_today(root=ROOT, run=subprocess.run, series=series_today, core=core_main_today):
-    """What a round would install and download today, on any machine of the round."""
-    wanted = requirements((root / "pyproject.toml").read_text(encoding="utf-8"))
+def resolve_today(root=ROOT, run=subprocess.run, series=series_today, core=core_main_today, upstream=upstream_today):
+    """What a round would install and download today, on any machine of the round: every line carries the set it was resolved in."""
+    if (root / POINTER).exists():
+        raise ValueError("%s names wheels whose dependencies the key does not resolve" % POINTER)
+    sets = requirement_sets((root / "pyproject.toml").read_text(encoding="utf-8"),
+                            (root / "scripts" / "playwright_pin.txt").read_text(encoding="utf-8").strip(), upstream(root))
     found = {"series@" + series(root), *core()}
-    # Three resolutions of their own: a tool or the published package may be at a version the constraints of this tree would forbid.
-    for packages in (wanted, list(TOOLS), list(PUBLISHED)):
-        found.update(compile_with_uv(packages, run))
+    for command, asked in sets.items():
+        found.update("%s: %s" % (command, line) for line in compile_with_uv(asked, run))
     return sorted(found)
 
 

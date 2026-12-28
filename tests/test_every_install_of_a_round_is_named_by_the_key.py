@@ -1,11 +1,10 @@
 """A run may stand for another only when both judged the same thing, so what a step of the round installs or downloads is in the key.
 
-The rule: every `pip install` and `apt-get install` of a workflow (and of an action) of the round is one of these, and nothing else:
+The rule: every command of the round that resolves packages (`pip install`, `python -m build`, `pip wheel`) has its own set in `ci_round.INSTALLS`,
+worded as the command words it, and the key resolves every set on its own; a set no command installs is refused too. An action of another repository is
+named with the commit and the sets it installs (INSTALLS_OF_ACTIONS): a new commit is read again. Left out, on purpose:
 
-  * of the tree itself (the package, a wheel the round built, a requirements file of the tree or of a suite fetched at the commit the tree fixes);
-  * a version written in the tree (`name==version`);
-  * a name the key resolves today: a dependency, a dev extra or the build backend of pyproject.toml, a tool of `ci_round.TOOLS`, the published
-    package of `ci_round.PUBLISHED`;
+  * a hashed lock of the tree (`--require-hashes -r ci/py-lock/...`): the tree fixes every byte;
   * an `apt-get install --no-download`: the packages come from the cache of linux-deps.yml, whose key is the runner image and the list;
   * a line of DECLARED, with its reason.
 
@@ -80,35 +79,87 @@ def installs(found):
     return out
 
 
-def named(pyproject):
-    """The names the key resolves today."""
-    wanted = ci_round.requirements(pyproject) + list(ci_round.TOOLS) + list(ci_round.PUBLISHED)
-    return {re.match(r"[A-Za-z0-9_.-]+", item).group(0).lower().replace("_", "-") for item in wanted}
+CORE_ACTIONS = "oss-invisible/core/.github/"
+# The sets each action of another repository that the round uses needs, named with the commit. The actions of GitHub (actions/...) install nothing from an index.
+INSTALLS_OF_ACTIONS = {
+    CORE_ACTIONS + "actions/workflow-rules@a7c2948a630aa7c838ea0808e1c6a90d095de3d1": [("pyyaml==6.0.3",)],
+    # Installs only the wheels of a line, and a tree that names one has no key (tested below).
+    CORE_ACTIONS + "actions/engine-candidate@66cb65080154ebf399509193b32ed6e692c6dc4c": [],
+    CORE_ACTIONS + "actions/verdict@c128b214d458d7b5ae14dda348c841813d7ff202": [],
+    CORE_ACTIONS + "actions/attest-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d": [],
+    CORE_ACTIONS + "actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d": [],
+    CORE_ACTIONS + "workflows/noreply-identity.yml@1baf9479b288a2563010945ca9233c8b1db91202": [],
+}
+# The words of an install that change nothing about what is resolved.
+PLAIN_OPTIONS = ("--upgrade", "--quiet", "-q", "--disable-pip-version-check", "--force-reinstall")
+# A word of a command that stands for something the tree names.
+STANDS_FOR = {
+    "$BUILT_WHEEL": ".",
+    "${BUILT_WHEEL:-invisible-playwright==$VERSION}": ".",  # the wheel of this tree, or the published one of the same version (engine lines only)
+    "playwright==$(cat scripts/playwright_pin.txt)": "playwright-pin",
+    "playwright==$PIN": "playwright-pin",
+}
+SOURCE_FOLDERS = (".", ".[dev]")
+BUILDS = re.compile(r"(?<![\w-])(?:python3? -m build(?![\w-])|pip wheel(?![\w-]))")
 
 
-def unnamed(found, pyproject):
-    """The installs the key does not name."""
-    known, faults = named(pyproject), []
+def sets_of(name, rest):
+    """The sets of the key that `pip install <rest>` of `name` needs, or None when the key cannot name it."""
+    words = shlex.split(rest)
+    if "--require-hashes" in words:
+        files = [word for word in words if word not in ("--require-hashes", "-r")]
+        return [] if files and all(word.startswith("ci/py-lock/") for word in files) else None
+    asked, editable, no_deps, source = [], False, False, False
+    for word in words:
+        if word == "-e":
+            editable = True
+        elif word == "--no-deps":
+            no_deps = True
+        elif word in PLAIN_OPTIONS or word == "-r":
+            continue
+        elif word.startswith("-"):
+            return None  # an option that changes what is installed
+        elif word == "./core-under-test" or (word == "$1" and name == "actions/core-from-branch"):
+            asked.append("invisible-core")
+            source = source or word != "$1"
+        elif word in STANDS_FOR:
+            asked.append(STANDS_FOR[word])
+        elif word.startswith("$"):
+            return None
+        else:
+            asked.append(word)
+            source = source or word in SOURCE_FOLDERS
+    sets = [] if no_deps else [tuple(asked)]
+    if no_deps and not (source and asked == ["invisible-core"]):
+        return None
+    return sets + ([("build-system",)] if source or editable else [])
+
+
+def needed_sets(found):
+    """(the faults, the sets the round needs)."""
+    known = {frozenset(words) for words in ci_round.INSTALLS}
+    listed = []
     for name, tool, rest in installs(found):
         if (name, rest) in DECLARED or (tool == "apt-get" and "--no-download" in rest.split()):
             continue
-        if tool == "apt-get":
-            faults.append("%s: apt-get install %s" % (name, rest))
+        listed.append((name, "%s install %s" % (tool, rest), sets_of(name, rest) if tool == "pip" else None))
+    for name, text in found.items():
+        for line in lines_of(text):
+            if BUILDS.search(line) and not line.lstrip().startswith(("- name:", "name:")):
+                listed.append((name, line.strip(), [("build-system",)]))
+        for used in re.findall(r"(?m)^\s*(?:- )?uses:[ \t]*([^\s#]+)", text):
+            if not used.startswith(("actions/", "./")):
+                listed.append((name, "uses " + used, INSTALLS_OF_ACTIONS.get(used)))
+    faults, needed = [], set()
+    for name, command, sets in listed:
+        if sets is None:
+            faults.append("%s: %s: not an install the key can name" % (name, command))
             continue
-        words = shlex.split(rest)
-        while words:
-            word = words.pop(0)
-            if word == "-r":
-                value = words.pop(0)
-                if not value.startswith(("wpt/", "suite/", "ci/")):
-                    faults.append("%s: a requirements file from elsewhere: %s" % (name, value))
-            elif word.startswith("-") or word in LOCAL or "==" in word:
-                continue
-            else:
-                plain = re.match(r"[A-Za-z0-9_.-]*", word).group(0).lower().replace("_", "-")
-                if plain not in known or "@" in word:
-                    faults.append("%s: pip install %s" % (name, word))
-    return faults
+        for words in sets:
+            needed.add(frozenset(words))
+            if frozenset(words) not in known:
+                faults.append("%s: %s: no set of the key resolves %s" % (name, command, " ".join(words)))
+    return faults, needed
 
 
 def downloads(found):
@@ -128,14 +179,12 @@ def unnamed_downloads(found):
     return ["%s: %s" % (name, url) for name, url in downloads(found) if url != SERIES_AS_WRITTEN and (name, url) not in DECLARED_DOWNLOADS]
 
 
-def pyproject():
-    return (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-
-
-def test_every_install_of_the_round_is_named_by_the_key():
+def test_every_install_of_the_round_has_its_own_set_in_the_key():
     found = texts()
     assert len(installs(found)) > 40, "the reading found the installs of the round"
-    assert unnamed(found, pyproject()) == []
+    faults, needed = needed_sets(found)
+    assert faults == []
+    assert needed == {frozenset(words) for words in ci_round.INSTALLS}, "a set of the key that no command installs"
 
 
 def test_every_declared_install_is_still_there():
@@ -144,22 +193,26 @@ def test_every_declared_install_is_still_there():
 
 
 @pytest.mark.parametrize("command, fault", [
-    ("python -m pip install pyyaml", "pip install pyyaml"),
-    ('"$PY" -m pip install -q "pytest>=7" requests-mock', "pip install requests-mock"),
-    ("pip install -r /tmp/requirements.txt", "a requirements file from elsewhere: /tmp/requirements.txt"),
-    ('pip install "invisible-core @ git+https://github.com/oss-invisible/core@main"', "pip install invisible-core @"),
-    ("sudo apt-get install -y jq", "apt-get install -y jq"),
+    ("python -m pip install pyyaml", "resolves pyyaml"),
+    ('"$PY" -m pip install -q invisible-playwright certifi', "resolves invisible-playwright certifi"),  # two names the key knows, in a set it does not have
+    ('pip install -e ".[dev]" maxminddb', "resolves .[dev] maxminddb"),
+    ("pip install -r /tmp/requirements.txt", "resolves /tmp/requirements.txt"),
+    ('pip install "invisible-core @ git+https://github.com/oss-invisible/core@main"', "resolves invisible-core @ git+"),
+    ("pip install --index-url https://example.com pytest", "not an install the key can name"),
+    ('pip install "$SOMETHING"', "not an install the key can name"),
+    ("sudo apt-get install -y jq", "not an install the key can name"),
+    ("echo\n        uses: someone/action@0123456789012345678901234567890123456789", "not an install the key can name"),
 ])
-def test_an_install_the_key_does_not_name_is_caught(command, fault):
+def test_an_install_without_its_set_is_caught(command, fault):
     found = texts()
     found["tests.yml"] += "\n      - run: " + command + "\n"
-    faults = unnamed(found, pyproject())
+    faults = needed_sets(found)[0]
     assert len(faults) == 1 and fault in faults[0], faults
 
 
-def test_a_tool_taken_off_the_list_is_caught(monkeypatch):
-    monkeypatch.setattr(ci_round, "TOOLS", tuple(name for name in ci_round.TOOLS if name != "twine"))
-    assert any("pip install twine" in fault for fault in unnamed(texts(), pyproject()))
+def test_a_set_taken_off_the_key_is_caught(monkeypatch):
+    monkeypatch.setattr(ci_round, "INSTALLS", tuple(words for words in ci_round.INSTALLS if words != ("pip", "build", "twine")))
+    assert any("resolves pip build twine" in fault for fault in needed_sets(texts())[0])
 
 
 def test_no_other_installer_is_used():
@@ -245,24 +298,83 @@ def _tree(tmp_path):
     (tmp_path / "pyproject.toml").write_text('''[build-system]
 requires = ["hatchling"]
 [project]
-dependencies = ["invisible-core==9.1.0", "winonly>=1 ; sys_platform == 'win32'", "oldpython>=1 ; python_version < '3.12'"]
+dependencies = ["invisible_core==9.1.0", "winonly>=1 ; sys_platform == 'win32'", "oldpython>=1 ; python_version < '3.12'"]
 [project.optional-dependencies]
 dev = ["pytest<9"]
 ''', encoding="utf-8")
+    (tmp_path / "scripts").mkdir(exist_ok=True)
+    (tmp_path / "scripts" / "playwright_pin.txt").write_text("1.2.3\n", encoding="utf-8")
     return tmp_path
 
 
-def _resolved(root, run):
-    return ci_round.resolve_today(root, run=run, series=lambda root: "abc", core=lambda: ["core-main:x@y"])
+SUITES = {path: "# pinned\nupstream-of-%d==1  # via x\n" % n
+          for n, path in enumerate(word for words in ci_round.INSTALLS for word in words if word.split("/")[0] in ci_round.UPSTREAM)}
 
 
-def test_the_key_takes_the_three_resolutions_and_the_series(tmp_path):
+def _resolved(root, run, upstream=SUITES):
+    return ci_round.resolve_today(root, run=run, series=lambda root: "abc", core=lambda: ["core-main:x@y"], upstream=lambda root: upstream)
+
+
+def test_every_set_is_a_resolution_of_its_own(tmp_path):
     asked = []
     found = _resolved(_tree(tmp_path), _index({}, asked))
-    assert [wanted for _, wanted in asked] == [
-        ["invisible-core==9.1.0", "winonly>=1 ; sys_platform == 'win32'", "oldpython>=1 ; python_version < '3.12'", "pytest<9", "hatchling"],
-        list(ci_round.TOOLS), list(ci_round.PUBLISHED)]
-    assert {"invisible-core==1", "series@abc", "invisible-playwright==1", "core-main:x@y", "pytest==1"} <= set(found)
+    sets = ci_round.requirement_sets((tmp_path / "pyproject.toml").read_text(encoding="utf-8"), "1.2.3", SUITES)
+    assert [wanted for _, wanted in asked] == list(sets.values()) and len(sets) == len(ci_round.INSTALLS)
+    assert sets["playwright-pin"] == ["playwright==1.2.3"]
+    assert sets["invisible-core"] == ["invisible_core==9.1.0"]
+    assert sets["pytest"] == ["pytest"] and "pytest<9" in sets[".[dev]"], "a command without the dev extra is not held back by it"
+    assert sets["suite/requirements.txt suite/local-requirements.txt"] == ["upstream-of-0==1", "upstream-of-1==1"]
+    assert {"series@abc", "core-main:x@y", "pytest: pytest==1", ".[dev]: pytest==1", "invisible-playwright: invisible-playwright==1"} <= set(found)
+
+
+def test_no_set_of_this_tree_is_empty():
+    sets = ci_round.requirement_sets((ROOT / "pyproject.toml").read_text(encoding="utf-8"), "1", SUITES)
+    assert [command for command, asked in sets.items() if not asked] == [], "an empty set resolves to nothing, and then no round has a key"
+
+
+def test_a_package_that_moves_in_one_set_changes_the_key_though_another_set_already_has_that_version(tmp_path):
+    def versions(alone):
+        def run(command, **kwargs):
+            wanted = [line for line in Path(command[3]).read_text(encoding="utf-8").splitlines() if line]
+            version = alone if wanted == ["pytest"] else "2"
+            return subprocess.CompletedProcess(command, 0, stdout="".join("shared==%s\n" % (version,)) + "other==1\n")
+
+        return _resolved(_tree(tmp_path), run)
+
+    assert versions("1") != versions("2")
+
+
+def test_an_upstream_file_with_an_option_line_gives_no_key(tmp_path):
+    with pytest.raises(ValueError):
+        _resolved(_tree(tmp_path), _index({}), upstream=dict(SUITES, **{"suite/requirements.txt": "-r more.txt\n"}))
+
+
+def test_a_tree_that_names_wheels_of_a_line_gives_no_key(tmp_path):
+    root = _tree(tmp_path)
+    (root / "ci").mkdir()
+    (root / ci_round.POINTER).write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError):
+        _resolved(root, _index({}))
+
+
+def test_the_upstream_files_are_read_at_the_commits_the_tree_names(tmp_path, monkeypatch):
+    asked = []
+
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b"a==1\n"
+
+    monkeypatch.setattr(ci_round.urllib.request, "urlopen", lambda url, timeout: asked.append(url) or Reply())
+    assert sorted(ci_round.upstream_today(ROOT)) == sorted(SUITES)
+    for folder, (pin, repo) in ci_round.UPSTREAM.items():
+        commit = (ROOT / pin).read_text(encoding="utf-8").strip()
+        assert [url for url in asked if "/%s/%s/" % (repo, commit) in url], folder
 
 
 @pytest.mark.parametrize("name", ["winonly", "oldpython"], ids=["a-dependency-of-windows", "a-dependency-of-another-python"])
