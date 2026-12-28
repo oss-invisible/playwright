@@ -4,11 +4,6 @@ same events of each, in the same order, with the same payloads and errors.
 Both are driven by the same steps: a socket that talks text and binary and is closed by the server; a handshake the server answers 403; a
 socket of an iframe of another site; a socket still open when its page navigates away; a socket still open when its page closes.
 `page.on("request")` is listened to as well: the handshake is not a request of the page.
-
-THE CLOSE OF A SOCKET LEFT BEHIND IS NOT ALWAYS SAID, BY STOCK AS BY US: the socket's close and the document that follows are not
-ordered by anything, and with these steps Playwright's own Firefox said no close in 4 of 72 rounds on Linux, as ours did (none of 72 on
-Windows, either of the two). That step alone is made again, on both, until its close is said, and the two are compared on that round.
-Every round is held to what a round may say, and a browser that never says the close gives a record without it, which is not stock's.
 """
 from __future__ import annotations
 
@@ -28,8 +23,6 @@ pytestmark = pytest.mark.e2e
 
 #: seconds a step that waits for an event may take before the run is broken (a wait, not a measure)
 PATIENCE = 30
-#: the rounds the step of the page that navigates away is given to say the close of its socket
-ROUNDS_OF_A_CLOSE_LEFT_BEHIND = 10
 
 #: what the page does with its socket: it sends a text and a binary frame once it has heard a binary one
 OPEN = """url => {
@@ -128,19 +121,6 @@ async def _ended(asking):
     return "answered"
 
 
-async def _until_its_close_is_said(one_round):
-    """The record of the first round whose socket was said closed, or of the last one when no round said it. `one_round` opens a socket,
-    leaves its page and returns what the client was told of it."""
-    for _ in range(ROUNDS_OF_A_CLOSE_LEFT_BEHIND):
-        record = await one_round()
-        after = record["events"][1:]
-        assert record["events"][:1] == [["framereceived", "first"]], record
-        assert after in ([], [["close", True]]) and record["is_closed"] is bool(after), record
-        if after:
-            break
-    return record
-
-
 async def _what_the_client_is_told(browser, pages, sockets):
     context = await browser.new_context()
     page = await context.new_page()
@@ -177,14 +157,11 @@ async def _what_the_client_is_told(browser, pages, sockets):
     await asyncio.wait_for(in_frame.closed, PATIENCE)
     said["frame_of_another_site"] = in_frame.record()
 
-    async def left_behind():
-        left = await opened(page, "/stays")
-        await asyncio.wait_for(left.first, PATIENCE)
-        await page.goto(pages + "/")
-        await round_trip()
-        return left.record()
-
-    said["navigated_away"] = await _until_its_close_is_said(left_behind)
+    left = await opened(page, "/stays")
+    await asyncio.wait_for(left.first, PATIENCE)
+    await page.goto(pages + "/")
+    await round_trip()
+    said["navigated_away"] = left.record()
 
     stays = await opened(page, "/stays")
     await asyncio.wait_for(stays.first, PATIENCE)
