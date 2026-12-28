@@ -51,6 +51,9 @@ jobs:
     name: numbers
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:        # a short job gives up a slow fetch early (test_a_stalled_git_fetch_ends.py)
+      GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+      GIT_HTTP_LOW_SPEED_TIME: "20"
     outputs:
       machines: ${{ steps.copies.outputs.machines }}
     steps:
