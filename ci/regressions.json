@@ -10475,5 +10475,21 @@
   "fix": "oss-invisible/playwright@2f8cf26ae846a38b2f4ea7aaf2c3eb5a572c6b58",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_ci_regressions_prove.py::test_an_heir_that_no_system_can_run_is_red",
+  "os": ["linux", "windows"],
+  "defect": "the prover of the registry rows took an heir of a row of main that no system could run out of the registry it gave to the checker: nothing proved it, no line named it for the judge and the job stayed green, so the row of main left without a proof",
+  "fix": "oss-invisible/playwright@b05c4d318342bba033d4589a12fe2b36ce845a44",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_ci_regressions_prove.py::test_an_heir_whose_fix_is_in_another_repository_is_only_a_new_name",
+  "os": ["linux", "windows"],
+  "defect": "an heir whose fix is in another repository and that says something else than the row of main stayed green as proved by that repository's pull request, whose registry does not hold it",
+  "fix": "oss-invisible/playwright@b05c4d318342bba033d4589a12fe2b36ce845a44",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
  }
 ]
