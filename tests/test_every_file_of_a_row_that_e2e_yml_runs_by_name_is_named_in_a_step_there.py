@@ -209,6 +209,7 @@ def test_the_parts_take_their_files_and_their_marker_from_the_row(tmp_path):
         pytest.param('<testcase name="b"><skipped/></testcase>', "skipped", id="a-skipped-test-is-red"),
         pytest.param("", "fewer than the minimum", id="a-part-with-no-test-is-red"),
         pytest.param('<testcase name="b"/><testcase name="c"/>', "the row is exact", id="more-tests-than-an-exact-row-is-red"),
+        pytest.param('<testcase name="a"/>', "ran 2 times", id="a-test-that-ran-in-two-parts-is-red"),
     ],
 )
 def test_the_row_is_judged_over_the_junits_of_all_its_parts(tmp_path, second, word):
@@ -228,3 +229,122 @@ def test_a_folder_with_no_junit_of_a_part_is_red_and_one_with_every_part_is_gree
     for i, name in ((1, "a"), (2, "b")):
         _junit(folder / ("e2e-row-junit__wrapper.e2e.doh__linux__%d" % i) / "junit.xml", '<testcase name="%s"/>' % name)
     assert ci_row_part.judge_folder(listed, str(folder)) == 0
+
+
+SUITE_ROWS = [{"id": "wrapper.e2e.suite.%s.%d" % (system, n), "os": [system], "min_tests": count, "exact": True, "marker": "e2e", "tests": ["tests/%s%d_e2e.py" % (system, n)]}
+              for system, n, count in (("linux", 1, 2), ("linux", 2, 1), ("windows", 1, 1))]
+GREEN = {("linux", 1, 1): ["a", "b"], ("linux", 2, 1): ["c"], ("windows", 1, 1): ["a"]}
+
+
+def _suite_folder(tmp_path: Path, artifacts: dict, run_id: str = "7", copy: str = "") -> str:
+    folder = tmp_path / "suite-junits"
+    folder.mkdir(exist_ok=True)
+    for (system, part, attempt), names in artifacts.items():
+        cases = "".join('<testcase classname="tests.t" name="%s"/>' % name if not name.startswith("<") else name for name in names)
+        _junit(folder / ("e2e-junit-%s-%d-%s-%d%s" % (system, part, run_id, attempt, copy)) / "e2e-junit-e2e.xml", cases)
+    return str(folder)
+
+
+def _suite_list(tmp_path: Path) -> str:
+    (tmp_path / "required-suites.d").mkdir()
+    (tmp_path / "required-suites.d" / "consumed.json").write_text("[]", encoding="utf-8")
+    path = tmp_path / "required-suites.json"
+    path.write_text(json.dumps(SUITE_ROWS), encoding="utf-8")
+    return str(path)
+
+
+def test_every_part_of_the_suite_with_its_tests_once_is_green(tmp_path):
+    import ci_row_part
+    assert ci_row_part.judge_suite(_suite_list(tmp_path), _suite_folder(tmp_path, GREEN), "7") == []
+
+
+@pytest.mark.parametrize(
+    "changed, words",
+    [
+        pytest.param({("linux", 2, 1): None}, ["linux part 2 left no junit"], id="a-part-with-no-junit-is-red"),
+        pytest.param({("linux", 3, 1): ["d"]}, ["linux part 3 left a junit and the list names no such part"], id="a-part-the-list-does-not-name-is-red"),
+        pytest.param({("linux", 1, 1): ["a"]}, ["linux part 1: 1 test(s) in the 1 junit(s), fewer than the minimum 2"], id="a-part-short-of-its-row-is-red"),
+        pytest.param({("linux", 2, 1): ["c", "d"]}, ["linux part 2: 2 test(s) in the 1 junit(s), the row is exact: 1"], id="a-part-with-more-than-its-row-is-red"),
+        pytest.param({("linux", 2, 1): ["a"]}, ["tests.t::a ran 2 times (linux part 1, linux part 2)"], id="a-test-in-two-parts-is-red"),
+        pytest.param({("linux", 2, 1): ['<testcase classname="tests.t" name="c"><skipped/></testcase>']}, ["linux part 2: 1 test(s) were skipped"], id="a-skipped-test-is-red"),
+        pytest.param({("windows", 1, 1): ['<testcase classname="tests.t" name="a"><failure/></testcase>']}, ["windows part 1: 1 test(s) failed"], id="a-failed-test-is-red"),
+    ],
+)
+def test_the_parts_of_the_suite_that_are_not_the_suite_are_red(tmp_path, changed, words):
+    import ci_row_part
+    artifacts = dict(GREEN, **{})
+    for key, names in changed.items():
+        if names is None:
+            artifacts.pop(key)
+        else:
+            artifacts[key] = names
+    found = ci_row_part.judge_suite(_suite_list(tmp_path), _suite_folder(tmp_path, artifacts), "7")
+    assert len(found) == len(words) and all(any(word in line for line in found) for word in words), found
+
+
+def test_the_highest_attempt_of_a_part_counts_and_the_junits_of_another_run_or_copy_do_not(tmp_path):
+    import ci_row_part
+    listed = _suite_list(tmp_path)
+    folder = _suite_folder(tmp_path, dict(GREEN, **{}))
+    _junit(Path(folder) / "e2e-junit-linux-2-7-2" / "e2e-junit-e2e.xml", '<testcase classname="tests.t" name="c"><failure/></testcase>')
+    found = ci_row_part.judge_suite(listed, folder, "7")
+    assert found == ["linux part 2: 1 test(s) failed"], found
+    for name in ("e2e-junit-linux-2-8-9", "e2e-junit-linux-2-7-9-copy2", "e2e-junit-fakeweb-linux-7-9"):
+        _junit(Path(folder) / name / "e2e-junit-e2e.xml", '<testcase classname="tests.t" name="c"/>')
+    assert ci_row_part.judge_suite(listed, folder, "7") == found
+    assert ci_row_part.judge_suite(listed, folder, "7", "-copy2") == ["linux part 1 left no junit: it did not run to its end", "windows part 1 left no junit: it did not run to its end"]
+
+
+def test_the_junits_of_the_root_and_sandbox_steps_are_not_counted_a_second_time(tmp_path):
+    import ci_row_part
+    listed = _suite_list(tmp_path)
+    folder = _suite_folder(tmp_path, GREEN)
+    _junit(Path(folder) / "e2e-junit-linux-1-7-1" / "root-trap-e2e.xml", '<testcase classname="tests.t" name="a"/>')
+    assert ci_row_part.judge_suite(listed, folder, "7") == []
+
+
+def suite_join_problems(e2e: str) -> list:
+    """What keeps the job `e2e-suite-verdict` from judging the parts: the job, the two matrices it waits for, the call, and the artifacts and junits it reads."""
+    import ci_row_part
+    problems_ = []
+    start = e2e.find("\n  e2e-suite-verdict:\n")
+    if start < 0:
+        return ["no job e2e-suite-verdict: nothing judges the parts of the suite together"]
+    rest = e2e[start + 1:]
+    end = re.search(r"\n  [A-Za-z0-9_-]+:\n", rest)
+    job = "\n".join(line for line in (rest[:end.start()] if end else rest).split("\n") if not line.lstrip().startswith("#"))
+    for need in ("e2e-linux", "e2e-windows"):
+        if not re.search(r"needs: \[[^\]]*\b%s\b" % need, job):
+            problems_.append("the job does not wait for %s" % need)
+    if "judge-suite --required ci/required-suites.json --run-id ${{ github.run_id }} --copy \"${{ inputs.copy }}\"" not in job:
+        problems_.append("the job does not call judge-suite on the run and the copy of this call")
+    if "pattern: e2e-junit-*-${{ github.run_id }}-*" not in job:
+        problems_.append("the job does not fetch the junits of every part of this run")
+    for system in ("linux", "windows"):
+        upload = "name: e2e-junit-%s-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}" % system
+        named = upload.split("name: ")[1].replace("${{ matrix.part }}", "3").replace("${{ github.run_id }}", "7").replace("${{ github.run_attempt }}", "1").replace("${{ inputs.copy }}", "-copy2")
+        if upload not in e2e or not ci_row_part.SUITE_ARTIFACT.fullmatch(named):
+            problems_.append("the %s parts do not upload their junit under the name the join reads" % system)
+    return problems_
+
+
+def test_the_parts_of_the_suite_are_judged_together_in_e2e_yml():
+    e2e, _ = _workflows()
+    assert not suite_join_problems(e2e), suite_join_problems(e2e)
+
+
+@pytest.mark.parametrize(
+    "old, new, word",
+    [
+        pytest.param("\n  e2e-suite-verdict:\n", "\n  e2e-suite-verdict-off:\n", "no job e2e-suite-verdict", id="no-job"),
+        pytest.param("needs: [core-on-index, e2e-linux, e2e-windows]\n", "needs: [core-on-index, e2e-linux]\n", "does not wait for e2e-windows", id="a-matrix-not-waited-for"),
+        pytest.param("judge-suite --required", "judge-folder --required", "does not call judge-suite", id="another-judge"),
+        pytest.param("pattern: e2e-junit-*-", "pattern: e2e-junit-linux-*-", "does not fetch the junits", id="only-one-system-fetched"),
+        pytest.param("name: e2e-junit-windows-${{ matrix.part }}-", "name: e2e-junits-windows-${{ matrix.part }}-", "windows parts do not upload", id="an-upload-renamed"),
+    ],
+)
+def test_a_join_that_could_not_judge_the_parts_is_red(old, new, word):
+    e2e, _ = _workflows()
+    assert old in e2e, "the text the case breaks is gone: %r" % old
+    found = suite_join_problems(e2e.replace(old, new))
+    assert any(word in line for line in found), found

@@ -34,19 +34,23 @@ no list explains and whose outcomes are mixed on a side (ours or retail gave mor
 system where it was mixed, in the list of the second round (`judge.py --settle-list <reports> <file>`), at most SETTLE_PAGES (40)
 pages: with more the reds stay as they are. The second round runs those pages alone, each on its system only (on the other it may be
 muted or not comparable), the way the pages of frequency.tsv run (FREQUENCY_PASSES per side and system, alternating, shared among
-as many jobs as the seconds of the first round ask, FREQUENCY_JOBS to SECOND_JOBS_MAX per system; a page that does not fit the most is
+as many jobs as the seconds of the first round ask, SECOND_JOBS_MIN to SECOND_JOBS_MAX per system; a page that does not fit the most is
 red by its name and not run), against the retail
 of the same machines) and the verdict (`--settled <reports of the second round>`) judges those sub-tests, and the others of those pages
 that differences.tsv does not list, on that second sample ONLY, never added to the first, which was chosen for being red. It is red if a
 pass is missing. A sub-test differs from retail if ours fails more often than retail (one-sided Fisher, p < SIGNIFICANT) or if one
 outcome does not come as often in the two (two-sided, p < FREQUENCY_P), and such a difference is red or written as above (the smaller
 of the two p). settled.tsv holds the counts of the three arms. A difference with one
-outcome on each side is red at once: it is not settled by a second round.
+outcome on each side is red at once: it is not settled by a second round, except on a page that is there because retail gave
+nothing in its first pass (below).
 stock-test: tests/test_wpt_bank_judge.py::test_the_second_round_is_judged_against_the_published_version_too
 
 A page that gives nothing in the retail pass that leads it and that muted.tsv does not list has one pass of proof too: it goes in the
 same list (with its Linux page when that one is judged against the silent Windows retail), and the second round compares (harness)
 NO_RESULT and TIMEOUT as any outcome. It is red as giving nothing only if retail gives nothing in all of its passes there.
+When retail answers there, the verdict of that page is the one of the second round: what its first pass differed in, in whatever
+shape, is judged again, but for the sub-tests differences.tsv lists. Without all the passes of retail the reds of the first round stay.
+stock-test: tests/test_wpt_bank_judge.py::test_a_page_silent_in_the_first_round_is_judged_on_the_second_in_whatever_it_differed
 
 `judge.py <reports> <out> [--base <commit>] [--release] [--settled <reports>]` is red when:
 
@@ -94,10 +98,10 @@ STUDY_PASSES = 11  # a study runs a page once and ten times more
 SIGNIFICANT = 0.001  # below this, a sub-test that ours fails more often than retail is a defect, not a sub-test retail does not settle
 SUCCESS = ("PASS", "OK")
 FREQUENCY_PASSES = 100  # per arm and system, of a page of frequency.tsv
-FREQUENCY_JOBS = 20  # that share them on each system
+FREQUENCY_JOBS = 25  # that share them on each system, four passes each
 # The second round shares its pages among as many jobs as their measured seconds ask, per system, so that the step limit of a job holds.
-SECOND_JOBS_MAX = 50
-SECOND_JOB_S = 12 * 60  # seconds of pages a job is given
+SECOND_JOBS_MIN, SECOND_JOBS_MAX = 20, 50
+SECOND_JOB_S = 6 * 60  # seconds of pages a job is given: the second round is what the verdict waits for
 SECOND_JOB_LIMIT_S = 20 * 60  # above it at SECOND_JOBS_MAX jobs a page does not fit: the step of the part ends at 25 minutes
 # The thresholds of the frequencies. Chance of a red round, on the rates of 11 rounds of runs 51730542747..51750149804 (52 pages, 430
 # sub-tests without a line): farther than the published version 0.43%, different without a line 0.46% (with 1e-4 it would be 40%).
@@ -489,7 +493,7 @@ def second_jobs(got: dict, pages: list) -> tuple:
         while costs and sum(costs.values()) > SECOND_JOBS_MAX * SECOND_JOB_LIMIT_S:
             longest = max(costs, key=lambda key: (costs[key], key))
             slow[longest] = costs.pop(longest)
-        jobs[system] = min(SECOND_JOBS_MAX, max(FREQUENCY_JOBS, math.ceil(sum(costs.values()) / SECOND_JOB_S))) if costs else 0
+        jobs[system] = min(SECOND_JOBS_MAX, max(SECOND_JOBS_MIN, math.ceil(sum(costs.values()) / SECOND_JOB_S))) if costs else 0
     return jobs, slow
 
 
@@ -530,6 +534,8 @@ def settle(lists: dict, got: dict, differences: dict, settled: dict, known: list
         if len(passes) == FREQUENCY_PASSES:
             (judged if any(map(answered, passes)) else mute).add(key)
     counts = {key: value for key, value in counts.items() if key not in lists["differences"] and key[:2] not in mute}
+    # A page retail was silent on went there for that: whatever its one pass differed in, mixed or not, the second round says it again.
+    replaced |= {key for key in differences if key[:2] in judged and key not in lists["differences"]}
     reds += [f"missing in the second round: {line}" for line in lacking]
     found, already, apart_ = frequency_judged(counts, lists.get("known", {}), second=True)
     reds += ["second round, " + line for line in found]
