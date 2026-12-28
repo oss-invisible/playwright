@@ -36,6 +36,7 @@ PINNED_BY_BYTES = {
     "tests/data/ab_host_windows/diff-49951965644.json": "tests/test_ab_host.py",
     "tests/data/ab_host_windows/diff-50675546842.json": "tests/test_ab_host.py",
     "scripts/ci_differences_have_a_stock_test.py": "tests/test_differences_have_a_stock_test.py",
+    "scripts/ci_git_network.py": "tests/test_a_step_asks_the_network_more_than_once.py",
 }
 
 # Every test file that hashes a file it reads, and where its fixtures come from.
@@ -47,6 +48,7 @@ HASHING_TESTS = {
     "test_differences_have_a_stock_test.py": "scripts/ci_differences_have_a_stock_test.py, the copy of the core's reference script, whose sha256 the test pins (PINNED_BY_BYTES, `-text` in .gitattributes)",
     "test_css_generics_are_the_windows_font_prefs_e2e.py": "the sha256 of the retail xul.dll that capture() writes in the record: no fixture of the repository",
     "test_ci_published_set.py": "a wheel the test builds in tmp_path: no fixture of the repository",
+    "test_a_step_asks_the_network_more_than_once.py": "scripts/ci_git_network.py, the copy of the core's script, whose sha256 the test pins (PINNED_BY_BYTES, `-text` in .gitattributes)",
     "test_the_retail_password_mask_width_is_extracted_from_the_capture_not_typed.py": "tests/data/password_mask_page.html, the page of the retail capture (PINNED_BY_BYTES, `-text` in .gitattributes); the capture itself is built in tmp_path",
     "test_the_retail_popup_moves_and_resizes_are_extracted_from_the_capture_not_typed.py": "files the test builds in tmp_path (a small capture and its meta.json): no fixture of the repository",
     "test_the_host_gate_system_colors_are_extracted_from_the_retail_captures_not_typed.py": "files the test builds in tmp_path (two small captures with their result.json and meta.json): no fixture of the repository",

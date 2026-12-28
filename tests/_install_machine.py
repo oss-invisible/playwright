@@ -13,11 +13,12 @@ import subprocess
 import sys
 import threading
 import zipfile
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 import _install_lab as lab
 import pytest
+from _servers import LocalServer
 
 ENGINE_REPO = "oss-invisible/firefox_antidetect_patch"
 GEOIP_REPO = "daijro/geoip-all-in-one"
@@ -142,7 +143,7 @@ class _Page(BaseHTTPRequestHandler):
 
 @pytest.fixture(scope="module")
 def page_url():
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _Page)
+    server = LocalServer(("127.0.0.1", 0), _Page)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_address[1]}/"
