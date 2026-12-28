@@ -7,7 +7,7 @@ rounds of SMALL and LARGE loads in one window). What is added is the arms, and t
 Arms
   retail        Mozilla's release, Marionette alone, as the test drives it.
   engine        the engine under test started the same way: Marionette alone, the profile of retail.
-  engine-prefs  the same, and the profile also holds the prefs a launch of the product sets (read from one launch, kept in memory).
+  engine-prefs  the same, and the profile and the environment also hold what a launch of the product sets (read from one launch).
   ours          the package with the engine, as the test drives it: the client listens to nothing.
   ours-failed   the same with ``context.on("requestfailed")``: the engine observes the requests and keeps no body.
   ours-bodies   the same with ``context.on("request" / "response" / "requestfinished")``: the engine keeps the bodies.
@@ -31,13 +31,6 @@ sys.path[:0] = [str(WRAPPER / "tests"), str(WRAPPER / "scripts")]
 ARMS = ("ours", "retail", "engine", "engine-prefs", "ours-failed", "ours-bodies")
 LISTENS = {"ours": (), "ours-failed": ("requestfailed",), "ours-bodies": ("request", "response", "requestfinished")}
 
-#: The names of the prefs a launch has set, with their values. Never printed: it stays in memory.
-DUMP_JS = """
-return JSON.stringify(Services.prefs.getChildList("").filter(n => Services.prefs.prefHasUserValue(n)).map(n => {
-  const t = Services.prefs.getPrefType(n);
-  return [n, t === 32 ? Services.prefs.getStringPref(n) : t === 64 ? Services.prefs.getIntPref(n) : Services.prefs.getBoolPref(n)];
-}));
-"""
 #: How many files of bodies the engine keeps for its client in this profile.
 COUNT_JS = """
 return (async () => {
@@ -63,18 +56,33 @@ def told(error):
 
 
 def product_prefs(case, binary):
-    """One launch of the product, as the test starts it: the prefs it sets and the content area of its window."""
+    """One launch of the product, as the test starts it: the prefs of its profile, the environment it adds (both kept in
+    memory, never printed) and the content area of its window."""
+    import psutil
+    from invisible_core._headless import DESKTOP_ENV
+
     with case.launch_case(binary, case.CASE, **case._marionette.launch()) as browser:
         context = browser.new_context()
         page = context.new_page()
         chrome = case.Chrome(page)
         try:
-            prefs = {name: value for name, value in chrome.script(DUMP_JS)
-                     if not name.startswith(("marionette.", "remote."))}
             content = case.PlaywrightDriver(page, chrome).scales()["chrome_inner"]
         finally:
             chrome.close()
-    return prefs, content
+        for process in psutil.process_iter(["cmdline"]):
+            argv = process.info["cmdline"] or []
+            if "-juggler-pipe" in argv and "-contentproc" not in argv and "-profile" in argv:
+                profile = Path(argv[argv.index("-profile") + 1])
+                prefs = {}
+                for line in (profile / "user.js").read_text(encoding="utf-8").splitlines():
+                    if line.startswith('user_pref("') and line.endswith(");"):
+                        name, value = json.loads("[%s]" % line[len("user_pref("):-2])
+                        if not name.startswith(("marionette.", "remote.")):
+                            prefs[name] = value
+                extra = {key: value for key, value in process.environ().items()
+                         if os.environ.get(key) != value and key != DESKTOP_ENV and not key.startswith(("=", "XRE_"))}
+                return prefs, extra, content
+    raise AssertionError("no running browser of the product found")
 
 
 def kept_files(case, site, driver):
@@ -89,7 +97,7 @@ def measure(case, site, driver):
     return record, kept_files(case, site, driver)
 
 
-def run_arm(case, site, arm, binary, prefs, content):
+def run_arm(case, site, arm, binary, prefs, extra, content):
     if arm in LISTENS:
         with case.launch_case(binary, case.CASE, **case._marionette.launch()) as browser:
             context = browser.new_context()
@@ -102,7 +110,13 @@ def run_arm(case, site, arm, binary, prefs, content):
             finally:
                 chrome.close()
     executable = case.retail_executable() if arm == "retail" else binary
-    with case.RetailSession(executable, case.CASES[case.CASE][0], prefs=prefs if arm == "engine-prefs" else None, hidden=True) as session:
+    added = extra if arm == "engine-prefs" else {}
+
+    class Session(case.RetailSession):
+        def _launch(self, env, more=()):
+            super()._launch(dict(env, **added), more)
+
+    with Session(executable, case.CASES[case.CASE][0], prefs=prefs if arm == "engine-prefs" else None, hidden=True) as session:
         driver = case.RetailDriver(session)
         driver.content = content
         case._size_as_ours(driver)
@@ -114,13 +128,13 @@ def run(machine):
 
     os.environ.setdefault("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     binary = os.environ["FF_EXE"]
-    prefs, content = product_prefs(case, binary)
+    prefs, extra, content = product_prefs(case, binary)
     row(kind="note", machine=machine, prefs_set=len(prefs), content=content)
     shift = (machine - 1) % len(ARMS)
     with case._Site() as site:
         for turn, arm in enumerate(ARMS[shift:] + ARMS[:shift]):
             try:
-                record, files = run_arm(case, site, arm, binary, prefs, content)
+                record, files = run_arm(case, site, arm, binary, prefs, extra, content)
             except Exception as error:      # noqa: BLE001  one arm that fails leaves the others
                 row(kind="error", machine=machine, arm=arm, error=told(error))
                 continue
