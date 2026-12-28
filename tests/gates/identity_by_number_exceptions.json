@@ -33,6 +33,12 @@
    "the entry is popped when the launch of that connection ends, while the connection is alive"
   ]
  },
+ "scripts/ci_engine_candidate.py": {
+  "by-number": [
+   1,
+   "the process group of the gh Popen the download started and holds: killpg is sent only while poll() says it has not ended, before wait() reaps it, so the number cannot have been given again"
+  ]
+ },
  "scripts/ci_git_network.py": {
   "by-number": [
    2,
