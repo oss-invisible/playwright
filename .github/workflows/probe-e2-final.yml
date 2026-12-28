@@ -7,13 +7,13 @@ name: probe-e2-final
 
 on:
   push:
-    branches: [probe/e2-final]
+    branches: [probe/e2-head]
 
 permissions:
   contents: read
 
 concurrency:
-  group: probe-e2-final-${{ github.ref_name }}
+  group: probe-e2-head-${{ github.ref_name }}
   cancel-in-progress: true
 
 env:
