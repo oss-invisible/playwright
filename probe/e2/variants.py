@@ -34,6 +34,7 @@ VARIANTS = {
     "b3": PRIVATE,
     "b4": PRIVATE,
     "b5": PRIVATE,
+    "pila": PRIVATE,
 }
 
 
@@ -90,7 +91,10 @@ def copy_with(engine, folder, edits, private):
 def main():
     engine, copies = Path(sys.argv[1]), Path(sys.argv[2])
     refused = False
+    only = os.environ.get("VARIANTS_ONLY", "").split()
     for variant, edits in VARIANTS.items():
+        if only and variant not in only:
+            continue
         if edits == PRIVATE:
             try:
                 wanted = [tuple(edit) for edit in json.loads(Path(os.environ["VARIANTS_FILE"]).read_text("utf-8"))[variant]]

@@ -1,20 +1,19 @@
-name: probe-e2-p11
+name: probe-e2-final
 
-# A measurement, never merged: one long page loaded twice in the same window, every arm driven with the same gesture. It
-# splits the time of the package without page actors over the engine alone: the preferences and the environment the
-# package gives, then parts taken away one at a time (arms b1 to b5, probe/e2/variants.py). Their texts are not in this
+# A measurement, never merged: the engine under test as it is, the same with the JavaScript of one branch and Mozilla's
+# release, the same pages and the same gesture (probe/e2/final.py). The texts of the second arm are not in this
 # repository: they are read at a fixed commit of the private one, used and removed in the same step. `refusal` gives the
 # script a file with one count wrong on purpose and reads that it says so and nothing more.
 
 on:
   push:
-    branches: [probe/e2-p11]
+    branches: [probe/e2-final]
 
 permissions:
   contents: read
 
 concurrency:
-  group: probe-e2-p11-${{ github.ref_name }}
+  group: probe-e2-final-${{ github.ref_name }}
   cancel-in-progress: true
 
 env:
@@ -24,7 +23,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 8787bddb4b6d9f70c0fc9c8833f942bc3f4991ba
+  VARIANTS_SHA: 76b015d2fca1177ca504160502491c2814c8fa4c
 
 jobs:
   refusal:
@@ -32,7 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      VARIANTS_SHA: d40340145b4f9b73c3e72dcdc48cd17932c80164
+      VARIANTS_SHA: 7adea925001827724ccbd6c83e808b0b04ee3ed1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: A read token for the archive
@@ -76,17 +75,16 @@ jobs:
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
             -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
           set +e
-          VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          VARIANTS_ONLY="ours pila" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|bare): archives written 1, texts found \[[0-9, ]*\]|[ab][0-9]+: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT ours: archives written 1, texts found \[[0-9, ]*\]|pila: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 1 ]
-          grep -qE '^b1: conto diverso' "$RUNNER_TEMP/copies.out"
-          grep -qE '^b5: conto ok' "$RUNNER_TEMP/copies.out"
+          grep -qE '^pila: conto diverso' "$RUNNER_TEMP/copies.out"
   smoke:
     needs: refusal
     name: smoke ${{ matrix.scenario }} ${{ matrix.leg }}
@@ -96,7 +94,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        scenario: [long-same]
+        scenario: [short-same, long-same, long-new, f290-same, f290-new, f290-warm, f430]
         leg: [win-x86_64, linux-x86_64]
         machine: [1]
     env:
@@ -201,29 +199,32 @@ jobs:
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
             -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
           set +e
-          VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          VARIANTS_ONLY="ours pila" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|bare): archives written 1, texts found \[[0-9, ]*\]|[ab][0-9]+: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT ours: archives written 1, texts found \[[0-9, ]*\]|pila: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
-          for variant in $(cd probe/e2 && python -c "import variants; print(*variants.VARIANTS)" | tr -d '\r'); do
+          for variant in ours pila; do
             python -m invisible_core seal --binary "$copies/$variant/$exe" --tag "$SEAL_TAG" -o "$copies/$variant.seal.json"
           done
           echo "VARIANTS_DIR=$copies" >> "$GITHUB_ENV"
           echo "INVISIBLE_SEAL_FILE=$copies/ours.seal.json" >> "$GITHUB_ENV"
           (cd wrapper && python scripts/ci_lab_geoip.py build --pin ci/geoip.json)
           (cd wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json)
+      - name: No notification of the runner takes the front
+        if: runner.os == 'Windows'
+        run: python probe/e2/silence.py
       - name: The measure
         shell: bash
         run: |
           set -uo pipefail
           set +e
           # Only the TRIAL rows (numbers and names of arms) leave the machine: the rest of the output stays in it.
-          cmd=(python probe/e2/parts.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }})
+          cmd=(python probe/e2/final.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }})
           if [ "$GITHUB_JOB" = smoke ]; then cmd+=(--smoke); fi
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/run.out" 2>&1
@@ -245,18 +246,14 @@ jobs:
     needs: smoke
     name: ${{ matrix.scenario }} ${{ matrix.leg }} ${{ matrix.machine }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       max-parallel: 16
       matrix:
-        scenario: [long-same]
+        scenario: [short-same, long-same, long-new, f290-same, f290-new, f290-warm, f430]
         leg: [win-x86_64, linux-x86_64]
-        machine: [1, 2, 3, 4, 5]
-        exclude:
-          # five machines on Windows, three on Linux
-          - {leg: linux-x86_64, machine: 4}
-          - {leg: linux-x86_64, machine: 5}
+        machine: [1, 2, 3]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -359,29 +356,32 @@ jobs:
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
             -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
           set +e
-          VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          VARIANTS_ONLY="ours pila" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|bare): archives written 1, texts found \[[0-9, ]*\]|[ab][0-9]+: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT ours: archives written 1, texts found \[[0-9, ]*\]|pila: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
-          for variant in $(cd probe/e2 && python -c "import variants; print(*variants.VARIANTS)" | tr -d '\r'); do
+          for variant in ours pila; do
             python -m invisible_core seal --binary "$copies/$variant/$exe" --tag "$SEAL_TAG" -o "$copies/$variant.seal.json"
           done
           echo "VARIANTS_DIR=$copies" >> "$GITHUB_ENV"
           echo "INVISIBLE_SEAL_FILE=$copies/ours.seal.json" >> "$GITHUB_ENV"
           (cd wrapper && python scripts/ci_lab_geoip.py build --pin ci/geoip.json)
           (cd wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json)
+      - name: No notification of the runner takes the front
+        if: runner.os == 'Windows'
+        run: python probe/e2/silence.py
       - name: The measure
         shell: bash
         run: |
           set -uo pipefail
           set +e
           # Only the TRIAL rows (numbers and names of arms) leave the machine: the rest of the output stays in it.
-          cmd=(python probe/e2/parts.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }})
+          cmd=(python probe/e2/final.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }})
           if [ "$GITHUB_JOB" = smoke ]; then cmd+=(--smoke); fi
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/run.out" 2>&1
@@ -421,4 +421,4 @@ jobs:
           path: logs
       - name: The table
         run: |
-          python probe/e2/parts.py --report logs
+          python probe/e2/final.py --report logs

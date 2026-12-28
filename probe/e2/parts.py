@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import hashlib
 import json
 import os
 import queue
@@ -82,6 +83,38 @@ def told(error):
     first = (str(error).splitlines() or [""])[0]
     frames = ["%s:%d" % (Path(f.filename).name, f.lineno) for f in traceback.extract_tb(error.__traceback__)][-5:]
     return "%s at %s: %s" % (type(error).__name__, " ".join(frames), re.sub(r"tk1\.[\w.-]+|(chrome|resource)://\S+", "[cut]", first)[:200])
+
+
+#: what the pages read besides times: reading -> arm -> value -> how often
+SEEN = {}
+
+
+def seen(arm, values, prefix=""):
+    for key, value in values.items():
+        counts = SEEN.setdefault(prefix + key, {}).setdefault(arm, {})
+        text = json.dumps(value, sort_keys=True, separators=(",", ":"))
+        counts[text] = counts.get(text, 0) + 1
+
+
+def values_rows(scenario, machine):
+    """One row per reading whose values in ``ours`` and in ``pila`` are not the same ones, and one with the count.
+    True when there is such a reading."""
+    differ = [key for key, arms in sorted(SEEN.items()) if set(arms.get("ours", {})) != set(arms.get("pila", {}))]
+    for key in differ:
+        row(kind="values", scenario=scenario, machine=machine, reading=key,
+            **{arm: [[text[:700], count] for text, count in list(counts.items())[:4]] for arm, counts in SEEN[key].items()})
+    row(kind="values-check", scenario=scenario, machine=machine, compared=len(SEEN), differ=len(differ),
+        retail_differs=[key for key, arms in sorted(SEEN.items()) if "retail" in arms and set(arms["retail"]) != set(arms.get("pila", {}))])
+    return bool(differ)
+
+
+#: what a page reads of itself after a load, the same expression on every arm
+VALUES_JS = """(() => { const n = performance.getEntriesByType('navigation')[0];
+  return {inner: [innerWidth, innerHeight], outer: [outerWidth, outerHeight], dpr: devicePixelRatio, history: history.length,
+          visibility: document.visibilityState, focus: document.hasFocus(), state: document.readyState, navigation: n.type,
+          redirects: n.redirectCount, resources: performance.getEntriesByType('resource').length, name: window.name,
+          referrer: document.referrer.replace(/:\\d+/, ''), opener: String(window.opener), webdriver: navigator.webdriver,
+          protocol: n.nextHopProtocol, activation: navigator.userActivation.hasBeenActive}; })()"""
 
 
 def middle(values):
@@ -282,13 +315,26 @@ def f290(scenario, machine, failed):
     from _window_origin import CASES, DEADLINE_S
 
     keep_site = scenario == "f290-warm"
+    same_site = scenario == "f290-same"
     arms = ARMS_OF[scenario]
-    driven, alone = tuple(a for a in arms if a in COPY), ("retail-user",)
+    driven, alone = tuple(a for a in arms if a in COPY), tuple(a for a in arms if a == "retail-user")
     # Every arm reads the same bytes: the answer to the post is empty for the driven arms and the next address for the others.
     sent = b"body: JSON.stringify(e.data)});"
     assert case._PAGES["/top"].count(sent) == 1, "the page of the test changed"
     case._PAGES["/top"] = case._PAGES["/top"].replace(
         sent, b"body: JSON.stringify(e.data)}).then(r => r.text()).then(t => { if (t) location.href = t; });")
+
+    # The frame tells, besides its time, what it reads of itself.
+    told_ms = b"later.port1.onmessage = () => parent.postMessage(run - performance.getEntriesByType(\"navigation\")[0].responseEnd, \"*\");"
+    assert case._PAGES["/frame"].count(told_ms) == 1, "the page of the test changed"
+    case._PAGES["/frame"] = case._PAGES["/frame"].replace(told_ms, b"""later.port1.onmessage = () => {
+    const n = performance.getEntriesByType("navigation")[0];
+    let parentRead; try { parentRead = parent.location.pathname; } catch (e) { parentRead = e.name; }
+    parent.postMessage({t: run - n.responseEnd, v: {name: window.name, path: location.pathname, referrer: document.referrer.replace(/:\\d+/, ""),
+      history: history.length, inner: [innerWidth, innerHeight], state: document.readyState, visibility: document.visibilityState,
+      focus: document.hasFocus(), dpr: devicePixelRatio, navigation: n.type, parent: parentRead, frames: parent.frames.length,
+      ancestors: Array.from(location.ancestorOrigins || [], o => o.replace(/:\\d+$/, "")), element: String(window.frameElement && window.frameElement.tagName)}}, "*");
+  };""")
 
     class Onward(case._Handler):
         def do_POST(self):
@@ -315,6 +361,8 @@ def f290(scenario, machine, failed):
 
     def address():
         counter[0] += 1
+        if same_site:
+            return "127.0.0.1"
         return "127.0.0.2" if keep_site else "127.0.%d.%d" % (1 + counter[0] // 250, 1 + counter[0] % 250)
 
     def url_of(arm, name):
@@ -368,10 +416,11 @@ def f290(scenario, machine, failed):
                 return own[arm].call(lambda: sites[arm].visit(pages[arm].goto, name, where, keep_site))
 
             def keep(phase, arm, got):
-                times[phase][arm].append(got)
+                seen(arm, got["v"], "frame ")
+                times[phase][arm].append(got["t"])
 
             def pause():
-                if not keep_site:
+                if not keep_site and not same_site:
                     threading.Event().wait(case.PAUSE_MS / 1000)
 
             take_turns(scenario, machine, visit, failed, pause, keep,
@@ -521,15 +570,19 @@ def long_page(scenario, machine, failed):
             page.goto(sites[arm].url("/page"))
             ready(page)
             after = None if first is None else pid_of(session)
-            return page.eval(case.READ_JS)["times"], page.eval(PAGE_SIZE), None if first is None else after != first
+            read = page.eval(case.READ_JS)
+            seen(arm, page.eval(VALUES_JS))
+            seen(arm, {"snapshots": hashlib.sha256("".join(read["snapshots"]).encode("utf-8")).hexdigest()[:16],
+                       "types": read["types"]})
+            return read["times"], page.eval(PAGE_SIZE), None if first is None else after != first
 
     marionettes, size, shape, red = {}, None, None, False
     try:
         for arm in arms:                    # the first arm of ours gives the size every window is sized to
-            if arm not in ("ours", "ours-client", "ours-client-2s"):
+            if arm not in ("ours", "pila", "ours-client", "ours-client-2s"):
                 continue
             try:
-                persistent = arm == "ours"
+                persistent = arm in ("ours", "pila")
                 profile = launch(arm, persistent)
                 # NewSession is answered only once a window exists, and the engine starts with none (-silent). The first
                 # window stays open, as the one Mozilla's release holds: the session asks NewWindow from it.
