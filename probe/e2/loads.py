@@ -4,13 +4,16 @@ A measurement, not a test, never merged. Every arm runs ``_measure`` of
 ``tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py`` unchanged (the page of the hits, then the
 rounds of SMALL and LARGE loads in one window). What is added is the arms, and the count of the body files the engine keeps.
 
-Arms
+Arms (the copies of the engine are made by probe/e2/variants.py, every one with its omni.ja written by the same code)
   retail        Mozilla's release, Marionette alone, as the test drives it.
-  engine        the engine under test started the same way: Marionette alone, the profile of retail.
-  engine-prefs  the same, and the profile and the environment also hold what a launch of the product sets (read from one launch).
-  ours          the package with the engine, as the test drives it: the client listens to nothing.
-  ours-failed   the same with ``context.on("requestfailed")``: the engine observes the requests and keeps no body.
-  ours-bodies   the same with ``context.on("request" / "response" / "requestfinished")``: the engine keeps the bodies.
+  engine        the unchanged copy started the same way: Marionette alone, the profile of retail.
+  ours          the package with the unchanged copy, as the test drives it: the client listens to nothing.
+  ours-nofilter the same with the proxy channel filter of the JavaScript never registered.
+  ours-nostart  the same with the one ``.start(`` call of NetworkObserver.js not made.
+  ours-neither  the same with both.
+
+After the readings, the client of each arm of ours listens to the requests of one more SMALL load and counts them: a copy
+without the start call tells its client of none, which shows that the copy that ran is the changed one.
 
 ``--machine N`` rotates the order of the arms. Rows: ``TRIAL {json}``, numbers and names of arms only. Times in ms.
 
@@ -31,8 +34,8 @@ HERE = Path(__file__).resolve().parent
 WRAPPER = Path(os.environ.get("WRAPPER_DIR") or "wrapper").resolve()
 sys.path[:0] = [str(WRAPPER / "tests"), str(WRAPPER / "scripts")]
 
-ARMS = ("ours", "retail", "engine", "engine-prefs", "ours-failed", "ours-bodies")
-LISTENS = {"ours": (), "ours-failed": ("requestfailed",), "ours-bodies": ("request", "response", "requestfinished")}
+ARMS = ("ours", "ours-nofilter", "ours-nostart", "ours-neither", "retail", "engine")
+VARIANT = {"ours": "ours", "ours-nofilter": "nofilter", "ours-nostart": "nostart", "ours-neither": "neither", "engine": "ours"}
 
 #: How many files of bodies the engine keeps for its client in this profile.
 COUNT_JS = """
@@ -86,34 +89,22 @@ def told(error):
     return "%s at %s: %s" % (type(error).__name__, where, str(error).replace("\n", " ")[:200])
 
 
-def product_prefs(case, binary):
-    """One launch of the product, as the test starts it: the prefs of its profile, the environment it adds (both kept in
-    memory, never printed) and the content area of its window."""
-    import psutil
-    from invisible_core._headless import DESKTOP_ENV
+def copy_of(arm):
+    """The executable of the copy of the engine an arm runs, with its seal made current."""
+    copies = Path(os.environ["VARIANTS_DIR"])
+    os.environ["INVISIBLE_SEAL_FILE"] = str(copies / (VARIANT[arm] + ".seal.json"))
+    return str(copies / VARIANT[arm] / ("firefox.exe" if sys.platform == "win32" else "firefox"))
 
-    with case.launch_case(binary, case.CASE, **case._marionette.launch()) as browser:
-        context = browser.new_context()
-        page = context.new_page()
+
+def content_area(case):
+    """The content area of the window of the product, as the test starts it."""
+    with case.launch_case(copy_of("ours"), case.CASE, **case._marionette.launch()) as browser:
+        page = browser.new_context().new_page()
         chrome = case.Chrome(page)
         try:
-            content = case.PlaywrightDriver(page, chrome).scales()["chrome_inner"]
+            return case.PlaywrightDriver(page, chrome).scales()["chrome_inner"]
         finally:
             chrome.close()
-        for process in psutil.process_iter(["cmdline"]):
-            argv = process.info["cmdline"] or []
-            if "-juggler-pipe" in argv and "-contentproc" not in argv and "-profile" in argv:
-                profile = Path(argv[argv.index("-profile") + 1])
-                prefs = {}
-                for line in (profile / "user.js").read_text(encoding="utf-8").splitlines():
-                    if line.startswith('user_pref("') and line.endswith(");"):
-                        name, value = json.loads("[%s]" % line[len("user_pref("):-2])
-                        if not name.startswith(("marionette.", "remote.")):
-                            prefs[name] = value
-                extra = {key: value for key, value in process.environ().items()
-                         if os.environ.get(key) != value and key != DESKTOP_ENV and not key.startswith(("=", "XRE_"))}
-                return prefs, extra, content
-    raise AssertionError("no running browser of the product found")
 
 
 def kept_files(case, site, driver):
@@ -129,50 +120,47 @@ def measure(case, site, driver):
     return record, files, phases(case, site, driver)
 
 
-def run_arm(case, site, arm, binary, prefs, extra, content):
-    if arm in LISTENS:
-        with case.launch_case(binary, case.CASE, **case._marionette.launch()) as browser:
+def run_arm(case, site, arm, content):
+    if arm.startswith("ours"):
+        with case.launch_case(copy_of(arm), case.CASE, **case._marionette.launch()) as browser:
             context = browser.new_context()
-            for event in LISTENS[arm]:
-                context.on(event, lambda _: None)
             page = context.new_page()
             chrome = case.Chrome(page)
             try:
-                return measure(case, site, case.PlaywrightDriver(page, chrome))
+                driver = case.PlaywrightDriver(page, chrome)
+                measured = measure(case, site, driver)
+                seen = []
+                context.on("request", seen.append)
+                case._load(site, driver, "small")
+                return measured + (len(seen),)
             finally:
                 chrome.close()
-    executable = case.retail_executable() if arm == "retail" else binary
-    added = extra if arm == "engine-prefs" else {}
-
-    class Session(case.RetailSession):
-        def _launch(self, env, more=()):
-            super()._launch(dict(env, **added), more)
-
-    with Session(executable, case.CASES[case.CASE][0], prefs=prefs if arm == "engine-prefs" else None, hidden=True) as session:
+    executable = case.retail_executable() if arm == "retail" else copy_of(arm)
+    with case.RetailSession(executable, case.CASES[case.CASE][0], hidden=True) as session:
         driver = case.RetailDriver(session)
         driver.content = content
         case._size_as_ours(driver)
-        return measure(case, site, driver)
+        return measure(case, site, driver) + (None,)
 
 
 def run(machine):
     import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as case
 
     os.environ.setdefault("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
-    binary = os.environ["FF_EXE"]
-    prefs, extra, content = product_prefs(case, binary)
-    row(kind="note", machine=machine, prefs_set=len(prefs), content=content)
+    content = content_area(case)
+    row(kind="note", machine=machine, content=content)
     shift = (machine - 1) % len(ARMS)
     with case._Site() as site:
         for turn, arm in enumerate(ARMS[shift:] + ARMS[:shift]):
             try:
-                record, files, told_phases = run_arm(case, site, arm, binary, prefs, extra, content)
+                record, files, told_phases, seen = run_arm(case, site, arm, content)
             except Exception as error:      # noqa: BLE001  one arm that fails leaves the others
                 row(kind="error", machine=machine, arm=arm, error=told(error))
                 continue
             stats = record["statistics"]
             row(kind="arm", machine=machine, arm=arm, turn=turn, load_SMALL=stats["load_SMALL"], y=stats["y"], x=stats["x"],
-                body_files=files, hit_before=round(stats["hit"]["before"], 3), hit_after=round(stats["hit"]["after"], 3))
+                body_files=files, requests_seen=seen, hit_before=round(stats["hit"]["before"], 3),
+                hit_after=round(stats["hit"]["after"], 3))
             row(kind="phases", machine=machine, arm=arm, phases=told_phases)
             row(kind="raw", machine=machine, arm=arm, small_loads=stats["small_loads"], load_diffs=stats["load_diffs"])
 
@@ -226,9 +214,10 @@ def report(folder):
         print("PHASES %s %s | %s" % (leg, arm, " | ".join(
             "%s %+.2f" % (name, statistics.fmean(values)) for (l, a, name), values in diffs.items()
             if (l, a) == (leg, arm) and values)))
-    print("\n== body files the engine keeps after a LARGE load")
+    print("\n== body files after a LARGE load / requests the client is told of in a SMALL load")
     for (leg, machine), arms in sorted(rows.items()):
-        print("%s %d | %s" % (leg, machine, " | ".join("%s %s" % (arm, arms[arm]["body_files"]) for arm in ARMS if arm in arms)))
+        print("%s %d | %s" % (leg, machine, " | ".join(
+            "%s %s / %s" % (arm, arms[arm]["body_files"], arms[arm]["requests_seen"]) for arm in ARMS if arm in arms)))
 
 
 def main():

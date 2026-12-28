@@ -1,18 +1,18 @@
-name: probe-e2-f419
+name: probe-e2-f419-arms
 
 # A measurement, never merged: the time of a load of 100 small scripts with the engine under test against Mozilla's
-# release, and which part of ours it comes from. probe/e2/loads.py says what each arm does. The `trials` job is the
+# release, with and without two calls of the JavaScript of the engine. probe/e2/loads.py says what each arm does. The `trials` job is the
 # measure, `report` the table.
 
 on:
   push:
-    branches: [probe/e2-f419]
+    branches: [probe/e2-f419-arms]
 
 permissions:
   contents: read
 
 concurrency:
-  group: probe-e2-f419
+  group: probe-e2-f419-arms
   cancel-in-progress: true
 
 env:
@@ -27,7 +27,7 @@ jobs:
   trials:
     name: ${{ matrix.leg }} ${{ matrix.machine }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       max-parallel: 6
@@ -115,8 +115,15 @@ jobs:
           echo "INVISIBLE_CORE_AUTOFIX=off" >> "$GITHUB_ENV"
           echo "INVISIBLE_CORE_PIN=allow" >> "$GITHUB_ENV"
           python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
-          python -m invisible_core seal --binary "$FF_EXE" --tag "$SEAL_TAG" -o gate.seal.json
-          echo "INVISIBLE_SEAL_FILE=$PWD/gate.seal.json" >> "$GITHUB_ENV"
+          copies="$RUNNER_TEMP/copies"
+          exe=firefox
+          if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; exe=firefox.exe; fi
+          python probe/e2/variants.py ff "$copies"
+          for variant in ours nofilter nostart neither; do
+            python -m invisible_core seal --binary "$copies/$variant/$exe" --tag "$SEAL_TAG" -o "$copies/$variant.seal.json"
+          done
+          echo "VARIANTS_DIR=$copies" >> "$GITHUB_ENV"
+          echo "INVISIBLE_SEAL_FILE=$copies/ours.seal.json" >> "$GITHUB_ENV"
           (cd wrapper && python scripts/ci_lab_geoip.py build --pin ci/geoip.json)
           (cd wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json)
       - name: The measure
