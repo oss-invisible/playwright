@@ -125,7 +125,7 @@ jobs:
         with:
           artifact: ${{ needs.core-on-index.outputs.artifact }}
       # The resolver of the key (ci_round.UV): it answers for every system and Python of the round, not only for this runner.
-      - run: python -m pip install --quiet "uv==0.14.0"
+      - run: python -m pip install --require-hashes -r ci/py-lock/route.txt
       # The key names the patch series of the engine. A pull request from a fork cannot read it, so it has no key and runs its round.
       - name: The token of the engine's repository
         id: series
@@ -1353,7 +1353,18 @@ jobs:
           artifact: ${{ needs.core-on-index.outputs.artifact }}
       # What this job builds is what a release uploads. Its tools come from the lock with hashes, and the build is not isolated: hatchling is
       # the locked one, not what the index serves at that minute.
-      - run: python scripts/release_lock.py install
+      # A line carries a pointer, and publish.yml installs the wheel of the run it names, refused when it is not the core pyproject.toml pins. The round
+      # that signs the tree of the line installs it the same way, so such a pointer is red before release/N.x has moved.
+      - name: the tools of the build, and on a line the core its pointer names
+        env:
+          CORE_REF: ${{ inputs.core_ref }}
+        run: |
+          set -euo pipefail
+          if [ -f ci/engine-candidate.json ] && [ -z "$CORE_REF" ]; then
+            python scripts/release_lock.py install --core-wheel "$RUNNER_TEMP/core-dist"
+          else
+            python scripts/release_lock.py install
+          fi
       - run: python -m build --no-isolation
       - name: twine check
         run: twine check dist/*

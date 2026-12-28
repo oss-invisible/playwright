@@ -52,6 +52,42 @@ def test_a_commit_that_carries_more_than_the_register_is_not_skipped(tmp_path, m
     assert release_line.released_commit("HEAD") == head
 
 
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=publish-again-test", "-c", "commit.gpgsign=false", *args],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _merged_pull_request(repo: Path, line: str, *commits: tuple) -> str:
+    """The commits, (subject, file, ...), on a branch off the line, merged as a pull request is: a commit of its own with two parents."""
+    _git(repo, "checkout", "--quiet", "-b", "ledger-branch", line)
+    for subject, *names in commits:
+        _commit(repo, subject, *names)
+    _git(repo, "checkout", "--quiet", "--detach", line)
+    _git(repo, "merge", "--quiet", "--no-ff", "-m", "Merge pull request #7 from oss-invisible/ledger/79.67.0", "ledger-branch")
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def test_the_released_commit_is_under_the_merged_pull_request_of_the_ledger(tmp_path, monkeypatch):
+    released = _commit(tmp_path, "the release pull request", "pyproject.toml", "CHANGELOG.md")
+    _merged_pull_request(tmp_path, released,
+                         ("record 79.67.0 as published", "PUBLISHED.json", "CHANGELOG.md"),
+                         ("ci: the published set after 79.67.0", "ci/py-lock/published.txt"))
+    monkeypatch.chdir(tmp_path)
+    assert release_line.released_commit("HEAD") == released
+
+
+@pytest.mark.parametrize("commits", [
+    (("record 79.67.0 as published", "PUBLISHED.json", "src/code.py"),),
+    (("a change", "PUBLISHED.json"),),
+    (("a change", "CHANGELOG.md"), ("record 79.67.0 as published", "PUBLISHED.json", "CHANGELOG.md")),
+])
+def test_a_merge_that_carries_more_than_the_register_is_not_skipped(tmp_path, monkeypatch, commits):
+    released = _commit(tmp_path, "the release pull request", "pyproject.toml")
+    head = _merged_pull_request(tmp_path, released, *commits)
+    monkeypatch.chdir(tmp_path)
+    assert release_line.released_commit("HEAD") == head
+
+
 def _job(name: str) -> str:
     text = (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
     return re.search(rf"^  {name}:\n(?:(?:    .*)?\n)+", text, re.M).group(0)

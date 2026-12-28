@@ -739,12 +739,14 @@ def test_the_tree_moves_to_the_commit_the_road_named(tmp_path, replay, head, nam
 
 
 def test_the_published_set_lands_on_the_branch_that_took_the_ledger_entry(tmp_path):
-    # The job moves to that branch with a step of its own, from a checkout of the commit of the run that is one commit deep.
+    # The job moves to that branch with a step of its own, from a checkout of the commit of the run that is one commit deep. It is the branch of the
+    # publication, `ledger/<version>`, for both commits: one pull request brings them to the line.
     steps = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["published-set"]["steps"]
     assert label(steps[0]) == "actions/checkout" and not steps[0].get("with")
     by_name = {label(s): s for s in steps}
     move, write = by_name["the branch that took the ledger entry"], by_name["write the published set, and commit it"]
-    assert move["env"]["BRANCH"] == write["env"]["BRANCH"] == "${{ needs.upload.outputs.branch }}"
+    assert move["env"]["VERSION"] == write["env"]["VERSION"] == "${{ needs.already-published.outputs.version }}"
+    assert write["env"]["BRANCH"] == "${{ needs.upload.outputs.branch }}", "the line the messages of the step name"
 
     origin, seed, work = tmp_path / "origin.git", tmp_path / "seed", tmp_path / "work"
     seed.mkdir()
@@ -760,14 +762,14 @@ def test_the_published_set_lands_on_the_branch_that_took_the_ledger_entry(tmp_pa
         git("commit", "-q", "-m", subject)
         return git("rev-parse", "HEAD")
 
-    ledger_parent = commit("the ledger entry", "old\n")
-    git("checkout", "-q", "-b", "release/79.x")
+    released = commit("the release pull request", "old\n")
+    git("branch", "release/79.x")
+    git("checkout", "-q", "-b", "ledger/79.70.0")
     ledger = commit("record 79.70.0 as published", "older\n")
     git("checkout", "-q", "main")
     git("clone", "-q", "--bare", str(seed), str(origin))
     git("clone", "-q", "--depth=1", "--branch=main", origin.as_uri(), str(work))
     work_git, work_env = _git_in(work)
-    work_git("checkout", "-q", "--detach", ledger_parent)
 
     (tmp_path / "step.sh").write_text(move["run"] + "\n" + write["run"], encoding="utf-8", newline="\n")
     real = pathlib.Path(sys.executable).as_posix()
@@ -779,9 +781,37 @@ def test_the_published_set_lands_on_the_branch_that_took_the_ledger_entry(tmp_pa
                          capture_output=True, text=True, timeout=60)
     assert ran.returncode == 0, ran.stdout + ran.stderr
     served = _git_in(origin)[0]
-    assert served("rev-parse", "release/79.x^") == ledger, "the set is not committed on top of the branch that took the ledger entry"
-    assert served("show", "release/79.x:ci/py-lock/published.txt") == "new"
-    assert served("rev-parse", "main") == ledger_parent, "the set is pushed on another branch"
+    assert served("rev-parse", "ledger/79.70.0^") == ledger, "the set is not committed on top of the ledger entry"
+    assert served("show", "ledger/79.70.0:ci/py-lock/published.txt") == "new"
+    assert served("rev-parse", "release/79.x") == served("rev-parse", "main") == released, "a line is pushed"
+
+
+def test_the_ledger_entry_goes_on_a_branch_of_its_own_and_the_run_says_its_pull_request(tmp_path):
+    steps = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["upload"]["steps"]
+    (step,) = [s for s in steps if label(s) == "push the ledger entry"]
+    origin, work = tmp_path / "origin.git", tmp_path / "work"
+    work.mkdir()
+    git, env = _git_in(work)
+    git("init", "-q", "-b", "release/79.x")
+    git("commit", "-q", "--allow-empty", "-m", "the release pull request")
+    released = git("rev-parse", "HEAD")
+    git("clone", "-q", "--bare", str(work), str(origin))
+    git("remote", "add", "origin", origin.as_uri())
+    git("commit", "-q", "--allow-empty", "-m", "record 79.70.0 as published")
+    ledger = git("rev-parse", "HEAD")
+    (tmp_path / "step.sh").write_text("set -e\n" + step["run"], encoding="utf-8", newline="\n")
+    summary = tmp_path / "summary.md"
+    ran = subprocess.run([_bash(), (tmp_path / "step.sh").as_posix()], cwd=work,
+                         env=dict(env, BRANCH="release/79.x", VERSION="79.70.0", GITHUB_REPOSITORY="o/r", GITHUB_STEP_SUMMARY=summary.as_posix()),
+                         capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    served = _git_in(origin)[0]
+    assert served("rev-parse", "ledger/79.70.0") == ledger
+    assert served("rev-parse", "release/79.x") == released, "the line is pushed"
+    said = summary.read_text(encoding="utf-8")
+    assert ('gh pr create -R o/r --base release/79.x --head ledger/79.70.0 --title "record 79.70.0 as published" --body ""') in said
+    upload = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["upload"]
+    assert "pull-requests" not in upload["permissions"] and "api.github.com" not in step["run"] and "secrets." not in step["run"]
 
 
 def test_a_replay_installs_from_the_lock_of_the_change_and_says_which_files_are_of_it(tmp_path):

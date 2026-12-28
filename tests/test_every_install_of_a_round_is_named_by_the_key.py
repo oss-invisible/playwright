@@ -36,6 +36,7 @@ pytestmark = pytest.mark.unit
 
 ROOT = WORKFLOWS.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import ci_py_lock  # noqa: E402
 import ci_round  # noqa: E402
 
 DOCUMENTS = every_workflow()
@@ -557,8 +558,11 @@ def test_the_resolution_covers_every_python_the_package_accepts(tmp_path, monkey
 
 def test_the_route_installs_the_resolver_at_its_version_before_it_asks():
     route = (WORKFLOWS / "tests.yml").read_text(encoding="utf-8").split("\n  route:\n")[1].split("\n  static:\n")[0]
-    install = 'python -m pip install --quiet "%s"' % ci_round.UV
+    install = "python -m pip install --require-hashes -r ci/py-lock/route.txt\n"
     assert install in route and route.index(install) < route.index("python scripts/ci_round.py")
+    assert "uv==" not in route, "the resolver of the key comes from its hashed lock, not from the index by its version alone"
+    locked = ci_py_lock.parse_lock((ROOT / "ci" / "py-lock" / "route.txt").read_text(encoding="utf-8"))
+    assert [("%s==%s" % (name, version), bool(hashes)) for name, version, _, hashes in locked] == [(ci_round.UV, True)]
 
 
 def test_a_resolution_that_names_nothing_gives_no_key(tmp_path):

@@ -43,7 +43,7 @@ on:
         required: false
         default: false
         type: boolean
-  # tests.yml calls this file on every push of main and every pull request (and branch.yml, release-line.yml and core-follow.yml call it through
+  # tests.yml calls this file on every push of main and every pull request (and branch.yml calls it through
   # tests.yml): `gate` waits for it. The inputs of the dispatch read as empty there.
   # tests.yml calls it twice more on a pull request that raises the version (scripts/ci_hunt.py): `copy` keeps the artifacts and the concurrency group
   # of the two copies apart, they are in one run.
@@ -687,6 +687,10 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The GeoIP database made by the repository, as on the Linux run (no download, the same bytes every run): this job's verdict is reused.
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
       # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
       - name: A tracking key for the browsers of this job
         shell: bash
@@ -702,6 +706,12 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: INVPW_BINARY_PATH="$FF" python -u -m pytest -m e2e -p no:cacheprovider -v tests/test_control_a_selects_all_in_a_field_e2e.py
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        shell: bash
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
       - name: What Windows Error Reporting kept of a crashing python.exe (size, faulting module, in the evidence)
         if: always()
         shell: bash
@@ -775,6 +785,10 @@ jobs:
           sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The GeoIP database made by the repository, as on the Linux run (no download, the same bytes every run).
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
       - name: The published engine (the old package)
         timeout-minutes: 8
         run: |
@@ -898,6 +912,10 @@ jobs:
           python -m pip install ".[dev]"
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The GeoIP database made by the repository, as on the Linux run (no download, the same bytes every run): this job's verdict is reused.
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
       # The key of the browsers started outside pytest; a pull request of a fork has no secret, and this step says so.
       - name: A tracking key for the browsers of this job
         shell: bash
@@ -921,6 +939,12 @@ jobs:
         run: |
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/e2e_args.txt")
           python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/run_e2e.py "$FF" "${ARGS[@]}"
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        shell: bash
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
       - name: What Windows Error Reporting kept of a crashing python.exe (size, faulting module, in the evidence)
         if: always()
         shell: bash
