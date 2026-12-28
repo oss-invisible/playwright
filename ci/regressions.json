@@ -8575,5 +8575,16 @@
   "fix": "oss-invisible/playwright@33a8ea91aa5091e15344764f6d77ca748868551c",
   "pr": "oss-invisible/playwright#840",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_a_page_silent_in_the_first_round_is_judged_on_the_second_in_whatever_it_differed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the judge of the web-platform-tests bank kept a page red for a difference of its first round although the page had gone to the second round because retail was silent there, and the second round measured ours and retail alike: only the mixed differences were judged again",
+  "fix": "oss-invisible/playwright@bb3e0bc3e88f5a049641a4a3b6a334aedc18e39c",
+  "pr": "oss-invisible/playwright#845",
+  "added": "2026-12-28"
  }
 ]
