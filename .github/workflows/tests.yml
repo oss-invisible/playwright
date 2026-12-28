@@ -5,8 +5,9 @@ on:
     # engine/**: the round of a LINE, on the engine of the train (ci/engine-candidate.json). It runs every suite of the browser and of the built package and
     # signs the verdict that publish.yml promotes on.
     branches: [main, 'engine/**']
+  # release/**: most merges go there. A round of a pull request into a release branch compares with that branch, not with main (job `route`).
   pull_request:
-    branches: [main]
+    branches: [main, 'release/**']
   # The merge queue of main: GitHub builds a queue entry on a branch of its own (gh-readonly-queue/main/...) and asks for `gate` there.
   # A queue run is judged as a pull request is, with the same jobs and the same verdict
   # (tests/test_the_round_of_the_merge_queue_runs_the_jobs_of_a_pull_request.py).
@@ -19,8 +20,19 @@ on:
         required: false
         default: false
         type: boolean
-  # branch.yml runs this file on the push of a branch that has no pull request.
+      core_ref:
+        description: "a commit of oss-invisible/core (40 hex) to build the core from and run the whole round on"
+        required: false
+        default: ""
+        type: string
+  # branch.yml runs this file on the push of a branch that has no pull request, with `short`.
   workflow_call:
+    inputs:
+      short:
+        description: "run the short check alone"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -51,6 +63,151 @@ env:
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
+  # ── THE SHORT CHECK COMES FIRST ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  # The jobs that `short` waits for answer in a few minutes, and every long job of this file waits for `short`: an error that can be seen in a few
+  # minutes starts nothing else. When `short` is green the long jobs start together and run to their end. A push of a branch with no pull request
+  # runs the short check alone; a push of main, a queue entry and a branch push whose tree was judged already run nothing (job `route`).
+  #
+  # The image of each runner is part of the key of a round (scripts/ci_round.py): another image is another round.
+  image-linux:
+    name: the runner image (linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - id: image
+        run: echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+  image-windows:
+    name: the runner image (windows)
+    runs-on: windows-latest
+    timeout-minutes: 3
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - id: image
+        shell: bash
+        run: echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+  # The branch this tree is compared with, the key of what would be judged, and whether a green run judged it already (scripts/ci_round.py).
+  route:
+    name: the route of this round
+    needs: [core-on-index, image-linux, image-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      mode: ${{ steps.route.outputs.mode }}
+      base: ${{ steps.route.outputs.base }}
+      key: ${{ steps.route.outputs.key }}
+      run: ${{ steps.route.outputs.run }}
+      tree: ${{ steps.route.outputs.tree }}
+      lists: ${{ steps.route.outputs.lists }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: the line, the key of what would be judged, and whether it is judged already
+        id: route
+        env:
+          ROUND_EVENT: ${{ github.event_name }}
+          ROUND_REF: ${{ github.ref }}
+          ROUND_BRANCH: ${{ github.head_ref || github.ref_name }}
+          ROUND_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          ROUND_QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          SHORT: ${{ inputs.short }}
+          CORE_SOURCE: ${{ needs.core-on-index.outputs.source }}
+          CORE_SHA: ${{ needs.core-on-index.outputs.core_sha }}
+          IMAGE_LINUX: ${{ needs.image-linux.outputs.image }}
+          IMAGE_WINDOWS: ${{ needs.image-windows.outputs.image }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci_round.py
+
+  # What reads files alone: ruff, and the rules every workflow of the organization keeps (the action of the core).
+  static:
+    name: the static checks and the workflow rules
+    needs: route
+    if: needs.route.outputs.mode != 'reuse'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: the third-party packages from the lock
+        run: python -m pip install --require-hashes -r ci/py-lock/gate.txt
+
+      - name: undefined names and duplicate definitions
+        # F821 (undefined name) and F811 (redefinition) only. Not a style pass:
+        # these two are the rules that catch a name that cannot resolve, which
+        # `from __future__ import annotations` hides in an annotation and which
+        # a suite only finds if it happens to execute that line. Both bit on
+        # 2026-07-28 - a `throwaway_venv` used and imported nowhere took a
+        # user-install job red at RUNTIME, and six annotations named a type that
+        # was defined in no module at all.
+        #
+        # Zero violations in all three repos when this was added, so it is a
+        # gate rather than a cleanup backlog. Keep it that way.
+        run: |
+          python -m ruff check --select F821,F811,F601 --no-cache --output-format concise .
+
+      - name: closures made in a loop bind the loop variables they read
+        # B023 only, on tests/ and scripts/. The defect it forbids is a closure
+        # made in a loop that reads a loop variable when it is called later, so
+        # it reads the value of a later turn: the DNS server of the dual-stack
+        # lab held an answer and then sent it to the client of the last
+        # question it had read (tests/_dualstack_dns.py, a lambda over the
+        # loop's `peer` called by a timer).
+        #
+        # Zero violations when this was added, so it is a gate rather than a
+        # cleanup backlog. Keep it that way.
+        run: python -m ruff check --select B023 --no-cache --output-format concise tests scripts
+
+      - name: the rules every workflow of this repository keeps
+        uses: oss-invisible/core/.github/actions/workflow-rules@a7c2948a630aa7c838ea0808e1c6a90d095de3d1 # core main, the workflow-rules action
+        with:
+          short-check: tests.yml:short
+          exceptions: |
+            tests.yml:image-linux = the image of the runner is part of the key of the round, read before the round is chosen
+            tests.yml:image-windows = the image of the runner is part of the key of the round, read before the round is chosen
+            tests.yml:core-on-index = the core of the round, which every check installs
+            tests.yml:route = it chooses what the round runs
+            tests.yml:static = a part of the short check
+            tests.yml:english = a part of the short check
+            tests.yml:claims = a part of the short check
+            tests.yml:way-in = a part of the short check
+            tests.yml:install-job = a part of the short check
+            tests.yml:docs-api = a part of the short check
+            tests.yml:wheel = a part of the short check
+            tests.yml:list-against-main = a part of the short check
+            tests.yml:version = a part of the short check
+            tests.yml:noreply-identity = a part of the short check
+            tests.yml:changed-tests = a part of the short check
+            tests.yml:version-raised = a part of the short check
+            tests.yml:unit-first = a part of the short check
+            tests.yml:unit-judge = a part of the short check
+            branch.yml:route = it chooses which round a push starts and runs no check; the round it starts begins with the short check
+            core-on-index.yml = it answers whether the core of the pin is on the index and runs no check of its own; its caller decides what waits for it
+            firefox-launch-matrix.yml = its own run starts on a change to this file or by hand; inside another round its caller decides what it waits for
+            noreply-identity.yml = it reads only the identities of a pushed tag
+            publish-wiki.yml = it publishes the wiki from main after the round of the pull request; it judges no code
+            publish.yml = the release road: it runs on a push to release/** after the round of the merged pull request, and its jobs publish or check what was already proved
+            published-set.yml = it reads only the index, on the pull request that touches its lock or its script; it installs nothing
+            real-sites.yml = it starts on a change to its own list and scripts, or when another workflow calls it; inside another round its caller decides what it waits for
+            user-install.yml = it starts on a change to PUBLISHED.json or by hand; inside another round its caller decides what it waits for
+            linux-deps.yml = it downloads system packages for the job that called it
+            release-pr.yml = its checks need `build`, which first waits for the short check of tests.yml on the same commit: a `needs` cannot cross into another workflow
+            scratch-branches.yml = a one-minute verdict on the name and the base of a pull request to release/**; it installs nothing
+
   # The gate was written FOR this repository on 2026-08-27, after 549 lines of
   # Italian shipped here in one subsystem and 852 more were found in 33 files
   # that were already public. It had been wired nowhere: not into tests.yml, not
@@ -71,7 +228,8 @@ jobs:
     # this repository: the script was a COPY, one here and one in AIHawk, and the
     # copies drifted - this one never gained the `.js/.css/.html` coverage the
     # other did. So this job needs the pinned core on the index, like `unit`.
-    needs: core-on-index
+    needs: [core-on-index, route]
+    if: needs.route.outputs.mode != 'reuse'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
@@ -104,7 +262,8 @@ jobs:
   # and without a declaration it is the README, which is also what PyPI shows.
   claims:
     name: the README promises nothing it cannot support
-    needs: core-on-index
+    needs: [core-on-index, route]
+    if: needs.route.outputs.mode != 'reuse'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
@@ -134,7 +293,8 @@ jobs:
   # Markdown, the issue templates and the string literals of src/.
   way-in:
     name: every install instruction is uv
-    needs: core-on-index
+    needs: [core-on-index, route]
+    if: needs.route.outputs.mode != 'reuse'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
@@ -165,7 +325,8 @@ jobs:
   # variable the pinned core's library reads.
   install-job:
     name: the user-install job runs on the ledger pull request
-    needs: core-on-index
+    needs: [core-on-index, route]
+    if: needs.route.outputs.mode != 'reuse'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
@@ -206,9 +367,11 @@ jobs:
       caller: tests
 
   # The web-platform-tests in this wrapper and in retail Firefox (web-tests.yml). The gate needs it.
+  # From here down: the long jobs. None starts until `short` is green; a status function (`!cancelled()`) keeps a skip far above them (the jobs that
+  # are skipped on purpose, as `version` outside a pull request) from skipping them without a word.
   web-tests:
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
+    needs: [core-on-index, route, short]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full' && needs.core-on-index.outputs.available == 'true'
     uses: ./.github/workflows/web-tests.yml
     with:
       release: ${{ startsWith(github.ref, 'refs/heads/engine/') }}
@@ -218,8 +381,8 @@ jobs:
 
   # The times of a long page in the published package, this one and retail Firefox, judged over several machines (two-looks.yml). The gate needs it.
   two-looks:
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
+    needs: [core-on-index, route, short]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full' && needs.core-on-index.outputs.available == 'true'
     uses: ./.github/workflows/two-looks.yml
     with:
       core_artifact: ${{ needs.core-on-index.outputs.artifact }}
@@ -235,8 +398,8 @@ jobs:
   # An early answer, not the verdict: the test files this change touches run alone, a few minutes into the round, so a red in one of them is seen before the
   # suites that hold it end. .github/workflows/changed-tests.yml says what it runs.
   changed-tests:
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && github.ref != 'refs/heads/main'
+    needs: [core-on-index, route]
+    if: needs.core-on-index.outputs.available == 'true' && github.ref != 'refs/heads/main' && needs.route.outputs.mode != 'reuse'
     uses: ./.github/workflows/changed-tests.yml
     with:
       artifact: ${{ needs.core-on-index.outputs.artifact }}
@@ -245,6 +408,8 @@ jobs:
   # and `gate` wants every one green. Any other one runs what it ran before. A file that does not say its version is a red, never a skip.
   version-raised:
     name: is the version raised
+    needs: route
+    if: needs.route.outputs.mode != 'reuse'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -254,6 +419,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
       - name: main, as it is now
         run: python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+      # A pull request into a release branch: what reads `origin/main` below reads that branch.
+      - name: the base of this round, when it is not main
+        if: needs.route.outputs.base != 'main'
+        env:
+          BASE_BRANCH: ${{ needs.route.outputs.base }}
+        run: python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "+$BASE_BRANCH:refs/remotes/origin/main"
       - name: the version of this tree against the version of main
         id: raised
         env:
@@ -266,15 +437,21 @@ jobs:
   # The workflows of the browser, called here so that the one verdict (`gate`) waits for them: they have no trigger of their own on a push or a pull request.
   # The job is named `e2e`: scripts/e2e_is_green.py reads the check-runs of a commit by that word.
   e2e:
+    needs: [route, short]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full'
     uses: ./.github/workflows/e2e.yml
     secrets: inherit
 
   fakeweb:
+    needs: [route, short]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full'
     uses: ./.github/workflows/fakeweb.yml
     secrets: inherit
 
   # The pairs of the distributions; `all` and the start of a published engine are a hand run of linux-images.yml.
   linux-images:
+    needs: [route, short]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full'
     uses: ./.github/workflows/linux-images.yml
     with:
       set: pr
@@ -283,24 +460,24 @@ jobs:
   # The second and the third e2e of a pull request that raises the version; the first is the job `e2e` above. The names do not start with `e2e`.
   copy-2:
     name: copy 2
-    needs: version-raised
-    if: needs.version-raised.outputs.raised == 'true'
+    needs: [version-raised, route, short]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full' && needs.version-raised.outputs.raised == 'true'
     uses: ./.github/workflows/e2e.yml
     with:
       copy: "-copy2"
 
   copy-3:
     name: copy 3
-    needs: version-raised
-    if: needs.version-raised.outputs.raised == 'true'
+    needs: [version-raised, route, short]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full' && needs.version-raised.outputs.raised == 'true'
     uses: ./.github/workflows/e2e.yml
     with:
       copy: "-copy3"
 
   unit:
     name: pytest (${{ matrix.os }}, py${{ matrix.python }}${{ matrix.copy > 1 && format(', copy {0}', matrix.copy) || '' }})
-    needs: [core-on-index, version-raised]
-    if: needs.core-on-index.outputs.available == 'true'
+    needs: [core-on-index, version-raised, route, short]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full' && needs.core-on-index.outputs.available == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
@@ -328,6 +505,8 @@ jobs:
         exclude:
           - { os: windows-latest, python: "3.12" }
           - { os: windows-latest, python: "3.13" }
+          # The first copy of this leg is `unit-first` (six parts) with `unit-judge`, in the short check: no leg runs twice.
+          - { copy: 1, os: ubuntu-latest, python: "3.11" }
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
@@ -342,8 +521,12 @@ jobs:
       # the e2e tests only shrinks). The checkout is one commit deep; without this the comparison has nothing to read and the test says so.
       - name: main, to compare the lists that may only shrink
         shell: bash
+        env:
+          BASE_BRANCH: ${{ needs.route.outputs.base }}
         run: |
           python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          # A pull request into a release branch is judged against that branch: it takes the place of `origin/main` for every reader below.
+          [ "$BASE_BRANCH" = "main" ] || python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "+$BASE_BRANCH:refs/remotes/origin/main"
           # The judge and the registry check at the end of this job read THIS main, by sha: the suite runs for minutes inside this checkout and
           # whatever fetches main there moves origin/main, so a judge that read it by name compared the run with a main merged after it started.
           echo "MAIN_PIN=$(git rev-parse --verify origin/main)" >> "$GITHUB_ENV"
@@ -374,32 +557,6 @@ jobs:
         # every runner instead of only on the one machine that ever ran it by
         # hand.
         run: python -m invisible_core.hooks install
-
-      - name: undefined names and duplicate definitions
-        # F821 (undefined name) and F811 (redefinition) only. Not a style pass:
-        # these two are the rules that catch a name that cannot resolve, which
-        # `from __future__ import annotations` hides in an annotation and which
-        # a suite only finds if it happens to execute that line. Both bit on
-        # 2026-07-28 - a `throwaway_venv` used and imported nowhere took a
-        # user-install job red at RUNTIME, and six annotations named a type that
-        # was defined in no module at all.
-        #
-        # Zero violations in all three repos when this was added, so it is a
-        # gate rather than a cleanup backlog. Keep it that way.
-        run: |
-          python -m ruff check --select F821,F811,F601 --no-cache --output-format concise .
-
-      - name: closures made in a loop bind the loop variables they read
-        # B023 only, on tests/ and scripts/. The defect it forbids is a closure
-        # made in a loop that reads a loop variable when it is called later, so
-        # it reads the value of a later turn: the DNS server of the dual-stack
-        # lab held an answer and then sent it to the client of the last
-        # question it had read (tests/_dualstack_dns.py, a lambda over the
-        # loop's `peer` called by a timer).
-        #
-        # Zero violations when this was added, so it is a gate rather than a
-        # cleanup backlog. Keep it that way.
-        run: python -m ruff check --select B023 --no-cache --output-format concise tests scripts
 
       # The security state is a ready directory of the repository (ci/security-state/, a result with no data, the sha256 in ci/security-state.pin.json): with
       # STEALTHFOX_SECURITY_STATE set the core neither downloads nor generates one.
@@ -568,6 +725,250 @@ jobs:
           fi
           python "$INVISIBLE_CORE_MAIN_CHECKER" check --registry ci/regressions.json "${main_args[@]}" --root . --suites ci/required-suites.json
 
+  # THE UNIT SUITE OF LINUX AND PYTHON 3.11, FIRST, IN SIX PARTS. Parts 1 to 5 are the row of the gate, judged as one run by `unit-judge`; part 6 is
+  # every test file outside the row, and the regression registry. The same lock, core, package and data as `unit`, which runs every other leg after
+  # `short`. One FILE to a worker in every run, for the reason written in `unit`.
+  unit-first:
+    name: pytest first (ubuntu-latest, py3.11, part ${{ matrix.part }} of 6)
+    needs: [core-on-index, route]
+    if: needs.core-on-index.outputs.available == 'true' && needs.route.outputs.mode != 'reuse'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TEMP: /tmp
+      TMP: /tmp
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      # main, for the tests that compare a list of this change with the list of main (tests/test_the_e2e_tests_do_not_wait_on_clocks.py: the debt of
+      # the e2e tests only shrinks). The checkout is one commit deep; without this the comparison has nothing to read and the test says so.
+      - name: main, to compare the lists that may only shrink
+        shell: bash
+        env:
+          BASE_BRANCH: ${{ needs.route.outputs.base }}
+        run: |
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          # A pull request into a release branch is judged against that branch: it takes the place of `origin/main` for every reader below.
+          [ "$BASE_BRANCH" = "main" ] || python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "+$BASE_BRANCH:refs/remotes/origin/main"
+          # The judge and the registry check at the end of this job read THIS main, by sha: the suite runs for minutes inside this checkout and
+          # whatever fetches main there moves origin/main, so a judge that read it by name compared the run with a main merged after it started.
+          echo "MAIN_PIN=$(git rev-parse --verify origin/main)" >> "$GITHUB_ENV"
+
+      # The third-party packages of the unit suite come from the hashed lock of the wrapper (ci/py-lock/gate.txt, ci-03), the one the install job reads, and not from whatever the index
+      # holds the minute the job runs: a new release of a dependency (hyperframe 6.2.0 on 20/12, 38 minutes after a green round on 6.1.0) turned a test of the h2 reader red in every
+      # branch round with no change of ours. It goes BEFORE the wheel of the core and before the package, so that what they ask for (`h2>=4,<5`, `cryptography>=41`, ...) is already
+      # there at the version of the lock and the install of the package below adds only the package itself.
+      - name: the third-party packages from the lock
+        run: python -m pip install --require-hashes -r ci/py-lock/gate.txt
+
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install package + dev extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: arm the pre-push gates
+        # A fresh clone has no core.hooksPath, and the suite says so - the
+        # reminder moved into `invisible_core.testing` on 2026-07-28 and all
+        # three repos that existed then made the assertion (two now, since
+        # invisible_firefox was deleted on 2026-08-18), but only the core's CI
+        # had this step, so both consumers went red on it. Do here what a
+        # developer does once. It also means `python -m invisible_core.hooks install` is exercised on
+        # every runner instead of only on the one machine that ever ran it by
+        # hand.
+        run: python -m invisible_core.hooks install
+
+      # The security state is a ready directory of the repository (ci/security-state/, a result with no data, the sha256 in ci/security-state.pin.json): with
+      # STEALTHFOX_SECURITY_STATE set the core neither downloads nor generates one.
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+
+      # The GeoIP database is made by the repository (scripts/ci_lab_geoip.py: the same bytes on every run, the sha256 in ci/geoip.json), never a
+      # site and never a licensed file: without STEALTHFOX_GEOIP_MMDB the core asks GitHub which database is the latest on every call
+      # (run 43211837926). The variable reaches every later step of the job.
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
+
+      # The regression checker of the core's main (rule ci-14), on every leg: the tests of this repository run it on registries they write
+      # (tests/test_the_regression_registry_is_checked_in_the_pr_round.py reads its path from INVISIBLE_CORE_MAIN_CHECKER and fails when it is absent), and the
+      # step "Check the regression registry" below runs it on ci/regressions.json. Sparse: the checker and its sibling, nothing else. It is moved out of the
+      # workspace (the lint above and the tests walk the workspace; the core's files are not this repository's).
+      - name: The core's main (the regression checker)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: .core-main
+          sparse-checkout: |
+            scripts/ci_regressions.py
+            scripts/ci_skips.py
+          sparse-checkout-cone-mode: false
+
+      - name: The regression checker of the core's main (a core main without it is red)
+        shell: bash
+        run: |
+          if [ ! -f .core-main/scripts/ci_regressions.py ] || [ ! -f .core-main/scripts/ci_skips.py ]; then
+            echo "FAIL the core's main has no scripts/ci_regressions.py or scripts/ci_skips.py. Fix: merge the core's change that adds the regression checker first; this check is never skipped. Rule: ci-14 regression registry"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/core-main"
+          cp .core-main/scripts/ci_regressions.py .core-main/scripts/ci_skips.py "$RUNNER_TEMP/core-main/"
+          rm -rf .core-main
+          echo "INVISIBLE_CORE_MAIN_CHECKER=$RUNNER_TEMP/core-main/ci_regressions.py" >> "$GITHUB_ENV"
+
+      - name: Run pytest (this part of the row of the gate)
+        if: matrix.part != 6
+        shell: bash
+        run: |
+          unset PYTEST_ADDOPTS
+          python scripts/ci_verdict.py args --required ci/required-suites.json --suite wrapper.unit.all.linux --os linux --with-marker | tr -d '\r' > "$RUNNER_TEMP/unit_args.txt"
+          python scripts/ci_unit_parts.py split --args "$RUNNER_TEMP/unit_args.txt" --part ${{ matrix.part }} --of 5 --out "$RUNNER_TEMP/unit_part.txt"
+          python -m pytest "@$RUNNER_TEMP/unit_part.txt" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$RUNNER_TEMP/unit-junit-part${{ matrix.part }}.xml"
+
+      - name: Run pytest (every file outside the row of the gate)
+        if: matrix.part == 6
+        shell: bash
+        run: |
+          unset PYTEST_ADDOPTS
+          python scripts/ci_verdict.py args --required ci/required-suites.json --suite wrapper.unit.all.linux --os linux --with-marker | tr -d '\r' > "$RUNNER_TEMP/unit_args.txt"
+          : > "$RUNNER_TEMP/unit_ignore.txt"
+          while IFS= read -r a; do
+            case "$a" in tests/*::*) ;; tests/*) printf -- '--ignore=%s\n' "$a" >> "$RUNNER_TEMP/unit_ignore.txt" ;; esac
+          done < "$RUNNER_TEMP/unit_args.txt"
+          python -m pytest tests/ "@$RUNNER_TEMP/unit_ignore.txt" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs
+
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        shell: bash
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+
+      - name: the junit of this part
+        if: always() && matrix.part != 6
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: unit-junit-${{ matrix.part }}
+          path: ${{ runner.temp }}/unit-junit-part${{ matrix.part }}.xml
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+
+      # RULE ci-14: every defect that was seen once is closed by a test that failed on the old code, and that test is on a list nobody can shorten
+      # (ci/regressions.json). The checker is the core's, read from the core's main (the step above that names it) and never from this branch (a branch
+      # that edits its own judge passes itself); the registry of main is read at MAIN_PIN (fetched above), so the list only grows. The check does not
+      # depend on the system, so it runs on the Linux leg of Python 3.11 only. A core main without the checker made the step above FAIL: a check that does
+      # not run is red.
+      - name: Check the regression registry
+        if: always() && matrix.part == 6
+        shell: bash
+        run: |
+          main_args=()
+          : "${MAIN_PIN:?the step that fetches main did not run}"
+          if git cat-file -e "$MAIN_PIN:ci/regressions.json" 2>/dev/null; then
+            git show "$MAIN_PIN:ci/regressions.json" > "$RUNNER_TEMP/main-regressions.json"
+            main_args=(--main-registry "$RUNNER_TEMP/main-regressions.json")
+          else
+            echo "ci/regressions.json is not on main yet: the registry is checked without the comparison with main"
+          fi
+          python "$INVISIBLE_CORE_MAIN_CHECKER" check --registry ci/regressions.json "${main_args[@]}" --root . --suites ci/required-suites.json
+
+  unit-judge:
+    name: the unit suite of the short check, judged
+    needs: [route, core-on-index, unit-first]
+    if: ${{ !cancelled() && needs.route.outputs.mode != 'reuse' && needs.core-on-index.outputs.available == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.11"
+
+      # main, for the tests that compare a list of this change with the list of main (tests/test_the_e2e_tests_do_not_wait_on_clocks.py: the debt of
+      # the e2e tests only shrinks). The checkout is one commit deep; without this the comparison has nothing to read and the test says so.
+      - name: main, to compare the lists that may only shrink
+        shell: bash
+        env:
+          BASE_BRANCH: ${{ needs.route.outputs.base }}
+        run: |
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          # A pull request into a release branch is judged against that branch: it takes the place of `origin/main` for every reader below.
+          [ "$BASE_BRANCH" = "main" ] || python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "+$BASE_BRANCH:refs/remotes/origin/main"
+          # The judge and the registry check at the end of this job read THIS main, by sha: the suite runs for minutes inside this checkout and
+          # whatever fetches main there moves origin/main, so a judge that read it by name compared the run with a main merged after it started.
+          echo "MAIN_PIN=$(git rev-parse --verify origin/main)" >> "$GITHUB_ENV"
+
+      - name: the junit of the five parts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: unit-junit-*
+          path: ${{ runner.temp }}/unit-junit-parts
+          merge-multiple: true
+      - name: one junit from the five parts (a part that is missing, or ran nothing, is red)
+        shell: bash
+        run: python scripts/ci_unit_parts.py merge --of 5 --out "$RUNNER_TEMP/unit-junit.xml" "$RUNNER_TEMP/unit-junit-parts"
+
+      # The judge of the engine series' gate on the junit of the step above: the exact count of the row (not one test more, not one less), no skip, every
+      # file of the row passed, and the list only grows against main. The judge and the list it compares with are read from main, never from the branch under
+      # judgment (a branch that edits its own judge or its own list cannot pass itself): a PR that adds a test and does not add its fragment is red here.
+      # The suite launches no browser, so --binary names the interpreter that ran it (the judge wants a file to hash; nothing reads that hash: no --out).
+      - name: Judge the suite wrapper.unit.all (the exact count, with the judge and the list of main)
+        if: always()
+        shell: bash
+        env:
+          SUITE_OS: linux
+        run: |
+          : "${MAIN_PIN:?the step that fetches main did not run}"
+          mkdir -p "$RUNNER_TEMP/main"
+          git show "$MAIN_PIN:scripts/ci_verdict.py" > "$RUNNER_TEMP/main/ci_verdict.py"
+          git show "$MAIN_PIN:ci/required-suites.json" > "$RUNNER_TEMP/main/required-suites.json"
+          if git cat-file -e "$MAIN_PIN:ci/retired-tests.json"; then git show "$MAIN_PIN:ci/retired-tests.json" > "$RUNNER_TEMP/main/retired-tests.json"; fi
+          # The floor of a row is the list plus the fragments of the folder next to it, so main's folder goes next to main's list. While main has no
+          # folder nothing is copied: the judge of main does not know it yet (and once it does, a list with no folder is red there).
+          if git cat-file -e "$MAIN_PIN:ci/required-suites.d"; then
+            mkdir -p "$RUNNER_TEMP/main-fragments"
+            # tar is given no path: on Windows RUNNER_TEMP is D:\a\_temp, which tar cannot open as its -C directory, with or without --force-local
+            # (wrapper #645's and #646's rounds: "Cannot open"); bash's cd takes it, and tar extracts the archive from its stdin where it stands.
+            git archive "$MAIN_PIN" ci/required-suites.d | (cd "$RUNNER_TEMP/main-fragments" && tar -x)
+            mv "$RUNNER_TEMP/main-fragments/ci/required-suites.d" "$RUNNER_TEMP/main/required-suites.d"
+          fi
+          python "$RUNNER_TEMP/main/ci_verdict.py" judge --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --junit "$RUNNER_TEMP/unit-junit.xml" --binary "$(python -c 'import sys; print(sys.executable)')" --main-required "$RUNNER_TEMP/main/required-suites.json"
+
+  # WHAT EVERY LONG JOB WAITS FOR. Green only when every job it names is green; a skip is green only where the round says why (scripts/ci_round.py).
+  short:
+    name: short check
+    needs: [route, core-on-index, static, english, claims, way-in, install-job, docs-api, wheel, list-against-main, noreply-identity, changed-tests, version, version-raised, unit-first, unit-judge]
+    if: ${{ !cancelled() && needs.route.outputs.mode != 'reuse' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - name: every check of the short check is green
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          ROUND_EVENT: ${{ github.event_name }}
+          ROUND_REF: ${{ github.ref }}
+        run: python3 scripts/ci_round.py short
+
   # ONE SINGLE CONTEXT FOR BRANCH PROTECTION. Measured 2026-08-13: this
   # repo's protection required `pytest (windows-latest, py3.11)`, which the
   # matrix explicitly EXCLUDES a few lines up - a context no job can ever
@@ -579,13 +980,9 @@ jobs:
   # exactly how it got here. This job depends on the whole matrix and its
   # name never changes.
   #
-  # SKIPPED IS NOT FAILED, and that is the part specific to this repo. `unit`
-  # is skipped on purpose when `core-on-index` says the pin is not yet on the
-  # index: during that window no install can succeed, and the workflow chose
-  # to SKIP instead of faking green. A gate that required `success` would
-  # turn that choice into a red and push toward dropping the protection on
-  # release day of all days. So it refuses on `failure` and `cancelled`,
-  # never on `skipped`.
+  # SKIPPED IS NOT GREEN: the gate wants `success` from every job it names. A skip is green only where the round says why: a short round or a reused
+  # verdict (the job `route`, held by scripts/ci_round.py gate), `version` outside a pull request, the changed test files on a push of main, and the
+  # jobs of the built package outside a line. A short check that failed, with every long job skipped after it, is red.
   # The guides are the surface a stranger copies first, and until 2026-09-08
   # nothing read them: one page published `page.accessibility.snapshot()`, which
   # this fork does not have, so anybody who ran that block got an AttributeError.
@@ -598,8 +995,8 @@ jobs:
   # window rather than faked green.
   docs-api:
     name: the guides name an API that exists
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
+    needs: [core-on-index, route]
+    if: needs.core-on-index.outputs.available == 'true' && needs.route.outputs.mode != 'reuse'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
@@ -631,8 +1028,8 @@ jobs:
   # with a skip): fewer tests passed than the file holds, or one skipped, is red. The count of the file is read from its own collection, never written here.
   wheel:
     name: the built wheel has no duplicate entry (${{ matrix.os }})
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
+    needs: [core-on-index, route]
+    if: needs.core-on-index.outputs.available == 'true' && needs.route.outputs.mode != 'reuse'
     runs-on: ${{ matrix.os }}
     # In run 50522743335 this job took 25 to 60 seconds per system; a job that outlives 10 minutes is stuck, and red under its name.
     timeout-minutes: 10
@@ -699,8 +1096,8 @@ jobs:
   # holds, or one skipped, is red.
   finished-task:
     name: a finished task holds nothing on Python 3.14.6 (${{ matrix.os }})
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
+    needs: [core-on-index, route, short]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full' && needs.core-on-index.outputs.available == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     # TEMP and TMP on D:\a\_temp on Windows, as the unit job (tests/test_ci_windows_temp_is_on_d.py).
@@ -765,8 +1162,8 @@ jobs:
 
   # A user's first install while GitHub or the disk misbehaves, on Linux and Windows (.github/workflows/install-lab.yml).
   install-lab:
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
+    needs: [core-on-index, route, short]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full' && needs.core-on-index.outputs.available == 'true'
     uses: ./.github/workflows/install-lab.yml
     with:
       artifact: ${{ needs.core-on-index.outputs.artifact }}
@@ -792,8 +1189,8 @@ jobs:
   # branch, main has no row of its own to prove.
   regressions-prove:
     name: regressions-prove
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main')
+    needs: [core-on-index, route, short]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full' && needs.core-on-index.outputs.available == 'true' && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main')
     uses: ./.github/workflows/regressions-prove.yml
     with:
       artifact: ${{ needs.core-on-index.outputs.artifact }}
@@ -802,8 +1199,8 @@ jobs:
 
   # The upstream test suite of the client on this wrapper, against stock (official-suite.yml). The gate needs it.
   official:
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
+    needs: [core-on-index, route, short]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full' && needs.core-on-index.outputs.available == 'true'
     uses: ./.github/workflows/official-suite.yml
     with:
       core_artifact: ${{ needs.core-on-index.outputs.artifact }}
@@ -812,7 +1209,8 @@ jobs:
 
   # THE BUILT PACKAGE OF A LINE ROUND, built once: the suites below run these bytes and `gate` signs them; publish.yml uploads them without building.
   build:
-    if: startsWith(github.ref, 'refs/heads/engine/')
+    needs: [route, short, core-on-index]
+    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -830,6 +1228,7 @@ jobs:
           python-version: "3.12"
       # publish.yml refuses a ledger that misses a version the index serves, and it asks after the browser of the release is public.
       - name: the ledger of the line records every version the index serves
+        if: startsWith(github.ref, 'refs/heads/engine/')
         run: python scripts/release_line.py covered
       # A LINE DOES NOT WAIT FOR THE VERDICT OF THE ROUND ABOVE IT: it checks, before anything else, who built the core wheel it runs on
       # (signer the core's ci.yml, source digest the commit the pointer names). The verdict of the core's round is judged before the upload.
@@ -843,6 +1242,9 @@ jobs:
           COMMIT=$(python3 -c 'import json; print(json.load(open("ci/engine-candidate.json"))["core_commit"])')
           gh attestation verify "$RUNNER_TEMP"/core-dist/*.whl --repo oss-invisible/core \
             --signer-workflow oss-invisible/core/.github/workflows/ci.yml --source-digest "$COMMIT"
+      - uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
       - run: python -m pip install --upgrade pip build twine
       - run: python -m build
       - name: twine check
@@ -859,14 +1261,14 @@ jobs:
           if-no-files-found: error
       # WHO BUILT THESE FILES, signed as soon as they exist: a line downstream (the MCP server) checks this signature instead of waiting
       # for the verdict of this round. It says nothing about the tests: the verdict `gate` signs does.
-      - if: github.event_name == 'merge_group' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/firefox-'))
+      - if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/firefox-')
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*
 
   real-sites:
     needs: build
-    if: startsWith(github.ref, 'refs/heads/engine/')
+    if: startsWith(github.ref, 'refs/heads/engine/') && !cancelled() && needs.build.result == 'success'
     uses: ./.github/workflows/real-sites.yml
     permissions:
       contents: read
@@ -878,7 +1280,7 @@ jobs:
 
   launch-matrix:
     needs: build
-    if: startsWith(github.ref, 'refs/heads/engine/')
+    if: startsWith(github.ref, 'refs/heads/engine/') && !cancelled() && needs.build.result == 'success'
     uses: ./.github/workflows/firefox-launch-matrix.yml
     permissions:
       contents: read
@@ -886,20 +1288,22 @@ jobs:
     with:
       digests: ${{ needs.build.outputs.digests }}
 
-  # The half of the user's install that exists before the release: the built wheel installed by the README's block and started, the engine already in the store.
+  # The wheel of this commit, installed by the README's block in a clean environment with the dependencies of the day, and started. On a line the engine is already in the store.
   # The download from the public release is publish.yml's.
   user-install:
-    needs: build
-    if: startsWith(github.ref, 'refs/heads/engine/')
+    needs: [build, core-on-index]
+    if: "!cancelled() && needs.build.result == 'success'"
     uses: ./.github/workflows/user-install.yml
     permissions:
       contents: read
       actions: read
     with:
       digests: ${{ needs.build.outputs.digests }}
+      core_artifact: ${{ needs.core-on-index.outputs.artifact }}
 
   real-geoip-database:
-    if: startsWith(github.ref, 'refs/heads/engine/')
+    needs: [route, short]
+    if: startsWith(github.ref, 'refs/heads/engine/') && needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -915,7 +1319,7 @@ jobs:
         run: python scripts/ci_real_geoip_check.py
 
   gate:
-    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests, two-looks]
+    needs: [build, real-sites, launch-matrix, user-install, real-geoip-database, core-on-index, version-raised, e2e, fakeweb, linux-images, copy-2, copy-3, changed-tests, finished-task, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests, two-looks, route, image-linux, image-windows, static, unit-first, unit-judge, short]
     if: always()
     runs-on: ubuntu-latest
     # id-token and attestations are used only on a line round, but a job cannot ask for them by event: every caller of this workflow grants them.
@@ -926,8 +1330,16 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      # What this round is: the short check of a short round and the proof of a reuse are judged here, every job of a full round below.
+      - name: the route, and the short check or the proof of a reuse
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          ROUND_EVENT: ${{ github.event_name }}
+          ROUND_REF: ${{ github.ref }}
+        run: python3 scripts/ci_round.py gate
       # A pull request that raises the version wants every copy green: a skipped one is red (scripts/ci_hunt.py).
       - name: refuse a version raised without every copy green
+        if: needs.route.outputs.mode == 'full'
         env:
           RAISED_RESULT: ${{ needs.version-raised.result }}
           RAISED: ${{ needs.version-raised.outputs.raised }}
@@ -942,6 +1354,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_hunt.py reds --repo "${{ github.repository }}" --run "${{ github.run_id }}"
       - name: refuse unless nothing failed
+        if: needs.route.outputs.mode == 'full'
         run: |
           echo "core-on-index: ${{ needs.core-on-index.result }}"
           echo "changed-tests: ${{ needs.changed-tests.result }}"
@@ -1020,34 +1433,65 @@ jobs:
           fi
           echo "web-tests:     ${{ needs.web-tests.result }}"
           if [ "${{ needs.web-tests.result }}" != "success" ]; then
-            if [ "${{ needs.web-tests.result }}" != "skipped" ] || [ "${{ needs.core-on-index.outputs.available }}" = "true" ]; then
-              echo "the web-platform-tests are not green"; exit 1
-            fi
+            echo "the web-platform-tests are not green"; exit 1
           fi
           echo "two-looks:     ${{ needs.two-looks.result }}"
           if [ "${{ needs.two-looks.result }}" != "success" ]; then
-            if [ "${{ needs.two-looks.result }}" != "skipped" ] || [ "${{ needs.core-on-index.outputs.available }}" = "true" ]; then
-              echo "the times of the long page are not green"; exit 1
-            fi
+            echo "the times of the long page are not green"; exit 1
           fi
-          # A suite that did not run is red; it is skipped only when the core of the pin is not to be had.
           if [ "${{ needs.official.result }}" != "success" ]; then
-            if [ "${{ needs.official.result }}" != "skipped" ] || [ "${{ needs.core-on-index.outputs.available }}" = "true" ]; then
-              echo "the official suite is not green"; exit 1
-            fi
+            echo "the official suite is not green"; exit 1
           fi
           if [ "${{ needs.finished-task.result }}" != "success" ]; then
-            if [ "${{ needs.finished-task.result }}" != "skipped" ] || [ "${{ needs.core-on-index.outputs.available }}" = "true" ]; then
-              echo "a finished task is not released on Python 3.14.6, or its tests did not run"; exit 1
-            fi
+            echo "a finished task is not released on Python 3.14.6, or its tests did not run"; exit 1
           fi
-          # The jobs of the built package exist only on a line round, and there each one must have run and passed.
+          # The real sites, the launch matrix and the database run only on a line round, and there each one, with the package it installs, must have passed.
           if [ "${{ startsWith(github.ref, 'refs/heads/engine/') }}" = "true" ]; then
             for result in "${{ needs.build.result }}" "${{ needs.real-sites.result }}" "${{ needs.launch-matrix.result }}" "${{ needs.user-install.result }}" "${{ needs.real-geoip-database.result }}"; do
               if [ "$result" != "success" ]; then
                 echo "a check of the built package of the line is not green: $result"; exit 1
               fi
             done
+          fi
+          # A full round: every job of it is `success`. `failure`, `cancelled` and `skipped` are red alike.
+          for pair in \
+            "route=${{ needs.route.result }}" \
+            "image-linux=${{ needs.image-linux.result }}" \
+            "image-windows=${{ needs.image-windows.result }}" \
+            "core-on-index=${{ needs.core-on-index.result }}" \
+            "static=${{ needs.static.result }}" \
+            "english=${{ needs.english.result }}" \
+            "claims=${{ needs.claims.result }}" \
+            "way-in=${{ needs.way-in.result }}" \
+            "install-job=${{ needs.install-job.result }}" \
+            "docs-api=${{ needs.docs-api.result }}" \
+            "wheel=${{ needs.wheel.result }}" \
+            "build=${{ needs.build.result }}" \
+            "user-install=${{ needs.user-install.result }}" \
+            "list-against-main=${{ needs.list-against-main.result }}" \
+            "noreply-identity=${{ needs.noreply-identity.result }}" \
+            "version-raised=${{ needs.version-raised.result }}" \
+            "unit-first=${{ needs.unit-first.result }}" \
+            "unit-judge=${{ needs.unit-judge.result }}" \
+            "short=${{ needs.short.result }}" \
+            "unit=${{ needs.unit.result }}" \
+            "e2e=${{ needs.e2e.result }}" \
+            "fakeweb=${{ needs.fakeweb.result }}" \
+            "linux-images=${{ needs.linux-images.result }}" \
+            "install-lab=${{ needs.install-lab.result }}" \
+            "official=${{ needs.official.result }}" \
+            "finished-task=${{ needs.finished-task.result }}" \
+            "web-tests=${{ needs.web-tests.result }}" \
+            "two-looks=${{ needs.two-looks.result }}"; do
+            if [ "${pair#*=}" != "success" ]; then
+              echo "${pair%%=*} is ${pair#*=}, not success"; exit 1
+            fi
+          done
+          if [ "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}" = "true" ] && [ "${{ needs.changed-tests.result }}" != "success" ]; then
+            echo "changed-tests is ${{ needs.changed-tests.result }}, not success"; exit 1
+          fi
+          if [ "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}" = "true" ] && [ "${{ needs.version.result }}" != "success" ]; then
+            echo "version is ${{ needs.version.result }}, not success"; exit 1
           fi
           echo "ok"
 
@@ -1076,8 +1520,54 @@ jobs:
             *linux-deps-prove
             ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && 'version' || '' }}
             ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'changed-tests, regressions-prove, *prove (*' || '' }}
-            ${{ !startsWith(github.ref, 'refs/heads/engine/') && 'build, real-sites, launch-matrix, user-install, real-geoip-database' || '' }}
+            ${{ !startsWith(github.ref, 'refs/heads/engine/') && 'real-sites, launch-matrix, real-geoip-database' || '' }}
             ${{ startsWith(github.ref, 'refs/heads/engine/') && '*admit (*, *admission report' || '' }}
+            # a short round runs the short check alone, a reused one runs nothing again; `ci_round.py gate` above holds what each must still have run
+            ${{ (needs.route.outputs.mode == 'reuse' || needs.route.outputs.mode == 'short') && '*' || '' }}
+
+      # THE PROOF OF THIS ROUND (scripts/ci_round.py record), written after a green verdict only: a later round with the same key reuses it, and the
+      # release of the core reads the round that ran on its own commit.
+      - name: the core wheel this round ran on (built from a commit)
+        if: needs.route.outputs.mode == 'full' && needs.core-on-index.outputs.source == 'branch'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.core-on-index.outputs.artifact }}
+          path: ${{ runner.temp }}/core-wheel
+      - name: the core wheel this round ran on (from the index)
+        if: needs.route.outputs.mode == 'full' && needs.core-on-index.outputs.source == 'index'
+        run: python3 -m pip download --no-deps --dest "$RUNNER_TEMP/core-wheel" "invisible-core==${{ needs.core-on-index.outputs.pin }}"
+      - name: what this round proved
+        id: proved
+        if: needs.route.outputs.mode == 'full'
+        env:
+          CORE_SOURCE: ${{ needs.core-on-index.outputs.source }}
+          CORE_SHA: ${{ needs.core-on-index.outputs.core_sha }}
+          CORE_PIN: ${{ needs.core-on-index.outputs.pin }}
+          WHEELS: ${{ runner.temp }}/core-wheel
+          ROUND_TREE: ${{ needs.route.outputs.tree }}
+          ROUND_LISTS: ${{ needs.route.outputs.lists }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_round.py record "$RUNNER_TEMP/proof"
+      - name: the proof of this round, under its key
+        if: needs.route.outputs.mode == 'full' && needs.route.outputs.key != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: round-key-${{ needs.route.outputs.key }}
+          path: ${{ runner.temp }}/proof/key/round.json
+          retention-days: 90
+          overwrite: true
+          if-no-files-found: error
+      - name: the proof of this round, under the core commit it ran on
+        if: >-
+          needs.route.outputs.mode == 'full' && needs.core-on-index.outputs.source == 'branch' &&
+          (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: round-core-${{ steps.proved.outputs.core_tree }}
+          path: ${{ runner.temp }}/proof/core/round.json
+          retention-days: 90
+          overwrite: true
+          if-no-files-found: error
 
       # THE SIGNATURE (line rounds): the tree, the wheel and sdist, the engine and the proofs. publish.yml promotes these bytes and refuses any other.
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
@@ -1126,14 +1616,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0     # the line of a branch with no pull request is read from the history
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
       - name: every row and every fragment of main is still here
         shell: bash
+        env:
+          ROUND_EVENT: ${{ github.event_name }}
+          ROUND_REF: ${{ github.ref }}
+          ROUND_BRANCH: ${{ github.head_ref || github.ref_name }}
+          ROUND_BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
+          # Not through the job `route`: this comparison runs on a round that reuses a verdict too. A base that is not main takes the place of
+          # `origin/main`, so a release branch is compared with itself.
+          BASE_BRANCH=$(python scripts/ci_round.py base | sed -n 's/^base=//p')
           python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          [ "$BASE_BRANCH" = "main" ] || python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "+$BASE_BRANCH:refs/remotes/origin/main"
           mkdir -p "$RUNNER_TEMP/main"
           git show origin/main:scripts/ci_verdict.py > "$RUNNER_TEMP/main/ci_verdict.py"
           git show origin/main:ci/required-suites.json > "$RUNNER_TEMP/main/required-suites.json"

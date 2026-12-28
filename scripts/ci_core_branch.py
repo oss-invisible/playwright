@@ -281,7 +281,7 @@ def check_wheel(directory, pin: str, branch: str, sha: str) -> str:
         raise CoreBranchError(f"the wheel {wheels[0].name!r} of the core branch `{branch}` ({sha}) is not pure Python (tag "
                               f"{m.group('tag')}): this build is made on one system and the suite installs it on two, so a wheel for "
                               "each system must be built")
-    if m.group("version") != pin:
+    if pin and m.group("version") != pin:
         raise CoreBranchError(f"the core branch `{branch}` at {sha} builds invisible_core {m.group('version')}, and this repository pins "
                               f"invisible_core=={pin}, which is not on the index. The pin must name the version of the core branch it "
                               "goes with (python scripts/sync_core_pin.py), or the branch must build the pinned version")
@@ -313,7 +313,7 @@ def _main(argv: list[str]) -> int:
     one.add_argument("--line-file")
     two = sub.add_parser("check-wheel")
     two.add_argument("--dir", required=True)
-    two.add_argument("--pin", required=True)
+    two.add_argument("--pin")  # none for a commit of the core asked by hand: its version is whatever that commit builds
     two.add_argument("--branch", required=True)
     two.add_argument("--sha", required=True)
     args = parser.parse_args(argv)

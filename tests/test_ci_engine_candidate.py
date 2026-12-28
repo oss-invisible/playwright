@@ -470,3 +470,13 @@ def test_a_core_wheel_that_is_not_the_one_of_the_pointer_is_refused(world, capsy
     assert code == 1
     assert what in err, err
     assert "wheel=" not in out
+
+
+def test_a_commit_of_the_core_asked_by_hand_without_a_pointer_runs_on_the_published_engine(world, capsys, monkeypatch):
+    """The full round of a commit of the core is started by hand on main, which has no pointer: without CORE_REF that branch round is refused."""
+    world.pointer.unlink()
+    monkeypatch.setenv("CORE_REF", ROUND_CORE)
+    code, stdout, err = resolve(world, capsys)
+    assert code == 0, err
+    assert stdout == "mode=published\n"
+    assert world.calls == [], "a round on the published engine asks GitHub for nothing"

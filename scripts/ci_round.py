@@ -1,0 +1,317 @@
+"""The route of a round: which line the tree is compared with, the key of what would be judged, and whether it is judged already.
+
+The job `route` of .github/workflows/tests.yml runs it first. It answers three things:
+
+  * `base`  the branch this tree is compared with: the base of the pull request, `main` for main, the queue and a line of the engine, the branch itself for
+            a `release/**` branch, else the nearest of main and release/* (scripts/ci_changed_tests.py);
+  * `key`   the hash of everything that decides a verdict: the tree, the core of the round, the list and the judge of the base, the runner images, the
+            versions the index serves today;
+  * `mode`  `full` (the short check, then every job), `short` (the short check only: a push of a branch with no pull request) or `reuse` (nothing runs:
+            a green run of a pull request, or of the merge queue, judged the same key; `run` names it).
+
+The gate of a green pull request run uploads the artifact `round-key-<key>`. A push of main, a queue entry and a branch push look for it, and only a run of
+.github/workflows/tests.yml of this repository (never of a fork), of a pull request or of the queue, concluded with success, proves anything. A round started
+by hand and a round of a line of the engine never reuse.
+
+A full green round also says what it proved (`round.json`: the tree of the package, the commit and tree of the core, the engine with the sha256 of its archives,
+the list and the judge): in `round-key-<key>` with one row per line of the list, and, for a core built from a commit, in `round-core-<tree of the core>`, which the
+release of the core asks before it publishes.
+
+Anything that cannot be asked or computed gives `full`: the answer to a doubt is to run.
+
+    python scripts/ci_round.py          the route (mode, base, key, run)
+    python scripts/ci_round.py base     the base alone, for a job that runs before the route or without it
+    python scripts/ci_round.py short    the verdict of the short check, over NEEDS (the `needs` of its job, as JSON)
+    python scripts/ci_round.py gate     what the gate asks before anything else: the route, then the short check or the proof of a reuse
+    python scripts/ci_round.py record DIR   write what a full round proved into DIR/key and DIR/core
+    python scripts/ci_round.py wait     wait for the short check of the pull request on ROUND_SHA, for a workflow that cannot `needs` it
+"""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_changed_tests  # noqa: E402  (a sibling script)
+import ci_verdict  # noqa: E402  (a sibling script)
+
+ROOT = Path(__file__).resolve().parents[1]
+ARTIFACT = "round-key-"
+CORE_REPO = "oss-invisible/core"
+WORKFLOW = ".github/workflows/tests.yml"
+PROVING_EVENTS = ("pull_request", "merge_group")
+# The name of the job `short` of tests.yml, as its check run carries it.
+SHORT_JOB = "short check"
+# Read at the commit the round compares with: what judges the unit suite.
+LISTS = ("ci/required-suites.json", "ci/required-suites.d", "ci/retired-tests.json", "scripts/ci_verdict.py")
+
+
+def _git(root, *args):
+    return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
+
+
+def base_line(event, ref, base_ref, branch, root=ROOT):
+    """The name of the branch this round compares the tree with."""
+    if event == "pull_request":
+        return base_ref
+    if event == "merge_group" or ref == "refs/heads/main" or ref.startswith("refs/heads/engine/"):
+        return "main"
+    if branch.startswith("release/"):
+        return branch
+    return ci_changed_tests.nearest_line(root, branch)[0]
+
+
+def lists_commit(event, ref, base, queue_base):
+    """The commit the list and the judge are read at."""
+    if event == "push" and ref == "refs/heads/main":
+        return "HEAD^1"
+    if event == "merge_group":
+        return queue_base
+    return "origin/" + base
+
+
+def lists_of(commit, root=ROOT):
+    """{path: the git object of it at `commit`} ("absent" for a path the commit does not have)."""
+    found = {}
+    for path in LISTS:
+        try:
+            found[path] = _git(root, "rev-parse", "--verify", "--quiet", "%s:%s" % (commit, path))
+        except subprocess.CalledProcessError:
+            found[path] = "absent"
+    return found
+
+
+def requirements(pyproject_text):
+    """What the suites install from the index: every dependency and every dev extra, the core aside (the key names the core of the round itself)."""
+    project = tomllib.loads(pyproject_text)["project"]
+    wanted = list(project.get("dependencies", [])) + list(project.get("optional-dependencies", {}).get("dev", []))
+    return [r for r in wanted if not r.replace("_", "-").lower().startswith("invisible-core")]
+
+
+def resolved_versions(report):
+    """The sorted `name==version` of a `pip install --dry-run --report` file."""
+    return sorted("%s==%s" % (item["metadata"]["name"].lower(), item["metadata"]["version"]) for item in report["install"])
+
+
+def resolve_today(root=ROOT):
+    with tempfile.TemporaryDirectory() as tmp:
+        report = Path(tmp) / "report.json"
+        wanted = requirements((root / "pyproject.toml").read_text(encoding="utf-8"))
+        subprocess.run([sys.executable, "-m", "pip", "install", "--dry-run", "--ignore-installed", "--quiet", "--report", str(report), *wanted],
+                       check=True, timeout=300)
+        return resolved_versions(json.loads(report.read_text(encoding="utf-8")))
+
+
+def key_of(tree, core_source, core_sha, images, lists, versions):
+    """One hash over everything that decides a verdict. A part that is unknown gives no key ("")."""
+    if not tree or not core_source or not all(images.values()) or not versions:
+        return ""
+    parts = {"tree": tree, "core": [core_source, core_sha], "images": images, "lists": lists, "versions": versions}
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def gh_api(path):
+    done = subprocess.run(["gh", "api", path], check=True, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    return json.loads(done.stdout)
+
+
+def prove(repo, key, api=gh_api):
+    """The id of a green run of a pull request or of the queue that judged `key`, or None."""
+    listed = api("repos/%s/actions/artifacts?name=%s%s&per_page=30" % (repo, ARTIFACT, key))
+    for artifact in listed.get("artifacts", []):
+        origin = artifact.get("workflow_run") or {}
+        if artifact.get("expired") or not origin.get("id") or origin.get("head_repository_id") != origin.get("repository_id"):
+            continue
+        run = api("repos/%s/actions/runs/%d" % (repo, origin["id"]))
+        if (str(run.get("path", "")).split("@")[0] == WORKFLOW and run.get("event") in PROVING_EVENTS
+                and run.get("conclusion") == "success" and (run.get("head_repository") or {}).get("full_name") == repo):
+            return run["id"]
+    return None
+
+
+def mode_of(event, ref, short, proof):
+    if event == "workflow_dispatch" or ref.startswith("refs/heads/engine/"):
+        return "full"
+    if proof and event in ("push", "merge_group"):
+        return "reuse"
+    return "short" if short else "full"
+
+
+def route(env, root=ROOT, api=gh_api, resolve=resolve_today):
+    """-> {mode, base, key, run} of the round described by the environment of the job."""
+    event, ref, branch = env["ROUND_EVENT"], env["ROUND_REF"], env.get("ROUND_BRANCH", "")
+    base = base_line(event, ref, env.get("ROUND_BASE_REF", ""), branch, root)
+    key, proof, tree, lists = "", None, "", {}
+    try:
+        images = {"linux": env.get("IMAGE_LINUX", ""), "windows": env.get("IMAGE_WINDOWS", "")}
+        lists = lists_of(lists_commit(event, ref, base, env.get("ROUND_QUEUE_BASE", "")), root)
+        tree = _git(root, "rev-parse", "HEAD^{tree}")
+        key = key_of(tree, env.get("CORE_SOURCE", ""), env.get("CORE_SHA", ""), images, lists, resolve(root))
+        if key and mode_of(event, ref, False, True) == "reuse":
+            proof = prove(env["REPO"], key, api)
+    except (subprocess.SubprocessError, OSError, ValueError, KeyError) as exc:
+        print("the key or its proof could not be computed, so the round runs: %s: %s" % (type(exc).__name__, exc))
+    mode = mode_of(event, ref, env.get("SHORT") == "true", proof)
+    return {"mode": mode, "base": base, "key": key, "run": str(proof or ""), "tree": tree, "lists": json.dumps(lists, sort_keys=True)}
+
+
+def may_skip(event, ref, core_available):
+    """The jobs of the short check a round of this kind may leave out. Every other one has to succeed."""
+    allowed = set()
+    if event not in PROVING_EVENTS:
+        allowed.add("version")  # no version to compare outside a pull request and the queue
+    if ref == "refs/heads/main" and event != "pull_request":
+        allowed.add("changed-tests")  # main has no line to compare its test files with
+    if not core_available and event == "push" and ref == "refs/heads/main":
+        # The window between a merge that pins a core and the publication of that core.
+        allowed |= {"docs-api", "wheel", "unit-first", "unit-judge"}
+    return allowed
+
+
+def faults(needs, allowed=()):
+    """One line for every job of `needs` that neither succeeded nor is a skip the round allows."""
+    found = []
+    for job, entry in sorted(needs.items()):
+        result = (entry or {}).get("result") or "missing"
+        if result != "success" and not (result == "skipped" and job in allowed):
+            found.append("%s: %s" % (job, result))
+    return found
+
+
+def short_faults(needs, event, ref):
+    core = ((needs.get("core-on-index") or {}).get("outputs") or {}).get("available") == "true"
+    return faults(needs, may_skip(event, ref, core))
+
+
+def gate_faults(needs, event, ref):
+    """What makes the gate red before it reads any suite."""
+    route_job = needs.get("route") or {}
+    if route_job.get("result") != "success":
+        return faults({"route": route_job})
+    outputs = route_job.get("outputs") or {}
+    if outputs.get("mode") != "reuse":
+        return faults({"short": needs.get("short")})
+    if not outputs.get("run"):
+        return ["route: a reuse without the run that proves it"]
+    # A reused round still asks what is not part of the key: the identity of the commits, the list, the version.
+    asked = ["core-on-index", "noreply-identity", "list-against-main"] + (["version"] if event in PROVING_EVENTS else [])
+    return faults({job: needs.get(job) for job in asked})
+
+
+def _judge(argv, env):
+    needs = json.loads(env["NEEDS"])
+    judge = short_faults if argv == ["short"] else gate_faults
+    found = judge(needs, env["ROUND_EVENT"], env["ROUND_REF"])
+    for line in found:
+        print("::error::" + line)
+    if found:
+        return 1
+    reused = ((needs.get("route") or {}).get("outputs") or {}).get("run")
+    print("reused: the verdict of run %s, which judged the same key" % reused if reused and argv == ["gate"] else "ok")
+    return 0
+
+
+def core_of(env, api=gh_api):
+    """(commit, tree) of the core the round ran on: the one it built, or the commit the release of the pinned version is tagged at."""
+    if env.get("CORE_SOURCE") == "branch":
+        sha = env["CORE_SHA"]
+        return sha, api("repos/%s/git/commits/%s" % (CORE_REPO, sha))["tree"]["sha"]
+    commit = api("repos/%s/commits/v%s" % (CORE_REPO, env["CORE_PIN"]))
+    return commit["sha"], commit["commit"]["tree"]["sha"]
+
+
+def engine_of(root, wheels):
+    """The engine the round ran on, with the sha256 of its archives: the candidate the pointer names, else the one the seal of the core's wheel pins."""
+    pointer = root / "ci" / "engine-candidate.json"
+    if pointer.is_file():
+        data = json.loads(pointer.read_text(encoding="utf-8"))
+        return {"tag": data["seal_tag"], "source": "candidate", "assets": {v["artifact"]: v["sha256"] for v in data["systems"].values()}}
+    wheel = sorted(Path(wheels).glob("invisible_core-*.whl"))[0]
+    with zipfile.ZipFile(wheel) as packed:
+        seal = json.loads(packed.read("invisible_core/seal.json"))
+    return {"tag": seal["tag"], "source": "published", "assets": {name: asset["sha256"] for name, asset in seal["assets"].items()}}
+
+
+def record(env, out, root=ROOT, api=gh_api):
+    """Write what a full round proved: `key/round.json` (with one `rows` entry per line of the list) and, for a core built from a commit, `core/round.json`."""
+    sha, tree = core_of(env, api)
+    proved = {"format": 1, "package_tree": env["ROUND_TREE"], "core_sha": sha, "core_tree": tree, "engine": engine_of(root, env["WHEELS"]),
+              "lists": json.loads(env["ROUND_LISTS"])}
+    suites = ci_verdict.load_required(root / "ci" / "required-suites.json")
+    rows = {"%s/%s" % (suite["id"], system): "executed" for suite in suites for system in suite["os"]}
+    for name, content in (("key", dict(proved, rows=rows)),) + ((("core", proved),) if env.get("CORE_SOURCE") == "branch" else ()):
+        folder = Path(out) / name
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "round.json").write_text(json.dumps(content, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    return {"core_tree": tree}
+
+
+def short_of(repo, sha, api=gh_api):
+    """The conclusion of the newest short check of `sha`, or None while there is none. A round of a branch names it `tests / short check`: not this one."""
+    found = api("repos/%s/commits/%s/check-runs?check_name=%s&per_page=100" % (repo, sha, SHORT_JOB.replace(" ", "%20")))
+    runs = [c for c in found.get("check_runs", []) if (c.get("app") or {}).get("slug") == "github-actions"]
+    return max(runs, key=lambda c: c["id"]).get("conclusion") if runs else None
+
+
+def wait_for_short(repo, sha, api=gh_api, sleep=time.sleep, clock=time.monotonic, limit=1500):
+    """The conclusion of the short check of `sha`, waited for; "" when `limit` seconds pass without one."""
+    started = clock()
+    while True:
+        try:
+            said = short_of(repo, sha, api)
+        except (subprocess.SubprocessError, OSError, ValueError) as exc:
+            print("the check runs could not be read: %s: %s" % (type(exc).__name__, exc))
+            said = None
+        if said:
+            return said
+        if clock() - started > limit:
+            return ""
+        sleep(30)
+
+
+def _output(found):
+    """Print `name=value` lines and hand them to the step."""
+    lines = "".join("%s=%s\n" % item for item in found.items())
+    sys.stdout.write(lines)
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(lines)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv in (["short"], ["gate"]):
+        return _judge(argv, os.environ)
+    if argv[:1] == ["record"] and len(argv) == 2:
+        _output(record(os.environ, argv[1]))
+        return 0
+    if argv == ["wait"]:
+        said = wait_for_short(os.environ["REPO"], os.environ["ROUND_SHA"])
+        if said != "success":
+            print("::error::the short check of %s is %s: nothing else runs" % (os.environ["ROUND_SHA"], said or "not finished"))
+            return 1
+        print("the short check is green")
+        return 0
+    if argv == ["base"]:
+        env = os.environ
+        _output({"base": base_line(env["ROUND_EVENT"], env["ROUND_REF"], env.get("ROUND_BASE_REF", ""), env.get("ROUND_BRANCH", ""))})
+        return 0
+    found = route(os.environ)
+    _output(found)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        said = ("reused: the verdict of run %s, which judged the same key" % found["run"]) if found["mode"] == "reuse" else (
+            "executed: %s round" % found["mode"])
+        with open(summary, "a", encoding="utf-8") as fh:
+            fh.write("%s\n\nbase `%s`, key `%s`\n" % (said, found["base"], found["key"] or "none"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

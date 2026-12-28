@@ -41,6 +41,9 @@ PULL_REQUEST = {
     "github.event.pull_request.number": 7,
     "github.event.pull_request.base.sha": BASE,
     "github.event.pull_request.head.sha": HEAD,
+    # Only a run started by hand gives inputs: both read nothing.
+    "github.event.inputs.core_ref": "",
+    "github.event.inputs.source": "",
 }
 QUEUE = {
     "github.event_name": "merge_group",
@@ -51,6 +54,8 @@ QUEUE = {
     "github.base_ref": "",
     "github.event.merge_group.base_sha": BASE,
     "github.event.merge_group.head_sha": HEAD,
+    "github.event.inputs.core_ref": "",
+    "github.event.inputs.source": "",
 }
 #: What one event carries and the other does not is null on the other.
 ONLY_ON = {"pull_request": "github.event.pull_request.", "merge_group": "github.event.merge_group."}
@@ -65,6 +70,8 @@ DIFFERS = {
     ("core-on-index.yml", "*", "env.REF_NAME"): "the branch of a queue entry names the pull request it tries (tested below)",
     ("core-on-index.yml", "*", "env.HEAD_REF"): "empty on a queue run: the script reads it from the pull request (tested below)",
     ("core-on-index.yml", "*", "env.PR_BODY"): "empty on a queue run: the script reads it from the pull request (tested below)",
+    **{("tests.yml", "*", "env.ROUND_" + name): "scripts/ci_round.py reads the event: the same base and the same jobs for a pull request and its queue entry (tested below)"
+       for name in ("EVENT", "REF", "BRANCH", "BASE_REF", "QUEUE_BASE")},
 }
 #: A `run:` that reads the event from the environment, and why it says the same on both.
 READS_THE_ENVIRONMENT = {
@@ -541,7 +548,7 @@ def test_the_gate_starts_on_the_merge_queue_and_keeps_its_other_triggers():
     events = spec["on"]
     assert "merge_group" in events, "tests.yml does not start on the merge queue: a queue entry would wait for `gate` for ever"
     assert events["merge_group"] == {"types": ["checks_requested"]}, events["merge_group"]
-    assert events["pull_request"] == {"branches": ["main"]}, events["pull_request"]
+    assert events["pull_request"] == {"branches": ["main", "release/**"]}, events["pull_request"]
     assert events["push"] == {"branches": ["main", "engine/**"]}, events["push"]
     assert "gate" in spec["jobs"] and spec["jobs"]["gate"].get("name", "gate") == "gate", "the required check keeps the name `gate`"
 
@@ -553,6 +560,22 @@ def test_every_job_and_step_of_the_round_says_on_a_queue_run_what_it_says_on_a_p
                        "github.event.merge_group.base_sha`; for a condition take `merge_group` with `pull_request`:\n" + "\n".join(wrong))
     unused = sorted(set(DIFFERS) - {_listed(where) for where, _ in found})
     assert not unused, "DIFFERS lists what no longer differs: %s" % unused
+
+
+def test_the_route_of_a_queue_entry_of_main_is_the_route_of_its_pull_request():
+    spec = importlib.util.spec_from_file_location("ci_round", ROOT / "scripts" / "ci_round.py")
+    round_ = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(round_)
+    pull, queue = (PULL_REQUEST["github.ref"], "feature"), (QUEUE["github.ref"], QUEUE["github.ref_name"])
+    assert round_.base_line("pull_request", pull[0], "main", pull[1]) == round_.base_line("merge_group", queue[0], "", queue[1]) == "main"
+    for proof in (None, 7):
+        pull_mode = round_.mode_of("pull_request", pull[0], False, proof)
+        queue_mode = round_.mode_of("merge_group", queue[0], False, proof)
+        # The one difference: an entry of the queue does not run again what a pull request already proved on the same key.
+        assert (pull_mode, queue_mode) == ("full", "reuse" if proof else "full")
+    needed = {name: {"result": "success"} for name in ("route", "short", "core-on-index", "noreply-identity", "list-against-main", "version")}
+    needed["route"]["outputs"] = {"mode": "full"}
+    assert round_.gate_faults(needed, "pull_request", pull[0]) == round_.gate_faults(needed, "merge_group", queue[0]) == []
 
 
 def test_no_script_of_a_step_reads_the_event_from_the_environment_but_the_ones_listed():

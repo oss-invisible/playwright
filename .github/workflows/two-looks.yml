@@ -112,7 +112,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      more: ${{ steps.second.outputs.more }}
+      more: ${{ steps.judge.outputs.more }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: The judge and its numbers, those of main
@@ -128,19 +128,13 @@ jobs:
         env:
           LINE_OF_A_RELEASE: ${{ startsWith(github.ref, 'refs/heads/engine/firefox-') }}
         run: python3 "$RUNNER_TEMP/judge/ci_two_looks.py" first --config "$RUNNER_TEMP/judge/two-looks.json" --readings "$RUNNER_TEMP/readings" --branch ci/two-looks.json
-      - name: The machines of the second look
-        id: second
-        env:
-          MORE: ${{ steps.judge.outputs.more }}
-        run: |
-          set -euo pipefail
-          echo "more=$(jq -c 'map(. + {os: (if .system == "windows" then "windows-latest" else "ubuntu-24.04" end)})' <<< "$MORE")" >> "$GITHUB_OUTPUT"
 
   more:
-    name: more (${{ matrix.os }}, ${{ matrix.case }}, ${{ matrix.machine }})
+    name: more (${{ matrix.system }}, ${{ matrix.case }}, ${{ matrix.machine }})
     needs: [deps, first]
     if: needs.first.outputs.more != '' && needs.first.outputs.more != '[]'
-    runs-on: ${{ matrix.os }}
+    # The judge names the system of a case; the label comes from here, where the check of the runners can read it.
+    runs-on: ${{ matrix.system == 'windows' && 'windows-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -148,8 +142,8 @@ jobs:
         include: ${{ fromJSON(needs.first.outputs.more) }}
     env:
       SYSTEM: ${{ matrix.system }}
-      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
-      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TEMP: ${{ startsWith(matrix.system, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.system, 'windows') && 'D:\a\_temp' || '/tmp' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: The Linux packages (the run's deps job)

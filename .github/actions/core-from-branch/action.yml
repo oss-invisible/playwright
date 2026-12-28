@@ -3,7 +3,9 @@ description: >-
   On a branch round whose pinned invisible-core is not on the package index, installs the wheel
   that core-on-index.yml built from the core's branch, so the `invisible_core==N` the package
   declares is already satisfied when it is installed. With no artifact (the pin is on the index)
-  it does nothing. Use it after setup-python and BEFORE the step that installs this package.
+  it does nothing. A round started by hand with a commit of the core (`core_ref` of tests.yml)
+  may build another version than the pinned one: the pin of this checkout then names the version
+  that was built, so the install that follows keeps that wheel. Use it after setup-python and BEFORE the step that installs this package.
 inputs:
   artifact:
     description: The `artifact` output of core-on-index.yml (empty when the core comes from the index).
@@ -26,6 +28,8 @@ runs:
       run: bash scripts/ci_download_artifact.sh
     - if: inputs.artifact != ''
       shell: bash
+      env:
+        CORE_REF: ${{ github.event.inputs.core_ref }}
       run: |
         set -- "$RUNNER_TEMP"/core-wheel/invisible_core-*.whl
         if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
@@ -33,6 +37,18 @@ runs:
           exit 1
         fi
         python -m pip install "$1"
+        if [ -n "$CORE_REF" ]; then
+          python - "$1" <<'PY'
+        import pathlib, re, sys
+        version = pathlib.Path(sys.argv[1]).name.split("-")[1]
+        project = pathlib.Path("pyproject.toml")
+        text, found = re.subn(r"(invisible[-_]core\s*==\s*)[0-9][^\s\"',;]*", lambda m: m.group(1) + version, project.read_text(encoding="utf-8"))
+        if found != 1:
+            raise SystemExit("FAIL pyproject.toml names invisible-core== %d times, once is expected" % found)
+        project.write_text(text, encoding="utf-8", newline="\n")
+        print("this round was started with a commit of the core: the pin of this checkout names its version, %s" % version)
+        PY
+        fi
         # A test that installs the package in a venv of its own (user-install.yml, real-sites.yml) finds the pinned core here, not on the index.
         echo "PIP_FIND_LINKS=$RUNNER_TEMP/core-wheel" >> "$GITHUB_ENV"
         echo "UV_FIND_LINKS=$RUNNER_TEMP/core-wheel" >> "$GITHUB_ENV"

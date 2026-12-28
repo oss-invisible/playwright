@@ -1,7 +1,7 @@
 name: scratch-branches
 
-# branch.yml starts no round on the pushes of probe/**, proof/**, study/**, caccia/**, tmp/**, retail/** and e<N>/**, and a pull request into a release line has
-# no other round of the tests: such a pull request is refused here. Rename the branch and open the pull request again.
+# branch.yml starts no round on the pushes of probe/**, proof/**, study/**, caccia/**, tmp/**, retail/** and e<N>/**: those names are for work that opens no
+# pull request, and one from such a branch into a release line is refused here. Rename the branch and open the pull request again.
 
 on:
   pull_request:
