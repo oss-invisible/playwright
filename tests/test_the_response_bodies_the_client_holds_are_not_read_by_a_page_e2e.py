@@ -3,9 +3,10 @@
 WHY. The engine's Juggler keeps the body of every response for the client (``response.body()``) in files of the local profile (``<local profile>/juggler-bodies/<page>/``) and not as strings in
 the memory of the main process. Nothing of that is for a page to see: a page reads what the browser exposes to it, and a Firefox that is used by a person keeps no body for anyone. So the
 readings that a body kept on disk could move are measured, with the bodies held and without them, on ours and on retail Firefox 162 (the reference of ``tests/_retail_reference.py``: the official
-build, driven by Marionette alone, no Playwright), one browser at a time, the reference first and ours second, on the pages of one local server (never a host of the world).
+build, driven by Marionette alone, no Playwright), one browser at a time, on the pages of one local server (never a host of the world): ours first, then retail, then retail launched again
+with a new profile (the run's retail against retail).
 
-WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the client):
+WHAT IS READ, in the same way on each launch (standard APIs of the page, nothing of the client):
 
 (a) The state of the page, before and after it takes 100 responses of 1 MiB and the client holds their bodies. A first page has no subresource. In it ``navigator.storage.estimate()`` gives
     ``usage`` and ``quota``; a cacheable resource (``/cached.bin``, 64 KiB, ``Cache-Control: max-age=3600``) is fetched once to fill the cache and then, once the start-up work of the new
@@ -45,12 +46,15 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
     * ``y``, the median over the 100 scripts of the LARGE page of ``responseEnd - responseStart``: how long the body of one script takes to arrive;
     * ``x``, ``load_LARGE - load_SMALL``: what 100 MiB of bodies add to the load of a page of 100 requests.
 
-    Verdict: a reading that ``JUDGED`` names for the system of the run is RED when ours is longer than retail's, which is both of these: the median of the ``ROUNDS`` values of ours is more
+    Verdict: a reading that ``JUDGED`` names for the system of the run is RED when ours is longer than retail's. Retail's is, for each reading on its own, the launch of retail of this run
+    whose median is the longer of the two: what retail itself reads in one run is not a finding about ours (desktop run 1 below: 205 ms and 112 ms on ``load_SMALL``, so that retail judged
+    against its own other launch was red with no defect in any browser). Longer is both of these: the median of the ``ROUNDS`` values of ours is more
     than ``MARGIN`` (5%) above the median of retail's, and the exact one-sided Wilcoxon rank-sum (Mann-Whitney) p that ours is longer, over the ``ROUNDS`` values of each browser, ties
     counted as half (``_rank_sum_p``), is at most ``ALPHA`` (1/1000, a probability: no number of this file is a duration). Under 5% two times of a load are the same; a larger difference
     that the p does not separate is the spread of the rounds, which retail against itself reads too (below). The red names the reading, the two medians and the p. With 18 rounds each the
     smallest p is 1/C(36, 18) = 1/9075135300, and the p stays at most ``ALPHA`` with three rounds of retail above every round of ours (with 9 each one such round already gave 0.002, and a
-    longer load read as none). Ours shorter than retail is not judged on the load. The record keeps the three readings of both browsers, what ours is longer by, the p and
+    longer load read as none). Ours shorter than retail is not judged on the load. The second launch of retail is read for this alone: ``usage``, the fields of a hit and the two times of a
+    hit are those of the first launch of retail. The record keeps every launch, the three readings, what ours is longer by, the p and
     whether the reading is judged (``differences`` in the record of the run). Also each LARGE load has 100 entries of ``encodedBodySize`` 1 MiB and each SMALL one 100 entries, on both.
 
     WHAT IS JUDGED, AND WHY. The p below are exact one-sided rank-sum p that ours is longer, 9 rounds each (the rounds of the runs before ``ROUNDS`` was 18), from the published-gate runs 49535381093, 49589094287, 49603772095 and
@@ -99,7 +103,7 @@ promise that does not settle within ``DEADLINE_S`` is named in a red message. Al
 The reading of the hits after the bodies is made in the same way as before the bodies, with the same fields and the same limit.
 
 A retail that cannot be driven, or that does not give the reading the verdict needs of a reference (it stored ``/cached.bin`` twice, its ``estimate()`` moved by itself, a load with no 100
-entries), is BROKEN CONTROL: red, and the message says it is no finding about ours. A red message prints both records whole. The records of the two browsers, with every raw time, are kept in
+entries), is BROKEN CONTROL: red, and the message says it is no finding about ours. A red message prints both records whole. The records of ours and of the two launches of retail, with every raw time, are kept in
 ``$RUNNER_TEMP/invpw-evidence/<name of the test>.json`` (the folder every e2e job uploads), whatever the result: they are what decides the question of the time of the main process.
 
 No fixed pause is in the file: the waits are conditions with a deadline (``tests/_waits.py``) on the promise of a fetch, on the ``load`` event of a page and on the promises of the start-up
@@ -511,9 +515,9 @@ def _measure(site: _Site, driver: Driver) -> Dict[str, Any]:
     return record
 
 
-def _twin(firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """``(retail's record, ours)``: ours first, for the content area of its window, then retail Firefox 162 in windows of that content area, each browser closed with its whole tree. A retail
-    that cannot be driven is BROKEN CONTROL, not a finding about ours."""
+def _twin(firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+    """``(retail's record, ours, retail's launched again)``: ours first, for the content area of its window, then retail Firefox 162 twice, each time with a new profile and in windows of that
+    content area, each browser closed with its whole tree. A retail that cannot be driven is BROKEN CONTROL, not a finding about ours."""
     executable = retail_executable()
     with launch_case(firefox_binary, CASE, **_marionette.launch()) as browser:
         context = browser.new_context()     # the pages of the steps come from a context of browser.new_context(): the context of browser.new_page() refuses more pages, as on stock
@@ -523,17 +527,19 @@ def _twin(firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> T
             ours = measure(PlaywrightDriver(page, chrome))
         finally:
             chrome.close()
-    try:
-        with RetailSession(executable, CASES[CASE][0], hidden=True) as session:      # on Windows a desktop of its own, as ours: a covered window reads other times
-            driver = RetailDriver(session)
-            driver.content = ours["scales"]["chrome_inner"]        # type: ignore[attr-defined]
-            _size_as_ours(driver)
-            retail = measure(driver)
-    except BrokenControl:
-        raise
-    except Exception as exc:        # noqa: BLE001  whatever stops the reference stops no finding about ours
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 could not be driven through the steps of %s: %s: %s" % (CASE, type(exc).__name__, exc)) from exc
-    return retail, ours
+    launches: List[Dict[str, Any]] = []
+    for _ in range(2):      # retail, then retail launched again: what it reads of itself in this run
+        try:
+            with RetailSession(executable, CASES[CASE][0], hidden=True) as session:      # on Windows a desktop of its own, as ours: a covered window reads other times
+                driver = RetailDriver(session)
+                driver.content = ours["scales"]["chrome_inner"]        # type: ignore[attr-defined]
+                _size_as_ours(driver)
+                launches.append(measure(driver))
+        except BrokenControl:
+            raise
+        except Exception as exc:        # noqa: BLE001  whatever stops the reference stops no finding about ours
+            raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 could not be driven through the steps of %s: %s: %s" % (CASE, type(exc).__name__, exc)) from exc
+    return launches[0], ours, launches[1]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -617,44 +623,60 @@ def _rounds_of(record: Dict[str, Any], name: str) -> List[float]:
     return record["statistics"][{"load_SMALL": "small_loads", "y": "y_by_round", "x": "load_diffs"}[name]]
 
 
-def _reading(retail: Dict[str, Any], ours: Dict[str, Any], name: str) -> str:
+def _reference(retail: Dict[str, Any], again: Optional[Dict[str, Any]], name: str) -> Dict[str, Any]:
+    """The launch of retail that a reading of (b) is judged against: of the two of the run, the one whose median of the reading is the longer (``again`` is None for a record of one launch)."""
+    if again is not None and again["statistics"][name] > retail["statistics"][name]:
+        return again
+    return retail
+
+
+def _reading(retail: Dict[str, Any], ours: Dict[str, Any], name: str, again: Optional[Dict[str, Any]] = None) -> str:
     """One reading of (b), ours against retail, in one sentence that starts with its name: the two medians, the p, and whether it is judged on this system."""
-    median_retail, median_ours = retail["statistics"][name], ours["statistics"][name]
-    p = _rank_sum_p(_rounds_of(retail, name), _rounds_of(ours, name))
-    return ("%s, %s, the median of %d rounds: ours %.1f ms, retail %.1f ms, ours less retail %.1f ms; the exact one-sided rank-sum p that ours is longer: %.5f (%s on %s)"
-            % (name, READINGS[name], ROUNDS, median_ours, median_retail, median_ours - median_retail, p, "judged" if name in JUDGED[SYSTEM] else "recorded, not judged", SYSTEM))
+    reference = _reference(retail, again, name)
+    median_retail, median_ours = reference["statistics"][name], ours["statistics"][name]
+    p = _rank_sum_p(_rounds_of(reference, name), _rounds_of(ours, name))
+    launches = "" if again is None else " (the longer of its two launches, %.1f and %.1f ms)" % (retail["statistics"][name], again["statistics"][name])
+    return ("%s, %s, the median of %d rounds: ours %.1f ms, retail %.1f ms%s, ours less retail %.1f ms; the exact one-sided rank-sum p that ours is longer: %.5f (%s on %s)"
+            % (name, READINGS[name], ROUNDS, median_ours, median_retail, launches, median_ours - median_retail, p, "judged" if name in JUDGED[SYSTEM] else "recorded, not judged", SYSTEM))
 
 
-def _load_readings(retail: Dict[str, Any], ours: Dict[str, Any]) -> str:
+def _load_readings(retail: Dict[str, Any], ours: Dict[str, Any], again: Optional[Dict[str, Any]] = None) -> str:
     """Every reading of (b), ours against retail, in one text (the line of every red)."""
-    return "; ".join(_reading(retail, ours, name) for name in READINGS)
+    return "; ".join(_reading(retail, ours, name, again) for name in READINGS)
 
 
-def _load_difference(retail: Dict[str, Any], ours: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+def _load_difference(retail: Dict[str, Any], ours: Dict[str, Any], again: Optional[Dict[str, Any]] = None) -> Dict[str, Dict[str, Any]]:
     """The median of each reading of (b) for each browser, what ours is longer by, the p and whether the reading is judged on this system: what the record keeps of the load."""
-    return {name: {"retail_ms": retail["statistics"][name], "ours_ms": ours["statistics"][name], "difference_ms": ours["statistics"][name] - retail["statistics"][name],
-                   "p": _rank_sum_p(_rounds_of(retail, name), _rounds_of(ours, name)), "judged": name in JUDGED[SYSTEM]} for name in READINGS}
-
-
-def _differences(retail: Dict[str, Any], ours: Dict[str, Any]) -> Dict[str, Any]:
-    """The ``differences`` of the record of the run: the two times of the hits and the readings of the load, ours against retail, whatever the verdict."""
-    return {"cache_hit_mean": _hit_difference(retail, ours), "cache_hit_request_to_response": _to_response_difference(retail, ours), "load_median": _load_difference(retail, ours),
-            "system": SYSTEM, "alpha": ALPHA, "margin": MARGIN}
-
-
-def _load_problems(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
-    """A line for each reading of (b) that ``JUDGED`` names for the system of the run (``SYSTEM``) and on which ours is longer than retail: its median more than ``MARGIN`` and a tick above retail's
-    and the exact one-sided rank-sum p that ours is longer at most ``ALPHA``, over the ``ROUNDS`` values of each browser."""
-    out: List[str] = []
-    for name in JUDGED[SYSTEM]:
-        longer = retail["statistics"][name] * (1 + MARGIN) < ours["statistics"][name] and told_apart(ours["statistics"][name] - retail["statistics"][name])
-        if longer and _rank_sum_p(_rounds_of(retail, name), _rounds_of(ours, name)) <= ALPHA:
-            out.append("%s: ours is longer than retail, by more than %d%% of retail's median and with p at most ALPHA (%g), on %s"
-                       % (_reading(retail, ours, name), round(100 * MARGIN), ALPHA, SYSTEM))
+    out: Dict[str, Dict[str, Any]] = {}
+    for name in READINGS:
+        reference = _reference(retail, again, name)
+        out[name] = {"retail_ms": reference["statistics"][name], "ours_ms": ours["statistics"][name], "difference_ms": ours["statistics"][name] - reference["statistics"][name],
+                     "p": _rank_sum_p(_rounds_of(reference, name), _rounds_of(ours, name)), "judged": name in JUDGED[SYSTEM]}
+        if again is not None:
+            out[name]["retail_launches_ms"] = [retail["statistics"][name], again["statistics"][name]]
     return out
 
 
-def _compare(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
+def _differences(retail: Dict[str, Any], ours: Dict[str, Any], again: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """The ``differences`` of the record of the run: the two times of the hits and the readings of the load, ours against retail, whatever the verdict."""
+    return {"cache_hit_mean": _hit_difference(retail, ours), "cache_hit_request_to_response": _to_response_difference(retail, ours), "load_median": _load_difference(retail, ours, again),
+            "system": SYSTEM, "alpha": ALPHA, "margin": MARGIN}
+
+
+def _load_problems(retail: Dict[str, Any], ours: Dict[str, Any], again: Optional[Dict[str, Any]] = None) -> List[str]:
+    """A line for each reading of (b) that ``JUDGED`` names for the system of the run (``SYSTEM``) and on which ours is longer than retail: its median more than ``MARGIN`` and a tick above retail's
+    and the exact one-sided rank-sum p that ours is longer at most ``ALPHA``, over the ``ROUNDS`` values of each browser. Retail is the longer of its two launches (``_reference``)."""
+    out: List[str] = []
+    for name in JUDGED[SYSTEM]:
+        reference = _reference(retail, again, name)
+        longer = reference["statistics"][name] * (1 + MARGIN) < ours["statistics"][name] and told_apart(ours["statistics"][name] - reference["statistics"][name])
+        if longer and _rank_sum_p(_rounds_of(reference, name), _rounds_of(ours, name)) <= ALPHA:
+            out.append("%s: ours is longer than retail, by more than %d%% of retail's median and with p at most ALPHA (%g), on %s"
+                       % (_reading(retail, ours, name, again), round(100 * MARGIN), ALPHA, SYSTEM))
+    return out
+
+
+def _compare(retail: Dict[str, Any], ours: Dict[str, Any], again: Optional[Dict[str, Any]] = None) -> List[str]:
     """Ours against retail: the readings that must be the same, the two times of a hit (each less than one tick of the page's clock away, longer or shorter), then the readings of the load
     (``_load_problems``)."""
     out: List[str] = []
@@ -672,23 +694,27 @@ def _compare(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
                 out.append("%s of a cache hit of %s %s the bodies, the mean of the lowest %d%% of %d hits: ours %.3f ms, retail %.3f ms, ours is %.3f ms %s; "
                            "the two means must be less than one tick of the page's clock (%.1f ms) apart"
                            % (what, CACHED, stage, LOW_PERCENT, CACHE_HITS, time_ours, time_retail, abs(time_ours - time_retail), "longer" if time_ours > time_retail else "shorter", TICK_MS))
-    out.extend(_load_problems(retail, ours))
+    out.extend(_load_problems(retail, ours, again))
     return out
 
 
-def _verdict(case: str, retail: Dict[str, Any], ours: Dict[str, Any]) -> str:
+def _verdict(case: str, retail: Dict[str, Any], ours: Dict[str, Any], again: Optional[Dict[str, Any]] = None) -> str:
     """The message of a twin that is red, or empty. BrokenControl when the reference itself does not give the readings the comparison needs."""
     control = _own_problems(retail)
     if control:
         raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 does not give what a reference of this twin must give:\n  %s%s"
                             % ("\n  ".join(control), both(case, retail, ours, "retail")))
-    problems = ["ours: " + problem for problem in _own_problems(ours)] + _compare(retail, ours)
+    control = [] if again is None else _own_problems(again)
+    if control:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 162 launched again does not give what a reference of this twin must give:\n  %s%s"
+                            % ("\n  ".join(control), both(case, again, ours, "retail")))
+    problems = ["ours: " + problem for problem in _own_problems(ours)] + _compare(retail, ours, again)
     if not problems:
         return ""
-    if _load_problems(retail, ours):
-        problems.append("the load, every reading of (b), ours against retail: " + _load_readings(retail, ours))
+    if _load_problems(retail, ours, again):
+        problems.append("the load, every reading of (b), ours against retail: " + _load_readings(retail, ours, again))
     else:
-        problems.append("the load, ours against retail (not a finding): " + _load_readings(retail, ours))
+        problems.append("the load, ours against retail (not a finding): " + _load_readings(retail, ours, again))
     problems.append(_zero_hits(retail, ours))
     return ("%s: what a page reads while the client holds the bodies of its responses is not what retail Firefox 162 reads:\n  %s%s"
             % (case, "\n  ".join(problems), both(case, retail, ours, "retail")))
@@ -712,8 +738,8 @@ def _keep(name: str, record: Dict[str, Any]) -> Optional[Path]:
 def test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail(firefox_binary, monkeypatch, request):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads of the twins (the scales)
     with _Site() as site:
-        retail, ours = _twin(firefox_binary, lambda driver: _measure(site, driver))
-    _keep(request.node.name, {"case": CASE, "retail": retail, "ours": ours, "differences": _differences(retail, ours)})
+        retail, ours, again = _twin(firefox_binary, lambda driver: _measure(site, driver))
+    _keep(request.node.name, {"case": CASE, "retail": retail, "ours": ours, "retail_again": again, "differences": _differences(retail, ours, again)})
     print(_zero_hits(retail, ours))
-    message = _verdict(CASE, retail, ours)
+    message = _verdict(CASE, retail, ours, again)
     assert not message, message

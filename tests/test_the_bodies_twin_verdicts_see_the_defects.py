@@ -1,6 +1,6 @@
 """The verdicts of the twin of what a page reads while the client holds the bodies of its responses see each defect, and only a defect.
 
-``tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py`` decides in pure functions over two records (retail Firefox 162 first, ours second): ``_own_problems`` (what is wrong
+``tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py`` decides in pure functions over the records of a run (retail Firefox 162, ours, and retail launched again): ``_own_problems`` (what is wrong
 with the record of one browser), ``_compare`` (ours against retail, the limits measured from retail's own spread in the run), ``_verdict`` (the message, or BROKEN CONTROL when the reference itself
 gives no reading) and ``_statistics`` (``load_SMALL``, ``y``, ``x`` and the mean of the lowest 90% of the two times of the cache hits: the duration, and the time from the request to the response). Without a browser, with records made here and with the
 records of real runs (``tests/data/bodies_twin/``), this file proves what that verdict says:
@@ -23,6 +23,8 @@ records of real runs (``tests/data/bodies_twin/``), this file proves what that v
   published-gate runs and of the Windows 11 desktop that the docstring of the twin states;
 * the eight records of the published-gate runs (Linux and Windows, four runs), whose ours is firefox-74 with its network observer in JavaScript, are red on each judged reading and only on
   it, among them the run 49629372938 on Windows, where neither ``x`` nor ``y`` separates the browsers; the three retail against retail records of the desktop are green;
+* what retail itself reads in one run is not a finding about ours: each reading of the load is judged against the longer of the two launches of retail of the run, so that the 205 ms and the
+  112 ms of retail on the desktop are green whichever came first, ours longer than both is red, the margin is still 5% over the longer one, and the times of a hit stay those of the first launch;
 * the record of a run keeps the three readings of both browsers, what ours is longer by, the p and whether the reading is judged, with the system and ``ALPHA``, next to the means of the hits
   (``differences``);
 * the server has every body it sends before the first load and a request makes none (a counter on the two generators), and the bytes it serves are the bytes of the generators that made them on each
@@ -466,6 +468,81 @@ def test_the_desktop_where_only_y_separates_the_browsers_is_red_on_y_on_linux_al
     records = _fixture("desktop-windows11-1")
     message = twin._verdict(CASE, records["retail"], records["ours"])
     assert _longer(message) == (["y"] if system == "linux" else []), message
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Retail launched twice in the same run: what retail itself reads is not a finding about ours
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
+#: The two launches of retail of desktop run 1, in both orders: load_SMALL 205 ms in one and 112 ms in the other.
+BOTH_ORDERS = pytest.mark.parametrize("first,again", [("retail", "retail2"), ("retail2", "retail")], ids=["205-then-112", "112-then-205"])
+
+
+@BOTH_ORDERS
+@pytest.mark.parametrize("system", ["linux", "windows"])
+def test_what_retail_also_read_in_the_same_run_is_green_whichever_launch_came_first(system, first, again, monkeypatch):
+    """Retail against retail: 205 ms against 112 ms on load_SMALL, p 0.00025. Judged against the 112 ms alone, a browser that reads the 205 ms of retail is red with no defect in it."""
+    monkeypatch.setattr(twin, "SYSTEM", system, raising=False)
+    records = _fixture("desktop-windows11-1")
+    assert [records[name]["statistics"]["load_SMALL"] for name in ("retail", "retail2")] == [205, 112]
+    assert twin._verdict(CASE, records[first], records["retail"], records[again]) == ""
+    assert twin._verdict(CASE, records[first], records["retail2"], records[again]) == ""
+
+
+@BOTH_ORDERS
+@pytest.mark.parametrize("system", ["linux", "windows"])
+def test_the_desktop_run_of_three_launches_is_judged_against_the_longer_of_retails_two(system, first, again, monkeypatch):
+    """The same run with its three launches: ours read 196 ms on load_SMALL, under the longer launch of retail, and 13 ms on y, over both launches of retail (2 and 4 ms): y is the one
+    finding, and only where it is judged."""
+    monkeypatch.setattr(twin, "SYSTEM", system, raising=False)
+    records = _fixture("desktop-windows11-1")
+    message = twin._verdict(CASE, records[first], records["ours"], records[again])
+    assert _longer(message) == (["y"] if system == "linux" else []), message
+
+
+@pytest.mark.parametrize("system", ["linux", "windows"])
+def test_ours_longer_than_both_launches_of_retail_is_red_on_every_judged_reading(system, monkeypatch):
+    monkeypatch.setattr(twin, "SYSTEM", system, raising=False)
+    message = twin._verdict(CASE, _record(), _slower(), _record())
+    assert _longer(message) == list(twin.JUDGED[system]), message
+
+
+#: A second launch of retail 50 ms longer on the load of the SMALL page than ``TIGHT_SMALLS``: 5% of its median is 7.5 ms.
+TIGHT_AGAIN = [100.0 + 0.001 * n + 50.0 for n in range(twin.ROUNDS)]
+
+
+@pytest.mark.parametrize("swapped", [False, True], ids=["longer-second", "longer-first"])
+@pytest.mark.parametrize("system", ["linux", "windows"])
+@pytest.mark.parametrize("over,red", [(7.0, False), (8.0, True)])
+def test_the_margin_is_five_percent_over_the_longer_launch_of_retail_and_no_more(system, over, red, swapped, monkeypatch):
+    monkeypatch.setattr(twin, "SYSTEM", system, raising=False)
+    launches = [_record(smalls=TIGHT_SMALLS), _record(smalls=TIGHT_AGAIN)]
+    first, again = launches[::-1] if swapped else launches
+    message = twin._verdict(CASE, first, _ours(smalls=[small + over for small in TIGHT_AGAIN]), again)
+    assert _longer(message) == (["load_SMALL"] if red else []), message
+
+
+def test_the_second_launch_of_retail_does_not_widen_the_time_of_a_hit():
+    slow = [2.0] * twin.CACHE_HITS
+    message = twin._verdict(CASE, _record(), _ours(hits_before=slow, hits_after=slow), _record(hits_before=slow, hits_after=slow))
+    assert "the duration (responseEnd - startTime) of a cache hit" in message, message
+
+
+def test_a_second_launch_of_retail_that_is_no_reference_is_broken_control():
+    again = _record()
+    again["estimate"]["after"] = {"usage": 4096 + 1, "quota": 1 << 30}
+    with pytest.raises(BrokenControl, match="launched again"):
+        twin._verdict(CASE, _record(), _ours(), again)
+
+
+def test_the_record_and_the_red_say_both_launches_of_retail(monkeypatch):
+    monkeypatch.setattr(twin, "SYSTEM", "linux", raising=False)
+    first, again = _record(smalls=TIGHT_SMALLS), _record(smalls=TIGHT_AGAIN)
+    ours = _ours(smalls=[small + 8.0 for small in TIGHT_AGAIN])
+    load = twin._differences(first, ours, again)["load_median"]["load_SMALL"]
+    assert load["retail_launches_ms"] == [first["statistics"]["load_SMALL"], again["statistics"]["load_SMALL"]], load
+    assert load["retail_ms"] == again["statistics"]["load_SMALL"], load
+    message = twin._verdict(CASE, first, ours, again)
+    assert "retail %.1f ms (the longer of its two launches, %.1f and %.1f ms)" % (load["retail_ms"], *load["retail_launches_ms"]) in message, message
 
 
 @pytest.mark.parametrize("system", ["linux", "windows"])
