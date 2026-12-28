@@ -15,7 +15,9 @@ collection of ``-m e2e``:
   that skip on a system (a skip is red in the verdict, so a test that is for one system is not collected on the other: its row says so);
 * the Control+A row is that one file, which is also in a row of each system's partition.
 * the parts are the plan of ``scripts/plan_e2e_parts.py`` on the measured seconds (``tests/gates/e2e_run_seconds.json``): the same groups of files, as many as it
-  says, none above its limit, and the ``part`` list of the jobs `e2e-linux` and `e2e-windows` of ``.github/workflows/e2e.yml`` is the numbering of the rows.
+  says, none above its limit (a part is over the target only when one of its files alone is), the part that also runs a step of its own
+  (``EXTRA_STEPS``: the step of e2e.yml bound to that part number writes that junit, and no other junit is written by a step of those jobs) under its number, and the
+  ``part`` list of the jobs `e2e-linux` and `e2e-windows` of ``.github/workflows/e2e.yml`` is the numbering of the rows.
 * the jobs `e2e-dualstack-linux` and `e2e-dualstack-windows` of ``.github/workflows/e2e.yml`` run the parts that the rows `wrapper.e2e.dualstack.<system>.1..n` of
   the registry number, and write the number of parts in no step (a step counts the rows). Windows runs one part in a job (`part: [1..n]`); Linux runs as many parts in a job as it
   has lab prefixes (`DUALSTACK_PREFIXES`, each valid and none twice) in a `pair: [1..n]` list, the parts of a pair never meeting the parts of another, and the junits of the parts of
@@ -29,7 +31,7 @@ a minimum that is not the count, a Control+A row that is not that file. The gree
 """
 from __future__ import annotations
 
-import ast
+import collections
 import functools
 import json
 import sys
@@ -520,20 +522,26 @@ def test_a_control_a_row_that_is_not_that_file_or_a_file_in_no_partition_row_is_
 SUITE_JOBS = {"linux": "e2e-linux", "windows": "e2e-windows"}
 
 
-def plan_problems(rows, seconds, system, limit=plan_e2e_parts.LIMIT_S):
-    """``rows`` are the part rows of ``system``, ``seconds`` the measured ones -> why they are not the plan."""
+def plan_problems(rows, seconds, system, limit=plan_e2e_parts.LIMIT_S, extra=None):
+    """``rows`` are the part rows of ``system``, ``seconds`` the measured files, ``extra`` the seconds of the steps bound to a part -> why they are not the plan."""
+    extra = extra or {}
     out = []
     ids = [r["id"] for r in rows]
     if ids != [plan_e2e_parts.ROW_PREFIX + "%s.%d" % (system, n) for n in range(1, len(rows) + 1)]:
         out.append("the rows of %s are not numbered 1..%d: %s" % (system, len(rows), ids))
-    groups = [{e.split("::", 1)[0] for e in r["tests"]} for r in rows]
-    for rid, files in zip(ids, groups):
-        if plan_e2e_parts.predicted(files, seconds) > limit:
-            out.append("%s is predicted at %.0f s, over %d" % (rid, plan_e2e_parts.predicted(files, seconds), limit))
-    wanted = sorted(sorted(p) for p in plan_e2e_parts.plan(set().union(*groups), seconds))
-    found = sorted(sorted(f for f in files if f in seconds) for files in groups)
-    if found != wanted:
-        out.append("the rows of %s are not the plan of the measured seconds (%d rows, %d parts): run `python scripts/plan_e2e_parts.py write`" % (system, len(found), len(wanted)))
+    groups = [{e.split("::")[0] for e in r["tests"]} for r in rows]
+    for n, (rid, members) in enumerate(zip(ids, groups), 1):
+        found = plan_e2e_parts.predicted(members, seconds, extra=extra.get(n, 0.0))
+        if found > limit:
+            out.append("%s is predicted at %.0f s, over %d" % (rid, found, limit))
+    wanted = [sorted(p) for p in plan_e2e_parts.plan(set().union(*groups), seconds, extra=extra)]
+    measured = [sorted(u for u in members if u in seconds) for members in groups]
+
+    def free(parts):
+        return sorted(p for n, p in enumerate(parts, 1) if n not in extra)
+
+    if len(measured) != len(wanted) or free(measured) != free(wanted) or any(measured[n - 1] != wanted[n - 1] for n in extra):
+        out.append("the rows of %s are not the plan of the measured seconds (%d rows, %d parts): run `python scripts/plan_e2e_parts.py write`" % (system, len(measured), len(wanted)))
     return out
 
 
@@ -546,13 +554,15 @@ def matrix_problems(text, job, count):
 
 
 def _measured(system):
-    return json.loads(plan_e2e_parts.SECONDS.read_text(encoding="utf-8"))["seconds"][system]
+    """-> ``(seconds of the files, seconds of the steps bound to a part)`` of the seconds file."""
+    return plan_e2e_parts.times(json.loads(plan_e2e_parts.SECONDS.read_text(encoding="utf-8")), system)
 
 
 @pytest.mark.parametrize("system", sorted(SUITE_JOBS))
 def test_the_rows_of_a_system_are_the_plan_of_the_measured_seconds_and_the_job_runs_them_all(system):
     rows = plan_e2e_parts.part_rows(ci_verdict.effective_rows(REQUIRED), system)
-    assert plan_problems(rows, _measured(system), system) == []
+    seconds, extra = _measured(system)
+    assert plan_problems(rows, seconds, system, extra=extra) == []
     assert matrix_problems(E2E_YML.read_text(encoding="utf-8"), SUITE_JOBS[system], len(rows)) == []
 
 
@@ -572,6 +582,98 @@ def test_a_part_that_is_not_the_plan_is_over_the_limit_or_is_not_run_is_red():
     text = "\n  e2e-linux:\n    strategy:\n      matrix:\n        part: [1, 2]\n  next:\n"
     assert matrix_problems(text, "e2e-linux", 2) == []
     assert matrix_problems(text, "e2e-linux", 3)
+
+
+def _planned(seconds, extra=None):
+    parts = plan_e2e_parts.plan(seconds, seconds, extra=extra)
+    return [{"id": "wrapper.e2e.suite.linux.%d" % (i + 1), "tests": part} for i, part in enumerate(parts)]
+
+
+def test_a_file_longer_than_the_target_is_alone_over_it_and_the_others_fill_its_part_beside_it():
+    big = "tests/test_big.py"
+    seconds = {"tests/test_%s.py" % n: [300.0, 0.0, 1] for n in "abcdefgh"}
+    seconds[big] = [800.0, 0.0, 1]
+    rows = _planned(seconds)
+    assert plan_problems(rows, seconds, "linux") == []
+    alone = plan_e2e_parts.predicted([big], seconds)
+    took = {r["id"]: plan_e2e_parts.predicted(r["tests"], seconds) for r in rows}
+    over = [r for r in rows if took[r["id"]] > plan_e2e_parts.TARGET_S]
+    assert [big in r["tests"] for r in over] == [True] and took[over[0]["id"]] == alone
+    assert len(over[0]["tests"]) > 1, "the idle browsers of the part of the long file take other files"
+    with pytest.raises(SystemExit, match="split the file"):
+        plan_e2e_parts.plan(dict(seconds, **{big: [float(plan_e2e_parts.LIMIT_S), 0.0, 1]}), dict(seconds, **{big: [float(plan_e2e_parts.LIMIT_S), 0.0, 1]}))
+
+
+def test_a_part_with_a_step_of_its_own_keeps_its_number():
+    seconds = {"tests/test_%02d.py" % n: [200.0, 0.0, 1] for n in range(12)}
+    extra = {2: 200.0}
+    rows = _planned(seconds, extra)
+    assert len(rows) == 2 and len(rows[0]["tests"]) > len(rows[1]["tests"]) and plan_problems(rows, seconds, "linux", extra=extra) == []
+    swapped = [dict(rows[0], tests=rows[1]["tests"]), dict(rows[1], tests=rows[0]["tests"])]
+    assert any("not the plan" in f for f in plan_problems(swapped, seconds, "linux", extra=extra))
+    assert any("over" in f for f in plan_problems(rows, seconds, "linux", limit=400, extra=extra))
+
+
+def test_the_measure_sums_the_seconds_of_each_file_and_of_the_steps_by_their_junit(tmp_path):
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_long.py").write_text("def test_a():\n    pass\n\n\ndef test_b():\n    pass\n", encoding="utf-8")
+    (tests / "test_class.py").write_text("class TestX:\n    def test_c(self):\n        pass\n", encoding="utf-8")
+    part = tmp_path / "linux.1"
+    part.mkdir()
+    for name, cases in (("e2e-junit-parallel.xml", [("tests.test_long", "test_a", 400), ("tests.test_long", "test_b[x]", 300), ("tests.test_class.TestX", "test_c", 700)]),
+                        ("root-e2e.xml", [("tests.test_long", "test_a", 30), ("tests.test_long", "test_a", 5)])):
+        body = "".join('<testcase classname="%s" name="%s" time="%d"/>' % case for case in cases)
+        (part / name).write_text("<testsuites><testsuite>%s</testsuite></testsuites>" % body, encoding="utf-8")
+    data = plan_e2e_parts.measure([part], tests=tests)
+    assert data["seconds"]["linux"] == {"tests/test_class.py": [700.0, 0.0, 1], "tests/test_long.py": [700.0, 0.0, 2]}
+    assert data["extra"] == {"linux": {"root-e2e.xml": 35.0}}
+    seconds, extra = plan_e2e_parts.times(data, "linux")
+    assert sorted(seconds) == ["tests/test_class.py", "tests/test_long.py"]
+    assert extra == {plan_e2e_parts.EXTRA_STEPS["root-e2e.xml"]: 35.0}
+    with pytest.raises(SystemExit, match="EXTRA_STEPS"):
+        plan_e2e_parts.times(dict(data, extra={"linux": {"other-e2e.xml": 1.0}}), "linux")
+
+
+def test_write_deals_the_files_and_a_new_file_by_the_mean(monkeypatch):
+    monkeypatch.setitem(plan_e2e_parts.EXTRA_STEPS, "root-e2e.xml", 1)
+    a, b, new = "tests/test_a.py", "tests/test_b.py", "tests/test_new.py"
+    row = {"min_tests": 4, "marker": "e2e", "tests": [a, b, new]}
+    rows = [dict(row, id="wrapper.e2e.suite.%s.1" % s) for s in ("linux", "windows")]
+    # wall_clock seconds run one after the other, so the two measured files do not fit in one part
+    data = {"seconds": {s: {a: [0.0, 400.0, 1], b: [0.0, 400.0, 2]} for s in ("linux", "windows")}, "extra": {"linux": {"root-e2e.xml": 35.0}}}
+    collected = [a + "::test_a", b + "::test_b[1]", b + "::test_b[2]", new + "::test_c"]
+    out = plan_e2e_parts.write(rows, data, collected, collections.Counter(), installs=lambda files, system: (system == "windows", False))
+    found = {r["id"]: (r["tests"], r["min_tests"], r.get("needs_retail"), r.get("stock_firefox")) for r in out}
+    # on Linux the part with the step is number 1: it takes the lighter load, and the new file (the mean of the files) goes to the other one
+    assert found == {"wrapper.e2e.suite.linux.1": ([b], 2, None, None), "wrapper.e2e.suite.linux.2": ([a, new], 2, None, None),
+                     "wrapper.e2e.suite.windows.1": ([a, new], 2, ["windows"], None), "wrapper.e2e.suite.windows.2": ([b], 2, ["windows"], None)}
+    assert [r["id"] for r in out] == sorted(found)
+
+
+def extra_step_problems(text, job="e2e-linux"):
+    """The junits a step of ``job`` writes by name and the parts those steps are bound to -> why they are not ``EXTRA_STEPS``."""
+    import re
+
+    written = {}
+    for step in re.split(r"(?m)^      - ", _job_text(text, job)):
+        for name in re.findall(r'JUNIT="\$\{RUNNER_TEMP\}/([a-z0-9-]+\.xml)"', step):
+            written.setdefault(name, []).append(re.findall(r"(?m)^        if: .*?matrix\.part == (\d+)", step))
+    wanted = {name: [[str(part)]] for name, part in plan_e2e_parts.EXTRA_STEPS.items()}
+    return ["%s: the step that writes %s is bound to the parts %s, and EXTRA_STEPS says %s" % (job, name, written.get(name), wanted.get(name))
+            for name in sorted(set(written) | set(wanted)) if written.get(name) != wanted.get(name)]
+
+
+def test_the_steps_bound_to_a_part_are_the_ones_the_planner_counts():
+    text = E2E_YML.read_text(encoding="utf-8")
+    assert extra_step_problems(text) == []
+    # Windows has no step of this kind: its parts hold only the tests of the suite
+    assert "JUNIT=" not in _job_text(text, "e2e-windows")
+    moved = text.replace("if: matrix.part == 4 && (success() || failure())", "if: matrix.part == 5 && (success() || failure())", 1)
+    assert moved != text and any("root-trap-context-e2e.xml is bound to the parts [['5']]" in f for f in extra_step_problems(moved))
+    renamed = text.replace('JUNIT="${RUNNER_TEMP}/sandbox-e2e.xml"', 'JUNIT="${RUNNER_TEMP}/other-e2e.xml"', 1)
+    found = extra_step_problems(renamed)
+    assert renamed != text and any("writes other-e2e.xml" in f for f in found) and any("writes sandbox-e2e.xml is bound to the parts None" in f for f in found), found
 
 
 # --- the parts of the dual-stack matrix: the `part` list of each job is the numbering of the rows of its system -----------------------------------
@@ -804,14 +906,6 @@ def test_a_linux_row_counts_the_tests_of_all_the_parts_of_its_job():
             assert re.search(r"Parts %d and %d of %d" % (2 * n - 1, 2 * n, len(prefixes) * sum(".linux." in k for k in rows)), row["note"]), i
 
 
-def launches_a_firefox_it_does_not_name(source):
-    """-> the lines of ``source`` that launch a Firefox with no ``executable_path``: Playwright's own Firefox, or nothing."""
-    return [n.lineno for n in ast.walk(ast.parse(source))
-            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("launch", "launch_persistent_context")
-            and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "firefox"
-            and not any(k.arg in (None, "executable_path") for k in n.keywords)]
-
-
 def stock_launches_with_no_stock(rows, read):
     """-> ``(row, file, lines)`` of the e2e files that launch Playwright's Firefox in a row that does not install it."""
     out = []
@@ -819,7 +913,7 @@ def stock_launches_with_no_stock(rows, read):
         if row.get("marker") != MARKER or row.get("stock_firefox"):
             continue
         for name in sorted({_file(entry) for entry in row["tests"]}):
-            lines = launches_a_firefox_it_does_not_name(read(name))
+            lines = plan_e2e_parts.launches_a_firefox_it_does_not_name(read(name))
             if lines:
                 out.append((rid, name, lines))
     return out

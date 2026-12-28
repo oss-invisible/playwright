@@ -817,7 +817,7 @@ def timed(seconds, pages=1, system="windows"):
     return keys, {"seconds": {key: {"ours": [seconds], "retail": [seconds]} for key in keys}}
 
 
-@pytest.mark.parametrize("seconds, pages, jobs", [(1, 1, 20), (48, 1, 20), (60, 1, 25), (40, 2, 34), (60, 3, 50)])
+@pytest.mark.parametrize("seconds, pages, jobs", [(1, 1, 20), (24, 1, 20), (30, 1, 25), (20, 2, 34), (30, 3, 50)])
 def test_the_second_round_takes_as_many_jobs_as_the_seconds_of_its_pages_ask(seconds, pages, jobs):
     keys, got = timed(seconds, pages)
     assert judge.second_jobs(got, keys) == ({"windows": jobs}, {})
@@ -844,7 +844,7 @@ def test_the_command_writes_the_jobs_and_the_matrix_of_the_second_round(tmp_path
     got = first_round(3)
     (tmp_path / "list-windows-0.json").write_text(json.dumps({"system": "windows", "suite": SUITE, "retail": RETAIL, "image": "i", "tests": ["/a.html"],
                                                              "muted": [], "repeats": 10, "left_out": {}}), encoding="utf-8")
-    lines = [json.dumps({"system": "windows", "side": side, "pass": n, "url": "/a.html", "seconds": 90, "outcome": None,
+    lines = [json.dumps({"system": "windows", "side": side, "pass": n, "url": "/a.html", "seconds": 45, "outcome": None,
                          "report": {"harness": [0, None], "tests": [["t", int(result == FAIL), None]]}})
              for (side, n), result in got["results"]["windows", "/a.html"].items()]
     (tmp_path / "results-windows-0.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
