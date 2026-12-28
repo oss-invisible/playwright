@@ -36,6 +36,7 @@ import _marionette
 import _retail_reference as retail
 import collect
 import folders
+import idle_startup
 import webfont_probe
 from _stock_twin import OwnDisplay
 
@@ -97,7 +98,8 @@ class Retail(retail.RetailSession):
             prefs["media.cubeb.force_sample_rate"] = 48000
             cells.copy_trust_model(self.trust_model, Path(self._profile))
             self._display = OwnDisplay().__enter__()
-            env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
+            env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1",
+                                             **idle_startup.environment(Path(self._profile))))
             log = webfont_probe.open_launch_log(self._profile, self.executable, env)
             try:
                 self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs), env=env, stdout=log, stderr=log)
@@ -106,6 +108,7 @@ class Retail(retail.RetailSession):
             port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
             self._marionette = webfont_probe._Marionette(port)
             self._marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {"pageLoadStrategy": "none"}}})
+            idle_startup.wait(Path(self._profile))
         except BaseException:
             self.__exit__(None, None, None)
             raise
@@ -119,8 +122,9 @@ def ours(trust_model: Path, dpr: float):
     profile = Path(tempfile.mkdtemp(prefix="invpw-ours-profile-"))
     try:
         cells.copy_trust_model(trust_model, profile)
-        with InvisiblePlaywright(seed=SEED, binary_path=ENGINE, headless=True, humanize=False, show_cursor=False, profile_dir=profile, timezone=ZONE, locale=LANGUAGE) as context:
+        with idle_startup.logged(profile), InvisiblePlaywright(seed=SEED, binary_path=ENGINE, headless=True, humanize=False, show_cursor=False, profile_dir=profile, timezone=ZONE, locale=LANGUAGE) as context:
             open_page = context.pages[0] if context.pages else context.new_page()
+            idle_startup.wait(profile)  # after the first window: the idle tasks of the start are those of a window
 
             def go(url):
                 nonlocal open_page
