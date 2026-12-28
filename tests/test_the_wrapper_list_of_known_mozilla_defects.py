@@ -48,9 +48,9 @@ def test_the_list_is_a_list_the_matchers_check_accepts_for_the_engines_it_holds_
     assert matcher.problems(rows, "163.0"), "the port that moves the engine re-justifies the row or drops it"
 
 
-def test_the_list_holds_five_rows_and_none_of_the_file_broker_of_a_background_task(matcher):
+def test_the_list_holds_four_rows_and_none_of_the_file_broker_of_a_background_task(matcher):
     rows = matcher.load(ROOT / "ci" / "mozilla-defects.json")
-    assert [row["id"] for row in rows] == ["D45", "D77", "D82", "D83", "D84"]
+    assert [row["id"] for row in rows] == ["D45", "D82", "D83", "D84"]
     assert not [row for row in rows if (row.get("signature") or {}).get("thread") == "FSBroker"]
 
 
@@ -111,19 +111,18 @@ def test_the_crash_of_the_file_broker_dated_in_run_matches_no_row_either(matcher
         assert matcher.match(rows, "159.0", dict(the_crash(), phase=phase)) is None, phase
 
 
-def test_d77_is_the_getenv_of_the_d_bus_thread_at_startup_and_no_other_crash(matcher):
-    """D77: the frames below are those of the core of run 51590786889 (playwright PR 821), top first, as `crash_record` reads them; the frames under
-    `g_dbus_address_get_stream_sync` are GLib's thread and are not part of the signature."""
+def test_the_getenv_crash_of_the_d_bus_thread_at_startup_matches_no_row_and_is_red(matcher):
+    """The row D77 excused this crash on 159.0 only, where it was seen (run 51590786889, playwright PR 821; the frames below are those of its core, top first, as
+    `crash_record` reads them). No run has seen it on 162, so the row is gone: a launch of stock Firefox that dies this way is red, and that red is the proof that
+    brings the row back, with its run."""
     rows = matcher.load(ROOT / "ci" / "mozilla-defects.json")
     top = ["pthread_kill", "raise", "??", "<signal handler called>", "getenv", "??", "??", "??", "??", "__gconv_open", "iconv_open", "g_iconv_open", "g_convert", "??",
            "g_locale_to_utf8", "g_strerror", "g_socket_set_option", "??", "g_object_new_valist", "g_initable_new_valist", "g_initable_new", "g_socket_new", "??",
            "g_socket_client_connect", "??", "g_dbus_address_get_stream_sync"]
     seen = {"process": "parent", "phase": "run", "thread": "pool", "frames": top + ["??", "??"]}
-    assert matcher.match(rows, "159.0", seen)["id"] == "D77" and matcher.match(rows, "162.0.2", seen)["id"] == "D77"
-    another_path = top[:4] + ["getenv", "g_dbus_address_get_stream_sync"]
-    for change in ({"frames": another_path}, {"frames": top[:-1]}, {"thread": "Socket Thread"}, {"process": "tab"}, {"phase": "exit"}):
-        assert matcher.match(rows, "159.0", dict(seen, **change)) is None, change
-    assert matcher.match(rows, "163.0", seen) is None
+    for version in ("159.0", "162.0.2"):
+        for phase in ("startup", "run"):
+            assert matcher.match(rows, version, dict(seen, phase=phase)) is None, (version, phase)
 
 
 def test_d84_is_the_count_of_the_retail_browser_and_excuses_nothing(matcher):

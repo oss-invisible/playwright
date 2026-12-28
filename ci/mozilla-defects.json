@@ -27,52 +27,6 @@
     "why": "PDMFactory::Supports (dom/media/platforms/PDMFactory.cpp) picks the Utility WMF module before its support report arrived and asks it again after the report (no Opus) arrived, so decodingInfo of audio/opus reads unsupported; reproduced on stock 159.0 (1 of 322 launches) and on stock 162.0.2 (2 of 1154)"
   },
   {
-    "id": "D77",
-    "bug": "",
-    "firefox": {
-      "from": "159.0",
-      "to": "162.0"
-    },
-    "signature": {
-      "process": "parent",
-      "phase": [
-        "startup",
-        "run"
-      ],
-      "thread": "pool",
-      "frames": [
-        "pthread_kill",
-        "raise",
-        "??",
-        "<signal handler called>",
-        "getenv",
-        "??",
-        "??",
-        "??",
-        "??",
-        "__gconv_open",
-        "iconv_open",
-        "g_iconv_open",
-        "g_convert",
-        "??",
-        "g_locale_to_utf8",
-        "g_strerror",
-        "g_socket_set_option",
-        "??",
-        "g_object_new_valist",
-        "g_initable_new_valist",
-        "g_initable_new",
-        "g_socket_new",
-        "??",
-        "g_socket_client_connect",
-        "??",
-        "g_dbus_address_get_stream_sync"
-      ]
-    },
-    "seen": "oss-invisible/playwright/actions/runs/51981675463/job/160719622331",
-    "why": "at startup a D-Bus thread of GLib (g_dbus_address_get_stream_sync) reads the environment (getenv, inside iconv_open) while the main thread adds a new name, and glibc before 2.41 moves environ under it; a launch oracle dates a crash of the startup as run; the crash was seen on 159 (run 51590786889), stock 162.0.2 adds the same 18 names, 11 with a GLib thread alive"
-  },
-  {
     "id": "D82",
     "bug": "https://bugzilla.mozilla.org/show_bug.cgi?id=2108519",
     "firefox": {
