@@ -23,8 +23,8 @@ import zipfile
 from pathlib import Path
 
 import pytest
-import yaml
 from _module_time import own_time
+from _round_workflows import every_workflow, jobs
 
 pytestmark = pytest.mark.unit
 
@@ -576,14 +576,14 @@ def _jobs_that_download() -> tuple[dict, dict]:
     """The limit in seconds of every job of this repository that downloads the engine of a candidate, and of every job that downloads the
     wheel of the core. A limit written as an expression counts with the smallest of its numbers."""
     engine, wheel = {}, {}
-    for path in (ROOT / ".github" / "workflows").glob("*.yml"):
-        for job, body in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
-            steps = body.get("steps", [])
-            seconds = 60 * min(int(number) for number in re.findall(r"\d+", str(body.get("timeout-minutes", 360))))
-            name = "%s:%s" % (path.name, job)
-            if any(step.get("uses", "") == "./.github/actions/engine" for step in steps):
+    for workflow, text in every_workflow().items():
+        for job, block in jobs(text).items():
+            limit = re.search(r"(?m)^    timeout-minutes:(.*)$", block)
+            seconds = 60 * min(int(number) for number in re.findall(r"\d+", limit.group(1) if limit else "360"))
+            name = "%s:%s" % (workflow, job)
+            if "uses: ./.github/actions/engine\n" in block:
                 engine[name] = seconds
-            if any("ci_engine_candidate.py" in step.get("run", "") and "core-wheel" in step.get("run", "") for step in steps):
+            if any("ci_engine_candidate.py" in line and "core-wheel" in line for line in block.splitlines()):
                 wheel[name] = seconds
     return engine, wheel
 

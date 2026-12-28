@@ -4,33 +4,42 @@ actions/checkout tries a failed fetch again, but a fetch the server never answer
 variables in the top `env` of a workflow make git give such a transfer up (under 1000 B/s for 60 s), and the retry starts."""
 from __future__ import annotations
 
-from pathlib import Path
+import re
 
-import yaml
+import pytest
+from _round_workflows import every_workflow
 
-WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
-STALL = {"GIT_HTTP_LOW_SPEED_LIMIT": "1000", "GIT_HTTP_LOW_SPEED_TIME": "60"}
+pytestmark = pytest.mark.unit
+
+STALL = ('GIT_HTTP_LOW_SPEED_LIMIT: "1000"', 'GIT_HTTP_LOW_SPEED_TIME: "60"')
+
+
+def _top_env(text: str) -> str:
+    """The lines of the `env:` block of the workflow itself, not of a job or of a step."""
+    found = re.search(r"(?m)^env:[ \t]*(?:#.*)?\n((?:(?:[ \t]+.*|#.*)?\n)*)", text)
+    return found.group(1) if found else ""
 
 
 def unbounded(docs: dict) -> list:
     """The workflows that check a repository out and leave a stalled fetch to the time limit of its job."""
-    return sorted(name for name, doc in docs.items()
-                  if any(str(step.get("uses", "")).startswith("actions/checkout@")
-                         for job in (doc.get("jobs") or {}).values() for step in (job or {}).get("steps") or [])
-                  and {key: str((doc.get("env") or {}).get(key)) for key in STALL} != STALL)
+    return sorted(name for name, text in docs.items()
+                  if "actions/checkout@" in re.sub(r"(?m)^[ \t]*#.*$", "", text)
+                  and not all(re.search(r"(?m)^  %s[ \t]*(?:#.*)?$" % re.escape(line), _top_env(text)) for line in STALL))
 
 
 def test_every_workflow_that_checks_out_ends_a_stalled_fetch():
-    docs = {path.name: yaml.safe_load(path.read_text(encoding="utf-8")) for path in WORKFLOWS.glob("*.yml")}
-    checking_out = sorted(name for name, doc in docs.items() if "actions/checkout@" in str(doc))
+    docs = every_workflow()
+    checking_out = sorted(name for name, text in docs.items() if "actions/checkout@" in text)
     assert "publish.yml" in checking_out, checking_out
     assert unbounded(docs) == []
 
 
 def test_a_workflow_without_the_limits_is_named():
-    step = {"uses": "actions/checkout@0000"}
-    docs = {"bare.yml": {"jobs": {"a": {"steps": [step]}}},
-            "half.yml": {"env": {"GIT_HTTP_LOW_SPEED_TIME": "60"}, "jobs": {"a": {"steps": [step]}}},
-            "bound.yml": {"env": dict(STALL), "jobs": {"a": {"steps": [step]}}},
-            "no-checkout.yml": {"jobs": {"a": {"steps": [{"run": "true"}]}}}}
-    assert unbounded(docs) == ["bare.yml", "half.yml"]
+    job = "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@0000\n"
+    limits = "env:\n" + "".join("  %s\n" % line for line in STALL)
+    docs = {"bare.yml": "on: push\n" + job,
+            "half.yml": 'env:\n  GIT_HTTP_LOW_SPEED_TIME: "60"\n' + job,
+            "of-a-job.yml": job + '    env:\n      GIT_HTTP_LOW_SPEED_LIMIT: "1000"\n      GIT_HTTP_LOW_SPEED_TIME: "60"\n',
+            "bound.yml": limits + job,
+            "no-checkout.yml": "jobs:\n  a:\n    steps:\n      # - uses: actions/checkout@0000\n      - run: \"true\"\n"}
+    assert unbounded(docs) == ["bare.yml", "half.yml", "of-a-job.yml"]
