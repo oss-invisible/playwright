@@ -4,6 +4,11 @@ One browser, one page. Each case is one request: its shape (the options) and its
 3 s after a real click). The page records blur, focus and document.hasFocus(); this script records the foreground window and the Windows dialog.
 
     python probe/wa_focus.py --arm normal|marionette --out FILE [--reps 3]
+    python probe/wa_focus.py --arm quiet|click|alt|quiet-after --out FILE [--reps 3]
+
+The last four are one variable, on a Marionette session each: the input this desktop received before the request. quiet: none at all. click: a
+real click on the page starts the request, nothing else. alt: an ALT press to the window before the script starts it. quiet-after: none again, in a
+new browser on the same desktop.
 """
 from __future__ import annotations
 
@@ -195,7 +200,12 @@ def page_window():
     return None
 
 
+INPUT = {"alt": True}  # an ALT press before each case
+
+
 def front() -> str:
+    if not INPUT["alt"]:
+        return desktop()[0]  # nothing sent to the desktop
     target = page_window()
     if target is None:
         return "no window"
@@ -228,12 +238,17 @@ def close_dialogs() -> None:
 
 # ---------------------------------------------------------------- the cases
 
+ARM_CASES = ""  # the one trigger of an input arm
+
+
 def drive(box: Box, reps: int) -> list:
     if not box.loaded.wait(90):
         raise RuntimeError("the page did not load")
     time.sleep(3)
     cases = [{"shape": "create-default", "trigger": "script", "rep": -1}]  # the first dialog of a machine is slow: not counted
     cases += [{"shape": s, "trigger": t, "rep": r} for r in range(reps) for t in TRIGGERS for s in SHAPES]
+    if ARM_CASES:
+        cases = [{"shape": s, "trigger": ARM_CASES, "rep": r} for r in range(reps) for s in ("create-default", "get-default")]
     rows = []
     for case in cases:
         close_dialogs()
@@ -266,7 +281,7 @@ def drive(box: Box, reps: int) -> list:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--arm", choices=("normal", "marionette"), required=True)
+    parser.add_argument("--arm", choices=("normal", "marionette", "quiet", "click", "alt", "quiet-after"), required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--reps", type=int, default=3)
     args = parser.parse_args()
@@ -281,7 +296,11 @@ def main() -> int:
     import _retail_reference as retail
 
     executable = retail.retail_executable()
-    if args.arm == "marionette":
+    global ARM_CASES
+    if args.arm not in ("normal", "marionette"):
+        INPUT["alt"] = args.arm == "alt"
+        ARM_CASES = "click" if args.arm == "click" else "script"
+    if args.arm != "normal":
         with retail.RetailSession(executable, 1.0, reads_focus=True) as session:
             retail.RetailDriver(session).goto(url)
             rows = drive(box, args.reps)

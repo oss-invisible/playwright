@@ -48,16 +48,16 @@ jobs:
         run: |
           python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail"
           python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
-      - name: Retail, which request takes the focus of its page (a normal launch, then a Marionette session)
+      - name: Retail, which request takes the focus of its page (by the input the desktop received before)
         timeout-minutes: 25
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           OUT="$(cygpath -m "$RUNNER_TEMP/out")"
-          for arm in normal marionette; do
+          for arm in quiet click alt quiet-after; do
             python -u probe/wa_focus.py --arm "$arm" --out "$OUT/$arm.json" || echo "$arm arm failed"
           done
           ls "$OUT"
-          [ "$(ls "$OUT" | wc -l)" -eq 2 ]
+          [ "$(ls "$OUT" | wc -l)" -eq 4 ]
       - name: Upload what the probe saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
