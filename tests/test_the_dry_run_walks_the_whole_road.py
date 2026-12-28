@@ -399,6 +399,20 @@ def _bash():
     return found
 
 
+def test_a_replay_waits_for_the_version_it_walks(tmp_path):
+    # The rehearse job checks out the tree of the pull request, which may declare a version that is not out: a wait on the version of that tree
+    # never ends. What is waited for is the version the road was called on.
+    steps = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["rehearse"]["steps"]
+    (step,) = [s for s in steps if label(s) == "the index serves the signed files (a version already out)"]
+    (tmp_path / "step.sh").write_text(step["run"], encoding="utf-8", newline="\n")
+    (tmp_path / "stub.sh").write_text('python() { echo "asked: $*"; }\n', encoding="utf-8", newline="\n")
+    env = dict(os.environ, BASH_ENV=(tmp_path / "stub.sh").as_posix(), VERSION="79.67.0", DIGESTS="{}")
+    ran = subprocess.run([_bash(), "step.sh"], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, ran.stderr
+    (waited,) = [line.split() for line in ran.stdout.splitlines() if "ci_index_wait.py" in line]
+    assert waited[2:] == ["invisible-playwright==79.67.0"], waited
+
+
 # What GitHub gives the step: `inputs` is empty on a push and on a dispatch, so REPLAY is empty there.
 @pytest.mark.parametrize("replay, judge, passes", [
     ("", 1, False), ("false", 1, False), ("true", 1, True), ("", 0, True), ("true", 0, True),

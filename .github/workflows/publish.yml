@@ -308,7 +308,7 @@ jobs:
           DIGESTS: ${{ needs.verify.outputs.digests }}
         run: |
           python scripts/built_wheel.py on-index invisible-playwright "$VERSION" "$DIGESTS"
-          python scripts/ci_index_wait.py --self
+          python scripts/ci_index_wait.py "invisible-playwright==$VERSION"
       # Also when verify is red: every reason the day would stop for is worth seeing in one run.
       - name: the rules of GitHub that will judge the tag and the upload
         if: ${{ !cancelled() }}
