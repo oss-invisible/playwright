@@ -206,16 +206,28 @@ def test_the_mode_of_a_round(event, ref, short, proof, mode):
 
 ORIGIN = {"id": 11, "head_repository_id": 1, "repository_id": 1}
 RUN = {"id": 11, "path": ".github/workflows/tests.yml@refs/heads/x", "event": "pull_request", "conclusion": "success",
-       "head_repository": {"full_name": "o/r"}}
+       "head_repository": {"full_name": "o/r"}, "head_commit": {"tree_id": "TREE"}}
+PROOF_STEP = "the proof of this round, under its key"
+# A full green round: jobs that succeeded, a job the round declared skipped, and the gate that uploaded the proof.
+FULL_ROUND = [{"name": "short check", "conclusion": "success"}, {"name": "launch-matrix", "conclusion": "skipped"},
+              {"name": "gate", "conclusion": "success", "steps": [{"name": PROOF_STEP, "conclusion": "success"}]}]
 
 
-def _proof(artifact=None, **run):
+def _page(jobs, path):
+    """The answer of the list of the jobs of a run, one hundred a page, as GitHub gives it."""
+    page = int(path.rsplit("&page=", 1)[1])
+    return {"total_count": len(jobs), "jobs": jobs[(page - 1) * 100:page * 100]}
+
+
+def _proof(artifact=None, jobs=FULL_ROUND, **run):
     def api(path):
         if path.startswith("repos/o/r/actions/artifacts?name=round-key-KEY&"):
             return {"artifacts": [dict({"expired": False, "workflow_run": ORIGIN}, **(artifact or {}))]}
+        if path.startswith("repos/o/r/actions/runs/11/jobs?filter=latest&per_page=100&page="):
+            return _page(jobs, path)
         assert path == "repos/o/r/actions/runs/11", path
         return dict(RUN, **run)
-    return ROUND.prove("o/r", "KEY", api)
+    return ROUND.prove("o/r", "KEY", "TREE", api)
 
 
 @pytest.mark.parametrize("run", [{}, {"event": "merge_group"}])
@@ -232,9 +244,45 @@ def test_a_green_run_of_ours_proves_its_key(run):
     (None, {"event": "workflow_dispatch"}),
     (None, {"conclusion": "failure"}),
     (None, {"conclusion": None}),
+    (None, {"head_commit": {"tree_id": "OTHER"}}),
+    (None, {"head_commit": None}),
 ])
 def test_no_other_run_proves_a_key(artifact, run):
     assert _proof(artifact, **run) is None
+
+
+def _gate(step="success", job="success"):
+    return {"name": "gate", "conclusion": job, "steps": [{"name": PROOF_STEP, "conclusion": step}]}
+
+
+@pytest.mark.parametrize("jobs", [
+    [],
+    [{"name": "short check", "conclusion": "success"}],
+    FULL_ROUND + [{"name": "wheel", "conclusion": "failure"}],
+    FULL_ROUND + [{"name": "wheel", "conclusion": "cancelled"}],
+    FULL_ROUND + [{"name": "wheel", "conclusion": None}],
+    [_gate(step="skipped")],
+    [_gate(job="failure")],
+    [{"name": "gate", "conclusion": "success", "steps": []}],
+    [{"name": "another job", "conclusion": "success", "steps": [{"name": PROOF_STEP, "conclusion": "success"}]}],
+], ids=["no-job", "no-gate", "a-job-failed", "a-job-cancelled", "a-job-not-ended", "a-reused-or-short-round", "gate-failed", "no-proof-step",
+        "proof-step-of-another-job"])
+def test_a_run_that_is_not_a_whole_green_round_proves_nothing(jobs):
+    assert _proof(jobs=jobs) is None
+
+
+def test_the_jobs_of_a_run_are_read_to_the_last_page():
+    many = [{"name": "leg %d" % number, "conclusion": "success"} for number in range(250)]
+    assert _proof(jobs=many + [_gate()]) == 11
+    assert _proof(jobs=many + [_gate(), {"name": "the last one", "conclusion": "failure"}]) is None
+
+
+def test_the_step_a_proof_is_known_by_is_the_one_only_a_full_round_runs():
+    gate = _job("gate")
+    assert "\n    name:" not in gate  # GitHub names the job by its id
+    step = gate.split("      - name: %s\n" % PROOF_STEP)[1].split("      - name:", 1)[0]
+    assert step.startswith("        if: needs.route.outputs.mode == 'full' && needs.route.outputs.key != ''\n")
+    assert "name: round-key-${{ needs.route.outputs.key }}" in step
 
 
 FULL_KEY = {"tree": "t", "core_source": "index", "core_sha": "1.0.0", "images": {"ubuntu-latest": "u1", "windows-latest": "w1"}, "lists": {"a": "b"}, "versions": ["x==1"]}
@@ -270,14 +318,26 @@ def _env(**extra):
                  "IMAGES": "ubuntu-latest=u\nwindows-latest=w\n"}, **extra)
 
 
-def _proving(path):
-    if "/artifacts?" in path:
-        return {"artifacts": [{"expired": False, "workflow_run": ORIGIN}]}
-    return RUN
+def _tree(repository):
+    return subprocess.run(["git", "-C", str(repository), "rev-parse", "HEAD^{tree}"], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _proving(repository, **run):
+    """A GitHub where one green run of a pull request, on the tree of `repository` unless `run` says otherwise, uploaded the proof."""
+    proved = {**RUN, "head_commit": {"tree_id": _tree(repository)}, **run}
+
+    def api(path):
+        if "/artifacts?" in path:
+            return {"artifacts": [{"expired": False, "workflow_run": ORIGIN}]}
+        if "/jobs?" in path:
+            return _page(FULL_ROUND, path)
+        return proved
+    return api
 
 
 def test_a_push_of_main_whose_key_a_pull_request_judged_is_reused(tmp_path):
-    found = ROUND.route(_env(), _repository(tmp_path), _proving, lambda root: ["x==1"])
+    repository = _repository(tmp_path)
+    found = ROUND.route(_env(), repository, _proving(repository), lambda root: ["x==1"])
     assert (found["mode"], found["run"], found["base"]) == ("reuse", "11", "main") and len(found["key"]) == 64
     assert found["install"] == "true"
 
@@ -285,16 +345,25 @@ def test_a_push_of_main_whose_key_a_pull_request_judged_is_reused(tmp_path):
 def test_a_reused_round_starts_the_install_only_where_it_is_never_reused(tmp_path):
     repository = _repository(tmp_path)
     subprocess.run(["git", "-C", str(repository), "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
-    branch = ROUND.route(_env(ROUND_REF=OF_A_BRANCH[1], ROUND_BRANCH="fix/x"), repository, _proving, lambda root: ["x==1"])
+    branch = ROUND.route(_env(ROUND_REF=OF_A_BRANCH[1], ROUND_BRANCH="fix/x"), repository, _proving(repository), lambda root: ["x==1"])
     assert (branch["mode"], branch["install"]) == ("reuse", "")
     unproved = ROUND.route(_env(), repository, lambda path: {"artifacts": []}, lambda root: ["x==1"])
     assert (unproved["mode"], unproved["install"]) == ("full", "")
 
 
+def test_an_artifact_another_branch_uploaded_under_our_key_proves_nothing(tmp_path):
+    # A branch of this repository may rewrite the workflow and upload `round-key-<key>` from a green run of it: that run is of another tree.
+    repository = _repository(tmp_path)
+    forged = _proving(repository, head_branch="another-branch", head_commit={"tree_id": "0" * 40})
+    found = ROUND.route(_env(), repository, forged, lambda root: ["x==1"])
+    assert (found["mode"], found["run"]) == ("full", "")
+
+
 def test_a_route_that_cannot_compute_its_key_runs_the_round(tmp_path, capsys):
     def broken(root):
         raise OSError("the index is down")
-    found = ROUND.route(_env(), _repository(tmp_path), _proving, broken)
+    repository = _repository(tmp_path)
+    found = ROUND.route(_env(), repository, _proving(repository), broken)
     assert (found["mode"], found["run"], found["key"], found["install"]) == ("full", "", "", "")
     assert "the round runs" in capsys.readouterr().out
 

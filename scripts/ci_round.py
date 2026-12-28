@@ -10,9 +10,11 @@ The job `route` of .github/workflows/tests.yml runs it first. It answers three t
   * `mode`  `full` (the short check, then every job), `short` (the short check only: a push of a branch with no pull request) or `reuse` (nothing runs:
             a green run of a pull request, or of the merge queue, judged the same key; `run` names it).
 
-The gate of a green pull request run uploads the artifact `round-key-<key>`. A push of main, a queue entry and a branch push look for it, and only a run of
-.github/workflows/tests.yml of this repository (never of a fork), of a pull request or of the queue, concluded with success, proves anything. A round started
-by hand and a round of a line of the engine never reuse.
+The gate of a green pull request run uploads the artifact `round-key-<key>`. A push of main, a queue entry and a branch push look for it. Any branch may
+upload an artifact of that name, so the run that did is what proves, and only when all four hold: it ran .github/workflows/tests.yml of this repository (never
+of a fork), of a pull request or of the queue; it ran on a commit of the very tree that is being routed, so its workflow is the one of this tree; it concluded
+with success and no job of it ended other than success or a skip; and it ran the whole round itself (its gate uploaded the proof, which a reused round and a
+short one do not). A round started by hand and a round of a line of the engine never reuse.
 
 A full green round also says what it proved (`round.json`: the tree of the package, the commit and tree of the core, the engine with the sha256 of its archives,
 the list and the judge): in `round-key-<key>` with one row per line of the list, and, for a core built from a commit, in `round-core-<tree of the core>`, which the
@@ -48,6 +50,8 @@ ARTIFACT = "round-key-"
 CORE_REPO = "oss-invisible/core"
 WORKFLOW = ".github/workflows/tests.yml"
 PROVING_EVENTS = ("pull_request", "merge_group")
+# The job and its step of tests.yml that upload the proof: the step runs in a full round only, after the verdict.
+PROOF_JOB, PROOF_STEP = "gate", "the proof of this round, under its key"
 # The name of the job `short` of tests.yml, as its check run carries it.
 SHORT_JOB = "short check"
 # Read at the commit the round compares with: what judges the unit suite.
@@ -224,8 +228,27 @@ def gh_api(path):
     return json.loads(done.stdout)
 
 
-def prove(repo, key, api=gh_api):
-    """The id of a green run of a pull request or of the queue that judged `key`, or None."""
+def jobs_of(repo, run, api):
+    """Every job of the latest attempt of a run."""
+    jobs, page = [], 1
+    while True:
+        answer = api("repos/%s/actions/runs/%d/jobs?filter=latest&per_page=100&page=%d" % (repo, run, page))
+        jobs += answer["jobs"]
+        if not answer["jobs"] or len(jobs) >= answer["total_count"]:
+            return jobs
+        page += 1
+
+
+def whole_green_round(jobs):
+    """No job ended other than success or a skip, and the gate uploaded the proof: the run is neither a reused round nor a short one."""
+    return (all(job.get("conclusion") in ("success", "skipped") for job in jobs)
+            and any(job.get("name") == PROOF_JOB and job.get("conclusion") == "success"
+                    and any(step.get("name") == PROOF_STEP and step.get("conclusion") == "success" for step in job.get("steps") or [])
+                    for job in jobs))
+
+
+def prove(repo, key, tree, api=gh_api):
+    """The id of a whole green run of a pull request or of the queue, on a commit of `tree`, that judged `key`, or None."""
     listed = api("repos/%s/actions/artifacts?name=%s%s&per_page=30" % (repo, ARTIFACT, key))
     for artifact in listed.get("artifacts", []):
         origin = artifact.get("workflow_run") or {}
@@ -233,7 +256,8 @@ def prove(repo, key, api=gh_api):
             continue
         run = api("repos/%s/actions/runs/%d" % (repo, origin["id"]))
         if (str(run.get("path", "")).split("@")[0] == WORKFLOW and run.get("event") in PROVING_EVENTS
-                and run.get("conclusion") == "success" and (run.get("head_repository") or {}).get("full_name") == repo):
+                and run.get("conclusion") == "success" and (run.get("head_repository") or {}).get("full_name") == repo
+                and (run.get("head_commit") or {}).get("tree_id") == tree and whole_green_round(jobs_of(repo, run["id"], api))):
             return run["id"]
     return None
 
@@ -257,7 +281,7 @@ def route(env, root=ROOT, api=gh_api, resolve=resolve_today):
         tree = _git(root, "rev-parse", "HEAD^{tree}")
         key = key_of(tree, env.get("CORE_SOURCE", ""), env.get("CORE_SHA", ""), images, lists, resolve(root))
         if key and mode_of(event, ref, False, True) == "reuse":
-            proof = prove(env["REPO"], key, api)
+            proof = prove(env["REPO"], key, tree, api)
     except (subprocess.SubprocessError, OSError, ValueError, KeyError) as exc:
         print("the key or its proof could not be computed, so the round runs: %s: %s" % (type(exc).__name__, exc))
     mode = mode_of(event, ref, env.get("SHORT") == "true", proof)
