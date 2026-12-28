@@ -55,6 +55,10 @@ machine of the first look an expected value between what retail reads there and 
 A round that COULD NOT SEE a declared difference disappear says so: for an entry against ``retail`` that declares one, when a candidate that read what retail reads on the machines of the first
 look would stand within the limit of the verdict (a slow machine under an entry with ``fixed``, or a difference smaller than the margin) or under a step from it. That line is no red and changes no outcome.
 
+THE JUNIT. With ``--junit <folder>``, ``verdict`` writes ``<folder>/result-two-looks-<system>/two-looks.xml``: a testcase per case and reading, under the node of the reading test with the case as
+parameter, the reading in its property ``reading``. It fails when a reference of the reading is red, when one that the file of main or of the commit declares was not judged (main does not have it
+yet, or a machine is not there), and when the round has any ``red:`` line at all: a reading nobody judged is not a pass. The exit code is the same with or without it.
+
 A machine that is missing, read twice or not asked for, a browser with fewer loads than ``rounds``, a reading that is not a number: red. Nothing is printed but the entries taken from the branch,
 equal, doubt, red, the differences the round could not see disappear, the two lines of AGAINST RETAIL, the line that says the round is the one of a release, the readings against its own engine that
 a round only reads and what is missing. Only a red reading says more on its line: how far it stands from the expected value, the limit it passed,
@@ -71,7 +75,10 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from xml.etree import ElementTree
 
+#: The reading test. A testcase of ``--junit`` carries its node, the case as parameter, so that a row of the registry names it.
+MEASURED = "tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers"
 CANDIDATE = "candidate"
 COPY = "published_bis"
 #: The candidate's engine started without the client, with the client's preferences and environment (the module's AGAINST ITS OWN ENGINE).
@@ -554,13 +561,60 @@ def _unasked(config: Dict[str, Any], records: Records, cases_again: List[str]) -
     return ["%s, %s look, machine %d was not asked for" % key for key in sorted(set(records) - asked)]
 
 
+def _declared(config: Dict[str, Any], bare: bool) -> List[Tuple[str, str, str]]:
+    """(case, reading, reference) of every row ``config`` judges in this round."""
+    return [(case, reading, reference) for case, readings in config["cases"].items() for reading, references in readings.items() for reference, _ in _rows(case, references, bare)]
+
+
+def write_junit(folder: Path, config: Dict[str, Any], branch: Optional[Path], judged: Dict[Tuple[str, str, str], bool], why: Dict[Tuple[str, str, str], str],
+                problems: List[str], bare: bool) -> None:
+    """``folder``/result-two-looks-<system>/two-looks.xml of each system: the JUNIT in the module."""
+    broken = list(problems)
+    declared = set(_declared(config, bare))
+    if branch is not None:
+        try:
+            theirs = json.loads(branch.read_text(encoding="utf-8"))
+            wrong = check_config(theirs)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            wrong = [type(exc).__name__]
+        if wrong:
+            broken.append("the numbers of the commit are not read, so what they declare is not known: %s" % wrong[0])
+        else:
+            declared |= set(_declared(theirs, bare))
+    module, function = MEASURED.split("::")
+    classname = module[:-len(".py")].replace("/", ".")
+    suites: Dict[str, List[Tuple[str, str, List[str]]]] = {}
+    for case, reading in sorted({(case, reading) for case, reading, _ in declared}):
+        said = []
+        for key in sorted(key for key in declared if key[:2] == (case, reading)):
+            if key not in judged:
+                said.append("not judged against %s: the numbers of main do not have it, or a machine that reads it is not there" % key[2])
+            elif judged[key]:
+                said.append("red against %s, %s" % (key[2], why.get(key, "")))
+        system, page = case.split("/")
+        suites.setdefault(system, []).append(("%s[%s]" % (function, page), "%s %s" % (case, reading), said + broken))
+    for system, cases in suites.items():
+        suite = ElementTree.Element("testsuite", name="two-looks", tests=str(len(cases)), failures=str(sum(1 for _, _, said in cases if said)))
+        for name, reading, said in cases:
+            testcase = ElementTree.SubElement(suite, "testcase", classname=classname, name=name)
+            ElementTree.SubElement(ElementTree.SubElement(testcase, "properties"), "property", name="reading", value=reading)
+            if said:
+                ElementTree.SubElement(testcase, "failure", message="%s: %s" % (reading, "; ".join(said)))
+        target = folder / ("result-two-looks-%s" % system)
+        target.mkdir(parents=True, exist_ok=True)
+        ElementTree.ElementTree(suite).write(target / "two-looks.xml", encoding="utf-8", xml_declaration=True)
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="The judge of the two looks.")
     parser.add_argument("look", choices=("first", "verdict"))
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--readings", type=Path, required=True)
     parser.add_argument("--branch", type=Path, help="the config of the commit: what it tightens against retail is taken")
+    parser.add_argument("--junit", type=Path, help="verdict only: the folder of the junit, a testcase per reading")
     args = parser.parse_args(argv)
+    if args.junit and args.look != "verdict":
+        parser.error("--junit is of the verdict: the first look judges nothing")
     config = json.loads(args.config.read_text(encoding="utf-8"))
     problems = check_config(config)
     if problems:
@@ -600,6 +654,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(line)
     for problem in problems:
         print("red: %s" % problem)
+    if args.junit:
+        write_junit(args.junit, config, args.branch, judged, why, problems, bare)
     return 1 if problems or (args.look == "verdict" and any(judged.values())) else 0
 
 

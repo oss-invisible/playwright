@@ -6,6 +6,7 @@ import json
 import math
 import shutil
 from pathlib import Path
+from xml.etree import ElementTree
 
 import _hundred_scripts
 import pytest
@@ -654,3 +655,108 @@ def test_the_list_of_rounds_of_the_two_looks_names_what_its_workflow_runs():
         assert set(row["os"]) == {system for system, runner in runners.items() if runner in matrix}, row["id"]
         for test in row["tests"]:
             assert "python -u -m pytest \"%s::" % test in look, test
+
+
+# -- the junit of the verdict: a testcase per reading, which a registry row names through the reading test --------------------------------------------
+
+MEASURED = reading.test_the_times_of_a_long_page_are_read_on_the_three_browsers.__name__
+MODULE = "tests.%s" % Path(reading.__file__).stem
+OTHER = "windows/new-page"
+BOTH_SYSTEMS = config(dict(CONFIG["cases"], **{OTHER: CONFIG["cases"][CASE]}))
+TWO_READINGS = config({CASE: {READ: CONFIG["cases"][CASE][READ], "load": CONFIG["cases"][CASE][READ]}})
+
+
+def _with_load(arms):
+    """``arms`` with a second reading, ``load``, that is as declared on every browser."""
+    return {name: {READ: values[READ], "load": SAME[name][READ]} for name, values in arms.items()}
+
+
+def _verdict_junit(folder, cfg=CONFIG, branch=None):
+    return look("verdict", folder, cfg, branch, junit=folder / "junit")
+
+
+def _cases(folder, system):
+    """(classname, name, reading, what the failure says or None) of each testcase of the junit of one system."""
+    root = ElementTree.parse(folder / "junit" / ("result-two-looks-%s" % system) / "two-looks.xml").getroot()
+    out = []
+    for case in root.iter("testcase"):
+        failure = case.find("failure")
+        out.append((case.get("classname"), case.get("name"), case.find("properties/property").get("value"), None if failure is None else failure.get("message")))
+    return out
+
+
+def _failures(folder, system):
+    return {said: failure for _, _, said, failure in _cases(folder, system)}
+
+
+def test_the_junit_names_every_reading_of_every_system_after_the_reading_test(tmp_path):
+    _first_look(tmp_path, cfg=BOTH_SYSTEMS)
+    _first_look(tmp_path, case=OTHER, cfg=BOTH_SYSTEMS)
+    assert _verdict_junit(tmp_path, BOTH_SYSTEMS) == 0
+    assert _cases(tmp_path, "linux") == [(MODULE, MEASURED + "[same-page]", "%s %s" % (CASE, READ), None)]
+    assert _cases(tmp_path, "windows") == [(MODULE, MEASURED + "[new-page]", "%s %s" % (OTHER, READ), None)]
+
+
+def test_a_reading_red_after_the_second_look_fails_its_testcase_and_no_other(tmp_path):
+    slow = _with_load(SLOW)
+    _first_look(tmp_path, slow, cfg=TWO_READINGS)
+    _second_look(tmp_path, slow, cfg=TWO_READINGS)
+    assert _verdict_junit(tmp_path, TWO_READINGS) == 1
+    said = _failures(tmp_path, "linux")
+    assert said["%s load" % CASE] is None
+    assert "red against published" in said["%s %s" % (CASE, READ)] and "red against retail" in said["%s %s" % (CASE, READ)]
+
+
+def test_a_doubt_the_second_look_does_not_confirm_passes(tmp_path):
+    _first_look(tmp_path, SLOW)
+    _second_look(tmp_path, SAME)
+    assert _verdict_junit(tmp_path) == 0
+    assert _failures(tmp_path, "linux") == {"%s %s" % (CASE, READ): None}
+
+
+@pytest.mark.parametrize("missing", ["the-second-look", "a-machine", "a-system", "a-reading"])
+def test_what_a_round_did_not_read_fails_the_testcases(tmp_path, missing):
+    cfg = BOTH_SYSTEMS
+    _first_look(tmp_path, SLOW if missing == "the-second-look" else SAME, cfg=cfg)
+    if missing != "a-system":
+        _first_look(tmp_path, {name: {} for name in SAME} if missing == "a-reading" else SAME, case=OTHER, cfg=cfg)
+    if missing == "a-machine":
+        next((tmp_path / "readings").glob("times-windows-*-2.json")).unlink()
+    assert _verdict_junit(tmp_path, cfg) == 1
+    for system, case in (("linux", CASE), ("windows", OTHER)):
+        assert _failures(tmp_path, system)["%s %s" % (case, READ)], system
+
+
+def test_a_reading_of_the_commit_that_the_numbers_of_main_do_not_judge_fails_its_testcase(tmp_path):
+    _first_look(tmp_path, _with_load(SAME), cfg=TWO_READINGS)
+    assert _verdict_junit(tmp_path, CONFIG, branch=TWO_READINGS) == 0
+    said = _failures(tmp_path, "linux")
+    assert said["%s %s" % (CASE, READ)] is None
+    assert "not judged against published" in said["%s load" % CASE]
+
+
+def test_numbers_of_the_commit_that_cannot_be_read_fail_every_testcase(tmp_path):
+    _first_look(tmp_path)
+    assert _verdict_junit(tmp_path, CONFIG, branch="{") == 0
+    assert "the numbers of the commit are not read" in _failures(tmp_path, "linux")["%s %s" % (CASE, READ)]
+
+
+def test_the_first_look_writes_no_junit(tmp_path):
+    _first_look(tmp_path, SLOW)
+    with pytest.raises(SystemExit):
+        look("first", tmp_path, CONFIG, junit=tmp_path / "junit")
+    assert not (tmp_path / "junit").exists()
+
+
+def test_the_verdict_job_keeps_the_junit_of_each_system_only_when_every_job_ran():
+    verdict = (ROOT / ".github" / "workflows" / "two-looks.yml").read_text(encoding="utf-8").split("\n  verdict:\n", 1)[1]
+    assert ' --junit "$RUNNER_TEMP/two-looks-junit" --branch ci/two-looks.json\n' in verdict
+    steps = verdict.split("\n      - ")
+    refuse = next(step for step in steps if step.startswith("name: refuse unless every job ran"))
+    assert "id: every\n" in refuse
+    for system in ("linux", "windows"):
+        keep = next(step for step in steps if "name: result-two-looks-%s\n" % system in step)
+        assert "if: always() && steps.every.outcome == 'success'\n" in keep, system
+        assert "path: ${{ runner.temp }}/two-looks-junit/result-two-looks-%s/\n" % system in keep, system
+        assert "if-no-files-found: error\n" in keep, system
+        assert steps.index(keep) > steps.index(refuse), system

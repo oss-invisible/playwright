@@ -244,8 +244,9 @@ jobs:
       - name: The verdict
         env:
           LINE_OF_A_RELEASE: ${{ startsWith(github.ref, 'refs/heads/engine/firefox-') }}
-        run: python3 "$RUNNER_TEMP/judge/ci_two_looks.py" verdict --config "$RUNNER_TEMP/judge/two-looks.json" --readings "$RUNNER_TEMP/readings" --branch ci/two-looks.json
+        run: python3 "$RUNNER_TEMP/judge/ci_two_looks.py" verdict --config "$RUNNER_TEMP/judge/two-looks.json" --readings "$RUNNER_TEMP/readings" --junit "$RUNNER_TEMP/two-looks-junit" --branch ci/two-looks.json
       - name: refuse unless every job ran
+        id: every
         if: always()
         env:
           DEPS: ${{ needs.deps.result }}
@@ -262,3 +263,22 @@ jobs:
           if [ "$MORE" != success ] && { [ "$MORE" != skipped ] || [ "$ASKED" != '[]' ]; }; then
             echo "the second look did not run"; exit 1
           fi
+      # THE JUNIT, a testcase per reading (the judge's --junit): kept when every job ran, red or green. A round that was cut keeps none, and whoever reads it is red.
+      - name: keep the junit (linux)
+        if: always() && steps.every.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: result-two-looks-linux
+          path: ${{ runner.temp }}/two-looks-junit/result-two-looks-linux/
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+      - name: keep the junit (windows)
+        if: always() && steps.every.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: result-two-looks-windows
+          path: ${{ runner.temp }}/two-looks-junit/result-two-looks-windows/
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
