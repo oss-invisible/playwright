@@ -1,7 +1,7 @@
 name: probe-e2-p12
 
 # A measurement, never merged: a frame of another site and a long page with two changes of the engine's JavaScript (arms
-# p1 and p2, probe/e2/variants.py), against the engine as it is and Mozilla's release. The texts of the two changes are
+# p1, and p12 which is p1 and one more, probe/e2/variants.py), against the engine as it is and Mozilla's release. The texts of the two changes are
 # not in this repository: they are read at a fixed commit of the private one, used and removed in the same step.
 # `refusal` gives the script a file with one count wrong on purpose and reads that it says so and nothing more.
 
@@ -23,7 +23,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 8e8c4414bcf61b093a826cc6a7374e516a295bab
+  VARIANTS_SHA: 1c1a4fae5051a223b7813d4789536f272fd2669c
 
 jobs:
   refusal:
@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      VARIANTS_SHA: ed99c2ffc7507577f2978edb055a5d2d1d565fc3
+      VARIANTS_SHA: 3409fae86ccb75506d0b4a70a6eda66cd87a7fdc
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: A read token for the archive
@@ -80,12 +80,12 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|neither|noactors): archives written 1, texts found \[[0-9, ]*\]|p[0-9]: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|neither|noactors): archives written 1, texts found \[[0-9, ]*\]|p[0-9]+: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 1 ]
           grep -qE '^p1: conto diverso' "$RUNNER_TEMP/copies.out"
-          grep -qE '^p2: conto ok' "$RUNNER_TEMP/copies.out"
+          grep -qE '^p12: conto ok' "$RUNNER_TEMP/copies.out"
   smoke:
     needs: refusal
     name: smoke ${{ matrix.scenario }} ${{ matrix.leg }}
@@ -95,8 +95,8 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        leg: [win-x86_64, linux-x86_64]
         scenario: [f290-new, f290-warm, long-new]
+        leg: [win-x86_64, linux-x86_64]
         machine: [1]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -205,7 +205,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|neither|noactors): archives written 1, texts found \[[0-9, ]*\]|p[0-9]: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|neither|noactors): archives written 1, texts found \[[0-9, ]*\]|p[0-9]+: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -247,11 +247,11 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 10
       matrix:
-        leg: [win-x86_64, linux-x86_64]
         scenario: [f290-new, f290-warm, long-new]
-        machine: [1, 2, 3, 4, 5]
+        leg: [win-x86_64, linux-x86_64]
+        machine: [1, 2, 3]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -359,7 +359,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|neither|noactors): archives written 1, texts found \[[0-9, ]*\]|p[0-9]: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|neither|noactors): archives written 1, texts found \[[0-9, ]*\]|p[0-9]+: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]

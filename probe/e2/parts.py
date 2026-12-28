@@ -54,8 +54,9 @@ ARMS = DRIVEN + SELF + ("retail",)
 #: Turns of each phase: (fresh, rest).
 TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (8, 24)}
 REST_S = 30
-#: arms a scenario runs without: with ours-p2 the frame of another site never told its time (run 52328032586, 4 of 4 jobs)
-LEFT_OUT = {"f290-new": ("ours-p2",), "f290-warm": ("ours-p2",)}
+#: arms a scenario runs without: the frame scenarios take the first change alone, and with the second one the frame of
+#: another site never told its time (run 52328032586, 4 of 4 jobs)
+LEFT_OUT = {"f290-new": ("ours-p12",), "f290-warm": ("ours-p12",)}
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap")
 
@@ -500,17 +501,18 @@ def long_page(scenario, machine, failed):
 #: part of the time -> the two arms whose difference it is
 PARTS = (
     ("P1 taken away", "ours", "ours-p1"),
-    ("P2 taken away", "ours", "ours-p2"),
+    ("P1 and P2 taken away", "ours", "ours-p12"),
+    ("P2 on top of P1", "ours-p1", "ours-p12"),
     ("proxy filter and network tap", "ours", "ours-neither"),
     ("actors in the page process", "ours-neither", "ours-noactors"),
-    ("P2 against no actors at all", "ours-p2", "ours-noactors"),
+    ("P1 and P2 against no actors at all", "ours-p12", "ours-noactors"),
     ("binary, against retail", "engine-user", "retail-user"),
     ("TOTAL ours - retail opened from a link", "ours", "retail-user"),
     ("TOTAL P1 - retail opened from a link", "ours-p1", "retail-user"),
-    ("TOTAL P2 - retail opened from a link", "ours-p2", "retail-user"),
+    ("TOTAL P1+P2 - retail opened from a link", "ours-p12", "retail-user"),
     ("TOTAL ours - retail of the test", "ours", "retail"),
     ("TOTAL P1 - retail of the test", "ours-p1", "retail"),
-    ("TOTAL P2 - retail of the test", "ours-p2", "retail"),
+    ("TOTAL P1+P2 - retail of the test", "ours-p12", "retail"),
 )
 
 

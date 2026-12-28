@@ -36,7 +36,7 @@ VARIANTS = {
     "neither": NO_PROXY_FILTER + NO_TAP,
     "noactors": NO_PROXY_FILTER + NO_TAP + NO_PAGE_ACTORS,
     "p1": PRIVATE,
-    "p2": PRIVATE,
+    "p12": PRIVATE,
 }
 #: arms whose pages no client can drive: they measure themselves
 PAGELESS = {"noactors"}
