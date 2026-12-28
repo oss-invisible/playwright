@@ -140,7 +140,7 @@ def test_a_change_of_bar_wakes_a_page_as_often_as_retail(firefox_binary, monkeyp
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
     sized: List[list] = []
     with Sites() as sites:
-        sites.route("A", "/page", TOP % (sites.url("B", "/frame?b"), sites.url("C", "/frame?c")))
+        sites.route("A", "/page", TOP % (sites.url("B", "/frame"), sites.url("C", "/frame")))
         sites.route("B", "/frame", FRAME % "b")
         sites.route("C", "/frame", FRAME % "c")
         retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(sites, sized, driver))
