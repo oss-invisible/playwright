@@ -151,6 +151,17 @@ def test_a_command_that_never_works_is_red_after_the_last_try_and_its_arguments_
     assert git.said[-1].endswith("try 5 of 5") and "SECRET" not in "".join(git.said) + printed.out + printed.err
 
 
+@pytest.mark.parametrize("given", [False, True], ids=["the-environment-of-the-step", "an-environment-of-the-caller"])
+def test_the_limits_of_the_script_are_the_ones_git_gets_whatever_the_environment_says(network, monkeypatch, given):
+    other = {"GIT_HTTP_LOW_SPEED_LIMIT": "1", "GIT_HTTP_LOW_SPEED_TIME": "60"}
+    for name, value in other.items():
+        monkeypatch.setenv(name, value)
+    git = Git(1, 0)
+    network.run(FETCH, **git.seams(), **({"env": {**other, "KEPT": "yes"}} if given else {}))
+    assert [{name: env[name] for name in other} for _, env in git.calls] == [network.STANDS_STILL] * 2
+    assert all(env.get("KEPT") == ("yes" if given else None) for _, env in git.calls), "the rest of the environment is left as it is"
+
+
 def test_the_script_runs_git_and_nothing_else(network, capsys):
     assert network.main([]) == network.main(["git"]) == network.main(["curl", "https://example.com"]) == 2
     assert "usage" in capsys.readouterr().err
@@ -303,7 +314,7 @@ def test_a_command_that_takes_no_lock_in_the_repository_removes_none(network, co
     assert network._git_folders(command, cwd=ROOT) == []
 
 
-PINNED_SHA256 = "55dcdbf5ce74246988bbe8c7b0a4d186fe569a0911a6a398821b5d3b3a5caff2"
+PINNED_SHA256 = "18d9a360751a5cc549cb20187454013c8ae981a1821af5ad6af8f2c8a4bcca00"
 
 
 def test_the_network_script_of_this_repository_is_the_pinned_copy_of_the_core():

@@ -385,7 +385,8 @@ def test_propose_takes_an_engine_line_whose_tree_the_release_line_had(tmp_path, 
     assert _git(road.origin, "rev-parse", road.at(f"follow/core-{CORE}-{moved[:8]}") + "^@").split() == [moved, engine]
 
 
-@pytest.mark.parametrize("left", ["a file of the product", "a dependency in its pyproject.toml", "a newer core than the index offers"])
+@pytest.mark.parametrize("left", ["a file of the product", "a dependency in its pyproject.toml", "a newer core than the index offers",
+                                  "a line of its lock"])
 def test_propose_does_not_replace_what_is_more_than_an_earlier_follow(tmp_path, monkeypatch, capsys, left):
     road = Road(tmp_path, monkeypatch)
     newer = "77.93.0"
@@ -403,11 +404,18 @@ def test_propose_does_not_replace_what_is_more_than_an_earlier_follow(tmp_path, 
         text = _git(road.origin, "show", ENGINE + ":pyproject.toml").replace("\n]", '\n    "extra==1.0",\n]') + "\n"
         _on(road, ENGINE, {"pyproject.toml": text}, "a dependency the release line lacks", "product")
         monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL, newer: WHEEL})
+    elif left == "a line of its lock":
+        # The lock of the follow is what its pyproject.toml compiles to: a line more is a change the release line lacks.
+        _on(road, ENGINE, {"ci/py-lock/gate.txt": f"txt {CORE}\nextra==1.0\n"}, "a lock the release line lacks", "product")
+        monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL, newer: WHEEL})
     else:
         monkeypatch.setattr(cf, "index_releases", lambda: {CORE: WHEEL})
     before = road.heads()
     assert road.run(road.clone("again", "origin/release/77.x"), "propose") == 1
-    assert "does not keep its tree" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "does not keep its tree" in said
+    # The refusal says how far back an earlier follow is looked for: further back than that, it reads as a change of the engine line.
+    assert "(an earlier follow is looked for in the last 100 states of release/77.x)" in said
     assert road.heads() == before
 
 

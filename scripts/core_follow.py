@@ -213,6 +213,14 @@ def only_the_lock(head: tuple, compiled: tuple) -> None:
         raise Refused(f"{LOCK_IN} and {LOCK_TXT} of the follow commit differ from the lock compiled from its pyproject.toml")
 
 
+def locks(commit: str, line: str) -> tuple[tuple[str, str], tuple[str, str]]:
+    """(held, compiled): the lock of a follow commit, and the one of its pyproject.toml compiled with the Playwright pin and the lock date of
+    `line`, the state of the release line it was made on. The hashes of the compiled one are those the index gives."""
+    pyproject = git("show", f"{commit}:{PYPROJECT}")
+    return ((git("show", f"{commit}:{LOCK_IN}"), git("show", f"{commit}:{LOCK_TXT}")),
+            compiled_lock(pyproject, pinned(pyproject), git("show", f"{line}:{PLAYWRIGHT_PIN}"), git("show", f"{line}:{LOCK_IN}")))
+
+
 def git(*args: str) -> str:
     done = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", check=False)
     if done.returncode:
@@ -235,17 +243,28 @@ def is_ancestor(commit: str, of: str) -> bool:
 
 def only_an_earlier_follow(tip: str, core: str) -> bool:
     """Whether the tip of the engine line holds nothing of its own: it differs from a state of the release line, the one the commit at HEAD is on
-    or an earlier one, only by the follow of a core no newer than `core`. That follow never reached the release line and this one takes its place."""
+    or an earlier one, only by the follow of a core no newer than `core`, its lock included. That follow never reached the release line and
+    this one takes its place."""
     for state in git("rev-list", "--first-parent", f"--max-count={LOOK_BACK}", "HEAD^").split():
         names = git("diff", "--name-only", state, tip).split()
         if sorted(names) != sorted(TOUCHED):
             continue
+        theirs = followed(tip)
         try:
-            only_the_follow(names, followed(state), followed(tip))
+            only_the_follow(names, followed(state), theirs)
         except Refused:
             continue
-        return key(pinned(followed(tip)[0])) <= key(core)
+        if key(pinned(theirs[0])) > key(core):
+            return False
+        held, compiled = locks(tip, state)  # outside the try: a lock that cannot be compiled stops the command and says why
+        if held == compiled:
+            return True
     return False
+
+
+def searched(line: str) -> str:
+    """What a refusal of `only_an_earlier_follow` adds: the rule reads a bounded part of the release line."""
+    return f"(an earlier follow is looked for in the last {LOOK_BACK} states of {line})"
 
 
 def onto_the_engine_line(engine: str, core: str) -> str | None:
@@ -258,8 +277,9 @@ def onto_the_engine_line(engine: str, core: str) -> str | None:
     if not merged.returncode and merged.stdout.split()[0] == git("rev-parse", "HEAD^{tree}").strip():
         return None
     if git("rev-parse", f"{tip}^{{tree}}").strip() not in git("log", "--format=%T", "HEAD").split() and not only_an_earlier_follow(tip, core):
-        raise Refused(f"merged into {engine} the follow commit does not keep its tree: {engine} holds changes the release line lacks. "
-                      "Bring them into the release line first.")
+        release = f"release/{core.split('.')[0]}.x"
+        raise Refused(f"merged into {engine} the follow commit does not keep its tree: {engine} holds changes the release line lacks "
+                      f"{searched(release)}. Bring them into the release line first.")
     return tip
 
 
@@ -354,8 +374,7 @@ def cmd_advance(args) -> None:
     only_the_follow(git("diff", "--name-only", base, head).split(), followed(base), proposed)
     if pinned(proposed[0]) != core:
         raise Refused(f"{args.branch} names invisible-core {core} and pins {pinned(proposed[0])}")
-    only_the_lock((git("show", f"{head}:{LOCK_IN}"), git("show", f"{head}:{LOCK_TXT}")),
-                  compiled_lock(proposed[0], core, git("show", f"{base}:{PLAYWRIGHT_PIN}"), git("show", f"{base}:{LOCK_IN}")))
+    only_the_lock(*locks(head, base))
     release_line.refuse_unnumbered_rows(git("show", f"{head}:ci/regressions.json"))
     proven_core(proposed[2], core, index_releases().get(core, []))
     number = VERSION.search(proposed[0]).group(2)

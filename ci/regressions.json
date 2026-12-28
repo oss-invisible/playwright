@@ -8855,5 +8855,60 @@
   "fix": "oss-invisible/playwright@682611c93007ddc47aad431bfc01851447850e53",
   "pr": "oss-invisible/playwright#849",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_core_follow.py::test_propose_does_not_replace_what_is_more_than_an_earlier_follow",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A follow of the core took a branch with another lock for an earlier follow of its own, and its refusal did not say how far back it looks",
+  "fix": "oss-invisible/playwright@6cbc561dfac679d0bfec7f30862a3cebd290733c",
+  "pr": "oss-invisible/playwright#853",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_the_limits_of_the_script_are_the_ones_git_gets_whatever_the_environment_says[an-environment-of-the-caller]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The script that retries git commands let the environment of its caller replace its own limits of a stalled transfer",
+  "fix": "oss-invisible/playwright@c49925490d8ee5847cefd736744f07752b4b48e3",
+  "pr": "oss-invisible/playwright#853",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_every_workflow_that_checks_out_ends_a_stalled_fetch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A checkout whose server stopped answering held its job until the time limit, because no workflow set a low speed limit for git",
+  "fix": "oss-invisible/playwright@27abb180def43a559703fb0999599e1ff2101fac",
+  "pr": "oss-invisible/playwright#853",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_ci_engine_candidate.py::test_a_download_too_slow_to_end_in_its_time_is_closed_and_is_a_dropped_connection",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A download of the engine too slow to end in its time was left to run for 900 s a try, past what the narrowest job that downloads it can spend",
+  "fix": "oss-invisible/playwright@a33821906073c6ebd88886e674fb5052a37d15fe",
+  "pr": "oss-invisible/playwright#853",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_every_workflow_of_another_repository_that_checks_out_for_us_ends_a_stalled_fetch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The identity workflow of the core we call at a fixed commit checked out twice with no limit of a stalled fetch, because a reusable workflow does not take the env of its caller",
+  "fix": "oss-invisible/playwright@f6f909cd7d30f6a4a17a0e09f2af71e5718b8225",
+  "pr": "oss-invisible/playwright#853",
+  "added": "2026-12-28"
  }
 ]
