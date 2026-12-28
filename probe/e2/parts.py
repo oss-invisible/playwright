@@ -67,6 +67,8 @@ ARMS_OF = {
 TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24)}
 REST_S = 30
 SMOKE = False
+#: the smoke of a scene whose load has stopped once: twenty visits of every arm and more, not one
+SMOKE_TURNS = {"f290-new": (20, 4), "f290-same": (20, 4), "f290-warm": (20, 4)}
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
 #: The process of the document the selected tab of the newest window shows.
 PID_JS = """const w = Array.from(Services.wm.getEnumerator("navigator:browser")).pop();
@@ -287,7 +289,7 @@ class Failed:
 
 def take_turns(scenario, machine, visit, failed, pause, keep, summarise):
     """``visit(arm)`` for every arm in a Williams square, the fresh turns and then, after the rest, the others."""
-    fresh, rest = (1, 1) if SMOKE else TURNS[scenario]
+    fresh, rest = SMOKE_TURNS.get(scenario, (1, 1)) if SMOKE else TURNS[scenario]
     square = orders(list(ARMS_OF[scenario]))
     turn = (machine - 1) % len(square)
     for phase, turns in (("fresh", fresh), ("rest", rest)):

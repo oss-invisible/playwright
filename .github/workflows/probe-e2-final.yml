@@ -23,7 +23,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 76b015d2fca1177ca504160502491c2814c8fa4c
+  VARIANTS_SHA: c764aced93d891ee8a92d0fd649e3c79e5126048
 
 jobs:
   refusal:
@@ -94,7 +94,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        scenario: [short-same, long-same, long-new, f430]
+        scenario: [short-same, long-same, long-new, f290-same, f290-new, f290-warm, f430]
         leg: [win-x86_64, linux-x86_64]
         machine: [1]
     env:
@@ -251,7 +251,7 @@ jobs:
       fail-fast: false
       max-parallel: 16
       matrix:
-        scenario: [short-same, long-same, long-new, f430]
+        scenario: [short-same, long-same, long-new, f290-same, f290-new, f290-warm, f430]
         leg: [win-x86_64, linux-x86_64]
         machine: [1, 2, 3]
     env:
