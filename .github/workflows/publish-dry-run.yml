@@ -10,16 +10,29 @@ on:
     branches:
       - main
       - "release/**"
+    # What asks a release, then every file publish.yml runs: tests/test_the_dry_run_walks_the_whole_road.py follows its workflows, actions and
+    # scripts and is red for one that is not here.
     paths:
       - pyproject.toml
       - CHANGELOG.md
+      - .github/actions/**
       - .github/workflows/publish.yml
       - .github/workflows/publish-dry-run.yml
       - .github/workflows/user-install.yml
+      - .github/workflows/linux-deps.yml
+      - ci/py-lock/**
       - scripts/publish_rehearsal.py
       - scripts/release_line.py
+      - scripts/release_lock.py
       - scripts/built_wheel.py
+      - scripts/ci_git_network.py
       - scripts/ci_index_wait.py
+      - scripts/ci_ledger_added_versions.py
+      - scripts/ci_published_set.py
+      - scripts/ci_py_lock.py
+      - scripts/playwright_pin.txt
+      - tests/test_release_e2e.py
+      - tests/test_upgrade_e2e.py
   workflow_dispatch:
 
 permissions:

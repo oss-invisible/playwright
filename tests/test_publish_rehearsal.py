@@ -3,7 +3,9 @@
 The answers of GitHub here are the shape the real ones have (the rulesets and the ``pypi`` environment of this repository, read with ``gh api``)."""
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import pathlib
 import sys
 import tarfile
@@ -13,8 +15,11 @@ import pytest
 
 pytestmark = pytest.mark.unit
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+_REPO = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(_REPO / "scripts"))
 
+import built_wheel  # noqa: E402
+import ci_py_lock  # noqa: E402
 import publish_rehearsal as rehearsal  # noqa: E402
 
 _KNOWN = {"Programming Language :: Python :: 3"}
@@ -154,3 +159,105 @@ def test_what_is_not_tried_is_printed_with_its_usual_time(capsys, monkeypatch):
     assert rehearsal.main(["outside"]) == 0
     printed = capsys.readouterr().out
     assert all(f"**{what}**" in printed and usual in printed for what, (_, usual) in rehearsal.NOT_REHEARSED.items())
+
+
+# ----------------------------------------------------------------------------------------------- the digests of the signed verdict
+
+
+def _signed(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path, dict]:
+    """A dist/ with one wheel and one sdist, and the predicate of a signed verdict that lists exactly them."""
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    files = {}
+    for name in ("invisible_playwright-79.70.0-py3-none-any.whl", "invisible_playwright-79.70.0.tar.gz"):
+        (dist / name).write_bytes(name.encode())
+        files[name] = hashlib.sha256(name.encode()).hexdigest()
+    predicate = tmp_path / "predicate.json"
+    predicate.write_text(json.dumps({"package": {"files": files}}), encoding="utf-8")
+    return dist, predicate, files
+
+
+def test_the_digests_are_those_the_signed_verdict_lists(tmp_path, capsys):
+    dist, predicate, files = _signed(tmp_path)
+    assert built_wheel.main(["signed", str(predicate), str(dist)]) == 0
+    said = capsys.readouterr().out.strip().splitlines()[-1]
+    assert said.startswith("digests=") and json.loads(said.removeprefix("digests=")) == files
+
+
+@pytest.mark.parametrize("touch, said", [
+    (lambda dist: (dist / "invisible_playwright-79.70.0.tar.gz").write_bytes(b"rewritten"), "sha256"),
+    (lambda dist: (dist / "extra-1.0-py3-none-any.whl").write_bytes(b"more"), "not one of the files"),
+    (lambda dist: (dist / "invisible_playwright-79.70.0.tar.gz").unlink(), "missing"),
+])
+def test_a_dist_that_is_not_what_was_signed_is_red(tmp_path, capsys, touch, said):
+    dist, predicate, _ = _signed(tmp_path)
+    touch(dist)
+    assert built_wheel.main(["signed", str(predicate), str(dist)]) == 1
+    out = capsys.readouterr().out
+    assert said in out and "digests=" not in out
+
+
+@pytest.mark.parametrize("predicate_of_no_package", [{}, {"package": None}, {"package": {"files": {}}}])
+def test_a_verdict_that_lists_no_file_of_a_package_is_red(tmp_path, capsys, predicate_of_no_package):
+    dist, predicate, _ = _signed(tmp_path)
+    predicate.write_text(json.dumps(predicate_of_no_package), encoding="utf-8")
+    assert built_wheel.main(["signed", str(predicate), str(dist)]) == 1
+    assert "digests=" not in capsys.readouterr().out
+
+
+# ----------------------------------------------------------------------------------------------- the lock of the tools of the publication
+
+
+def _lock(name: str) -> str:
+    return (_REPO / "ci" / "py-lock" / name).read_text(encoding="utf-8")
+
+
+def test_the_release_lock_is_what_its_sources_say():
+    import release_lock
+
+    meta = ci_py_lock.read_in(_lock("release.in"))["meta"]
+    assert _lock("release.in").replace("\r\n", "\n") == release_lock.make_in(_lock("gate.in"), meta["exclude-newer"])
+    assert "# input: ci/py-lock/release.in sha256 %s" % ci_py_lock.sha256_text(_lock("release.in")) in _lock("release.txt")
+    locked = {ci_py_lock.norm(name) for name, _, _, _ in ci_py_lock.parse_lock(_lock("release.txt"))}  # an entry without a hash raises
+    wanted = {ci_py_lock.base_name(r) for r in ci_py_lock.read_in(_lock("release.in"))["requirements"]}
+    assert {"build", "hatchling", "twine", "trove-classifiers"} <= wanted <= locked
+    assert "invisible-core" not in locked
+
+
+def test_a_new_dependency_of_the_core_is_red_until_the_release_lock_holds_it():
+    import release_lock
+
+    gate = _lock("gate.in")
+    moved = gate.replace("# core-requires: ", "# core-requires: something-new>=1 | ")
+    assert moved != gate
+    meta = ci_py_lock.read_in(_lock("release.in"))["meta"]
+    assert "something-new>=1" in release_lock.make_in(moved, meta["exclude-newer"]).splitlines()
+
+
+def test_the_publication_installs_the_lock_with_hashes_and_the_pinned_core_alone():
+    import release_lock
+
+    pyproject = (_REPO / "pyproject.toml").read_text(encoding="utf-8")
+    pin = ci_py_lock.wrapper_sources(pyproject)["core_version"]
+    tools, = release_lock.commands(pyproject, core=False)
+    assert tools[1:5] == ["-m", "pip", "install", "--require-hashes"] and "--only-binary=:all:" in tools
+    assert pathlib.Path(tools[-1]) == _REPO / "ci" / "py-lock" / "release.txt" and tools[-2] == "-r"
+    with_core = release_lock.commands(pyproject, core=True)
+    assert with_core[0] == tools
+    assert with_core[1][1:] == ["-m", "pip", "install", "--no-deps", "--only-binary=:all:", "invisible_core==%s" % pin]
+    assert with_core[2][1:] == ["-m", "pip", "check"]
+
+
+def test_an_install_that_fails_stops_the_publication(monkeypatch):
+    import release_lock
+
+    ran = []
+
+    def run(command, check=False, **_):
+        ran.append(command)
+        assert check, "a command that can fail unnoticed"
+
+    monkeypatch.setattr(release_lock.subprocess, "run", run)
+    monkeypatch.chdir(_REPO)
+    assert release_lock.main(["install", "--core"]) == 0
+    assert ran == release_lock.commands((_REPO / "pyproject.toml").read_text(encoding="utf-8"), core=True)

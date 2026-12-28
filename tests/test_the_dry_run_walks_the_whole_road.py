@@ -8,6 +8,8 @@ skips or does differently in the dry run is a second closed list, with its reaso
 PyYAML is not a dependency of this package, so the workflows are read by the small block reader below, which understands what they are written in."""
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import pathlib
 import re
@@ -29,7 +31,6 @@ sys.path.insert(0, str(_REPO / "scripts"))
 # Steps of the jobs that exist only in the real road, each under what it does: the upload and all that records it, the tag, the release.
 ONLY_IN_THE_REAL_ROAD = {
     ("upload", "actions/checkout"): ("upload",),
-    ("upload", "python -m pip install --upgrade pip build"): ("upload",),
     ("upload", "pypa/gh-action-pypi-publish"): ("upload",),
     ("upload", "record what was published, and commit it back"): ("upload",),
     ("upload", "push the ledger entry"): ("upload",),
@@ -49,6 +50,40 @@ DIFFERENT_IN_THE_DRY_RUN = {
     ("verify", "version gate"): "a replay does not ask the index whether the version is free: it is not",
     ("gate", "verify and user-install passed"): "the dry run always asks for the install, whatever the index serves",
 }
+
+
+# The comparison of the two roads cannot see what is taken from both, or what decides when the publication runs: these two are written out.
+
+# The `if` of every job that publishes, whole. A change to when a publication uploads or tags is a change here too.
+CONDITIONS_OF_THE_JOBS_THAT_PUBLISH = {
+    "upload": "${{ !inputs.dry_run && needs.already-published.outputs.present != 'yes' }}",
+    "on-index": "${{ !inputs.dry_run && needs.already-published.outputs.present != 'yes' }}",
+    "counters": "${{ !inputs.dry_run && !cancelled() && needs.on-index.result == 'success' }}",
+    "published-set": "${{ !inputs.dry_run && needs.already-published.outputs.present != 'yes' && needs.upload.outputs.branch != '' }}",
+    "tag": "${{ !inputs.dry_run && !cancelled() && needs.gate.result == 'success' && needs.already-published.outputs.tagged != 'yes' "
+           "&& (needs.on-index.result == 'success' || needs.already-published.outputs.present == 'yes') }}",
+}
+
+# The steps a publication cannot lose, each with what it must still say.
+_VERIFY_VERDICT = "verify (the signed verdict, field by field)"
+_SIGNED_FILES = "the sha256 the signed verdict lists, and dist/ holds exactly those files"
+_STILL_SIGNED = "the files are still the signed ones"
+REQUIRED_ON_BOTH_ROADS = {
+    ("verify", "open-defects (no known defect is open)"): ("tools/open_defects.py",),
+    ("verify", "engine-published (the release of the engine exists and its seal is the released file)"): ('gh release verify-asset "$TAG"',),
+    ("verify", "version gate"): ("python -m invisible_core.release check --verify-index",),
+    ("verify", "Find the signed run of this tree"): ('-q .tree.sha)" = "$TREE"',),
+    ("verify", _VERIFY_VERDICT): ("oss-invisible/core/.github/actions/verify-verdict@", "tree: ${{ steps.signed.outputs.tree }}",
+                                  "seal: ${{ runner.temp }}/engine/seal.json", "engine-tag: ${{ env.ENGINE_TAG }}", "dist/*.whl", "dist/*.tar.gz"),
+    ("verify", _SIGNED_FILES): ('built_wheel.py" signed "$PREDICATE" dist', "PREDICATE: ${{ steps.verdict.outputs.predicate }}"),
+    ("verify", "twine check"): ("twine check dist/*",),
+    ("verify", _STILL_SIGNED): ('built_wheel.py" check dist "$DIGESTS"', "DIGESTS: ${{ steps.files.outputs.digests }}"),
+    ("gate", "verify and user-install passed"): ('"$VERIFY" != success', '"$INSTALL" != success'),
+}
+
+# What installs a package. The publication installs through scripts/release_lock.py alone, from the lock with hashes.
+_INSTALLS = re.compile(r"\b(?:pip3?\s+(?:install|download)|uv\s+(?:pip|tool)|pipx\s|uvx\s|npm\s+(?:i|ci|install)\b)")
+_BY_THE_LOCK = "release_lock.py"
 
 
 # ----------------------------------------------------------------------------------------------- reading a workflow
@@ -232,17 +267,32 @@ def dry_run_problems(text: str) -> list[str]:
     proven = [(s.get("uses"), s.get("with"), s.get("run")) for j, job in jobs.items() if evaluate(job.get("if", ""), True) is True
               for s in job.get("steps", []) if s.get("if", "") in ("", "needs.verify.result == 'success'")]
 
-    seen_real = set()
+    seen_real: dict = {}
     for name, job in real.items():
         if "uses" in job:
             out.append(f"job {name!r} calls a workflow and runs only in the real road")
         for step in job.get("steps", []):
             key = (name, label(step))
             if key in ONLY_IN_THE_REAL_ROAD:
-                seen_real.add(key)
+                seen_real[key] = seen_real.get(key, 0) + 1
             elif (step.get("uses"), step.get("with"), step.get("run")) not in proven:
                 out.append(f"step {key[1]!r} of job {name!r} runs only on the day of the publication: run it in the dry run too")
     out += [f"ONLY_IN_THE_REAL_ROAD names {key!r}, which is not a step of a real-only job" for key in ONLY_IN_THE_REAL_ROAD if key not in seen_real]
+    out += [f"step {key[1]!r} of job {key[0]!r} is there {times} times: the closed list admits it once" for key, times in seen_real.items() if times > 1]
+    for name, condition in CONDITIONS_OF_THE_JOBS_THAT_PUBLISH.items():
+        if " ".join(str(jobs.get(name, {}).get("if", "")).split()) != condition:
+            out.append(f"the `if` of job {name!r} is not the one written here: it decides when the publication does it")
+    for (job, step_name), said in REQUIRED_ON_BOTH_ROADS.items():
+        found = [s for s in both.get(job, {}).get("steps", []) if label(s) == step_name]
+        if len(found) != 1:
+            out.append(f"the step {step_name!r} of job {job!r} is required on both roads and is there {len(found)} times")
+            continue
+        text_of_step = "\n".join([str(found[0].get("uses", "")), str(found[0].get("run", ""))]
+                                 + [f"{k}: {v}" for part in ("with", "env") for k, v in (found[0].get(part) or {}).items()])
+        out += [f"the step {step_name!r} of job {job!r} no longer says {words!r}" for words in said if words not in text_of_step]
+    install = both.get("user-install", {})
+    if install.get("uses") != "./.github/workflows/user-install.yml" or (install.get("with") or {}).get("digests") != "${{ needs.verify.outputs.digests }}":
+        out.append("job 'user-install' is required on both roads, installing the files of the digests of verify")
 
     seen_different = set()
     for name, job in both.items():
@@ -465,3 +515,185 @@ def test_an_open_defect_stops_every_road_but_a_replay(tmp_path, replay, judge, p
     assert "judged" in ran.stdout, ran.stderr
     assert (ran.returncode == 0) is passes, ran.stdout + ran.stderr
     assert ("would be refused today" in ran.stdout) is (replay == "true" and judge == 1)
+
+
+# ----------------------------------------------------------------------------------------------- what leaves both roads alike, or changes when
+
+
+def test_every_job_of_the_closed_list_has_its_condition_written():
+    assert set(CONDITIONS_OF_THE_JOBS_THAT_PUBLISH) == {job for job, _ in ONLY_IN_THE_REAL_ROAD}
+
+
+@pytest.mark.parametrize("added", [
+    "      - name: push the ledger entry\n        run: python scripts/new_check.py\n",
+    "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)\n        with:\n          ref: main\n",
+])
+def test_a_second_step_under_a_name_of_the_closed_list_is_red(added):
+    text = _changed("      - uses: pypa/gh-action-pypi-publish@", added + "      - uses: pypa/gh-action-pypi-publish@")
+    found = dry_run_problems(text)
+    assert len(found) == 1 and "is there 2 times" in found[0] and "'upload'" in found[0], found
+
+
+def test_a_check_taken_from_both_roads_is_red():
+    text = _changed("      - name: twine check\n        run: twine check dist/*\n", "")
+    assert dry_run_problems(text) == ["the step 'twine check' of job 'verify' is required on both roads and is there 0 times"]
+
+
+@pytest.mark.parametrize("old, new, said", [
+    ("run: twine check dist/*\n", "run: echo checked\n", "no longer says 'twine check dist/*'"),
+    ("          tree: ${{ steps.signed.outputs.tree }}\n", "", "no longer says 'tree: ${{ steps.signed.outputs.tree }}'"),
+])
+def test_a_required_step_that_is_emptied_is_red(old, new, said):
+    found = dry_run_problems(_changed(old, new))
+    assert any(said in f for f in found), found
+
+
+def test_a_changed_condition_of_the_upload_is_red():
+    text = _changed("    needs: [already-published, verify, gate]\n    if: ${{ !inputs.dry_run && needs.already-published.outputs.present != 'yes' }}\n",
+                    "    needs: [already-published, verify, gate]\n    if: ${{ !inputs.dry_run }}\n")
+    assert dry_run_problems(text) == ["the `if` of job 'upload' is not the one written here: it decides when the publication does it"]
+
+
+# ----------------------------------------------------------------------------------------------- what is installed, and when the digests are fixed
+
+
+def unlocked_installs(text: str) -> list[str]:
+    jobs = read_workflow(text)["jobs"]
+    return [f"step {label(step)!r} of job {name!r} installs outside the lock" for name, job in jobs.items() for step in job.get("steps", [])
+            if _INSTALLS.search(str(step.get("run", "")))]
+
+
+def digest_problems(text: str) -> list[str]:
+    """Why the digests the later jobs compare with could be those of files something installed has rewritten."""
+    verify = read_workflow(text)["jobs"]["verify"]
+    steps = verify["steps"]
+    if (verify.get("outputs") or {}).get("digests") != "${{ steps.files.outputs.digests }}":
+        return ["the digests of verify are not those the signed verdict lists"]
+    where = {step.get("id"): at for at, step in enumerate(steps) if step.get("id")}
+    if "files" not in where or "verdict" not in where or not where["verdict"] < where["files"]:
+        return ["the signed files are not read after the verification of the signature"]
+    installs = [at for at, step in enumerate(steps) if _INSTALLS.search(str(step.get("run", ""))) or _BY_THE_LOCK in str(step.get("run", ""))]
+    if installs and min(installs) < where["files"]:
+        return ["something is installed before the digests are fixed"]
+    return []
+
+
+def test_the_publication_installs_only_from_the_lock():
+    assert unlocked_installs(_PUBLISH.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize("install", ["python -m pip install twine", "pip download build", "uvx twine check dist/*"])
+def test_an_install_outside_the_lock_is_red(install):
+    found = unlocked_installs(_changed("run: twine check dist/*\n", f"run: {install}\n"))
+    assert found == ["step 'twine check' of job 'verify' installs outside the lock"]
+
+
+def test_the_digests_are_fixed_before_anything_is_installed():
+    assert digest_problems(_PUBLISH.read_text(encoding="utf-8")) == []
+
+
+def test_an_install_before_the_digests_are_fixed_is_red():
+    text = _changed("      - name: Find the signed run of this tree\n",
+                    "      - name: an early tool\n        run: python \"$RUNNER_TEMP/road/scripts/release_lock.py\" install\n"
+                    "      - name: Find the signed run of this tree\n")
+    assert digest_problems(text) == ["something is installed before the digests are fixed"]
+
+
+def test_a_dist_rewritten_between_the_verification_and_the_upload_stops_the_publication(tmp_path):
+    steps = {label(s): s for s in read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["verify"]["steps"]}
+    road = tmp_path / "road" / "scripts"
+    road.mkdir(parents=True)
+    shutil.copy(_REPO / "scripts" / "built_wheel.py", road)
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    files = {}
+    for name in ("invisible_playwright-79.70.0-py3-none-any.whl", "invisible_playwright-79.70.0.tar.gz"):
+        (dist / name).write_bytes(name.encode())
+        files[name] = hashlib.sha256(name.encode()).hexdigest()
+    (tmp_path / "predicate.json").write_text(json.dumps({"package": {"files": files}}), encoding="utf-8")
+    (tmp_path / "stub.sh").write_text(f'python() {{ "{pathlib.Path(sys.executable).as_posix()}" "$@"; }}\n', encoding="utf-8", newline="\n")
+
+    def run(step_name, **env):
+        (tmp_path / "step.sh").write_text(steps[step_name]["run"], encoding="utf-8", newline="\n")
+        out = tmp_path / "output.txt"
+        out.write_text("", encoding="utf-8")
+        env = dict(os.environ, BASH_ENV=(tmp_path / "stub.sh").as_posix(), RUNNER_TEMP=tmp_path.as_posix(), GITHUB_OUTPUT=out.as_posix(), **env)
+        ran = subprocess.run([_bash(), "step.sh"], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+        return ran, out.read_text(encoding="utf-8")
+
+    ran, output = run(_SIGNED_FILES, PREDICATE=(tmp_path / "predicate.json").as_posix())
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    digests = output.strip().removeprefix("digests=")
+    assert json.loads(digests) == files
+    ran, _ = run(_STILL_SIGNED, DIGESTS=digests)
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+
+    (dist / "invisible_playwright-79.70.0.tar.gz").write_bytes(b"rewritten by a tool")
+    ran, _ = run(_STILL_SIGNED, DIGESTS=digests)
+    assert ran.returncode != 0 and "not what was built" in ran.stdout, ran.stdout + ran.stderr
+    ran, output = run(_SIGNED_FILES, PREDICATE=(tmp_path / "predicate.json").as_posix())
+    assert ran.returncode != 0 and "digests=" not in output, ran.stdout + ran.stderr
+
+
+def test_every_job_that_takes_the_files_compares_them_with_the_digests_of_verify():
+    jobs = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]
+    for name, job in jobs.items():
+        for step in job.get("steps", []):
+            uses = str(step.get("uses", ""))
+            assert not uses.startswith("actions/download-artifact@") or name == "verify", f"{name} takes the files without their sha256"
+            if uses == "./.github/actions/built-wheel":
+                assert step["with"]["digests"] == "${{ needs.verify.outputs.digests }}", name
+    upload = [str(s.get("uses", "")).split("@")[0] for s in jobs["upload"]["steps"]]
+    assert upload.index("./.github/actions/built-wheel") == upload.index("pypa/gh-action-pypi-publish") - 1
+
+
+# ----------------------------------------------------------------------------------------------- the pull request that changes the road walks it
+
+
+_A_FILE_OF_THE_ROAD = re.compile(r"(?:^|[\s\"'=<(]|road/|linux-deps-pin/)((?:scripts|ci/py-lock|tests)/[\w.-]+\.(?:py|txt|sh))")
+
+
+def files_of_the_road() -> set[str]:
+    """The files of this repository a publication runs: the workflows and actions reached from publish.yml, and the files they name."""
+    todo, seen = [".github/workflows/publish.yml"], set()
+    while todo:
+        path = todo.pop()
+        if path in seen or not (_REPO / path).is_file():
+            continue
+        seen.add(path)
+        text = (_REPO / path).read_text(encoding="utf-8")
+        if path.endswith(".yml"):
+            code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+            for used in re.findall(r"uses:\s+\./(\S+)", code):
+                todo.append(used if used.endswith(".yml") else used + "/action.yml")
+            todo += _A_FILE_OF_THE_ROAD.findall(code)
+        elif path.startswith("scripts/") and path.endswith(".py"):
+            todo += [f"scripts/{module}.py" for module in re.findall(r"^\s*(?:import|from)\s+(\w+)", text, re.M)]
+    if "scripts/release_lock.py" in seen:
+        seen.add("ci/py-lock/release.txt")
+    return seen
+
+
+def uncovered(paths: list[str], files: set[str]) -> list[str]:
+    return sorted(f for f in files if not any(f.startswith(p[:-2]) if p.endswith("/**") else f == p for p in paths))
+
+
+def _paths_of_the_dry_run() -> list[str]:
+    return read_workflow((_WORKFLOWS / "publish-dry-run.yml").read_text(encoding="utf-8"))["on"]["pull_request"]["paths"]
+
+
+def test_a_change_of_any_file_of_the_road_starts_the_dry_run():
+    files = files_of_the_road()
+    assert {".github/workflows/linux-deps.yml", ".github/actions/built-wheel/action.yml", ".github/actions/line-engine/action.yml",
+            "scripts/built_wheel.py", "scripts/release_lock.py", "ci/py-lock/release.txt"} <= files, files
+    assert uncovered(_paths_of_the_dry_run(), files) == []
+
+
+@pytest.mark.parametrize("dropped, missed", [
+    (".github/actions/**", ".github/actions/built-wheel/action.yml"),
+    (".github/workflows/linux-deps.yml", ".github/workflows/linux-deps.yml"),
+])
+def test_a_file_of_the_road_outside_the_paths_is_red(dropped, missed):
+    paths = _paths_of_the_dry_run()
+    assert dropped in paths
+    assert missed in uncovered([p for p in paths if p != dropped], files_of_the_road())
