@@ -13,11 +13,17 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
+import socket
+import subprocess
+import sys
 import tarfile
+import threading
 import zipfile
 from pathlib import Path
 
 import pytest
+import yaml
 from _module_time import own_time
 
 pytestmark = pytest.mark.unit
@@ -480,3 +486,117 @@ def test_a_commit_of_the_core_asked_by_hand_without_a_pointer_runs_on_the_publis
     assert code == 0, err
     assert stdout == "mode=published\n"
     assert world.calls == [], "a round on the published engine asks GitHub for nothing"
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- a download that stops
+
+
+def _fake_gh(tmp_path, monkeypatch, body):
+    """`gh` is the Python program `body`, a real process that writes to its standard output: the module starts it through `subprocess.Popen`."""
+    program = tmp_path / "gh.py"
+    program.write_text(body, encoding="utf-8")
+    real = subprocess.Popen
+
+    def popen(command, *args, **kwargs):
+        if command[0] == "gh":
+            command = [sys.executable, str(program), *command[1:]]
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+
+
+@pytest.mark.timeout(300)
+def test_a_download_that_stops_growing_is_closed_with_its_children_and_is_a_dropped_connection(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "STALL_SECONDS", 10, raising=False)
+    server = socket.create_server(("127.0.0.1", 0))
+    heard = []
+
+    def listen():
+        # The child of gh holds one end of this connection for as long as it lives: the read ends only when it is closed. A child left alive gets
+        # to the end of its own sleep and says so, so it is seen in what was heard. That sleep ends inside the time limit of this test: code that
+        # waits for the child ends in a failed test, not in a killed test process (on Windows pytest-timeout ends the process, with no report).
+        connection, _ = server.accept()
+        with connection:
+            try:
+                while chunk := connection.recv(16):
+                    heard.append(chunk)
+            except ConnectionResetError:
+                pass
+        heard.append(b" closed")
+
+    reader = threading.Thread(target=listen, daemon=True)
+    reader.start()
+    child = "import socket,time\nheld = socket.create_connection(('127.0.0.1', %d))\nheld.sendall(b'up')\ntime.sleep(150)\nheld.sendall(b' slept')\n" % server.getsockname()[1]
+    _fake_gh(tmp_path, monkeypatch, "import subprocess,sys,time\nsys.stdout.write('PK')\nsys.stdout.flush()\nsubprocess.Popen([sys.executable, '-c', %r])\ntime.sleep(120)\n" % child)
+    with server:
+        with pytest.raises(module.GhError) as failure:
+            module._gh("repos/x/y/actions/artifacts/1/zip", str(tmp_path / "out.zip"))
+        assert failure.value.status is None and module.NETWORK.search(failure.value.text), failure.value.text
+        assert "the download stalled" in failure.value.text, failure.value.text
+        reader.join()
+    assert b"".join(heard) == b"up closed", heard
+
+
+def test_a_slow_download_that_keeps_growing_is_not_closed(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "STALL_SECONDS", 10, raising=False)
+    _fake_gh(tmp_path, monkeypatch, "import sys,time\nfor _ in range(24):\n    sys.stdout.write('x')\n    sys.stdout.flush()\n    time.sleep(0.5)\n")
+    out = tmp_path / "out.zip"
+    assert module._gh("repos/x/y/actions/artifacts/1/zip", str(out)) is None
+    assert out.read_bytes() == b"x" * 24
+
+
+#: writes one byte every half second for half a minute: it never stops growing, and it is far below any speed an archive can be downloaded at
+TRICKLE = "import sys,time\nfor _ in range(60):\n    sys.stdout.write('x')\n    sys.stdout.flush()\n    time.sleep(0.5)\n"
+
+
+def test_a_download_too_slow_to_end_in_its_time_is_closed_and_is_a_dropped_connection(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "SLOW_AFTER_SECONDS", 3, raising=False)
+    monkeypatch.setattr(module, "MIN_BYTES_PER_SECOND", 1000, raising=False)
+    _fake_gh(tmp_path, monkeypatch, TRICKLE)
+    with pytest.raises(module.GhError) as failure:
+        module._gh("repos/x/y/actions/artifacts/1/zip", str(tmp_path / "out.zip"))
+    assert failure.value.status is None and module.NETWORK.search(failure.value.text), failure.value.text
+    assert "too slow" in failure.value.text, failure.value.text
+
+
+def test_a_download_above_the_lowest_speed_is_not_closed(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "SLOW_AFTER_SECONDS", 5, raising=False)
+    monkeypatch.setattr(module, "MIN_BYTES_PER_SECOND", 100, raising=False)
+    _fake_gh(tmp_path, monkeypatch, "import sys,time\nsys.stdout.write('x' * 100000)\nfor _ in range(14):\n    sys.stdout.flush()\n    time.sleep(0.5)\n    sys.stdout.write('x')\n")
+    out = tmp_path / "out.zip"
+    assert module._gh("repos/x/y/actions/artifacts/1/zip", str(out)) is None
+    assert out.stat().st_size == 100014
+
+
+def _jobs_that_download() -> tuple[dict, dict]:
+    """The limit in seconds of every job of this repository that downloads the engine of a candidate, and of every job that downloads the
+    wheel of the core. A limit written as an expression counts with the smallest of its numbers."""
+    engine, wheel = {}, {}
+    for path in (ROOT / ".github" / "workflows").glob("*.yml"):
+        for job, body in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
+            steps = body.get("steps", [])
+            seconds = 60 * min(int(number) for number in re.findall(r"\d+", str(body.get("timeout-minutes", 360))))
+            name = "%s:%s" % (path.name, job)
+            if any(step.get("uses", "") == "./.github/actions/engine" for step in steps):
+                engine[name] = seconds
+            if any("ci_engine_candidate.py" in step.get("run", "") and "core-wheel" in step.get("run", "") for step in steps):
+                wheel[name] = seconds
+    return engine, wheel
+
+
+def test_every_try_of_a_download_fits_in_half_of_the_narrowest_job_that_asks_for_it():
+    # A try that is still running when GitHub ends the job is never tried again. All the tries and the waits between them may take half of the
+    # limit of the narrowest job; the other half is for the work the job is there for.
+    module = _module()
+    engine, wheel = _jobs_that_download()
+    assert {"e2e-cells.yml:linux", "e2e-cells.yml:windows"} <= set(engine) and {"tests.yml:build", "publish.yml:verify"} <= set(wheel), (engine, wheel)
+    waits = sum(module.WAIT_SECONDS * 2 ** again for again in range(module.TRIES - 1))
+    narrowest = min(engine, key=engine.get)
+    assert module.TRIES * module.DOWNLOAD_TIMEOUT_SECONDS + waits <= engine[narrowest] / 2, (narrowest, engine[narrowest])
+    # The wheel of the core is far below 60 MB: a try of it that still runs after SLOW_AFTER_SECONDS is below the lowest speed, and is closed.
+    narrowest = min(wheel, key=wheel.get)
+    assert module.TRIES * max(module.STALL_SECONDS, module.SLOW_AFTER_SECONDS) + waits <= wheel[narrowest] / 2, (narrowest, wheel[narrowest])

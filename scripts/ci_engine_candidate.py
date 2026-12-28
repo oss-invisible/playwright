@@ -35,6 +35,7 @@ import importlib.util
 import json
 import os
 import re
+import signal
 import stat
 import subprocess
 import sys
@@ -53,7 +54,16 @@ SYSTEMS = {"linux": "linux-x86_64", "windows": "win-x86_64"}
 PLAN_ARTIFACT = "release-plan"
 
 API_TIMEOUT_SECONDS = 60
-DOWNLOAD_TIMEOUT_SECONDS = 900
+#: one try of a download. A job ends at its own limit, and a try still running then is never tried again: all the tries and the waits between them
+#: fit in half of the limit of the narrowest job that downloads the engine (the test computes it from the workflows). Healthy runs download the
+#: archive of the engine, about 425 MB, in 25 to 100 s.
+DOWNLOAD_TIMEOUT_SECONDS = 180
+#: a download whose file has not grown for this long is dead, long before the limit above
+STALL_SECONDS = 60
+#: a download that still grows, but whose average speed after this long is below the lowest one, is closed and tried again: at that speed the
+#: archive of the engine does not end within the limit above
+SLOW_AFTER_SECONDS = 60
+MIN_BYTES_PER_SECOND = 1_000_000
 TRIES = 3
 WAIT_SECONDS = 5
 
@@ -86,6 +96,46 @@ class GhError(Exception):
         self.text = text
 
 
+def _close_tree(process: subprocess.Popen) -> None:
+    """Ends `process` and every process it started."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    process.wait()
+
+
+def _download(command: list[str], path: str, dest: str) -> subprocess.CompletedProcess:
+    """`command` with its answer written to `dest`, closed (with its children) when the file stops growing for STALL_SECONDS, when
+    after SLOW_AFTER_SECONDS its average is below MIN_BYTES_PER_SECOND, or when the whole download passes DOWNLOAD_TIMEOUT_SECONDS.
+    Each is a dropped connection for `_ask`."""
+    with open(dest, "wb") as handle, tempfile.TemporaryFile() as errors:
+        process = subprocess.Popen(command, stdout=handle, stderr=errors, start_new_session=True)
+        started = grown = time.monotonic()
+        size = 0
+        try:
+            while process.poll() is None:
+                time.sleep(min(1.0, STALL_SECONDS / 10))
+                now = time.monotonic()
+                written = os.fstat(handle.fileno()).st_size
+                if written > size:
+                    size, grown = written, now
+                elif process.poll() is None and now - grown >= STALL_SECONDS:
+                    raise GhError(None, "the download stalled, no byte in %s s: timed out asking GitHub for %s" % (STALL_SECONDS, path))
+                if process.poll() is None and now - started >= SLOW_AFTER_SECONDS and written < MIN_BYTES_PER_SECOND * (now - started):
+                    raise GhError(None, "the download is too slow, %d bytes in %d s: timed out asking GitHub for %s" % (written, now - started, path))
+                if now - started >= DOWNLOAD_TIMEOUT_SECONDS:
+                    raise GhError(None, "timed out asking GitHub for %s" % path)
+        finally:
+            if process.poll() is None:
+                _close_tree(process)
+        errors.seek(0)
+        return subprocess.CompletedProcess(command, process.returncode, "", errors.read().decode("utf-8", "replace"))
+
+
 def _gh(path: str, dest: str | None = None) -> str | None:
     """`gh api PATH`: its answer as text, or written to the file `dest` (bytes, a zip) and None. The only door to GitHub: a test replaces it.
     A failure is a GhError with the HTTP status when gh printed one."""
@@ -94,8 +144,7 @@ def _gh(path: str, dest: str | None = None) -> str | None:
         if dest is None:
             done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=API_TIMEOUT_SECONDS)
         else:
-            with open(dest, "wb") as handle:
-                done = subprocess.run(command, stdout=handle, stderr=subprocess.PIPE, text=True, encoding="utf-8", timeout=DOWNLOAD_TIMEOUT_SECONDS)
+            done = _download(command, path, dest)
     except subprocess.TimeoutExpired:
         raise GhError(None, "timed out asking GitHub for %s" % path)
     except FileNotFoundError:
