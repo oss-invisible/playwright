@@ -671,9 +671,16 @@ def test_a_queue_run_whose_pull_request_cannot_be_told_is_red():
 # A queue run and a pull request can agree (the check above) and both be wrong: a job skipped by what the change holds, that the gate does not
 # declare, is red on both.
 
-_copy = importlib.util.spec_from_file_location("core_verdict", ROOT / "tests" / "pinned" / "core-verdict.py")
-VERDICT = importlib.util.module_from_spec(_copy)
-_copy.loader.exec_module(VERDICT)
+
+
+def _verdict():
+    """The pinned copy of the verdict of the core. Loaded when a test asks for it, never on import: the proof of a registry row copies this file, for its
+    `read`, onto the parent of a fix, where the copy may not be."""
+    spec = importlib.util.spec_from_file_location("core_verdict", ROOT / "tests" / "pinned" / "core-verdict.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
 
 #: What is true of a full round that is going to be green, whatever the change holds. A condition these leave undecided depends on the change:
 #: its job is skipped on some good round, so the gate has to declare that skip.
@@ -763,15 +770,15 @@ def declared_skips(event):
         assert got[0] == "lit", "the declared skip `%s` cannot be told on %s: %r" % (found.group(1), event["github.event_name"], got)
         return str(got[1])
 
-    return VERDICT.names(re.sub(r"\$\{\{(.*?)\}\}", said, step["with"]["declared-skips"], flags=re.S))
+    return _verdict().names(re.sub(r"\$\{\{(.*?)\}\}", said, step["with"]["declared-skips"], flags=re.S))
 
 
 @pytest.mark.parametrize("event", ROUNDS.values(), ids=ROUNDS.keys())
 def test_every_job_a_green_round_can_skip_is_declared_to_the_verdict(event):
-    declared = declared_skips(event)
+    declared, matches = declared_skips(event), _verdict().matches
     # A job the gate needs is judged by its id too.
     missing = [name for job, name in skippable(event, lambda f: _read(WORKFLOWS / f))
-               if not all(VERDICT.matches(said, declared) for said in (name, job) if said)]
+               if not all(matches(said, declared) for said in (name, job) if said)]
     assert missing == [], ("the gate reds a skip it does not declare, and these jobs are skipped by what a change holds: declare them in "
                            "`declared-skips`, and make the step before the verdict refuse the skip that is wrong")
 
