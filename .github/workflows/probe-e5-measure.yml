@@ -1,0 +1,138 @@
+# A probe, never merged: c2d.measure and dom.span_boxes of the page-bytes probe, value by value, in Firefox retail and in the build under test.
+name: probe-e5-measure
+
+on:
+  push:
+    branches: [probe/80-e5-measure]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-e5-measure
+  cancel-in-progress: true
+
+env:
+  BUILD_RUN: "52180600477"
+  CORE_REF: c94cb126578e7962ac7be2519f43a370523a7199
+  WRAPPER_REF: 8fcee9fa81b6bde43cb840efc759841b2a56a086
+  SEAL_TAG: firefox-80
+
+jobs:
+  retail:
+    name: retail 162.0.2 (windows-2025)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { path: harness, persist-credentials: false }
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: '${{ env.WRAPPER_REF }}', path: wrapper, persist-credentials: false }
+      - name: the core's retail scripts
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: "3.12", architecture: x64 }
+      - name: the official build, fetched and verified
+        timeout-minutes: 12
+        run: python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail"
+      - name: the fonts of the runner
+        run: python harness/probe/e5/measure.py fonts out "runner=C:/Windows/Fonts"
+      - name: read the retail
+        timeout-minutes: 12
+        run: python harness/probe/e5/measure.py retail "$RUNNER_TEMP/retail/extracted/core" out --probe wrapper/tests/page_bytes_probe.js
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: e5-retail, path: out, if-no-files-found: warn, retention-days: 14 }
+
+  ours:
+    name: ours (${{ matrix.leg }})
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [linux-x86_64, win-x86_64]
+    runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-2025' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    env:
+      TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { path: harness, persist-credentials: false }
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: '${{ env.WRAPPER_REF }}', path: wrapper, persist-credentials: false }
+      - name: A read token for the archive
+        id: read
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-actions: read
+      - name: The archive under test
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-${{ matrix.leg }}
+          path: art
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ steps.read.outputs.token }}
+          repository: oss-invisible/engine
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: "3.11" }
+      - name: The package, the browser, the inputs of a launch
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF" "./wrapper[dev]" psutil "cryptography>=42"
+          mkdir ff
+          set -- art/firefox-*-stealth-${{ matrix.leg }}.*
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall('ff')" "$1"
+            exe=$(find ff -maxdepth 3 -type f -name firefox.exe | head -1)
+            exe="$(cygpath -w "$PWD/$exe")"
+          else
+            tar xzf "$1" -C ff
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xvfb > /dev/null
+            exe=$PWD/$(find ff -maxdepth 3 -type f -name firefox | head -1)
+            chmod +x "$exe"
+          fi
+          python -m playwright install --with-deps firefox > /dev/null
+          echo "FF=$exe" >> "$GITHUB_ENV"
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          echo "INVISIBLE_CORE_AUTOFIX=off" >> "$GITHUB_ENV"
+          echo "INVISIBLE_CORE_PIN=allow" >> "$GITHUB_ENV"
+          seal="$RUNNER_TEMP/seal.json"
+          if [ "$RUNNER_OS" = Windows ]; then seal="$(cygpath -w "$seal")"; fi
+          python -m invisible_core seal --binary "$exe" --tag "$SEAL_TAG" -o "$seal"
+          echo "INVISIBLE_SEAL_FILE=$seal" >> "$GITHUB_ENV"
+          (cd wrapper && python scripts/ci_lab_geoip.py build --pin ci/geoip.json)
+          (cd wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json)
+          python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking" >> "$GITHUB_ENV"
+      - name: the fonts of the package
+        run: python harness/probe/e5/measure.py fonts out "package=ff"
+      - name: read ours
+        timeout-minutes: 12
+        run: python harness/probe/e5/measure.py ours out --probe wrapper/tests/page_bytes_probe.js --binary "$FF"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: 'e5-ours-${{ matrix.leg }}', path: out, if-no-files-found: warn, retention-days: 14 }
