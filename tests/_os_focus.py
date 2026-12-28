@@ -167,8 +167,16 @@ class ForegroundWindow:
         return found[0] if len(found) == 1 else None
 
     def ask_for_the_foreground(self, hwnd: int) -> int:
-        """What a user does by clicking the window: the system may refuse it, and then the foreground is what the test reads."""
+        """What a user does by clicking the window: the system may refuse it, and then the foreground is what the test reads.
+
+        A click is input of the user, and Windows gives the foreground only to a process whose input is the last one. The test process has none, so after
+        another process has had input (the other application of ``_foreign_window``) the system refuses it. Only after such a refusal the process sends a
+        key with no meaning, as that application does, and asks once more; what counts is still the foreground the system says."""
         self.user32.SetForegroundWindow(hwnd)
+        if self.holder() != hwnd:
+            self.user32.keybd_event(0xE8, 0, 0, 0)
+            self.user32.keybd_event(0xE8, 0, 2, 0)
+            self.user32.SetForegroundWindow(hwnd)
         return self.holder()
 
 

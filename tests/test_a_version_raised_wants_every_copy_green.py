@@ -15,6 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import ci_hunt  # noqa: E402
+import ci_round  # noqa: E402
 
 GREEN = {"raised_result": "success", "is_raised": "true", "unit": "success", "e2e": "success", "copy2": "success", "copy3": "success"}
 
@@ -128,7 +129,10 @@ def test_gate_waits_for_the_copies_and_hands_their_results_to_the_judge():
     assert {"version-raised", "unit", "e2e", "copy-2", "copy-3"} <= set(needs)
     assert _value(gate, "if", 4) == "always()"
     judge = _step(gate, "ci_hunt.py gate")
-    assert not re.search(r"(?m)^        if:", judge)
+    # a short or a reused round runs no copy: what it must still have run is asked first, by a step with no condition
+    assert _value(judge, "if", 8) == "needs.route.outputs.mode == 'full'"
+    assert not re.search(r"(?m)^        if:", _step(gate, "run: python3 scripts/ci_round.py gate"))
+    assert gate.index("run: python3 scripts/ci_round.py gate") < gate.index("run: python3 scripts/ci_hunt.py gate")
     for key, value in (("RAISED_RESULT", "needs.version-raised.result"), ("RAISED", "needs.version-raised.outputs.raised"),
                        ("UNIT", "needs.unit.result"), ("E2E", "needs.e2e.result"), ("COPY_2", "needs.copy-2.result"), ("COPY_3", "needs.copy-3.result")):
         assert _value(judge, key, 10) == "${{ %s }}" % value
@@ -138,7 +142,8 @@ def test_the_copies_run_only_when_raised_and_the_unit_copies_are_the_unit_job_it
     jobs = _jobs("tests.yml")
     for name, suffix in (("copy-2", "-copy2"), ("copy-3", "-copy3")):
         assert _value(jobs[name], "uses", 4) == "./.github/workflows/e2e.yml"
-        assert _value(jobs[name], "if", 4) == "needs.version-raised.outputs.raised == 'true'"
+        assert _value(jobs[name], "if", 4) == (
+            "needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full' && needs.version-raised.outputs.raised == 'true'")
         assert _value(jobs[name], "copy", 6) == '"%s"' % suffix
         assert not _value(jobs[name], "name", 4).startswith("e2e")
     assert _value(jobs["unit"], "copy", 8) == "${{ fromJSON(needs.version-raised.outputs.copies) }}"
@@ -201,8 +206,9 @@ def _declared_skips_on_the_line() -> list:
         if line.strip() and not line.startswith(" " * 12):
             break
         for expression in re.findall(r"\$\{\{(.*?)\}\}", line):
-            # a push to engine/*: not main, and `!startsWith(..., 'refs/heads/engine/')` is false
-            said = "" if "== 'refs/heads/main' &&" in expression or "!startsWith" in expression else re.search(r"&& '([^']*)'", expression).group(1)
+            # a push to engine/*: not main, `!startsWith(..., 'refs/heads/engine/')` is false, and its mode is always `full` (asserted below)
+            empty = ("== 'refs/heads/main' &&", "!startsWith", "needs.route.outputs.mode")
+            said = "" if any(part in expression for part in empty) else re.search(r"&& '([^']*)'", expression).group(1)
             line = line.replace("${{" + expression + "}}", said)
         text += [part.strip() for part in line.split("#", 1)[0].split(",") if part.strip()]
     return text
@@ -216,6 +222,11 @@ def _admitted(name: str, patterns: list) -> bool:
 def test_no_declared_skip_of_the_gate_admits_a_job_that_has_to_run():
     """The action splits the block on commas: a job name with a comma gave two patterns, and one of them was a lone `*` that admitted every skip."""
     patterns = _declared_skips_on_the_line()
+    # the one `*` is that of a short or a reused round, and a push to engine/* is neither, whatever it asks and whatever proof there is
+    assert re.findall(r"\$\{\{([^}]*'\*'[^}]*)\}\}", _jobs("tests.yml")["gate"]) == [
+        " (needs.route.outputs.mode == 'reuse' || needs.route.outputs.mode == 'short') && '*' || '' "]
+    for short, proof in ((False, None), (False, 1), (True, None), (True, 1)):
+        assert ci_round.mode_of("push", "refs/heads/engine/firefox-79", short, proof) == "full"
     # jobs and needs of a line round that must never be skipped, as the API names them
     must_run = [
         "unit", "e2e", "web-tests", "official", "build",
@@ -223,6 +234,7 @@ def test_no_declared_skip_of_the_gate_admits_a_job_that_has_to_run():
         "web-tests / verdict", "web-tests / linux part 0", "e2e / e2e (windows, part 1)", "e2e / e2e (dualstack, linux, pair 1)",
         "the suite list against main", "the README promises nothing it cannot support",
         "two-looks", "two-looks / look (ubuntu-24.04, new-page, 1)", "two-looks / first look", "two-looks / verdict",
+        "route", "static", "image", "the runner image (ubuntu-24.04)", "short check", "unit-first", "unit-judge", "user-install",
     ]
     assert [n for n in must_run if _admitted(n, patterns)] == []
     # and each skip of a line round that leaves the version alone is still declared, the names with a comma included
@@ -232,6 +244,6 @@ def test_no_declared_skip_of_the_gate_admits_a_job_that_has_to_run():
         "e2e / e2e (windows-11-arm, fonts against retail)", "e2e / e2e (page oracle, is it touched)",
         "e2e / e2e (page oracle, final seeds ${{ matrix.shard }}/5, linux)", "copy 2 / e2e (dualstack, windows, seconds of each run)",
         "copy 3 / engine cost (${{ matrix.os }})",
-        "two-looks / more", "two-looks / more (${{ matrix.os }}, ${{ matrix.case }}, ${{ matrix.machine }})",
+        "two-looks / more", "two-looks / more (${{ matrix.system }}, ${{ matrix.case }}, ${{ matrix.machine }})",
     ]
     assert [n for n in skipped if not _admitted(n, patterns)] == []

@@ -1,25 +1,22 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# counters.yml - the daily snapshot of the launch counter, and the README badges.
+# counters.yml - a snapshot of the launch counter, and the README badges.
 #
-# GitHub keeps only the running total of a release asset's downloads, so the
-# launches of a day exist only if someone records the total every day. This is
-# that someone: no machine and no personal token, just the scheduler and the
-# built-in GITHUB_TOKEN. A run that fails sends GitHub's failure mail, and the
-# run's log warns when a day between two snapshots is missing.
+# GitHub keeps only the running total of a release asset's downloads, so a total
+# that nobody records at a moment cannot be read back later. This records it when
+# there is a fact to hang it on, a publication (publish.yml dispatches this file
+# after the upload) or a person asking: nothing runs on a date. No machine and no
+# personal token, just the built-in GITHUB_TOKEN. A run that fails sends GitHub's
+# failure mail.
 #
 # Everything it writes lives on the `badges` branch, which is not protected:
-#   counters/history.csv         date,key,value - every counter, once a day
-#   counters/launches_daily.csv  day_utc,launches - one row per measured day
+#   counters/history.csv         date,key,value - every counter, at most once a day
+#   counters/launches_daily.csv  day_utc,launches - a row only between snapshots one day apart
 #   docs/badges/launches.svg, docs/badges/stars.svg
 #   docs/badges/launches.json, docs/badges/downloads.json - read by shields.io
 #     for the big row at the top of the README
-#
-# 00:10 UTC, so the snapshot dated D closes calendar day D-1.
 name: counters
 
 on:
-  schedule:
-    - cron: "10 0 * * *"
   workflow_dispatch: {}
 
 permissions:

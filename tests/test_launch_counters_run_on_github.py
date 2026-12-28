@@ -4,7 +4,7 @@ GitHub keeps only the running total of the counter asset, so a day's launches
 exist only if the total is written down that day. The snapshot used to run
 from a scheduled task on one PC with a token file beside it; when that task
 went, the badge stopped and three days of launches were lost with no error
-anywhere. These tests pin the replacement: a scheduled workflow, the script it
+anywhere. These tests pin the replacement: a workflow on GitHub, the script it
 runs, and the arithmetic the history has always used.
 """
 from __future__ import annotations
@@ -43,9 +43,10 @@ BADGE_461 = (
 ).encode()
 
 
-def test_the_snapshot_is_a_scheduled_workflow_with_no_personal_secret():
+def test_the_snapshot_is_started_by_a_fact_and_uses_no_personal_secret():
     text = WORKFLOW.read_text(encoding="utf-8")
-    assert "schedule:" in text and "cron:" in text
+    assert "schedule:" not in text and "cron:" not in text, "nothing runs on a date: the publication dispatches it, or a person"
+    assert "workflow_dispatch:" in text
     assert "scripts/launch_counters.py" in text
     assert "ref: badges" in text and "HEAD:badges" in text
     assert "secrets." not in text, "it must run on the built-in token alone"

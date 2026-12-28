@@ -43,7 +43,10 @@ One of: Windows x86_64, Linux x86_64.
 ## Running tests
 
 The verdict on a change is one job of the CI run of its pull request: `gate` of `tests.yml`, which waits for the unit suite,
-the checks and the browser suites (`e2e.yml`, `fakeweb.yml`, `linux-images.yml`, `web-tests.yml`, `official-suite.yml`). On your own machine, `python -m pytest tests/test_<name>.py` runs the file you
+the checks and the browser suites (`e2e.yml`, `fakeweb.yml`, `linux-images.yml`, `web-tests.yml`, `official-suite.yml`).
+A short check of a few minutes runs first, and the suites start only when it is green; a push of a branch with no pull
+request runs the short check only. A browser test you add or change runs fifteen times in the pull request, and two
+outcomes on the same code are red. On your own machine, `python -m pytest tests/test_<name>.py` runs the file you
 changed.
 
 Markers are defined in `pyproject.toml`. The default selection excludes `slow` (builds a wheel or an sdist, selected
@@ -54,7 +57,7 @@ with `-m slow`) and `e2e` (needs the patched binary and a display; run by `e2e.y
 1. Fork and create a topic branch (`fix/...`, `feat/...`, `docs/...`).
 2. Keep PRs focused - one logical change per PR.
 3. Add or update tests for any behavior change.
-4. Open the pull request: the `gate` job of `tests.yml` runs the default suite and gives the verdict.
+4. Open the pull request: the `gate` job of `tests.yml` gives the verdict (see "Running tests").
 5. Follow [Conventional Commits](https://www.conventionalcommits.org/) for commit messages (e.g. `fix(launcher): handle missing profile dir`).
 6. Update `README.md` or `docs/` when changing user-visible behavior.
 7. Open the PR against `main`, fill in the PR template, and link any related issue.
