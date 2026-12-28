@@ -1,6 +1,6 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # linux-deps.yml — the Ubuntu packages of a workflow's Linux jobs, read from Ubuntu's archive ONCE per runner image and list, never by the jobs.
-# The same file in the series and in the wrapper.
+# The series holds a copy of this file.
 #
 # Republish 45297517213: wrapper.e2e.fakeweb-linux-x86_64 was cancelled at its 25 minutes with every step green, because `playwright install-deps
 # firefox` fetched 48.8 MB from the archive's mirror at 102 kB/s ("Fetched 48.8 MB in 7min 59s"). The speed of a mirror is a third party's.
@@ -38,6 +38,11 @@ on:
         default: ''
       playwright_wrapper_ref:
         description: the oss-invisible/playwright ref whose scripts/playwright_pin.txt names the Playwright of `install-deps firefox`; empty for none
+        type: string
+        default: ''
+      # Declared so that the log of a job of this workflow lists this one, empty, and not the `patch` of a dispatch of the
+      # caller (e2e cells). Nothing passes it and nothing reads it.
+      patch:
         type: string
         default: ''
     outputs:
@@ -225,8 +230,9 @@ jobs:
           cp "$RUNNER_TEMP/linux-deps-spec/spec.txt" /tmp/linux-deps/spec.txt
           echo "$ImageOS $ImageVersion" > /tmp/linux-deps/image.txt
           echo "$(wc -l < /tmp/linux-deps/roots.txt) roots, $(find /tmp/linux-deps -name '*.deb' | wc -l) packages in the closure, $(du -sh /tmp/linux-deps | cut -f1)"
+      # Saved by a run of main alone: an entry a branch saves is read by that branch only, and the copies filled the repository's cache.
       - name: Keep the entry
-        if: steps.restore.outputs.cache-hit != 'true'
+        if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/linux-deps

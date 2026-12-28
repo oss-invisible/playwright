@@ -61,6 +61,15 @@ def step_block(text: str, job: str, step: str) -> str:
     return "".join(line[10:] or "\n" for line in found.group(2).splitlines(keepends=True))
 
 
+def deps_packages(text: str) -> str:
+    """The packages e2e.yml asks linux-deps.yml for: the Linux of a cell is the one of the e2e, and reads its cache entry."""
+    block = re.search(r"(?ms)^  linux-deps-e2e:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|\Z)", text)
+    found = block and "uses: ./.github/workflows/linux-deps.yml" in block.group(1) and re.search(r"(?m)^      packages: (.+)$", block.group(1))
+    if not found:
+        sys.exit("e2e.yml has no job linux-deps-e2e that calls linux-deps.yml with `packages:`")
+    return found.group(1).strip()
+
+
 def listed(text: str, key: str) -> list[str]:
     """Every word of every `key:` of the env blocks of e2e.yml (one line, or a folded `>-` block)."""
     words: list[str] = []
@@ -244,6 +253,7 @@ def main(argv: list[str] | None = None) -> int:
     repeat = os.environ.get("CELLS_REPEAT") or "1"
     if args.what == "plan":
         out = plan(os.environ.get("CELLS_OS") or "both", repeat)
+        out["packages"] = deps_packages(E2E.read_text(encoding="utf-8"))
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
             fh.writelines("%s=%s\n" % item for item in out.items())
         print(NOTICE, out)
