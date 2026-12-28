@@ -57,6 +57,33 @@ def juggler_of_stacks(thread):
     return result
 
 
+def seen(profile, windows):
+    """One row per process of the profile: what it recorded and when, in ms from the first goto. Numbers only."""
+    zero = min((w[2] for w in windows), default=0)
+
+    def since(value, start):
+        return None if value is None else round(start + value - zero, 1)
+
+    yield {"kind": "windows", "ms": [[round(value - zero, 1) for value in w[:4]] for w in windows]}
+    for one, is_parent in processes(profile):
+        meta = one["meta"]
+        start = meta["startTime"]
+        times, frames = [], 0
+        for thread in one.get("threads", ()):
+            samples = thread["samples"]
+            at = column(samples, "time")
+            times.extend(sample[at] for sample in samples["data"])
+            frames += sum(1 for text in thread["stringTable"] if SCRIPT.search(text))
+        configuration = meta.get("configuration") or {}
+        yield {"kind": "seen", "proc": "parent" if is_parent else "child", "threads": len(one.get("threads", ())),
+               "samples": len(times), "first": since(min(times, default=None), start),
+               "last": since(max(times, default=None), start), "start": since(0, start),
+               "profiling_start": since(meta.get("profilingStartTime"), start),
+               "shutdown": since(meta.get("shutdownTime"), start), "interval": meta.get("interval"),
+               "capacity": configuration.get("capacity"), "paused": len(one.get("pausedRanges", ())),
+               "driver_frames": frames}
+
+
 def rows(profile, windows):
     """``windows``: one (navigation start, load, start of the goto, end of the readings, pid of the document) per
     measured document, in ms of the clock of the system."""
@@ -120,4 +147,5 @@ def rows(profile, windows):
 
 def read(path, windows):
     with open(path, encoding="utf-8", errors="replace") as handle:
-        return list(rows(json.load(handle), windows))
+        profile = json.load(handle)
+    return list(seen(profile, windows)) + list(rows(profile, windows))
