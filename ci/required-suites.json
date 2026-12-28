@@ -2954,7 +2954,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 45,
+  "min_tests": 46,
   "needs_retail": [
    "windows"
   ],
@@ -2984,6 +2984,7 @@
    "tests/test_same_document_goto_e2e.py",
    "tests/test_set_input_files_payloads.py",
    "tests/test_text_with_no_lang_takes_the_language_of_its_context_e2e.py",
+   "tests/test_the_focus_proof_passes_after_another_application_took_the_front_e2e.py",
    "tests/test_the_launch_counter_is_one_plain_get_before_any_page_e2e.py",
    "tests/test_the_storage_quota_is_the_one_the_browser_enforces_e2e.py",
    "tests/test_trial_does_not_act.py",
