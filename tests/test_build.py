@@ -19,7 +19,7 @@ import pytest
 
 @pytest.fixture(scope="module")
 def built_wheel(tmp_path_factory):
-    """The wheel of this tree, built once for the cases below."""
+    """The build of this tree, run once for the cases below. Each case asserts for itself that it gave one wheel."""
     root = Path(__file__).resolve().parent.parent
     out = tmp_path_factory.mktemp("dist")
     r = subprocess.run(
@@ -28,17 +28,17 @@ def built_wheel(tmp_path_factory):
         capture_output=True,
         text=True,
     )
-    assert r.returncode == 0, f"build failed:\n{r.stderr}"
-
-    wheels = list(out.glob("*.whl"))
-    assert len(wheels) == 1, f"expected exactly one wheel, got {wheels}"
-    return wheels[0]
+    return r, list(out.glob("*.whl"))
 
 
 @pytest.mark.slow
 def test_built_wheel_has_no_duplicate_entries(built_wheel):
     """Assert no duplicate zip names in the built wheel."""
-    with zipfile.ZipFile(built_wheel) as zf:
+    r, wheels = built_wheel
+    assert r.returncode == 0, f"build failed:\n{r.stderr}"
+    assert len(wheels) == 1, f"expected exactly one wheel, got {wheels}"
+
+    with zipfile.ZipFile(wheels[0]) as zf:
         names = zf.namelist()
         dupes = {n: c for n, c in Counter(names).items() if c > 1}
 
@@ -66,7 +66,11 @@ def test_built_wheel_has_no_duplicate_entries(built_wheel):
 @pytest.mark.slow
 def test_what_only_the_tests_need_is_not_asked_of_who_installs_the_package(built_wheel):
     """The YAML parser is there for the tests of the workflow files: an install of the package must not bring it, nor anything else of the dev extra."""
-    with zipfile.ZipFile(built_wheel) as zf:
+    r, wheels = built_wheel
+    assert r.returncode == 0, f"build failed:\n{r.stderr}"
+    assert len(wheels) == 1, f"expected exactly one wheel, got {wheels}"
+
+    with zipfile.ZipFile(wheels[0]) as zf:
         metadata = [n for n in zf.namelist() if n.endswith(".dist-info/METADATA")]
         assert len(metadata) == 1, metadata
         lines = zf.read(metadata[0]).decode("utf-8").split("\n\n", 1)[0].splitlines()
