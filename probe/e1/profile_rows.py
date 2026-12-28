@@ -1,5 +1,5 @@
 """Rows from the profile a browser writes of itself when the turns are over: the time spent with a script of the
-driver (``//juggler/``) on the stack, per document, in the parent process and in the content processes.
+driver (``://juggler/`` or ``://gre/modules/juggler/``) on the stack, per document, in the parent process and in the content processes.
 
 Only numbers and ``<hash of the script's path>:<line>`` leave: never a name of a function or of a file, never a source
 line. The profile stays on the machine.
@@ -12,7 +12,7 @@ import json
 import re
 
 #: ``name (url:line:column)``, the location of a script frame
-SCRIPT = re.compile(r"//juggler/(?P<path>[^\s:()]+):(?P<line>\d+)(?::\d+)?\)?$")
+SCRIPT = re.compile(r"://(?:gre/modules/)?juggler/(?P<path>[^\s:()]+):(?P<line>\d+)(?::\d+)?\)?$")
 #: ms before the navigation start of a document that still count for it (two clocks are compared)
 MARGIN = 5.0
 
