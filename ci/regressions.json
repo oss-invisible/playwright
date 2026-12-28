@@ -10580,5 +10580,16 @@
   "fix": "oss-invisible/playwright@b24d2c54494a5e9049cec946b6d72a162278d945",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_signature_of_a_handler_is_read_once.py::test_the_signature_of_a_function_is_read_once_for_a_thousand_events",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The client asked inspect.signature at every event how many arguments the handler of a script declares, a cost that grows with the events of a loading page while a script listens (F545)",
+  "fix": "oss-invisible/playwright@96b878b9123417a3df9c1c9b772a43185e2c21bd",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
  }
 ]
