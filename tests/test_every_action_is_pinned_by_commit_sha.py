@@ -220,6 +220,7 @@ def test_a_reusable_workflow_that_calls_a_tag_inside_is_refused():
 
 
 # The tests of the gate run the script of the verdict action itself, so the copy they run is the file at the commit the gate calls.
+# The pair below, the commit and the blob id of the file at it, is updated by hand when the gate moves to another commit.
 VERDICT_ACTION = ("c128b214d458d7b5ae14dda348c841813d7ff202", "601e632f772a3ca618343d052beeee78eab9ed99", "core-verdict.py")
 
 

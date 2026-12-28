@@ -8604,7 +8604,7 @@
   "added": "2026-12-28"
  },
  {
-  "test": "tests/test_the_round_of_the_merge_queue_runs_the_jobs_of_a_pull_request.py::test_every_job_a_green_round_can_skip_is_declared_to_the_verdict",
+  "test": "tests/test_the_skips_of_changed_browser_are_declared.py::test_every_job_of_changed_browser_that_a_change_can_skip_is_declared",
   "os": [
    "linux",
    "windows"
