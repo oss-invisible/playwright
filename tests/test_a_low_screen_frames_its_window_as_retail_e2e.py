@@ -12,10 +12,12 @@ not read the asked screen, is a red BROKEN CONTROL, never a skip. The display he
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 import time
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator
 
@@ -41,12 +43,17 @@ READ = ("({mozInnerScreenX, mozInnerScreenY, outerWidth, outerHeight, innerWidth
 SETTLE_DEADLINE_S = 20.0
 
 
+@lru_cache(maxsize=None)
 def _display_tools() -> Any:
-    if not (DISPLAY_TOOLS / "display.py").is_file():
+    source = DISPLAY_TOOLS / "display.py"
+    if not source.is_file():
         raise MissingReference("MISSING REFERENCE, no finding about ours: %s holds no display.py (the core's retail scripts, checked out by .github/actions/retail-firefox)" % DISPLAY_TOOLS)
+    # loaded from this file and no other; the folder is on the path only while it runs, for the sibling module it imports
+    spec = importlib.util.spec_from_file_location("display_of_the_core", source)
+    display = importlib.util.module_from_spec(spec)
     sys.path.insert(0, str(DISPLAY_TOOLS))
     try:
-        import display
+        spec.loader.exec_module(display)
     finally:
         sys.path.remove(str(DISPLAY_TOOLS))
     return display
