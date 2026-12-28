@@ -1109,6 +1109,16 @@ def test_a_round_with_a_red_line_says_equal_of_nothing(tmp_path):
     assert _said(tmp_path)["%s %s" % (CASE, READ)]["equal"] == "no"
 
 
+def test_a_reading_whose_bench_is_broken_is_never_said_equal(tmp_path):
+    for machine, value in enumerate((101.0, 104.0, 107.0), 1):
+        write(tmp_path / "readings", CASE, "first", machine, _beside_retail(value), ALIKE["rounds"])
+    assert look("first", tmp_path, ALIKE) == 0
+    _second_look(tmp_path, _beside_retail(101.0), cfg=ALIKE, copy={READ: 130.0})
+    assert _verdict_junit(tmp_path, ALIKE) == 1
+    assert "the bench is broken" in _failures(tmp_path, "linux")["%s %s" % (CASE, READ)]
+    assert _said(tmp_path)["%s %s" % (CASE, READ)]["equal"] == "no"
+
+
 def test_a_second_look_asked_for_equality_alone_that_does_not_come_is_red(tmp_path, capsys):
     for machine, value in enumerate((101.0, 104.0, 107.0), 1):
         write(tmp_path / "readings", CASE, "first", machine, _beside_retail(value), ALIKE["rounds"])

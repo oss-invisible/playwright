@@ -75,7 +75,7 @@ testcase and no other; any other ``red:`` line is about the round (a machine mis
 The exit code is the same with or without it.
 
 Each testcase says how many machines read its case in each look (the properties ``first_look_machines`` and ``second_look_machines``), and each reading judged says what EQUAL asks: ``equal``
-(yes or no; no on a round with any ``red:`` line), ``deviation`` (the mean, in percent), ``deviation_ms`` (the mean difference) and ``machines`` (on how many).
+(yes or no; no on a round with a ``red:`` line about itself, and on a reading with one of its own), ``deviation`` (the mean, in percent), ``deviation_ms`` (the mean difference) and ``machines`` (on how many).
 
 A margin over ``EQUAL_SHARE`` is kept only where it is the step of the clock itself: ``longest_gap`` of the new window on Windows, 0.06, because on a gap of 17 ms 5.9% is 1 ms.
 
@@ -754,7 +754,7 @@ def write_junit(folder: Path, config: Dict[str, Any], branch: Optional[Path], ju
             asked_equal = equal.get(tuple(reading.split()))
             if asked_equal:
                 _, machines, found = asked_equal
-                said_equal = [("equal", "yes" if found and found[0] == "yes" and not broken else "no")]
+                said_equal = [("equal", "yes" if found and found[0] == "yes" and not broken and not own else "no")]
                 if found:
                     said_equal += [("deviation", "%+.1f" % (found[1] * 100)), ("deviation_ms", "%+.2f" % found[2]), ("machines", str(machines))]
                 for key, value in said_equal:
