@@ -695,6 +695,37 @@ def test_the_steps_bound_to_a_part_are_the_ones_the_planner_counts():
     assert renamed != text and any("writes other-e2e.xml" in f for f in found) and any("writes sandbox-e2e.xml is bound to the parts None" in f for f in found), found
 
 
+def _expanded(pattern):
+    """The globs a brace pattern of actions/download-artifact stands for, the innermost braces first (fnmatch knows none)."""
+    import re
+
+    found = re.search(r"(?<!\$)\{([^{}]*,[^{}]*)\}", pattern)
+    if not found:
+        return [pattern]
+    return [g for choice in found.group(1).split(",") for g in _expanded(pattern[:found.start()] + choice + pattern[found.end():])]
+
+
+def evidence_problems(text, partition):
+    """The parts of the plan whose evidence the pattern of the job ``coherence`` does not download -> their artifact names."""
+    import fnmatch
+    import re
+
+    expression = r"\$\{\{ [a-z._]+ \}\}"
+    pattern = re.search(r"(?m)^ +pattern: (invpw-evidence-\{linux,windows\}-.*)$", _job_text(text, "coherence")).group(1).strip()
+    globs = _expanded(re.sub(expression, "1", pattern.replace("${{ inputs.copy }}", "")))  # no copy, as in a round of the gate
+    names = ["invpw-evidence-%s-%s-1-1" % (system, i.rsplit(".", 1)[1]) for system, ids in partition.items() for i in ids]
+    return [name for name in names if not any(fnmatch.fnmatchcase(name, g) for g in globs)]
+
+
+def test_the_coherence_job_downloads_the_evidence_of_every_part():
+    text = E2E_YML.read_text(encoding="utf-8")
+    assert evidence_problems(text, PARTITION) == []
+    # one digit for the part leaves out the parts from 10 on
+    one_digit = text.replace("-{[0-9],[0-9][0-9]}-${{ github.run_id }}", "-[0-9]-${{ github.run_id }}", 1)
+    assert one_digit != text
+    assert evidence_problems(one_digit, {"windows": ["wrapper.e2e.windows.9", "wrapper.e2e.windows.11"]}) == ["invpw-evidence-windows-11-1-1"]
+
+
 # --- the parts of the dual-stack matrix: the `part` list of each job is the numbering of the rows of its system -----------------------------------
 E2E_YML = ROOT / ".github" / "workflows" / "e2e.yml"
 DUALSTACK_JOBS = {"linux": "e2e-dualstack-linux", "windows": "e2e-dualstack-windows"}

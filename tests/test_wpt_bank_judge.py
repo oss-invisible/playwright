@@ -826,6 +826,16 @@ def test_a_page_silent_in_the_first_round_is_judged_on_the_second_in_whatever_it
     assert reds(lists(), got, settled=second_of(4, 3, ("linux",))) == []
 
 
+def test_a_silent_linux_page_keeps_what_ours_does_not_give_as_windows_retail():
+    got = silent_on_linux()
+    got["results"]["windows", "/a.html"] = {("retail", 0): PASS, ("ours", 0): PASS}
+    second = second_of(0, 0, ("linux",))
+    for run in second["results"]["linux", "/a.html"]:
+        second["results"]["linux", "/a.html"][run] = FAIL  # ours as the Linux retail of the job, never as Windows retail
+    found = reds(lists(), got, settled=second)
+    assert [line.split(":")[0] for line in found] == ["linux /a.html t"], found
+
+
 def test_a_silent_page_that_only_ours_keeps_silent_in_the_second_round_is_red():
     found = reds(lists(), silent_on_linux(), settled=second_of(judge.FREQUENCY_PASSES, 0, ("linux",)))
     assert found and all(line.startswith("second round, linux /a.html") for line in found), found
