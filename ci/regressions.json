@@ -10580,5 +10580,16 @@
   "fix": "oss-invisible/playwright@b24d2c54494a5e9049cec946b6d72a162278d945",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_every_action_and_workflow_file_is_yaml.py::test_every_file_loads_as_a_mapping",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The action of the verdict of the two looks was not YAML (an unquoted description held a colon and a space), so the verdict did not start",
+  "fix": "oss-invisible/playwright@58924f48e35ee20c2161461337b823df5aa89d66",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
  }
 ]
