@@ -87,7 +87,8 @@ def _order_of_the_answers(tmp_path: Path, cell_types, questions) -> tuple:
 
 def test_the_network_of_the_cell_that_declares_ipv6_off_sends_the_https_record_behind_both_address_answers(tmp_path: Path) -> None:
     cell = matrix_cell("e4-v6off")
-    assert cell.https_after_answers == ("A", "AAAA") and cell.ref_family.https_after_answers == ("A",), "ours asks both families with the declaration, retail on cli4 one"
+    behind = getattr(cell, "https_after_answers", ())
+    assert behind == ("A", "AAAA") and cell.ref_family.https_after_answers == ("A",), "ours asks both families with the declaration, retail on cli4 one"
     received, record = _order_of_the_answers(tmp_path, cell.https_after_answers, (QTYPE_HTTPS, QTYPE_A, QTYPE_AAAA))
     assert received == [QTYPE_A, QTYPE_AAAA, QTYPE_HTTPS], "the HTTPS record, asked first, is the last answer"
     assert (record["held_for"], record["released_on"]) == (heorder.ANSWERS, heorder.ANSWERS)

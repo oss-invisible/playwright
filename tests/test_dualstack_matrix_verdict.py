@@ -3678,7 +3678,6 @@ def socks_control(rtc: Any, *errors: str, version: Optional[str] = "159.0.4") ->
 
 def test_the_gathering_of_retail_that_cannot_start_is_the_one_of_its_version():
     """Retail up to Firefox 160 leaves the gathering ``new``; retail 161 and later completes it (bug 2087632) and still fails the connections. The expected state follows the version the run recorded, and a run of no recorded version is not judged."""
-    assert [m.state_of_a_gathering_that_cannot_start(v) for v in ("159.0.4", "160.0", "161.0", "162.0.2")] == ["new", "new", "complete", "complete"]
     ref = m.Reference("clipx", "standard", road=m.road("socks5", "v4first", proxies.UDP_NONE))
     problems = lambda rtc, version: m.control_problems({ref.id: socks_control(rtc, version=version)}, [ref], system="windows")      # noqa: E731
     for version, sound, other in (("159.0.4", WINDOWS_NO_GATHERING_RTC, WINDOWS_COMPLETED_NO_GATHERING_RTC), ("162.0.2", WINDOWS_COMPLETED_NO_GATHERING_RTC, WINDOWS_NO_GATHERING_RTC)):
@@ -3687,6 +3686,7 @@ def test_the_gathering_of_retail_that_cannot_start_is_the_one_of_its_version():
         assert len(found) == 1 and "retail %s on Windows cannot start it (%s, 0 candidates)" % (version, sound["gathering"]) in found[0], (version, found)
         unfailed = problems({**sound, "ice_connection": "new", "connection": "new"}, version)
         assert len(unfailed) == 1 and "neither its ICE connection (new) nor its connection (new) is failed" in unfailed[0], (version, unfailed)
+    assert [m.state_of_a_gathering_that_cannot_start(v) for v in ("159.0.4", "160.0", "161.0", "162.0.2")] == ["new", "new", "complete", "complete"]
     unversioned = problems(WINDOWS_COMPLETED_NO_GATHERING_RTC, None)
     assert unversioned == ["the retail run %s: its version was not recorded, so what its browser does with a gathering that cannot start is not known" % ref.id]
 

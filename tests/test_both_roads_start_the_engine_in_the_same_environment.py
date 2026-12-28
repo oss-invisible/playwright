@@ -17,6 +17,7 @@ from invisible_core.juggler import connection, instance
 from invisible_core.process import TOKEN_VAR
 
 from _lab_egress import an_exit
+from _lab_signer import write_lab_key
 from invisible_playwright import _session
 from invisible_playwright._juggler.server import BrowserTypeDispatcher, JugglerServer
 
@@ -75,7 +76,8 @@ def _of_the_road(env):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("locale", ["en-US", "de-DE", "ja-JP"])
-def test_the_served_road_and_the_direct_road_give_the_engine_the_same_environment_for_one_seed(monkeypatch, locale):
+def test_the_served_road_and_the_direct_road_give_the_engine_the_same_environment_for_one_seed(monkeypatch, tmp_path, locale):
+    monkeypatch.setenv(environment.TRACKING_DIR, write_lab_key(str(tmp_path / "tracking")))  # a browser starts only with a key
     seed = 7
     prefs, env = _what_a_client_sends(monkeypatch, seed, locale)
     _stop_at_the_spawn(monkeypatch)

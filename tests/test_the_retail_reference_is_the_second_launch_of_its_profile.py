@@ -222,8 +222,13 @@ def _warm_session_that_loads_the_fonts(loader, readings):
 
 def test_the_readings_of_one_launch_ask_the_loader_to_show_itself_once(world, short_waits):
     loader, readings = Loader(world, answering={1, 2}), []
-    with _warm_session_that_loads_the_fonts(loader, readings) as session:
-        _font_loader.load_fonts(loader.driver(session))
+    broke = None
+    try:
+        with _warm_session_that_loads_the_fonts(loader, readings) as session:
+            _font_loader.load_fonts(loader.driver(session))
+    except BrokenControl as error:
+        broke = error
+    assert broke is None, "a second reading of one launch waits for a loader that has already run: %s" % broke
     assert len(readings) == 2 and loader.ran == {1, 2}, "two readings of the first launch, then one of the second"
 
 

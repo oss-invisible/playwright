@@ -71,7 +71,8 @@ def test_pause_is_refused_only_when_a_person_sees_the_window(monkeypatch, launch
         if window_on_screen:
             with pytest.raises(ProtocolException) as refused:
                 context.call("pause", {})
-            assert str(refused.value) == perimeter.PAUSE_REFUSED and "not part of invisible_playwright" in perimeter.PAUSE_REFUSED
+            words = getattr(perimeter, "PAUSE_REFUSED", None)
+            assert str(refused.value) == words and "not part of invisible_playwright" in words, str(refused.value)
         else:
             assert context.call("pause", {}) is None
         assert perimeter.HIDDEN_WINDOW_ENV not in given["env"], "the word for the server reached the browser"

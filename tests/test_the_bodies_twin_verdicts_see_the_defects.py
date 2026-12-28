@@ -43,9 +43,23 @@ from pathlib import Path
 import pytest
 
 import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as twin
-from _stock_twin import BrokenControl
 
 pytestmark = pytest.mark.unit
+
+#: The twin's own, not imported from the helper: the proof of a registry row takes the helpers of today beside the twin of the old code, which would not import then.
+BrokenControl = twin.BrokenControl
+
+
+# These verdicts compose no session and declare no proxy. The proof of a registry row runs this file beside the conftest of an older tree, whose two stubs of the launch do not set up with the
+# core of today: here they are not used. The guard that keeps a unit test on this machine stays.
+@pytest.fixture(autouse=True)
+def _offline_session_geo():
+    pass
+
+
+@pytest.fixture(autouse=True)
+def _what_the_core_declares_for_a_proxy_is_recorded():
+    pass
 
 CASE = "1920x1080-dpr1.0"
 PHASES = ["redirect", "domainLookup", "connect", "requestToResponse"]
@@ -393,8 +407,9 @@ def _fixture(name):
     for record in records.values():
         for hits in record["cache_hit"].values():
             for hit in hits:
-                assert twin.TIMED_PHASE in hit["zero_phases"], (name, hit)
-                hit[twin.TIMED_PHASE] = 0.0
+                phase = getattr(twin, "TIMED_PHASE", "requestToResponse")  # a twin that did not judge this phase has no name for it
+                assert phase in hit["zero_phases"], (name, hit)
+                hit[phase] = 0.0
         record["statistics"] = twin._statistics(record["rounds"], record["cache_hit"])
     return records
 
@@ -410,7 +425,8 @@ def test_a_published_gate_run_of_the_observer_in_javascript_is_red_on_the_judged
     monkeypatch.setattr(twin, "SYSTEM", system, raising=False)
     records = _fixture("gate-%s-%s" % (run, system))
     message = twin._verdict(CASE, records["retail"], records["ours"])
-    assert _longer(message) == list(twin.JUDGED[system]), message
+    judged = getattr(twin, "JUDGED", None)
+    assert judged is not None and _longer(message) == list(judged[system]), "the readings of the load are not judged by system: %s" % message
     assert "the load, every reading of (b), ours against retail: " in message and [reading[0] for reading in _readings_in(message)] == ["load_SMALL", "y", "x"], message
 
 

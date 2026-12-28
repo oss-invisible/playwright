@@ -673,10 +673,13 @@ def test_select_option_by_element_hands_the_core_the_nodes_themselves(clock, own
     nodes = [ElementHandleDispatcher(page.server, page.frame, "node-%d" % i) for i in range(2)]
     select = ElementHandleDispatcher(page.server, page.frame, "the-select")
     sent = {"elements": [{"guid": node.guid} for node in nodes]}
-    if owner == "the-frame":
-        said = _ask(page, "selectOption", {"selector": "#s", **sent})
-    else:
-        said = _ask(page, "selectOption", sent, select.guid)
+    try:
+        if owner == "the-frame":
+            said = _ask(page, "selectOption", {"selector": "#s", **sent})
+        else:
+            said = _ask(page, "selectOption", sent, select.guid)
+    except ProtocolException as error:
+        said = error
     assert said == {"values": ["b"]}
     assert asked == [([], ["node-0", "node-1"])]
 

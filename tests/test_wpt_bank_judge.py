@@ -914,6 +914,7 @@ def per_job():
 
 
 def test_the_parts_of_the_first_round_grow_with_the_addresses():
+    assert hasattr(judge, "parts"), "the number of jobs of the first round does not come from the addresses: the judge cannot say it"
     the_lists = dict(lists(), frequency=set())
     for system in judge.SYSTEMS:
         assert judge.parts(the_lists, addresses(1), system, True) == 1
@@ -924,6 +925,7 @@ def test_the_parts_of_the_first_round_grow_with_the_addresses():
 
 
 def test_a_page_of_muted_tsv_the_round_runs_takes_the_guard_of_every_side_that_runs_it():
+    assert hasattr(judge, "silent_seconds"), "a page of muted.tsv that the round runs is not given the guard of the sides that run it"
     test = [{"url": "/a.html", "timeout": None}]
     both = dict(lists(muted=[("linux", "/a.html"), ("windows", "/a.html")]), frequency=set())
     # muted.tsv of another suite or retail: the pages run again, on Linux by both sides and on Windows by retail alone

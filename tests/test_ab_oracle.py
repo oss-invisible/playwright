@@ -1912,7 +1912,11 @@ def test_the_published_engine_is_given_the_graphics_features_in_the_words_the_ca
         (tmp_path / version).mkdir()
         (tmp_path / version / "application.ini").write_text("[App]\nVersion=%s\n" % version, encoding="utf-8")
     pref = "zoom.stealth.gfx.feature_status"
-    exported = machine.export([0], varies_seeds=40, for_engine=tmp_path / "159.0" / "firefox")
+    try:
+        exported = machine.export([0], varies_seeds=40, for_engine=tmp_path / "159.0" / "firefox")
+    except TypeError as error:
+        exported = error
+    assert not isinstance(exported, TypeError), "the export cannot be told which engine reads the prefs: %s" % exported
     body = exported["seeds"]["0"]
     rows = body["prefs"][pref].split(",")
     assert any(row.startswith("WEBRENDER_ANGLE_GL|") for row in rows)

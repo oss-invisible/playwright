@@ -21,5 +21,10 @@ def test_the_reader_of_the_workflows_loads_on_a_tree_without_the_pinned_files(tm
     shutil.copyfile(HELPER, alone)
     spec = importlib.util.spec_from_file_location("the_reader_alone", alone)
     reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reader)
+    absent = None
+    try:
+        spec.loader.exec_module(reader)
+    except FileNotFoundError as error:
+        absent = error
+    assert absent is None, "the reader reads another file of the tree while it is imported: %s" % absent
     assert reader.read("jobs:\n  a:\n    runs-on: x\n") == {"jobs": {"a": {"runs-on": "x"}}}

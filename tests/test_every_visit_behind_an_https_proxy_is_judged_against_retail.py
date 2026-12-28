@@ -15,6 +15,7 @@ SPLIT = dict(RETAIL, burst_connections=6)
 
 
 def test_one_visit_unlike_retail_among_the_right_ones_is_red():
+    assert getattr(e2e, "HTTPS_VISITS", 1) > 1, "the connections behind an HTTPS proxy are read on one visit, and one visit says nothing about the next"
     visits = [SAME] * (e2e.HTTPS_VISITS - 1) + [SPLIT]
     assert e2e._unlike_retail(visits, RETAIL) == [SPLIT]
 

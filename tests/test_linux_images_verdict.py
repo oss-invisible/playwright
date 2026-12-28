@@ -221,7 +221,12 @@ def test_naming_the_tracking_volume_works_with_no_home_to_name(monkeypatch, tmp_
     monkeypatch.setenv(environment.TRACKING_DIR, "before")
     monkeypatch.delenv(environment.TRACKING_DIR)
     monkeypatch.setenv("PROBE_TRACKING", str(tmp_path / "volume"))
-    probe.name_the_tracking_volume()
+    stopped = None
+    try:
+        probe.name_the_tracking_volume()
+    except RuntimeError as error:
+        stopped = error
+    assert stopped is None, "the probe stops before the browser on a cell with no home to name: %s" % stopped
     assert os.environ[environment.TRACKING_DIR] == str(tmp_path / "volume")
 
 
