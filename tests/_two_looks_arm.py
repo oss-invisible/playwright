@@ -6,7 +6,7 @@ environment of its own, so each browser of ours runs in a process: ``python _two
 A line of stdin is ``{"url": ..., "same_page": ...}``; the answer is a line of stdout that starts with ``ARM `` and holds ``{"times": {...}, "snapshots": n, "inner": [w, h]}``. The first ``ARM `` line says
 the browser is up, with the versions, the place of the package and the size of its page. The load is ``_load`` of the long page, the same gesture as on the other browsers: a page of its own, closed
 at its end. A line ``{"scripts": url, "listening": ...}`` is one load of the page of a hundred scripts (``tests/_hundred_scripts.py``), answered with what that load read, and a line
-``{"nodes": url}`` one load of its page of a thousand nodes.
+``{"nodes": url}`` one load of its page of a thousand nodes, and ``{"stroke": url}`` one load of the page of the stroked sentence (``tests/_stroked_sentence.py``).
 """
 from __future__ import annotations
 
@@ -67,6 +67,9 @@ class Arm:
     def nodes(self, url: str) -> Dict[str, Any]:
         return self._ask({"nodes": url})
 
+    def stroke(self, url: str) -> Dict[str, Any]:
+        return self._ask({"stroke": url})
+
     def close(self) -> None:
         """Ends the process: its browser closes as stdin does, and a process that does not end is killed."""
         if self.process.poll() is not None:
@@ -103,6 +106,7 @@ def main(firefox: str) -> None:
 
     import _hundred_scripts
     import _lab_egress
+    import _stroked_sentence
     from _retail_reference import PlaywrightDriver
     from _window_origin import launch_case
     from test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e import CASE, _load
@@ -121,6 +125,9 @@ def main(firefox: str) -> None:
                     continue
                 if "nodes" in ask:
                     _answer(_hundred_scripts.load_nodes(driver, ask["nodes"]))
+                    continue
+                if "stroke" in ask:
+                    _answer(_stroked_sentence.load(driver, ask["stroke"]))
                     continue
                 load = _load(_Address(ask["url"]), driver, ask["same_page"], False)
                 _answer({"times": load["times"], "snapshots": len(load["snapshots"]), "inner": load["inner"]})

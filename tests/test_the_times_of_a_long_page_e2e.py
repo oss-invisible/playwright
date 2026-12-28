@@ -16,6 +16,10 @@ A THIRD PAGE, on the same arm (F516, F517): a page where a script makes a thousa
 both readings (``nodes_made``, ``nodes_layout``). It is read last, in one block of the same rounds and orders, so that what the two other pages read stays what was calibrated. Nothing is
 declared of these two readings either.
 
+A FOURTH PAGE, on the same arm (F518): a page that draws a sentence on a canvas, ``strokeText`` with sizes not drawn before and with one size, the first load of a new window, one load for
+the readings (``tests/_stroked_sentence.py``). It is read last, after the page of a thousand nodes. The judge holds ``stroke_new`` and ``stroke_same`` to retail on Windows; ``fill_new``,
+``fillText`` with sizes not drawn before, is printed here per browser and judges nothing.
+
 THE BROWSERS, their loads in turn in one job, one load each in a round: retail Firefox 162; the bare, the engine of this round without the client (``tests/_bare_engine.py``): started and
 driven as retail is, on the ``user.js`` and the environment that the client of the candidate gave its engine; the published package, from an environment of its own with its own engine
 (``PUBLISHED_PYTHON``); the candidate, the package of this tree on the engine of this round; and on the second look the published package once more, the identical copy, which says how far two
@@ -40,6 +44,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import statistics
 import sys
 import tempfile
 import time
@@ -47,6 +52,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import _hundred_scripts
+import _stroked_sentence
 import pytest
 from _bare_engine import BareSession, client_engine, without_client
 from _retail_reference import RetailDriver, RetailSession, retail_executable
@@ -108,7 +114,7 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
     rounds = math.ceil(config["rounds"] / square) * square
     loads: Dict[str, List[Dict[str, float]]] = {name: [] for name in ["retail", "bare"] + ours}
     sites = {name: _Site(FAULT % fault if name == "candidate" and fault else "") for name in loads}
-    scripts_sites = {name: _hundred_scripts.Site() for name in loads}
+    scripts_sites = {name: _hundred_scripts.Site({_stroked_sentence.PATH: _stroked_sentence.PAGE}) for name in loads}
     arms: Dict[str, Arm] = {}
     started = time.monotonic()
     for site in (*sites.values(), *scripts_sites.values()):
@@ -181,6 +187,20 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
                             for reading in _hundred_scripts.NODES_READINGS:
                                 loads[name][round_][reading] = got[reading]
                         print("nodes round %d of %d after %.0f s" % (round_ + 1, rounds, time.monotonic() - started), flush=True)
+                    for round_ in range(rounds):
+                        for name in page_orders[round_ % len(page_orders)]:
+                            url = scripts_sites[name].url("%s?turn=%d" % (_stroked_sentence.PATH, round_))
+                            if name == "retail":
+                                got = _reference(lambda url=url: _stroked_sentence.load(retail, url, size))
+                            else:
+                                got = arms[name].stroke(url)
+                                assert got["inner"] == size, "%s: the page of the new window has the size %r, not %r" % (name, got["inner"], size)
+                            for reading in _stroked_sentence.READINGS:
+                                loads[name][round_][reading] = got[reading]
+                        print("stroke round %d of %d after %.0f s" % (round_ + 1, rounds, time.monotonic() - started), flush=True)
+                    for reading in _stroked_sentence.READINGS:
+                        print("%s, median of the loads (ms): %s" % (reading, ", ".join("%s %.2f" % (name, statistics.median(load[reading] for load in loads[name]))
+                                                                                  for name in page_orders[0])), flush=True)
                 for arm in arms.values():
                     arm.close()
         finally:

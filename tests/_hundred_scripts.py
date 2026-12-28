@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 import threading
 from http.server import BaseHTTPRequestHandler
-from typing import Any, Callable, Dict, Optional, Sequence
+from typing import Any, Callable, Dict, Mapping, Optional, Sequence
 from urllib.parse import urlsplit
 
 from _retail_reference import SIZE_JS, Driver, size_by_content
@@ -58,13 +58,14 @@ READ_JS = ("(() => ({load: performance.getEntriesByType('navigation')[0].loadEve
 
 
 class Site:
-    """The local server of one browser: ``/page`` and its hundred scripts, and ``/nodes``."""
+    """The local server of one browser: ``/page`` and its hundred scripts, ``/nodes``, and the pages a test gives, path to text, served as ``/nodes`` is."""
 
-    def __init__(self) -> None:
+    def __init__(self, isolated_pages: Optional[Mapping[str, str]] = None) -> None:
         self._server: Optional[LocalServer] = None
         page = _scripts_page("small").encode("utf-8")
         scripts = {"%s%d.js" % (MARKER, index): _comment(index, SMALL_BYTES) for index in range(BODIES)}
         nodes = NODES_PAGE.encode("utf-8")
+        given = {path: text.encode("utf-8") for path, text in (isolated_pages or {}).items()}
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args: Any) -> None:
@@ -75,6 +76,8 @@ class Site:
                 extra = ()
                 if path == "/nodes":
                     status, kind, body, extra = 200, HTML, nodes, ISOLATED
+                elif path in given:
+                    status, kind, body, extra = 200, HTML, given[path], ISOLATED
                 elif path == "/page":
                     status, kind, body = 200, HTML, page
                 elif path in scripts:

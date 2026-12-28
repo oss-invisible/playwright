@@ -5,7 +5,7 @@
   "doubt": 1.5,
   "red": 3.7,
   "bare_from_engine": 80,
-  "readings_from_engine": {"scripts_load": 80, "scripts_load_listening": 80, "nodes_made": 80, "nodes_layout": 80},
+  "readings_from_engine": {"scripts_load": 80, "scripts_load_listening": 80, "nodes_made": 80, "nodes_layout": 80, "stroke_new": 80, "stroke_same": 80},
   "cases": {
     "linux/new-page": {
       "dom_content_loaded": {
@@ -103,6 +103,14 @@
       "nodes_layout": {
         "published": {"share": 1.0, "fixed": 0, "noise": 0.034, "margin": 0.05, "estimated": 52156914342, "verified": [52156926314, 52156939690]},
         "retail": {"share": 1.0, "fixed": 0, "noise": 0.065, "margin": 0.05, "estimated": 52156914342, "verified": [52156926314, 52156939690], "between_runs": 0.033, "between_runs_from": [52156914342, 52156926314, 52156939690]}
+      },
+      "stroke_new": {
+        "published": {"share": 1.0, "fixed": 0, "noise": 0.05, "margin": 0.05, "estimated": 52313141195, "verified": [1]},
+        "retail": {"share": 1.0, "fixed": 0, "noise": 0.05, "margin": 0.05, "estimated": 52313141195, "verified": [1]}
+      },
+      "stroke_same": {
+        "published": {"share": 1.0, "fixed": 0, "noise": 0.05, "margin": 0.05, "estimated": 52313141195, "verified": [1]},
+        "retail": {"share": 1.0, "fixed": 0, "noise": 0.05, "margin": 0.05, "estimated": 52313141195, "verified": [1]}
       }
     },
     "windows/same-page": {

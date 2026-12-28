@@ -9,6 +9,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 import _hundred_scripts
+import _stroked_sentence
 import pytest
 import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as twin
 import test_the_times_of_a_long_page_e2e as reading
@@ -245,7 +246,9 @@ def test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_system
     assert judge.check_config(WHOLE) == []
     assert set(WHOLE["cases"]) == {"%s/%s" % (system, page) for system in ("linux", "windows") for page in ("new-page", "same-page")}
     for case, readings in WHOLE["cases"].items():
-        second_page = judge.NOT_NETTED if case.endswith("/new-page") else ()                  # the two small pages are read on a new window alone
+        second_page = _hundred_scripts.READINGS + _hundred_scripts.NODES_READINGS if case.endswith("/new-page") else ()      # the two small pages are read on a new window alone
+        if case == "windows/new-page":
+            second_page += _stroked_sentence.JUDGED      # the stroked sentence is judged where retail draws text as ours does
         assert set(readings) == set(twin.TIMES) | set(second_page), case
         # the engine alone reads the long page, and no other
         for name, references in readings.items():
