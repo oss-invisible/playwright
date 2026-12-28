@@ -157,7 +157,7 @@ INSTALLS_OF_ACTIONS = {
     CORE_ACTIONS + "actions/engine-candidate@66cb65080154ebf399509193b32ed6e692c6dc4c": [],
     CORE_ACTIONS + "actions/verdict@c128b214d458d7b5ae14dda348c841813d7ff202": [],
     # Runs its own script over the change and installs nothing.
-    CORE_ACTIONS + "actions/published-names@d0e1637b9e2900ec9b376b2d3cfc7d954dd07f91": [],
+    CORE_ACTIONS + "actions/published-names@5cc98c2f95914e4331f47ff13d0ac148c94ead1a": [],
     CORE_ACTIONS + "actions/attest-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d": [],
     CORE_ACTIONS + "actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d": [],
     CORE_ACTIONS + "workflows/noreply-identity.yml@1baf9479b288a2563010945ca9233c8b1db91202": [],
