@@ -4,7 +4,8 @@ A document of which nothing was asked is born without the agents, and the first 
 be running. Agents that then load a script of their own into the worker make the worker wait for the thread of the page, and a page that waits
 for the worker in a loop (two threads and a SharedArrayBuffer) waits for that thread: the two hold each other until the loop gives up. The
 worker here is still on its first script when the client looks, and the page starts to wait only after the look, so the order is the same in
-every run. The load of the page is held until after the look, so that nothing else makes the agents first. Retail Firefox, on the same page
+every run. The first script ends a set time after the page began to wait, told through shared memory, so how long the look takes on a slow
+machine does not decide whether the page had to wait. The load of the page is held until after the look, so that nothing else makes the agents first. Retail Firefox, on the same page
 over the same server, gives the same answer.
 """
 from __future__ import annotations
@@ -30,12 +31,14 @@ PAGE = b"""<!doctype html>
 const say = (name, value) => document.documentElement.setAttribute('data-' + name, value);
 say('isolated', String(self.crossOriginIsolated));
 const worker = new Worker('w.js');
-worker.onmessage = () => {
+worker.onmessage = event => {
+  const waiting = event.data;
   fetch('busy');
   fetch('go').then(() => {
     const cell = new Int32Array(new SharedArrayBuffer(4));
     worker.postMessage(cell);
     const begun = performance.now();
+    Atomics.store(waiting, 0, 1);
     while (Atomics.load(cell, 0) != 1 && performance.now() - begun < 5000) {}
     say('waited', String(Math.round(performance.now() - begun)));
     say('got', Atomics.load(cell, 0) == 1 ? 'answered' : 'held');
@@ -44,9 +47,13 @@ worker.onmessage = () => {
 </script>
 <img src="pixel" alt="">
 """
-#: the first script of the worker runs for three seconds after it says it started, and only then does the worker read what the page sends
-WORKER = b"""postMessage('busy');
-const until = Date.now() + 3000;
+#: the first script of the worker runs until the page says it began to wait, and a second and a half more, and only then does the worker read
+#: what the page sends; the half a minute bounds a page that never says it
+WORKER = b"""const waiting = new Int32Array(new SharedArrayBuffer(4));
+postMessage(waiting);
+const bound = Date.now() + 30000;
+while (Atomics.load(waiting, 0) != 1 && Date.now() < bound) {}
+const until = Date.now() + 1500;
 while (Date.now() < until) {}
 onmessage = event => Atomics.store(event.data, 0, 1);
 """
