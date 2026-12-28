@@ -49,6 +49,7 @@ ONLY_IN_THE_REAL_ROAD = {
 # Where a job of both roads reads which road it is on. Nothing else may.
 DIFFERENT_IN_THE_DRY_RUN = {
     ("already-published", "the commit that is released (a replay walks the last release again)"): "the dry run can replay the last release",
+    ("verify", "the tree of the commit the road named"): "a replay moves the tree to the last release",
     ("verify", "open-defects (no known defect is open)"): "a replay reports an open defect and goes on: the list judges a new publication",
     ("verify", "version gate"): "a replay does not ask the index whether the version is free: it is not",
     ("verify", "engine-published (the release of the engine exists and its seal is the released file)"):
@@ -520,6 +521,116 @@ def test_a_replay_walks_the_last_release(tmp_path, replay, walked):
                          capture_output=True, text=True, timeout=60)
     assert ran.returncode == 0, ran.stderr
     assert f"walked {commits[walked]}" in ran.stdout, ran.stdout
+
+
+def test_no_job_the_dry_run_walks_checks_out_a_computed_ref():
+    # A checkout of a ref that comes out of an expression, followed by code that runs from it, is what a poisoned cache comes through
+    # (CodeQL, actions/cache-poisoning). The tree moves to the commit it has to walk with a step of its own.
+    jobs = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]
+    computed = [(name, step["with"]["ref"]) for name, job in jobs.items() if evaluate(job.get("if", ""), True) is not False
+                for step in job.get("steps", [])
+                if str(step.get("uses", "")).startswith("actions/checkout@") and "${{" in str((step.get("with") or {}).get("ref", ""))]
+    assert computed == []
+
+
+def _git_in(repo):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+    def git(*args):
+        base = ["git", "-c", "user.name=test", "-c", "user.email=test@users.noreply.github.com", "-c", "commit.gpgsign=false",
+                "-c", "tag.gpgsign=false", "-c", "core.hooksPath=no-hooks"]
+        return subprocess.run(base + list(args), cwd=repo, env=env, capture_output=True, text=True, check=True, timeout=60).stdout.strip()
+
+    return git, env
+
+
+_TREE_STEP = "the tree of the commit the road named"
+
+
+# `head` is what the checkout without a ref leaves, `named` is what already-published called the released commit, `walked` is where the step ends.
+# `records` is a publication run by hand after the upload: the register commits sit on top of the released commit.
+@pytest.mark.parametrize("replay, head, named, walked", [
+    ("", "change", "change", "change"),
+    ("", "records", "change", "change"),
+    ("true", "change", "v79.10.0", "v79.10.0"),
+    ("", "change", "v79.10.0", None),
+])
+def test_the_tree_moves_to_the_commit_the_road_named(tmp_path, replay, head, named, walked):
+    steps = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["verify"]["steps"]
+    assert label(steps[0]) == "actions/checkout" and steps[0]["with"] == {"fetch-depth": "0"}
+    step = steps[1]
+    assert label(step) == _TREE_STEP
+    assert step["env"]["SHA"] == "${{ needs.already-published.outputs.sha }}"
+    # The tag, which only a publication makes, gets to its tree by the same two steps: what is walked here is what it does.
+    assert read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["tag"]["steps"][:2] == steps[:2]
+
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    (repo / "ci" / "py-lock").mkdir(parents=True)
+    git, env = _git_in(repo)
+
+    def commit(subject, path, text):
+        (repo / path).write_text(text, encoding="utf-8", newline="\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", subject)
+        return git("rev-parse", "HEAD")
+
+    git("init", "-q", "-b", "main")
+    shutil.copy(_REPO / "scripts" / "release_line.py", repo / "scripts" / "release_line.py")
+    commits = {}
+    for tag in ("v79.9.0", "v79.10.0"):
+        commits[tag] = commit(tag, "a.txt", tag)
+        git("tag", tag)
+    commits["change"] = commit("a change", "a.txt", "the change")
+    commit("record 79.11.0 as published", "CHANGELOG.md", "79.11.0")
+    commits["records"] = commit("ci: the published set after 79.11.0", "ci/py-lock/published.txt", "79.11.0")
+    git("checkout", "-q", "--detach", commits[head])
+
+    (tmp_path / "step.sh").write_text(step["run"], encoding="utf-8", newline="\n")
+    (tmp_path / "stub.sh").write_text(f'python3() {{ "{pathlib.Path(sys.executable).as_posix()}" "$@"; }}\n', encoding="utf-8", newline="\n")
+    ran = subprocess.run([_bash(), (tmp_path / "step.sh").as_posix()], cwd=repo,
+                         env=dict(env, BASH_ENV=(tmp_path / "stub.sh").as_posix(), REPLAY=replay, SHA=commits[named]),
+                         capture_output=True, text=True, timeout=60)
+    if walked is None:
+        assert ran.returncode != 0, "the step goes on in a tree that is not the one the road named"
+    else:
+        assert ran.returncode == 0, ran.stdout + ran.stderr
+        assert git("rev-parse", "HEAD") == commits[walked]
+
+
+def test_a_replay_installs_from_the_lock_of_the_change_and_says_which_files_are_of_it(tmp_path):
+    # A replay walks the tree of the last release. The lock and the scripts of this run are beside it, so a locked list that the change edits is the
+    # one that gets installed, and the step says which files are not those of the walked tree.
+    steps = read_workflow(_PUBLISH.read_text(encoding="utf-8"))["jobs"]["verify"]["steps"]
+    (step,) = [s for s in steps if label(s) == "the scripts and the lock of this run, out of the tree"]
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git, env = _git_in(repo)
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "the last release")
+    for root, release in ((repo, "old\n"), (repo / ".road", "new\n")):
+        (root / "ci" / "py-lock").mkdir(parents=True)
+        (root / "scripts").mkdir()
+        shutil.copy(_REPO / "scripts" / "ci_py_lock.py", root / "scripts" / "ci_py_lock.py")
+        (root / "ci" / "py-lock" / "gate.txt").write_text("same\n", encoding="utf-8", newline="\n")
+        (root / "ci" / "py-lock" / "release.txt").write_text(release, encoding="utf-8", newline="\n")
+    (repo / ".road" / "scripts" / "new_tool.py").write_text("new\n", encoding="utf-8", newline="\n")
+    runner = tmp_path / "runner"
+    runner.mkdir()
+    (tmp_path / "step.sh").write_text(step["run"], encoding="utf-8", newline="\n")
+    ran = subprocess.run([_bash(), (tmp_path / "step.sh").as_posix()], cwd=repo,
+                         env=dict(env, RUNNER_TEMP=runner.as_posix(), GITHUB_SHA="the-sha-of-the-run"), capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    said = [line.split(": ", 1)[1] for line in ran.stdout.splitlines() if line.startswith("from the commit of this run: ")]
+    assert said == ["ci/py-lock/release.txt", "scripts/new_tool.py"], ran.stdout
+    assert "the-sha-of-the-run" in ran.stdout and git("rev-parse", "HEAD") in ran.stdout, ran.stdout
+
+    road = runner / "road"
+    asked = "import sys; sys.path.insert(0, sys.argv[1]); import ci_py_lock; print((ci_py_lock.LOCK_DIR / 'release.txt').read_text())"
+    read = subprocess.run([sys.executable, "-B", "-c", asked, str(road / "scripts")], cwd=repo, env=env, capture_output=True, text=True, timeout=60)
+    assert read.stdout.strip() == "new", read.stdout + read.stderr
+    installers = [line.strip() for s in steps for line in s.get("run", "").split("\n") if _BY_THE_LOCK in line]
+    assert installers and all('"$RUNNER_TEMP/road/scripts/release_lock.py"' in line for line in installers), installers
 
 
 # What GitHub gives the step: `inputs` is empty on a push and on a dispatch, so REPLAY is empty there.

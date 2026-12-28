@@ -107,7 +107,23 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
-          ref: ${{ needs.already-published.outputs.sha }}
+          fetch-depth: 0
+      - name: the tree of the commit the road named
+        shell: bash
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
+          SHA: ${{ needs.already-published.outputs.sha }}
+        # No `ref:` on the checkout: a checkout of a computed ref, followed by code that runs from it, is what a poisoned cache comes through.
+        # The tree moves here, as `already-published` moved to name the commit: a replay goes to the last release, and both roads go below the
+        # register commits an upload writes on top. Then it has to be the commit that job named.
+        run: |
+          set -euo pipefail
+          if [ "$REPLAY" = true ]; then
+            git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
+          fi
+          released=$(GITHUB_OUTPUT= python3 scripts/release_line.py released)
+          git checkout --quiet --detach "${released#sha=}"
+          test "$(git rev-parse HEAD)" = "$SHA"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
@@ -159,7 +175,14 @@ jobs:
             scripts/
       - name: the scripts and the lock of this run, out of the tree
         shell: bash
-        run: mv .road "$RUNNER_TEMP/road"
+        run: |
+          set -euo pipefail
+          mv .road "$RUNNER_TEMP/road"
+          echo "The steps that say \$RUNNER_TEMP/road run the scripts and install from the locked lists of the commit of this run, $GITHUB_SHA."
+          echo "Every other file is that of the walked commit, $(git rev-parse HEAD)."
+          (cd "$RUNNER_TEMP/road" && find ci/py-lock scripts -type f | LC_ALL=C sort) | while IFS= read -r file; do
+            cmp -s "$file" "$RUNNER_TEMP/road/$file" || echo "from the commit of this run: $file"
+          done
 
       # A candidate: the engine of this number may not be public yet, and the core of the line may not be on the index. Both are then those of the
       # train: the run of the core's line that ci/engine-candidate.json names, its wheel checked against the digest GitHub gives, and the seal that
@@ -535,9 +558,26 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The first two steps are those of `verify`, which the dry run walks.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
-          ref: ${{ needs.already-published.outputs.sha }}
+          fetch-depth: 0
+      - name: the tree of the commit the road named
+        shell: bash
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
+          SHA: ${{ needs.already-published.outputs.sha }}
+        # No `ref:` on the checkout: a checkout of a computed ref, followed by code that runs from it, is what a poisoned cache comes through.
+        # The tree moves here, as `already-published` moved to name the commit: a replay goes to the last release, and both roads go below the
+        # register commits an upload writes on top. Then it has to be the commit that job named.
+        run: |
+          set -euo pipefail
+          if [ "$REPLAY" = true ]; then
+            git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
+          fi
+          released=$(GITHUB_OUTPUT= python3 scripts/release_line.py released)
+          git checkout --quiet --detach "${released#sha=}"
+          test "$(git rev-parse HEAD)" = "$SHA"
       - uses: ./.github/actions/built-wheel
         with:
           digests: ${{ needs.verify.outputs.digests }}
