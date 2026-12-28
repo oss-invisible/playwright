@@ -1843,7 +1843,7 @@
   "replaced": {
    "old": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_both_rounds_when_no_pull_request_covers_the_commit",
    "why": "a push of a branch without a pull request runs the short check alone; every suite, the e2e included, runs on the pull request",
-   "pr": "oss-invisible/playwright#__PR__"
+   "pr": "oss-invisible/playwright#846"
   }
  },
  {
