@@ -64,15 +64,20 @@ for (const type of ['pointerdown', 'mousedown', 'focus', 'pointerup', 'mouseup',
 <script src="/a.js"></script>
 """
 
-#: A document heavy enough for its load to be measured, and a chain of requests made one after the other.
+#: A document heavy enough for its load to be measured, and a chain of requests made one after the other. A request that fails ends the chain and
+#: is kept in ``__error``; ``__i`` is the request the chain is at.
 _TIMED = (b"<!doctype html><meta charset=utf-8><title>timed</title><link rel=icon href=\"data:,\">"
           + b"".join(b"<p>line %d of a long page that has to be laid out</p>" % i for i in range(3000))
           + b"""<script>
 window.__done = false;
 (async () => {
-  const start = performance.now();
-  for (let i = 0; i < 100; i++) await (await fetch('/tick?i=' + i)).text();
-  window.__chain = performance.now() - start;
+  try {
+    const start = performance.now();
+    for (let i = 0; i < 100; i++) { window.__i = i; await (await fetch('/tick?i=' + i)).text(); }
+    window.__chain = performance.now() - start;
+  } catch (error) {
+    window.__error = String(error);
+  }
   window.__done = true;
 })();
 </script>""")
@@ -103,14 +108,15 @@ _READ = """() => ({
 
 
 class _Site:
-    """The server of the pages; ``requests`` is what it saw: method, path, headers in the order sent."""
+    """The server of the pages; ``requests`` is what it saw: method, path, headers in the order sent; ``answered`` the paths it wrote an answer to."""
 
     def __init__(self):
         self.requests = []
+        self.answered = []
         self._server = None
 
     def __enter__(self):
-        requests = self.requests
+        requests, answered = self.requests, self.answered
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
@@ -123,6 +129,7 @@ class _Site:
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(body)
+                answered.append(self.path)
 
             def log_message(self, *args):
                 pass
@@ -210,15 +217,32 @@ def test_the_events_the_requests_and_what_the_page_lists_are_the_same(firefox_bi
     assert differences(off, on) == []
 
 
-async def _timed(browser, url):
-    """(the duration of the navigation, the duration of the chain of requests), as the page measures them."""
+def _ticks(paths):
+    """How many of ``paths`` are requests of the chain, and the last of them."""
+    ticks = [path for path in paths if path.startswith("/tick?")]
+    return "%d (last %s)" % (len(ticks), ticks[-1] if ticks else None)
+
+
+async def _timed(browser, url, site, which):
+    """(the duration of the navigation, the duration of the chain of requests), as the page measures them. ``which`` names the browser and the load
+    in the message of a chain that does not end: what the page saw of it, and what the server saw of this load (one load at a time runs)."""
     page = await browser.new_page()
     try:
+        asked, answered = len(site.requests), len(site.answered)
+
+        async def stuck(how):
+            return "%s: the chain of requests %s at request %s of 100; the server received %s and answered %s" % (
+                which, how, await page.evaluate("window.__i"), _ticks([path for _, path, _ in site.requests[asked:]]),
+                _ticks(site.answered[answered:]))
+
         await page.goto(url + "/timed")
         give_up = time.monotonic() + LOAD_GUARD_S
         while not await page.evaluate("window.__done"):
             if time.monotonic() > give_up:
-                raise AssertionError("the page never ended its chain of requests")
+                raise AssertionError(await stuck("was still waiting after %d s" % LOAD_GUARD_S))
+        error = await page.evaluate("window.__error || null")
+        if error:
+            raise AssertionError(await stuck("failed with %r" % error))
         navigation = await page.evaluate("performance.getEntriesByType('navigation')[0].duration")
         return navigation, await page.evaluate("window.__chain")
     finally:
@@ -238,7 +262,7 @@ def test_the_loads_of_a_page_take_as_long_with_the_tracking_as_without(firefox_b
     def session():
         return InvisiblePlaywright(seed=8001, binary_path=firefox_binary, humanize=False, headless=True)
 
-    async def run(url, server_url, order):
+    async def run(site, server_url, order):
         kinds = {"off": "paid", "on": "lab"}
         first, second = order
         keys(first, server_url, kinds[first])
@@ -248,10 +272,11 @@ def test_the_loads_of_a_page_take_as_long_with_the_tracking_as_without(firefox_b
                 browsers = {first: one, second: two}
                 left_before = len(server.diaries)
                 pairs = []
-                for _ in range(PAIRS):
+                for number in range(PAIRS):
                     # The two take turns: a browser that has just closed a page loads the next one about twice as slowly
                     # as one that had a rest, so every timed load comes right after a load of the other browser.
-                    pairs.append({name: await _timed(browsers[name], url) for name in ("on", "off")})
+                    pairs.append({name: await _timed(browsers[name], site.url, site, "tracking %s, the browser launched %s, pair %d" % (
+                        name, "first" if name == first else "second", number)) for name in ("on", "off")})
                 left_while_open = len(server.diaries) - left_before
         return pairs[WARM_UP:], left_while_open
 
@@ -260,7 +285,7 @@ def test_the_loads_of_a_page_take_as_long_with_the_tracking_as_without(firefox_b
         # The browser launched first is not in the same place as the one launched second: a second round swaps them.
         for number, order in enumerate((("off", "on"), ("on", "off")), 1):
             pairs, left_while_open = in_a_thread_of_its_own(
-                lambda order=order: asyncio.run(run(site.url, server.url, order)), timeout=600)
+                lambda order=order: asyncio.run(run(site, server.url, order)), timeout=600)
             assert left_while_open == 0, "a diary left while a page was open"
             # A long session sends its diary in pieces, and each names the first.
             tracked = {diary.header["first"] for diary in server.diaries}
