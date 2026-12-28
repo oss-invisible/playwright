@@ -7,6 +7,7 @@ into the zip; PyPI rejects wheels with duplicate names.
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 import zipfile
@@ -16,11 +17,11 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.slow
-def test_built_wheel_has_no_duplicate_entries(tmp_path):
-    """Build the wheel in a clean dir and assert no duplicate zip names."""
+@pytest.fixture(scope="module")
+def built_wheel(tmp_path_factory):
+    """The wheel of this tree, built once for the cases below."""
     root = Path(__file__).resolve().parent.parent
-    out = tmp_path / "dist"
+    out = tmp_path_factory.mktemp("dist")
     r = subprocess.run(
         [sys.executable, "-m", "build", "--wheel", "--outdir", str(out)],
         cwd=root,
@@ -31,8 +32,13 @@ def test_built_wheel_has_no_duplicate_entries(tmp_path):
 
     wheels = list(out.glob("*.whl"))
     assert len(wheels) == 1, f"expected exactly one wheel, got {wheels}"
+    return wheels[0]
 
-    with zipfile.ZipFile(wheels[0]) as zf:
+
+@pytest.mark.slow
+def test_built_wheel_has_no_duplicate_entries(built_wheel):
+    """Assert no duplicate zip names in the built wheel."""
+    with zipfile.ZipFile(built_wheel) as zf:
         names = zf.namelist()
         dupes = {n: c for n, c in Counter(names).items() if c > 1}
 
@@ -55,3 +61,27 @@ def test_built_wheel_has_no_duplicate_entries(tmp_path):
     assert modules, f"no package module in the wheel: {sorted(names)[:10]}"
     assert "invisible_playwright/__init__.py" in names, (
         "the wheel does not contain __init__.py: `packages` does not point at the source")
+
+
+@pytest.mark.slow
+def test_what_only_the_tests_need_is_not_asked_of_who_installs_the_package(built_wheel):
+    """The YAML parser is there for the tests of the workflow files: an install of the package must not bring it, nor anything else of the dev extra."""
+    with zipfile.ZipFile(built_wheel) as zf:
+        metadata = [n for n in zf.namelist() if n.endswith(".dist-info/METADATA")]
+        assert len(metadata) == 1, metadata
+        lines = zf.read(metadata[0]).decode("utf-8").split("\n\n", 1)[0].splitlines()
+
+    runtime, dev = set(), set()
+    for line in lines:
+        if not line.startswith("Requires-Dist:"):
+            continue
+        requirement, _, marker = line.partition(":")[2].partition(";")
+        name = re.match(r"\s*([A-Za-z0-9._-]+)", requirement).group(1).lower().replace("_", "-")
+        if "extra" not in marker:
+            runtime.add(name)
+        elif re.search(r"""extra\s*==\s*["']dev["']""", marker):
+            dev.add(name)
+
+    assert "pyyaml" in dev, f"the dev extra of the wheel has no pyyaml, so this case looks at nothing: {sorted(dev)}"
+    assert "invisible-core" in runtime, f"no runtime requirement was read from the wheel: {sorted(runtime)}"
+    assert not runtime & dev, f"an install of the package brings what only the tests need: {sorted(runtime & dev)}"
