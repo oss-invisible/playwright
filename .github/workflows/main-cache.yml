@@ -30,7 +30,6 @@ jobs:
       matrix:
         include:
           - { name: browser, packages: 'xvfb strace gdb elfutils iproute2 nftables libnss3-tools libavcodec60 openbox', playwright: true }
-          - { name: cells, packages: 'xvfb strace gdb elfutils iproute2 nftables libnss3-tools', playwright: true }
           - { name: hunt, packages: 'xvfb openbox', playwright: true }
           - { name: xvfb, packages: 'xvfb', playwright: true }
           - { name: official, packages: 'xvfb libnss3-tools', playwright: true }

@@ -11,6 +11,12 @@ pytestmark = pytest.mark.unit
 CACHE = "main-cache.yml"
 PIP_JOBS = ("pip-linux", "pip-windows")
 FAMILY = {"ubuntu": "Linux", "windows": "Windows"}
+# A call may take its list from an output of a job of its own file. It is then the list of another call, and only while the step that writes the output
+# runs the command named here: (file, the expression) -> (the file and the job of the call that owns the list, the writing job, its command).
+# The command reads that list from the file itself (tests/test_a_try_run_is_never_a_verdict.py asks it).
+TAKEN_FROM = {
+    ("e2e-cells.yml", "${{ needs.plan.outputs.packages }}"): ("e2e.yml", "linux-deps-e2e", "plan", "python3 scripts/ci_e2e_cells.py plan"),
+}
 
 
 def _given(block, key):
@@ -19,9 +25,22 @@ def _given(block, key):
     return found.group(1).strip("'\"") if found else ""
 
 
+def _list_of(documents, name, block):
+    """The packages a call asks for. An expression nobody declares stays as written, and no row of main-cache.yml is equal to it."""
+    said = _given(block, "packages")
+    if (name, said) not in TAKEN_FROM:
+        return said
+    owner, call, job, command = TAKEN_FROM[name, said]
+    writer = jobs(documents[name])[job]
+    wrote = any(step.startswith("id: plan\n") and re.search(r"(?m)^        run: %s$" % re.escape(command), step) for step in _steps(writer))
+    if _given(writer, "packages") != "${{ steps.plan.outputs.packages }}" or not wrote:
+        return said
+    return _given(jobs(documents[owner])[call], "packages")
+
+
 def _lists_asked(documents):
     """(packages, packages without recommends, with Playwright's roots) of every call of linux-deps.yml outside main-cache.yml."""
-    return {(_given(block, "packages"), _given(block, "packages_no_recommends"), bool(_given(block, "playwright_wrapper_ref")))
+    return {(_list_of(documents, name, block), _given(block, "packages_no_recommends"), bool(_given(block, "playwright_wrapper_ref")))
             for name, text in documents.items() if name != CACHE for block in jobs(text).values() if called(block) == "linux-deps.yml"}
 
 
@@ -74,6 +93,30 @@ def test_every_package_list_a_workflow_asks_for_is_kept_by_main():
 
     short = re.sub(r"(?m)^          - \{ name: hunt, .*\n", "", documents[CACHE])
     assert _lists_filled(short) != asked, "a list dropped from main-cache.yml must not pass"
+
+
+def _cells(command="python3 scripts/ci_e2e_cells.py plan", output="${{ steps.plan.outputs.packages }}"):
+    """e2e-cells.yml as far as its list goes."""
+    return ("name: e2e cells\njobs:\n  plan:\n    outputs:\n      packages: %s\n    steps:\n      - uses: actions/checkout@v4\n"
+            "      - id: plan\n        run: %s\n  linux-deps-cells:\n    uses: ./.github/workflows/linux-deps.yml\n    with:\n"
+            "      name: cells\n      packages: ${{ needs.plan.outputs.packages }}\n      playwright_wrapper_ref: ${{ github.sha }}\n") % (output, command)
+
+
+def test_a_list_taken_from_the_e2e_is_the_one_main_keeps():
+    documents = dict(every_workflow(), **{"e2e-cells.yml": _cells()})
+    assert _lists_asked(documents) == _lists_filled(documents[CACHE])
+
+
+@pytest.mark.parametrize("cells", [_cells(command="echo packages=vim >> $GITHUB_OUTPUT"), _cells(output="vim")],
+                         ids=["another-command", "another-output"])
+def test_a_list_from_anywhere_else_is_a_list_main_does_not_keep(cells):
+    documents = dict(every_workflow(), **{"e2e-cells.yml": cells})
+    assert _lists_asked(documents) - _lists_filled(documents[CACHE])
+
+
+def test_a_list_taken_by_a_file_nobody_declares_is_a_list_main_does_not_keep():
+    documents = dict(every_workflow(), **{"e2e-other.yml": _cells()})
+    assert _lists_asked(documents) - _lists_filled(documents[CACHE])
 
 
 def test_every_python_a_job_caches_pip_for_is_filled_on_main():
