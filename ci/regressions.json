@@ -10102,5 +10102,16 @@
   "fix": "oss-invisible/engine@33f0d3e4bed0f797a4e166955dacf0f6bea30a48",
   "pr": "oss-invisible/engine#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_session_ends_before_the_next_test_starts.py::test_the_dual_stack_lab_removes_the_profile_of_a_cell_after_its_session_has_ended",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack lab removed the profile of a cell when the session returned, which is when the browser has exited: the senders of the shutdown pings still alive found no prefs.js and no ping file and left without opening a connection, and a run read that the ping processes opened no connection to the proxy of the launch",
+  "fix": "oss-invisible/playwright@28d39033c33ae03c9e66defac755c97dcb4516f7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
  }
 ]
