@@ -14,6 +14,10 @@ NO NUMBER OF RETAIL IS TYPED HERE: ``ci/retail-restored-window.json`` is read fr
 with ``set_viewport_size``, and the page reads the same inner size, outer size, ``screenX``/``screenY`` and ``mozInnerScreenX``/``Y``. A change of
 viewport is one ``resize`` and then one ``visualViewport.resize``, as on retail, also when the bar changes density.
 
+A change of bar also moves the content of the window, and every document of the tab reads it, a frame of another site too: in its ``mozInnerScreenX``/``Y``
+and in the screen coordinates of its events. The last resize of such a change does not move the ``<browser>`` inside the chrome window, so the frames kept
+the origin of the bar before it (88 where retail reads 76 at 125%).
+
 Why a page reads it: these are one line of script each.
 """
 from __future__ import annotations
@@ -22,7 +26,7 @@ import json
 from pathlib import Path
 
 import pytest
-from _fission_frames import Sites
+from _fission_frames import Sites, assert_other_process, wait_frame
 from _restored_window_sizes import outer_sizes, round_half_up
 from _window_origin import DEADLINE_S, settled, wait_for
 
@@ -191,3 +195,60 @@ def test_a_window_keeps_its_bar_where_both_fit_the_viewport(firefox_binary, scal
             assert compact[0] < normal[0], "scale %s: a short window has the bar %r, a tall one %r" % (scale, compact, normal)
             grown = resized(page, BOTH_BARS)
             assert grown == compact, "scale %s: grown from a compact window the page reads bar and content origin %r, before %r" % (scale, grown, compact)
+
+
+#: Over the height where Firefox changes the bar, both ways: ``restore`` has the normal bar, ``bigger`` and ``smaller`` have the compact one.
+OVER_THE_BAR = ("restore", "bigger", "restore", "smaller", "restore", "bigger")
+
+#: Where the frame of the other site stands in the page, in CSS px that are whole device pixels at 125%.
+FRAME_LEFT, FRAME_TOP = 100, 48
+
+CLICKS = """<script>
+window.__click = null;
+addEventListener('click', e => __click = [e.screenX - e.clientX, e.screenY - e.clientY]);
+</script>"""
+
+ORIGIN = "() => ({mx: mozInnerScreenX, my: mozInnerScreenY})"
+
+
+def _click_origin(page, document, x, y):
+    """``[screenX - clientX, screenY - clientY]`` of a real click at (x, y) of the page, read by the document that takes it."""
+    document.evaluate("() => { window.__click = null; }")
+    page.mouse.click(x, y)
+    assert wait_for(page, lambda: document.evaluate("() => window.__click !== null"), DEADLINE_S), "the click at %r never reached %s" % ((x, y), document.url)
+    return document.evaluate("() => window.__click")
+
+
+def test_a_change_of_bar_moves_the_content_origin_of_every_frame(firefox_binary):
+    """From the normal bar to the compact one and back at 125%, the page and a frame of another site read the content origin that retail reads, in
+    ``mozInnerScreenX``/``Y`` and in the screen coordinates of a click. The expectations are those of the retail capture for the top document, and for the
+    frame that origin plus its place in the page, which is Firefox's own relation between a document and its frame."""
+    scale = "1.25"
+    rows = RETAIL["scales"][scale]
+    with Sites() as sites:
+        sites.route("B", "/frame", PAGE + CLICKS)
+        sites.route("A", "/page", PAGE + CLICKS + '<iframe src="%s" style="position:absolute;left:%dpx;top:%dpx;width:300px;height:200px;border:0">'
+                    '</iframe>' % (sites.url("B", "/frame"), FRAME_LEFT, FRAME_TOP))
+        with _launch(firefox_binary, scale) as browser:
+            page = browser.new_page()
+            page.goto(sites.url("A", "/page"), wait_until="load", timeout=30000)
+            frame = wait_frame(page, sites.origin["B"], "/frame")
+            assert_other_process(page.main_frame, frame)
+            settled(page, lambda: page.evaluate(READ))
+            for turn, step in enumerate(OVER_THE_BAR):
+                row = rows[step]
+                label = "scale %s, step %d of %r (%s)" % (scale, turn, OVER_THE_BAR, step)
+                page.evaluate("() => { window.__events.length = 0; }")
+                page.set_viewport_size({"width": row["iw"], "height": row["ih"]})
+                wait_for(page, lambda: page.evaluate("() => window.__events.includes('visualViewport.resize')"), DEADLINE_S)
+                reading = settled(page, lambda: page.evaluate(READ))
+                _check(reading, rows, row, label)
+                inner = {"mx": row["mx"] + FRAME_LEFT, "my": row["my"] + FRAME_TOP}
+                # the frame has no event of its own for this: it is read until it holds the origin, and the last read is what the assert names
+                wait_for(page, lambda inner=inner: frame.evaluate(ORIGIN) == pytest.approx(inner, abs=0.01), DEADLINE_S)
+                assert frame.evaluate(ORIGIN) == pytest.approx(inner, abs=0.01), "%s: the frame of the other site" % label
+                # screenX and clientX of a click are whole CSS px each, the origin is a fraction of one at 125%
+                top_click = _click_origin(page, page.main_frame, 20, 20)
+                assert top_click == pytest.approx([row["mx"], row["my"]], abs=1), "%s: a click on the page reads %r" % (label, top_click)
+                frame_click = _click_origin(page, frame, FRAME_LEFT + 20, FRAME_TOP + 20)
+                assert frame_click == pytest.approx([inner["mx"], inner["my"]], abs=1), "%s: a click on the frame reads %r" % (label, frame_click)
