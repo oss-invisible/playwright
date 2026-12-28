@@ -1,10 +1,10 @@
-"""The two animations a tab runs while its page loads are not drawn in the browser's window on a display the core started, and they go on running.
+"""The two animations a tab runs while its page loads are drawn in the browser's window on every screen, as in retail Firefox, and no window of the browser has a style sheet of ours.
 
-On that display nobody looks at the window and occlusion tracking is off, so the window is composited at every refresh, and drawing the throbber and the burst is a large part of what the GPU process does while pages
-load. The sheet of the Juggler (juggler/content/quiet-throbber.css) hides the two boxes and takes nothing else away: a running animation ticks the frame clock of the window whatever it draws, and a page reads
-whether that clock runs, with a ``requestAnimationFrame`` asked from a still page while a load is held. With the clock running the frame comes at the next tick, somewhere within a period; with it stopped it comes
-at once (``AT_ONCE_MS``, the reading of ``test_the_first_frames_after_a_still_page_fall_on_the_display_grid_e2e.py``). Retail Firefox, a user's window with the throbber drawn, is read the same way in the same run.
-On the user's own screen (``headless=False``) nothing is hidden.
+A sheet of the Juggler once hid the throbber and the burst on a display the core started. Pages then loaded later, which a page reads: with a hundred small scripts after a large one, 16 ms more of load on Windows on a
+Firefox without the Juggler that loaded only that sheet, and 14 ms less on ours with the two boxes drawn again (run 52384873738). So Mozilla's code draws the tab here as it does everywhere: retail is read in the same
+run, ours is read with the window on a display the core started and on the user's own screen, and every window of ours is asked for its sheets. A running animation ticks the frame clock of the window, and a page
+reads whether that clock runs, with a ``requestAnimationFrame`` asked from a still page while a load is held. With the clock running the frame comes at the next tick, somewhere within a period; with it stopped it
+comes at once (``AT_ONCE_MS``, the reading of ``test_the_first_frames_after_a_still_page_fall_on_the_display_grid_e2e.py``).
 """
 from __future__ import annotations
 
@@ -74,6 +74,28 @@ for (const win of Services.wm.getEnumerator("navigator:browser")) {
 return JSON.stringify(null);
 """
 
+# The sheets of every window of the browser. A sheet of this test's own, loaded the way the Juggler loaded one, shows that the listing names such a sheet.
+PROBE_SHEET = "data:text/css,/*probe*/"
+SHEETS_JS = """
+const [probe] = arguments;
+const main = Services.wm.getMostRecentWindow("navigator:browser");
+main.windowUtils.loadSheetUsingURIString(probe, main.windowUtils.USER_SHEET);
+try {
+  const sheets = [];
+  for (const win of Services.wm.getEnumerator(null))
+    for (const sheet of win.InspectorUtils.getAllStyleSheets(win.document))
+      sheets.push(sheet.href || "");
+  return JSON.stringify(sheets);
+} finally {
+  main.windowUtils.removeSheetUsingURIString(probe, main.windowUtils.USER_SHEET);
+}
+"""
+OPENS_JS = """
+const [url] = arguments;
+Services.wm.getMostRecentWindow("navigator:browser").openTrustedLinkIn(url, "current");
+return "null";
+"""
+
 
 class _Held:
     """A server of two pages whose image is held until the page sends what it read (``/asks``), or until the block ends (``/still``)."""
@@ -126,21 +148,44 @@ def _at_once(waits) -> int:
     return sum(1 for wait in waits if wait <= AT_ONCE_MS)
 
 
-@pytest.mark.parametrize("headless, drawn", [(True, "hidden"), (False, "visible")], ids=["core_display", "users_screen"])
-def test_the_loading_animations_of_a_tab_run_and_are_drawn_only_on_the_users_screen(firefox_binary, monkeypatch, headless, drawn):
+def _loading(tab) -> bool:
+    return bool(tab) and tab["busy"] and RUNNING in tab["animations"]
+
+
+def _retail_tab_of_a_held_load() -> dict:
+    """Retail's tab while its load is held: the reading ours is held to."""
+    with _Held() as held, RetailSession(retail_executable(), 1.0, prefs=dict(ANIMATED, **{"remote.prefs.recommended": False})) as session:
+        def chrome(script, *args):
+            return json.loads(session.call("chrome", "WebDriver:ExecuteScript", {"script": script, "args": list(args)})["value"])
+
+        url = held.url + "/still"
+        chrome(OPENS_JS, url)                                    # returns while the image is still held; a navigation of Marionette would wait for the load
+        read = watch(lambda: chrome(TAB_JS, url), _loading, DEADLINE_S, lambda: None)
+    if not read.ok:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: no tab of retail that loads %s with its throbber running: %s" % (url, read.render()))
+    return read.history[-1][1]
+
+
+@pytest.mark.parametrize("headless", [True, False], ids=["core_display", "users_screen"])
+def test_the_loading_animations_of_a_tab_run_and_are_drawn_as_on_retail_with_no_sheet_of_ours(firefox_binary, monkeypatch, headless):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
+    retail = _retail_tab_of_a_held_load()
     with _Held() as held, InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=headless, humanize=False, **_marionette.launch(ANIMATED)) as browser:
         page = browser.new_page()
         chrome = Chrome(page)
         try:
             url = held.url + "/still"
             page.goto(url, wait_until="domcontentloaded")
-            read = watch(lambda: chrome.script(TAB_JS, (url,)), lambda tab: tab and tab["busy"] and RUNNING in tab["animations"], DEADLINE_S, lambda: page.wait_for_timeout(100))
+            read = watch(lambda: chrome.script(TAB_JS, (url,)), _loading, DEADLINE_S, lambda: page.wait_for_timeout(100))
+            sheets = chrome.script(SHEETS_JS, (PROBE_SHEET,))
         finally:
             chrome.close()
     assert read.ok, "no tab that loads %s with its throbber running: %s" % (url, read.render())
+    if PROBE_SHEET not in sheets:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: the listing does not name a sheet loaded into a window: %s" % sorted(set(sheets)))
     tab = read.history[-1][1]
-    assert (tab["throbber"], tab["burst"]) == (drawn, drawn), tab
+    assert (tab["throbber"], tab["burst"]) == (retail["throbber"], retail["burst"]), "ours %s, retail %s" % (tab, retail)
+    assert [sheet for sheet in sheets if "juggler" in sheet] == [], "a window of the browser has a sheet of ours"
 
 
 def test_a_frame_asked_from_a_still_page_while_a_load_is_held_comes_as_in_retail(firefox_binary):

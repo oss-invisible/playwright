@@ -1637,7 +1637,7 @@
     0.0,
     2
    ],
-   "tests/test_the_loading_animations_of_a_tab_are_not_drawn_on_the_core_display_e2e.py": [
+   "tests/test_the_loading_animations_of_a_tab_are_drawn_on_every_screen_as_on_retail_e2e.py": [
     0.0,
     34.8,
     3
@@ -3549,7 +3549,7 @@
     0.0,
     2
    ],
-   "tests/test_the_loading_animations_of_a_tab_are_not_drawn_on_the_core_display_e2e.py": [
+   "tests/test_the_loading_animations_of_a_tab_are_drawn_on_every_screen_as_on_retail_e2e.py": [
     0.0,
     40.5,
     3

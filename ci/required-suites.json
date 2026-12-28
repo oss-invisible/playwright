@@ -2801,7 +2801,7 @@
    "tests/test_networkidle_through_a_served_browser_with_routes_e2e.py",
    "tests/test_the_first_frames_after_a_still_page_fall_on_the_display_grid_e2e.py",
    "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py",
-   "tests/test_the_loading_animations_of_a_tab_are_not_drawn_on_the_core_display_e2e.py",
+   "tests/test_the_loading_animations_of_a_tab_are_drawn_on_every_screen_as_on_retail_e2e.py",
    "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py"
   ],
   "marker": "e2e",
@@ -3142,7 +3142,7 @@
    "tests/test_the_certificate_status_request_of_a_context_leaves_as_its_own_e2e.py",
    "tests/test_the_editing_keys_move_as_on_retail_windows_e2e.py",
    "tests/test_the_frames_of_request_animation_frame_keep_the_declared_rhythm_e2e.py",
-   "tests/test_the_loading_animations_of_a_tab_are_not_drawn_on_the_core_display_e2e.py",
+   "tests/test_the_loading_animations_of_a_tab_are_drawn_on_every_screen_as_on_retail_e2e.py",
    "tests/test_the_orientation_lock_is_refused_as_on_a_declared_machine_e2e.py",
    "tests/test_the_parent_methods_of_the_window_origin_are_not_exposed_to_a_page_e2e.py",
    "tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py",
