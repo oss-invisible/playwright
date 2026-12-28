@@ -54,3 +54,26 @@ The test reads the time from the request to the response of each hit (`requestTo
 `requestToResponse` among its `zero_phases` (Firefox 159 read 0 on each), and the unit test checks that and writes 0 when it loads a record. The files are unchanged.
 
 Checked: `x` and `y` computed from the rounds of each gate fixture are the `statistics` of its origin file, for both browsers.
+
+## The two jobs that read a longer load of ours
+
+The fixtures `f419-windows.json` and `f419-linux.json`: the load of the SMALL page longer on ours than on retail, Windows 231.0 against 201.5 ms and Linux 88.0 against 82.0 ms. The verdict
+must stay red on them when it takes the longer of two launches of retail. No run of CI launched retail twice: each fixture puts together `ours` and `retail` of one job and, as `retail2`,
+the retail of the job of the same system in another run.
+
+- repository: oss-invisible/firefox_antidetect_patch, workflow `gate-only`, runs 52185645581 (2026-12-27) and 52230791131 (2026-12-28)
+- the origin file, the one file of each artifact: `test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail.json`
+
+| fixture | `ours` and `retail`: run, artifact id | `retail2`: run, artifact id | sha256 of the fixture | bytes |
+|---|---|---|---|---|
+| f419-windows.json | 52230791131, 18024342204 | 52185645581, 18006113127 | f8920e4104f828af21e4fb5771f5376a0de7f1db57234df6eb77076279cfda3c | 219123 |
+| f419-linux.json | 52185645581, 18007176933 | 52230791131, 18024158666 | 0fedb0601dbcfee257a8fcda7a8998e21f880de129c221bc9f57ca822d8c03e8 | 233133 |
+
+| artifact id | sha256 of the origin file (bytes) |
+|---|---|
+| 18006113127 | 0a2529b1ea728ad0b2eae6a58fcfefcf86ac889bafb2357d1eb118735ad564f6 (416544) |
+| 18007176933 | 76669bd9f1429a7622b5ced2ef80773c46703bd1cfd2be1ec6a936460664841d (402520) |
+| 18024158666 | aa9d1bdb55761c5ce81db01e98794893727c96759c0d54e4dedba606f5a09a83 (402128) |
+| 18024342204 | 4816046427d21da82a67e70ccade2bde73bbfbb8055f3b3e46e7447ea95f4b12 (414559) |
+
+Reduction as below, with `requestToResponse` kept: these hits read it as a number.

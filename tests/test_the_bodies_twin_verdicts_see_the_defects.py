@@ -25,6 +25,7 @@ records of real runs (``tests/data/bodies_twin/``), this file proves what that v
   it, among them the run 49629372938 on Windows, where neither ``x`` nor ``y`` separates the browsers; the three retail against retail records of the desktop are green;
 * what retail itself reads in one run is not a finding about ours: each reading of the load is judged against the longer of the two launches of retail of the run, so that the 205 ms and the
   112 ms of retail on the desktop are green whichever came first, ours longer than both is red, the margin is still 5% over the longer one, and the times of a hit stay those of the first launch;
+* the two jobs that read a longer load of ours (231.0 against 201.5 ms on Windows, 88.0 against 82.0 ms on Linux) are still red when the second launch of retail is that of another run;
 * the record of a run keeps the three readings of both browsers, what ours is longer by, the p and whether the reading is judged, with the system and ``ALPHA``, next to the means of the hits
   (``differences``);
 * the server has every body it sends before the first load and a request makes none (a counter on the two generators), and the bytes it serves are the bytes of the generators that made them on each
@@ -422,15 +423,16 @@ def test_the_bytes_the_server_sends_are_the_bytes_of_before(site, path):
 #  The verdict on the load, over the rounds of each browser (exact one-sided rank-sum p), by system
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------
 def _fixture(name):
-    """The records of a real run (``tests/data/bodies_twin/SOURCES.md``), with the statistics that the test computes from their rounds and hits. The runs are of Firefox 159, where every hit
-    reads 0 from the request to the response: the reduction keeps that as the phase of zero length and not as a number, which is written back here."""
+    """The records of a real run (``tests/data/bodies_twin/SOURCES.md``), with the statistics that the test computes from their rounds and hits. In the runs of Firefox 159 every hit
+    reads 0 from the request to the response: their reduction keeps that as the phase of zero length and not as a number, which is written back here. The later records have the number."""
     records = json.loads((DATA / (name + ".json")).read_text(encoding="utf-8"))
     for record in records.values():
         for hits in record["cache_hit"].values():
             for hit in hits:
                 phase = getattr(twin, "TIMED_PHASE", "requestToResponse")  # a twin that did not judge this phase has no name for it
-                assert phase in hit["zero_phases"], (name, hit)
-                hit[phase] = 0.0
+                if phase not in hit:
+                    assert phase in hit["zero_phases"], (name, hit)
+                    hit[phase] = 0.0
         record["statistics"] = twin._statistics(record["rounds"], record["cache_hit"])
     return records
 
@@ -504,6 +506,23 @@ def test_ours_longer_than_both_launches_of_retail_is_red_on_every_judged_reading
     monkeypatch.setattr(twin, "SYSTEM", system, raising=False)
     message = twin._verdict(CASE, _record(), _slower(), _record())
     assert _longer(message) == list(twin.JUDGED[system]), message
+
+
+#: The load of the SMALL page that ours read longer in one job of each system (``f419-<system>.json``): ours, the launch of retail of the same job, and the launch of retail of another run
+#: of the same leg (no run of CI launched retail twice; ``SOURCES.md``), with the three medians.
+LONGER_LOAD_RUNS = pytest.mark.parametrize("system,ours_ms,retail_ms,again_ms", [("windows", 231.0, 201.5, 177.0), ("linux", 88.0, 82.0, 81.5)], ids=["windows", "linux"])
+
+
+@LONGER_LOAD_RUNS
+@pytest.mark.parametrize("swapped", [False, True], ids=["own-job-first", "own-job-second"])
+def test_the_runs_that_read_a_longer_load_of_ours_stay_red_against_two_launches_of_retail(system, ours_ms, retail_ms, again_ms, swapped, monkeypatch):
+    """The defect the margin is for: ours 231.0 ms against 201.5 ms on Windows and 88.0 against 82.0 ms on Linux. With a second launch of retail to take the longer of, it is still red."""
+    monkeypatch.setattr(twin, "SYSTEM", system, raising=False)
+    records = _fixture("f419-" + system)
+    assert [records[name]["statistics"]["load_SMALL"] for name in ("ours", "retail", "retail2")] == pytest.approx([ours_ms, retail_ms, again_ms], abs=0.25)
+    first, again = ("retail2", "retail") if swapped else ("retail", "retail2")
+    message = twin._verdict(CASE, records[first], records["ours"], records[again])
+    assert "load_SMALL" in _longer(message), message
 
 
 #: A second launch of retail 50 ms longer on the load of the SMALL page than ``TIGHT_SMALLS``: 5% of its median is 7.5 ms.
