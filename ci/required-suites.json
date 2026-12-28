@@ -844,6 +844,25 @@
   "note": "Two files, one leg, from firefox-80. What a page reads with the tracking on and off: the events, the requests and what the page lists on Playwright's own Firefox and on ours with a laboratory key of a paid kind and of a tracked one, and the time of a load and of a chain of requests within 5%. The diary of a session: sent after it closes, with the server slow or off, after a killed session, by the proxy of the launch and never by the proxy of a context, and waiting, never sent without the proxy, when the proxy refuses, holds or drops it. The server is one of the test on a loopback address and the key is signed with the secret TRACKING_LAB_KEY. Stock Firefox is installed only for this row's legs; the whole-suite e2e rows leave the files out."
  },
  {
+  "id": "wrapper.e2e.stock_twin.low_screen",
+  "giro": "G2",
+  "os": [
+   "windows"
+  ],
+  "min_tests": 3,
+  "needs_retail": [
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_a_low_screen_frames_its_window_as_retail_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "One file, one leg. The frame of a maximized window on a low screen, where Firefox draws its toolbars compact (and on one screen that is not low): the runner's display is set to the resolution and the scale of each case, retail Firefox 162 (driven by Marionette alone, headed) reads with the display's own scale and ours declares the same screen, with and without a visible window; every reading must be equal. No number of retail is written in the file. Retail and the display helper are installed by the leg; the display is put back.",
+  "linux_twin": "wrapper.e2e.suite.linux.9"
+ },
+ {
   "id": "wrapper.e2e.fontconfig",
   "giro": "G2",
   "os": [
