@@ -103,6 +103,11 @@ on:
           goes into the name of the artifact of the wheel too.
         type: string
         default: ''
+      # Declared so that the log of a job of this workflow lists this one, empty, and not the `patch` of a dispatch of the
+      # caller (e2e cells). Nothing passes it and nothing reads it.
+      patch:
+        type: string
+        default: ''
     outputs:
       available:
         description: >-
@@ -165,6 +170,8 @@ jobs:
         shell: bash
         env:
           FROM_BRANCH: ${{ inputs.from-branch }}
+          # A round started by hand with a commit of the core (tests.yml, input `core_ref`): every job of the run builds and installs that commit.
+          CORE_REF: ${{ github.event.inputs.core_ref }}
           CALLER: ${{ inputs.caller }}
           COPY: ${{ inputs.copy }}
         run: |
@@ -232,6 +239,8 @@ jobs:
             sys.exit(0)
 
           from_branch = os.environ.get("FROM_BRANCH") == "true"
+          if os.environ.get("CORE_REF"):
+              build_from_branch("this round was started by hand with a commit of the core")
 
           # ---- is it on the index? --------------------------------------------
           url = f"https://pypi.org/simple/{DIST}/"
@@ -326,7 +335,7 @@ jobs:
       # named by ci/engine-candidate.json and checked against the digest GitHub gives (scripts/ci_engine_candidate.py core-wheel).
       - id: signed
         name: the wheel of the core's line run
-        if: startsWith(github.ref, 'refs/heads/engine/') && hashFiles('ci/engine-candidate.json') != ''
+        if: startsWith(github.ref, 'refs/heads/engine/') && hashFiles('ci/engine-candidate.json') != '' && !github.event.inputs.core_ref
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/ci_engine_candidate.py core-wheel --dest "$RUNNER_TEMP/core-wheel" >> "$GITHUB_OUTPUT"
@@ -340,11 +349,17 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PIN: ${{ needs.probe.outputs.pin }}
+          CORE_REF: ${{ github.event.inputs.core_ref }}
           GH_TOKEN: ${{ github.token }}
         # The body is untrusted: it reaches the script through `env:` and a file, never through an interpolation in `run:`.
         # A run of the merge queue has no pull request in its event: the script reads the head branch and the body of the pull request of the
         # queue entry from the API, by the number in the entry's branch name (GH_TOKEN).
         run: |
+          if [ -n "$CORE_REF" ]; then
+            [[ "$CORE_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "FAIL core_ref is '$CORE_REF', the 40 hexadecimal digits of a commit of oss-invisible/core are expected"; exit 1; }
+            printf 'branch=%s\nsha=%s\n' "$CORE_REF" "$CORE_REF" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.txt"
           python scripts/ci_core_branch.py resolve --event "$EVENT" --ref-name "$REF_NAME" --head-ref "$HEAD_REF" --body-file "$RUNNER_TEMP/pr_body.txt" --pin "$PIN" --line-file ci/core-line
 
@@ -368,7 +383,11 @@ jobs:
           PIN: ${{ needs.probe.outputs.pin }}
           BRANCH: ${{ steps.which.outputs.branch || 'the core line run' }}
           SHA: ${{ steps.which.outputs.sha || steps.signed.outputs.sha }}
-        run: python scripts/ci_core_branch.py check-wheel --dir "$RUNNER_TEMP/core-wheel" --pin "$PIN" --branch "$BRANCH" --sha "$SHA"
+          CORE_REF: ${{ github.event.inputs.core_ref }}
+        run: |
+          WANTED=(--pin "$PIN")
+          if [ -n "$CORE_REF" ]; then WANTED=(); fi
+          python scripts/ci_core_branch.py check-wheel --dir "$RUNNER_TEMP/core-wheel" "${WANTED[@]}" --branch "$BRANCH" --sha "$SHA"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

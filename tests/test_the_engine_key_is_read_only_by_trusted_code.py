@@ -32,6 +32,11 @@ SCRIPTS = ROOT / "scripts"
 SECRET = "secrets.ENGINE_READ_APP_KEY"
 KEY = "${{ secrets.ENGINE_READ_APP_KEY }}"
 CLIENT = "${{ vars.ENGINE_READ_CLIENT_ID }}"
+#: publish.yml is called on a pull request too: there its callers hand it the key only for code of this repository, and an empty one to a fork
+KEY_FOR_TRUSTED_CODE = ("${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || "
+                        "(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) "
+                        "&& secrets.ENGINE_READ_APP_KEY || '' }}")
+HANDED = {"publish-dry-run.yml": KEY_FOR_TRUSTED_CODE, "publish-candidate.yml": KEY_FOR_TRUSTED_CODE}
 ENGINE = "oss-invisible/engine"
 PUBLIC = "oss-invisible/firefox_antidetect_patch"
 ALLOWED = {"push", "workflow_dispatch", "merge_group", "pull_request", "workflow_call"}
@@ -106,7 +111,7 @@ def test_the_key_goes_only_to_the_actions_that_guard_it(name):
         if "uses" in job:  # a call of another workflow of this repository: the called one is judged like this one
             if SECRET in str(job):
                 assert _callee(job), "%s/%s hands the key to a workflow of another repository" % (name, job_name)
-                assert job["secrets"]["ENGINE_READ_APP_KEY"] == KEY, "%s/%s" % (name, job_name)
+                assert job["secrets"]["ENGINE_READ_APP_KEY"] == HANDED.get(name, KEY), "%s/%s" % (name, job_name)
             continue
         assert SECRET not in str({k: v for k, v in job.items() if k != "steps"}), "%s/%s reads the key for the whole job" % (name, job_name)
         for step in job.get("steps", []):
@@ -142,7 +147,8 @@ def test_a_workflow_called_with_a_list_of_secrets_is_handed_the_key_it_reads():
             callee = _callee(job)
             if callee is None or not _needs_key(callee) or job.get("secrets") == "inherit":
                 continue
-            assert (job.get("secrets") or {}).get("ENGINE_READ_APP_KEY") == KEY, "%s/%s calls %s without the key it reads" % (name, job_name, callee)
+            assert (job.get("secrets") or {}).get("ENGINE_READ_APP_KEY") == HANDED.get(name, KEY), (
+                "%s/%s calls %s without the key it reads" % (name, job_name, callee))
             declared = (FILES[callee]["on"].get("workflow_call") or {}).get("secrets") or {}
             assert "ENGINE_READ_APP_KEY" in declared, "%s does not declare ENGINE_READ_APP_KEY" % callee
 
@@ -223,6 +229,41 @@ def test_the_token_of_the_engine_is_not_the_one_that_reads_the_core(monkeypatch)
     assert module._env_for("repos/oss-invisible/core/compare/a...b") is None
 
 
+#: the judge of the defect list writes to a file of the job, never to the log
+_KEPT = '> "$RUNNER_TEMP/defects.txt" 2>&1 '
+#: the lines that may name that file: the one that writes it, the wait of a candidate that reads it and says nothing, the ones that remove it
+_MAY_NAME_THE_WORDS = (
+    r'^> "\$RUNNER_TEMP/defects\.txt" 2>&1 python \S+open_defects\.py ',
+    r'GITHUB_STEP_SUMMARY=/dev/null python scripts/publish_rehearsal\.py open-defects "\$RUNNER_TEMP/defects\.txt" > /dev/null 2>&1',
+    r'^rm -rf (\.series )?"\$RUNNER_TEMP/defects\.txt"$',
+)
+
+
+def _printed(run: str) -> list[str]:
+    """The lines of a step that would put what the engine's files say into the log or the summary."""
+    out = []
+    for line in (part.strip() for part in run.replace("\\\n", " ").splitlines()):
+        if line.startswith("#"):
+            continue
+        judges = re.search(r"open_defects\.py|folders\.py check", line) and not line.startswith("echo")
+        if judges and not (re.search(r">\s*/dev/null 2>&1", line) or line.startswith(_KEPT)):
+            out.append(line)
+        elif "defects.txt" in line and not any(re.search(form, line) for form in _MAY_NAME_THE_WORDS):
+            out.append(line)
+    return out
+
+
+@pytest.mark.parametrize("line", [
+    'cat "$RUNNER_TEMP/defects.txt"',
+    'echo "$(cat "$RUNNER_TEMP/defects.txt")"',
+    'python scripts/publish_rehearsal.py open-defects "$RUNNER_TEMP/defects.txt"',
+    "python .series/tools/open_defects.py --kind release",
+    "python .series/tools/folders.py check",
+])
+def test_a_line_that_would_print_what_the_engine_says_is_seen(line):
+    assert _printed(line) == [line]
+
+
 @pytest.mark.parametrize("name,job_name,step_name", [
     ("publish.yml", "verify", "open-defects (no known defect is open)"),
     ("web-tests.yml", "verdict", "Every folder of the patch series"),
@@ -234,8 +275,7 @@ def test_what_is_read_from_the_engine_prints_a_verdict_only(name, job_name, step
     run = found[0]["run"].replace("\\\n", " ")
     lines = [line.strip() for line in run.splitlines() if re.search(r"open_defects\.py|folders\.py check", line) and not line.strip().startswith(("#", "echo"))]
     assert lines, run
-    for line in lines:
-        assert re.search(r">\s*/dev/null 2>&1", line), "%s prints what the engine's files say: %s" % (name, line)
+    assert _printed(found[0]["run"]) == [], "%s prints what the engine's files say" % name
 
 
 # the core's action: one place, one commit, and a token only when there is something to read

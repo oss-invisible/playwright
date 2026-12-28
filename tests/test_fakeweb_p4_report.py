@@ -668,11 +668,23 @@ def test_the_workflow_runs_stock_and_ours_and_never_reruns_or_forgives():
 def test_the_workflow_starts_in_every_round_of_tests_and_by_hand():
     on = WORKFLOW.split("\npermissions:", 1)[0]
     assert "  workflow_call:" in on and "  workflow_dispatch:" in on
-    # no filter of its own: tests.yml calls it on every pull request and push, whatever the files
+    # no filter of its own: tests.yml calls it in every full round, whatever the files of the change. What it waits for is what every suite
+    # waits for: the short check is green and the round is not the reuse of one already proved.
     assert "  push:" not in on and "  pull_request:" not in on and "paths:" not in on
     tests = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
     job = tests.split("\n  fakeweb:\n", 1)[1].split("\n\n", 1)[0]
-    assert "uses: ./.github/workflows/fakeweb.yml" in job and "\n    if:" not in job and "\n    needs:" not in job
+    assert _starts_in_every_full_round(job), job
+    # a condition on the files, or on anything else, is refused
+    assert not _starts_in_every_full_round(job.replace("mode == 'full'", "mode == 'full' && contains(github.ref, 'engine')"))
+    assert not _starts_in_every_full_round(job.replace("needs: [route, short]", "needs: [route, short, english]"))
+
+
+def _starts_in_every_full_round(job: str) -> bool:
+    lines = [line.strip() for line in job.splitlines() if line.strip() and not line.strip().startswith("#")]
+    return lines == ["needs: [route, short]",
+                     "if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full'",
+                     "uses: ./.github/workflows/fakeweb.yml",
+                     "secrets: inherit"]
 
 
 def test_both_legs_of_the_journey_keep_the_same_input_log_and_the_environment_is_put_back(tmp_path, monkeypatch):

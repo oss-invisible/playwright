@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import fnmatch
 import importlib.util
+import itertools
 import json
 import re
 from pathlib import Path
@@ -41,6 +42,9 @@ PULL_REQUEST = {
     "github.event.pull_request.number": 7,
     "github.event.pull_request.base.sha": BASE,
     "github.event.pull_request.head.sha": HEAD,
+    # Only a run started by hand gives inputs: both read nothing.
+    "github.event.inputs.core_ref": "",
+    "github.event.inputs.source": "",
 }
 QUEUE = {
     "github.event_name": "merge_group",
@@ -51,6 +55,8 @@ QUEUE = {
     "github.base_ref": "",
     "github.event.merge_group.base_sha": BASE,
     "github.event.merge_group.head_sha": HEAD,
+    "github.event.inputs.core_ref": "",
+    "github.event.inputs.source": "",
 }
 #: What one event carries and the other does not is null on the other.
 ONLY_ON = {"pull_request": "github.event.pull_request.", "merge_group": "github.event.merge_group."}
@@ -67,6 +73,10 @@ DIFFERS = {
     ("core-on-index.yml", "*", "env.PR_BODY"): "empty on a queue run: the script reads it from the pull request (tested below)",
     (".github/actions/engine-token/action.yml", "*", "if"): "a pull request from a fork may not read the key of the engine and is red; a queue run holds only "
         "code that somebody with write permission put there (tests/test_the_engine_key_is_read_only_by_trusted_code.py)",
+    ("tests.yml", "route", "if"): "the route reads the series of the engine for the key of the round, and only trusted code may ask for that token: a "
+        "pull request from a fork has no key and reuses nothing; a queue run holds only code that somebody with write permission put there",
+    **{("tests.yml", "*", "env.ROUND_" + name): "scripts/ci_round.py reads the event: the same base and the same jobs for a pull request and its queue entry (tested below)"
+       for name in ("EVENT", "REF", "BRANCH", "BASE_REF", "QUEUE_BASE")},
 }
 #: A `run:` that reads the event from the environment, and why it says the same on both.
 READS_THE_ENVIRONMENT = {
@@ -434,8 +444,14 @@ def differences(name, spec):
 
 
 def _listed(where):
-    name, _, key = where
-    return (name, "*", key) if (name, "*", key) in DIFFERS else None
+    """The row of DIFFERS that allows <where>: the one of its job, else the one of every job of its file."""
+    name, job, key = where
+    return next((row for row in ((name, job, key), (name, "*", key)) if row in DIFFERS), None)
+
+
+def test_a_row_of_one_job_allows_no_other_job():
+    assert _listed(("tests.yml", "route", "if")) == ("tests.yml", "route", "if")
+    assert _listed(("tests.yml", "short", "if")) is None
 
 
 def _branch_matches(pattern, branch):
@@ -543,7 +559,7 @@ def test_the_gate_starts_on_the_merge_queue_and_keeps_its_other_triggers():
     events = spec["on"]
     assert "merge_group" in events, "tests.yml does not start on the merge queue: a queue entry would wait for `gate` for ever"
     assert events["merge_group"] == {"types": ["checks_requested"]}, events["merge_group"]
-    assert events["pull_request"] == {"branches": ["main"]}, events["pull_request"]
+    assert events["pull_request"] == {"branches": ["main", "release/**"]}, events["pull_request"]
     assert events["push"] == {"branches": ["main", "engine/**"]}, events["push"]
     assert "gate" in spec["jobs"] and spec["jobs"]["gate"].get("name", "gate") == "gate", "the required check keeps the name `gate`"
 
@@ -555,6 +571,22 @@ def test_every_job_and_step_of_the_round_says_on_a_queue_run_what_it_says_on_a_p
                        "github.event.merge_group.base_sha`; for a condition take `merge_group` with `pull_request`:\n" + "\n".join(wrong))
     unused = sorted(set(DIFFERS) - {_listed(where) for where, _ in found})
     assert not unused, "DIFFERS lists what no longer differs: %s" % unused
+
+
+def test_the_route_of_a_queue_entry_of_main_is_the_route_of_its_pull_request():
+    spec = importlib.util.spec_from_file_location("ci_round", ROOT / "scripts" / "ci_round.py")
+    round_ = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(round_)
+    pull, queue = (PULL_REQUEST["github.ref"], "feature"), (QUEUE["github.ref"], QUEUE["github.ref_name"])
+    assert round_.base_line("pull_request", pull[0], "main", pull[1]) == round_.base_line("merge_group", queue[0], "", queue[1]) == "main"
+    for proof in (None, 7):
+        pull_mode = round_.mode_of("pull_request", pull[0], False, proof)
+        queue_mode = round_.mode_of("merge_group", queue[0], False, proof)
+        # The one difference: an entry of the queue does not run again what a pull request already proved on the same key.
+        assert (pull_mode, queue_mode) == ("full", "reuse" if proof else "full")
+    needed = {name: {"result": "success"} for name in ("route", "short", "core-on-index", "noreply-identity", "list-against-main", "version")}
+    needed["route"]["outputs"] = {"mode": "full"}
+    assert round_.gate_faults(needed, "pull_request", pull[0]) == round_.gate_faults(needed, "merge_group", queue[0]) == []
 
 
 def test_no_script_of_a_step_reads_the_event_from_the_environment_but_the_ones_listed():
@@ -633,3 +665,122 @@ def test_a_queue_run_whose_pull_request_cannot_be_told_is_red():
     for answer in ("not json", "[]", "{}", json.dumps({"head": {}}), json.dumps({"head": {"ref": 3}, "body": ""})):
         with pytest.raises(s.CoreBranchError, match="pull request #7"):
             s.resolve("merge_group", QUEUE_REF_NAME, "", "", None, _heads("feature"), pull=lambda number, reply=answer: reply)
+
+
+# ---------------------------------------------------------------------------------------- a job a green round can skip is declared
+# A queue run and a pull request can agree (the check above) and both be wrong: a job skipped by what the change holds, that the gate does not
+# declare, is red on both.
+
+_copy = importlib.util.spec_from_file_location("core_verdict", ROOT / "tests" / "pinned" / "core-verdict.py")
+VERDICT = importlib.util.module_from_spec(_copy)
+_copy.loader.exec_module(VERDICT)
+
+#: What is true of a full round that is going to be green, whatever the change holds. A condition these leave undecided depends on the change:
+#: its job is skipped on some good round, so the gate has to declare that skip.
+GREEN_FULL_ROUND = {
+    "needs.route.outputs.mode": "full",
+    "needs.short.result": "success",
+    "needs.core-on-index.outputs.available": "true",
+    "needs.build.outputs.digests": "x",  # a build that succeeded names its binaries
+}
+#: The events the gate gives a verdict on.
+ROUNDS = {
+    "pull-request": PULL_REQUEST,
+    "queue": QUEUE,
+    "push-of-main": {"github.event_name": "push", "github.ref": "refs/heads/main", "github.ref_name": "main"},
+    "push-of-a-line": {"github.event_name": "push", "github.ref": "refs/heads/engine/firefox-99", "github.ref_name": "engine/firefox-99"},
+}
+_STATUS = {"always": True, "success": True, "failure": False, "cancelled": False}
+
+
+def _green(node):
+    """The tree with the status functions of a round in which nothing fails and nothing is cancelled."""
+    if node[0] == "call" and node[1] in _STATUS:
+        return ("lit", _STATUS[node[1]])
+    if node[0] in ("lit", "name"):
+        return node
+    head = 2 if node[0] in ("call", "cmp") else 1
+    return node[:head] + tuple(_green(a) for a in node[head:])
+
+
+def _value(values, expression):
+    return on(values, _green(parse_expression(expression)))
+
+
+def skippable(event, load, file="tests.yml", inputs=()):
+    """[(job id, name)] of the jobs that some green round of `event` skips, by the name the API gives them (a matrix unexpanded).
+
+    It does not see the jobs inside a reusable workflow of another repository: only those of this one are read."""
+    spec = load(file)
+    events = spec.get("on")
+    declared = ((events.get("workflow_call") or {}) if isinstance(events, dict) else {}).get("inputs") or {}
+    given = {"inputs." + k: str((v or {}).get("default", "")) for k, v in declared.items()}
+    given.update(inputs)
+    jobs, can = spec["jobs"], {}
+
+    def needed(job):
+        needs = jobs[job].get("needs") or []
+        return [needs] if isinstance(needs, str) else needs
+
+    def may_be_skipped(job):
+        if job not in can:
+            text, tree = str(jobs[job].get("if", "true")), _green(condition(jobs[job]))
+            loose = [n for n in needed(job) if may_be_skipped(n)]
+            values = {name: "" for name in re.findall(r"inputs\.[\w-]+", text)}  # an input no one declares or gives is empty
+            values.update(event, **GREEN_FULL_ROUND)
+            values.update(given)
+            values = {k: v for k, v in values.items() if v is not None}
+            values.update({"needs.%s.result" % n: "success" for n in needed(job)})
+            results = itertools.product(("success", "skipped"), repeat=len(loose))
+            holds = all(truth(on(dict(values, **{"needs.%s.result" % n: r for n, r in zip(loose, got)}), tree)) == ("lit", True)
+                        for got in results)
+            # without a status function a job is skipped with the job it needs
+            can[job] = not holds or bool(loose) and not re.search(r"\b(always|cancelled|failure|success)\(\)", text)
+        return can[job]
+
+    out = []
+    for job, body in jobs.items():
+        name = str(body.get("name", job))
+        name = re.sub(r"\$\{\{\s*(inputs\.[\w-]+)\s*\}\}", lambda m: given.get(m.group(1)) or "", name)
+        uses = body.get("uses") or ""
+        if may_be_skipped(job):
+            out.append((job, name))
+        elif uses.startswith("./.github/workflows/"):
+            passed = {}
+            for key, value in (body.get("with") or {}).items():
+                found = re.fullmatch(r"\$\{\{(.*)\}\}", str(value).strip(), re.S)
+                got = _value(dict(event, **GREEN_FULL_ROUND), found.group(1)) if found else ("lit", value)
+                passed["inputs." + key] = str(got[1]) if got[0] == "lit" else None  # None: not known, so no default stands in for it
+            out += [(None, name + " / " + inner) for _, inner in skippable(event, load, uses.rsplit("/", 1)[1], passed)]
+    return out
+
+
+def declared_skips(event):
+    step = [s for s in _read(WORKFLOWS / "tests.yml")["jobs"]["gate"]["steps"] if s.get("id") == "verdict"][0]
+
+    def said(found):
+        got = _value(dict(event, **GREEN_FULL_ROUND), found.group(1))
+        assert got[0] == "lit", "the declared skip `%s` cannot be told on %s: %r" % (found.group(1), event["github.event_name"], got)
+        return str(got[1])
+
+    return VERDICT.names(re.sub(r"\$\{\{(.*?)\}\}", said, step["with"]["declared-skips"], flags=re.S))
+
+
+@pytest.mark.parametrize("event", ROUNDS.values(), ids=ROUNDS.keys())
+def test_every_job_a_green_round_can_skip_is_declared_to_the_verdict(event):
+    declared = declared_skips(event)
+    # A job the gate needs is judged by its id too.
+    missing = [name for job, name in skippable(event, lambda f: _read(WORKFLOWS / f))
+               if not all(VERDICT.matches(said, declared) for said in (name, job) if said)]
+    assert missing == [], ("the gate reds a skip it does not declare, and these jobs are skipped by what a change holds: declare them in "
+                           "`declared-skips`, and make the step before the verdict refuse the skip that is wrong")
+
+
+def test_the_check_sees_a_job_skipped_by_what_the_change_holds_and_the_job_behind_it():
+    old = read("jobs:\n  pick:\n    runs-on: x\n  legs:\n    needs: pick\n    if: needs.pick.outputs.linux != ''\n  behind:\n    needs: legs\n"
+               "  judged:\n    needs: [pick, legs]\n    if: always() && needs.pick.result == 'success'\n  called:\n"
+               "    uses: ./.github/workflows/in.yml\n    with:\n      a: ${{ needs.pick.outputs.a }}\n")
+    called = read("on:\n  workflow_call:\n    inputs:\n      a:\n        default: ''\njobs:\n  asked:\n    name: asked ${{ matrix.leg }}\n"
+                  "    if: inputs.a == ''\n  always:\n    if: inputs.other == ''\n")
+    files = {"tests.yml": old, "in.yml": called}
+    assert [name for _, name in skippable(PULL_REQUEST, files.__getitem__)] == ["legs", "behind", "called / asked ${{ matrix.leg }}"]

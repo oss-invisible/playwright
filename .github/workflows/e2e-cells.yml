@@ -4,7 +4,15 @@
 #   gh workflow run e2e-cells.yml -R oss-invisible/playwright --ref <branch> -f tests="tests/test_x_e2e.py::test_y" -f os=both -f repeat=1
 # The environment is the one of the e2e parts of e2e.yml: the same actions and scripts, the same root and sandbox lists (read from
 # e2e.yml), and its screen step on Windows read from e2e.yml (scripts/ci_e2e_cells.py step). The branch of the dispatch must hold this file and that script.
+#
+# TRY WITHOUT A PUSH: `patch` is a difference, gzip in base64, applied before anything of the tree runs (scripts/ci_try_patch.py, which says
+# what it refuses), to `base` or to the commit of the run. Such a run is titled `try`, and like every run of this file it is never a verdict
+# (tests/test_a_try_run_is_never_a_verdict.py). No job here saves a cache entry.
+# The log of the run does not print the text of the patch: no step is handed it, and every workflow called here declares an empty `patch` of
+# its own, or its jobs would list the one of the dispatch among their inputs. The run is public all the same: it names the files the patch
+# changes and a failure shows the lines it ran, and a patch does not pass the push protection of the repository.
 name: e2e cells
+run-name: "${{ (inputs.patch != '' || inputs.base != '') && 'try' || 'e2e cells' }}: ${{ inputs.tests }} (${{ inputs.os }})"
 
 on:
   workflow_dispatch:
@@ -40,6 +48,16 @@ on:
         required: false
         default: ""
         type: string
+      patch:
+        description: "A try run: `git diff` from the base, gzip in base64, at most 65000 characters"
+        required: false
+        default: ""
+        type: string
+      base:
+        description: "With a patch: the 40 character commit it was taken from; empty: the commit of the run"
+        required: false
+        default: ""
+        type: string
 
 # actions: read, because .github/actions/core-from-branch and .github/actions/engine read the artifacts of a run.
 permissions:
@@ -59,35 +77,47 @@ env:
 jobs:
   plan:
     name: plan (not a gate)
+    cache-mode: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       linux: ${{ steps.plan.outputs.linux }}
       windows: ${{ steps.plan.outputs.windows }}
+      packages: ${{ steps.plan.outputs.packages }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
+      - name: The patch of a try run
+        if: inputs.patch != '' || inputs.base != ''
+        shell: bash
+        run: |
+          cp scripts/ci_try_patch.py "$RUNNER_TEMP/"
+          python "$RUNNER_TEMP/ci_try_patch.py" apply --event "$GITHUB_EVENT_PATH"
       - id: plan
         run: python3 scripts/ci_e2e_cells.py plan
 
   core-on-index:
     needs: plan
+    cache-mode: read
     uses: ./.github/workflows/core-on-index.yml
     with:
+      ref: ${{ inputs.base }}
       from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       caller: cells
 
   linux-deps-cells:
     needs: plan
     if: needs.plan.outputs.linux == 'true'
+    cache-mode: read
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: cells
-      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
-      playwright_wrapper_ref: ${{ github.sha }}
+      packages: ${{ needs.plan.outputs.packages }}
+      playwright_wrapper_ref: ${{ inputs.base || github.sha }}
 
   linux:
     name: cells (linux, not a gate)
+    cache-mode: read
     needs: [plan, core-on-index, linux-deps-cells]
     if: needs.plan.outputs.linux == 'true' && needs.core-on-index.outputs.available == 'true'
     runs-on: ubuntu-24.04
@@ -101,6 +131,12 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
+      - name: The patch of a try run
+        if: inputs.patch != '' || inputs.base != ''
+        shell: bash
+        run: |
+          cp scripts/ci_try_patch.py "$RUNNER_TEMP/"
+          python "$RUNNER_TEMP/ci_try_patch.py" apply --event "$GITHUB_EVENT_PATH"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
       - name: the core built from the branch (a branch round whose pin is not on the index yet)
@@ -193,6 +229,7 @@ jobs:
 
   windows:
     name: cells (windows, not a gate)
+    cache-mode: read
     needs: [plan, core-on-index]
     if: needs.plan.outputs.windows == 'true' && needs.core-on-index.outputs.available == 'true'
     runs-on: windows-latest
@@ -209,6 +246,12 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
+      - name: The patch of a try run
+        if: inputs.patch != '' || inputs.base != ''
+        shell: bash
+        run: |
+          cp scripts/ci_try_patch.py "$RUNNER_TEMP/"
+          python "$RUNNER_TEMP/ci_try_patch.py" apply --event "$GITHUB_EVENT_PATH"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
       - name: The screen (the step of the e2e-windows job of e2e.yml)

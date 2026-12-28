@@ -261,7 +261,8 @@ def test_the_legs_that_need_the_stock_firefox_and_the_telemetry_host_are_found()
     jobs = jobs_of(WORKFLOW.read_text(encoding="utf-8"))
     rows = real_rows()
     stock = {(job, part or suite) for job, body in jobs.items() for part, suite, row in legs_of(body, rows) if row.get(STOCK_FLAG)}
-    assert {("e2e-linux", "1"), ("e2e-windows", "5")} <= stock, stock
+    assert {("e2e-linux", n) for n in ("1", "2", "6", "8", "9", "10")} <= stock, stock
+    assert {("e2e-windows", n) for n in ("2", "3", "6", "7")} <= stock, stock
     hosts = {job for job, body in jobs.items() for _, _, row in legs_of(body, rows)
              if any(HOSTS_ASKS in (read_test(entry.split("::")[0]) or "") for entry in row["tests"])}
     assert {"e2e-rows", "e2e-rows-windows"} <= hosts, hosts

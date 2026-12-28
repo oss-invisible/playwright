@@ -9,12 +9,12 @@
 # The lock is a committed file so that a run installs it offline (the wheelhouse of the run holds the files it names). What can go stale is the lock, the day a
 # release is published: this reads the index (the JSON of the two packages, nothing is installed or run) and is RED when the committed lock is not the index's last
 # release. The fix is one command, `python scripts/ci_published_set.py resolve --write`, in the pull request that records the release.
+# publish.yml writes it there itself, so nothing here runs on a date: this is the check of a pull request that touches the lock or the script, and of a person who asks.
 # ─────────────────────────────────────────────────────────────────────────────
 name: published-set
 
 on:
-  schedule:
-    - cron: "41 5 * * *"
+  workflow_dispatch:
   pull_request:
     paths:
       - ci/py-lock/published.txt

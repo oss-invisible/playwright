@@ -8,8 +8,8 @@ and excluded by default:
 
     pytest tests/test_release_e2e.py -m e2e -o addopts="" -v
 
-Run by `.github/workflows/user-install.yml` on ubuntu AND windows, daily and on
-release. `INVPW_E2E_SOURCE=git` (with `INVPW_E2E_REV`) reaches an unpublished
+Run by `.github/workflows/user-install.yml` on ubuntu AND windows, on the built
+package of a release, after a publication and by hand. `INVPW_E2E_SOURCE=git` (with `INVPW_E2E_REV`) reaches an unpublished
 commit instead - a pre-release check, not the default.
 
 TWO THINGS THIS FILE USED TO GET WRONG, both kept in the tests that fixed them:

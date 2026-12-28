@@ -38,19 +38,27 @@ no list explains and whose outcomes are mixed on a side (ours or retail gave mor
 system where it was mixed, in the list of the second round (`judge.py --settle-list <reports> <file>`), at most SETTLE_PAGES (40)
 pages: with more the reds stay as they are. The second round runs those pages alone, each on its system only (on the other it may be
 muted or not comparable), the way the pages of frequency.tsv run (FREQUENCY_PASSES per side and system, alternating, shared among
-as many jobs as the seconds of the first round ask, FREQUENCY_JOBS to SECOND_JOBS_MAX per system; a page that does not fit the most is
+as many jobs as the seconds of the first round ask, SECOND_JOBS_MIN to SECOND_JOBS_MAX per system; a page that does not fit the most is
 red by its name and not run), against the retail
 of the same machines) and the verdict (`--settled <reports of the second round>`) judges those sub-tests, and the others of those pages
 that differences.tsv does not list, on that second sample ONLY, never added to the first, which was chosen for being red. It is red if a
 pass is missing. A sub-test differs from retail if ours fails more often than retail (one-sided Fisher, p < SIGNIFICANT) or if one
 outcome does not come as often in the two (two-sided, p < FREQUENCY_P), and such a difference is red or written as above (the smaller
 of the two p). settled.tsv holds the counts of the three arms. A difference with one
-outcome on each side is red at once: it is not settled by a second round.
+outcome on each side is red at once: it is not settled by a second round, except on a page that is there because retail gave
+nothing in its first pass (below).
 stock-test: tests/test_wpt_bank_judge.py::test_the_second_round_is_judged_against_the_published_version_too
 
 A page that gives nothing in the retail pass that leads it and that muted.tsv does not list has one pass of proof too: it goes in the
 same list (with its Linux page when that one is judged against the silent Windows retail), and the second round compares (harness)
 NO_RESULT and TIMEOUT as any outcome. It is red as giving nothing only if retail gives nothing in all of its passes there.
+When retail answers there, the verdict of that page is the one of the second round: what its first pass differed in, in whatever
+shape, is judged again, but for the sub-tests differences.tsv lists. Without all the passes of retail the reds of the first round stay.
+The reference of a page stays its own: on a Linux page judged against Windows retail a difference of the first pass also stays red
+unless in the second round ours gives an outcome Windows retail gave, and no other outcome than those the Linux retail gives there,
+or unless the second round is red on that page itself.
+stock-test: tests/test_wpt_bank_judge.py::test_a_silent_linux_page_keeps_what_ours_does_not_give_as_windows_retail
+stock-test: tests/test_wpt_bank_judge.py::test_a_page_silent_in_the_first_round_is_judged_on_the_second_in_whatever_it_differed
 
 `judge.py <reports> <out> [--base <commit>] [--release] [--settled <reports>]` is red when:
 
@@ -100,10 +108,10 @@ STUDY_PASSES = 11  # a study runs a page once and ten times more
 SIGNIFICANT = 0.001  # below this, a sub-test that ours fails more often than retail is a defect, not a sub-test retail does not settle
 SUCCESS = ("PASS", "OK")
 FREQUENCY_PASSES = 100  # per arm and system, of a page of frequency.tsv
-FREQUENCY_JOBS = 20  # that share them on each system
+FREQUENCY_JOBS = 25  # that share them on each system, four passes each
 # The second round shares its pages among as many jobs as their measured seconds ask, per system, so that the step limit of a job holds.
-SECOND_JOBS_MAX = 50
-SECOND_JOB_S = 12 * 60  # seconds of pages a job is given
+SECOND_JOBS_MIN, SECOND_JOBS_MAX = 20, 50
+SECOND_JOB_S = 6 * 60  # seconds of pages a job is given: the second round is what the verdict waits for
 SECOND_JOB_LIMIT_S = 20 * 60  # above it at SECOND_JOBS_MAX jobs a page does not fit: the step of the part ends at 25 minutes
 # The first round. An address that answers takes retail and ours together 1.7 s: on the 12 400 addresses of run 52178481848 that both
 # ran, retail 0.83 s and ours 0.80 s on Linux, 0.89 s and 0.79 s on Windows (retail opens each page in a window).
@@ -286,14 +294,20 @@ def borrows(url: str, lists: dict, muted: set) -> bool:
     return ("windows", url) not in lists["not_comparable"] and ("windows", url) not in muted
 
 
+def gives_the_reference(ours: dict, windows: dict, linux: dict) -> bool:
+    """True if ours gives an outcome Windows retail gives, and every other outcome of ours is one the Linux retail of the same job gives
+    too (never MISSING). Each argument counts the statuses of one sub-test."""
+    others = ours.keys() - windows.keys()
+    return bool((ours.keys() & windows.keys()) - {"MISSING"}) and "MISSING" not in others and others <= linux.keys()
+
+
 def as_the_runner(ours: list, windows: list, linux: list) -> bool:
     """True if a sub-test of a borrowed Linux page that differs from Windows retail is the runner's doing: ours gives what Windows
     retail gives, every other outcome of ours is one the Linux retail of the same job gives too (never MISSING), and ours fails no
     larger share of its passes than the Linux retail does: no exact test can tell anything apart over the few passes of a round.
     Each argument holds the (status, message) of the sub-test in each pass, <linux> only of the passes that gave a result and held it."""
     mine, reference, stock = (collections.Counter(status for status, _ in passes) for passes in (ours, windows, linux))
-    others = mine.keys() - reference.keys()
-    if not linux or not (mine.keys() & reference.keys()) - {"MISSING"} or "MISSING" in others or not others <= stock.keys():
+    if not linux or not gives_the_reference(mine, reference, stock):
         return False
     return sum(n for status, n in mine.items() if status not in SUCCESS) * len(linux) <= sum(n for status, n in stock.items() if status not in SUCCESS) * len(ours)
 
@@ -538,7 +552,7 @@ def second_jobs(got: dict, pages: list) -> tuple:
         while costs and sum(costs.values()) > SECOND_JOBS_MAX * SECOND_JOB_LIMIT_S:
             longest = max(costs, key=lambda key: (costs[key], key))
             slow[longest] = costs.pop(longest)
-        jobs[system] = min(SECOND_JOBS_MAX, max(FREQUENCY_JOBS, math.ceil(sum(costs.values()) / SECOND_JOB_S))) if costs else 0
+        jobs[system] = min(SECOND_JOBS_MAX, max(SECOND_JOBS_MIN, math.ceil(sum(costs.values()) / SECOND_JOB_S))) if costs else 0
     return jobs, slow
 
 
@@ -584,6 +598,16 @@ def settle_urls(text: str, system: str) -> list:
     return [url for where, url in (line.split("\t", 1) for line in pages_of(text)) if where == system]
 
 
+def settled_on_windows(got: dict, settled: dict, url: str, name: str) -> bool:
+    """True if in the second round ours gives on a borrowed Linux page what Windows retail gave in the first (gives_the_reference; the Linux
+    retail is that of the second round), over the passes of the second round that answered: how often a pass is silent, and how often the sub-test
+    fails, the second round judges against that Linux retail."""
+    windows = collections.Counter(result.get(name, ("MISSING", ""))[0] for (side, _), result in got["results"]["windows", url].items() if side == "retail")
+    ours, linux = (collections.Counter(result.get(name, ("MISSING", ""))[0] for (side, _), result in settled["results"]["linux", url].items() if side == arm and answered(result))
+                   for arm in ("ours", "retail"))
+    return gives_the_reference(ours, windows, linux)
+
+
 def settle(lists: dict, got: dict, differences: dict, settled: dict, known: list = None, unknown: list = None) -> tuple:
     """(the reds of the second round, the counts of each sub-test it judged, the differences of the first round it replaces, the pages
     silent in the first round that retail answered in it)"""
@@ -611,8 +635,15 @@ def settle(lists: dict, got: dict, differences: dict, settled: dict, known: list
         if len(passes) == FREQUENCY_PASSES:
             (judged if any(map(answered, passes)) else mute).add(key)
     counts = {key: value for key, value in counts.items() if key not in lists["differences"] and key[:2] not in mute}
-    reds += [f"missing in the second round: {line}" for line in lacking]
     found, already, apart_ = frequency_judged(counts, lists.get("known", {}), second=True)
+    # A page retail was silent on went there for that: whatever its one pass differed in, mixed or not, the second round says it again.
+    # The reference of a borrowed Linux page stays Windows retail: its difference stays red unless ours gives that outcome, or
+    # the second round reds the page itself.
+    red = {tuple(line.split(" ", 2)[:2]) for line in found}
+    replaced |= {(system, url, name) for system, url, name in differences
+                 if (system, url) in judged and (system, url, name) not in lists["differences"]
+                 and ((system, url) in red or system != "linux" or not borrows(url, lists, got["muted"]) or settled_on_windows(got, settled, url, name))}
+    reds += [f"missing in the second round: {line}" for line in lacking]
     reds += ["second round, " + line for line in found]
     if known is not None:
         known += already

@@ -35,7 +35,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 ACTION = ROOT / ".github" / "actions" / "core-from-branch" / "action.yml"
 SCRIPT = ROOT / "scripts" / "ci_core_branch.py"
 USE_ACTION = "./.github/actions/core-from-branch"
-JOBS_THAT_INSTALL = ("unit", "wheel", "finished-task", "english", "claims", "way-in", "install-job", "docs-api")
+JOBS_THAT_INSTALL = ("unit", "unit-first", "wheel", "finished-task", "english", "claims", "way-in", "install-job", "docs-api")
 
 
 def _text(name):
@@ -109,9 +109,15 @@ def test_the_job_that_builds_the_core_of_the_branch_checks_the_version_before_it
     assert "name: ${{ needs.probe.outputs.artifact }}" in steps[upload] and "if-no-files-found: error" in steps[upload]
 
 
+def _waits_for_the_core(name, job):
+    needs = re.search(r"^    needs: \[(.*)\]$", job, re.M)
+    assert needs and "core-on-index" in needs.group(1).split(", "), "job %s does not wait for the core of the round" % name
+
+
 def test_the_unit_job_installs_the_built_wheel_before_the_package_on_both_systems():
     unit = _job(_text("tests.yml"), "unit")
-    assert "    if: needs.core-on-index.outputs.available == 'true'\n" in unit, "unit runs on `available`, which a branch round answers `true` when the core comes from the branch"
+    assert ("    if: needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full' && needs.core-on-index.outputs.available == 'true'\n" in unit), (
+        "unit runs on `available`, which a branch round answers `true` when the core comes from the branch")
     assert "os: [ubuntu-latest, windows-latest]" in unit
     _install_comes_after_the_wheel("unit", unit)
 
@@ -131,11 +137,40 @@ def _install_comes_after_the_wheel(name, job):
 def test_every_other_job_that_installs_the_package_gets_the_same_wheel_first():
     text = _text("tests.yml")
     for name in JOBS_THAT_INSTALL:
-        assert re.search(r"^    needs: (core-on-index|\[core-on-index, version-raised\])$", _job(text, name), re.M), name
+        _waits_for_the_core(name, _job(text, name))
         _install_comes_after_the_wheel(name, _job(text, name))
+    # `build` builds the package of the tree instead of installing it: the action comes first all the same, for the pin of a round asked for with `core_ref`
+    _waits_for_the_core("build", _job(text, "build"))
+    steps = _steps(_job(text, "build"))
+    wheel = [i for i, s in enumerate(steps) if ("uses: " + USE_ACTION) in s]
+    built = [i for i, s in enumerate(steps) if "run: python -m build" in s]
+    assert len(wheel) == 1 and len(built) == 1 and wheel[0] < built[0], "build makes the package after the wheel of the core branch is installed"
+    assert "artifact: ${{ needs.core-on-index.outputs.artifact }}" in steps[wheel[0]]
     jobs = re.findall(r"^  ([A-Za-z0-9_-]+):[ ]*\n", text, re.M)
-    others = [n for n in jobs if n not in JOBS_THAT_INSTALL and "core-on-index" in _job(text, n).split("    steps:")[0] and "pip install" in _job(text, n)]
+    others = [n for n in jobs if n not in JOBS_THAT_INSTALL + ("build",) and "core-on-index" in _job(text, n).split("    steps:")[0]
+              and _installs_without_the_wheel(_job(text, n))]
     assert others == [], "jobs of tests.yml that wait for core-on-index, install with pip and get no wheel of the core branch: %s" % others
+
+
+def _installs_without_the_wheel(job):
+    """Whether a step of the job installs with pip and no step before it installed the wheel of the core branch of this round."""
+    for step in _steps(job):
+        if ("uses: " + USE_ACTION) in step and "artifact: ${{ needs.core-on-index.outputs.artifact }}" in step:
+            return False
+        if "pip install" in step:
+            return True
+    return False
+
+
+_WHEEL = "      - uses: %s\n        with:\n          artifact: ${{ needs.core-on-index.outputs.artifact }}\n" % USE_ACTION
+_TOOL = "      - run: python -m pip install uv\n"
+
+
+@pytest.mark.parametrize("steps, without", [(_WHEEL + _TOOL, False), (_TOOL, True), (_TOOL + _WHEEL, True),
+                                            ("      - uses: %s\n" % USE_ACTION + _TOOL, True), (_WHEEL, False)],
+                         ids=["wheel-first", "no-wheel", "wheel-after", "wheel-of-nothing", "no-install"])
+def test_a_job_that_installs_before_the_wheel_of_the_round_is_named(steps, without):
+    assert _installs_without_the_wheel("    needs: [core-on-index]\n    steps:\n" + steps) is without
 
 
 def test_the_install_lab_installs_the_package_so_a_round_without_a_pointer_has_the_core_of_the_pin():
@@ -513,6 +548,22 @@ def test_the_wheel_of_the_core_branch_must_be_pure_python_and_exactly_the_pin(tm
             s.check_wheel(directory, "75.90.0", "b", SHA)
     assert s._main(["check-wheel", "--dir", str(other), "--pin", "75.90.0", "--branch", "e76/road", "--sha", SHA]) == 1
     assert "::error" in capsys.readouterr().out, "the red is an annotation of the run"
+
+
+def test_a_build_asked_for_a_core_commit_has_no_pin_to_equal(tmp_path, capsys, monkeypatch):
+    """A round started by hand with `core_ref` installs the version that commit builds: the wheel is still one and pure Python."""
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    s = _script()
+    other = tmp_path / "other"
+    _wheel(other, "invisible_core-74.88.0-py3-none-any.whl")
+    assert s._main(["check-wheel", "--dir", str(other), "--branch", SHA, "--sha", SHA]) == 0, capsys.readouterr().out
+    native = tmp_path / "native"
+    _wheel(native, "invisible_core-75.90.0-cp312-cp312-win_amd64.whl")
+    assert s._main(["check-wheel", "--dir", str(native), "--branch", SHA, "--sha", SHA]) == 1
+    assert "not pure Python" in capsys.readouterr().out
+    step = (ROOT / ".github" / "workflows" / "core-on-index.yml").read_text(encoding="utf-8")
+    assert 'WANTED=(--pin "$PIN")' in step and 'if [ -n "$CORE_REF" ]; then WANTED=(); fi' in step, "only a round asked for a commit drops the pin"
 
 
 def test_the_images_of_the_linux_suite_install_the_core_of_the_branch():

@@ -2045,7 +2045,7 @@
   "added": "2026-12-18"
  },
  {
-  "test": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_both_rounds_when_no_pull_request_covers_the_commit",
+  "test": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_the_short_round_when_no_pull_request_covers_the_commit",
   "os": [
    "linux",
    "windows"
@@ -2053,7 +2053,12 @@
   "defect": "a push of a branch without a pull request ran neither tests.yml nor e2e.yml: both run on pull requests against main and on main only, so a branch was judged only once someone opened a pull request",
   "fix": "oss-invisible/playwright@9ed500cf58c9d1d7de95b5a2ef3d66eee9171339",
   "pr": "oss-invisible/playwright#696",
-  "added": "2026-12-18"
+  "added": "2026-12-18",
+  "replaced": {
+   "old": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_both_rounds_when_no_pull_request_covers_the_commit",
+   "why": "a push of a branch without a pull request runs the short check alone; every suite, the e2e included, runs on the pull request",
+   "pr": "oss-invisible/playwright#846"
+  }
  },
  {
   "test": "tests/test_dualstack_proxies.py::test_a_names_only_socks5_proxy_refuses_an_address_written_as_a_name_with_reply_2",
@@ -8840,6 +8845,17 @@
   "added": "2026-12-25"
  },
  {
+  "test": "tests/test_the_focus_proof_passes_after_another_application_took_the_front_e2e.py::test_the_focus_proof_passes_after_another_application_took_the_front",
+  "os": [
+   "windows"
+  ],
+  "why_os": "Windows only: the foreground window of a desktop, and the rule that gives it to the process of the last input, are Windows'; the test skips on Linux",
+  "defect": "the helper that puts a session window in front asked Windows for the foreground with no input of its own: after another application had taken the front with a key over windows of a session, the request was refused, and the focus proof run after the popup proof never saw its window take the focus of the system",
+  "fix": "oss-invisible/playwright@c00fb3ae1a758268f9635a658b73d301bb83ed70",
+  "pr": "oss-invisible/playwright#845",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_first_layout_of_a_new_content_process_finds_its_font_faces_e2e.py::test_the_page_of_a_new_process_creates_only_the_faces_of_its_own_fonts",
   "os": [
    "windows"
@@ -10047,6 +10063,50 @@
   "fix": "oss-invisible/playwright@33a8ea91aa5091e15344764f6d77ca748868551c",
   "pr": "oss-invisible/playwright#840",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_a_page_silent_in_the_first_round_is_judged_on_the_second_in_whatever_it_differed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the judge of the web-platform-tests bank kept a page red for a difference of its first round although the page had gone to the second round because retail was silent there, and the second round measured ours and retail alike: only the mixed differences were judged again",
+  "fix": "oss-invisible/playwright@bb3e0bc3e88f5a049641a4a3b6a334aedc18e39c",
+  "pr": "oss-invisible/playwright#845",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_unit_job_judges_the_exact_counts_of_the_gate.py::test_the_count_of_a_run_is_the_one_of_the_final_line_of_pytest",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the floor on the number of tests took the first \"N passed\" of the report, which can be the id of a test: a green run of 13130 tests was refused as 14 (run 52235778405, the four pytest jobs that have the step)",
+  "fix": "oss-invisible/playwright@3c69cf53f4845917ed71e2d5093557c042bb7a1e",
+  "pr": "oss-invisible/playwright#847",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_skips_of_changed_browser_are_declared.py::test_every_job_of_changed_browser_that_a_change_can_skip_is_declared",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "gate was red on a green round whose change held browser tests for one system only, or none: the jobs of changed-browser for the other system are skipped and no skip of them was declared (run 52241724221, pull request 847)",
+  "fix": "oss-invisible/playwright@dfd4ef00c99b5ceafacc20d27ceb0e9aaa90bddb",
+  "pr": "oss-invisible/playwright#847",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_dry_run_walks_the_whole_road.py::test_no_job_the_dry_run_walks_checks_out_a_computed_ref",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "publish.yml checked out a ref taken from an output of another job and then ran code of that tree: CodeQL reported five steps of verify as open to cache poisoning (actions/cache-poisoning/poisonable-step)",
+  "fix": "oss-invisible/playwright@4fcfc86cfe7a66428b501e206fa4ef2c2ce08194",
+  "pr": "oss-invisible/playwright#848",
+  "added": "2026-12-28"
  },
  {
   "test": "tests/test_a_click_reply_leaves_after_the_navigation_it_waited_for.py::test_the_navigation_a_click_waited_for_reaches_the_client_before_its_reply[new_document]",

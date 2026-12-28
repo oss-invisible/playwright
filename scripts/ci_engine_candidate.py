@@ -329,6 +329,10 @@ def cmd_resolve(args) -> int:
         print("this round has no pointer and its core is the published one: the e2e run on the published engine", file=sys.stderr)
         print("mode=published")
         return 0
+    if not present and os.environ.get("CORE_REF"):
+        print("a commit of the core asked by hand, no pointer: the e2e run on the published engine its seal names", file=sys.stderr)
+        print("mode=published")
+        return 0
     if not present:
         line = _line_of_the_published_engine(Path(args.line_file), args.seal, where)
         if line:

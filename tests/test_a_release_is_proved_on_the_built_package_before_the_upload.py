@@ -137,7 +137,15 @@ def test_a_called_check_takes_the_built_package_under_a_group_of_its_own(name):
     assert re.search(r"^  workflow_call:\n    inputs:\n      digests:", text, re.M)
     assert "uses: ./.github/actions/built-wheel" in text
     group = re.search(r"^  group: (.*)$", text, re.M).group(1)
-    assert "github.workflow" not in group and group.startswith(name), "called, github.workflow is the caller's name"
+    assert group.startswith(name + "-"), "a group of its own: called, github.workflow is the caller's name, so the check's own name comes first"
+    if name == "user-install":
+        # tests.yml and release-pr.yml both call it on one pull request: each caller has a group of its own, or the second cancels the first.
+        callers = [(ROOT / ".github" / "workflows" / w).read_text(encoding="utf-8") for w in ("tests.yml", "release-pr.yml")]
+        assert all("uses: ./.github/workflows/user-install.yml" in c for c in callers)
+        assert len({re.search(r"^name: (.*)$", c, re.M).group(1) for c in callers}) == 2, "github.workflow does not tell the two callers apart"
+        assert "format('built-{0}-', github.workflow)" in group
+    else:
+        assert "github.workflow" not in group
     assert not re.search(r"^  workflow_run:", text, re.M), "nothing is left to start after the publication"
 
 

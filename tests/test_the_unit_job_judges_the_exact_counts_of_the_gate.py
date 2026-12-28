@@ -11,6 +11,9 @@ The green case is the workflow of the repository.
 """
 import json
 import re
+import subprocess
+import sys
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -20,6 +23,8 @@ pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "tests.yml"
 REQUIRED = ROOT / "ci" / "required-suites.json"
+#: The one leg of the gate the matrix of `unit` leaves out: `unit-first` runs it in parts and `unit-judge` judges it, in the short check.
+FIRST_LEG = '- { copy: 1, os: ubuntu-latest, python: "3.11" }'
 
 # The workflow of a2dc1b6c, reduced to what these checks read: the steps of the unit job that ran pytest and the floor.
 OLD_UNIT_JOB = """
@@ -50,12 +55,49 @@ OLD_UNIT_JOB = """
 """
 
 
-def _unit_job(text):
-    start = re.search(r"^  unit:\s*$", text, re.M)
-    assert start, "tests.yml has no job `unit`"
+def _job(text, name):
+    start = re.search(r"^  %s:\s*$" % re.escape(name), text, re.M)
+    if not start:
+        return None
     rest = text[start.end():]
     end = re.search(r"^  [A-Za-z0-9_-]+:\s*$", rest, re.M)
     return rest[:end.start()] if end else rest
+
+
+def _unit_job(text):
+    job = _job(text, "unit")
+    assert job, "tests.yml has no job `unit`"
+    return job
+
+
+def _commands(step):
+    """What a step runs, without its comments and blank lines."""
+    run = step["text"].split("run: |", 1)[-1]
+    return [line.strip() for line in run.splitlines() if line.strip() and not line.strip().startswith("#")]
+
+
+def _judges(job):
+    return [s for s in _steps(job) if re.search(r"\bjudge\b", s["text"]) and "ci_verdict.py" in s["text"] and "run: |" in s["text"]]
+
+
+def _first_leg_problems(text):
+    """What is wrong with the two jobs that stand for the leg the matrix of `unit` leaves out."""
+    first, judged = _job(text, "unit-first"), _job(text, "unit-judge")
+    if not first or not judged:
+        return ["the leg the matrix leaves out is run by no job: `unit-first` and `unit-judge` are needed"]
+    problems = []
+    part = [s for s in _steps(first) if "ci_unit_parts.py split" in s["text"]]
+    if ("part: [1, 2, 3, 4, 5, 6]" not in first or len(part) != 1 or "--suite wrapper.unit.all.linux --os linux --with-marker" not in part[0]["text"]
+            or "--of 5" not in part[0]["text"] or "junit_family=xunit2" not in part[0]["text"]):
+        problems.append("unit-first does not run the row wrapper.unit.all.linux in five parts, each with a junit, and the rest in a sixth")
+    if "ci_unit_parts.py merge --of 5" not in judged:
+        problems.append("unit-judge does not put the five junit files in one")
+    if 'echo "MAIN_PIN=$(git rev-parse --verify origin/main)" >> "$GITHUB_ENV"' not in judged:
+        problems.append("unit-judge does not resolve main to a sha (MAIN_PIN)")
+    mine, theirs = _judges(judged), [s for s in _judges(_unit_job(text)) if "matrix.python == '3.11'" in s["if"]]
+    if len(mine) != 1 or len(theirs) != 1 or "always()" not in mine[0]["if"] or _commands(mine[0]) != _commands(theirs[0]):
+        problems.append("unit-judge does not judge with the commands `unit` judges with")
+    return problems
 
 
 def _steps(job):
@@ -80,8 +122,10 @@ def _problems(text):
     problems = []
 
     exclude = job.split("exclude:", 1)[1].split("steps:", 1)[0] if "exclude:" in job else ""
-    if "3.11" in exclude or '"3.11"' not in job or "windows-latest" not in job or "ubuntu-latest" not in job:
+    if "3.11" in exclude.replace(FIRST_LEG, "") or '"3.11"' not in job or "windows-latest" not in job or "ubuntu-latest" not in job:
         problems.append("the legs of Python 3.11 on ubuntu and on windows are not both in the matrix: the gate's Python and systems")
+    if FIRST_LEG in exclude:
+        problems.extend(_first_leg_problems(text))
 
     on_311 = [s for s in steps if "matrix.python == '3.11'" in s["if"]]
     judge = [s for s in on_311 if re.search(r"\bjudge\b", s["text"]) and "ci_verdict.py" in s["text"]]
@@ -161,9 +205,50 @@ def test_the_unit_job_of_the_old_workflow_is_refused():
     assert any("`Run pytest` also runs on Python 3.11" in p for p in problems), problems
 
 
+def test_a_leg_left_out_of_the_matrix_without_the_jobs_that_stand_for_it_is_refused():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert FIRST_LEG in text and not _problems(text)
+    for broken, said in ((text.replace("\n  unit-judge:\n", "\n  unit-judged:\n"), "run by no job"),
+                         (text.replace("ci_unit_parts.py merge --of 5", "ci_unit_parts.py merge --of 4"), "five junit files"),
+                         (text.replace("part: [1, 2, 3, 4, 5, 6]", "part: [1, 2, 3, 4, 5]"), "five parts")):
+        assert any(said in p for p in _problems(broken)), (said, _problems(broken))
+    judged = _job(text, "unit-judge")
+    other = text.replace(judged, judged.replace("--main-required", "--required"))
+    assert any("the commands `unit` judges with" in p for p in _problems(other)), _problems(other)
+
+
 @pytest.mark.parametrize("os_name", ["linux", "windows"])
 def test_the_row_the_job_judges_exists_and_is_exact(os_name):
     rows = json.loads(REQUIRED.read_text(encoding="utf-8"))
     rows = rows["suites"] if isinstance(rows, dict) else rows
     row = [r for r in rows if r["id"] == "wrapper.unit.all." + os_name]
     assert len(row) == 1 and row[0]["exact"] is True and os_name in row[0]["os"]
+
+
+#: The steps that refuse a run in which too few tests ran, each with the report its pytest run writes.
+COUNTS = [("tests.yml", "Refuse a run in which the suite deselected itself", "tests-report.txt"),
+          ("user-install.yml", "Refuse a run in which nothing actually ran", "e2e-report.txt")]
+COUNT_IDS = ["the-unit-legs", "the-release-e2e"]
+# A test's name can hold a count (the suite has one with "14 passed" in its id), and pytest prints that name before its own final line.
+NAMED = "tests/test_x.py::test_y[(1 failed, 14000 passed)] PASSED\n"
+
+
+def _count(tmp_path, workflow, step, report, text):
+    """The program of the step, run as it is written on a report written here."""
+    source = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+    program = source.split("- name: %s\n" % step)[1].split("<<'PY'\n")[1].split("\n          PY\n")[0]
+    (tmp_path / report).write_text(text, encoding="utf-8")
+    return subprocess.run([sys.executable, "-I", "-c", textwrap.dedent(program)], cwd=tmp_path, capture_output=True, text=True)
+
+
+@pytest.mark.parametrize("workflow, step, report", COUNTS, ids=COUNT_IDS)
+def test_the_count_of_a_run_is_the_one_of_the_final_line_of_pytest(tmp_path, workflow, step, report):
+    done = _count(tmp_path, workflow, step, report, NAMED + "========== 13130 passed, 20 skipped, 13 warnings in 627.15s (0:10:27) ==========\n")
+    assert done.returncode == 0 and "13130" in done.stdout, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("workflow, step, report", COUNTS, ids=COUNT_IDS)
+@pytest.mark.parametrize("last", ["", "============================ 400 skipped in 1.02s ============================\n"], ids=["no-final-line", "nothing-passed"])
+def test_a_run_whose_final_line_counts_no_pass_is_red(tmp_path, workflow, step, report, last):
+    done = _count(tmp_path, workflow, step, report, NAMED + last)
+    assert done.returncode == 1, done.stdout + done.stderr

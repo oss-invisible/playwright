@@ -3,8 +3,8 @@
 Run 43262636367 of PR 483: e2e.yml collected every `@pytest.mark.e2e` test as the runner user, and the seven tests whose lab exit is a documentation
 address added to `lo` (`ip addr add`) ERRORED: "cannot hold 198.51.100.9 on lo (needs root and iproute2 on Linux)". The gate runs them as root (`sudo -H -E
 env -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 ...`, the engine copied to /opt/ff). e2e.yml now does the same in a step of its own and leaves them out of the
-run of the runner user - not by a skip, which would be silent. The Linux e2e runs in three parts (the job `e2e-linux`, a matrix over the rows
-`wrapper.e2e.suite.linux.1` to `.3`), and the root tests run in ONE of them. This test holds them together, reading the suite's list and the rows from
+run of the runner user - not by a skip, which would be silent. The Linux e2e runs in parts (the job `e2e-linux`, a matrix over the rows
+`wrapper.e2e.suite.linux.N`), and the root tests run in ONE of them. This test holds them together, reading the suite's list and the rows from
 ci/required-suites.json and the workflow as text (PyYAML is not a dependency of this package):
 
   * the run of the runner user takes its files from the row of its part (`ci_verdict.py args --suite "wrapper.e2e.suite.linux.${{ matrix.part }}"`),
@@ -175,8 +175,8 @@ def test_a_row_of_a_part_that_holds_a_root_test_is_refused():
 
 
 def test_the_rows_of_the_parts_are_the_matrix_of_the_job():
-    assert sorted(_rows()) == ["1", "2", "3", "4", "5", "6"] and _matrix_parts(WORKFLOW.read_text(encoding="utf-8")) == ["1", "2", "3", "4", "5", "6"]
-    text = WORKFLOW.read_text(encoding="utf-8").replace("        part: [1, 2, 3, 4, 5, 6]\n", "        part: [1, 2]\n", 1)
+    assert sorted(_rows()) == sorted(str(n) for n in range(1, 12)) and _matrix_parts(WORKFLOW.read_text(encoding="utf-8")) == [str(n) for n in range(1, 12)]
+    text = WORKFLOW.read_text(encoding="utf-8").replace("        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]\n", "        part: [1, 2]\n", 1)
     assert any("is not the rows" in p for p in problems(text, _suite()))
 
 
@@ -194,7 +194,7 @@ def test_a_root_step_in_every_part_or_in_a_part_that_does_not_exist_is_refused()
     assert part in _matrix_parts(text)
     everywhere = text.replace(root, root.replace("matrix.part == %s && " % part, "", 1))
     assert any("not held to one part" in p for p in problems(everywhere, _suite()))
-    nowhere = text.replace(root, root.replace("matrix.part == %s" % part, "matrix.part == 7", 1))
+    nowhere = text.replace(root, root.replace("matrix.part == %s" % part, "matrix.part == 99", 1))
     assert any("not held to one part" in p for p in problems(nowhere, _suite()))
 
 

@@ -1,1211 +1,2016 @@
 {
- "run": "50898662923",
+ "run": "52176126166",
  "seconds": {
   "linux": {
+   "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py": [
+    12.4,
+    0.0,
+    2
+   ],
+   "tests/test_a_call_that_focuses_leaves_the_checkpoints_of_a_users_gesture_e2e.py": [
+    0.0,
+    5.6,
+    1
+   ],
+   "tests/test_a_cancelled_launch_leaves_no_thread_e2e.py": [
+    15.2,
+    0.0,
+    1
+   ],
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py": [
-    39.1,
+    41.1,
     0.0,
     4
    ],
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py": [
-    38.5,
+    34.7,
     0.0,
     5
    ],
+   "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py": [
+    17.0,
+    0.0,
+    2
+   ],
+   "tests/test_a_change_of_zone_and_language_in_the_persona_file_reaches_the_realm_of_a_removed_frame_and_of_a_closed_popup_e2e.py": [
+    45.8,
+    0.0,
+    4
+   ],
+   "tests/test_a_chosen_file_has_the_type_a_windows_machine_gives_it_e2e.py": [
+    0.0,
+    5.5,
+    1
+   ],
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py": [
-    9.5,
+    5.5,
     0.0,
     1
    ],
+   "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py": [
+    93.9,
+    0.0,
+    12
+   ],
+   "tests/test_a_click_that_closes_its_page_e2e.py": [
+    39.6,
+    0.0,
+    4
+   ],
+   "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py": [
+    77.6,
+    0.0,
+    3
+   ],
    "tests/test_a_click_under_the_login_autocomplete_list_reaches_the_page_e2e.py": [
-    28.6,
+    36.6,
     0.0,
     3
    ],
    "tests/test_a_click_waits_for_the_navigation_it_plans_e2e.py": [
-    29.2,
+    31.3,
     0.0,
     3
    ],
    "tests/test_a_click_whose_release_the_client_holds_keeps_its_activation_e2e.py": [
-    9.4,
+    7.2,
     0.0,
     1
    ],
    "tests/test_a_closed_browser_leaves_the_others_alone_e2e.py": [
-    9.8,
+    9.3,
+    0.0,
+    1
+   ],
+   "tests/test_a_closed_page_leaves_no_window_alive_e2e.py": [
+    17.4,
     0.0,
     1
    ],
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py": [
-    268.6,
+    272.6,
     0.0,
     8
    ],
    "tests/test_a_context_init_script_runs_once_e2e.py": [
-    8.8,
+    8.7,
     0.0,
     1
    ],
    "tests/test_a_context_language_is_the_accept_language_of_every_request_e2e.py": [
-    10.7,
+    11.0,
     0.0,
     1
    ],
    "tests/test_a_context_route_leaves_the_cache_on_e2e.py": [
-    12.4,
+    5.8,
     0.0,
     1
    ],
    "tests/test_a_context_that_ends_leaves_no_process_e2e.py": [
-    24.9,
+    28.2,
+    0.0,
+    1
+   ],
+   "tests/test_a_context_user_agent_is_on_every_request_of_the_context_e2e.py": [
+    11.0,
+    0.0,
+    5
+   ],
+   "tests/test_a_context_with_a_proxy_of_its_own_reads_the_zone_of_its_new_exit_e2e.py": [
+    6.6,
+    0.0,
+    1
+   ],
+   "tests/test_a_cookie_of_each_samesite_reaches_page_and_server_e2e.py": [
+    8.8,
     0.0,
     1
    ],
    "tests/test_a_cors_preflight_is_not_a_request_of_the_page_e2e.py": [
-    18.0,
+    17.3,
     0.0,
     2
    ],
+   "tests/test_a_data_channel_closes_as_on_retail_e2e.py": [
+    16.5,
+    0.0,
+    1
+   ],
    "tests/test_a_declared_webgl_extension_survives_its_use_e2e.py": [
-    7.3,
+    7.6,
+    0.0,
+    1
+   ],
+   "tests/test_a_dialog_and_a_file_take_the_time_of_a_hand_and_one_click_is_one_click_e2e.py": [
+    29.1,
+    0.0,
+    3
+   ],
+   "tests/test_a_doh_that_goes_mute_e2e.py": [
+    0.0,
+    116.8,
+    18
+   ],
+   "tests/test_a_drag_inside_a_popup_ends_on_the_popup_e2e.py": [
+    7.0,
     0.0,
     1
    ],
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py": [
-    27.9,
+    40.6,
     0.0,
     4
+   ],
+   "tests/test_a_drag_lands_where_a_hand_would_e2e.py": [
+    109.1,
+    0.0,
+    12
+   ],
+   "tests/test_a_drag_past_the_block_selects_as_on_retail_e2e.py": [
+    0.0,
+    10.5,
+    1
+   ],
+   "tests/test_a_failed_lookup_on_the_name_road_goes_on_by_name_e2e.py": [
+    0.0,
+    14.7,
+    1
    ],
    "tests/test_a_field_is_typed_after_a_pause.py": [
     0.0,
-    19.2,
+    19.1,
     2
    ],
    "tests/test_a_file_chooser_reaches_every_client_e2e.py": [
-    66.5,
+    48.5,
     0.0,
     10
    ],
-   "tests/test_a_frame_of_another_site_answers_after_its_top_page_held_its_thread_e2e.py": [
-    10.0,
+   "tests/test_a_file_url_of_a_drive_letter_e2e.py": [
+    6.0,
     0.0,
     1
    ],
-   "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py": [
-    68.2,
+   "tests/test_a_font_with_cjk_bitmap_strikes_measures_as_on_windows_e2e.py": [
+    0.0,
+    16.8,
+    2
+   ],
+   "tests/test_a_frame_of_another_site_answers_after_its_top_page_held_its_thread_e2e.py": [
+    7.5,
+    0.0,
+    1
+   ],
+   "tests/test_a_frame_of_another_site_is_told_the_same_contexts_as_one_of_the_same_site_e2e.py": [
+    35.8,
     0.0,
     4
    ],
+   "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py": [
+    45.1,
+    0.0,
+    4
+   ],
+   "tests/test_a_goto_during_a_change_of_process_is_not_aborted_e2e.py": [
+    58.5,
+    0.0,
+    1
+   ],
    "tests/test_a_goto_to_a_refused_port_ends_with_its_reason_e2e.py": [
-    9.2,
+    5.7,
     0.0,
     1
    ],
    "tests/test_a_goto_to_a_response_with_no_document_ends_e2e.py": [
-    14.2,
+    15.5,
     0.0,
     2
    ],
    "tests/test_a_granted_permission_is_the_one_the_page_asks_for_e2e.py": [
-    22.7,
+    20.0,
     0.0,
     3
    ],
    "tests/test_a_handle_action_walks_like_a_selector_action_e2e.py": [
-    37.8,
+    35.9,
     0.0,
     3
    ],
    "tests/test_a_held_ice_port_blinds_the_loopback_checks_e2e.py": [
     0.0,
-    2.9,
+    3.1,
     1
    ],
+   "tests/test_a_hover_after_a_goto_reaches_the_element_e2e.py": [
+    22.7,
+    0.0,
+    4
+   ],
    "tests/test_a_keepalive_request_reaches_the_client_e2e.py": [
-    12.8,
+    13.8,
+    0.0,
+    2
+   ],
+   "tests/test_a_key_let_go_reaches_what_was_in_front_at_that_instant_e2e.py": [
+    20.7,
+    0.0,
+    2
+   ],
+   "tests/test_a_key_of_a_window_just_brought_forward_goes_to_its_focused_frame_e2e.py": [
+    236.0,
+    0.0,
+    8
+   ],
+   "tests/test_a_key_the_engine_refuses_ends_the_launch_e2e.py": [
+    3.3,
     0.0,
     2
    ],
    "tests/test_a_latin_letter_on_a_cyrillic_persona_e2e.py": [
-    23.2,
+    27.8,
     0.0,
     3
    ],
    "tests/test_a_launch_and_a_context_timezone_reach_the_page_e2e.py": [
-    20.1,
+    19.0,
     0.0,
     1
    ],
    "tests/test_a_launch_without_a_session_gets_one_e2e.py": [
-    47.5,
+    69.4,
     0.0,
-    3
+    4
    ],
    "tests/test_a_left_documents_body_is_evicted_e2e.py": [
-    20.1,
+    19.0,
+    0.0,
+    2
+   ],
+   "tests/test_a_link_preview_and_a_related_origin_check_leave_by_the_context_of_their_page_e2e.py": [
+    20.0,
     0.0,
     2
    ],
    "tests/test_a_message_sent_with_no_reply_is_applied_before_the_next_e2e.py": [
-    8.7,
+    6.8,
     0.0,
     1
    ],
-   "tests/test_a_mouse_click_makes_one_mousemove_on_its_point_e2e.py": [
-    17.8,
+   "tests/test_a_microtask_runs_between_two_listeners_of_an_input_event_e2e.py": [
+    13.8,
     0.0,
     2
    ],
-   "tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py": [
-    13.7,
+   "tests/test_a_mouse_click_makes_one_mousemove_on_its_point_e2e.py": [
+    18.1,
     0.0,
-    3
+    2
    ],
-   "tests/test_a_page_cannot_probe_the_juggler_e2e.py": [
-    8.7,
+   "tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py": [
     0.0,
-    3
+    14.1,
+    2
    ],
-   "tests/test_a_page_function_called_by_the_client_sees_only_page_frames_e2e.py": [
-    30.3,
-    0.0,
-    10
-   ],
-   "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py": [
-    7.2,
+   "tests/test_a_mouse_move_that_stays_on_its_pixel_reaches_no_page_e2e.py": [
+    10.6,
     0.0,
     1
    ],
+   "tests/test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse_e2e.py": [
+    0.0,
+    39.1,
+    7
+   ],
+   "tests/test_a_moving_mouse_reaches_the_page_as_on_windows_e2e.py": [
+    0.0,
+    34.7,
+    3
+   ],
+   "tests/test_a_multipart_document_loads_as_on_firefox_e2e.py": [
+    13.7,
+    0.0,
+    4
+   ],
+   "tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py": [
+    11.2,
+    0.0,
+    3
+   ],
+   "tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py": [
+    0.0,
+    52.6,
+    5
+   ],
+   "tests/test_a_new_profile_has_no_notice_above_the_page_e2e.py": [
+    52.0,
+    0.0,
+    3
+   ],
+   "tests/test_a_node_the_page_removes_under_the_pointer_is_let_go_f457_e2e.py": [
+    14.7,
+    0.0,
+    1
+   ],
+   "tests/test_a_notification_bar_takes_its_height_from_the_page_e2e.py": [
+    47.1,
+    0.0,
+    5
+   ],
+   "tests/test_a_page_cannot_probe_the_juggler_e2e.py": [
+    9.7,
+    0.0,
+    3
+   ],
+   "tests/test_a_page_covered_by_other_tabs_is_brought_forward_before_it_is_waited_on_e2e.py": [
+    34.3,
+    0.0,
+    4
+   ],
+   "tests/test_a_page_function_called_by_the_client_sees_only_page_frames_e2e.py": [
+    23.7,
+    0.0,
+    10
+   ],
+   "tests/test_a_page_hears_nothing_of_the_x_pointer_on_the_core_display_linux_e2e.py": [
+    10.5,
+    0.0,
+    1
+   ],
+   "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py": [
+    3.9,
+    0.0,
+    1
+   ],
+   "tests/test_a_page_reads_a_possible_machine_e2e.py": [
+    17.7,
+    0.0,
+    3
+   ],
    "tests/test_a_page_sees_no_pointer_event_before_the_first_input_on_the_hidden_display_e2e.py": [
-    22.5,
+    22.0,
     0.0,
     2
    ],
    "tests/test_a_page_that_moves_on_e2e.py": [
-    69.3,
+    61.1,
     0.0,
     16
    ],
+   "tests/test_a_page_whose_agents_are_not_born_reads_as_stock_e2e.py": [
+    146.2,
+    0.0,
+    11
+   ],
    "tests/test_a_pages_own_hasinstance_is_never_called_while_the_client_listens_to_console_e2e.py": [
-    41.1,
+    40.9,
     0.0,
     8
    ],
    "tests/test_a_password_field_is_as_wide_as_on_retail_windows_e2e.py": [
-    8.6,
+    24.3,
     0.0,
-    1
+    3
+   ],
+   "tests/test_a_planned_navigation_is_closed_however_it_ends_e2e.py": [
+    47.0,
+    0.0,
+    5
    ],
    "tests/test_a_pointer_event_is_handled_before_the_call_returns_e2e.py": [
-    13.7,
+    10.2,
     0.0,
     2
    ],
-   "tests/test_a_popup_is_reported_when_the_engine_says_it_is_ready_as_playwright_does_e2e.py": [
-    234.3,
+   "tests/test_a_pointer_lock_moves_the_x_pointer_only_in_front_linux_e2e.py": [
+    29.1,
     0.0,
-    14
+    3
+   ],
+   "tests/test_a_popup_is_mapped_at_its_size_on_a_display_with_a_window_manager_linux_e2e.py": [
+    18.1,
+    0.0,
+    2
+   ],
+   "tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py": [
+    0.0,
+    43.1,
+    2
+   ],
+   "tests/test_a_popup_is_reported_when_the_engine_says_it_is_ready_as_playwright_does_e2e.py": [
+    232.3,
+    0.0,
+    16
    ],
    "tests/test_a_popup_moves_and_resizes_as_declared_e2e.py": [
-    55.6,
+    39.6,
     0.0,
     4
    ],
+   "tests/test_a_popup_of_a_context_closed_right_after_it_leaves_no_window_e2e.py": [
+    29.0,
+    0.0,
+    1
+   ],
    "tests/test_a_popup_of_a_link_reaches_the_client_e2e.py": [
-    329.3,
+    261.8,
     0.0,
     32
    ],
    "tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py": [
-    420.7,
+    335.8,
     0.0,
     37
    ],
-   "tests/test_a_press_on_an_open_select_follows_windows_rollup_e2e.py": [
-    297.3,
-    0.0,
-    30
-   ],
-   "tests/test_a_regional_indicator_pair_measures_the_same_first_and_after_other_families_e2e.py": [
-    17.8,
-    0.0,
-    1
-   ],
-   "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py": [
-    6.9,
-    0.0,
-    1
-   ],
-   "tests/test_a_request_says_what_it_is_e2e.py": [
-    6.9,
-    0.0,
-    1
-   ],
-   "tests/test_a_screenshot_draws_the_text_of_the_bundled_fonts_as_the_content_does_e2e.py": [
-    49.3,
-    0.0,
-    6
-   ],
-   "tests/test_a_screenshot_honours_its_scale_e2e.py": [
-    50.0,
-    0.0,
-    38
-   ],
-   "tests/test_a_screenshot_refuses_what_would_touch_the_page_e2e.py": [
-    21.4,
-    0.0,
-    34
-   ],
-   "tests/test_a_select_dropdown_stays_open_after_the_release_e2e.py": [
-    40.6,
-    0.0,
-    5
-   ],
-   "tests/test_a_served_browser_answers_a_plain_client_e2e.py": [
-    5.8,
-    0.0,
-    1
-   ],
-   "tests/test_a_tiny_download_on_a_served_browser_is_saved_e2e.py": [
-    9.5,
-    0.0,
-    1
-   ],
-   "tests/test_a_turn_name_over_tcp_goes_through_the_proxy_of_the_context_e2e.py": [
-    15.9,
+   "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py": [
+    22.0,
     0.0,
     2
    ],
-   "tests/test_a_worker_comes_back_with_its_page_from_the_cache_e2e.py": [
-    75.9,
+   "tests/test_a_popup_with_a_size_keeps_it_under_a_chosen_viewport_e2e.py": [
+    10.5,
     0.0,
-    8
+    1
    ],
-   "tests/test_accept_language_on_the_wire_e2e.py": [
+   "tests/test_a_press_on_an_open_select_follows_windows_rollup_e2e.py": [
+    298.8,
+    0.0,
+    30
+   ],
+   "tests/test_a_press_the_page_answers_by_changing_is_done_f399_e2e.py": [
+    67.7,
+    0.0,
+    5
+   ],
+   "tests/test_a_profile_without_a_seed_is_the_same_machine_at_every_launch_e2e.py": [
+    29.2,
+    0.0,
+    2
+   ],
+   "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py": [
+    8.3,
+    0.0,
+    1
+   ],
+   "tests/test_a_refused_file_chooser_subscription_is_kept_e2e.py": [
     6.6,
     0.0,
     1
    ],
-   "tests/test_actions_without_a_point.py": [
-    7.3,
+   "tests/test_a_refused_road_reaches_the_caller_e2e.py": [
+    4.1,
     0.0,
     1
    ],
-   "tests/test_add_script_tag.py": [
-    41.6,
-    0.0,
-    6
-   ],
-   "tests/test_an_add_on_redirect_to_its_bundled_resource_loads_the_page_e2e.py": [
-    18.4,
-    0.0,
-    2
-   ],
-   "tests/test_an_element_handle_serves_every_method_of_the_client_e2e.py": [
-    44.8,
-    0.0,
-    30
-   ],
-   "tests/test_an_isolated_page_and_the_next_e2e.py": [
-    10.0,
+   "tests/test_a_regional_indicator_pair_measures_the_same_first_and_after_other_families_e2e.py": [
+    19.8,
     0.0,
     1
    ],
-   "tests/test_audio_context_values_are_declared_e2e.py": [
-    15.3,
-    0.0,
-    1
-   ],
-   "tests/test_audio_noise_e2e.py": [
-    41.5,
-    0.0,
-    1
-   ],
-   "tests/test_audio_sample_rate_is_declared_e2e.py": [
-    15.6,
-    0.0,
-    1
-   ],
-   "tests/test_browser_output_is_drained.py": [
-    6.9,
-    0.0,
-    1
-   ],
-   "tests/test_bundle_font_names_e2e.py": [
-    16.7,
-    0.0,
-    1
-   ],
-   "tests/test_bypass_csp_e2e.py": [
-    17.8,
-    0.0,
-    1
-   ],
-   "tests/test_caller_world_handles_e2e.py": [
-    91.9,
-    0.0,
-    13
-   ],
-   "tests/test_canvas_create_pattern_projection_e2e.py": [
-    22.4,
-    0.0,
-    5
-   ],
-   "tests/test_canvas_measure_text_metrics_e2e.py": [
-    15.6,
-    0.0,
-    1
-   ],
-   "tests/test_canvas_reads_as_drawn.py": [
-    73.8,
-    0.0,
-    8
-   ],
-   "tests/test_canvas_render_stealth.py": [
-    7.1,
-    0.0,
-    1
-   ],
-   "tests/test_click_rhythm.py": [
-    8.9,
-    0.0,
-    1
-   ],
-   "tests/test_closing_one_of_four_browsers_does_not_hold_the_loop_e2e.py": [
-    25.1,
-    15.1,
-    9
-   ],
-   "tests/test_context_locale_e2e.py": [
-    121.5,
-    0.0,
-    13
-   ],
-   "tests/test_context_proxy_only_resolves_by_doh_e2e.py": [
-    9.5,
-    0.0,
-    1
-   ],
-   "tests/test_control_a_selects_all_in_a_field_e2e.py": [
-    37.7,
-    0.0,
-    20
-   ],
-   "tests/test_cross_origin_iframe.py": [
-    60.8,
-    0.0,
-    7
-   ],
-   "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": [
-    50.3,
+   "tests/test_a_reload_answers_with_the_new_document_e2e.py": [
+    17.3,
     0.0,
     3
    ],
-   "tests/test_declared_host_network_e2e.py": [
-    44.1,
-    5.7,
+   "tests/test_a_repeated_response_header_keeps_its_lines_e2e.py": [
+    8.0,
+    0.0,
+    1
+   ],
+   "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py": [
+    6.0,
+    0.0,
+    1
+   ],
+   "tests/test_a_request_says_what_it_is_e2e.py": [
+    4.2,
+    0.0,
+    1
+   ],
+   "tests/test_a_route_url_of_another_protocol_leaves_the_browser_alive_e2e.py": [
+    15.7,
+    0.0,
+    2
+   ],
+   "tests/test_a_screenshot_draws_the_text_of_the_bundled_fonts_as_the_content_does_e2e.py": [
+    37.2,
+    0.0,
     6
    ],
-   "tests/test_detectors_e2e.py": [
-    52.9,
+   "tests/test_a_screenshot_honours_its_scale_e2e.py": [
+    41.9,
+    0.0,
+    38
+   ],
+   "tests/test_a_screenshot_refuses_what_would_touch_the_page_e2e.py": [
+    21.7,
+    0.0,
+    34
+   ],
+   "tests/test_a_second_press_on_the_control_does_not_move_the_mouse_e2e.py": [
+    16.9,
+    0.0,
+    2
+   ],
+   "tests/test_a_select_dropdown_stays_open_after_the_release_e2e.py": [
+    50.2,
     0.0,
     5
    ],
-   "tests/test_doh_through_the_proxy_e2e.py": [
-    72.9,
+   "tests/test_a_selector_engine_of_the_callers_is_refused_e2e.py": [
+    14.9,
     0.0,
-    10
-   ],
-   "tests/test_doh_under_stress_e2e.py": [
-    11.7,
-    6.3,
     2
    ],
-   "tests/test_dom_iterables_from_evaluate_e2e.py": [
-    69.2,
+   "tests/test_a_served_browser_answers_a_plain_client_e2e.py": [
+    5.9,
     0.0,
-    7
+    1
    ],
-   "tests/test_download_is_intercepted_e2e.py": [
-    35.2,
+   "tests/test_a_site_with_no_https_is_opened_by_goto_e2e.py": [
+    316.0,
+    0.0,
+    60
+   ],
+   "tests/test_a_tag_stock_raises_where_ours_answers_e2e.py": [
+    13.5,
+    0.0,
+    1
+   ],
+   "tests/test_a_tag_the_policy_refuses_raises_e2e.py": [
+    38.6,
     0.0,
     4
    ],
-   "tests/test_drag_motion.py": [
-    11.7,
+   "tests/test_a_tagged_image_reads_as_on_retail_e2e.py": [
+    7.5,
     0.0,
     1
    ],
-   "tests/test_e2e.py": [
-    19.1,
-    0.0,
-    14
-   ],
-   "tests/test_element_handle_actions.py": [
-    20.7,
+   "tests/test_a_tiny_download_on_a_served_browser_is_saved_e2e.py": [
+    10.5,
     0.0,
     1
    ],
-   "tests/test_element_screenshot_e2e.py": [
+   "tests/test_a_turn_name_over_tcp_goes_through_the_proxy_of_the_context_e2e.py": [
     16.8,
     0.0,
     2
    ],
-   "tests/test_every_argument_reaches_the_page_e2e.py": [
-    36.5,
+   "tests/test_a_viewport_asked_of_the_core_alone_chooses_the_screen_e2e.py": [
+    3.9,
     0.0,
-    25
-   ],
-   "tests/test_every_page_draws_its_own_acts.py": [
-    0.0,
-    14.1,
     1
    ],
-   "tests/test_every_reader_of_a_webgl_canvas_agrees_e2e.py": [
-    57.9,
+   "tests/test_a_viewport_restores_the_window_as_retail_e2e.py": [
+    173.4,
     0.0,
-    3
+    14
    ],
-   "tests/test_expose_binding_e2e.py": [
-    110.5,
+   "tests/test_a_waiting_passkey_request_takes_the_focus_of_its_page_as_on_retail_e2e.py": [
+    0.0,
+    45.1,
+    4
+   ],
+   "tests/test_a_worker_answers_a_page_that_waits_for_it_as_on_retail_e2e.py": [
+    14.4,
+    0.0,
+    1
+   ],
+   "tests/test_a_worker_comes_back_with_its_page_from_the_cache_e2e.py": [
+    56.0,
+    0.0,
+    8
+   ],
+   "tests/test_a_worker_measuring_text_while_the_page_lays_it_out_does_not_hang_e2e.py": [
+    31.0,
+    0.0,
+    1
+   ],
+   "tests/test_accept_language_on_the_wire_e2e.py": [
+    3.6,
+    0.0,
+    1
+   ],
+   "tests/test_actions_without_a_point.py": [
+    7.1,
+    0.0,
+    1
+   ],
+   "tests/test_add_script_tag.py": [
+    47.7,
+    0.0,
+    6
+   ],
+   "tests/test_an_add_on_redirect_to_its_bundled_resource_loads_the_page_e2e.py": [
+    41.0,
+    0.0,
+    4
+   ],
+   "tests/test_an_element_handle_serves_every_method_of_the_client_e2e.py": [
+    45.0,
+    0.0,
+    33
+   ],
+   "tests/test_an_engine_that_is_killed_ends_the_browser_e2e.py": [
+    5.0,
+    0.0,
+    1
+   ],
+   "tests/test_an_error_in_the_cursor_path_e2e.py": [
+    24.0,
+    0.0,
+    4
+   ],
+   "tests/test_an_evaluated_object_keeps_its_own_keys_e2e.py": [
+    9.8,
     0.0,
     13
    ],
+   "tests/test_an_exit_with_no_country_speaks_the_language_of_the_declared_zone_e2e.py": [
+    15.9,
+    0.0,
+    3
+   ],
+   "tests/test_an_inserted_text_is_born_before_the_page_sees_it_e2e.py": [
+    0.0,
+    5.1,
+    1
+   ],
+   "tests/test_an_isolated_page_and_the_next_e2e.py": [
+    9.1,
+    0.0,
+    1
+   ],
+   "tests/test_an_object_with_a_wrapped_js_object_key_is_read_no_more_than_on_stock_e2e.py": [
+    12.0,
+    0.0,
+    1
+   ],
+   "tests/test_an_offline_context_sends_nothing_from_any_scope_e2e.py": [
+    27.1,
+    0.0,
+    1
+   ],
+   "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py": [
+    0.0,
+    26.4,
+    3
+   ],
+   "tests/test_an_unfocused_window_waits_for_the_device_list_e2e.py": [
+    9.1,
+    0.0,
+    1
+   ],
+   "tests/test_audio_context_values_are_declared_e2e.py": [
+    23.3,
+    0.0,
+    2
+   ],
+   "tests/test_audio_noise_e2e.py": [
+    15.1,
+    0.0,
+    1
+   ],
+   "tests/test_audio_plays_without_a_device_e2e.py": [
+    11.1,
+    0.0,
+    1
+   ],
+   "tests/test_audio_sample_rate_is_declared_e2e.py": [
+    8.4,
+    0.0,
+    1
+   ],
+   "tests/test_browser_output_is_drained.py": [
+    5.9,
+    0.0,
+    1
+   ],
+   "tests/test_bundle_font_names_e2e.py": [
+    14.6,
+    0.0,
+    1
+   ],
+   "tests/test_bypass_csp_e2e.py": [
+    16.1,
+    0.0,
+    1
+   ],
+   "tests/test_caller_world_handles_e2e.py": [
+    93.7,
+    0.0,
+    13
+   ],
+   "tests/test_canvas_create_pattern_projection_e2e.py": [
+    20.7,
+    0.0,
+    5
+   ],
+   "tests/test_canvas_measure_text_metrics_e2e.py": [
+    11.5,
+    0.0,
+    1
+   ],
+   "tests/test_canvas_reads_as_drawn.py": [
+    56.2,
+    0.0,
+    8
+   ],
+   "tests/test_canvas_render_stealth.py": [
+    3.8,
+    0.0,
+    1
+   ],
+   "tests/test_click_rhythm.py": [
+    12.1,
+    0.0,
+    1
+   ],
+   "tests/test_close_clicks_count_as_on_windows_e2e.py": [
+    11.7,
+    0.0,
+    6
+   ],
+   "tests/test_closing_one_of_four_browsers_does_not_hold_the_loop_e2e.py": [
+    30.1,
+    15.2,
+    9
+   ],
+   "tests/test_closing_the_browser_closes_its_pages_and_contexts_e2e.py": [
+    10.3,
+    0.0,
+    2
+   ],
+   "tests/test_console_messages_in_a_dialog_and_of_a_frame_of_another_site_e2e.py": [
+    10.5,
+    4.5,
+    2
+   ],
+   "tests/test_context_locale_e2e.py": [
+    116.1,
+    0.0,
+    15
+   ],
+   "tests/test_context_proxy_only_resolves_by_doh_e2e.py": [
+    33.6,
+    0.0,
+    4
+   ],
+   "tests/test_control_a_selects_all_in_a_field_e2e.py": [
+    39.0,
+    0.0,
+    20
+   ],
+   "tests/test_copied_html_is_shaped_as_on_windows_e2e.py": [
+    0.0,
+    28.4,
+    3
+   ],
+   "tests/test_cross_origin_iframe.py": [
+    44.1,
+    0.0,
+    7
+   ],
+   "tests/test_css_generics_are_the_windows_font_prefs_e2e.py": [
+    5.3,
+    0.0,
+    1
+   ],
+   "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": [
+    40.8,
+    0.0,
+    4
+   ],
+   "tests/test_declared_host_network_e2e.py": [
+    47.1,
+    5.5,
+    6
+   ],
+   "tests/test_detectors_e2e.py": [
+    39.9,
+    0.0,
+    5
+   ],
+   "tests/test_doh_through_the_proxy_e2e.py": [
+    67.9,
+    49.6,
+    16
+   ],
+   "tests/test_doh_under_stress_e2e.py": [
+    9.5,
+    5.8,
+    2
+   ],
+   "tests/test_dom_iterables_from_evaluate_e2e.py": [
+    38.9,
+    0.0,
+    7
+   ],
+   "tests/test_download_is_intercepted_e2e.py": [
+    104.8,
+    0.0,
+    4
+   ],
+   "tests/test_drag_motion.py": [
+    11.3,
+    0.0,
+    1
+   ],
+   "tests/test_drm_decoding_info_is_the_declared_one_e2e.py": [
+    7.0,
+    0.0,
+    1
+   ],
+   "tests/test_e2e.py": [
+    18.4,
+    0.0,
+    14
+   ],
+   "tests/test_element_handle_actions.py": [
+    20.1,
+    0.0,
+    1
+   ],
+   "tests/test_element_screenshot_e2e.py": [
+    16.4,
+    0.0,
+    2
+   ],
+   "tests/test_every_argument_reaches_the_page_e2e.py": [
+    35.0,
+    0.0,
+    25
+   ],
+   "tests/test_every_declared_codec_plays_e2e.py": [
+    26.2,
+    0.0,
+    1
+   ],
+   "tests/test_every_page_draws_its_own_acts.py": [
+    0.0,
+    13.8,
+    1
+   ],
+   "tests/test_every_reader_of_a_webgl_canvas_agrees_e2e.py": [
+    47.7,
+    0.0,
+    3
+   ],
+   "tests/test_every_road_reads_one_value_e2e.py": [
+    0.0,
+    120.3,
+    8
+   ],
+   "tests/test_every_scope_of_a_context_says_the_online_state_of_the_context_e2e.py": [
+    13.0,
+    0.0,
+    1
+   ],
+   "tests/test_expose_binding_e2e.py": [
+    107.6,
+    0.0,
+    16
+   ],
    "tests/test_exslt_date_time_through_an_imported_stylesheet_is_in_the_declared_zone_e2e.py": [
-    15.4,
+    12.5,
     0.0,
     1
    ],
    "tests/test_fakeweb_p2_e2e.py": [
-    91.3,
-    35.4,
+    70.8,
+    30.4,
     3
    ],
    "tests/test_fakeweb_p4_e2e.py": [
-    207.3,
+    244.4,
     0.0,
     5
    ],
    "tests/test_file_chooser.py": [
-    51.7,
+    53.4,
     0.0,
-    5
+    6
    ],
    "tests/test_fingerprint_consistency.py": [
-    13.5,
+    13.1,
     0.0,
     65
    ],
    "tests/test_fingerprint_surface.py": [
-    51.4,
+    34.1,
     0.0,
     18
    ],
    "tests/test_fission_frames_dialogs_downloads_popups_e2e.py": [
-    64.6,
+    46.9,
     0.0,
     22
    ],
    "tests/test_fission_frames_history_and_processes_e2e.py": [
-    69.5,
+    79.3,
     0.0,
-    5
+    7
    ],
    "tests/test_fission_frames_route_and_bindings_e2e.py": [
-    56.6,
+    39.4,
     0.0,
     20
    ],
    "tests/test_fission_frames_tree_input_and_pixels_e2e.py": [
-    290.7,
+    274.6,
     0.0,
     25
    ],
    "tests/test_fission_frames_workers_storage_and_special_frames_e2e.py": [
-    42.4,
+    40.9,
     0.0,
     9
    ],
    "tests/test_fission_identity_parity_e2e.py": [
-    40.4,
+    46.1,
     0.0,
     18
    ],
    "tests/test_fission_iframe_crash_e2e.py": [
-    14.0,
+    20.5,
     0.0,
-    1
+    2
    ],
    "tests/test_fission_strategy1_bench.py": [
-    190.2,
+    185.4,
     0.0,
     18
    ],
    "tests/test_focus_survives_os_deactivation_e2e.py": [
     0.0,
-    16.2,
+    12.7,
     1
    ],
    "tests/test_frames_outlive_the_back_forward_cache_e2e.py": [
-    6.8,
+    7.1,
     0.0,
     1
    ],
    "tests/test_fullscreen_without_wm_e2e.py": [
-    20.5,
+    19.6,
     0.0,
     1
    ],
    "tests/test_geolocation_reads_nothing_of_the_host_windows_e2e.py": [
-    8.9,
+    13.3,
+    0.0,
+    2
+   ],
+   "tests/test_get_by_test_id_reads_the_attribute_the_client_set_e2e.py": [
+    7.7,
     0.0,
     1
    ],
    "tests/test_goto_and_every_way_it_is_stopped_e2e.py": [
     0.0,
-    75.7,
+    61.5,
     11
    ],
-   "tests/test_goto_answers_on_the_committed_document_as_on_stock_e2e.py": [
-    10.9,
+   "tests/test_goto_answers_an_error_status_with_no_body_e2e.py": [
+    39.3,
     0.0,
-    1
+    18
    ],
    "tests/test_goto_networkidle_after_spa_e2e.py": [
-    12.4,
+    9.6,
     0.0,
     1
    ],
    "tests/test_goto_script_redirect_e2e.py": [
-    8.3,
+    5.1,
     0.0,
     1
    ],
    "tests/test_goto_to_the_same_url_e2e.py": [
-    134.6,
+    176.4,
     0.0,
     10
    ],
    "tests/test_hardware_values_are_declared_e2e.py": [
-    59.4,
+    51.8,
     0.0,
     3
    ],
    "tests/test_hidden_display_linux.py": [
-    18.9,
+    23.0,
     0.0,
     1
    ],
    "tests/test_http3_through_the_proxy_e2e.py": [
-    100.7,
+    105.8,
     0.0,
     6
    ],
    "tests/test_ice_names_by_the_context_proxy_e2e.py": [
-    8.9,
+    8.3,
     0.0,
     1
    ],
    "tests/test_ignore_https_errors_e2e.py": [
-    8.7,
+    6.0,
     0.0,
     1
    ],
    "tests/test_injected_node_surface.py": [
-    16.6,
+    14.5,
     0.0,
     2
    ],
    "tests/test_input_is_born_before_the_page_sees_it_e2e.py": [
-    0.0,
-    10.4,
-    1
+    16.3,
+    16.4,
+    3
    ],
    "tests/test_input_reaches_the_top_and_a_frame_of_another_site_at_every_scale_e2e.py": [
-    48.6,
+    30.1,
     0.0,
     4
    ],
    "tests/test_ipv6_literal_connect_e2e.py": [
-    28.7,
+    28.9,
     0.0,
     3
    ],
    "tests/test_juggler_actions.py": [
-    199.6,
+    200.9,
     0.0,
     20
    ],
    "tests/test_juggler_connection.py": [
-    9.7,
+    6.1,
     0.0,
     2
    ],
    "tests/test_juggler_event_listeners.py": [
-    23.8,
+    27.1,
     0.0,
     1
    ],
    "tests/test_juggler_injected.py": [
-    45.6,
+    37.4,
     0.0,
     7
    ],
    "tests/test_juggler_lifecycle_e2e.py": [
-    6.8,
+    8.4,
     0.0,
     1
    ],
    "tests/test_juggler_posix_pipe.py": [
-    7.2,
+    5.4,
     0.0,
     1
    ],
    "tests/test_juggler_transport.py": [
-    143.8,
+    154.6,
     0.0,
     17
    ],
    "tests/test_key_delay_reaches_the_keyboard.py": [
     0.0,
-    4.6,
+    4.3,
     1
    ],
    "tests/test_keyboard_rhythm.py": [
-    13.3,
-    0.0,
-    1
-   ],
-   "tests/test_long_session_e2e.py": [
-    11.0,
-    0.0,
-    1
-   ],
-   "tests/test_mouse.py": [
-    111.2,
-    0.0,
-    12
-   ],
-   "tests/test_mouse_events_keep_their_values_e2e.py": [
     10.4,
     0.0,
     1
    ],
+   "tests/test_long_session_e2e.py": [
+    10.6,
+    0.0,
+    1
+   ],
+   "tests/test_mouse.py": [
+    98.7,
+    0.0,
+    12
+   ],
+   "tests/test_mouse_events_keep_their_values_e2e.py": [
+    10.7,
+    0.0,
+    1
+   ],
+   "tests/test_moving_a_maximized_popup_restores_it_e2e.py": [
+    9.5,
+    0.0,
+    1
+   ],
+   "tests/test_moving_or_resizing_a_maximized_window_reads_as_retail_e2e.py": [
+    0.0,
+    11.5,
+    2
+   ],
    "tests/test_native_line_endings_are_windows_e2e.py": [
-    7.6,
+    7.4,
     0.0,
     1
    ],
    "tests/test_navigation_across_processes_e2e.py": [
-    42.1,
+    45.4,
     0.0,
     5
    ],
    "tests/test_navigation_response.py": [
     0.0,
-    4.4,
+    3.2,
     1
    ],
    "tests/test_nested_frame_actions.py": [
-    521.3,
+    466.3,
     0.0,
     43
    ],
    "tests/test_networkidle_reaches_the_client_e2e.py": [
-    10.9,
+    15.4,
     0.0,
-    1
+    2
    ],
    "tests/test_networkidle_through_a_served_browser_with_routes_e2e.py": [
-    346.0,
+    299.2,
     0.0,
     21
    ],
    "tests/test_new_page_defaults.py": [
-    7.3,
+    9.2,
     0.0,
     1
    ],
    "tests/test_no_fontconfig_file_of_the_host_is_opened_and_the_screenshot_draws_the_bundle_linux_e2e.py": [
-    20.3,
+    24.4,
     0.0,
     4
    ],
+   "tests/test_no_motion_sensor_event_reaches_a_page_e2e.py": [
+    16.0,
+    0.0,
+    1
+   ],
    "tests/test_no_popup_is_left_when_a_page_closes_e2e.py": [
-    21.1,
+    26.1,
     0.0,
     3
    ],
    "tests/test_nothing_leaves_but_the_proxy_e2e.py": [
-    174.4,
+    155.1,
     0.0,
     12
    ],
    "tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py": [
-    367.2,
+    356.1,
     0.0,
     28
    ],
    "tests/test_nothing_of_a_context_leaves_the_windows_and_the_ocsp_e2e.py": [
-    159.4,
+    130.4,
     0.0,
     14
    ],
+   "tests/test_one_language_per_profile_in_popups_and_new_service_workers_e2e.py": [
+    20.4,
+    0.0,
+    3
+   ],
    "tests/test_oop_frame_element.py": [
-    95.5,
+    77.9,
     0.0,
     11
    ],
    "tests/test_oop_frame_geometry.py": [
-    84.5,
+    65.5,
     0.0,
     9
    ],
-   "tests/test_page_element_atoms_run_in_a_sandbox_e2e.py": [
-    9.4,
+   "tests/test_opfs_names_refuse_a_backslash_e2e.py": [
+    7.2,
     0.0,
     1
    ],
+   "tests/test_page_element_atoms_run_in_a_sandbox_e2e.py": [
+    7.2,
+    0.0,
+    1
+   ],
+   "tests/test_page_evaluate_formats_as_the_page_and_the_retail_of_the_language_e2e.py": [
+    24.3,
+    0.0,
+    4
+   ],
    "tests/test_page_number_follows_the_call.py": [
-    44.5,
+    37.3,
     0.0,
     2
    ],
    "tests/test_persistent_profile_keeps_state.py": [
-    12.3,
+    6.0,
+    0.0,
+    1
+   ],
+   "tests/test_playready_names_answer_like_windows_e2e.py": [
+    7.6,
     0.0,
     1
    ],
    "tests/test_pointer_position.py": [
-    35.4,
+    20.3,
     0.0,
     4
    ],
    "tests/test_popup_destinations_e2e.py": [
-    125.9,
+    115.4,
     0.0,
     16
    ],
    "tests/test_popup_geometry_is_the_declared_frame_e2e.py": [
-    41.6,
+    34.6,
     0.0,
     2
    ],
    "tests/test_popup_pages.py": [
-    113.4,
+    87.5,
     0.0,
     12
    ],
    "tests/test_popups_reach_the_client_e2e.py": [
-    134.3,
+    130.2,
     0.0,
     34
    ],
    "tests/test_preload_newtab_turns_the_privileged_about_process_off_e2e.py": [
-    23.2,
+    21.4,
     0.0,
     2
    ],
    "tests/test_proxy_http_auth_e2e.py": [
-    10.5,
+    8.3,
     0.0,
     2
    ],
    "tests/test_proxy_reaches_the_browser.py": [
-    14.2,
+    16.6,
     0.0,
     4
    ],
    "tests/test_proxy_socks_auth_e2e.py": [
-    5.3,
+    5.6,
     0.0,
     1
    ],
    "tests/test_realness_behind_a_declared_exit_e2e.py": [
-    92.0,
+    75.6,
     0.0,
     43
    ],
    "tests/test_request_gc_releases_the_pages_the_cache_holds_e2e.py": [
-    9.8,
+    9.3,
     0.0,
     1
    ],
    "tests/test_requestless_navigation.py": [
-    29.2,
+    31.2,
     0.0,
     4
    ],
    "tests/test_resolver_race_e2e.py": [
-    45.4,
+    33.9,
     0.0,
     3
    ],
    "tests/test_route_abort_code.py": [
-    14.1,
+    12.5,
     0.0,
     2
    ],
    "tests/test_route_e2e.py": [
-    28.4,
+    31.7,
     0.0,
     4
    ],
    "tests/test_route_header_order_e2e.py": [
-    33.3,
+    30.3,
     0.0,
     3
    ],
    "tests/test_route_post_data_e2e.py": [
-    21.9,
+    23.1,
     0.0,
     3
    ],
    "tests/test_route_sends_a_navigation_elsewhere_e2e.py": [
-    14.6,
+    13.2,
     0.0,
     2
    ],
    "tests/test_route_superseded_e2e.py": [
-    33.2,
+    38.5,
     0.0,
     4
    ],
+   "tests/test_routed_navigations_of_twice_as_many_contexts_as_workers_e2e.py": [
+    12.8,
+    0.0,
+    1
+   ],
    "tests/test_same_document_goto_e2e.py": [
-    7.8,
+    6.3,
     0.0,
     1
    ],
    "tests/test_same_document_navigation.py": [
-    9.1,
+    6.8,
     0.0,
     1
    ],
    "tests/test_screencast.py": [
-    105.3,
+    19.3,
     0.0,
     2
    ],
    "tests/test_screencast_stop_e2e.py": [
-    9.6,
+    12.2,
     0.0,
     1
    ],
    "tests/test_screenshot_looks_where_you_are.py": [
-    7.5,
+    8.0,
     0.0,
     6
    ],
    "tests/test_screenshot_of_text_returns_linux_e2e.py": [
     0.0,
-    7.9,
+    6.6,
     2
    ],
    "tests/test_script_cache_written_is_adopted_e2e.py": [
-    15.0,
+    10.6,
     0.0,
     1
    ],
    "tests/test_scroll_into_view.py": [
-    31.3,
+    38.2,
     0.0,
     5
    ],
    "tests/test_scroll_only_if_needed_e2e.py": [
-    22.4,
+    24.5,
     0.0,
     3
    ],
    "tests/test_security_state_engine_e2e.py": [
-    53.8,
+    54.7,
     0.0,
-    4
+    6
    ],
    "tests/test_service_worker.py": [
-    7.3,
+    9.7,
     0.0,
     5
    ],
    "tests/test_service_worker_controller_e2e.py": [
-    13.3,
-    0.0,
-    2
-   ],
-   "tests/test_service_workers_blocked.py": [
-    48.7,
-    0.0,
-    4
-   ],
-   "tests/test_set_input_files_payloads.py": [
-    7.9,
-    0.0,
-    1
-   ],
-   "tests/test_set_offline_e2e.py": [
-    14.5,
-    0.0,
-    2
-   ],
-   "tests/test_shadow_trusted_input.py": [
-    90.3,
-    0.0,
-    12
-   ],
-   "tests/test_software_compositing_is_declared_e2e.py": [
-    26.3,
+    25.4,
     0.0,
     3
    ],
-   "tests/test_strict_and_force.py": [
-    21.5,
+   "tests/test_service_workers_blocked.py": [
+    29.3,
     0.0,
-    2
+    4
    ],
-   "tests/test_the_association_is_ready_when_the_peerconnection_is_born_e2e.py": [
-    0.0,
-    16.2,
-    1
-   ],
-   "tests/test_the_branding_a_page_loads_is_the_declared_archive_e2e.py": [
-    16.0,
-    0.0,
-    1
-   ],
-   "tests/test_the_callers_code_is_not_counted_e2e.py": [
-    65.3,
+   "tests/test_set_content_waits_for_the_new_document_e2e.py": [
+    57.0,
     0.0,
     8
    ],
-   "tests/test_the_callers_code_runs_once_e2e.py": [
-    8.4,
-    0.0,
-    4
-   ],
-   "tests/test_the_close_returns_when_the_browser_has_exited_e2e.py": [
-    7.3,
-    0.0,
-    1
-   ],
-   "tests/test_the_coverage_levels_of_a_multisample_edge_follow_the_count_the_host_allocates_e2e.py": [
-    46.1,
-    0.0,
-    5
-   ],
-   "tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py": [
-    29.6,
-    0.0,
-    3
-   ],
-   "tests/test_the_device_enumeration_takes_the_declared_time_e2e.py": [
-    0.0,
-    25.1,
-    4
-   ],
-   "tests/test_the_engine_is_born_in_the_job_e2e.py": [
-    13.4,
-    0.0,
-    2
-   ],
-   "tests/test_the_evaluated_code_has_no_debugger_name_e2e.py": [
-    7.7,
-    0.0,
-    1
-   ],
-   "tests/test_the_favicon_stays_out_of_sight_e2e.py": [
-    16.1,
-    0.0,
-    2
-   ],
-   "tests/test_the_font_list_is_the_bundle_e2e.py": [
-    11.7,
-    0.0,
-    1
-   ],
-   "tests/test_the_host_fontconfig_rules_do_not_reach_the_text_pixels_linux_e2e.py": [
-    48.6,
-    0.0,
-    3
-   ],
-   "tests/test_the_host_gl_probe_runs_only_on_an_undeclared_engine_linux_e2e.py": [
-    48.2,
-    0.0,
-    2
-   ],
-   "tests/test_the_hosts_file_of_the_host_is_never_read_e2e.py": [
-    20.6,
-    0.0,
-    2
-   ],
-   "tests/test_the_launch_counter_is_one_plain_get_before_any_page_e2e.py": [
+   "tests/test_set_input_files_payloads.py": [
     5.7,
     0.0,
     1
    ],
+   "tests/test_set_offline_e2e.py": [
+    10.8,
+    0.0,
+    2
+   ],
+   "tests/test_shadow_trusted_input.py": [
+    74.8,
+    0.0,
+    12
+   ],
+   "tests/test_software_compositing_is_declared_e2e.py": [
+    30.9,
+    0.0,
+    3
+   ],
+   "tests/test_speech_recognition_as_retail_e2e.py": [
+    106.3,
+    155.9,
+    9
+   ],
+   "tests/test_strict_and_force.py": [
+    15.8,
+    0.0,
+    2
+   ],
+   "tests/test_text_with_no_lang_takes_the_language_of_its_context_e2e.py": [
+    6.5,
+    0.0,
+    1
+   ],
+   "tests/test_the_ab_realm_canvases_are_those_of_retail_e2e.py": [
+    12.9,
+    0.0,
+    1
+   ],
+   "tests/test_the_association_is_ready_when_the_peerconnection_is_born_e2e.py": [
+    0.0,
+    8.2,
+    1
+   ],
+   "tests/test_the_beacon_of_a_closing_tab_arrives_e2e.py": [
+    8.1,
+    0.0,
+    1
+   ],
+   "tests/test_the_branding_a_page_loads_is_the_declared_archive_e2e.py": [
+    11.8,
+    0.0,
+    1
+   ],
+   "tests/test_the_browser_answers_only_its_own_client_e2e.py": [
+    26.8,
+    0.0,
+    2
+   ],
+   "tests/test_the_browser_starts_with_a_home_it_cannot_write_linux_e2e.py": [
+    11.2,
+    0.0,
+    2
+   ],
+   "tests/test_the_callers_code_is_not_counted_e2e.py": [
+    44.7,
+    0.0,
+    8
+   ],
+   "tests/test_the_callers_code_runs_once_e2e.py": [
+    10.1,
+    0.0,
+    4
+   ],
+   "tests/test_the_certificate_status_request_of_a_context_leaves_as_its_own_e2e.py": [
+    13.5,
+    0.0,
+    1
+   ],
+   "tests/test_the_chrome_above_the_page_is_the_declared_one_e2e.py": [
+    60.5,
+    0.0,
+    8
+   ],
+   "tests/test_the_client_reads_every_document_from_its_first_command_e2e.py": [
+    31.2,
+    0.0,
+    12
+   ],
+   "tests/test_the_close_returns_when_the_browser_has_exited_e2e.py": [
+    51.2,
+    0.0,
+    2
+   ],
+   "tests/test_the_coverage_levels_of_a_multisample_edge_follow_the_count_the_host_allocates_e2e.py": [
+    32.1,
+    0.0,
+    5
+   ],
+   "tests/test_the_cursor_node_is_built_at_the_first_movement_e2e.py": [
+    33.4,
+    0.0,
+    4
+   ],
+   "tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py": [
+    51.3,
+    0.0,
+    5
+   ],
+   "tests/test_the_device_enumeration_takes_the_declared_time_e2e.py": [
+    0.0,
+    30.3,
+    5
+   ],
+   "tests/test_the_drawn_cursor_changes_nothing_a_page_reads_e2e.py": [
+    164.2,
+    0.0,
+    2
+   ],
+   "tests/test_the_editing_keys_move_as_on_retail_windows_e2e.py": [
+    0.0,
+    6.0,
+    1
+   ],
+   "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py": [
+    8.4,
+    0.0,
+    1
+   ],
+   "tests/test_the_engine_is_born_in_the_job_e2e.py": [
+    11.5,
+    0.0,
+    2
+   ],
+   "tests/test_the_evaluated_code_has_no_debugger_name_e2e.py": [
+    5.6,
+    0.0,
+    1
+   ],
+   "tests/test_the_favicon_stays_out_of_sight_e2e.py": [
+    15.1,
+    0.0,
+    2
+   ],
+   "tests/test_the_first_frames_after_a_still_page_fall_on_the_display_grid_e2e.py": [
+    0.0,
+    78.1,
+    1
+   ],
+   "tests/test_the_first_gesture_after_a_navigation_reaches_the_new_page_e2e.py": [
+    136.4,
+    0.0,
+    9
+   ],
+   "tests/test_the_first_input_of_a_client_is_heard_no_earlier_than_retail_hears_a_user_e2e.py": [
+    0.0,
+    15.0,
+    1
+   ],
+   "tests/test_the_font_list_is_the_bundle_e2e.py": [
+    10.7,
+    0.0,
+    1
+   ],
+   "tests/test_the_font_names_are_those_of_retail_e2e.py": [
+    5.8,
+    0.0,
+    1
+   ],
+   "tests/test_the_frames_of_request_animation_frame_keep_the_declared_rhythm_e2e.py": [
+    0.0,
+    15.5,
+    1
+   ],
+   "tests/test_the_host_fontconfig_rules_do_not_reach_the_text_pixels_linux_e2e.py": [
+    39.7,
+    0.0,
+    3
+   ],
+   "tests/test_the_host_gl_probe_runs_only_on_an_undeclared_engine_linux_e2e.py": [
+    30.0,
+    0.0,
+    2
+   ],
+   "tests/test_the_hosts_file_of_the_host_is_never_read_e2e.py": [
+    24.9,
+    0.0,
+    3
+   ],
+   "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py": [
+    351.2,
+    0.0,
+    13
+   ],
+   "tests/test_the_interpolators_of_a_shader_carry_the_seed_e2e.py": [
+    51.9,
+    0.0,
+    9
+   ],
+   "tests/test_the_launch_counter_is_one_plain_get_before_any_page_e2e.py": [
+    4.0,
+    0.0,
+    1
+   ],
+   "tests/test_the_load_of_a_document_written_with_document_open_reaches_the_client_e2e.py": [
+    14.2,
+    0.0,
+    2
+   ],
+   "tests/test_the_loading_animations_of_a_tab_are_not_drawn_on_the_core_display_e2e.py": [
+    0.0,
+    34.8,
+    3
+   ],
+   "tests/test_the_math_of_a_page_is_the_retail_windows_one_e2e.py": [
+    17.2,
+    0.0,
+    3
+   ],
    "tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py": [
-    319.9,
+    236.8,
     0.0,
     25
    ],
+   "tests/test_the_middle_button_is_the_one_of_windows_e2e.py": [
+    16.1,
+    0.0,
+    4
+   ],
+   "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py": [
+    92.2,
+    0.0,
+    9
+   ],
+   "tests/test_the_ordinary_loads_of_a_page_are_not_held_back_e2e.py": [
+    147.4,
+    0.0,
+    14
+   ],
+   "tests/test_the_orientation_lock_is_refused_as_on_a_declared_machine_e2e.py": [
+    0.0,
+    7.0,
+    1
+   ],
+   "tests/test_the_parameters_a_client_sends_reach_the_browser_e2e.py": [
+    27.4,
+    0.0,
+    13
+   ],
    "tests/test_the_parent_methods_of_the_window_origin_are_not_exposed_to_a_page_e2e.py": [
-    38.1,
+    37.6,
     0.0,
     4
    ],
    "tests/test_the_parent_reads_the_bundle_from_fontconfig_s_cache_linux_e2e.py": [
-    34.6,
+    35.4,
     0.0,
     2
    ],
+   "tests/test_the_picture_of_a_much_visited_page_is_taken_by_the_context_that_visited_it_last_e2e.py": [
+    351.8,
+    0.0,
+    1
+   ],
+   "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py": [
+    19.6,
+    0.0,
+    3
+   ],
+   "tests/test_the_resource_timings_of_a_worker_read_as_on_retail_e2e.py": [
+    18.0,
+    0.0,
+    1
+   ],
    "tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py": [
-    64.6,
+    41.8,
     0.0,
     16
    ],
    "tests/test_the_scheme_is_the_personas_e2e.py": [
-    13.0,
+    12.0,
+    0.0,
+    2
+   ],
+   "tests/test_the_scrollbar_is_the_one_of_windows_e2e.py": [
+    15.8,
+    0.0,
+    3
+   ],
+   "tests/test_the_sdp_behind_a_proxy_names_no_address_of_the_machine_e2e.py": [
+    15.9,
     0.0,
     2
    ],
    "tests/test_the_server_reads_every_field_the_client_sends_e2e.py": [
-    16.1,
+    14.4,
     0.0,
     1
    ],
    "tests/test_the_shutdown_ping_leaves_by_the_background_task_e2e.py": [
-    17.0,
+    18.6,
+    0.0,
+    1
+   ],
+   "tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py": [
+    9.4,
+    0.0,
+    1
+   ],
+   "tests/test_the_stock_client_gets_the_persona_from_a_profile_e2e.py": [
+    41.0,
+    0.0,
+    2
+   ],
+   "tests/test_the_storage_quota_is_the_one_the_browser_enforces_e2e.py": [
+    20.1,
+    0.0,
+    2
+   ],
+   "tests/test_the_synthetic_bold_is_that_of_retail_e2e.py": [
+    5.6,
+    0.0,
+    1
+   ],
+   "tests/test_the_tap_tells_what_juggler_tells_e2e.py": [
+    135.4,
+    0.0,
+    12
+   ],
+   "tests/test_the_text_leaves_are_those_of_retail_e2e.py": [
+    14.1,
+    0.0,
+    2
+   ],
+   "tests/test_the_text_metrics_are_those_of_retail_e2e.py": [
+    6.2,
+    0.0,
+    1
+   ],
+   "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py": [
+    0.0,
+    152.6,
+    14
+   ],
+   "tests/test_the_times_of_input_events_never_go_back_e2e.py": [
+    132.7,
+    0.0,
+    2
+   ],
+   "tests/test_the_web_fonts_load_as_on_retail_e2e.py": [
+    9.8,
     0.0,
     1
    ],
    "tests/test_the_webgl_renderer_is_one_in_the_page_a_worker_and_a_frame_of_another_site_e2e.py": [
-    12.3,
+    8.6,
     0.0,
     4
    ],
+   "tests/test_the_wheel_brings_an_element_out_of_view_e2e.py": [
+    91.7,
+    0.0,
+    3
+   ],
    "tests/test_the_whole_udp_chain_by_name_e2e.py": [
     0.0,
-    8.7,
+    6.9,
+    1
+   ],
+   "tests/test_the_widths_of_spaces_and_text_inputs_are_those_of_retail_e2e.py": [
+    7.1,
+    0.0,
     1
    ],
    "tests/test_the_windowless_viewport_and_screen_origin_read_retail_e2e.py": [
-    508.1,
+    352.3,
     0.0,
     52
    ],
    "tests/test_trial_does_not_act.py": [
-    8.2,
+    5.2,
     0.0,
     1
    ],
    "tests/test_turn_over_tcp_is_tried_for_real_e2e.py": [
-    13.0,
+    10.5,
     0.0,
     2
    ],
+   "tests/test_two_pages_driven_together_get_their_own_releases_e2e.py": [
+    7.7,
+    0.0,
+    1
+   ],
    "tests/test_typing_a_character_without_a_key_e2e.py": [
-    9.5,
+    6.6,
     0.0,
     1
    ],
    "tests/test_ua_widget_not_selectable.py": [
-    41.6,
+    39.4,
     0.0,
     5
    ],
    "tests/test_voices_as_retail_e2e.py": [
-    74.2,
+    49.6,
     0.0,
     8
    ],
    "tests/test_voices_e2e.py": [
-    26.2,
+    21.2,
     0.0,
     2
    ],
    "tests/test_wait_for_function.py": [
-    14.8,
+    15.8,
     0.0,
     2
    ],
    "tests/test_wait_for_timeout.py": [
-    16.5,
+    14.9,
     0.0,
     2
    ],
+   "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py": [
+    37.5,
+    0.0,
+    7
+   ],
+   "tests/test_web_font_vertical_metrics_are_directwrite_e2e.py": [
+    5.7,
+    0.0,
+    4
+   ],
    "tests/test_web_fonts_of_closed_contexts_e2e.py": [
-    28.4,
+    38.8,
     0.0,
     1
    ],
+   "tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py": [
+    8.2,
+    0.0,
+    1
+   ],
+   "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py": [
+    6.2,
+    0.0,
+    1
+   ],
+   "tests/test_webgl_declared_limits_e2e.py": [
+    11.8,
+    0.0,
+    2
+   ],
    "tests/test_webgl_declared_parameters_e2e.py": [
-    94.6,
+    37.1,
     0.0,
     6
    ],
    "tests/test_webgl_draws_on_the_engine_s_own_gl_e2e.py": [
-    13.1,
+    11.2,
     0.0,
     2
    ],
    "tests/test_webgl_noise_active.py": [
-    83.2,
+    74.6,
     0.0,
     6
    ],
    "tests/test_webgl_shader_language_e2e.py": [
-    15.7,
+    7.8,
     0.0,
     1
    ],
    "tests/test_webgpu_adapter_is_declared_e2e.py": [
-    33.6,
+    36.9,
     0.0,
-    2
+    4
    ],
    "tests/test_webgpu_canvas_readback_is_noised_e2e.py": [
-    17.7,
+    3.7,
     0.0,
     1
    ],
    "tests/test_webgpu_external_texture_e2e.py": [
-    14.7,
+    21.4,
+    0.0,
+    2
+   ],
+   "tests/test_webrtc_realness.py": [
+    83.0,
+    88.4,
+    20
+   ],
+   "tests/test_what_firefox_asks_for_a_page_of_a_context_is_written_as_retail_writes_it_e2e.py": [
+    29.5,
     0.0,
     1
    ],
-   "tests/test_webrtc_realness.py": [
-    96.9,
-    189.2,
-    20
+   "tests/test_what_the_client_does_takes_no_number_from_the_page_e2e.py": [
+    34.2,
+    0.0,
+    3
+   ],
+   "tests/test_what_the_client_has_when_a_page_is_born_e2e.py": [
+    49.9,
+    0.0,
+    29
    ],
    "tests/test_window_occlusion_e2e.py": [
-    9.3,
     0.0,
+    11.1,
     1
    ]
   },
   "windows": {
+   "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py": [
+    11.1,
+    0.0,
+    2
+   ],
+   "tests/test_a_call_that_focuses_leaves_the_checkpoints_of_a_users_gesture_e2e.py": [
+    0.0,
+    12.7,
+    1
+   ],
+   "tests/test_a_cancelled_launch_leaves_no_thread_e2e.py": [
+    18.1,
+    0.0,
+    1
+   ],
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py": [
-    39.7,
+    58.0,
     0.0,
     4
    ],
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py": [
-    48.5,
+    27.7,
     0.0,
     5
    ],
+   "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py": [
+    28.3,
+    0.0,
+    2
+   ],
+   "tests/test_a_change_of_zone_and_language_in_the_persona_file_reaches_the_realm_of_a_removed_frame_and_of_a_closed_popup_e2e.py": [
+    56.5,
+    0.0,
+    4
+   ],
+   "tests/test_a_chosen_file_has_the_type_a_windows_machine_gives_it_e2e.py": [
+    0.0,
+    12.6,
+    1
+   ],
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py": [
-    12.1,
+    7.9,
     0.0,
     1
    ],
+   "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py": [
+    146.1,
+    0.0,
+    12
+   ],
+   "tests/test_a_click_that_closes_its_page_e2e.py": [
+    39.6,
+    0.0,
+    4
+   ],
+   "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py": [
+    80.4,
+    0.0,
+    3
+   ],
    "tests/test_a_click_under_the_login_autocomplete_list_reaches_the_page_e2e.py": [
-    41.6,
+    31.0,
     0.0,
     3
    ],
    "tests/test_a_click_waits_for_the_navigation_it_plans_e2e.py": [
-    30.4,
+    40.8,
     0.0,
     3
    ],
@@ -1215,1125 +2020,1843 @@
     1
    ],
    "tests/test_a_closed_browser_leaves_the_others_alone_e2e.py": [
-    9.2,
+    22.3,
+    0.0,
+    1
+   ],
+   "tests/test_a_closed_page_leaves_no_window_alive_e2e.py": [
+    15.3,
     0.0,
     1
    ],
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py": [
-    214.6,
+    392.1,
     0.0,
     8
    ],
    "tests/test_a_context_init_script_runs_once_e2e.py": [
-    5.8,
+    16.8,
     0.0,
     1
    ],
    "tests/test_a_context_language_is_the_accept_language_of_every_request_e2e.py": [
-    10.9,
+    14.2,
     0.0,
     1
    ],
    "tests/test_a_context_route_leaves_the_cache_on_e2e.py": [
-    15.5,
+    18.3,
     0.0,
     1
    ],
    "tests/test_a_context_that_ends_leaves_no_process_e2e.py": [
-    37.5,
+    29.1,
+    0.0,
+    1
+   ],
+   "tests/test_a_context_user_agent_is_on_every_request_of_the_context_e2e.py": [
+    11.6,
+    0.0,
+    5
+   ],
+   "tests/test_a_context_with_a_proxy_of_its_own_reads_the_zone_of_its_new_exit_e2e.py": [
+    14.4,
+    0.0,
+    1
+   ],
+   "tests/test_a_cookie_of_each_samesite_reaches_page_and_server_e2e.py": [
+    9.1,
     0.0,
     1
    ],
    "tests/test_a_cors_preflight_is_not_a_request_of_the_page_e2e.py": [
-    25.3,
+    25.2,
     0.0,
     2
    ],
+   "tests/test_a_data_channel_closes_as_on_retail_e2e.py": [
+    22.2,
+    0.0,
+    1
+   ],
    "tests/test_a_declared_webgl_extension_survives_its_use_e2e.py": [
-    5.8,
+    10.2,
+    0.0,
+    1
+   ],
+   "tests/test_a_dialog_and_a_file_take_the_time_of_a_hand_and_one_click_is_one_click_e2e.py": [
+    43.6,
+    0.0,
+    3
+   ],
+   "tests/test_a_doh_that_goes_mute_e2e.py": [
+    0.0,
+    131.6,
+    18
+   ],
+   "tests/test_a_drag_inside_a_popup_ends_on_the_popup_e2e.py": [
+    14.4,
     0.0,
     1
    ],
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py": [
-    40.1,
+    50.3,
     0.0,
     4
+   ],
+   "tests/test_a_drag_lands_where_a_hand_would_e2e.py": [
+    142.5,
+    0.0,
+    12
+   ],
+   "tests/test_a_drag_past_the_block_selects_as_on_retail_e2e.py": [
+    0.0,
+    16.9,
+    1
+   ],
+   "tests/test_a_failed_lookup_on_the_name_road_goes_on_by_name_e2e.py": [
+    0.0,
+    19.6,
+    1
    ],
    "tests/test_a_field_is_typed_after_a_pause.py": [
     0.0,
-    19.0,
+    20.4,
     2
    ],
    "tests/test_a_file_chooser_reaches_every_client_e2e.py": [
-    77.7,
+    67.8,
     0.0,
     10
    ],
-   "tests/test_a_frame_of_another_site_answers_after_its_top_page_held_its_thread_e2e.py": [
-    12.1,
+   "tests/test_a_file_url_of_a_drive_letter_e2e.py": [
+    5.4,
     0.0,
     1
    ],
-   "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py": [
-    81.7,
+   "tests/test_a_font_with_cjk_bitmap_strikes_measures_as_on_windows_e2e.py": [
+    0.0,
+    29.4,
+    2
+   ],
+   "tests/test_a_frame_of_another_site_answers_after_its_top_page_held_its_thread_e2e.py": [
+    12.7,
+    0.0,
+    1
+   ],
+   "tests/test_a_frame_of_another_site_is_told_the_same_contexts_as_one_of_the_same_site_e2e.py": [
+    41.7,
     0.0,
     4
    ],
+   "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py": [
+    63.2,
+    0.0,
+    4
+   ],
+   "tests/test_a_goto_during_a_change_of_process_is_not_aborted_e2e.py": [
+    38.4,
+    0.0,
+    1
+   ],
    "tests/test_a_goto_to_a_refused_port_ends_with_its_reason_e2e.py": [
-    9.7,
+    15.0,
     0.0,
     1
    ],
    "tests/test_a_goto_to_a_response_with_no_document_ends_e2e.py": [
-    18.2,
+    23.6,
     0.0,
     2
    ],
    "tests/test_a_granted_permission_is_the_one_the_page_asks_for_e2e.py": [
-    19.2,
+    34.9,
     0.0,
     3
    ],
    "tests/test_a_handle_action_walks_like_a_selector_action_e2e.py": [
-    37.0,
+    37.3,
     0.0,
     3
    ],
    "tests/test_a_held_ice_port_blinds_the_loopback_checks_e2e.py": [
     0.0,
-    2.9,
+    3.4,
     1
    ],
+   "tests/test_a_hover_after_a_goto_reaches_the_element_e2e.py": [
+    64.4,
+    0.0,
+    4
+   ],
    "tests/test_a_keepalive_request_reaches_the_client_e2e.py": [
-    21.2,
+    25.1,
+    0.0,
+    2
+   ],
+   "tests/test_a_key_let_go_reaches_what_was_in_front_at_that_instant_e2e.py": [
+    36.6,
+    0.0,
+    2
+   ],
+   "tests/test_a_key_of_a_window_just_brought_forward_goes_to_its_focused_frame_e2e.py": [
+    386.1,
+    0.0,
+    8
+   ],
+   "tests/test_a_key_the_engine_refuses_ends_the_launch_e2e.py": [
+    8.3,
     0.0,
     2
    ],
    "tests/test_a_latin_letter_on_a_cyrillic_persona_e2e.py": [
-    38.2,
+    33.3,
     0.0,
     3
    ],
    "tests/test_a_launch_and_a_context_timezone_reach_the_page_e2e.py": [
-    18.8,
+    23.9,
     0.0,
     1
    ],
    "tests/test_a_launch_without_a_session_gets_one_e2e.py": [
-    64.9,
+    95.4,
     0.0,
-    3
+    4
    ],
    "tests/test_a_left_documents_body_is_evicted_e2e.py": [
-    17.2,
+    24.9,
+    0.0,
+    2
+   ],
+   "tests/test_a_link_preview_and_a_related_origin_check_leave_by_the_context_of_their_page_e2e.py": [
+    38.9,
     0.0,
     2
    ],
    "tests/test_a_message_sent_with_no_reply_is_applied_before_the_next_e2e.py": [
-    13.3,
+    15.5,
     0.0,
     1
+   ],
+   "tests/test_a_microtask_runs_between_two_listeners_of_an_input_event_e2e.py": [
+    18.7,
+    0.0,
+    2
    ],
    "tests/test_a_mouse_click_makes_one_mousemove_on_its_point_e2e.py": [
-    21.8,
+    24.6,
     0.0,
     2
    ],
-   "tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py": [
-    18.3,
+   "tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py": [
     0.0,
+    35.0,
     3
    ],
-   "tests/test_a_page_cannot_probe_the_juggler_e2e.py": [
-    8.7,
-    0.0,
-    3
-   ],
-   "tests/test_a_page_function_called_by_the_client_sees_only_page_frames_e2e.py": [
-    37.6,
-    0.0,
-    10
-   ],
-   "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py": [
-    11.0,
-    0.0,
-    1
-   ],
-   "tests/test_a_page_sees_no_pointer_event_before_the_first_input_on_the_hidden_display_e2e.py": [
-    28.8,
-    0.0,
-    2
-   ],
-   "tests/test_a_page_that_moves_on_e2e.py": [
-    77.2,
-    0.0,
-    16
-   ],
-   "tests/test_a_pages_own_hasinstance_is_never_called_while_the_client_listens_to_console_e2e.py": [
-    69.9,
-    0.0,
-    8
-   ],
-   "tests/test_a_password_field_is_as_wide_as_on_retail_windows_e2e.py": [
-    11.6,
-    0.0,
-    1
-   ],
-   "tests/test_a_pointer_event_is_handled_before_the_call_returns_e2e.py": [
-    19.4,
-    0.0,
-    2
-   ],
-   "tests/test_a_popup_is_reported_when_the_engine_says_it_is_ready_as_playwright_does_e2e.py": [
-    229.9,
-    0.0,
-    14
-   ],
-   "tests/test_a_popup_moves_and_resizes_as_declared_e2e.py": [
-    56.7,
-    0.0,
-    4
-   ],
-   "tests/test_a_popup_of_a_link_reaches_the_client_e2e.py": [
-    352.2,
-    0.0,
-    32
-   ],
-   "tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py": [
-    410.0,
-    0.0,
-    37
-   ],
-   "tests/test_a_press_on_an_open_select_follows_windows_rollup_e2e.py": [
-    282.2,
-    0.0,
-    30
-   ],
-   "tests/test_a_regional_indicator_pair_measures_the_same_first_and_after_other_families_e2e.py": [
-    15.2,
-    0.0,
-    1
-   ],
-   "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py": [
-    7.4,
-    0.0,
-    1
-   ],
-   "tests/test_a_request_says_what_it_is_e2e.py": [
-    8.6,
-    0.0,
-    1
-   ],
-   "tests/test_a_screenshot_draws_the_text_of_the_bundled_fonts_as_the_content_does_e2e.py": [
-    60.4,
-    0.0,
-    6
-   ],
-   "tests/test_a_screenshot_honours_its_scale_e2e.py": [
-    64.8,
-    0.0,
-    38
-   ],
-   "tests/test_a_screenshot_refuses_what_would_touch_the_page_e2e.py": [
-    17.1,
-    0.0,
-    34
-   ],
-   "tests/test_a_select_dropdown_stays_open_after_the_release_e2e.py": [
-    61.3,
-    0.0,
-    5
-   ],
-   "tests/test_a_served_browser_answers_a_plain_client_e2e.py": [
-    9.0,
-    0.0,
-    1
-   ],
-   "tests/test_a_tiny_download_on_a_served_browser_is_saved_e2e.py": [
-    13.7,
-    0.0,
-    1
-   ],
-   "tests/test_a_turn_name_over_tcp_goes_through_the_proxy_of_the_context_e2e.py": [
-    43.8,
-    0.0,
-    2
-   ],
-   "tests/test_a_worker_comes_back_with_its_page_from_the_cache_e2e.py": [
-    67.3,
-    0.0,
-    8
-   ],
-   "tests/test_accept_language_on_the_wire_e2e.py": [
-    8.3,
-    0.0,
-    1
-   ],
-   "tests/test_actions_without_a_point.py": [
-    9.8,
-    0.0,
-    1
-   ],
-   "tests/test_add_script_tag.py": [
-    55.8,
-    0.0,
-    6
-   ],
-   "tests/test_an_add_on_redirect_to_its_bundled_resource_loads_the_page_e2e.py": [
-    20.9,
-    0.0,
-    2
-   ],
-   "tests/test_an_element_handle_serves_every_method_of_the_client_e2e.py": [
-    45.8,
-    0.0,
-    30
-   ],
-   "tests/test_an_isolated_page_and_the_next_e2e.py": [
-    12.8,
-    0.0,
-    1
-   ],
-   "tests/test_audio_context_values_are_declared_e2e.py": [
-    22.5,
-    0.0,
-    1
-   ],
-   "tests/test_audio_noise_e2e.py": [
-    34.5,
-    0.0,
-    1
-   ],
-   "tests/test_audio_sample_rate_is_declared_e2e.py": [
-    21.7,
-    0.0,
-    1
-   ],
-   "tests/test_browser_output_is_drained.py": [
-    5.6,
-    0.0,
-    1
-   ],
-   "tests/test_bundle_font_names_e2e.py": [
-    17.3,
-    0.0,
-    1
-   ],
-   "tests/test_bypass_csp_e2e.py": [
-    22.5,
-    0.0,
-    1
-   ],
-   "tests/test_caller_world_handles_e2e.py": [
-    135.4,
-    0.0,
-    13
-   ],
-   "tests/test_canvas_create_pattern_projection_e2e.py": [
-    22.0,
-    0.0,
-    5
-   ],
-   "tests/test_canvas_measure_text_metrics_e2e.py": [
-    16.2,
-    0.0,
-    1
-   ],
-   "tests/test_canvas_reads_as_drawn.py": [
-    113.1,
-    0.0,
-    8
-   ],
-   "tests/test_canvas_render_stealth.py": [
-    10.6,
-    0.0,
-    1
-   ],
-   "tests/test_click_rhythm.py": [
-    10.9,
-    0.0,
-    1
-   ],
-   "tests/test_closing_one_of_four_browsers_does_not_hold_the_loop_e2e.py": [
-    34.3,
-    14.2,
-    9
-   ],
-   "tests/test_context_locale_e2e.py": [
-    174.3,
-    0.0,
-    13
-   ],
-   "tests/test_context_proxy_only_resolves_by_doh_e2e.py": [
-    13.1,
-    0.0,
-    1
-   ],
-   "tests/test_control_a_selects_all_in_a_field_e2e.py": [
-    41.9,
-    0.0,
-    20
-   ],
-   "tests/test_cross_origin_iframe.py": [
-    92.1,
-    0.0,
-    7
-   ],
-   "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": [
-    56.4,
-    0.0,
-    3
-   ],
-   "tests/test_declared_host_network_e2e.py": [
-    58.7,
-    4.5,
-    6
-   ],
-   "tests/test_detectors_e2e.py": [
-    57.4,
-    0.0,
-    5
-   ],
-   "tests/test_doh_through_the_proxy_e2e.py": [
-    165.8,
-    0.0,
-    10
-   ],
-   "tests/test_doh_under_stress_e2e.py": [
-    14.0,
-    6.4,
-    2
-   ],
-   "tests/test_dom_iterables_from_evaluate_e2e.py": [
-    76.8,
-    0.0,
-    7
-   ],
-   "tests/test_download_is_intercepted_e2e.py": [
-    41.6,
-    0.0,
-    4
-   ],
-   "tests/test_drag_motion.py": [
+   "tests/test_a_mouse_move_that_stays_on_its_pixel_reaches_no_page_e2e.py": [
     15.4,
     0.0,
     1
    ],
-   "tests/test_e2e.py": [
-    17.2,
+   "tests/test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse_e2e.py": [
     0.0,
-    14
+    111.8,
+    7
    ],
-   "tests/test_element_handle_actions.py": [
+   "tests/test_a_moving_mouse_reaches_the_page_as_on_windows_e2e.py": [
+    0.0,
+    40.6,
+    3
+   ],
+   "tests/test_a_multipart_document_loads_as_on_firefox_e2e.py": [
+    20.0,
+    0.0,
+    4
+   ],
+   "tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py": [
+    15.1,
+    0.0,
+    3
+   ],
+   "tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py": [
+    0.0,
+    55.5,
+    8
+   ],
+   "tests/test_a_new_profile_has_no_notice_above_the_page_e2e.py": [
+    75.1,
+    0.0,
+    3
+   ],
+   "tests/test_a_node_the_page_removes_under_the_pointer_is_let_go_f457_e2e.py": [
+    15.7,
+    0.0,
+    1
+   ],
+   "tests/test_a_notification_bar_takes_its_height_from_the_page_e2e.py": [
+    88.4,
+    0.0,
+    5
+   ],
+   "tests/test_a_page_cannot_probe_the_juggler_e2e.py": [
+    10.7,
+    0.0,
+    3
+   ],
+   "tests/test_a_page_covered_by_other_tabs_is_brought_forward_before_it_is_waited_on_e2e.py": [
+    46.2,
+    0.0,
+    4
+   ],
+   "tests/test_a_page_function_called_by_the_client_sees_only_page_frames_e2e.py": [
+    22.7,
+    0.0,
+    10
+   ],
+   "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py": [
+    7.1,
+    0.0,
+    1
+   ],
+   "tests/test_a_page_reads_a_possible_machine_e2e.py": [
+    29.2,
+    0.0,
+    3
+   ],
+   "tests/test_a_page_sees_no_pointer_event_before_the_first_input_on_the_hidden_display_e2e.py": [
+    30.4,
+    0.0,
+    2
+   ],
+   "tests/test_a_page_that_moves_on_e2e.py": [
+    55.7,
+    0.0,
+    16
+   ],
+   "tests/test_a_page_whose_agents_are_not_born_reads_as_stock_e2e.py": [
+    217.2,
+    0.0,
+    11
+   ],
+   "tests/test_a_pages_own_hasinstance_is_never_called_while_the_client_listens_to_console_e2e.py": [
+    34.8,
+    0.0,
+    8
+   ],
+   "tests/test_a_password_field_is_as_wide_as_on_retail_windows_e2e.py": [
+    52.6,
+    0.0,
+    3
+   ],
+   "tests/test_a_planned_navigation_is_closed_however_it_ends_e2e.py": [
+    41.6,
+    0.0,
+    5
+   ],
+   "tests/test_a_pointer_event_is_handled_before_the_call_returns_e2e.py": [
+    19.6,
+    0.0,
+    2
+   ],
+   "tests/test_a_pointer_lock_confines_the_cursor_only_in_front_e2e.py": [
+    0.0,
+    18.7,
+    5
+   ],
+   "tests/test_a_pointer_lock_hears_the_real_mouse_only_in_front_e2e.py": [
+    0.0,
+    17.6,
+    1
+   ],
+   "tests/test_a_popup_is_in_front_whatever_else_is_on_the_screen_e2e.py": [
+    0.0,
+    5.0,
+    1
+   ],
+   "tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py": [
+    0.0,
+    41.2,
+    2
+   ],
+   "tests/test_a_popup_is_reported_when_the_engine_says_it_is_ready_as_playwright_does_e2e.py": [
+    270.8,
+    0.0,
+    16
+   ],
+   "tests/test_a_popup_moves_and_resizes_as_declared_e2e.py": [
+    67.6,
+    0.0,
+    4
+   ],
+   "tests/test_a_popup_of_a_context_closed_right_after_it_leaves_no_window_e2e.py": [
+    44.8,
+    0.0,
+    1
+   ],
+   "tests/test_a_popup_of_a_link_reaches_the_client_e2e.py": [
+    379.6,
+    0.0,
+    32
+   ],
+   "tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py": [
+    453.8,
+    0.0,
+    37
+   ],
+   "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py": [
+    28.8,
+    0.0,
+    2
+   ],
+   "tests/test_a_popup_with_a_size_keeps_it_under_a_chosen_viewport_e2e.py": [
+    13.5,
+    0.0,
+    1
+   ],
+   "tests/test_a_press_on_an_open_select_follows_windows_rollup_e2e.py": [
+    419.5,
+    0.0,
+    30
+   ],
+   "tests/test_a_press_the_page_answers_by_changing_is_done_f399_e2e.py": [
+    76.1,
+    0.0,
+    5
+   ],
+   "tests/test_a_profile_without_a_seed_is_the_same_machine_at_every_launch_e2e.py": [
+    41.7,
+    0.0,
+    2
+   ],
+   "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py": [
+    15.4,
+    0.0,
+    1
+   ],
+   "tests/test_a_refused_file_chooser_subscription_is_kept_e2e.py": [
+    5.0,
+    0.0,
+    1
+   ],
+   "tests/test_a_refused_road_reaches_the_caller_e2e.py": [
+    8.6,
+    0.0,
+    1
+   ],
+   "tests/test_a_regional_indicator_pair_measures_the_same_first_and_after_other_families_e2e.py": [
+    31.5,
+    0.0,
+    1
+   ],
+   "tests/test_a_reload_answers_with_the_new_document_e2e.py": [
+    28.0,
+    0.0,
+    3
+   ],
+   "tests/test_a_repeated_response_header_keeps_its_lines_e2e.py": [
+    10.9,
+    0.0,
+    1
+   ],
+   "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py": [
+    11.3,
+    0.0,
+    1
+   ],
+   "tests/test_a_request_says_what_it_is_e2e.py": [
+    15.2,
+    0.0,
+    1
+   ],
+   "tests/test_a_route_url_of_another_protocol_leaves_the_browser_alive_e2e.py": [
+    27.0,
+    0.0,
+    2
+   ],
+   "tests/test_a_screenshot_draws_the_text_of_the_bundled_fonts_as_the_content_does_e2e.py": [
+    48.9,
+    0.0,
+    6
+   ],
+   "tests/test_a_screenshot_honours_its_scale_e2e.py": [
+    67.6,
+    0.0,
+    38
+   ],
+   "tests/test_a_screenshot_refuses_what_would_touch_the_page_e2e.py": [
+    20.4,
+    0.0,
+    34
+   ],
+   "tests/test_a_second_press_on_the_control_does_not_move_the_mouse_e2e.py": [
+    17.6,
+    0.0,
+    2
+   ],
+   "tests/test_a_select_dropdown_stays_open_after_the_release_e2e.py": [
+    40.8,
+    0.0,
+    5
+   ],
+   "tests/test_a_selector_engine_of_the_callers_is_refused_e2e.py": [
+    19.9,
+    0.0,
+    2
+   ],
+   "tests/test_a_served_browser_answers_a_plain_client_e2e.py": [
+    11.6,
+    0.0,
+    1
+   ],
+   "tests/test_a_site_with_no_https_is_opened_by_goto_e2e.py": [
+    701.1,
+    0.0,
+    60
+   ],
+   "tests/test_a_tag_stock_raises_where_ours_answers_e2e.py": [
+    14.2,
+    0.0,
+    1
+   ],
+   "tests/test_a_tag_the_policy_refuses_raises_e2e.py": [
+    39.4,
+    0.0,
+    4
+   ],
+   "tests/test_a_tagged_image_reads_as_on_retail_e2e.py": [
     19.6,
     0.0,
     1
    ],
+   "tests/test_a_tiny_download_on_a_served_browser_is_saved_e2e.py": [
+    27.9,
+    0.0,
+    1
+   ],
+   "tests/test_a_turn_name_over_tcp_goes_through_the_proxy_of_the_context_e2e.py": [
+    30.8,
+    0.0,
+    2
+   ],
+   "tests/test_a_viewport_asked_of_the_core_alone_chooses_the_screen_e2e.py": [
+    8.3,
+    0.0,
+    1
+   ],
+   "tests/test_a_viewport_restores_the_window_as_retail_e2e.py": [
+    242.6,
+    0.0,
+    14
+   ],
+   "tests/test_a_waiting_passkey_request_takes_the_focus_of_its_page_as_on_retail_e2e.py": [
+    0.0,
+    39.2,
+    6
+   ],
+   "tests/test_a_worker_answers_a_page_that_waits_for_it_as_on_retail_e2e.py": [
+    28.4,
+    0.0,
+    1
+   ],
+   "tests/test_a_worker_comes_back_with_its_page_from_the_cache_e2e.py": [
+    74.6,
+    0.0,
+    8
+   ],
+   "tests/test_a_worker_measuring_text_while_the_page_lays_it_out_does_not_hang_e2e.py": [
+    42.5,
+    0.0,
+    1
+   ],
+   "tests/test_accept_language_on_the_wire_e2e.py": [
+    11.4,
+    0.0,
+    1
+   ],
+   "tests/test_actions_without_a_point.py": [
+    9.5,
+    0.0,
+    1
+   ],
+   "tests/test_add_script_tag.py": [
+    47.8,
+    0.0,
+    6
+   ],
+   "tests/test_an_add_on_redirect_to_its_bundled_resource_loads_the_page_e2e.py": [
+    52.7,
+    0.0,
+    4
+   ],
+   "tests/test_an_element_handle_serves_every_method_of_the_client_e2e.py": [
+    45.8,
+    0.0,
+    33
+   ],
+   "tests/test_an_engine_that_is_killed_ends_the_browser_e2e.py": [
+    14.8,
+    0.0,
+    1
+   ],
+   "tests/test_an_error_in_the_cursor_path_e2e.py": [
+    43.7,
+    0.0,
+    4
+   ],
+   "tests/test_an_evaluated_object_keeps_its_own_keys_e2e.py": [
+    14.9,
+    0.0,
+    13
+   ],
+   "tests/test_an_exit_with_no_country_speaks_the_language_of_the_declared_zone_e2e.py": [
+    23.8,
+    0.0,
+    3
+   ],
+   "tests/test_an_inserted_text_is_born_before_the_page_sees_it_e2e.py": [
+    0.0,
+    4.6,
+    1
+   ],
+   "tests/test_an_isolated_page_and_the_next_e2e.py": [
+    15.5,
+    0.0,
+    1
+   ],
+   "tests/test_an_object_with_a_wrapped_js_object_key_is_read_no_more_than_on_stock_e2e.py": [
+    19.2,
+    0.0,
+    1
+   ],
+   "tests/test_an_offline_context_sends_nothing_from_any_scope_e2e.py": [
+    43.3,
+    0.0,
+    1
+   ],
+   "tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py": [
+    0.0,
+    29.9,
+    3
+   ],
+   "tests/test_an_unfocused_window_waits_for_the_device_list_e2e.py": [
+    15.7,
+    0.0,
+    1
+   ],
+   "tests/test_audio_context_values_are_declared_e2e.py": [
+    29.8,
+    0.0,
+    2
+   ],
+   "tests/test_audio_noise_e2e.py": [
+    11.1,
+    0.0,
+    1
+   ],
+   "tests/test_audio_plays_without_a_device_e2e.py": [
+    18.9,
+    0.0,
+    1
+   ],
+   "tests/test_audio_sample_rate_is_declared_e2e.py": [
+    22.0,
+    0.0,
+    1
+   ],
+   "tests/test_browser_output_is_drained.py": [
+    8.7,
+    0.0,
+    1
+   ],
+   "tests/test_bundle_font_names_e2e.py": [
+    29.2,
+    0.0,
+    1
+   ],
+   "tests/test_bypass_csp_e2e.py": [
+    17.3,
+    0.0,
+    1
+   ],
+   "tests/test_caller_world_handles_e2e.py": [
+    139.8,
+    0.0,
+    13
+   ],
+   "tests/test_canvas_create_pattern_projection_e2e.py": [
+    26.8,
+    0.0,
+    5
+   ],
+   "tests/test_canvas_measure_text_metrics_e2e.py": [
+    19.4,
+    0.0,
+    1
+   ],
+   "tests/test_canvas_reads_as_drawn.py": [
+    133.7,
+    0.0,
+    8
+   ],
+   "tests/test_canvas_render_stealth.py": [
+    19.2,
+    0.0,
+    1
+   ],
+   "tests/test_click_rhythm.py": [
+    13.1,
+    0.0,
+    1
+   ],
+   "tests/test_close_clicks_count_as_on_windows_e2e.py": [
+    13.9,
+    0.0,
+    6
+   ],
+   "tests/test_closing_one_of_four_browsers_does_not_hold_the_loop_e2e.py": [
+    55.2,
+    19.1,
+    9
+   ],
+   "tests/test_closing_the_browser_closes_its_pages_and_contexts_e2e.py": [
+    17.6,
+    0.0,
+    2
+   ],
+   "tests/test_console_messages_in_a_dialog_and_of_a_frame_of_another_site_e2e.py": [
+    9.7,
+    4.6,
+    2
+   ],
+   "tests/test_context_locale_e2e.py": [
+    182.3,
+    0.0,
+    15
+   ],
+   "tests/test_context_proxy_only_resolves_by_doh_e2e.py": [
+    51.5,
+    0.0,
+    4
+   ],
+   "tests/test_control_a_selects_all_in_a_field_e2e.py": [
+    45.9,
+    0.0,
+    20
+   ],
+   "tests/test_copied_html_is_shaped_as_on_windows_e2e.py": [
+    0.0,
+    38.4,
+    3
+   ],
+   "tests/test_cross_origin_iframe.py": [
+    65.9,
+    0.0,
+    7
+   ],
+   "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": [
+    47.7,
+    0.0,
+    4
+   ],
+   "tests/test_declared_host_network_e2e.py": [
+    67.6,
+    6.3,
+    6
+   ],
+   "tests/test_detectors_e2e.py": [
+    44.9,
+    0.0,
+    5
+   ],
+   "tests/test_doh_through_the_proxy_e2e.py": [
+    187.2,
+    56.8,
+    16
+   ],
+   "tests/test_doh_under_stress_e2e.py": [
+    24.8,
+    6.8,
+    2
+   ],
+   "tests/test_dom_iterables_from_evaluate_e2e.py": [
+    79.5,
+    0.0,
+    7
+   ],
+   "tests/test_download_is_intercepted_e2e.py": [
+    45.7,
+    0.0,
+    4
+   ],
+   "tests/test_drag_motion.py": [
+    16.0,
+    0.0,
+    1
+   ],
+   "tests/test_drm_decoding_info_is_the_declared_one_e2e.py": [
+    3.8,
+    0.0,
+    1
+   ],
+   "tests/test_e2e.py": [
+    29.8,
+    0.0,
+    14
+   ],
+   "tests/test_element_handle_actions.py": [
+    25.8,
+    0.0,
+    1
+   ],
    "tests/test_element_screenshot_e2e.py": [
-    25.3,
+    26.4,
     0.0,
     2
    ],
    "tests/test_every_argument_reaches_the_page_e2e.py": [
-    41.5,
+    31.4,
     0.0,
     25
    ],
+   "tests/test_every_declared_codec_plays_e2e.py": [
+    31.2,
+    0.0,
+    1
+   ],
    "tests/test_every_page_draws_its_own_acts.py": [
     0.0,
-    13.8,
+    14.5,
     1
    ],
    "tests/test_every_reader_of_a_webgl_canvas_agrees_e2e.py": [
-    52.7,
+    56.0,
     0.0,
     3
    ],
-   "tests/test_expose_binding_e2e.py": [
-    114.0,
+   "tests/test_every_road_reads_one_value_e2e.py": [
     0.0,
-    13
+    64.4,
+    8
+   ],
+   "tests/test_every_scope_of_a_context_says_the_online_state_of_the_context_e2e.py": [
+    16.8,
+    0.0,
+    1
+   ],
+   "tests/test_expose_binding_e2e.py": [
+    175.5,
+    0.0,
+    16
    ],
    "tests/test_exslt_date_time_through_an_imported_stylesheet_is_in_the_declared_zone_e2e.py": [
-    15.6,
+    22.8,
     0.0,
     1
    ],
    "tests/test_fakeweb_p2_e2e.py": [
-    125.2,
-    40.3,
+    125.1,
+    51.8,
     3
    ],
    "tests/test_fakeweb_p4_e2e.py": [
-    282.9,
+    252.7,
     0.0,
     5
    ],
    "tests/test_file_chooser.py": [
-    61.1,
+    59.3,
     0.0,
-    5
+    6
    ],
    "tests/test_fingerprint_consistency.py": [
-    16.7,
+    13.3,
     0.0,
     65
    ],
    "tests/test_fingerprint_surface.py": [
-    36.8,
+    84.5,
     0.0,
     18
    ],
    "tests/test_first_launch_from_a_new_path.py": [
     0.0,
-    5.0,
+    5.7,
     1
    ],
    "tests/test_fission_frames_dialogs_downloads_popups_e2e.py": [
-    78.1,
+    51.5,
     0.0,
     22
    ],
    "tests/test_fission_frames_history_and_processes_e2e.py": [
-    92.1,
+    115.7,
     0.0,
-    5
+    7
    ],
    "tests/test_fission_frames_route_and_bindings_e2e.py": [
-    70.1,
+    48.1,
     0.0,
     20
    ],
    "tests/test_fission_frames_tree_input_and_pixels_e2e.py": [
-    344.1,
+    337.7,
     0.0,
     25
    ],
    "tests/test_fission_frames_workers_storage_and_special_frames_e2e.py": [
-    57.0,
+    32.1,
     0.0,
     9
    ],
    "tests/test_fission_identity_parity_e2e.py": [
-    36.9,
+    48.6,
     0.0,
     18
    ],
    "tests/test_fission_iframe_crash_e2e.py": [
-    14.2,
+    29.6,
     0.0,
-    1
+    2
    ],
    "tests/test_fission_strategy1_bench.py": [
-    267.5,
+    250.7,
     0.0,
     18
    ],
    "tests/test_focus_survives_os_deactivation_e2e.py": [
     0.0,
-    14.7,
+    16.1,
     1
    ],
    "tests/test_frames_outlive_the_back_forward_cache_e2e.py": [
-    9.0,
+    11.2,
     0.0,
     1
    ],
    "tests/test_fullscreen_without_wm_e2e.py": [
-    25.0,
+    27.9,
     0.0,
     1
    ],
    "tests/test_geolocation_reads_nothing_of_the_host_windows_e2e.py": [
-    9.3,
+    31.6,
+    0.0,
+    2
+   ],
+   "tests/test_get_by_test_id_reads_the_attribute_the_client_set_e2e.py": [
+    6.9,
     0.0,
     1
    ],
    "tests/test_goto_and_every_way_it_is_stopped_e2e.py": [
     0.0,
-    87.2,
+    84.8,
     11
    ],
-   "tests/test_goto_answers_on_the_committed_document_as_on_stock_e2e.py": [
-    10.6,
+   "tests/test_goto_answers_an_error_status_with_no_body_e2e.py": [
+    37.5,
     0.0,
-    1
+    18
    ],
    "tests/test_goto_networkidle_after_spa_e2e.py": [
-    13.4,
+    12.0,
     0.0,
     1
    ],
    "tests/test_goto_script_redirect_e2e.py": [
-    13.8,
+    12.5,
     0.0,
     1
    ],
    "tests/test_goto_to_the_same_url_e2e.py": [
-    127.7,
+    184.9,
     0.0,
     10
    ],
    "tests/test_hardware_values_are_declared_e2e.py": [
-    63.6,
+    62.7,
     0.0,
     3
    ],
    "tests/test_hidden_desktop.py": [
-    50.3,
+    18.1,
     0.0,
     1
    ],
    "tests/test_http3_through_the_proxy_e2e.py": [
-    143.2,
+    123.2,
     0.0,
     6
    ],
    "tests/test_ice_names_by_the_context_proxy_e2e.py": [
-    21.0,
+    36.7,
     0.0,
     1
    ],
    "tests/test_ignore_https_errors_e2e.py": [
-    6.3,
+    11.7,
     0.0,
     1
    ],
    "tests/test_injected_node_surface.py": [
-    15.1,
+    22.4,
     0.0,
     2
    ],
    "tests/test_input_is_born_before_the_page_sees_it_e2e.py": [
-    0.0,
-    11.2,
-    1
+    17.7,
+    16.7,
+    3
    ],
    "tests/test_input_reaches_the_top_and_a_frame_of_another_site_at_every_scale_e2e.py": [
-    43.9,
+    53.2,
     0.0,
     4
    ],
    "tests/test_ipv6_literal_connect_e2e.py": [
-    36.2,
+    55.8,
     0.0,
     3
    ],
    "tests/test_juggler_actions.py": [
-    206.8,
+    307.0,
     0.0,
     20
    ],
    "tests/test_juggler_connection.py": [
-    7.8,
+    14.5,
     0.0,
     2
    ],
    "tests/test_juggler_event_listeners.py": [
-    24.6,
+    28.3,
     0.0,
     1
    ],
    "tests/test_juggler_injected.py": [
-    60.1,
+    51.7,
     0.0,
     7
    ],
    "tests/test_juggler_lifecycle_e2e.py": [
-    11.3,
+    16.4,
     0.0,
     1
    ],
    "tests/test_juggler_transport.py": [
-    140.9,
+    205.7,
     0.0,
     17
    ],
    "tests/test_key_delay_reaches_the_keyboard.py": [
     0.0,
-    5.4,
+    5.2,
     1
    ],
    "tests/test_keyboard_rhythm.py": [
-    14.3,
+    19.4,
     0.0,
     1
    ],
    "tests/test_long_session_e2e.py": [
-    15.3,
+    19.4,
     0.0,
     1
    ],
    "tests/test_mouse.py": [
-    142.5,
+    134.4,
     0.0,
     12
    ],
    "tests/test_mouse_events_keep_their_values_e2e.py": [
-    9.3,
+    12.3,
     0.0,
     1
    ],
+   "tests/test_moving_a_maximized_popup_restores_it_e2e.py": [
+    6.7,
+    0.0,
+    1
+   ],
+   "tests/test_moving_or_resizing_a_maximized_window_reads_as_retail_e2e.py": [
+    0.0,
+    71.4,
+    3
+   ],
    "tests/test_native_line_endings_are_windows_e2e.py": [
-    8.5,
+    4.3,
     0.0,
     1
    ],
    "tests/test_navigation_across_processes_e2e.py": [
-    62.6,
+    42.4,
     0.0,
     5
    ],
    "tests/test_navigation_response.py": [
     0.0,
-    4.3,
+    4.0,
     1
    ],
    "tests/test_nested_frame_actions.py": [
-    485.4,
+    620.2,
     0.0,
     43
    ],
    "tests/test_networkidle_reaches_the_client_e2e.py": [
-    10.6,
+    26.0,
     0.0,
-    1
+    2
    ],
    "tests/test_networkidle_through_a_served_browser_with_routes_e2e.py": [
-    614.9,
+    434.6,
     0.0,
     21
    ],
    "tests/test_new_page_defaults.py": [
-    9.5,
+    13.0,
+    0.0,
+    1
+   ],
+   "tests/test_no_motion_sensor_event_reaches_a_page_e2e.py": [
+    26.4,
     0.0,
     1
    ],
    "tests/test_no_popup_is_left_when_a_page_closes_e2e.py": [
-    26.5,
+    42.7,
     0.0,
     3
    ],
    "tests/test_nothing_leaves_but_the_proxy_e2e.py": [
-    339.1,
+    254.1,
     0.0,
     12
    ],
    "tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py": [
-    673.4,
+    603.8,
     0.0,
     28
    ],
    "tests/test_nothing_of_a_context_leaves_the_windows_and_the_ocsp_e2e.py": [
-    192.8,
+    238.9,
     0.0,
     14
    ],
+   "tests/test_one_language_per_profile_in_popups_and_new_service_workers_e2e.py": [
+    33.4,
+    0.0,
+    3
+   ],
    "tests/test_oop_frame_element.py": [
-    133.6,
+    138.6,
     0.0,
     11
    ],
    "tests/test_oop_frame_geometry.py": [
-    171.6,
+    110.4,
     0.0,
     9
    ],
-   "tests/test_page_element_atoms_run_in_a_sandbox_e2e.py": [
-    5.6,
-    0.0,
-    1
-   ],
-   "tests/test_page_number_follows_the_call.py": [
-    71.0,
-    0.0,
-    2
-   ],
-   "tests/test_persistent_profile_keeps_state.py": [
-    18.3,
-    0.0,
-    1
-   ],
-   "tests/test_pointer_position.py": [
-    51.6,
-    0.0,
-    4
-   ],
-   "tests/test_popup_destinations_e2e.py": [
-    140.6,
-    0.0,
-    16
-   ],
-   "tests/test_popup_geometry_is_the_declared_frame_e2e.py": [
-    40.0,
-    0.0,
-    2
-   ],
-   "tests/test_popup_pages.py": [
-    154.8,
-    0.0,
-    12
-   ],
-   "tests/test_popups_reach_the_client_e2e.py": [
-    118.4,
-    0.0,
-    34
-   ],
-   "tests/test_preload_newtab_turns_the_privileged_about_process_off_e2e.py": [
-    25.4,
-    0.0,
-    2
-   ],
-   "tests/test_proxy_http_auth_e2e.py": [
-    23.6,
-    0.0,
-    2
-   ],
-   "tests/test_proxy_reaches_the_browser.py": [
-    21.0,
-    0.0,
-    4
-   ],
-   "tests/test_proxy_socks_auth_e2e.py": [
-    6.1,
-    0.0,
-    1
-   ],
-   "tests/test_realness_behind_a_declared_exit_e2e.py": [
-    136.3,
-    0.0,
-    43
-   ],
-   "tests/test_request_gc_releases_the_pages_the_cache_holds_e2e.py": [
+   "tests/test_opfs_names_refuse_a_backslash_e2e.py": [
     8.2,
     0.0,
     1
    ],
-   "tests/test_requestless_navigation.py": [
-    45.6,
-    0.0,
-    4
-   ],
-   "tests/test_resolver_race_e2e.py": [
-    141.1,
-    0.0,
-    3
-   ],
-   "tests/test_route_abort_code.py": [
-    19.7,
-    0.0,
-    2
-   ],
-   "tests/test_route_e2e.py": [
-    40.9,
-    0.0,
-    4
-   ],
-   "tests/test_route_header_order_e2e.py": [
-    36.4,
-    0.0,
-    3
-   ],
-   "tests/test_route_post_data_e2e.py": [
-    33.6,
-    0.0,
-    3
-   ],
-   "tests/test_route_sends_a_navigation_elsewhere_e2e.py": [
-    9.0,
-    0.0,
-    2
-   ],
-   "tests/test_route_superseded_e2e.py": [
-    36.8,
-    0.0,
-    4
-   ],
-   "tests/test_same_document_goto_e2e.py": [
-    7.8,
+   "tests/test_page_element_atoms_run_in_a_sandbox_e2e.py": [
+    10.5,
     0.0,
     1
    ],
-   "tests/test_same_document_navigation.py": [
-    11.1,
-    0.0,
-    1
-   ],
-   "tests/test_screencast.py": [
-    115.1,
-    0.0,
-    2
-   ],
-   "tests/test_screencast_stop_e2e.py": [
-    19.5,
-    0.0,
-    1
-   ],
-   "tests/test_screenshot_looks_where_you_are.py": [
-    7.8,
-    0.0,
-    6
-   ],
-   "tests/test_script_cache_written_is_adopted_e2e.py": [
-    13.6,
-    0.0,
-    1
-   ],
-   "tests/test_scroll_into_view.py": [
-    45.2,
-    0.0,
-    5
-   ],
-   "tests/test_scroll_only_if_needed_e2e.py": [
-    23.1,
-    0.0,
-    3
-   ],
-   "tests/test_security_state_engine_e2e.py": [
-    55.1,
+   "tests/test_page_evaluate_formats_as_the_page_and_the_retail_of_the_language_e2e.py": [
+    28.0,
     0.0,
     4
    ],
-   "tests/test_service_worker.py": [
-    7.8,
-    0.0,
-    5
-   ],
-   "tests/test_service_worker_controller_e2e.py": [
-    24.6,
+   "tests/test_page_number_follows_the_call.py": [
+    46.7,
     0.0,
     2
    ],
-   "tests/test_service_workers_blocked.py": [
-    54.9,
-    0.0,
-    4
-   ],
-   "tests/test_set_input_files_payloads.py": [
-    12.7,
-    0.0,
-    1
-   ],
-   "tests/test_set_offline_e2e.py": [
-    21.8,
-    0.0,
-    2
-   ],
-   "tests/test_shadow_trusted_input.py": [
-    98.5,
-    0.0,
-    12
-   ],
-   "tests/test_software_compositing_is_declared_e2e.py": [
-    77.2,
-    0.0,
-    3
-   ],
-   "tests/test_strict_and_force.py": [
+   "tests/test_persistent_profile_keeps_state.py": [
     22.4,
     0.0,
-    2
-   ],
-   "tests/test_the_association_is_ready_when_the_peerconnection_is_born_e2e.py": [
-    0.0,
-    15.2,
     1
    ],
-   "tests/test_the_branding_a_page_loads_is_the_declared_archive_e2e.py": [
-    20.5,
+   "tests/test_playready_names_answer_like_windows_e2e.py": [
+    11.5,
     0.0,
     1
    ],
-   "tests/test_the_callers_code_is_not_counted_e2e.py": [
-    87.9,
-    0.0,
-    8
-   ],
-   "tests/test_the_callers_code_runs_once_e2e.py": [
-    15.9,
+   "tests/test_pointer_position.py": [
+    33.2,
     0.0,
     4
    ],
-   "tests/test_the_close_returns_when_the_browser_has_exited_e2e.py": [
-    12.3,
-    0.0,
-    1
-   ],
-   "tests/test_the_coverage_levels_of_a_multisample_edge_follow_the_count_the_host_allocates_e2e.py": [
-    42.4,
-    0.0,
-    5
-   ],
-   "tests/test_the_device_enumeration_takes_the_declared_time_e2e.py": [
-    0.0,
-    30.3,
-    4
-   ],
-   "tests/test_the_engine_is_born_in_the_job_e2e.py": [
-    23.8,
-    0.0,
-    3
-   ],
-   "tests/test_the_evaluated_code_has_no_debugger_name_e2e.py": [
-    11.3,
-    0.0,
-    1
-   ],
-   "tests/test_the_favicon_stays_out_of_sight_e2e.py": [
-    25.0,
-    0.0,
-    2
-   ],
-   "tests/test_the_font_list_is_the_bundle_e2e.py": [
-    25.0,
-    0.0,
-    1
-   ],
-   "tests/test_the_hosts_file_of_the_host_is_never_read_e2e.py": [
-    23.3,
-    0.0,
-    2
-   ],
-   "tests/test_the_launch_counter_is_one_plain_get_before_any_page_e2e.py": [
-    9.9,
-    0.0,
-    1
-   ],
-   "tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py": [
-    317.8,
-    0.0,
-    25
-   ],
-   "tests/test_the_parent_methods_of_the_window_origin_are_not_exposed_to_a_page_e2e.py": [
-    36.8,
-    0.0,
-    4
-   ],
-   "tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py": [
-    65.6,
+   "tests/test_popup_destinations_e2e.py": [
+    149.0,
     0.0,
     16
    ],
-   "tests/test_the_scheme_is_the_personas_e2e.py": [
+   "tests/test_popup_geometry_is_the_declared_frame_e2e.py": [
+    40.5,
+    0.0,
+    2
+   ],
+   "tests/test_popup_pages.py": [
+    163.7,
+    0.0,
+    12
+   ],
+   "tests/test_popups_opened_together_sit_where_retail_puts_them_e2e.py": [
+    0.0,
+    31.7,
+    2
+   ],
+   "tests/test_popups_reach_the_client_e2e.py": [
+    151.6,
+    0.0,
+    34
+   ],
+   "tests/test_preload_newtab_turns_the_privileged_about_process_off_e2e.py": [
+    29.9,
+    0.0,
+    2
+   ],
+   "tests/test_proxy_http_auth_e2e.py": [
     19.1,
     0.0,
     2
    ],
-   "tests/test_the_server_reads_every_field_the_client_sends_e2e.py": [
-    24.1,
-    0.0,
-    1
-   ],
-   "tests/test_the_shutdown_ping_leaves_by_the_background_task_e2e.py": [
-    13.1,
-    0.0,
-    1
-   ],
-   "tests/test_the_webgl_renderer_is_one_in_the_page_a_worker_and_a_frame_of_another_site_e2e.py": [
-    9.1,
+   "tests/test_proxy_reaches_the_browser.py": [
+    36.6,
     0.0,
     4
    ],
-   "tests/test_the_whole_udp_chain_by_name_e2e.py": [
+   "tests/test_proxy_socks_auth_e2e.py": [
+    7.8,
+    0.0,
+    1
+   ],
+   "tests/test_realness_behind_a_declared_exit_e2e.py": [
+    135.6,
+    0.0,
+    43
+   ],
+   "tests/test_request_gc_releases_the_pages_the_cache_holds_e2e.py": [
+    15.8,
+    0.0,
+    1
+   ],
+   "tests/test_requestless_navigation.py": [
+    47.2,
+    0.0,
+    4
+   ],
+   "tests/test_resolver_race_e2e.py": [
+    73.0,
+    0.0,
+    3
+   ],
+   "tests/test_route_abort_code.py": [
+    17.6,
+    0.0,
+    2
+   ],
+   "tests/test_route_e2e.py": [
+    36.2,
+    0.0,
+    4
+   ],
+   "tests/test_route_header_order_e2e.py": [
+    55.1,
+    0.0,
+    3
+   ],
+   "tests/test_route_post_data_e2e.py": [
+    41.8,
+    0.0,
+    3
+   ],
+   "tests/test_route_sends_a_navigation_elsewhere_e2e.py": [
+    21.2,
+    0.0,
+    2
+   ],
+   "tests/test_route_superseded_e2e.py": [
+    48.0,
+    0.0,
+    4
+   ],
+   "tests/test_routed_navigations_of_twice_as_many_contexts_as_workers_e2e.py": [
+    15.1,
+    0.0,
+    1
+   ],
+   "tests/test_same_document_goto_e2e.py": [
+    8.6,
+    0.0,
+    1
+   ],
+   "tests/test_same_document_navigation.py": [
+    16.3,
+    0.0,
+    1
+   ],
+   "tests/test_screencast.py": [
+    24.8,
+    0.0,
+    2
+   ],
+   "tests/test_screencast_stop_e2e.py": [
+    21.1,
+    0.0,
+    1
+   ],
+   "tests/test_screenshot_looks_where_you_are.py": [
+    14.4,
+    0.0,
+    6
+   ],
+   "tests/test_script_cache_written_is_adopted_e2e.py": [
+    22.3,
+    0.0,
+    1
+   ],
+   "tests/test_scroll_into_view.py": [
+    36.9,
+    0.0,
+    5
+   ],
+   "tests/test_scroll_only_if_needed_e2e.py": [
+    35.7,
+    0.0,
+    3
+   ],
+   "tests/test_security_state_engine_e2e.py": [
+    68.0,
+    0.0,
+    6
+   ],
+   "tests/test_service_worker.py": [
+    23.0,
+    0.0,
+    5
+   ],
+   "tests/test_service_worker_controller_e2e.py": [
+    35.9,
+    0.0,
+    3
+   ],
+   "tests/test_service_workers_blocked.py": [
+    49.0,
+    0.0,
+    4
+   ],
+   "tests/test_set_content_waits_for_the_new_document_e2e.py": [
+    137.9,
+    0.0,
+    8
+   ],
+   "tests/test_set_input_files_payloads.py": [
+    11.4,
+    0.0,
+    1
+   ],
+   "tests/test_set_offline_e2e.py": [
+    24.6,
+    0.0,
+    2
+   ],
+   "tests/test_shadow_trusted_input.py": [
+    114.0,
+    0.0,
+    12
+   ],
+   "tests/test_software_compositing_is_declared_e2e.py": [
+    80.2,
+    0.0,
+    3
+   ],
+   "tests/test_speech_recognition_as_retail_e2e.py": [
+    127.9,
+    153.0,
+    9
+   ],
+   "tests/test_strict_and_force.py": [
+    25.3,
+    0.0,
+    2
+   ],
+   "tests/test_text_with_no_lang_takes_the_language_of_its_context_e2e.py": [
+    5.0,
+    0.0,
+    1
+   ],
+   "tests/test_the_ab_realm_canvases_are_those_of_retail_e2e.py": [
+    19.2,
+    0.0,
+    1
+   ],
+   "tests/test_the_association_is_ready_when_the_peerconnection_is_born_e2e.py": [
+    0.0,
+    8.4,
+    1
+   ],
+   "tests/test_the_beacon_of_a_closing_tab_arrives_e2e.py": [
+    5.4,
+    0.0,
+    1
+   ],
+   "tests/test_the_branding_a_page_loads_is_the_declared_archive_e2e.py": [
+    22.2,
+    0.0,
+    1
+   ],
+   "tests/test_the_browser_answers_only_its_own_client_e2e.py": [
+    32.4,
+    0.0,
+    3
+   ],
+   "tests/test_the_callers_code_is_not_counted_e2e.py": [
+    70.0,
+    0.0,
+    8
+   ],
+   "tests/test_the_callers_code_runs_once_e2e.py": [
+    13.3,
+    0.0,
+    4
+   ],
+   "tests/test_the_certificate_status_request_of_a_context_leaves_as_its_own_e2e.py": [
+    25.0,
+    0.0,
+    1
+   ],
+   "tests/test_the_chrome_above_the_page_is_the_declared_one_e2e.py": [
+    93.0,
+    0.0,
+    8
+   ],
+   "tests/test_the_client_reads_every_document_from_its_first_command_e2e.py": [
+    29.0,
+    0.0,
+    12
+   ],
+   "tests/test_the_close_returns_when_the_browser_has_exited_e2e.py": [
+    64.9,
+    0.0,
+    2
+   ],
+   "tests/test_the_coverage_levels_of_a_multisample_edge_follow_the_count_the_host_allocates_e2e.py": [
+    31.5,
+    0.0,
+    5
+   ],
+   "tests/test_the_cursor_node_is_built_at_the_first_movement_e2e.py": [
+    33.4,
+    0.0,
+    4
+   ],
+   "tests/test_the_device_enumeration_takes_the_declared_time_e2e.py": [
+    0.0,
+    32.8,
+    5
+   ],
+   "tests/test_the_drawn_cursor_changes_nothing_a_page_reads_e2e.py": [
+    179.6,
+    0.0,
+    2
+   ],
+   "tests/test_the_editing_keys_move_as_on_retail_windows_e2e.py": [
+    0.0,
+    13.6,
+    1
+   ],
+   "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py": [
+    11.6,
+    0.0,
+    1
+   ],
+   "tests/test_the_engine_is_born_in_the_job_e2e.py": [
+    68.5,
+    0.0,
+    4
+   ],
+   "tests/test_the_evaluated_code_has_no_debugger_name_e2e.py": [
+    14.8,
+    0.0,
+    1
+   ],
+   "tests/test_the_favicon_stays_out_of_sight_e2e.py": [
+    24.6,
+    0.0,
+    2
+   ],
+   "tests/test_the_first_frames_after_a_still_page_fall_on_the_display_grid_e2e.py": [
+    0.0,
+    78.8,
+    1
+   ],
+   "tests/test_the_first_gesture_after_a_navigation_reaches_the_new_page_e2e.py": [
+    307.0,
+    0.0,
+    9
+   ],
+   "tests/test_the_first_input_of_a_client_is_heard_no_earlier_than_retail_hears_a_user_e2e.py": [
+    0.0,
+    23.7,
+    1
+   ],
+   "tests/test_the_first_layout_of_a_new_content_process_finds_its_font_faces_e2e.py": [
+    15.0,
+    0.0,
+    1
+   ],
+   "tests/test_the_font_list_is_the_bundle_e2e.py": [
+    23.6,
+    0.0,
+    1
+   ],
+   "tests/test_the_frames_of_request_animation_frame_keep_the_declared_rhythm_e2e.py": [
+    0.0,
+    16.1,
+    1
+   ],
+   "tests/test_the_hosts_file_of_the_host_is_never_read_e2e.py": [
+    47.6,
+    0.0,
+    3
+   ],
+   "tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py": [
+    446.9,
+    0.0,
+    13
+   ],
+   "tests/test_the_interpolators_of_a_shader_carry_the_seed_e2e.py": [
+    87.3,
+    0.0,
+    9
+   ],
+   "tests/test_the_launch_counter_is_one_plain_get_before_any_page_e2e.py": [
+    9.6,
+    0.0,
+    1
+   ],
+   "tests/test_the_load_of_a_document_written_with_document_open_reaches_the_client_e2e.py": [
+    22.2,
+    0.0,
+    2
+   ],
+   "tests/test_the_loading_animations_of_a_tab_are_not_drawn_on_the_core_display_e2e.py": [
+    0.0,
+    40.5,
+    3
+   ],
+   "tests/test_the_math_of_a_page_is_the_retail_windows_one_e2e.py": [
+    23.7,
+    0.0,
+    3
+   ],
+   "tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py": [
+    320.8,
+    0.0,
+    25
+   ],
+   "tests/test_the_middle_button_is_the_one_of_windows_e2e.py": [
+    33.6,
+    0.0,
+    4
+   ],
+   "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py": [
+    151.9,
+    0.0,
+    9
+   ],
+   "tests/test_the_ordinary_loads_of_a_page_are_not_held_back_e2e.py": [
+    185.8,
+    0.0,
+    14
+   ],
+   "tests/test_the_orientation_lock_is_refused_as_on_a_declared_machine_e2e.py": [
     0.0,
     10.1,
     1
    ],
+   "tests/test_the_os_acting_on_the_window_does_not_break_the_session_windows_e2e.py": [
+    24.8,
+    0.0,
+    2
+   ],
+   "tests/test_the_parameters_a_client_sends_reach_the_browser_e2e.py": [
+    45.4,
+    0.0,
+    13
+   ],
+   "tests/test_the_parent_methods_of_the_window_origin_are_not_exposed_to_a_page_e2e.py": [
+    48.6,
+    0.0,
+    4
+   ],
+   "tests/test_the_parental_controls_of_the_host_do_not_reach_a_page_e2e.py": [
+    26.1,
+    0.0,
+    1
+   ],
+   "tests/test_the_picture_of_a_much_visited_page_is_taken_by_the_context_that_visited_it_last_e2e.py": [
+    357.5,
+    0.0,
+    1
+   ],
+   "tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py": [
+    0.0,
+    10.1,
+    1
+   ],
+   "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py": [
+    33.3,
+    0.0,
+    3
+   ],
+   "tests/test_the_resource_timings_of_a_worker_read_as_on_retail_e2e.py": [
+    13.4,
+    0.0,
+    1
+   ],
+   "tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py": [
+    42.9,
+    0.0,
+    16
+   ],
+   "tests/test_the_scheme_is_the_personas_e2e.py": [
+    15.7,
+    0.0,
+    2
+   ],
+   "tests/test_the_scrollbar_is_the_one_of_windows_e2e.py": [
+    28.2,
+    0.0,
+    3
+   ],
+   "tests/test_the_sdp_behind_a_proxy_names_no_address_of_the_machine_e2e.py": [
+    143.6,
+    0.0,
+    2
+   ],
+   "tests/test_the_server_reads_every_field_the_client_sends_e2e.py": [
+    24.0,
+    0.0,
+    1
+   ],
+   "tests/test_the_shutdown_ping_leaves_by_the_background_task_e2e.py": [
+    31.6,
+    0.0,
+    1
+   ],
+   "tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py": [
+    14.6,
+    0.0,
+    1
+   ],
+   "tests/test_the_stock_client_gets_the_persona_from_a_profile_e2e.py": [
+    49.6,
+    0.0,
+    2
+   ],
+   "tests/test_the_storage_quota_is_the_one_the_browser_enforces_e2e.py": [
+    11.0,
+    0.0,
+    2
+   ],
+   "tests/test_the_tap_tells_what_juggler_tells_e2e.py": [
+    115.6,
+    0.0,
+    12
+   ],
+   "tests/test_the_text_leaves_are_those_of_retail_e2e.py": [
+    58.9,
+    0.0,
+    4
+   ],
+   "tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py": [
+    0.0,
+    128.4,
+    14
+   ],
+   "tests/test_the_times_of_input_events_never_go_back_e2e.py": [
+    137.9,
+    0.0,
+    2
+   ],
+   "tests/test_the_web_fonts_load_as_on_retail_e2e.py": [
+    36.6,
+    0.0,
+    1
+   ],
+   "tests/test_the_webgl_renderer_is_one_in_the_page_a_worker_and_a_frame_of_another_site_e2e.py": [
+    13.8,
+    0.0,
+    4
+   ],
+   "tests/test_the_wheel_brings_an_element_out_of_view_e2e.py": [
+    128.9,
+    0.0,
+    3
+   ],
+   "tests/test_the_whole_udp_chain_by_name_e2e.py": [
+    0.0,
+    6.9,
+    1
+   ],
    "tests/test_the_windowless_viewport_and_screen_origin_read_retail_e2e.py": [
-    520.9,
+    624.8,
     0.0,
     52
    ],
    "tests/test_the_windows_version_is_the_declared_one_e2e.py": [
-    41.3,
+    37.9,
     0.0,
     7
    ],
    "tests/test_trial_does_not_act.py": [
-    7.7,
+    10.0,
     0.0,
     1
    ],
    "tests/test_turn_over_tcp_is_tried_for_real_e2e.py": [
-    25.8,
+    22.7,
     0.0,
     2
    ],
+   "tests/test_two_pages_driven_together_get_their_own_releases_e2e.py": [
+    14.1,
+    0.0,
+    1
+   ],
    "tests/test_typing_a_character_without_a_key_e2e.py": [
-    9.3,
+    10.4,
     0.0,
     1
    ],
    "tests/test_ua_widget_not_selectable.py": [
-    40.6,
+    59.3,
     0.0,
     5
    ],
    "tests/test_voices_as_retail_e2e.py": [
-    92.5,
+    107.5,
     0.0,
     8
    ],
    "tests/test_voices_e2e.py": [
-    37.3,
+    19.5,
     0.0,
     2
    ],
    "tests/test_wait_for_function.py": [
-    27.6,
+    21.9,
     0.0,
     2
    ],
    "tests/test_wait_for_timeout.py": [
-    29.1,
+    20.1,
     0.0,
     2
    ],
+   "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py": [
+    48.4,
+    0.0,
+    7
+   ],
+   "tests/test_web_font_vertical_metrics_are_directwrite_e2e.py": [
+    9.4,
+    0.0,
+    4
+   ],
    "tests/test_web_fonts_of_closed_contexts_e2e.py": [
-    32.0,
+    28.0,
     0.0,
     1
    ],
+   "tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py": [
+    6.4,
+    0.0,
+    1
+   ],
+   "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py": [
+    8.4,
+    0.0,
+    1
+   ],
+   "tests/test_webgl_declared_limits_e2e.py": [
+    19.8,
+    0.0,
+    2
+   ],
    "tests/test_webgl_declared_parameters_e2e.py": [
-    104.4,
+    74.4,
     0.0,
     6
    ],
    "tests/test_webgl_noise_active.py": [
-    95.2,
+    109.9,
     0.0,
     6
    ],
    "tests/test_webgl_shader_language_e2e.py": [
-    20.8,
+    17.1,
     0.0,
     1
    ],
    "tests/test_webgpu_adapter_is_declared_e2e.py": [
-    46.5,
+    48.0,
     0.0,
-    2
+    4
    ],
    "tests/test_webgpu_canvas_readback_is_noised_e2e.py": [
-    15.7,
+    11.1,
     0.0,
     1
    ],
    "tests/test_webgpu_external_texture_e2e.py": [
-    20.9,
+    25.9,
     0.0,
-    1
+    2
    ],
    "tests/test_webrtc_realness.py": [
-    110.9,
-    166.4,
+    154.2,
+    106.1,
     20
    ],
-   "tests/test_window_occlusion_e2e.py": [
-    15.5,
+   "tests/test_what_firefox_asks_for_a_page_of_a_context_is_written_as_retail_writes_it_e2e.py": [
+    38.3,
     0.0,
     1
+   ],
+   "tests/test_what_the_client_does_takes_no_number_from_the_page_e2e.py": [
+    34.6,
+    0.0,
+    3
+   ],
+   "tests/test_what_the_client_has_when_a_page_is_born_e2e.py": [
+    68.5,
+    0.0,
+    29
+   ],
+   "tests/test_window_occlusion_e2e.py": [
+    0.0,
+    37.5,
+    1
    ]
+  }
+ },
+ "extra": {
+  "linux": {
+   "root-e2e.xml": 69.3,
+   "root-trap-context-e2e.xml": 340.6,
+   "root-trap-e2e.xml": 290.3,
+   "sandbox-e2e.xml": 57.2
   }
  }
 }

@@ -1,15 +1,12 @@
 name: branch
 
 # A BRANCH NAMED probe/**, proof/**, study/**, caccia/**, tmp/**, retail/** OR e<N>/** STARTS NO ROUND on its pushes. A pull request from
-# such a branch into main still has its own round (tests.yml); a release line has no pull_request round but this
-# one, so scratch-branches.yml refuses such a pull request into release/**.
+# such a branch into main still has its own round (tests.yml); scratch-branches.yml refuses such a pull request into release/**.
 
-# The test round (tests.yml, which calls the workflows of the browser) on every push of a branch that is not
-# main, so a change is judged on the commit that was pushed and not only once a
-# pull request exists. main has its own rounds (their `push` trigger), a release
-# line has release-line.yml, and a
-# pull request has its own (their `pull_request` trigger); this workflow starts
-# neither of those and only calls that file as it is.
+# The SHORT CHECK of tests.yml on every push of a branch that is not main: what only reads files, the changed test
+# files and the unit suite of one Python on Linux, a few minutes on the commit that was pushed. The whole round
+# starts with a pull request (tests.yml, `pull_request`) or by hand (`workflow_dispatch`). main has its own
+# round, a release line has release-line.yml, and this workflow starts neither of those.
 #
 # The required status check `gate` (branch protection on main, app GitHub
 # Actions, strict) comes only from the pull_request and main rounds. A check of
@@ -91,6 +88,8 @@ jobs:
     needs: route
     if: needs.route.outputs.run == 'true'
     uses: ./.github/workflows/tests.yml
+    with:
+      short: true
     secrets: inherit
     permissions:
       contents: read

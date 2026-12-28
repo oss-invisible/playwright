@@ -369,7 +369,7 @@ def test_linux_deps_yml_builds_the_repository_and_reads_the_archive_only_when_th
     ('echo "key=linux-deps-$ImageOS-$RELEASE-$SHA"', 'echo "key=linux-deps-$ImageOS-$ImageVersion-$SHA"', "image build"),
     ("      - name: A new image or list - the repository from Ubuntu's archive, once\n        if: steps.restore.outputs.cache-hit != 'true'\n",
      "      - name: A new image or list - the repository from Ubuntu's archive, once\n", "reads the archive"),
-    ("      - name: Keep the entry\n        if: steps.restore.outputs.cache-hit != 'true'\n", "      - name: Keep the entry\n", "saves the entry"),
+    ("      - name: Keep the entry\n        if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'\n", "      - name: Keep the entry\n", "saves the entry"),
 ])
 def test_linux_deps_yml_known_bad_inputs_are_found(old, new, expected):
     text = deps_text()
