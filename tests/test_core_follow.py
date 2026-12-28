@@ -340,7 +340,7 @@ def test_propose_replaces_a_follow_the_engine_line_took_and_the_release_line_did
     assert f"--base release/77.x --head {name} " in road.summary.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("newer", [False, True], ids=["the same core", "a newer core"])
+@pytest.mark.parametrize("newer", [False, True], ids=["same-core", "newer-core"])
 @pytest.mark.parametrize("kind", ["merge", "squash"])
 def test_propose_replaces_a_follow_after_an_earlier_one_went_through_both_lines(tmp_path, monkeypatch, capsys, kind, newer):
     road = Road(tmp_path, monkeypatch)

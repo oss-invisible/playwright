@@ -105,7 +105,7 @@ def _python(source: str) -> set[int]:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         nodes = list(ast.walk(ast.parse(source)))
-    pieces = {id(part) for node in nodes if isinstance(node, ast.JoinedStr) for part in node.values}
+    pieces = {part for node in nodes if isinstance(node, ast.JoinedStr) for part in node.values}
     found = set()
     for node in nodes:
         if isinstance(node, (ast.List, ast.Tuple)):
@@ -114,7 +114,7 @@ def _python(source: str) -> set[int]:
             name = getattr(node.func, "id", None) or getattr(node.func, "attr", "")
             words = [_value(argument) for argument in node.args]
             moves = _moves(["git", *words] if name.startswith("git") else words)
-        elif isinstance(node, (ast.Constant, ast.JoinedStr)) and id(node) not in pieces:
+        elif isinstance(node, (ast.Constant, ast.JoinedStr)) and node not in pieces:
             moves = any(_shell(line) for _, line in _commands(_value(node)))
         else:
             continue

@@ -7267,7 +7267,7 @@
   "added": "2026-12-28"
  },
  {
-  "test": "tests/test_core_follow.py::test_propose_replaces_a_follow_after_an_earlier_one_went_through_both_lines[squash-a newer core]",
+  "test": "tests/test_core_follow.py::test_propose_replaces_a_follow_after_an_earlier_one_went_through_both_lines[squash-newer-core]",
   "os": [
    "linux",
    "windows"
