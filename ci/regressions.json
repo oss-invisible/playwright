@@ -10124,5 +10124,16 @@
   "fix": "oss-invisible/playwright@28ea3affc7cee1c9afa601ff07f318ad182e9792",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_what_a_page_says_before_its_announcement_follows_it.py::test_a_popup_navigated_once_ready_is_on_its_birth_address_at_the_page_event",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup navigated by its opener as soon as it was ready (w = window.open(''); w.location = url) was read at its `page` event on the destination, not on the about:blank it was born with: the server told the navigation before it announced the page; stock Playwright emits the event before it hears that navigation",
+  "fix": "oss-invisible/playwright@2f8cf26ae846a38b2f4ea7aaf2c3eb5a572c6b58",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
  }
 ]
