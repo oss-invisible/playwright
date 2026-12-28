@@ -8615,6 +8615,28 @@
   "added": "2026-12-28"
  },
  {
+  "test": "tests/test_the_dry_run_walks_the_whole_road.py::test_the_publication_installs_only_from_the_lock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "publish.yml installed twine with no version and no hash on the road to the publication: whatever the index answered that day ran next to the files about to be uploaded",
+  "fix": "oss-invisible/playwright@22cc6685d0954dbbee6475547877f732d5cbb7ae",
+  "pr": "oss-invisible/playwright#848",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_dry_run_walks_the_whole_road.py::test_the_digests_are_fixed_before_anything_is_installed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "publish.yml computed the sha256 that the upload and the index check compare with after it had installed a tool: the tool could rewrite dist/ in between and the rewritten files would have passed every later comparison",
+  "fix": "oss-invisible/playwright@22cc6685d0954dbbee6475547877f732d5cbb7ae",
+  "pr": "oss-invisible/playwright#848",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_dry_run_walks_the_whole_road.py::test_no_job_the_dry_run_walks_checks_out_a_computed_ref",
   "os": [
    "linux",
