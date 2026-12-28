@@ -1316,7 +1316,7 @@ def prepare_ours_model(case: Dict[str, Any], model: Path, trust_model: Path, sec
     try:
         copy_trust_model(Path(trust_model), profile)
         prefs_js = profile / "prefs.js"
-        with ended(ours_session(case, profile)) as context:
+        with until_ended(ours_session(case, profile)) as context:
             context.new_page()
             waited = time.monotonic()
             ended = wait_until(lambda: nimbus.update_done_in_prefs_js(prefs_js), seconds, lambda: time.sleep(0.5))
@@ -2104,7 +2104,7 @@ def read_ours_prefs(case: Dict[str, Any]) -> Dict[str, Any]:
         with mock.patch.dict(os.environ, dict(cell_environment(case, "ours"), MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1"), clear=True):
             profile = launch_profile(stack, case)
             session = ours_session(case, profile, probe=True)
-            with ended(session) as entered:
+            with until_ended(session) as entered:
                 ours_browser(session, entered, profile).new_page(ignore_https_errors=True)
                 marionette = webfont_probe._Marionette(webfont_probe.marionette_active_port(profile))
                 try:
@@ -2344,7 +2344,7 @@ def wait_until_ended(token: str) -> None:
 
 
 @contextlib.contextmanager
-def ended(session: Any) -> Iterator[Any]:
+def until_ended(session: Any) -> Iterator[Any]:
     """``session`` entered, and on the way out ended and not only closed (``wait_until_ended``)."""
     token = ""
     try:
@@ -2412,7 +2412,7 @@ def open_ours(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Opened:
     profile = launch_profile(stack, case)
     launch_starts(case)
     session = ours_session(case, profile)
-    browser = ours_browser(session, stack.enter_context(ended(session)), profile)
+    browser = ours_browser(session, stack.enter_context(until_ended(session)), profile)
     if case["mark_channel"] and ours_proxy(case["road"]) is not None:
         ask_for_mark()      # the launch has returned and the first page is not made: what the proxy of the road has received up to here (the launch of the core) is told from the requests of the run by the mark
     opened = Opened(OursTab(browser.new_page(ignore_https_errors=True)), lambda road: context_tab(browser, stack, road))
