@@ -21,9 +21,17 @@ git config core.hooksPath .githooks        # the pre-push hook: name scan, discl
 ## Every change
 
 1. A branch, the change and its test. A defect is closed by a test that fails on the old code and passes on the fix.
-2. Push the branch and open a pull request: the `gate` job of `.github/workflows/tests.yml` decides. It waits for the
-   unit suite, the checks and the workflows `tests.yml` calls (`e2e.yml`, `fakeweb.yml`, `linux-images.yml`,
-   `web-tests.yml`, `official-suite.yml`). The suites a candidate engine must pass are listed in
-   `ci/required-suites.json`. While writing, `python -m pytest <test file>` runs the file you changed.
-3. A behaviour that belongs to the core (the fingerprint, the prefs, the launch, the protocol client) changes in
+2. Push the branch: the short check of `.github/workflows/tests.yml` runs, a few minutes (`branch.yml` calls it): the
+   static checks and the workflow rules, the language, the claims, the suite list against `main`, the version, the
+   changed test files and the unit suite of one Python on Linux.
+3. Open a pull request: the short check runs first, the suites start only if it is green, and the `gate` job decides.
+   It waits for the unit suite, the checks and the workflows `tests.yml` calls (`e2e.yml`, `fakeweb.yml`,
+   `linux-images.yml`, `web-tests.yml`, `official-suite.yml`). A browser test the pull request adds or touches also
+   runs ten times in a row and five times on machines of its own (`changed-browser.yml`): two outcomes on the same
+   code are red. The suites a candidate engine must pass are listed in `ci/required-suites.json`. While writing,
+   `python -m pytest <test file>` runs the file you changed.
+4. A push of `main` and the merge queue do not run again what a green pull request already judged: the job `route`
+   compares a key of everything that decides a verdict (`scripts/ci_round.py` says what it holds) and `gate` names the
+   run that proved it. The install from the index (`user-install.yml`) is never reused.
+5. A behaviour that belongs to the core (the fingerprint, the prefs, the launch, the protocol client) changes in
    invisible_core, not here.

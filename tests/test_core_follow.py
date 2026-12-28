@@ -80,7 +80,19 @@ def test_the_line_moves_only_after_both_rounds_and_the_tag_after_the_line():
     assert order == sorted(order)
     job = text.split("\n  tests:\n", 1)[1].split("\n\n", 1)[0]
     assert "startsWith(github.ref_name, 'follow/')" in job
-    # the second round is inside the first: tests.yml calls e2e.yml with no condition
+    # the second round is inside the first: tests.yml calls e2e.yml on every full round, after the short check, and nothing else holds it back.
+    # A dispatched round is a full one, which is what the follow branch gets.
     tests = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
     e2e = tests.split("\n  e2e:\n", 1)[1].split("\n\n", 1)[0]
-    assert "uses: ./.github/workflows/e2e.yml" in e2e and not re.search(r"(?m)^    (if|needs):", e2e)
+    assert "uses: ./.github/workflows/e2e.yml" in e2e
+    assert re.findall(r"(?m)^    needs: (.*)$", e2e) == ["[route, short]"]
+    assert re.findall(r"(?m)^    if: (.*)$", e2e) == ["needs.short.result == 'success' && !cancelled() && needs.route.outputs.mode == 'full'"]
+
+
+def test_it_waits_for_the_core_it_was_told_to_expect():
+    text = (ROOT / ".github" / "workflows" / "core-follow.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
+    triggers = text.split("\njobs:\n", 1)[0]
+    assert "\n      expect:\n" in triggers
+    assert "schedule:" not in triggers and "cron:" not in triggers, "nothing runs on a date: the publication of a core dispatches it, or a person"
+    propose = text.split("\n  propose:\n", 1)[1].split("\n  tests:\n", 1)[0]
+    assert propose.index('ci_index_wait.py "invisible-core==$EXPECT"') < propose.index("core_follow.py propose")

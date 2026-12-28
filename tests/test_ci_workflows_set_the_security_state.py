@@ -21,7 +21,8 @@ FETCH = {"e2e.yml": "      - name: The engine of the round\n",
          "fakeweb.yml": "      - name: The engine of the round\n"}
 RUNS_PYTEST = {
     "regressions-prove.yml": "      - name: Every row this change adds fails on the code before its fix\n",
-    "tests.yml": "      - name: Run pytest\n",
+    "tests.yml#unit": "      - name: Run pytest\n",
+    "tests.yml#unit-first": "      - name: Run pytest (this part of the row of the gate)\n",
     "install-lab.yml": "      - name: Run the first installs",
     "e2e.yml": "      - name: Run this part of the e2e under a virtual display, without the root ones\n",
     "e2e.yml#windows": "      - name: Run this part of the e2e\n",
@@ -60,9 +61,9 @@ def _scope(name):
     Windows job of the keyboard shortcut (it fetches and launches too)."""
     file, _, leg = name.partition("#")
     text = (WORKFLOWS / file).read_text(encoding="utf-8")
-    if file != "e2e.yml":
+    if file != "e2e.yml" and not (file == "tests.yml" and leg):
         return text
-    start = text.index("\n  %s:\n" % JOBS[name])
+    start = text.index("\n  %s:\n" % (leg if file == "tests.yml" else JOBS[name]))
     following = re.search(r"\n  [A-Za-z0-9_-]+:[ ]*\n", text[start + 1:])
     return text[start:start + 1 + following.start()] if following else text[start:]
 
@@ -81,6 +82,10 @@ def test_the_security_state_is_set_before_the_engine_is_fetched(name):
     fetch = FETCH[name.partition("#")[0]]
     assert fetch in text, "the fetch step of %s moved: update this test with it" % name
     assert text.index(SET) < text.index(fetch), "%s fetches before the security state is set: `fetch` would download Mozilla's and generate" % name
+
+
+def test_tests_yml_sets_the_security_state_in_the_two_jobs_that_run_the_suite_and_nowhere_else():
+    assert (WORKFLOWS / "tests.yml").read_text(encoding="utf-8").count(SET) == 2
 
 
 def test_the_workflow_that_proves_the_installation_is_left_alone():

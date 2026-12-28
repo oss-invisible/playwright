@@ -18,6 +18,8 @@ REAL = "scripts/ci_real_geoip_check.py"
 RUNS_PYTEST = {
     "regressions-prove.yml": "      - name: Every row this change adds fails on the code before its fix\n",
     "tests.yml": "      - name: Run pytest\n",
+    "tests.yml#first": "      - name: Run pytest (this part of the row of the gate)\n",
+    "tests.yml#first-rest": "      - name: Run pytest (every file outside the row of the gate)\n",
     "e2e.yml": "      - name: Run this part of the e2e under a virtual display, without the root ones\n",
     "e2e.yml#windows": "      - name: Run this part of the e2e\n",
     "e2e.yml#network": "      - name: Run the network oracle's A/A\n",
@@ -48,10 +50,28 @@ JOBS = {"e2e.yml": "e2e-linux", "e2e.yml#windows": "e2e-windows", "e2e.yml#contr
         "e2e.yml#page": "e2e-page", "e2e.yml#page-windows": "e2e-page-windows"}
 
 
+#: What one job of the unit suite runs: a leg of the matrix, a part 1 to 5 of the row (unit-first), or the files outside the row (its part 6).
+#: The other step of unit-first never runs in the same job, so it is not part of the scope.
+OTHER_PART = {"tests.yml#first": "        if: matrix.part == 6\n", "tests.yml#first-rest": "        if: matrix.part != 6\n"}
+
+
+def _unit_scope(name, text):
+    job = "unit-first" if name in OTHER_PART else "unit"
+    body = re.search(r"(?ms)^  %s:\n.*?(?=^  [A-Za-z0-9_-]+:[ ]*\n)" % job, text).group(0)
+    if name in OTHER_PART:
+        steps = re.split(r"(?m)^(?=      - )", body)
+        other = [s for s in steps if "- name: Run pytest (" in s and OTHER_PART[name] in s]
+        assert len(other) == 1, "%s: unit-first runs one step of pytest in a part and another in the last one" % name
+        body = "".join(s for s in steps if s != other[0])
+    return body
+
+
 def _scope(name):
     """The text of one workflow, or of one leg of it: `e2e.yml` is its Linux parts and their check, `e2e.yml#windows` its Windows parts."""
     file, _, leg = name.partition("#")
     text = (WORKFLOWS / file).read_text(encoding="utf-8")
+    if file == "tests.yml":
+        return _unit_scope(name, text.replace("\r\n", "\n"))
     if file != "e2e.yml":
         return text
     start = text.index("\n  %s:\n" % JOBS[name])
@@ -62,8 +82,10 @@ def _scope(name):
 @pytest.mark.parametrize("name, pytest_step", sorted(RUNS_PYTEST.items()))
 def test_the_database_is_made_before_the_step_that_runs_the_tests(name, pytest_step):
     text = _scope(name)
-    if name == "tests.yml":
-        text = re.sub(r"(?ms)^  real-geoip-database:\n.*?(?=^  \S)", "", text)
+    if name.startswith("tests.yml"):
+        whole = (WORKFLOWS / "tests.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
+        whole = re.sub(r"(?ms)^  real-geoip-database:\n.*?(?=^  \S)", "", whole)
+        assert whole.count(BUILD) == 2 and REAL not in whole, "the two jobs of the unit suite make the database, and no other job of tests.yml"
     assert text.count(BUILD) == 1, "%s makes the GeoIP database %d times" % (name, text.count(BUILD))
     assert pytest_step in text, "the step that runs the tests of %s moved: update this test with it" % name
     assert text.index(BUILD) < text.index(pytest_step), "%s makes the database after the tests started" % name

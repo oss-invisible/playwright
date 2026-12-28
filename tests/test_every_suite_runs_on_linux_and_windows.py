@@ -72,6 +72,10 @@ def _runs_on_both(job: str) -> bool:
     return any(r.startswith("ubuntu") for r in runners) and any(r.startswith("windows") for r in runners)
 
 
+#: a job that splits the one Linux leg the job it names leaves out: the named job runs the rest of the suite on both systems
+SPLIT_OF_A_LEG = {"unit-first": "unit"}
+
+
 def workflow_problems(e2e_text: str, tests_text: str) -> list:
     out = []
     e2e = [(n, b) for n, b in _jobs(e2e_text) if "scripts/run_e2e.py" in b]
@@ -84,7 +88,11 @@ def workflow_problems(e2e_text: str, tests_text: str) -> list:
     if not unit:
         out.append("tests.yml has no unit job with a matrix")
     for name, body in unit:
-        if not _runs_on_both(body):
+        whole = SPLIT_OF_A_LEG.get(name)
+        if whole:
+            if whole not in [n for n, _b in unit]:
+                out.append("tests.yml job %r splits a leg of %r, which is not a unit job" % (name, whole))
+        elif not _runs_on_both(body):
             out.append("tests.yml job %r does not run on both a Linux and a Windows runner" % name)
     return out
 
@@ -149,6 +157,16 @@ def test_a_twin_or_a_reason_is_accepted():
 def test_the_e2e_of_12_11_is_refused_and_the_unit_job_passes():
     found = workflow_problems(E2E_OF_12_11, TESTS_OF_12_11)
     assert found == ["the jobs of e2e.yml that run scripts/run_e2e.py (e2e) do not run on both a Linux and a Windows runner"], found
+
+
+def test_a_split_leg_needs_the_job_it_splits_and_that_job_runs_on_both():
+    split = "  unit-first:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix: {part: [1, 2]}\n    steps:\n      - run: python -m pytest -q\n"
+    both = TESTS_OF_12_11 + split
+    one = TESTS_OF_12_11.replace("windows-latest", "ubuntu-22.04") + split
+    e2e = E2E_OF_12_11 + "  e2e-windows:\n    runs-on: windows-latest\n    steps:\n      - run: python -u scripts/run_e2e.py x\n"
+    assert workflow_problems(e2e, both) == []
+    assert workflow_problems(e2e, one) == ["tests.yml job 'unit' does not run on both a Linux and a Windows runner"]
+    assert workflow_problems(e2e, "\njobs:\n" + split) == ["tests.yml job 'unit-first' splits a leg of 'unit', which is not a unit job"]
 
 
 def test_a_windows_row_with_a_linux_twin_is_accepted():
