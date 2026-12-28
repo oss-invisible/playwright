@@ -18,6 +18,7 @@ import pytest
 pytestmark = pytest.mark.unit
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+ACTIONS = WORKFLOWS.parent / "actions"
 XVFB_RUN = re.compile(r"(?<![\w-])xvfb-run(?![\w-])")
 SERVER_ARGS = re.compile(r"(?<=\s)-s\s+(?:\"([^\"]*)\"|'([^']*)')")
 NORESET = re.compile(r"(?<![\w-])-noreset(?![\w-])")
@@ -59,11 +60,16 @@ def xvfb_runs(text):
     return [(line, command) for line, command in commands(text) if XVFB_RUN.search(command)]
 
 
+def files():
+    """The workflows and the actions of this repository: a command moved into an action is still a command of a round."""
+    return sorted(WORKFLOWS.glob("*.yml")) + sorted(ACTIONS.glob("*/action.yml"))
+
+
 def test_every_xvfb_run_of_the_workflows_has_noreset_in_its_server_arguments():
     bad = []
-    for path in sorted(WORKFLOWS.glob("*.yml")):
+    for path in files():
         for line, command in xvfb_runs_without_noreset(path.read_text(encoding="utf-8")):
-            bad.append("%s:%d: %s" % (path.name, line, command.strip()))
+            bad.append("%s:%d: %s" % (path.relative_to(WORKFLOWS.parent).as_posix(), line, command.strip()))
     assert not bad, "%d xvfb-run without -noreset in the arguments of -s:\n  %s\n%s\n%s" % (len(bad), "\n  ".join(bad), HOW, RULE)
 
 

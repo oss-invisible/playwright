@@ -1,0 +1,36 @@
+name: the reading of the two looks
+description: >-
+  Reads the page of one case on the three browsers, on one machine of one look: the reading test, whose records go to $RUNNER_TEMP/two-looks. Use it after the
+  action of the three browsers, after the tracking key and after two-looks-judge (it reads with the numbers of main), with FF in the environment; on Linux it
+  starts the screen itself. Give the step its own `timeout-minutes`.
+inputs:
+  case:
+    description: The case of the matrix, "new-page" or "same-page".
+    required: true
+  look:
+    description: Which look this machine is of, "first" or "second".
+    required: true
+  machine:
+    description: The number of the machine among those of its case and system.
+    required: true
+  fault:
+    description: A delay put in on purpose, for the round that proves the judge can be red; empty everywhere else.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PYTHONUNBUFFERED: "1"
+        CASE: ${{ inputs.case }}
+        INVPW_TWO_LOOKS_LOOK: ${{ inputs.look }}
+        INVPW_TWO_LOOKS_MACHINE: ${{ inputs.machine }}
+        INVPW_TWO_LOOKS_FAULT: ${{ inputs.fault }}
+      run: |
+        set -euo pipefail
+        TEMP_DIR="$RUNNER_TEMP"
+        if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+        export INVPW_TWO_LOOKS_OUT="$TEMP_DIR/two-looks" INVPW_TWO_LOOKS_CONFIG="$TEMP_DIR/judge/two-looks.json"
+        RUN=(env INVPW_BINARY_PATH="$FF" python -u -m pytest "tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers[$CASE]" -m e2e -p no:cacheprovider -p no:rerunfailures -rfEs -v -s)
+        if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi

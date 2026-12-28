@@ -26,6 +26,10 @@ _SCRIPT = re.compile(r"""["']-m["'],\s*["']pytest["']|pytest\.main\(|invisible_c
 
 def _runs_pytest(step):
     run = step.get("run") or ""
+    if step.get("uses"):
+        # an action of this repository: its commands are the job's
+        action = (ROOT / step["uses"] / "action.yml").read_text(encoding="utf-8")
+        run = "\n".join(line for line in action.splitlines() if not line.strip().startswith("#"))
     if _STEP.search(run):
         return True
     for script in re.findall(r"scripts/[\w/]+\.py", run):
@@ -45,7 +49,7 @@ def _without_a_ceiling(document):
 
 def _jobs(text):
     """The jobs of a workflow read as text (the jobs of the suite install no YAML parser): for each, its ``timeout-minutes`` and the script
-    of every ``run`` key."""
+    of every ``run`` key, and the actions of this repository its steps use."""
     jobs, job, lines, at = {}, None, text.split("\n"), 0
     while at < len(lines):
         line, at = lines[at], at + 1
@@ -55,10 +59,13 @@ def _jobs(text):
             header = re.match(r"  ([\w-]+):\s*(?:#.*)?$", line)
             ceiling = re.match(r"    timeout-minutes:\s*(\d+)\s*(?:#.*)?$", line)
             run = re.match(r"(\s+(?:- )?)run:\s*(.*)$", line)
+            local = re.match(r"\s+(?:- )?uses:\s*\./(\.github/actions/[\w-]+)\s*(?:#.*)?$", line)
             if header:
                 job = jobs[header.group(1)] = {"steps": []}
             elif ceiling:
                 job["timeout-minutes"] = int(ceiling.group(1))
+            elif local:
+                job["steps"].append({"uses": local.group(1)})
             elif run:
                 script = [run.group(2)]
                 if run.group(2)[:1] in ("|", ">"):
@@ -118,6 +125,12 @@ def test_a_test_that_hangs_writes_its_stacks_to_the_stderr_of_the_run_and_does_n
     assert "in test_the_child_that_hangs" in said, "no stack of the hung test reached the stderr of the run: %s" % ended
     assert "::test_the_child_that_hangs ---" in said, ended
     assert code == 0, ended
+
+
+def test_a_job_that_runs_pytest_through_an_action_of_this_repository_is_found():
+    document = _jobs("jobs:\n  leg:\n    steps:\n      - name: read\n        uses: ./.github/actions/two-looks-read\n"
+                     "  other:\n    steps:\n      - uses: ./.github/actions/two-looks-judge\n")
+    assert _without_a_ceiling(document) == ["leg"]
 
 
 @pytest.mark.parametrize("command", ["python -m pytest tests -q", "xvfb-run -a python -u -m pytest -m e2e", "python scripts/ci_regressions_prove.py --x", "python scripts/run_e2e.py -k x"])

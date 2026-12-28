@@ -1,0 +1,75 @@
+name: the verdict of the two looks
+description: >-
+  Judges what the machines of the two looks read, is red unless every job of the two looks ran, and keeps the junit of each system (result-two-looks-<system>)
+  when every job ran, red or green. Use it in a job that runs `if: always()`, after the checkout and after two-looks-judge. The token needs `actions: read`.
+inputs:
+  deps:
+    description: The result of the job that took the Linux packages (needs.<job>.result).
+    required: true
+  look:
+    description: The result of the machines of the first look.
+    required: true
+  first:
+    description: The result of the judgment of the first look.
+    required: true
+  more:
+    description: The result of the machines of the second look.
+    required: true
+  asked:
+    description: The machines the first look asked for (the output `more` of its judgment), '[]' when none.
+    required: true
+  line:
+    description: Whether the round is the one of the line of a release, 'true' or 'false': the judge reads no ref.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: What the machines read
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        pattern: two-looks-*
+        merge-multiple: true
+        path: ${{ runner.temp }}/readings
+    - name: The verdict
+      shell: bash
+      env:
+        LINE_OF_A_RELEASE: ${{ inputs.line }}
+      run: python3 "$RUNNER_TEMP/judge/ci_two_looks.py" verdict --config "$RUNNER_TEMP/judge/two-looks.json" --readings "$RUNNER_TEMP/readings" --junit "$RUNNER_TEMP/two-looks-junit" --branch ci/two-looks.json
+    - name: refuse unless every job ran
+      id: every
+      if: always()
+      shell: bash
+      env:
+        DEPS: ${{ inputs.deps }}
+        LOOK: ${{ inputs.look }}
+        FIRST: ${{ inputs.first }}
+        MORE: ${{ inputs.more }}
+        ASKED: ${{ inputs.asked }}
+      run: |
+        echo "deps: $DEPS  look: $LOOK  first: $FIRST  more: $MORE"
+        if [ "$DEPS" != success ] || [ "$LOOK" != success ] || [ "$FIRST" != success ]; then
+          echo "measure not finished: a job of the two looks is not green. Nothing is said slower by this step; the verdict above says what was judged"; exit 1
+        fi
+        # The second look is skipped only when the first one asked for no machine.
+        if [ "$MORE" != success ] && { [ "$MORE" != skipped ] || [ "$ASKED" != '[]' ]; }; then
+          echo "measure not finished: the second look did not run to its end. A reading left in doubt is not judged slower"; exit 1
+        fi
+    # THE JUNIT, a testcase per reading (the judge's --junit): kept when every job ran, red or green. A round that was cut keeps none, and whoever reads it is red.
+    - name: keep the junit (linux)
+      if: always() && steps.every.outcome == 'success'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: result-two-looks-linux
+        path: ${{ runner.temp }}/two-looks-junit/result-two-looks-linux/
+        if-no-files-found: error
+        retention-days: 30
+        overwrite: true
+    - name: keep the junit (windows)
+      if: always() && steps.every.outcome == 'success'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: result-two-looks-windows
+        path: ${{ runner.temp }}/two-looks-junit/result-two-looks-windows/
+        if-no-files-found: error
+        retention-days: 30
+        overwrite: true

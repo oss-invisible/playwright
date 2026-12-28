@@ -612,25 +612,70 @@ def _job(workflow: str, name: str) -> str:
     return workflow.split("\n  %s:\n" % name, 1)[1].split("\n\n", 1)[0]
 
 
+def _action(name: str) -> str:
+    return (ROOT / ".github" / "actions" / name / "action.yml").read_text(encoding="utf-8")
+
+
+def _steps(action: str) -> list:
+    """The steps of a composite action, each as its own text."""
+    return action.split("\n  steps:\n", 1)[1].split("\n    - ")
+
+
 def test_the_workflow_reads_with_the_reading_test_and_judges_with_the_judge_and_the_numbers_of_main():
     text = (ROOT / ".github" / "workflows" / "two-looks.yml").read_text(encoding="utf-8")
-    action = (ROOT / ".github" / "actions" / "two-looks-judge" / "action.yml").read_text(encoding="utf-8")
+    action = _action("two-looks-judge")
     assert "origin/main:scripts/ci_two_looks.py" in action and "origin/main:ci/two-looks.json" in action
     for name in ("look", "first", "more", "verdict"):
         assert "uses: ./.github/actions/two-looks-judge" in _job(text, name), name
     look, more = _job(text, "look"), _job(text, "more")
-    # the two looks read with one command, that of the reading test
-    runs = [job.split("\n        run: |\n")[-1].split("\n      - ")[0] for job in (look, more)]
+    # the two looks read with one action, and its command is that of the reading test
+    for job, which in ((look, "first"), (more, "second")):
+        assert "uses: ./.github/actions/two-looks-read\n" in job and "look: %s\n" % which in job
+        assert "case: ${{ matrix.case }}" in job and "machine: ${{ matrix.machine }}" in job and "fault: ${{ fromJSON(inputs.fault" in job
+    read = _action("two-looks-read")
     node = "tests/%s::%s[" % (Path(reading.__file__).name, reading.test_the_times_of_a_long_page_are_read_on_the_three_browsers.__name__)
-    assert runs[0] == runs[1] and node in runs[0]
-    assert "INVPW_TWO_LOOKS_LOOK: first" in look and "INVPW_TWO_LOOKS_LOOK: second" in more
+    assert node in read and read.count("python -u -m pytest") == 1
+    for variable, given in (("CASE", "case"), ("INVPW_TWO_LOOKS_LOOK", "look"), ("INVPW_TWO_LOOKS_MACHINE", "machine"), ("INVPW_TWO_LOOKS_FAULT", "fault")):
+        assert "%s: ${{ inputs.%s }}\n" % (variable, given) in read, variable
     assert "machine: [%s]" % ", ".join(map(str, range(1, WHOLE["copies"] + 1))) in look
     # the judge of main reads the file of the commit beside it, on both looks: what it tightens is taken
-    judged = [line for line in text.splitlines() if 'ci_two_looks.py" ' in line]
+    verdict = _action("two-looks-verdict")
+    judged = [line for line in (text + verdict).splitlines() if 'ci_two_looks.py" ' in line]
     assert len(judged) == 2 and all(line.endswith(" --branch ci/two-looks.json") for line in judged)
+    assert [line.split('ci_two_looks.py" ')[1].split()[0] for line in judged] == ["first", "verdict"]
     # both are told whether the round is the one of the line of a release: the judge reads no ref
-    told = "        env:\n          %s: ${{ startsWith(github.ref, 'refs/heads/engine/firefox-') }}\n" % judge.LINE
-    assert all(told + line + "\n" in text for line in judged)
+    ref = "${{ startsWith(github.ref, 'refs/heads/engine/firefox-') }}"
+    assert "        env:\n          %s: %s\n%s\n" % (judge.LINE, ref, judged[0]) in text
+    assert "        %s: %s\n" % (judge.LINE, "${{ inputs.line }}") in verdict and "line: %s\n" % ref in _job(text, "verdict")
+
+
+def test_the_verdict_of_the_two_looks_is_one_action_which_refuses_a_job_that_did_not_run():
+    text = (ROOT / ".github" / "workflows" / "two-looks.yml").read_text(encoding="utf-8")
+    job = _job(text, "verdict")
+    assert "uses: ./.github/actions/two-looks-verdict\n" in job and "if: always()" in job
+    for given, said in (("deps", "needs.deps.result"), ("look", "needs.look.result"), ("first", "needs.first.result"), ("more", "needs.more.result"), ("asked", "needs.first.outputs.more")):
+        assert "%s: ${{ %s }}\n" % (given, said) in job, given
+    steps = _steps(_action("two-looks-verdict"))
+    refusal = next(step for step in steps if "id: every" in step)
+    assert "if: always()" in refusal and "exit 1" in refusal
+    assert refusal.count('echo "measure not finished: ') == refusal.count("exit 1") == 2      # a cut round says it, never "slower"
+    for variable, given in (("DEPS", "deps"), ("LOOK", "look"), ("FIRST", "first"), ("MORE", "more"), ("ASKED", "asked")):
+        assert "%s: ${{ inputs.%s }}\n" % (variable, given) in refusal, variable
+
+
+def test_a_caller_that_brings_the_engine_gets_the_other_two_browsers_and_nothing_of_this_tree():
+    """A round that has its own archives (the gate of a candidate) installs its package and sets FF itself; the action adds the published package and retail."""
+    steps = _steps(_action("two-looks-arms"))
+    of_the_round = ("actions/setup-python", "./.github/actions/core-from-branch", 'pip install ".[dev]"', "ci_lab_security_state.py", "./.github/actions/engine\n")
+    for mark in of_the_round:
+        step = next(step for step in steps if mark in step)
+        assert "if: inputs.caller-engine != 'true'\n" in step, mark
+    for mark in ("pip install -q invisible-playwright", "./.github/actions/retail-firefox"):
+        step = next(step for step in steps if mark in step)
+        assert "caller-engine" not in step, mark
+    refusal = next(step for step in steps if "if: inputs.caller-engine == 'true'\n" in step)
+    assert '[ -x "$FF" ]' in refusal and "exit 1" in refusal
+    assert _action("two-looks-arms").count("caller-engine:") == 1
 
 
 def test_the_gate_of_the_line_waits_for_the_two_looks_and_reads_their_result():
@@ -650,11 +695,12 @@ def test_the_list_of_rounds_of_the_two_looks_names_what_its_workflow_runs():
     look = _job(text, "look")
     runners = {"linux": "ubuntu-", "windows": "windows-"}
     matrix = next(line for line in look.splitlines() if line.strip().startswith("os: ["))
+    assert "uses: ./.github/actions/two-looks-read\n" in look
     assert rows
     for row in rows:
         assert set(row["os"]) == {system for system, runner in runners.items() if runner in matrix}, row["id"]
         for test in row["tests"]:
-            assert "python -u -m pytest \"%s::" % test in look, test
+            assert "python -u -m pytest \"%s::" % test in _action("two-looks-read"), test
 
 
 # -- the junit of the verdict: a testcase per reading, which a registry row names through the reading test --------------------------------------------
@@ -749,9 +795,9 @@ def test_the_first_look_writes_no_junit(tmp_path):
 
 
 def test_the_verdict_job_keeps_the_junit_of_each_system_only_when_every_job_ran():
-    verdict = (ROOT / ".github" / "workflows" / "two-looks.yml").read_text(encoding="utf-8").split("\n  verdict:\n", 1)[1]
+    verdict = _action("two-looks-verdict")
     assert ' --junit "$RUNNER_TEMP/two-looks-junit" --branch ci/two-looks.json\n' in verdict
-    steps = verdict.split("\n      - ")
+    steps = _steps(verdict)
     refuse = next(step for step in steps if step.startswith("name: refuse unless every job ran"))
     assert "id: every\n" in refuse
     for system in ("linux", "windows"):

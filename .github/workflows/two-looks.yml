@@ -56,7 +56,7 @@ jobs:
     name: look (${{ matrix.os }}, ${{ matrix.case }}, ${{ matrix.machine }})
     needs: deps
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -102,21 +102,15 @@ jobs:
       - name: The judge and its numbers, those of main
         uses: ./.github/actions/two-looks-judge
       - name: Read the page on the three browsers
-        timeout-minutes: 30
-        shell: bash
-        env:
-          PYTHONUNBUFFERED: "1"
-          CASE: ${{ matrix.case }}
-          INVPW_TWO_LOOKS_LOOK: first
-          INVPW_TWO_LOOKS_MACHINE: ${{ matrix.machine }}
-          INVPW_TWO_LOOKS_FAULT: ${{ fromJSON(inputs.fault || '{}')[format('{0}/{1}', env.SYSTEM, matrix.case)] || '' }}
-        run: |
-          set -euo pipefail
-          TEMP_DIR="$RUNNER_TEMP"
-          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
-          export INVPW_TWO_LOOKS_OUT="$TEMP_DIR/two-looks" INVPW_TWO_LOOKS_CONFIG="$TEMP_DIR/judge/two-looks.json"
-          RUN=(env INVPW_BINARY_PATH="$FF" python -u -m pytest "tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers[$CASE]" -m e2e -p no:cacheprovider -p no:rerunfailures -rfEs -v -s)
-          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+        # A limit of the job, not of the proof: the largest seen plus half of it. The first look took 25 min at most on the page of engine 80, whose sentence
+        # is stroked on a canvas (runs 52317250790, 52350476995).
+        timeout-minutes: 40
+        uses: ./.github/actions/two-looks-read
+        with:
+          case: ${{ matrix.case }}
+          look: first
+          machine: ${{ matrix.machine }}
+          fault: ${{ fromJSON(inputs.fault || '{}')[format('{0}/{1}', env.SYSTEM, matrix.case)] || '' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -156,7 +150,7 @@ jobs:
     if: needs.first.outputs.more != '' && needs.first.outputs.more != '[]'
     # The judge names the system of a case; the label comes from here, where the check of the runners can read it.
     runs-on: ${{ matrix.system == 'windows' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 50
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -200,21 +194,15 @@ jobs:
       - name: The judge and its numbers, those of main
         uses: ./.github/actions/two-looks-judge
       - name: Read the page on the three browsers and the published one twice
-        timeout-minutes: 30
-        shell: bash
-        env:
-          PYTHONUNBUFFERED: "1"
-          CASE: ${{ matrix.case }}
-          INVPW_TWO_LOOKS_LOOK: second
-          INVPW_TWO_LOOKS_MACHINE: ${{ matrix.machine }}
-          INVPW_TWO_LOOKS_FAULT: ${{ fromJSON(inputs.fault || '{}')[format('{0}/{1}', env.SYSTEM, matrix.case)] || '' }}
-        run: |
-          set -euo pipefail
-          TEMP_DIR="$RUNNER_TEMP"
-          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
-          export INVPW_TWO_LOOKS_OUT="$TEMP_DIR/two-looks" INVPW_TWO_LOOKS_CONFIG="$TEMP_DIR/judge/two-looks.json"
-          RUN=(env INVPW_BINARY_PATH="$FF" python -u -m pytest "tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers[$CASE]" -m e2e -p no:cacheprovider -p no:rerunfailures -rfEs -v -s)
-          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+        # The largest seen plus half of it: the second look took 36 min at most on the page of engine 80, whose sentence is stroked on a canvas (run
+        # 52350476995), and 22.3 min without it (run 52178481848). A step cut here is a measure not finished, never a slower browser.
+        timeout-minutes: 55
+        uses: ./.github/actions/two-looks-read
+        with:
+          case: ${{ matrix.case }}
+          look: second
+          machine: ${{ matrix.machine }}
+          fault: ${{ fromJSON(inputs.fault || '{}')[format('{0}/{1}', env.SYSTEM, matrix.case)] || '' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -235,50 +223,12 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: The judge and its numbers, those of main
         uses: ./.github/actions/two-looks-judge
-      - name: What the machines read
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - name: The verdict, refused unless every job ran, and its junit
+        uses: ./.github/actions/two-looks-verdict
         with:
-          pattern: two-looks-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/readings
-      - name: The verdict
-        env:
-          LINE_OF_A_RELEASE: ${{ startsWith(github.ref, 'refs/heads/engine/firefox-') }}
-        run: python3 "$RUNNER_TEMP/judge/ci_two_looks.py" verdict --config "$RUNNER_TEMP/judge/two-looks.json" --readings "$RUNNER_TEMP/readings" --junit "$RUNNER_TEMP/two-looks-junit" --branch ci/two-looks.json
-      - name: refuse unless every job ran
-        id: every
-        if: always()
-        env:
-          DEPS: ${{ needs.deps.result }}
-          LOOK: ${{ needs.look.result }}
-          FIRST: ${{ needs.first.result }}
-          MORE: ${{ needs.more.result }}
-          ASKED: ${{ needs.first.outputs.more }}
-        run: |
-          echo "deps: $DEPS  look: $LOOK  first: $FIRST  more: $MORE"
-          if [ "$DEPS" != success ] || [ "$LOOK" != success ] || [ "$FIRST" != success ]; then
-            echo "a job of the two looks is not green"; exit 1
-          fi
-          # The second look is skipped only when the first one asked for no machine.
-          if [ "$MORE" != success ] && { [ "$MORE" != skipped ] || [ "$ASKED" != '[]' ]; }; then
-            echo "the second look did not run"; exit 1
-          fi
-      # THE JUNIT, a testcase per reading (the judge's --junit): kept when every job ran, red or green. A round that was cut keeps none, and whoever reads it is red.
-      - name: keep the junit (linux)
-        if: always() && steps.every.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: result-two-looks-linux
-          path: ${{ runner.temp }}/two-looks-junit/result-two-looks-linux/
-          if-no-files-found: error
-          retention-days: 30
-          overwrite: true
-      - name: keep the junit (windows)
-        if: always() && steps.every.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: result-two-looks-windows
-          path: ${{ runner.temp }}/two-looks-junit/result-two-looks-windows/
-          if-no-files-found: error
-          retention-days: 30
-          overwrite: true
+          deps: ${{ needs.deps.result }}
+          look: ${{ needs.look.result }}
+          first: ${{ needs.first.result }}
+          more: ${{ needs.more.result }}
+          asked: ${{ needs.first.outputs.more }}
+          line: ${{ startsWith(github.ref, 'refs/heads/engine/firefox-') }}
