@@ -49,6 +49,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ci_changed_tests  # noqa: E402  (a sibling script)
+import ci_py_lock  # noqa: E402  (a sibling script)
 import ci_verdict  # noqa: E402  (a sibling script)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,9 +66,9 @@ MERGE_REF = re.compile(r"refs/pull/(\d+)/merge\Z")
 SHORT_JOB = "short check"
 # Read at the commit the round compares with: what judges the unit suite.
 LISTS = ("ci/required-suites.json", "ci/required-suites.d", "ci/retired-tests.json", "scripts/ci_verdict.py")
-# The resolver of the key, at this version (the job `route` installs it), and the lowest Python the package takes (`requires-python`): the resolution
+# The resolver of the key (the job `route` installs it from its hashed lock), and the lowest Python the package takes (`requires-python`): the resolution
 # holds for every system and every Python from there, not for the machine the route runs on.
-UV = "uv==0.14.0"
+UV = ci_py_lock.UV
 PYTHON = "3.11"
 # One set for every way a step of the round installs from the index, worded as the command words it: a command is one resolution. Resolved together, the
 # constraint of one holds a package back and the key misses the version another command gets. `.` is the tree with its dependencies, `build-system` the
@@ -75,7 +76,6 @@ PYTHON = "3.11"
 # `suite/` or `wpt/` file a requirements file of an upstream suite, at the commit the tree names. tests/test_every_install_of_a_round_is_named_by_the_key.py
 # reads the workflows and refuses a command with no set and a set no command installs.
 INSTALLS = (
-    (UV,),
     ("pip",),
     ("pip==26.2",),
     ("pytest",),
