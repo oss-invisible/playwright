@@ -17,7 +17,9 @@ prompt nobody answers, also when the consent is given. The cases:
   own the engine waits the time it is told (``zoom.stealth.speech.available_first_ms``, then one of ``available_ms``) in place of the HEAD, and it reads within
   5% of the time the session's road takes to the same catalogue, or within what the session's road differs from itself when that is more; told to wait nothing,
   it does not. Each road is read on ``LAUNCHES`` browsers, the two roads in turn, and the medians over the browsers are compared: one call on one browser carries
-  the jitter of the runner;
+  the jitter of the runner. What is timed starts once the browser's recognition is up: a first whole question (the utility process, the local model store) is
+  asked and awaited before, on both roads alike, because that work is Mozilla's, the same on both, and takes a different time at every start. The road is then
+  left idle for longer than ``IDLE_S``, so that the call timed first pays it again, as after a connection closed for being idle;
 * the microphone blocked: start() reads as retail's with the microphone blocked;
 * install() with a gesture waits, in a context with a road of its own as on the session's;
 * the consent given (Mozilla's testing switch for its prompt, `ALLOWED`): in a context with a road of its own install() stays pending and nothing is asked of
@@ -55,14 +57,17 @@ FIRST_MS, LATER_MS = 1500, 800
 MARGIN = 0.05
 #: The browsers each road is read on: a browser gives one first call, so a road's first time is a median over browsers.
 LAUNCHES = 8
+#: After this long without a question the next one pays the first time again, on the declared road as on the session's: ``network.http.http2.timeout``, in seconds.
+IDLE_S = 1
+IDLE_PREF = "network.http.http2.timeout"
 #: The consent of a model download answered "Allow" by Mozilla's own testing switch of its prompt, without a person to click it.
 ALLOWED = {"media.webspeech.recognition.model-download.prompt.testing": True, "media.navigator.permission.disabled": True}
 #: How long a download allowed by the consent may take to reach the catalogue: the case on the session's road holds it to this, so the case that expects none
 #: watches a window in which the other does arrive.
 DOWNLOAD_STARTS_S = 15
 BLANK = b"<!doctype html><meta charset=utf-8><title>time</title>"
-#: The call that only starts what the first question starts (Firefox's utility process), on a language no catalogue has: no HEAD, and no "first".
-WARM = 'async () => { await SpeechRecognition.available({langs: ["is-IS"], processLocally: true}); }'
+#: A whole question, awaited before anything is timed: its answer is the event after which the browser's recognition is up.
+WARM = 'async () => SpeechRecognition.available({langs: ["en-US"], processLocally: true})'
 TIMED = """async n => {
   const times = [];
   for (let i = 0; i < n; i++) {
@@ -164,10 +169,13 @@ def test_a_context_with_a_road_of_its_own_answers_without_asking_the_catalogue(
                                          own.connects, session.connects if session else None)
 
 
-def _timed(page, url, calls):
-    """(first, later...) times in ms of ``calls`` available() in ``page``, which asks nothing on its own."""
+def _timed(page, url, calls, once_up):
+    """(first, later...) times in ms of ``calls`` available() in ``page``, which asks nothing on its own. ``once_up`` runs between the question that brings
+    recognition up and the idle time that ends before the first call timed."""
     page.goto(url)
-    page.evaluate(WARM)
+    assert page.evaluate(WARM) == "downloadable"
+    once_up()
+    page.wait_for_timeout(IDLE_S * 1500)
     answers = page.evaluate(TIMED, calls)
     assert [answer for _, answer in answers] == ["downloadable"] * calls, answers
     return [ms for ms, _ in answers]
@@ -190,7 +198,7 @@ def test_the_time_of_an_answer_without_the_catalogue_is_the_time_of_the_session_
     reaches = engine_reaches(NEW)
     blank = PageServer(BLANK)
     own = gateway("context")
-    prefs = dict(PREFS, **{CATALOGUE_PREF: catalogue.url})
+    prefs = dict(PREFS, **{CATALOGUE_PREF: catalogue.url, IDLE_PREF: IDLE_S})
     try:
         if not reaches:
             with _launch(firefox_binary, None, prefs) as browser:
@@ -201,11 +209,17 @@ def test_the_time_of_an_answer_without_the_catalogue_is_the_time_of_the_session_
 
         # The session's road: no context of the browser has a road of its own, so Firefox's own code sends the HEAD.
         def on_the_session_s_road():
+            def far():
+                # The question that brought recognition up went to the catalogue, answered at once; from here it answers as a far one.
+                assert catalogue.asked(), ("the session's road did not ask the catalogue", catalogue.requests)
+                catalogue.forget()
+                catalogue.slow(FIRST_MS, LATER_MS)
+
             catalogue.forget()
-            catalogue.slow(FIRST_MS, LATER_MS)
+            catalogue.slow(0, 0)
             with _launch(firefox_binary, None, prefs) as browser:
                 context, page = _page_in(browser)
-                times = _timed(page, blank.url, 5)
+                times = _timed(page, blank.url, 5, far)
             assert catalogue.asked(), ("the session's road did not ask the catalogue", catalogue.requests)
             assert times[0] >= FIRST_MS and min(times[1:]) >= LATER_MS, ("the session's road did not wait the catalogue", times)
             return times
@@ -214,7 +228,7 @@ def test_the_time_of_an_answer_without_the_catalogue_is_the_time_of_the_session_
             catalogue.forget()
             with _launch(firefox_binary, None, dict(prefs, **{FIRST_PREF: first, LATER_PREF: later})) as browser:
                 context, page = _page_in(browser, own.proxy)
-                times = _timed(page, blank.url, 5)
+                times = _timed(page, blank.url, 5, lambda: None)
             assert catalogue.asked() == [], (catalogue.asked(), own.connects)
             return times
 
