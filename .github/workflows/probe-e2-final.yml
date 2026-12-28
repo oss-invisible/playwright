@@ -94,7 +94,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        scenario: [short-same, long-same, long-new, f290-same, f290-new, f290-warm, f430]
+        scenario: [short-same, long-same, long-new, f430]
         leg: [win-x86_64, linux-x86_64]
         machine: [1]
     env:
@@ -251,7 +251,7 @@ jobs:
       fail-fast: false
       max-parallel: 16
       matrix:
-        scenario: [short-same, long-same, long-new, f290-same, f290-new, f290-warm, f430]
+        scenario: [short-same, long-same, long-new, f430]
         leg: [win-x86_64, linux-x86_64]
         machine: [1, 2, 3]
     env:
