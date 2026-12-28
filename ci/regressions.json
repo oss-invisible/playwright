@@ -7856,7 +7856,7 @@
    "windows"
   ],
   "why_os": "Windows only: the foreground window of a desktop, and the rule that gives it to the process of the last input, are Windows'; the test skips on Linux",
-  "defect": "the helper that puts a session window in front asked Windows for the foreground with no input of its own: after another application had taken the front with a key, the request was refused, and the focus proof never saw its window take the focus of the system",
+  "defect": "the helper that puts a session window in front asked Windows for the foreground with no input of its own: after another application had taken the front with a key over windows of a session, the request was refused, and the focus proof run after the popup proof never saw its window take the focus of the system",
   "fix": "oss-invisible/playwright@c00fb3ae1a758268f9635a658b73d301bb83ed70",
   "pr": "oss-invisible/playwright#845",
   "added": "2026-12-28"
