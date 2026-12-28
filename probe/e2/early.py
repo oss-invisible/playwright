@@ -6,8 +6,9 @@ A measurement, not a test, never merged. One scene per job: ``goto-short`` (a pa
 loaded a second time: the four readings are ``<word>-new`` and ``<word>-same``. Mozilla's release has one navigation
 and no word, so it makes the same four loads and each reading of the others is read against the same window of it.
 
-``ours`` is driven as it is driven today, so the client of the newer package is told not to ask on its browser. The
-count of what was asked is checked: none for ``ours``, some for ``pila``.
+The wrapper of this revision does not name the version of the browser to the client, and a client that is not told it
+never asks, so the probe states per arm whether it asks: ``pila`` yes, ``ours``, which is driven as it is driven today
+and whose browser has no such command, no. The count of what was asked is checked: none for ``ours``, some for ``pila``.
 
 The times are the ones the page reads of itself: ``request`` (request start to first byte), ``dom_content_loaded``
 and ``load`` (both from the last byte). Rows: ``TRIAL {json}``. Times in ms.
@@ -85,7 +86,6 @@ def scene_run(scene, machine, failed):
     served = dict.fromkeys(ARMS, 0)
     asked, visiting = dict.fromkeys(ARMS, 0), [None]
     send = lifecycle.Lifecycle._signal_early
-    since = lifecycle.EARLY_SIGNALS_FIREFOX
 
     def counted(self, frame_id, wanted):
         if wanted and self._early_signals and visiting[0]:
@@ -93,6 +93,8 @@ def scene_run(scene, machine, failed):
         send(self, frame_id, wanted)
 
     lifecycle.Lifecycle._signal_early = counted
+    # in the place of what each object took from the version it was not told
+    lifecycle.Lifecycle._early_signals = property(lambda self: visiting[0] == "pila", lambda self, value: None)
     try:
         for arm in ARMS:
             try:
@@ -123,18 +125,13 @@ def scene_run(scene, machine, failed):
         def client_visit(arm, words):
             def steps():                    # in the thread of the client of this arm
                 got = {}
-                # a page takes this when it is made
-                lifecycle.EARLY_SIGNALS_FIREFOX = 10 ** 9 if arm == "ours" else since
-                try:
-                    for word in words:
-                        with _fresh_page(drivers[arm]) as page:
-                            page.wait_for_timeout(int(SETTLE_S * 1000))
-                            for window in ("new", "same"):
-                                page.page.goto(address[arm], wait_until=word, timeout=30000)
-                                ready(page)
-                                read(arm, page, word, window, got)
-                finally:
-                    lifecycle.EARLY_SIGNALS_FIREFOX = since
+                for word in words:
+                    with _fresh_page(drivers[arm]) as page:
+                        page.wait_for_timeout(int(SETTLE_S * 1000))
+                        for window in ("new", "same"):
+                            page.page.goto(address[arm], wait_until=word, timeout=30000)
+                            ready(page)
+                            read(arm, page, word, window, got)
                 return got
 
             return own[arm].call(steps)
@@ -171,6 +168,7 @@ def scene_run(scene, machine, failed):
         parts.take_turns(scene, machine, visit, failed, lambda: None, keep, summarise)
     finally:
         lifecycle.Lifecycle._signal_early = send
+        del lifecycle.Lifecycle._early_signals
         for reference in sessions.values():
             try:
                 reference.__exit__(None, None, None)
