@@ -19,7 +19,10 @@ one, and the unit suite and the checks that install this package run against tha
         deletes the branch; the commit that was merged is then the last head of that pull request). Where a core line stands in,
         that head is taken only when the base of the pull request is the line AND the line holds the commit: a branch name used
         again would otherwise bring back an old core, and the line is taken instead. The line file has comments (`#`)
-        and exactly one branch name; no file is no line. The commit is asked once, here, and the job checks out that sha: a branch that moves in the
+        and exactly one branch name; no file is no line. On a release branch of this repository (main, release/<N>.x, engine/firefox-<N>, or a pull
+        request or queue run that writes one of them) the line is a release line of the core, release/<N>.x with the number the branch names
+        (`release_line_problem`, asked by the unit suite): the line of a work branch serves that work and goes before it lands there.
+        The commit is asked once, here, and the job checks out that sha: a branch that moves in the
         middle of the round is not read twice. Writes `branch` and `sha` to $GITHUB_OUTPUT.
         A run of the merge queue (`--event merge_group`) is judged as the pull request its entry tries, by the same rule: its head
         branch and body are not in the event, so they are asked of GitHub's API by the number in the name of the entry's branch,
@@ -61,6 +64,10 @@ _DECLARATION = re.compile(r"^core-ref[ \t]*:", re.IGNORECASE)
 _DECLARATION_OK = re.compile(r"^core-ref: ([A-Za-z0-9._/-]+)$")
 _NAME_OK = re.compile(r"[A-Za-z0-9._/-]+")
 _SHA40 = re.compile(r"[0-9a-f]{40}")
+#: A release branch of this repository other than main: it names the number of the engine. A trial of the engine (`-prova`) is not one.
+_RELEASE_BRANCH = re.compile(r"(?:release/(?P<core>[0-9]+)\.x|engine/firefox-(?P<engine>[0-9]+))")
+#: The branch a queue entry goes into, in the name of its own branch.
+_QUEUE_BASE = re.compile(r"gh-readonly-queue/(?P<base>.+)/pr-[0-9]+-[0-9a-f]{40}")
 #: GitHub names the branch of a queue entry after the pull request it tries.
 _QUEUE_REF = re.compile(r"gh-readonly-queue/.+/pr-(?P<number>[0-9]+)-[0-9a-f]{40}")
 _WHEEL = re.compile(r"^(?P<name>[A-Za-z0-9_.]+)-(?P<version>[^-]+)-(?P<tag>[^-]+-[^-]+-[^-]+)\.whl$")
@@ -238,6 +245,26 @@ def read_core_line(path) -> str | None:
     if problem or names[0] == "main":
         raise CoreBranchError(f"the core line file {path.as_posix()} names {names[0]!r}: " + (problem or "a line is not main"))
     return names[0]
+
+
+def release_line_problem(env, line: str | None) -> str | None:
+    """Why ``line``, the branch the line file names, cannot stand on the branch this round writes, or None. ``env`` is the environment of
+    the run: the branch is the base of a pull request, the base in the name of a queue entry, else the ref itself. Nothing is said of
+    another repository (the core runs this suite on a tree of this one, on a branch of its own)."""
+    if line is None or env.get("GITHUB_REPOSITORY") != "oss-invisible/playwright":
+        return None
+    ref = env.get("GITHUB_REF_NAME", "")
+    queued = _QUEUE_BASE.fullmatch(ref)
+    target = env.get("GITHUB_BASE_REF") or (queued.group("base") if queued else ref)
+    release = _RELEASE_BRANCH.fullmatch(target)
+    if target != "main" and not release:
+        return None
+    number = release.group("core") or release.group("engine") if release else None
+    if re.fullmatch(rf"release/{number or '[0-9]+'}\.x", line):
+        return None
+    wanted = f"release/{number}.x" if number else "release/<N>.x"
+    return (f"ci/core-line names `{line}` and this round writes `{target}`, a release branch: the line there is {wanted} "
+            f"(a release line of the core, release/<N>.x). The line of a work branch goes before it lands")
 
 
 def resolve(event: str, ref_name: str, head_ref: str | None, body: str | None, pin: str | None, ls_remote=None,

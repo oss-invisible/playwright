@@ -463,6 +463,30 @@ def test_the_workflow_gives_the_command_the_core_line_and_the_file_of_this_repos
     assert "--line-file ci/core-line" in (ROOT / ".github" / "workflows" / "core-on-index.yml").read_text(encoding="utf-8")
     name = s.read_core_line(ROOT / "ci" / "core-line")
     assert name is None or name != "main"
+    assert s.release_line_problem(os.environ, name) is None
+
+
+def test_a_round_on_a_release_branch_takes_only_a_release_line_of_the_core():
+    s = _script()
+
+    def problem(line, ref, base="", repository="oss-invisible/playwright"):
+        return s.release_line_problem({"GITHUB_REPOSITORY": repository, "GITHUB_REF_NAME": ref, "GITHUB_BASE_REF": base}, line)
+
+    work = "r80/core-port-union-7"
+    queued = "gh-readonly-queue/main/pr-12-" + SHA
+    for ref, base in (("main", ""), ("release/80.x", ""), ("engine/firefox-80", ""), (queued, ""), ("12/merge", "main"),
+                      ("12/merge", "release/80.x"), ("12/merge", "engine/firefox-80")):
+        found = problem(work, ref, base)
+        assert found and work in found and "release/<N>.x" in found, (ref, base, found)
+        assert problem("release/80.x", ref, base) is None, (ref, base)
+    for ref, base in (("release/80.x", ""), ("engine/firefox-80", ""), ("12/merge", "release/80.x")):
+        assert "release/80.x" in problem("release/79.x", ref, base), "a branch that names its number takes the line of that number"
+    assert problem("release/79.x", "main") is None, "main names no number"
+    for ref, base in (("r80/wrapper-port-union-7", ""), ("engine/firefox-80-prova", ""), ("12/merge", "r80/road")):
+        assert problem(work, ref, base) is None, "a branch of work, and a trial of the engine, take any line"
+    assert problem(None, "main") is None, "no line file is no line"
+    assert problem(work, "main", repository="oss-invisible/core") is None, (
+        "the core runs this suite on a tree of this repository: the branch of its round is not one of this repository")
 
 
 def _pulls(*pulls, base="release/77.x"):
