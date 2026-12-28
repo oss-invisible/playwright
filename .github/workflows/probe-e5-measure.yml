@@ -47,14 +47,18 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: "3.12", architecture: x64 }
+      - name: the tools of the reading
+        run: python -m pip install --quiet fonttools psutil
       - name: the official build, fetched and verified
         timeout-minutes: 12
         run: python core/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail"
       - name: the fonts of the runner
         run: python harness/probe/e5/measure.py fonts out "runner=C:/Windows/Fonts"
+      - name: the advances in the fonts of the runner
+        run: python harness/probe/e5/measure.py tables out "runner=C:/Windows/Fonts" --probe wrapper/tests/page_bytes_probe.js
       - name: read the retail
-        timeout-minutes: 12
-        run: python harness/probe/e5/measure.py retail "$RUNNER_TEMP/retail/extracted/core" out --probe wrapper/tests/page_bytes_probe.js
+        timeout-minutes: 15
+        run: python harness/probe/e5/measure.py retail "$RUNNER_TEMP/retail/extracted/core" out --probe wrapper/tests/page_bytes_probe.js --wrapper-tests wrapper/tests
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with: { name: e5-retail, path: out, if-no-files-found: warn, retention-days: 14 }
@@ -129,10 +133,14 @@ jobs:
           (cd wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json)
           python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking" >> "$GITHUB_ENV"
       - name: the fonts of the package
-        run: python harness/probe/e5/measure.py fonts out "package=ff"
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet fonttools
+          python harness/probe/e5/measure.py fonts out "package=ff"
+          python harness/probe/e5/measure.py tables out "package=ff" --probe wrapper/tests/page_bytes_probe.js
       - name: read ours
-        timeout-minutes: 12
-        run: python harness/probe/e5/measure.py ours out --probe wrapper/tests/page_bytes_probe.js --binary "$FF"
+        timeout-minutes: 15
+        run: python harness/probe/e5/measure.py ours out --probe wrapper/tests/page_bytes_probe.js --binary "$FF" --wrapper-tests wrapper/tests
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with: { name: 'e5-ours-${{ matrix.leg }}', path: out, if-no-files-found: warn, retention-days: 14 }
