@@ -85,10 +85,10 @@ def write(folder: Path, case: str, look: str, machine: int, arms: Arms, loads: i
     return path
 
 
-def look(name: str, folder: Path, cfg: Dict[str, Any], branch: Any = None, published: Any = None, line: bool = False) -> int:
+def look(name: str, folder: Path, cfg: Dict[str, Any], branch: Any = None, published: Any = None, line: bool = False, junit: Optional[Path] = None) -> int:
     """The judge, ``first`` or ``verdict``, on the readings of ``folder``/readings; ``branch`` is what the file of the commit holds (a text as it is, else as JSON), ``published`` what the
     file held when the published package was published (``cfg`` when not said). A repository a test made at ``folder``/repo is taken as it is. ``line`` is whether the
-    workflow says that the round is the one of the line of a release, whatever the job that runs the test is on."""
+    workflow says that the round is the one of the line of a release, whatever the job that runs the test is on; ``junit`` is the folder of ``--junit``."""
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "config.json"
     path.write_text(json.dumps(cfg), encoding="utf-8")
@@ -97,6 +97,8 @@ def look(name: str, folder: Path, cfg: Dict[str, Any], branch: Any = None, publi
         of_the_branch = folder / "branch.json"
         of_the_branch.write_text(branch if isinstance(branch, str) else json.dumps(branch), encoding="utf-8")
         args += ["--branch", str(of_the_branch)]
+    if junit is not None:
+        args += ["--junit", str(junit)]
     repo = folder / "repo"
     if not (repo / ".git").exists():
         commit(repo, cfg if published is None else published, VERSION)
