@@ -128,11 +128,11 @@ sys.exit(1 if sys.argv[2] == "refused" else 0)
 _CALLER = """import subprocess, sys
 sys.path.insert(0, sys.argv[1])
 import ci_engine_candidate as script
-real = subprocess.run
+real = subprocess.Popen
 def with_the_fake_gh(command, **kwargs):
     assert command[0] == "gh", command
     return real([sys.executable, sys.argv[2]] + command[1:], **kwargs)
-script.subprocess.run = with_the_fake_gh
+script.subprocess.Popen = with_the_fake_gh  # the one door of both paths of `_gh`: `run` opens it too
 if sys.argv[3] == "answer":
     said = script._gh("answer")
 else:
