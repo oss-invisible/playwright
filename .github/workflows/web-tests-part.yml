@@ -82,6 +82,9 @@ jobs:
     timeout-minutes: 10
     env:
       FIRST: ${{ inputs.settle == '' && inputs.pages == '' && !inputs.frequency }}
+      # a job this short does not live through a crawling fetch: given up under 500 kB/s for 20 s, then tried again
+      GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+      GIT_HTTP_LOW_SPEED_TIME: "20"
     outputs:
       counts: ${{ steps.parts.outputs.counts }}
       shards: ${{ steps.parts.outputs.shards }}
@@ -107,23 +110,22 @@ jobs:
           ref: ${{ steps.suite.outputs.sha }}
           path: wpt
           persist-credentials: false
-          sparse-checkout: |
-            docs
-            tools
-            resources
-            common
-            fonts
-            images
-            media
-            interfaces
-            css/support
-            css/fonts
-            html/resources
-            html/common
-            service-workers/service-worker/resources
+          # One named file: what the action's own checkout fetches from the partial clone, nothing tries again.
+          sparse-checkout: /README.md
+          sparse-checkout-cone-mode: false
       - name: The folders of the suite that folders.json names
         if: env.FIRST == 'true'
-        run: git -C wpt sparse-checkout add $(python wpt_bank/folders.py list | tr -d '\r')
+        # The same loop as in the job of a part: setting the folders fetches their blobs, and only this loop tries that fetch again.
+        run: |
+          base="docs tools resources common fonts images media interfaces css/support css/fonts html/resources html/common service-workers/service-worker/resources"
+          folders=$(python wpt_bank/folders.py list | tr -d '\r')
+          for attempt in 1 2 3; do
+            if [ $attempt = 3 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi
+            git -C wpt sparse-checkout set --cone $base $folders && exit 0
+            echo "try $attempt of 3 failed"
+            sleep 15
+          done
+          exit 1
       - uses: ./.github/actions/retail-firefox
         if: env.FIRST == 'true'
         timeout-minutes: 3
