@@ -998,7 +998,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 5769,
+  "min_tests": 5784,
   "exact": true,
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
@@ -1573,6 +1573,7 @@
    "tests/test_the_session_hands_the_engine_the_windows_version_of_its_seed.py",
    "tests/test_the_session_position_reaches_every_context.py",
    "tests/test_the_short_check_comes_first_and_a_reuse_needs_a_green_run_of_ours.py",
+   "tests/test_the_signature_of_a_handler_is_read_once.py",
    "tests/test_the_skips_of_changed_browser_are_declared.py",
    "tests/test_the_slow_doh_cell_reads_the_start_of_the_connection_and_the_questions_of_the_name.py",
    "tests/test_the_split_by_top_level_site_is_judged.py",
@@ -1662,7 +1663,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 5781,
+  "min_tests": 5796,
   "exact": true,
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
@@ -2240,6 +2241,7 @@
    "tests/test_the_session_hands_the_engine_the_windows_version_of_its_seed.py",
    "tests/test_the_session_position_reaches_every_context.py",
    "tests/test_the_short_check_comes_first_and_a_reuse_needs_a_green_run_of_ours.py",
+   "tests/test_the_signature_of_a_handler_is_read_once.py",
    "tests/test_the_skips_of_changed_browser_are_declared.py",
    "tests/test_the_slow_doh_cell_reads_the_start_of_the_connection_and_the_questions_of_the_name.py",
    "tests/test_the_split_by_top_level_site_is_judged.py",
