@@ -152,6 +152,8 @@ jobs:
       # ci/engine-candidate.json names a candidate) runs on that candidate, sealed with its tag; every other round, a line of the published engine included, runs on
       # the published sealed binary (`fetch`). The action says which it made (`mode`). The security state is set on every round whose core comes from a branch: a
       # candidate round does not call `fetch`, which is what makes it present; on the published path `fetch` makes it itself.
+      # There `fetch` downloads the latest one, as for a user: the key of a round does not hold it, so no verdict of this job is ever reused
+      # (tests/test_the_wheel_test_and_the_launch_matrix_run_in_a_round.py).
       - name: The security state (a fixed directory of the repository)
         if: needs.core-on-index.outputs.source == 'branch'
         shell: bash
