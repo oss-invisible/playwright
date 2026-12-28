@@ -38,6 +38,9 @@ PLAYWRIGHT_PIN = ROOT / "scripts" / "playwright_pin.txt"
 
 #: What the lab's PKI needs, as the series' gate installs it today.
 CRYPTOGRAPHY = "cryptography==44.0.3"
+#: The resolver of the key of a round (scripts/ci_round.py): the job `route` of tests.yml installs it from ci/py-lock/route.txt, which
+#: scripts/release_lock.py writes.
+UV = "uv==0.14.0"
 #: Installers the install-from-index job (user-install.yml) needs and no dependency of the wrapper brings: the README's way in (`uv`) and the wait on the index.
 HARNESS = ["uv>=0.5"]
 #: The floor of the lock: the Python the unit job judges; `--universal` covers every Linux and Windows wheel of every Python from it.

@@ -1171,6 +1171,17 @@
   "added": "2026-12-16"
  },
  {
+  "test": "tests/test_nothing_pushes_a_release_or_engine_branch.py::test_no_workflow_and_no_script_writes_a_line",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "publish.yml pushed the ledger entry and the published set to the release branch and core_follow.py pushed that branch too, so a commit reached a release branch with no pull request and no verdict of its own",
+  "fix": "oss-invisible/playwright@a7e16393b24a3cdd87e62387a39041b2e4b1e550",
+  "pr": "oss-invisible/playwright#850",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_dualstack_matrix_verdict.py::test_a_retail_whose_real_request_went_over_quic_is_read_against_the_plain_reference",
   "os": [
    "linux",
@@ -5855,6 +5866,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_publish_runs_again_after_its_own_commits.py::test_the_released_commit_is_under_the_merged_pull_request_of_the_ledger",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The publication did not find the released commit under the merge of a pull request that carries the ledger entry",
+  "fix": "oss-invisible/playwright@a7e16393b24a3cdd87e62387a39041b2e4b1e550",
+  "pr": "oss-invisible/playwright#850",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_dualstack_lab_orders_its_answers_by_events.py::test_the_two_https_answers_are_told_apart_whichever_worker_wrote_its_record_first",
   "os": [
    "linux",
@@ -6739,6 +6761,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_every_install_of_a_round_is_named_by_the_key.py::test_the_route_installs_the_resolver_at_its_version_before_it_asks",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The job that computes the key of a round installed the resolver by its version alone, with no hash",
+  "fix": "oss-invisible/playwright@523b4eaa4c7509b1d408f585b5c94faf44b43e3c",
+  "pr": "oss-invisible/playwright#850",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_enter_on_the_page_before_a_new_page_clicks_and_opens_as_on_stock_e2e.py::test_enter_on_the_page_before_a_new_page_clicks_and_opens_as_on_stock",
   "os": [
    "linux"
@@ -7212,6 +7245,39 @@
   "why_os": "the failing half read a retail window under Marionette, which the test runs on Windows only: on Linux it compares with a record and was not red"
  },
  {
+  "test": "tests/test_core_follow.py::test_propose_replaces_a_follow_the_engine_line_took_and_the_release_line_did_not[merge]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A follow merged into the engine branch could not be proposed again once the release branch had moved: the follow stopped there",
+  "fix": "oss-invisible/playwright@3e8b4e276982d9ae653f1a92d24f6cd5e5ffc72e",
+  "pr": "oss-invisible/playwright#850",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_core_follow.py::test_advance_says_green_once_the_release_line_has_the_follow",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Advance run again after its pull request was merged was red on a branch GitHub had deleted",
+  "fix": "oss-invisible/playwright@3e8b4e276982d9ae653f1a92d24f6cd5e5ffc72e",
+  "pr": "oss-invisible/playwright#850",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_core_follow.py::test_propose_replaces_a_follow_after_an_earlier_one_went_through_both_lines[squash-newer-core]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A follow that had gone through both lines by squash could not be followed by one for a newer core: the engine branch was read as holding work of its own",
+  "fix": "oss-invisible/playwright@86fec9474adcb5f181b6006118215b6d9b1f960d",
+  "pr": "oss-invisible/playwright#850",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_ci_linux_legs_read_no_mirror.py::test_a_root_that_is_a_package_stays_one_when_apt_cache_still_writes_after_the_first_line",
   "os": [
    "linux",
@@ -7363,6 +7429,17 @@
   "defect": "The web tests, the official suite and the launch matrix ran on whatever GeoIP database was published that day: it is not in the reuse key, so a green of one day stood for the data of another",
   "fix": "oss-invisible/playwright@4dd9c245b46042f02a253cd428a8bd421a676b31",
   "pr": "oss-invisible/playwright#849",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_ci_workflows_build_the_geoip_database.py::test_every_job_that_takes_the_engine_of_a_round_makes_the_database",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Jobs that take the engine of a round read the GeoIP database published that day while their green is reused: the check looked at each workflow file as a whole, so one job that made the database covered the others",
+  "fix": "oss-invisible/playwright@523b4eaa4c7509b1d408f585b5c94faf44b43e3c",
+  "pr": "oss-invisible/playwright#850",
   "added": "2026-12-28"
  },
  {
@@ -8171,6 +8248,17 @@
    "defect": "core-follow.yml installed uv and packaging with no version and no hash in the job that writes the new pin and the locks",
    "fix": "oss-invisible/playwright@cb7a92d38112741e22876f0c7d2e0f7e20ab9e30",
    "pr": "oss-invisible/playwright#849",
+   "added": "2026-12-28"
+  },
+  {
+   "test": "tests/test_the_tools_of_a_build_come_from_a_lock.py::test_the_round_of_a_line_installs_the_core_its_pointer_names[a-line-with-a-pointer]",
+   "os": [
+    "linux",
+    "windows"
+   ],
+   "defect": "The build of a round on a release branch installed the invisible-core of the index instead of the wheel its engine pointer names",
+   "fix": "oss-invisible/playwright@a7e16393b24a3cdd87e62387a39041b2e4b1e550",
+   "pr": "oss-invisible/playwright#850",
    "added": "2026-12-28"
   },
  {"test": "tests/test_the_count_of_the_ping_processes_of_a_run_does_not_depend_on_the_polling_alone.py::test_a_process_that_ended_before_it_was_read_takes_its_command_line_from_the_record_of_its_birth", "os": ["linux", "windows"], "defect": "The dualstack lab read the command line of a ping process from the live process: one that lived a few milliseconds ended before it was read, and the cell of a run was red as unmeasured although nothing was wrong with the browser (run 51823879333, Windows part 7)", "fix": "oss-invisible/playwright@fd5c1b0a7f005a6ebd8736145c239c3e54e60523", "pr": "oss-invisible/firefox_antidetect_patch#162", "added": "2026-12-25"},

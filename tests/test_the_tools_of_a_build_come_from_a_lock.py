@@ -6,7 +6,10 @@ isolation. core-follow.yml holds a token that writes to the repository, so what 
 """
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -87,3 +90,38 @@ def test_the_follow_of_the_core_takes_its_tools_from_a_lock():
     locked = {ci_py_lock.norm(name) for name, _, _, _ in
               ci_py_lock.parse_lock((ROOT / "ci" / "py-lock" / "gate.txt").read_text(encoding="utf-8"))}
     assert {"uv", "packaging"} <= locked
+
+
+# -- the round of the line -----------------------------------------------------------------------------------------------------------------------
+
+def _bash() -> str:
+    if os.name == "nt":  # never the bash.exe of the Windows subsystem for Linux in System32: the one of Git for Windows is on every runner
+        found = Path(os.environ.get("ProgramFiles") or "C:/Program Files") / "Git" / "bin" / "bash.exe"
+        if found.is_file():
+            return str(found)
+    found = shutil.which("bash")
+    assert found, "no bash on this machine, and every runner of the rounds has one"
+    return found
+
+
+@pytest.mark.parametrize("pointer, core_ref, asked", [
+    (True, "", "scripts/release_lock.py install --core-wheel {temp}/core-dist"),
+    (True, "a" * 40, "scripts/release_lock.py install"),
+    (False, "", "scripts/release_lock.py install"),
+], ids=["a-line-with-a-pointer", "a-core-built-from-a-commit", "no-pointer"])
+def test_the_round_of_a_line_installs_the_core_its_pointer_names(tmp_path, pointer, core_ref, asked):
+    # publish.yml installs the wheel of the pointer's run and refuses one that is not the pinned core. The round that signs the tree of a line does the
+    # same, so a pointer that does not match the pin is red before release/N.x has moved, not on the day of the publication.
+    jobs = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
+    build = jobs.split("\n  build:\n", 1)[1].split("\n  real-sites:\n", 1)[0]
+    (step,) = [s for s in re.split(r"(?m)^      - ", build) if "scripts/release_lock.py install" in s]
+    script = "\n".join(line[10:] for line in step.split("run: |\n", 1)[1].splitlines()) if "run: |\n" in step else step.split("run: ", 1)[1]
+    if pointer:
+        (tmp_path / "ci").mkdir()
+        (tmp_path / "ci" / "engine-candidate.json").write_text("{}\n", encoding="utf-8")
+    (tmp_path / "step.sh").write_text(script, encoding="utf-8", newline="\n")
+    (tmp_path / "stub.sh").write_text('python() { echo "asked: $*"; }\n', encoding="utf-8", newline="\n")
+    env = dict(os.environ, BASH_ENV=(tmp_path / "stub.sh").as_posix(), RUNNER_TEMP="temp", CORE_REF=core_ref)
+    ran = subprocess.run([_bash(), "step.sh"], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout.splitlines() == ["asked: " + asked.format(temp="temp")]
