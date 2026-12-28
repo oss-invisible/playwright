@@ -129,10 +129,14 @@ def run_arm(case, site, arm, content):
             try:
                 driver = case.PlaywrightDriver(page, chrome)
                 measured = measure(case, site, driver)
-                seen = []
-                context.on("request", seen.append)
-                case._load(site, driver, "small")
-                return measured + (len(seen),)
+                try:                        # the count proves which copy runs: it must not take the readings with it
+                    seen = []
+                    context.on("request", lambda request: seen.append(1))
+                    case._load(site, driver, "small")
+                    count = len(seen)
+                except Exception as error:  # noqa: BLE001
+                    count = told(error)
+                return measured + (count,)
             finally:
                 chrome.close()
     executable = case.retail_executable() if arm == "retail" else copy_of(arm)
