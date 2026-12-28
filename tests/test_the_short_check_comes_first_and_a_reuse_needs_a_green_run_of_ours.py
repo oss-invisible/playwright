@@ -155,6 +155,25 @@ def test_the_build_of_a_reused_round_runs_where_the_gate_asks_for_it():
     assert re.search(r"(?m)^    needs: \[build, core-on-index\]\n    if: \"!cancelled\(\) && needs\.build\.result == 'success'\"$", _job("user-install"))
 
 
+def _holds(condition, short, mode, install):
+    """What GitHub makes of the `if` of a job of a round that nobody cancelled and whose other needs answered yes."""
+    values = {"short.result": short, "route.outputs.mode": mode, "route.outputs.install": install, "core-on-index.outputs.available": "true"}
+    text = condition.replace("!cancelled()", "True").replace("&&", "and").replace("||", "or")
+    return eval(re.sub(r"needs\.([\w.-]+)", lambda found: repr(values[found.group(1)]), text))
+
+
+@pytest.mark.parametrize("job", ["build", "install-feed"])
+def test_a_job_excused_from_the_wait_still_cannot_start_after_a_red_short_check(job):
+    """The workflow rules excuse these two from waiting on the short check, for the reused round alone: nothing else may let them start."""
+    condition = re.search(r'(?m)^    if: "(.*)"$', _job(job)).group(1)
+    for short in ("failure", "cancelled", "skipped"):
+        assert not _holds(condition, short, "full", ""), short
+    assert not _holds(condition, "skipped", "short", "")
+    assert _holds(condition, "success", "full", "")
+    assert _holds(condition, "skipped", "reuse", "true")
+    assert _holds("!cancelled()", "failure", "full", "")  # the reading is not one that always says no
+
+
 @pytest.mark.parametrize("job", ["real-sites", "launch-matrix", "real-geoip-database"])
 def test_the_real_sites_and_their_like_run_on_a_line_only_and_a_line_never_reuses(job):
     assert "startsWith(github.ref, 'refs/heads/engine/')" in re.search(r"(?m)^    if: .*$", _job(job)).group(0)

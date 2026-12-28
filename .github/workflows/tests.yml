@@ -186,7 +186,7 @@ jobs:
         run: python -m ruff check --select B023 --no-cache --output-format concise tests scripts
 
       - name: the rules every workflow of this repository keeps
-        uses: oss-invisible/core/.github/actions/workflow-rules@a7c2948a630aa7c838ea0808e1c6a90d095de3d1 # core main, the workflow-rules action
+        uses: oss-invisible/core/.github/actions/workflow-rules@525cf991f264d5fba8c72c3178baa315c7958861 # core main, the workflow-rules action
         with:
           short-check: tests.yml:short
           exceptions: |
@@ -207,6 +207,11 @@ jobs:
             tests.yml:version-raised = a part of the short check
             tests.yml:unit-first = a part of the short check
             tests.yml:unit-judge = a part of the short check
+            tests.yml:regressions-first = a part of the short check, which needs it
+            tests.yml:build = it runs after a green short check, or in a reused round of main and of the queue, where no short check runs and the run with the same key stands for it: user-install, never reused, installs these files
+            tests.yml:install-feed = it runs after a green short check, or in a reused round of main and of the queue: it asks the real feed, so its verdict is never reused
+            tests.yml:gate = the one verdict of the round: it has to run to be red when the short check or any job fails, since GitHub counts a skipped required check as passed
+            branch.yml:verdict = the one verdict of a branch push: it has to run to be red when the round fails or is cancelled
             branch.yml:route = it chooses which round a push starts and runs no check; the round it starts begins with the short check
             core-on-index.yml = it answers whether the core of the pin is on the index and runs no check of its own; its caller decides what waits for it
             firefox-launch-matrix.yml = its own run starts on a change to this file or by hand; inside another round its caller decides what it waits for
