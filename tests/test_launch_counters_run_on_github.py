@@ -9,6 +9,7 @@ runs, and the arithmetic the history has always used.
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -17,6 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import launch_counters as lc  # noqa: E402
+from _round_workflows import WORKFLOWS, jobs  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
@@ -50,6 +52,16 @@ def test_the_snapshot_is_started_by_a_fact_and_uses_no_personal_secret():
     assert "scripts/launch_counters.py" in text
     assert "ref: badges" in text and "HEAD:badges" in text
     assert "secrets." not in text, "it must run on the built-in token alone"
+
+
+def test_the_publication_starts_the_snapshot_once_the_index_has_the_version():
+    # counters.yml has no date of its own: with no job here that starts it, nothing runs it and the daily totals are lost without an error.
+    publish = (WORKFLOWS / "publish.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
+    block = jobs(publish).get("counters", "")
+    assert block, "publish.yml has no `counters` job"
+    assert re.search(r"(?m)^    needs: \[on-index\]$", block), "the snapshot waits for the version to be on the index"
+    assert re.search(r"(?m)^      actions: write$", block), "a dispatch with the built-in token needs actions: write"
+    assert re.search(r"(?m)^        run: gh workflow run counters\.yml ", block), "the job does not start counters.yml"
 
 
 def test_the_script_reads_no_local_file_for_its_token():

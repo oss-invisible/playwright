@@ -4,7 +4,7 @@
 # GitHub keeps only the running total of a release asset's downloads, so a total
 # that nobody records at a moment cannot be read back later. This records it when
 # there is a fact to hang it on, a publication (publish.yml dispatches this file
-# after the upload) or a person asking: nothing runs on a date. No machine and no
+# once the index has the version) or a person asking: nothing runs on a date. No machine and no
 # personal token, just the built-in GITHUB_TOKEN. A run that fails sends GitHub's
 # failure mail.
 #

@@ -1,6 +1,6 @@
 """A release line follows invisible-core by itself: the pin, the number, a changelog entry and the gate lock, nothing else.
 
-`propose` runs in core-follow.yml when the publication of a core starts it, or by hand, on the checked out line. It reads the index and nothing else: when the
+`propose` runs in core-follow.yml, started by hand after a release of the core, on the checked out line. It reads the index and nothing else: when the
 newest invisible-core of the line's engine is the one already pinned it does nothing. When it is newer it commits the
 changes (the lock compiled by ci_py_lock.py against the core at its tag) on a branch of its own, `follow/core-<version>-<head of the line>`, and names it in $GITHUB_OUTPUT.
 
