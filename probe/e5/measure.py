@@ -89,18 +89,19 @@ def constant(probe: str, name: str) -> list:
     return json.loads(found.group(1))
 
 
-def faces(profile, probe: str, tests: str) -> list:
+def session(profile, tests: str):
     sys.path.insert(0, str(Path(tests).resolve()))
     from webfont_probe import _Marionette, marionette_active_port
 
     marionette = _Marionette(marionette_active_port(Path(profile) if profile else None))
-    try:
-        marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
-        got = marionette.call("WebDriver:ExecuteScript", {"script": FACES, "args": [constant(probe, "FONTS"), constant(probe, "TEXTS")],
-                                                         "sandbox": "system"})
-        return got["value"]
-    finally:
-        marionette.close()
+    marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
+    return marionette
+
+
+def faces(marionette, probe: str) -> list:
+    got = marionette.call("WebDriver:ExecuteScript", {"script": FACES, "args": [constant(probe, "FONTS"), constant(probe, "TEXTS")],
+                                                     "sandbox": "system"})
+    return got["value"]
 
 
 def expression(probe: str) -> str:
@@ -172,15 +173,18 @@ def retail(folder: str, out: str, probe: str, tests: str) -> None:
         Path(profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in prefs.items()),
                                             encoding="utf-8")
         browser = subprocess.Popen([str(Path(folder, "firefox.exe")), *MARIONETTE_ARGS, "-no-remote", "-wait-for-browser", "-profile",
-                                    profile, "http://127.0.0.1:%d/" % server.server_address[1]],
+                                    profile, "about:blank"],
                                    env=dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1"))
         try:
+            marionette = session(profile, tests)
+            marionette.call("WebDriver:Navigate", {"url": "http://127.0.0.1:%d/" % server.server_address[1]})
             if not done.wait(180):
                 raise SystemExit("retail did not post its readings (%d of 2)" % len(got))
             print("retail %s, launch %d" % (arm, launch), flush=True)
             keep(out, "retail-%s-first-%d.json" % (arm, launch), reading(got[0]))
             keep(out, "retail-%s-settled-%d.json" % (arm, launch), reading(got[1]))
-            keep(out, "retail-%s-faces-%d.json" % (arm, launch), faces(profile, probe, tests))
+            keep(out, "retail-%s-faces-%d.json" % (arm, launch), faces(marionette, probe))
+            marionette.close()
         finally:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(browser.pid)], capture_output=True)
             browser.wait(30)
@@ -204,7 +208,9 @@ def ours(out: str, probe: str, binary: str, tests: str) -> None:
             keep(out, "ours-%d.json" % launch, reading(result))
             page.wait_for_timeout(SETTLE_MS)
             keep(out, "ours-settled-%d.json" % launch, reading(page.evaluate(text)))
-            keep(out, "ours-faces-%d.json" % launch, faces(None, probe, tests))
+            marionette = session(None, tests)
+            keep(out, "ours-faces-%d.json" % launch, faces(marionette, probe))
+            marionette.close()
     server.shutdown()
 
 
