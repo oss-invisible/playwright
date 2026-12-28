@@ -14,12 +14,18 @@ pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[1]
 
-#: `git push` in a shell line, the same asked through a list of arguments, and the two other doors: the refs API and a merge.
-PUSH = re.compile(r"""\bgit\b(?:\s+-[cC]\s+\S+)*\s+push\b"""
-                  r"""|\bgit\w*\(\s*["']push["']"""
-                  r"""|["']git["']\s*,(?:\s*["']-[cC]["']\s*,\s*[^,]+,)*\s*["']push["']"""
-                  r"""|git/refs(?:/heads\b|["'\s].*\brefs/heads/)"""
-                  r"""|\bgh\s+pr\s+merge\b|/merges\b""")
+#: `git push` in a shell line, with whatever options stand before `push` and with git held in a variable; the same asked
+#: through a list of arguments; and the two other doors, the refs API and a merge. No repetition here can split one text in
+#: two ways: the pieces of a word (a plain character or a quoted part) start with different characters, an option starts
+#: with `-` and its separate value never does, and a list value ends at its comma.
+PUSH = re.compile(
+    r"""(?:\bgit|\$\{?GIT)(?:\.exe)?[}"']*"""
+    r"""(?:\s+(?:(?:-[cC]|--git-dir|--work-tree|--namespace)\s+(?!-)(?:[^\s"']|"[^"]*"|'[^']*')+"""
+    r"""|-(?:[^\s"']|"[^"]*"|'[^']*')*))*\s+push\b"""
+    r"""|(?:\bgit\w*\(|["']git["']\s*,)"""
+    r"""(?:\s*["']-[^"']*["']\s*,(?:\s*(?!["'](?:-|push["']))[^,\s][^,]*,)?)*\s*["']push["']"""
+    r"""|git/refs(?:/heads\b|["'\s].*\brefs/heads/)"""
+    r"""|\bgh\s+pr\s+merge\b|/merges\b""")
 
 #: (file, the line): the counters' branch, the wiki (another repository), the ledger branch of a publication, a follow branch.
 ALLOWED = {
@@ -55,6 +61,12 @@ def test_no_workflow_and_no_script_writes_a_line():
     'git push origin "HEAD:refs/heads/$BRANCH"',
     'if git push origin HEAD:refs/heads/release/80.x; then',
     'git -C tree push origin HEAD',
+    'git --no-pager push origin HEAD:release/80.x',
+    'git --git-dir=x push origin HEAD',
+    'git --git-dir "$DIR" --work-tree . push origin HEAD',
+    '$GIT push origin HEAD',
+    '"$GIT" push origin HEAD',
+    'subprocess.run(["git", "--no-pager", "push", "origin", line], check=True)',
     'python scripts/ci_git_network.py git push origin HEAD',
     'git("push", "--quiet", "origin", f"HEAD:refs/heads/{args.line}")',
     'subprocess.run(["git", "push", "origin", line], check=True)',
@@ -70,6 +82,8 @@ def test_the_reading_sees_every_way_to_write_a_line(line):
 
 @pytest.mark.parametrize("line", [
     'git stash push --quiet',
+    'git --no-pager stash push --quiet',
+    'git -c core.autocrlf=false stash push --quiet',
     'git("stash", "push", "--quiet", "--", *touched)',
     'if event in ("push", "workflow_dispatch"):',
     'if event == "push" and ref == "refs/heads/main":',
