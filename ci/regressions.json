@@ -10033,7 +10033,7 @@
    "windows"
   ],
   "defect": "at scale 1.25 a context opened with a viewport chosen by the client could get a window one device pixel larger than retail's restored window: a page read an outer size of 742 CSS pixels where retail gives 741",
-  "fix": "oss-invisible/engine@a1de7f7b45a4700fe84a17e0a2d868b206465984",
+  "fix": "oss-invisible/engine@180853e47cbfbbba272bc325fd460f6750440363",
   "pr": "oss-invisible/engine#0",
   "added": "2026-12-27"
  },
