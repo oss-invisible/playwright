@@ -42,11 +42,20 @@ over what is declared of it (the same binary in every run, so what moves is the 
 machines not taken off it. In any other round the row does not exist. The declared differences are the ones this round reads:
 stock-test: tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers
 
+EQUAL, what closes a defect, is another question than red, with its own numbers. Red wants the certainty of a difference, so a true 7% may stay green; equal wants the certainty that there is none:
+the candidate beside retail AS THEY READ (no share declared, nothing netted; on Linux beside ``bare`` in a round that counts it) stands under ``EQUAL_SHARE`` or under a step of the page's clock, on
+the mean of the machines. On the machines of the first look alone the whole 95% interval of that mean has to be under it for yes; when the whole interval is over it the answer is no at once; a
+case with a reading in between takes the second look, which says it on the mean of all its machines. It changes no outcome of a round, but the second look it asks for is checked as any other.
+
 FIRST LOOK, ``copies`` machines per case: a reading is in doubt when its deviation is beyond the larger of ``doubt`` x noise / sqrt(copies) and the margin. ``first`` writes the machines of the
-second look (``more`` of each case with a doubt) as ``more=`` on ``GITHUB_OUTPUT``. In doubt, red, or a
+second look (``more`` of each case with a doubt, or with a reading the first look can say neither equal nor apart) as ``more=`` on ``GITHUB_OUTPUT``. In doubt, red, or a
 broken bench is only ever two times a step or more apart. SECOND LOOK, on those machines, with the published package a second time (``published_bis``): ``verdict`` judges
 each reading in doubt on all the machines, red beyond the larger of ``red`` x noise / sqrt(copies + more) and the margin; and if the second copy stands from the first one by more than the margin on
 the mean of the machines of the second look, the bench is broken and nothing it read can be trusted: red.
+
+THE ENGINE OF THE CORE AND THE BINARY THAT READ. The engine of a round decides which readings count, so it is asked of the binary too: each record names the version of the candidate's
+``application.ini`` (``binary``), which is Firefox's and not the engine's, and ``firefox_of_engine`` of the file of main says which Firefox each engine a number counts from is built from. On every
+machine the engine of the core and the Firefox of the binary stand on the same side of each of them; a record with no version of the binary, or an engine with no Firefox said for it: red.
 
 A READING THAT CAME WITH AN ENGINE. The numbers of main are read by the rounds of every branch, and a reading can be of a test that only the line of the next engine has: ``readings_from_engine`` of the
 file of main names it with that engine. In a round of an older one it is not asked for and gives no verdict, a line says so for each case that has it, and its testcase of the junit is skipped. From
@@ -63,6 +72,11 @@ THE JUNIT. With ``--junit <folder>``, ``verdict`` writes ``<folder>/result-two-l
 parameter, the reading in its property ``reading``. It fails when a reference of the reading is red, when one that the file of main or of the commit declares was not judged (main does not have it
 yet, or a machine is not there), and when the round has any ``red:`` line at all: a reading nobody judged is not a pass. The exit code is the same with or without it.
 
+Each testcase says how many machines read its case in each look (the properties ``first_look_machines`` and ``second_look_machines``), and each reading judged says what EQUAL asks: ``equal``
+(yes or no; no on a round with any ``red:`` line), ``deviation`` (the mean, in percent), ``deviation_ms`` (the mean difference) and ``machines`` (on how many).
+
+A margin over ``EQUAL_SHARE`` is kept only where it is the step of the clock itself: ``longest_gap`` of the new window on Windows, 0.06, because on a gap of 17 ms 5.9% is 1 ms.
+
 A machine that is missing, read twice or not asked for, a browser with fewer loads than ``rounds``, a reading that is not a number: red. Nothing is printed but the entries taken from the branch,
 equal, doubt, red, the differences the round could not see disappear, the two lines of AGAINST RETAIL, the line that says the round is the one of a release, the readings against its own engine that
 a round only reads and what is missing. Only a red reading says more on its line: how far it stands from the expected value, the limit it passed,
@@ -75,6 +89,7 @@ import json
 import math
 import os
 import re
+import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -94,6 +109,8 @@ FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified", 
 LINE = "LINE_OF_A_RELEASE"
 #: The key of the config that names the readings which count from an engine, each with it.
 SINCE = "readings_from_engine"
+#: The key of the config that says, for each engine a number counts from, the Firefox it is built from: what the version of a binary is compared with.
+FIREFOX = "firefox_of_engine"
 RAW = "retail-raw"
 #: The readings the published package is never taken away from (the module's AGAINST RETAIL).
 NOT_NETTED = ("scripts_load", "scripts_load_listening", "nodes_made", "nodes_layout")
@@ -103,6 +120,10 @@ STEP_MS = 1.0
 #: The step of a cross-origin isolated page, in ms, and the readings of a page that is one (the page of a thousand nodes, read by the test of the line of engine 80).
 ISOLATED_STEP_MS = 0.02
 ISOLATED_READINGS = ("nodes_made", "nodes_layout")
+#: Under this share of the reference, or under a step of the page's clock, two times are EQUAL, which is what closes a defect (the module's EQUAL).
+EQUAL_SHARE = 0.05
+#: The two-sided 95% points of Student's t by degrees of freedom, from 1; beyond the last one, the last one.
+T_95 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228)
 #: The config in the tree of a commit, and the key of a record that holds what its published package was published with: (version, cases).
 CONFIG_PATH = "ci/two-looks.json"
 THEN = "published_with"
@@ -136,6 +157,9 @@ def check_config(config: Dict[str, Any]) -> List[str]:
     since = config.get(SINCE, {})
     if not (isinstance(since, dict) and all(map(_run, since.values()))):
         out.append("config: %s does not give each reading a positive whole number" % SINCE)
+    firefox = config.get(FIREFOX, {})
+    if not (isinstance(firefox, dict) and all(re.fullmatch(r"\d+", engine) and _run(version) for engine, version in firefox.items())):
+        out.append("config: %s does not give each engine a positive whole number" % FIREFOX)
     for case, readings in (config.get("cases") or {}).items():
         if not readings:
             out.append("config: %s has no reading" % case)
@@ -389,6 +413,29 @@ def engine_of(records: Records) -> Tuple[Optional[int], str]:
     return (found.pop() if found else None), ""
 
 
+def of_one_engine(config: Dict[str, Any], records: Records, engine: int) -> List[str]:
+    """What is wrong between the engine the core of the candidate says and the binary that read: the module's THE ENGINE OF THE CORE AND THE BINARY THAT READ."""
+    counted = sorted(set(config.get(SINCE, {}).values()) | ({config["bare_from_engine"]} if "bare_from_engine" in config else set()))
+    firefox = config.get(FIREFOX, {})
+    unsaid = [first for first in counted if str(first) not in firefox]
+    if unsaid:
+        return ["config: %s does not say which Firefox engine %s is built from" % (FIREFOX, ", ".join(map(str, unsaid)))]
+    out: List[str] = []
+    for key, record in sorted(records.items()):
+        try:
+            version = record["binary"]["version"]
+            major = int(re.match(r"(\d+)\.", version).group(1))
+        except (KeyError, TypeError, AttributeError):
+            if counted:
+                out.append("%s, %s look, machine %d names no version of the candidate's binary" % key)
+            continue
+        for first in counted:
+            said = "the core is of engine %d and the candidate's binary is Firefox %s, while engine %d is built from Firefox %d" % (engine, version, first, firefox[str(first)])
+            if (engine >= first) != (major >= firefox[str(first)]) and said not in out:
+                out.append(said)
+    return out
+
+
 def not_yet(config: Dict[str, Any], engine: Optional[int]) -> List[str]:
     """The readings a round of ``engine`` does not count: the module's A READING THAT CAME WITH AN ENGINE."""
     return [reading for reading, first in config.get(SINCE, {}).items() if engine is None or engine < first]
@@ -474,6 +521,62 @@ def first_look(config: Dict[str, Any], records: Records, problems: List[str], ba
     return out
 
 
+def _compared_with(case: str, references: Dict[str, Any], bare: bool) -> Optional[str]:
+    """What a reading is said EQUAL to: retail, or on Linux the engine without the client in a round that counts it."""
+    rows = dict(_rows(case, references, bare))
+    if case.startswith("linux/") and BARE in rows:
+        return BARE
+    return "retail" if "retail" in rows else None
+
+
+def _half_interval(values: List[float]) -> float:
+    """Half the 95% interval of the mean of ``values``; one value alone says nothing of its spread."""
+    if len(values) < 2:
+        return math.inf
+    return T_95[min(len(values) - 1, len(T_95)) - 1] * statistics.stdev(values) / math.sqrt(len(values))
+
+
+def _equality(machines: List[Dict[str, Any]], reading: str, against: str, rounds: int, first_look_alone: bool) -> Optional[Tuple[Optional[str], float, float]]:
+    """The candidate beside ``against`` as they read (the module's EQUAL): ("yes", "no" or, when the first look cannot say, None; the mean deviation; the mean difference in ms). None: a machine
+    has no reading of the two."""
+    times: List[float] = []
+    shares: List[float] = []
+    for record in machines:
+        ours = _read(record, CANDIDATE, reading, rounds)
+        theirs = _read(record, against, reading, rounds)
+        if ours is None or theirs is None:
+            return None
+        times.append(ours - theirs)
+        shares.append(0.0 if ours == theirs else ours / theirs - 1 if theirs > 0 else 1.0)
+    step = ISOLATED_STEP_MS if reading in ISOLATED_READINGS else STEP_MS
+    share, ms = sum(shares) / len(shares), sum(times) / len(times)
+    wide_share, wide_ms = (_half_interval(shares), _half_interval(times)) if first_look_alone else (0.0, 0.0)
+    if not told_apart(abs(ms) + wide_ms, step) or abs(share) + wide_share < EQUAL_SHARE:
+        return "yes", share, ms
+    if told_apart(max(abs(ms) - wide_ms, 0.0), step) and abs(share) - wide_share >= EQUAL_SHARE:
+        return "no", share, ms
+    return None, share, ms
+
+
+def equalities(config: Dict[str, Any], records: Records, again: List[str], bare: bool) -> Dict[Tuple[str, str], Tuple[str, int, Optional[Tuple[Optional[str], float, float]]]]:
+    """(case, reading) -> (the reference it is said equal to, the machines read, what they say of it): the machines of the first look, and of both for a case of ``again``."""
+    out = {}
+    for case, readings in config["cases"].items():
+        looks = [("first", range(1, config["copies"] + 1))] + ([("second", second_machines(config))] if case in again else [])
+        machines = [records[(case, look, machine)] for look, wanted in looks for machine in wanted if (case, look, machine) in records]
+        for reading, references in readings.items():
+            against = _compared_with(case, references, bare)
+            if machines and against:
+                out[(case, reading)] = (against, len(machines), _equality(machines, reading, against, config["rounds"], case not in again))
+    return out
+
+
+def undecided(config: Dict[str, Any], records: Records, bare: bool) -> List[Tuple[str, str, str]]:
+    """(case, reading, reference) the whole first look can say neither equal nor apart: its case takes the second look."""
+    return [(case, reading, against) for (case, reading), (against, machines, said) in sorted(equalities(config, records, [], bare).items())
+            if machines == config["copies"] and said and said[0] is None]
+
+
 def second_machines(config: Dict[str, Any]) -> range:
     return range(config["copies"] + 1, config["copies"] + config["more"] + 1)
 
@@ -483,12 +586,12 @@ def doubted(found: Dict[Tuple[str, str, str], bool]) -> List[str]:
     return sorted({case for (case, _, _), doubt in found.items() if doubt})
 
 
-def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str, str, str], bool], problems: List[str],
+def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str, str, str], bool], again: List[str], problems: List[str],
                 why: Dict[Tuple[str, str, str], str], bare: bool) -> Dict[Tuple[str, str, str], Optional[bool]]:
     """(case, reading, reference) -> red. A reading the first look found equal is not red; one in doubt is judged on the machines of both looks, and is None, neither equal nor red, when
     a machine of the second look left no reading (a job cut at its limit). ``why`` takes what each red one says."""
     red: Dict[Tuple[str, str, str], Optional[bool]] = {key: False for key in found}
-    for case in doubted(found):
+    for case in again:
         more = _machines(records, case, "second", second_machines(config), problems)
         if more is None:
             red.update({key: None for key, doubt in found.items() if doubt and key[0] == case})
@@ -594,7 +697,7 @@ def _declared(config: Dict[str, Any], bare: bool) -> List[Tuple[str, str, str]]:
 
 
 def write_junit(folder: Path, config: Dict[str, Any], branch: Optional[Path], judged: Dict[Tuple[str, str, str], bool], why: Dict[Tuple[str, str, str], str],
-                problems: List[str], bare: bool, later: List[str]) -> None:
+                problems: List[str], bare: bool, later: List[str], records: Records, equal: Dict[Tuple[str, str], Tuple[str, int, Optional[Tuple[Optional[str], float, float]]]]) -> None:
     """``folder``/result-two-looks-<system>/two-looks.xml of each system: the JUNIT in the module."""
     broken = list(problems)
     declared = set(_declared(config, bare))
@@ -626,7 +729,19 @@ def write_junit(folder: Path, config: Dict[str, Any], branch: Optional[Path], ju
                                     skipped=str(sum(1 for _, _, _, skipped in cases if skipped)))
         for name, reading, said, skipped in cases:
             testcase = ElementTree.SubElement(suite, "testcase", classname=classname, name=name)
-            ElementTree.SubElement(ElementTree.SubElement(testcase, "properties"), "property", name="reading", value=reading)
+            properties = ElementTree.SubElement(testcase, "properties")
+            ElementTree.SubElement(properties, "property", name="reading", value=reading)
+            for look in ("first", "second"):
+                machines = sum(1 for key in records if key[:2] == (reading.split()[0], look))
+                ElementTree.SubElement(properties, "property", name="%s_look_machines" % look, value=str(machines))
+            asked_equal = equal.get(tuple(reading.split()))
+            if asked_equal:
+                _, machines, found = asked_equal
+                said_equal = [("equal", "yes" if found and found[0] == "yes" and not broken else "no")]
+                if found:
+                    said_equal += [("deviation", "%+.1f" % (found[1] * 100)), ("deviation_ms", "%+.2f" % found[2]), ("machines", str(machines))]
+                for key, value in said_equal:
+                    ElementTree.SubElement(properties, "property", name=key, value=value)
             if said:
                 ElementTree.SubElement(testcase, "failure", message="%s: %s" % (reading, "; ".join(said)))
             elif skipped:
@@ -660,21 +775,26 @@ def main(argv: Optional[List[str]] = None) -> int:
     engine, unnamed = engine_of(records) if "bare_from_engine" in config or SINCE in config else (None, "")
     if unnamed:
         problems.append(unnamed)
+    if engine is not None:
+        problems += of_one_engine(config, records, engine)
     bare = engine is not None and "bare_from_engine" in config and engine >= config["bare_from_engine"]
     later = not_yet(config, engine)
     whole, config = config, without(config, later)                  # the junit names them too, skipped
     found = first_look(config, records, problems, bare)
     why: Dict[Tuple[str, str, str], str] = {}
-    again = doubted(found)
+    open_to_the_second = undecided(config, records, bare)
+    again = sorted(set(doubted(found)) | {case for case, _, _ in open_to_the_second})
     if args.look == "first":
         judged, bad = found, "doubt"
         problems += _unasked(config, records, [])
+        for key in open_to_the_second:
+            print("%s %s against %s: the first look cannot say whether it is equal, it takes the second" % key)
         more = [{"system": case.split("/")[0], "case": case.split("/")[1], "machine": machine} for case in again for machine in second_machines(config)]
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
                 handle.write("more=%s\n" % json.dumps(more, separators=(",", ":")))
     else:
-        judged, bad = second_look(config, records, found, problems, why, bare), "red"
+        judged, bad = second_look(config, records, found, again, problems, why, bare), "red"
         problems += _unasked(config, records, again)
     if any(reference == RAW for _, _, reference in judged):
         print("this is the line of a release: retail is judged as it reads too (%s)" % RAW)
@@ -691,7 +811,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     for problem in problems:
         print("red: %s" % problem)
     if args.junit:
-        write_junit(args.junit, whole, args.branch, judged, why, problems, bare, later)
+        write_junit(args.junit, whole, args.branch, judged, why, problems, bare, later, records, equalities(config, records, again, bare))
     return 1 if problems or (args.look == "verdict" and any(judged.values())) else 0
 
 

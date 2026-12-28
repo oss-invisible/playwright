@@ -25,6 +25,11 @@ VERSION = "1.0.0"
 CORE = "79.93.0"
 
 
+def firefox_of(core: str) -> str:
+    """The Firefox version the candidate's binary carries in its application.ini when it is the one of that core: the engine 79 is built from Firefox 159, the 80 from 162."""
+    return "162.0.2" if int(core.split(".")[0]) >= 80 else "159.0"
+
+
 def git(folder: Path, *args: str) -> str:
     """``git`` in ``folder``, on no repository but the one there, and what it prints."""
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
@@ -72,13 +77,19 @@ def as_declared(cfg: Dict[str, Any], case: str, name: str, retail_ms: float) -> 
     return entry["fixed"] + entry["share"] * retail_ms
 
 
-def write(folder: Path, case: str, look: str, machine: int, arms: Arms, loads: int, version: Optional[str] = VERSION, core: Optional[str] = CORE) -> Path:
+def write(folder: Path, case: str, look: str, machine: int, arms: Arms, loads: int, version: Optional[str] = VERSION, core: Optional[str] = CORE,
+          binary: Optional[str] = "") -> Path:
+    """``binary`` is the version of the candidate's binary: empty, the one of ``core``; None, a record that does not say."""
     system, page = case.split("/")
     record = {"system": system, "case": page, "look": look, "machine": machine, "arms": {name: [dict(values) for _ in range(loads)] for name, values in arms.items()}}
     if version:
         record["versions"] = {"published": {"wrapper": version}}
     if core:
         record.setdefault("versions", {})["candidate"] = {"core": core}
+    if binary == "":
+        binary = firefox_of(core) if core else None
+    if binary:
+        record["binary"] = {"version": binary, "build_id": "20260101000000"}
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / ("times-%s-%s-%s-%d.json" % (system, page, look, machine))
     path.write_text(json.dumps(record), encoding="utf-8")

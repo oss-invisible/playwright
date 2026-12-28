@@ -24,6 +24,7 @@ changes of that clock, their number drawn at random so that the mean of the wait
 """
 from __future__ import annotations
 
+import configparser
 import json
 import math
 import os
@@ -77,6 +78,14 @@ def _named(name: str) -> str:
     return value
 
 
+def binary_of(executable: Any) -> Dict[str, str]:
+    """The version and the build of the Firefox of ``executable``, from the ``application.ini`` beside it: the record carries it and the judge holds the engine the core says to it."""
+    ini = configparser.ConfigParser(interpolation=None)
+    with open(Path(executable).resolve().parent / "application.ini", encoding="utf-8") as handle:
+        ini.read_file(handle)
+    return {"version": ini["App"]["Version"], "build_id": ini["App"]["BuildID"]}
+
+
 @pytest.mark.wall_clock       # it reads durations of loads: the machine is the job's alone
 @pytest.mark.parametrize("same_page", [False, True], ids=["new-page", "same-page"])
 def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, firefox_binary, monkeypatch):
@@ -86,6 +95,7 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
     assert look in ("first", "second"), look
     config = json.loads(Path(os.environ.get("INVPW_TWO_LOOKS_CONFIG") or CONFIG).read_text(encoding="utf-8"))
     fault = float(os.environ.get("INVPW_TWO_LOOKS_FAULT") or 0)
+    binary = binary_of(firefox_binary)
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     ours = ["published", "candidate"] + (["published_bis"] if look == "second" else [])
     orders = _orders(["retail", "bare"] + ours)
@@ -139,7 +149,7 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
             site.__exit__(None, None, None)
     system, page = "windows" if sys.platform == "win32" else "linux", "same-page" if same_page else "new-page"
     record: Dict[str, Any] = {"system": system, "case": page, "look": look, "machine": machine, "rounds": rounds, "fault": fault,
-                              "versions": {name: arm.ready for name, arm in arms.items()}, "seconds": time.monotonic() - started, "arms": loads}
+                              "versions": {name: arm.ready for name, arm in arms.items()}, "binary": binary, "seconds": time.monotonic() - started, "arms": loads}
     out.mkdir(parents=True, exist_ok=True)
     (out / ("times-%s-%s-%s-%d.json" % (system, page, look, machine))).write_text(json.dumps(record), encoding="utf-8")
     assert all(len(read) == rounds for read in loads.values()), {name: len(read) for name, read in loads.items()}

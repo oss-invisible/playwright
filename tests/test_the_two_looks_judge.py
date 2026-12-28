@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import math
 import shutil
+import subprocess
+import sys
+import textwrap
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -254,6 +257,69 @@ def test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_system
     assert WHOLE["bare_from_engine"] == 80
     # the readings of the two small pages came with engine 80, and no older one is asked for them
     assert WHOLE["readings_from_engine"] == dict.fromkeys(judge.NOT_NETTED, 80)
+    assert WHOLE["firefox_of_engine"] == {"80": 162}
+
+
+def _entries():
+    return {(case, name, reference): value for case, readings in WHOLE["cases"].items() for name, references in readings.items() for reference, value in references.items()}
+
+
+def test_the_numbers_of_the_repo_hold_every_time_to_five_percent():
+    """With 6 machines and 28 more, the doubt of the first look and the red of the second are at 5% of each time or under, on every reading but those named here with their two limits.
+
+    The longest gap of a new page under Windows stays at 6%: at 5% the 28 machines of ``test_the_gap_of_each_machine_of_a_new_page_under_windows_is_green`` are red for the three of them that stand
+    furthest from their mean, by up to 5.9%."""
+    assert (WHOLE["copies"], WHOLE["more"]) == (6, 28)
+    gap = [("windows/new-page", "longest_gap", reference) for reference in judge.REFERENCES]
+    assert {key: value["margin"] for key, value in _entries().items() if value["margin"] > 0.05} == dict.fromkeys(gap, 0.06)
+    over = {}
+    for key, value in _entries().items():
+        first = judge._limit(value, WHOLE["doubt"], WHOLE["copies"], key[2])
+        second = judge._limit(value, WHOLE["red"], WHOLE["copies"] + WHOLE["more"], key[2])
+        if max(first, second) > 0.05:
+            over[key] = (round(first, 4), round(second, 4))
+    # held against the published package, which is a guard on what grows from one version to the next, and against retail this reading is under 5%
+    assert over == {**dict.fromkeys(gap, (0.06, 0.06)), ("windows/new-page", "nodes_made", "published"): (0.0747, 0.0774)}
+
+
+def test_the_line_of_a_release_reads_these_beyond_five_percent_of_retail(monkeypatch):
+    """The row of the line has in its limit the shift between runs, which more machines of one run do not take away: what stays over 5% there, by name, with the two limits."""
+    monkeypatch.setenv(judge.LINE, "true")
+    over = {}
+    for case, readings in WHOLE["cases"].items():
+        for name, references in readings.items():
+            for reference, value in judge._rows(case, references, True):
+                if reference != judge.RAW:
+                    continue
+                first = judge._limit(value, WHOLE["doubt"], WHOLE["copies"], reference)
+                second = judge._limit(value, WHOLE["red"], WHOLE["copies"] + WHOLE["more"], reference)
+                if max(first, second) > 0.05:
+                    over["%s %s" % (case, name)] = (round(first, 3), round(second, 3))
+    assert over == {
+        "linux/new-page scripts_load": (0.05, 0.051),
+        "linux/new-page scripts_load_listening": (0.05, 0.078),
+        "linux/new-page nodes_made": (0.069, 0.144),
+        "linux/new-page nodes_layout": (0.088, 0.188),
+        "windows/new-page dom_content_loaded": (0.05, 0.097),
+        "windows/new-page load": (0.05, 0.091),
+        "windows/new-page longest_gap": (0.067, 0.133),
+        "windows/new-page scripts_load_listening": (0.05, 0.075),
+        "windows/new-page nodes_made": (0.088, 0.2),
+        "windows/new-page nodes_layout": (0.064, 0.129),
+        "windows/same-page longest_gap": (0.05, 0.076),
+    }
+
+
+@pytest.mark.parametrize("case", sorted(WHOLE["cases"]), ids=lambda case: case.replace("/", "-"))
+def test_the_numbers_of_the_repo_refuse_a_first_look_of_three_machines(tmp_path, case):
+    cfg = declared(case, "load")
+    references = cfg["cases"][case]["load"]["retail"]
+    arms = {"retail": {"load": 100.0}, "published": {"load": references["fixed"] + references["share"] * 100.0}, "candidate": {"load": references["fixed"] + references["share"] * 100.0},
+            "bare": {"load": references["fixed"] + references["share"] * 100.0}}
+    for machine in range(1, 4):
+        write(tmp_path / "readings", case, "first", machine, arms, cfg["rounds"])
+    assert look("verdict", tmp_path, cfg, junit=tmp_path / "junit") == 1
+    assert _machines(tmp_path, case.split("/")[0]) == {"%s load" % case: ("3", "0")}
 
 
 #: The readings of the config of the repo that are ratios: (case, reading).
@@ -312,7 +378,7 @@ def test_the_page_of_a_hundred_scripts_is_judged_against_retail_as_it_reads(tmp_
     assert red_of(tmp_path / "as-published", monkeypatch, cfg, lambda machine: arms, core=ENGINE_80)
     out = capsys.readouterr().out
     assert "windows/new-page %s against retail: red" % name in out
-    assert "+50.0% from the expected value on 13 machines, beyond the limit of" in out
+    assert "+50.0%% from the expected value on %d machines, beyond the limit of" % (cfg["copies"] + cfg["more"]) in out
 
 
 @pytest.mark.parametrize("retail_ms", [10.0, 100.0], ids=["a-fast-machine", "a-slow-machine"])
@@ -547,7 +613,8 @@ def test_the_config_of_the_repo_says_how_far_a_run_moves_for_every_share_against
 
 
 #: A reading against the engine alone, which counts from engine 80, beside the two references.
-BARE = dict(config({CASE: {READ: {"published": entry(1.0, 0.001, 0.05), "retail": entry(1.0, 0.001, 0.05), "bare": entry(1.0, 0.001, 0.05)}}}), bare_from_engine=80)
+BARE = dict(config({CASE: {READ: {"published": entry(1.0, 0.001, 0.05), "retail": entry(1.0, 0.001, 0.05), "bare": entry(1.0, 0.001, 0.05)}}}), bare_from_engine=80,
+            firefox_of_engine={"80": 162})
 ENGINE_80, ENGINE_79 = "80.94.0", "79.93.0"
 
 
@@ -607,7 +674,7 @@ def test_the_file_of_a_branch_cannot_move_the_engine_the_engine_alone_counts_fro
 
 #: Two readings, of which ``load`` counts from engine 80, which is how the two small pages of the new window came.
 _HELD = {"published": entry(1.0, 0.001, 0.05), "retail": entry(1.0, 0.001, 0.05)}
-LATER = dict(config({CASE: {READ: _HELD, "load": _HELD}}), readings_from_engine={"load": 80})
+LATER = dict(config({CASE: {READ: _HELD, "load": _HELD}}), readings_from_engine={"load": 80}, firefox_of_engine={"80": 162})
 NO_VERDICT = "%s load: no verdict, the engine of this round is 79, the reading counts from 80" % CASE
 
 
@@ -675,6 +742,60 @@ def test_the_junit_skips_a_reading_the_engine_of_the_round_does_not_count_yet(tm
     assert next(root.iter("testsuite")).get("skipped") == "1"
 
 
+OF_79_ON_162 = "the core is of engine 79 and the candidate's binary is Firefox 162.0.2, while engine 80 is built from Firefox 162"
+OF_80_ON_159 = "the core is of engine 80 and the candidate's binary is Firefox 159.0, while engine 80 is built from Firefox 162"
+NO_BINARY = "names no version of the candidate's binary"
+
+
+@pytest.mark.parametrize("core, binary, said", [(ENGINE_80, "162.0.2", None), (ENGINE_79, "159.0", None), (ENGINE_79, "162.0.2", OF_79_ON_162), (ENGINE_80, "159.0", OF_80_ON_159),
+                                                (ENGINE_80, None, NO_BINARY), (ENGINE_79, None, NO_BINARY), (ENGINE_80, "nightly", NO_BINARY)],
+                         ids=["engine-80-on-162", "engine-79-on-159", "a-core-of-79-on-the-binary-of-80", "a-core-of-80-on-the-binary-of-79", "engine-80-and-no-binary",
+                              "engine-79-and-no-binary", "a-version-that-is-no-number"])
+def test_a_round_whose_core_and_binary_are_not_of_one_engine_is_red(tmp_path, capsys, core, binary, said):
+    """The core says which engine the round is, and with it which readings count: a binary of another engine would leave them skipped on a green round."""
+    for machine in range(1, 4):
+        write(tmp_path / "readings", CASE, "first", machine, _two(33.0), LATER["rounds"], core=core, binary=binary)
+    assert look("first", tmp_path, LATER) == int(said is not None)
+    assert look("verdict", tmp_path, LATER, junit=tmp_path / "junit") == int(said is not None)
+    out = capsys.readouterr().out
+    failed = _failures(tmp_path, "linux")
+    if said is None:
+        assert "binary" not in out and not any(failed.values())
+    else:
+        assert any(line.startswith("red: ") and said in line for line in out.splitlines())
+        assert set(failed) == {"%s %s" % (CASE, READ), "%s load" % CASE} and all(said in failure for failure in failed.values())
+
+
+@pytest.mark.parametrize("cfg", [BARE, LATER], ids=["the-engine-alone", "a-reading"])
+def test_an_engine_a_number_counts_from_with_no_firefox_said_for_it_is_red(tmp_path, capsys, cfg):
+    bare = {key: value for key, value in cfg.items() if key != "firefox_of_engine"}
+    for machine in range(1, 4):
+        write(tmp_path / "readings", CASE, "first", machine, dict(_two(33.0), bare={READ: 33.0}), cfg["rounds"], core=ENGINE_79)
+    assert look("first", tmp_path, bare) == 1
+    assert "red: config: firefox_of_engine does not say which Firefox engine 80 is built from" in capsys.readouterr().out.splitlines()
+
+
+def test_the_file_of_a_branch_cannot_move_the_firefox_an_engine_is_built_from(tmp_path, capsys):
+    moved = dict(LATER, firefox_of_engine={"80": 159})
+    for machine in range(1, 4):
+        write(tmp_path / "readings", CASE, "first", machine, _two(33.0), LATER["rounds"], core=ENGINE_80, binary="159.0")
+    assert look("verdict", tmp_path, LATER, branch=moved) == 1
+    assert OF_80_ON_159 in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", [{"80": "162"}, {"80": 0}, {"80": True}, {"eighty": 162}, [162]], ids=["a-text", "zero", "a-truth-value", "an-engine-that-is-no-number", "a-list"])
+def test_a_firefox_of_an_engine_that_is_no_number_is_red(tmp_path, capsys, value):
+    _first_look(tmp_path)
+    assert look("first", tmp_path, dict(CONFIG, firefox_of_engine=value)) == 1
+    assert "firefox_of_engine does not give each engine a positive whole number" in capsys.readouterr().out
+
+
+def test_the_reading_test_reads_the_version_of_the_binary_beside_the_executable(tmp_path):
+    (tmp_path / "application.ini").write_text("; written by the build\n[App]\nVendor=Mozilla\nName=Firefox\nVersion=162.0.2\nBuildID=20261201000000\n[Gecko]\nMinVersion=162.0.2\n",
+                                              encoding="utf-8")
+    assert reading.binary_of(tmp_path / "firefox.exe") == {"version": "162.0.2", "build_id": "20261201000000"}
+
+
 #: (case, reading) of the config of the repo whose entry against the engine alone is a ratio.
 EVERY = [(case, name) for case, readings in WHOLE["cases"].items() for name, references in readings.items() if name in twin.TIMES and references["bare"].get("kind", "ratio") == "ratio"]
 
@@ -701,7 +822,7 @@ def test_the_workflow_reads_with_the_reading_test_and_judges_with_the_judge_and_
     text = (ROOT / ".github" / "workflows" / "two-looks.yml").read_text(encoding="utf-8")
     action = (ROOT / ".github" / "actions" / "two-looks-judge" / "action.yml").read_text(encoding="utf-8")
     assert "origin/main:scripts/ci_two_looks.py" in action and "origin/main:ci/two-looks.json" in action
-    for name in ("look", "first", "more", "verdict"):
+    for name in ("numbers", "look", "first", "more", "verdict"):
         assert "uses: ./.github/actions/two-looks-judge" in _job(text, name), name
     look, more = _job(text, "look"), _job(text, "more")
     # the two looks read with one command, that of the reading test
@@ -709,13 +830,27 @@ def test_the_workflow_reads_with_the_reading_test_and_judges_with_the_judge_and_
     node = "tests/%s::%s[" % (Path(reading.__file__).name, reading.test_the_times_of_a_long_page_are_read_on_the_three_browsers.__name__)
     assert runs[0] == runs[1] and node in runs[0]
     assert "INVPW_TWO_LOOKS_LOOK: first" in look and "INVPW_TWO_LOOKS_LOOK: second" in more
-    assert "machine: [%s]" % ", ".join(map(str, range(1, WHOLE["copies"] + 1))) in look
+    # the machines of the first look are the copies of the numbers the judge counts, those of main, and no list of the commit
+    assert "needs: [deps, numbers]" in look and "machine: ${{ fromJSON(needs.numbers.outputs.machines) }}" in look
+    assert "machines: ${{ steps.copies.outputs.machines }}" in _job(text, "numbers")
     # the judge of main reads the file of the commit beside it, on both looks: what it tightens is taken
     judged = [line for line in text.splitlines() if 'ci_two_looks.py" ' in line]
     assert len(judged) == 2 and all(line.endswith(" --branch ci/two-looks.json") for line in judged)
     # both are told whether the round is the one of the line of a release: the judge reads no ref
     told = "        env:\n          %s: ${{ startsWith(github.ref, 'refs/heads/engine/firefox-') }}\n" % judge.LINE
     assert all(told + line + "\n" in text for line in judged)
+
+
+@pytest.mark.parametrize("copies", [3, 6])
+def test_the_workflow_asks_as_many_machines_for_the_first_look_as_the_numbers_of_main_say(tmp_path, copies):
+    numbers = _job((ROOT / ".github" / "workflows" / "two-looks.yml").read_text(encoding="utf-8"), "numbers")
+    assert """python3 - "$RUNNER_TEMP/judge/two-looks.json" >> "$GITHUB_OUTPUT" <<'PY'""" in numbers
+    script = textwrap.dedent(numbers.split("<<'PY'\n", 1)[1].split("\n          PY", 1)[0])
+    path = tmp_path / "two-looks.json"
+    path.write_text(json.dumps(dict(CONFIG, copies=copies)), encoding="utf-8")
+    done = subprocess.run([sys.executable, "-I", "-c", script, str(path)], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "machines=[%s]" % ",".join(map(str, range(1, copies + 1)))
 
 
 def test_the_gate_of_the_line_waits_for_the_two_looks_and_reads_their_result():
@@ -772,6 +907,25 @@ def _cases(folder, system):
 
 def _failures(folder, system):
     return {said: failure for _, _, said, failure in _cases(folder, system)}
+
+
+def _machines(folder, system):
+    """reading -> the machines of the first and of the second look that the testcase says read its case."""
+    root = ElementTree.parse(folder / "junit" / ("result-two-looks-%s" % system) / "two-looks.xml").getroot()
+    out = {}
+    for case in root.iter("testcase"):
+        said = {item.get("name"): item.get("value") for item in case.findall("properties/property")}
+        out[said["reading"]] = (said.get("first_look_machines"), said.get("second_look_machines"))
+    return out
+
+
+def test_the_junit_says_how_many_machines_read_each_case(tmp_path):
+    _first_look(tmp_path, SLOW, cfg=BOTH_SYSTEMS)
+    _first_look(tmp_path, case=OTHER, cfg=BOTH_SYSTEMS)
+    _second_look(tmp_path, SAME)
+    assert _verdict_junit(tmp_path, BOTH_SYSTEMS) == 0
+    assert _machines(tmp_path, "linux") == {"%s %s" % (CASE, READ): ("3", "10")}
+    assert _machines(tmp_path, "windows") == {"%s %s" % (OTHER, READ): ("3", "0")}
 
 
 def test_the_junit_names_every_reading_of_every_system_after_the_reading_test(tmp_path):
@@ -831,3 +985,115 @@ def test_the_first_look_writes_no_junit(tmp_path):
     with pytest.raises(SystemExit):
         look("first", tmp_path, CONFIG, junit=tmp_path / "junit")
     assert not (tmp_path / "junit").exists()
+
+
+#: A reading declared equal to retail: whether the testcase may say ``equal`` is asked of it as it reads, whatever the margin of the verdict (0.09: none of these is in doubt).
+ALIKE = config({CASE: {READ: {"published": entry(1.0, 0.032, 0.09), "retail": entry(1.0, 0.034, 0.09)}}})
+
+
+def _beside_retail(ours, retail=100.0, reading=READ):
+    """The three browsers of a machine where the candidate and the published package read ``ours`` beside a retail of ``retail``."""
+    return {"retail": {reading: retail}, "published": {reading: ours}, "candidate": {reading: ours}}
+
+
+def _both_looks(folder, first, second=None, cfg=ALIKE, case=CASE, core="79.93.0"):
+    """The two looks, ``first`` being the arms of each machine of the first one and ``second`` of every machine of the second one the first asks for: (machines asked, exit of the verdict)."""
+    for machine, arms in enumerate(first, 1):
+        write(folder / "readings", case, "first", machine, arms, cfg["rounds"], core=core)
+    assert look("first", folder, cfg) == 0
+    wanted = asked(folder / "output")
+    for ask in wanted:
+        arms = dict(second or first[0])
+        arms.setdefault("published_bis", arms["published"])
+        write(folder / "readings", case, "second", ask["machine"], arms, cfg["rounds"], core=core)
+    return len(wanted), _verdict_junit(folder, cfg)
+
+
+def _said(folder, system="linux"):
+    """reading -> the properties of its testcase."""
+    root = ElementTree.parse(folder / "junit" / ("result-two-looks-%s" % system) / "two-looks.xml").getroot()
+    out = {}
+    for case in root.iter("testcase"):
+        said = {item.get("name"): item.get("value") for item in case.findall("properties/property")}
+        out[said["reading"]] = said
+    return out
+
+
+def _equality(folder, system="linux", case=CASE, read=READ):
+    said = _said(folder, system)["%s %s" % (case, read)]
+    return tuple(said.get(name) for name in ("equal", "deviation", "deviation_ms", "machines"))
+
+
+@pytest.mark.parametrize("values, expected", [((100.0, 100.0, 100.0), ("yes", "+0.0", "+0.00", "3")),
+                                              ((101.0, 102.0, 103.0), ("yes", "+2.0", "+2.00", "3")),
+                                              ((97.0, 98.0, 99.0), ("yes", "-2.0", "-2.00", "3"))], ids=["the-same", "a-little-over", "a-little-under"])
+def test_equal_is_yes_from_the_first_look_when_the_whole_interval_is_under_the_rule(tmp_path, values, expected):
+    assert _both_looks(tmp_path, [_beside_retail(value) for value in values]) == (0, 0)
+    assert _equality(tmp_path) == expected
+
+
+@pytest.mark.parametrize("values, expected", [((108.0, 108.0, 108.0), ("no", "+8.0", "+8.00", "3")),
+                                              ((92.0, 92.0, 92.0), ("no", "-8.0", "-8.00", "3"))], ids=["over", "under"])
+def test_equal_is_no_from_the_first_look_when_the_whole_interval_is_over_the_rule(tmp_path, values, expected):
+    assert _both_looks(tmp_path, [_beside_retail(value) for value in values]) == (0, 0)          # no second look: it could not say yes
+    assert _equality(tmp_path) == expected                                                       # and the round is not red for it
+
+
+@pytest.mark.parametrize("values", [(101.0, 104.0, 107.0), (103.0, 106.0, 109.0)], ids=["its-mean-under-the-rule", "its-mean-over-it"])
+@pytest.mark.parametrize("then, expected", [(101.0, "yes"), (108.0, "no")], ids=["the-second-look-finds-it-equal", "the-second-look-finds-it-apart"])
+def test_an_interval_that_straddles_the_rule_takes_the_second_look_and_is_said_on_all_the_machines(tmp_path, capsys, values, then, expected):
+    assert _both_looks(tmp_path, [_beside_retail(value) for value in values], second=_beside_retail(then)) == (10, 0)
+    mean = (sum(values) + 10 * then) / 13 - 100
+    assert _equality(tmp_path) == (expected, "%+.1f" % mean, "%+.2f" % mean, "13")
+    assert "%s %s against retail: the first look cannot say whether it is equal, it takes the second" % (CASE, READ) in capsys.readouterr().out
+
+
+def test_two_times_under_a_step_of_the_page_clock_are_equal_whatever_their_share(tmp_path):
+    assert _both_looks(tmp_path, [_beside_retail(10.6, 10.0)] * 3) == (0, 0)                      # 6% and 0.6 ms
+    assert _equality(tmp_path) == ("yes", "+6.0", "+0.60", "3")
+
+
+def test_on_a_cross_origin_isolated_page_the_step_is_the_one_of_its_clock(tmp_path):
+    cfg = config({CASE: {"nodes_made": {"published": entry(1.0, 0.032, 0.09), "retail": entry(1.0, 0.034, 0.09)}}})
+    assert _both_looks(tmp_path, [_beside_retail(0.53, 0.5, "nodes_made")] * 3, cfg=cfg) == (0, 0)  # 6% and 30 microseconds, over the 20 of that clock
+    assert _equality(tmp_path, read="nodes_made") == ("no", "+6.0", "+0.03", "3")
+
+
+def test_a_count_that_is_0_on_both_is_equal(tmp_path):
+    zero = {"kind": "ms", "share": 1, "fixed": 0, "noise": 0, "margin": 0, "estimated": 1, "verified": [2]}
+    cfg = config({CASE: {"long_tasks": {"published": zero, "retail": zero}}})
+    assert _both_looks(tmp_path, [_beside_retail(0.0, 0.0, "long_tasks")] * 3, cfg=cfg) == (0, 0)
+    assert _equality(tmp_path, read="long_tasks") == ("yes", "+0.0", "+0.00", "3")
+
+
+@pytest.mark.parametrize("case, against", [("linux/same-page", "bare"), ("windows/same-page", "retail")])
+def test_from_engine_80_linux_is_said_equal_to_the_engine_alone_and_windows_to_retail(tmp_path, case, against):
+    cfg = dict(BARE, cases={case: BARE["cases"][CASE]})
+    arms = _three(100.0, bare=100.0 if against == "bare" else 120.0, retail=100.0 if against == "retail" else 120.0, published=100.0)
+    # windows is red against bare, which is not what equal asks
+    assert _both_looks(tmp_path, [arms] * 3, cfg=cfg, case=case, core=ENGINE_80) == ((0, 0) if against == "bare" else (10, 1))
+    assert _equality(tmp_path, case.split("/")[0], case)[:2] == ("yes", "+0.0")
+
+
+def test_a_round_with_a_red_line_says_equal_of_nothing(tmp_path):
+    _first_look(tmp_path, _beside_retail(100.0), cfg=ALIKE)
+    next((tmp_path / "readings").glob("*-2.json")).unlink()
+    assert _verdict_junit(tmp_path, ALIKE) == 1
+    assert _said(tmp_path)["%s %s" % (CASE, READ)]["equal"] == "no"
+
+
+def test_a_second_look_asked_for_equality_alone_that_does_not_come_is_red(tmp_path, capsys):
+    for machine, value in enumerate((101.0, 104.0, 107.0), 1):
+        write(tmp_path / "readings", CASE, "first", machine, _beside_retail(value), ALIKE["rounds"])
+    assert _verdict_junit(tmp_path, ALIKE) == 1
+    assert "measure not finished" in capsys.readouterr().out
+    assert _said(tmp_path)["%s %s" % (CASE, READ)]["equal"] == "no"
+
+
+def test_a_reading_that_gives_no_verdict_yet_says_nothing_of_equality(tmp_path):
+    for machine in range(1, 4):
+        write(tmp_path / "readings", CASE, "first", machine, _two(33.0), LATER["rounds"], core=ENGINE_79)
+    assert _verdict_junit(tmp_path, LATER) == 0
+    said = _said(tmp_path)
+    assert said["%s %s" % (CASE, READ)]["equal"] == "yes"
+    assert not {"equal", "deviation", "deviation_ms", "machines"} & set(said["%s load" % CASE])
