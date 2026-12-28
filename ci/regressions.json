@@ -10371,5 +10371,13 @@
   "fix": "oss-invisible/playwright@10d62d6386db9e675b1c8d1e041f49aea63f3528",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_reader_of_the_workflows_loads_on_an_older_tree.py::test_the_reader_of_the_workflows_loads_on_a_tree_without_the_pinned_files",
+  "os": ["linux", "windows"],
+  "defect": "a registry row whose fix is older than the pinned verdict was no proof: the reader of the workflows read that file on import, so the old code failed to import",
+  "fix": "oss-invisible/playwright@2e4018212b46fffc600db6477fec57e8efe8e143",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
  }
 ]
