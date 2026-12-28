@@ -1,4 +1,4 @@
-"""Rows from the profile a browser writes when it quits (``MOZ_PROFILER_SHUTDOWN``): the time spent with a script of the
+"""Rows from the profile a browser writes of itself when the turns are over: the time spent with a script of the
 driver (``//juggler/``) on the stack, per document, in the parent process and in the content processes.
 
 Only numbers and ``<hash of the script's path>:<line>`` leave: never a name of a function or of a file, never a source

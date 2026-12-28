@@ -87,11 +87,28 @@ def row(**values):
 PROFILE = None
 
 
-def profiled(arm):
-    """The variables that make the browser launched now record itself, and write the file of ``arm`` when it quits."""
+#: written by the browser while it runs: the file that MOZ_PROFILER_SHUTDOWN writes at the quit does not parse
+DUMP_JS = """const done = arguments[arguments.length - 1];
+Services.profiler.dumpProfileToFileAsync(arguments[0]).then(() => done("written"), error => done(String(error.name)));"""
+
+
+def profiled():
+    """The variables that make the browser launched now record itself."""
     return {"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_INTERVAL": "0.5", "MOZ_PROFILER_STARTUP_FEATURES": "js",
-            "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain", "MOZ_PROFILER_STARTUP_ENTRIES": "16777216",
-            "MOZ_PROFILER_SHUTDOWN": os.path.join(PROFILE["folder"], arm + ".json")}
+            "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain", "MOZ_PROFILER_STARTUP_ENTRIES": "16777216"}
+
+
+def dump_profiles(scenario, machine, drivers, failed):
+    """Each recorded browser writes what it has in its buffers, asked from its own chrome."""
+    for arm, driver in drivers.items():
+        try:
+            session = driver.session
+            session.call("chrome", "WebDriver:SetTimeouts", {"script": 240000})
+            path = os.path.join(PROFILE["folder"], arm + ".json")
+            said = session.call("chrome", "WebDriver:ExecuteAsyncScript", {"script": DUMP_JS, "args": [path]})["value"]
+            row(kind="note", scenario=scenario, machine=machine, arm=arm, dump=said)
+        except Exception as error:  # noqa: BLE001
+            failed.add(arm, error)
 
 
 def profile_report(scenario, machine, arms, failed):
@@ -505,13 +522,10 @@ def long_page(scenario, machine, failed):
         before = profiles_of(folder)
         extra = _marionette.launch(PRODUCT_FOCUS_PREFS)
         extra["extra_args"] += list(extra_args)
-        if PROFILE:                         # on Windows the quit starts a background task that deletes the cache: it
-            # inherits MOZ_PROFILER_SHUTDOWN and writes its own profile over the one of the browser
-            extra["extra_prefs"] = dict(extra["extra_prefs"], **{"network.cache.shutdown_purge_in_background_task": False})
         if persistent:
             extra["profile_dir"] = tempfile.mkdtemp(prefix="e2-profile-")
         own[arm] = Own()
-        with with_variables(profiled(arm) if PROFILE else {}):
+        with with_variables(profiled() if PROFILE else {}):
             own[arm].open(arm, **extra)
         if persistent:
             return extra["profile_dir"]
@@ -636,6 +650,8 @@ def long_page(scenario, machine, failed):
         take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
         row(kind="note", scenario=scenario, machine=machine, inner=sizes, served=served)
         red = process_rows(scenario, machine, changes)
+        if PROFILE:
+            dump_profiles(scenario, machine, marionettes, failed)
     finally:
         for driver in marionettes.values():
             driver.session._marionette.close()
@@ -648,7 +664,7 @@ def long_page(scenario, machine, failed):
             browser.close()
         for site in sites.values():
             site.__exit__(None, None, None)
-    if PROFILE:                             # written when the browsers quit
+    if PROFILE:
         profile_report(scenario, machine, arms, failed)
     if red:
         RED.append("process")
@@ -715,7 +731,7 @@ def main():
         from invisible_core import environment
 
         # the package keeps the MOZ_ variables of the machine out of the engine's environment: those of the measure pass
-        environment.FAMILIES_PASSED = tuple(environment.FAMILIES_PASSED) + tuple(profiled(""))
+        environment.FAMILIES_PASSED = tuple(environment.FAMILIES_PASSED) + tuple(profiled())
     failed = Failed(args.scenario, args.machine)
     try:
         without = SCENARIOS[args.scenario](args.scenario, args.machine, failed)
