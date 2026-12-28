@@ -6,6 +6,7 @@ import json
 import math
 import shutil
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as twin
@@ -90,6 +91,19 @@ def test_a_doubt_with_no_second_look_is_red(tmp_path, capsys):
     _first_look(tmp_path, SLOW)
     assert look("verdict", tmp_path, CONFIG) == 1
     assert "the second look has no reading of machine 4, 5, 6, 7, 8, 9, 10, 11, 12, 13" in capsys.readouterr().out
+
+
+def test_a_second_look_that_is_cut_says_the_measure_is_not_finished(tmp_path, capsys):
+    """A job of the second look cut at its limit writes no reading: the verdict is red, and no line says that ours reads equal or red."""
+    _first_look(tmp_path, SLOW)
+    _second_look(tmp_path, SLOW)
+    next((tmp_path / "readings").glob("*-second-7.json")).unlink()
+    assert look("verdict", tmp_path, CONFIG) == 1
+    out = capsys.readouterr().out
+    assert "measure not finished, the second look has no reading of machine 7" in out
+    assert "%s %s against published: in doubt, measure not finished" % (CASE, READ) in out
+    assert "%s %s against published: equal" % (CASE, READ) not in out
+    assert "%s %s against published: red" % (CASE, READ) not in out
 
 
 def test_a_reading_faster_than_the_published_package_is_no_doubt(tmp_path, monkeypatch):
@@ -230,21 +244,31 @@ def test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_system
     assert judge.check_config(WHOLE) == []
     assert set(WHOLE["cases"]) == {"%s/%s" % (system, page) for system in ("linux", "windows") for page in ("new-page", "same-page")}
     for case, readings in WHOLE["cases"].items():
-        assert set(readings) == set(twin.TIMES), case
-        assert all(set(references) == set(judge.REFERENCES) for references in readings.values()), case
+        second_page = judge.NOT_NETTED if case.endswith("/new-page") else ()                  # the two small pages are read on a new window alone
+        assert set(readings) == set(twin.TIMES) | set(second_page), case
+        # the engine alone reads the long page, and no other
+        for name, references in readings.items():
+            assert set(references) == set(judge.REFERENCES) - (set() if name in twin.TIMES else {judge.BARE}), (case, name)
         # what stands between the candidate and its own engine is declared as nothing
-        assert all((references["bare"]["share"], references["bare"]["fixed"]) == (1.0, 0) for references in readings.values()), case
+        assert all((references["bare"]["share"], references["bare"]["fixed"]) == (1.0, 0) for name, references in readings.items() if name in twin.TIMES), case
     assert WHOLE["bare_from_engine"] == 80
+    # the readings of the two small pages came with engine 80, and no older one is asked for them
+    assert WHOLE["readings_from_engine"] == dict.fromkeys(judge.NOT_NETTED, 80)
 
 
 #: The readings of the config of the repo that are ratios: (case, reading).
 RATIOS = [(case, name) for case, readings in WHOLE["cases"].items() for name, references in readings.items() if references["retail"].get("kind", "ratio") == "ratio"]
 
 
-def _beyond(cfg, case, name, reference):
-    """Half as much again as what the second look lets the reading stand from its expected value."""
+def _limit(cfg, case, name, reference):
+    """What the second look lets the reading stand from its expected value."""
     value = cfg["cases"][case][name][reference]
-    return 1.5 * max(cfg["red"] * value["noise"] / math.sqrt(cfg["copies"] + cfg["more"]), value["margin"])
+    return max(cfg["red"] * value["noise"] / math.sqrt(cfg["copies"] + cfg["more"]), value["margin"])
+
+
+def _beyond(cfg, case, name, reference):
+    """Half as much again as that."""
+    return 1.5 * _limit(cfg, case, name, reference)
 
 
 @pytest.mark.parametrize("case, name", RATIOS, ids=["%s-%s" % (case.replace("/", "-"), name) for case, name in RATIOS])
@@ -259,8 +283,36 @@ def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch
     # the published package as declared of it beside this retail, and in the last change that much faster than the candidate
     published = (of_retail["fixed"] + of_retail["share"] * retail) / against_published
     arms = {"candidate": {name: 100.0}, "retail": {name: retail}, "published": {name: published}}
-    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == (change != "as-declared")
-    assert ("%s %s against retail: red" % (case, name) in capsys.readouterr().out) == (change != "as-declared")
+    core = ENGINE_80 if name in judge.NOT_NETTED else ENGINE_79
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms, core=core) == (change != "as-declared")
+    out = capsys.readouterr().out
+    # where nothing is netted, a published package that stands elsewhere says nothing of the candidate against retail
+    of_retail_red = change != "as-declared" and not (change == "slower-than-published" and name in judge.NOT_NETTED)
+    assert ("%s %s against retail: red" % (case, name) in out) == of_retail_red
+    # the published package stands where it was declared to, so a candidate that grew against retail grew against it too, as far as
+    # that growth passes what is allowed against the published package: its arm may be the noisier one, and its limit the wider
+    grown_past_published = change == "grown" and against_retail - 1 > _limit(cfg, case, name, "published")
+    assert ("%s %s against published: red" % (case, name) in out) == (grown_past_published or change == "slower-than-published")
+
+
+def _published_stands_apart(case, name):
+    """A candidate and a retail that read alike beside a published package a half slower than both, which is what the client of 79.67.0 reads on the page of a hundred scripts and on the page of a thousand nodes."""
+    return declared(case, name), {"candidate": {name: 100.0}, "retail": {name: 100.0}, "published": {name: 150.0}}
+
+
+@pytest.mark.parametrize("name", judge.NOT_NETTED)
+def test_the_page_of_a_hundred_scripts_is_judged_against_retail_as_it_reads(tmp_path, monkeypatch, capsys, name):
+    """Netted, a candidate that reads as retail does would be red beside a published package that does not, and one that reads as the published package does would be green."""
+    cfg, arms = _published_stands_apart("windows/new-page", name)
+    assert not red_of(tmp_path / "as-retail", monkeypatch, cfg, lambda machine: arms, core=ENGINE_80)
+    out = capsys.readouterr().out
+    assert "windows/new-page %s against retail: equal" % name in out
+    assert "published package 1.0.0" not in out
+    arms["candidate"] = arms["published"]
+    assert red_of(tmp_path / "as-published", monkeypatch, cfg, lambda machine: arms, core=ENGINE_80)
+    out = capsys.readouterr().out
+    assert "windows/new-page %s against retail: red" % name in out
+    assert "+50.0% from the expected value on 13 machines, beyond the limit of" in out
 
 
 @pytest.mark.parametrize("retail_ms", [10.0, 100.0], ids=["a-fast-machine", "a-slow-machine"])
@@ -276,8 +328,8 @@ def test_a_time_with_a_part_that_does_not_grow_with_the_machine_is_judged_alike_
                                                         "40.0 ms, declared 39.3 ms: a candidate at the time of retail would stand +1.9% from it, within the limit of 5.0%)"])],
                          ids=["as-measured", "a-slow-machine"])
 def test_a_round_that_cannot_see_a_declared_difference_disappear_says_so_and_stays_green(tmp_path, monkeypatch, capsys, retail_ms, told):
-    """The entry of the repo with a part that does not grow: at 26.5 ms of retail its difference is beyond the margin, on a slow machine it is not."""
-    cfg = declared("linux/new-page", "dom_content_loaded")
+    """An entry with a part that does not grow: at 26.5 ms of retail its difference is beyond the margin, on a slow machine it is not."""
+    cfg = config({"linux/new-page": {READ: {"published": entry(1.0, 0.033, 0.05), "retail": entry(0.772, 0.033, 0.05, fixed=8.39)}}})
     value = cfg["cases"]["linux/new-page"]["dom_content_loaded"]["retail"]
     expected = value["fixed"] + value["share"] * retail_ms
     arms = {"retail": {READ: retail_ms}, "published": {READ: expected}, "candidate": {READ: expected}}
@@ -553,8 +605,78 @@ def test_the_file_of_a_branch_cannot_move_the_engine_the_engine_alone_counts_fro
     assert "%s %s against bare: red" % (CASE, READ) in capsys.readouterr().out
 
 
+#: Two readings, of which ``load`` counts from engine 80, which is how the two small pages of the new window came.
+_HELD = {"published": entry(1.0, 0.001, 0.05), "retail": entry(1.0, 0.001, 0.05)}
+LATER = dict(config({CASE: {READ: _HELD, "load": _HELD}}), readings_from_engine={"load": 80})
+NO_VERDICT = "%s load: no verdict, the engine of this round is 79, the reading counts from 80" % CASE
+
+
+def _two(load=None):
+    """A machine where the three browsers read ``READ`` alike and, when ``load`` is said, the candidate reads it and the two others 33.0."""
+    arms = {name: {READ: 33.0} for name in ("candidate", "published", "retail")}
+    if load is not None:
+        for name, values in arms.items():
+            values["load"] = load if name == "candidate" else 33.0
+    return arms
+
+
+@pytest.mark.parametrize("core, load, red", [(ENGINE_79, 40.0, False), (ENGINE_80, 40.0, True), (ENGINE_80, 33.0, False)],
+                         ids=["engine-79-gives-no-verdict", "engine-80-judges-it-slow", "engine-80-judges-it-equal"])
+def test_a_reading_that_counts_from_an_engine_gives_no_verdict_before_it(tmp_path, monkeypatch, capsys, core, load, red):
+    assert red_of(tmp_path, monkeypatch, LATER, lambda machine: _two(load), core=core) == red
+    out = capsys.readouterr().out
+    assert (NO_VERDICT in out.splitlines()) == (core == ENGINE_79)                             # never silent
+    assert ("%s load against retail" % CASE in out) == (core == ENGINE_80)
+    assert ("%s load against retail: red" % CASE in out) == red
+
+
+@pytest.mark.parametrize("core, red", [(ENGINE_79, False), (ENGINE_80, True)], ids=["engine-79", "engine-80"])
+def test_from_the_engine_it_counts_from_a_reading_that_no_machine_read_is_red(tmp_path, capsys, core, red):
+    for machine in range(1, 4):
+        write(tmp_path / "readings", CASE, "first", machine, _two(), LATER["rounds"], core=core)
+    assert look("verdict", tmp_path, LATER) == int(red)
+    out = capsys.readouterr().out
+    assert ("load is missing on candidate" in out) == red
+    assert (NO_VERDICT in out.splitlines()) == (not red)
+
+
+def test_the_file_of_a_branch_cannot_move_the_engine_a_reading_counts_from(tmp_path, monkeypatch, capsys):
+    later = dict(LATER, readings_from_engine={"load": 81})
+    assert red_of(tmp_path, monkeypatch, LATER, lambda machine: _two(40.0), branch=later, core=ENGINE_80)
+    assert "%s load against retail: red" % CASE in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", [0, "80", True, None], ids=["zero", "a-text", "a-truth-value", "nothing"])
+def test_an_engine_a_reading_counts_from_that_is_no_number_is_red(tmp_path, capsys, value):
+    _first_look(tmp_path)
+    assert look("first", tmp_path, dict(CONFIG, readings_from_engine={READ: value})) == 1
+    assert "readings_from_engine does not give each reading a positive whole number" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", judge.NOT_NETTED)
+@pytest.mark.parametrize("core, red", [(ENGINE_79, False), (ENGINE_80, True)], ids=["engine-79", "engine-80"])
+def test_the_numbers_of_the_repo_ask_engine_80_for_the_readings_of_the_small_pages(tmp_path, capsys, core, red, name):
+    cfg = declared("windows/new-page", name)
+    for machine in range(1, cfg["copies"] + 1):
+        write(tmp_path / "readings", "windows/new-page", "first", machine, {browser: {} for browser in ("candidate", "published", "retail")}, cfg["rounds"], core=core)
+    assert look("verdict", tmp_path, cfg) == int(red)
+    assert ("%s is missing on candidate" % name in capsys.readouterr().out) == red
+
+
+def test_the_junit_skips_a_reading_the_engine_of_the_round_does_not_count_yet(tmp_path):
+    for machine in range(1, 4):
+        write(tmp_path / "readings", CASE, "first", machine, _two(), LATER["rounds"], core=ENGINE_79)
+    assert _verdict_junit(tmp_path, LATER, branch=LATER) == 0
+    root = ElementTree.parse(tmp_path / "junit" / "result-two-looks-linux" / "two-looks.xml").getroot()
+    said = {case.find("properties/property").get("value"): case for case in root.iter("testcase")}
+    assert [child.tag for child in said["%s %s" % (CASE, READ)]] == ["properties"]
+    skipped = said["%s load" % CASE].find("skipped")
+    assert said["%s load" % CASE].find("failure") is None and "counts from engine 80" in skipped.get("message")
+    assert next(root.iter("testsuite")).get("skipped") == "1"
+
+
 #: (case, reading) of the config of the repo whose entry against the engine alone is a ratio.
-EVERY = [(case, name) for case, readings in WHOLE["cases"].items() for name, references in readings.items() if references["bare"].get("kind", "ratio") == "ratio"]
+EVERY = [(case, name) for case, readings in WHOLE["cases"].items() for name, references in readings.items() if name in twin.TIMES and references["bare"].get("kind", "ratio") == "ratio"]
 
 
 @pytest.mark.parametrize("case, name", EVERY, ids=["%s-%s" % (case.replace("/", "-"), name) for case, name in EVERY])
@@ -618,3 +740,94 @@ def test_the_list_of_rounds_of_the_two_looks_names_what_its_workflow_runs():
         assert set(row["os"]) == {system for system, runner in runners.items() if runner in matrix}, row["id"]
         for test in row["tests"]:
             assert "python -u -m pytest \"%s::" % test in look, test
+
+
+# -- the junit of the verdict: a testcase per reading, which a registry row names through the reading test --------------------------------------------
+
+MEASURED = reading.test_the_times_of_a_long_page_are_read_on_the_three_browsers.__name__
+MODULE = "tests.%s" % Path(reading.__file__).stem
+OTHER = "windows/new-page"
+BOTH_SYSTEMS = config(dict(CONFIG["cases"], **{OTHER: CONFIG["cases"][CASE]}))
+TWO_READINGS = config({CASE: {READ: CONFIG["cases"][CASE][READ], "load": CONFIG["cases"][CASE][READ]}})
+
+
+def _with_load(arms):
+    """``arms`` with a second reading, ``load``, that is as declared on every browser."""
+    return {name: {READ: values[READ], "load": SAME[name][READ]} for name, values in arms.items()}
+
+
+def _verdict_junit(folder, cfg=CONFIG, branch=None):
+    return look("verdict", folder, cfg, branch, junit=folder / "junit")
+
+
+def _cases(folder, system):
+    """(classname, name, reading, what the failure says or None) of each testcase of the junit of one system."""
+    root = ElementTree.parse(folder / "junit" / ("result-two-looks-%s" % system) / "two-looks.xml").getroot()
+    out = []
+    for case in root.iter("testcase"):
+        failure = case.find("failure")
+        out.append((case.get("classname"), case.get("name"), case.find("properties/property").get("value"), None if failure is None else failure.get("message")))
+    return out
+
+
+def _failures(folder, system):
+    return {said: failure for _, _, said, failure in _cases(folder, system)}
+
+
+def test_the_junit_names_every_reading_of_every_system_after_the_reading_test(tmp_path):
+    _first_look(tmp_path, cfg=BOTH_SYSTEMS)
+    _first_look(tmp_path, case=OTHER, cfg=BOTH_SYSTEMS)
+    assert _verdict_junit(tmp_path, BOTH_SYSTEMS) == 0
+    assert _cases(tmp_path, "linux") == [(MODULE, MEASURED + "[same-page]", "%s %s" % (CASE, READ), None)]
+    assert _cases(tmp_path, "windows") == [(MODULE, MEASURED + "[new-page]", "%s %s" % (OTHER, READ), None)]
+
+
+def test_a_reading_red_after_the_second_look_fails_its_testcase_and_no_other(tmp_path):
+    slow = _with_load(SLOW)
+    _first_look(tmp_path, slow, cfg=TWO_READINGS)
+    _second_look(tmp_path, slow, cfg=TWO_READINGS)
+    assert _verdict_junit(tmp_path, TWO_READINGS) == 1
+    said = _failures(tmp_path, "linux")
+    assert said["%s load" % CASE] is None
+    assert "red against published" in said["%s %s" % (CASE, READ)] and "red against retail" in said["%s %s" % (CASE, READ)]
+
+
+def test_a_doubt_the_second_look_does_not_confirm_passes(tmp_path):
+    _first_look(tmp_path, SLOW)
+    _second_look(tmp_path, SAME)
+    assert _verdict_junit(tmp_path) == 0
+    assert _failures(tmp_path, "linux") == {"%s %s" % (CASE, READ): None}
+
+
+@pytest.mark.parametrize("missing", ["the-second-look", "a-machine", "a-system", "a-reading"])
+def test_what_a_round_did_not_read_fails_the_testcases(tmp_path, missing):
+    cfg = BOTH_SYSTEMS
+    _first_look(tmp_path, SLOW if missing == "the-second-look" else SAME, cfg=cfg)
+    if missing != "a-system":
+        _first_look(tmp_path, {name: {} for name in SAME} if missing == "a-reading" else SAME, case=OTHER, cfg=cfg)
+    if missing == "a-machine":
+        next((tmp_path / "readings").glob("times-windows-*-2.json")).unlink()
+    assert _verdict_junit(tmp_path, cfg) == 1
+    for system, case in (("linux", CASE), ("windows", OTHER)):
+        assert _failures(tmp_path, system)["%s %s" % (case, READ)], system
+
+
+def test_a_reading_of_the_commit_that_the_numbers_of_main_do_not_judge_fails_its_testcase(tmp_path):
+    _first_look(tmp_path, _with_load(SAME), cfg=TWO_READINGS)
+    assert _verdict_junit(tmp_path, CONFIG, branch=TWO_READINGS) == 0
+    said = _failures(tmp_path, "linux")
+    assert said["%s %s" % (CASE, READ)] is None
+    assert "not judged against published" in said["%s load" % CASE]
+
+
+def test_numbers_of_the_commit_that_cannot_be_read_fail_every_testcase(tmp_path):
+    _first_look(tmp_path)
+    assert _verdict_junit(tmp_path, CONFIG, branch="{") == 0
+    assert "the numbers of the commit are not read" in _failures(tmp_path, "linux")["%s %s" % (CASE, READ)]
+
+
+def test_the_first_look_writes_no_junit(tmp_path):
+    _first_look(tmp_path, SLOW)
+    with pytest.raises(SystemExit):
+        look("first", tmp_path, CONFIG, junit=tmp_path / "junit")
+    assert not (tmp_path / "junit").exists()
