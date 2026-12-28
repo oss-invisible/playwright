@@ -12,8 +12,9 @@ Arms (the copies of the engine are made by probe/e2/variants.py, every one with 
   ours-nostart  the same with the one ``.start(`` call of NetworkObserver.js not made.
   ours-neither  the same with both.
 
-After the readings, the client of each arm of ours listens to the requests of one more SMALL load and counts them: a copy
-without the start call tells its client of none, which shows that the copy that ran is the changed one.
+With ``--smoke`` (two loads, never the measure) the client of each arm of ours also listens to the requests of one more
+SMALL load: a copy without the start call tells its client of none, which shows that the copy that ran is the changed
+one. The run ends red when an arm gave no reading.
 
 ``--machine N`` rotates the order of the arms. Rows: ``TRIAL {json}``, numbers and names of arms only. Times in ms.
 
@@ -25,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import statistics
 import sys
 import traceback
@@ -34,8 +36,14 @@ HERE = Path(__file__).resolve().parent
 WRAPPER = Path(os.environ.get("WRAPPER_DIR") or "wrapper").resolve()
 sys.path[:0] = [str(WRAPPER / "tests"), str(WRAPPER / "scripts")]
 
-ARMS = ("ours", "ours-nofilter", "ours-nostart", "ours-neither", "retail", "engine")
-VARIANT = {"ours": "ours", "ours-nofilter": "nofilter", "ours-nostart": "nostart", "ours-neither": "neither", "engine": "ours"}
+sys.path.insert(0, str(HERE))
+import variants  # noqa: E402
+
+#: arm -> the copy it runs; the arms whose pages no client can drive are not here (this test drives every load)
+VARIANT = {("ours" if name == "ours" else "ours-" + name): name for name in variants.VARIANTS if name not in variants.PAGELESS}
+ARMS = tuple(VARIANT) + ("retail", "engine")
+VARIANT["engine"] = "ours"
+SMOKE = False
 
 #: How many files of bodies the engine keeps for its client in this profile.
 COUNT_JS = """
@@ -79,6 +87,7 @@ def phases(case, site, driver):
 
 
 def row(**fields):
+    fields["leg"] = "win" if sys.platform == "win32" else "linux"
     print("TRIAL " + json.dumps(fields, separators=(",", ":")), flush=True)
 
 
@@ -86,7 +95,8 @@ def told(error):
     """The type and the start of the text of an error, and where the last frame of this tree raised it."""
     frames = [f for f in traceback.extract_tb(error.__traceback__)]
     where = "%s:%d" % (Path(frames[-1].filename).name, frames[-1].lineno) if frames else ""
-    return "%s at %s: %s" % (type(error).__name__, where, str(error).replace("\n", " ")[:200])
+    first = (str(error).splitlines() or [""])[0]
+    return "%s at %s: %s" % (type(error).__name__, where, re.sub(r"tk1\.[\w.-]+", "[cut]", first)[:200])
 
 
 def copy_of(arm):
@@ -129,13 +139,14 @@ def run_arm(case, site, arm, content):
             try:
                 driver = case.PlaywrightDriver(page, chrome)
                 measured = measure(case, site, driver)
-                try:                        # the count proves which copy runs: it must not take the readings with it
+                count = None
+                if SMOKE:                   # a request listener changes what the engine does: never in the measure
                     seen = []
                     context.on("request", lambda request: seen.append(1))
                     case._load(site, driver, "small")
                     count = len(seen)
-                except Exception as error:  # noqa: BLE001
-                    count = told(error)
+                    silent = all(edit in variants.VARIANTS[VARIANT[arm]] for edit in variants.NO_TAP)
+                    assert (count == 0) == silent, "%s told its client of %d requests" % (arm, count)
                 return measured + (count,)
             finally:
                 chrome.close()
@@ -151,15 +162,19 @@ def run(machine):
     import test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e as case
 
     os.environ.setdefault("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
+    if SMOKE:
+        case.ROUNDS, globals()["PHASE_LOADS"] = 2, 2
     content = content_area(case)
     row(kind="note", machine=machine, content=content)
     shift = (machine - 1) % len(ARMS)
+    failed = []
     with case._Site() as site:
         for turn, arm in enumerate(ARMS[shift:] + ARMS[:shift]):
             try:
                 record, files, told_phases, seen = run_arm(case, site, arm, content)
             except Exception as error:      # noqa: BLE001  one arm that fails leaves the others
                 row(kind="error", machine=machine, arm=arm, error=told(error))
+                failed.append(arm)
                 continue
             stats = record["statistics"]
             row(kind="arm", machine=machine, arm=arm, turn=turn, load_SMALL=stats["load_SMALL"], y=stats["y"], x=stats["x"],
@@ -167,6 +182,7 @@ def run(machine):
                 hit_after=round(stats["hit"]["after"], 3))
             row(kind="phases", machine=machine, arm=arm, phases=told_phases)
             row(kind="raw", machine=machine, arm=arm, small_loads=stats["small_loads"], load_diffs=stats["load_diffs"])
+    return failed
 
 
 def report(folder):
@@ -174,14 +190,14 @@ def report(folder):
 
     rows = {}
     for path in sorted(Path(folder).rglob("probe.log")):
-        leg = path.parent.name.split("-", 1)[1].rsplit("-", 1)[0]
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             if not line.startswith("TRIAL "):
                 continue
             item = json.loads(line[6:])
-            if item["kind"] == "error":
+            leg = item.get("leg")
+            if item["kind"] == "error" and "scenario" not in item:
                 print("ERROR", leg, item["machine"], item["arm"], item["error"])
-            elif item["kind"] in ("arm", "raw", "phases"):
+            elif item["kind"] in ("arm", "raw", "phases") and "scenario" not in item:
                 rows.setdefault((leg, item["machine"]), {}).setdefault(item["arm"], {}).update(item)
     for reading, raw in (("load_SMALL", "small_loads"), ("x", "load_diffs")):
         print("\n== %s: median of the %d rounds (ms); against retail of the same machine: difference, exact one-sided p that the arm is longer"
@@ -204,6 +220,12 @@ def report(folder):
             print("%s %d | %s" % (leg, machine, " | ".join(cells)))
         for (leg, arm), values in sorted(sums.items()):
             print("MEAN %s %s - retail: %+.1f ms over %d machines" % (leg, arm, statistics.fmean(values), len(values)))
+        for leg in sorted({leg for leg, _ in rows}):
+            for arm in ARMS:
+                pairs = [a["ours"][reading] - a[arm][reading] for (l, _), a in sorted(rows.items()) if l == leg and "ours" in a and arm in a]
+                if pairs and arm != "ours":
+                    print("PART %s load %s: ours - %s = %+.2f ms (machines %s)" % (leg, reading, arm, statistics.fmean(pairs),
+                                                                        ", ".join("%+.1f" % v for v in pairs)))
     print("\n== phases of a SMALL load (ms), arm - retail of the same machine, mean over the machines")
     diffs = {}
     for (leg, machine), arms in sorted(rows.items()):
@@ -218,21 +240,21 @@ def report(folder):
         print("PHASES %s %s | %s" % (leg, arm, " | ".join(
             "%s %+.2f" % (name, statistics.fmean(values)) for (l, a, name), values in diffs.items()
             if (l, a) == (leg, arm) and values)))
-    print("\n== body files after a LARGE load / requests the client is told of in a SMALL load")
-    for (leg, machine), arms in sorted(rows.items()):
-        print("%s %d | %s" % (leg, machine, " | ".join(
-            "%s %s / %s" % (arm, arms[arm]["body_files"], arms[arm]["requests_seen"]) for arm in ARMS if arm in arms)))
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--machine", type=int, default=1)
     parser.add_argument("--report")
+    parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     if args.report:
         report(args.report)
-    else:
-        run(args.machine)
+        return
+    globals()["SMOKE"] = args.smoke
+    failed = run(args.machine)
+    sys.stdout.flush()
+    os._exit(1 if failed else 0)
 
 
 if __name__ == "__main__":

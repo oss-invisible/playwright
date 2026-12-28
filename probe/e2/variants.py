@@ -1,9 +1,10 @@
-"""Copies of the engine under test with one call of its omni.ja turned into a call that does nothing, so that an arm runs
+"""Copies of the engine under test with calls of its omni.ja turned into calls that do nothing, so that an arm runs
 without what the call starts. Every copy, the unchanged one too, gets its omni.ja written again by the same code.
 
     python probe/e2/variants.py <engine folder> <folder of the copies>
 
-Prints, per copy, how many calls were changed and nothing else.
+Every edit names one file of the engine's JavaScript, the text to replace, what stands in its place and how many times
+the text must be there: any other count stops the run. A new arm is one entry of ``VARIANTS``.
 """
 from __future__ import annotations
 
@@ -14,14 +15,24 @@ import zipfile
 import zlib
 from pathlib import Path
 
-#: edit -> the files it applies to, the call, what stands in its place (``toString`` takes the arguments and does nothing)
-EDITS = {
-    "filter": (("EarlyProxyHold.js", "NetworkObserver.js"), b".registerChannelFilter(", b".toString("),
-    "start": (("NetworkObserver.js",), b".start(", b".toString("),
+#: (file, text, what stands in its place, how many times the text is there). ``toString`` takes the arguments and does nothing.
+NO_PROXY_FILTER = (
+    ("juggler/EarlyProxyHold.js", ".registerChannelFilter(", ".toString(", 1),
+    ("juggler/NetworkObserver.js", ".registerChannelFilter(", ".toString(", 1),
+)
+NO_TAP = (("juggler/NetworkObserver.js", ".start(", ".toString(", 1),)
+NO_PAGE_ACTORS = (("juggler/components/Juggler.js", "registerFrameActors();", "registerFrameActors.toString();", 1),)
+
+#: arm -> its edits
+VARIANTS = {
+    "ours": (),
+    "nofilter": NO_PROXY_FILTER,
+    "nostart": NO_TAP,
+    "neither": NO_PROXY_FILTER + NO_TAP,
+    "noactors": NO_PROXY_FILTER + NO_TAP + NO_PAGE_ACTORS,
 }
-#: copy -> the edits it gets, and how many calls each must change
-VARIANTS = {"ours": (), "nofilter": ("filter",), "nostart": ("start",), "neither": ("filter", "start")}
-CALLS = {"filter": 2, "start": 1}
+#: arms whose pages no client can drive: they measure themselves
+PAGELESS = {"noactors"}
 
 
 def entries(data):
@@ -44,17 +55,22 @@ def entries(data):
         at += 46 + name_len + extra_len + comment_len
 
 
-def rewrite(archive, edits, changed):
+def is_the_file(name, wanted):
+    """``wanted`` is ``juggler/<path in the folder of the engine's JavaScript>``; the archive may put folders between the two."""
+    folder, _, rest = wanted.partition("/")
+    return folder in name.split("/") and (name == rest or name.endswith("/" + rest))
+
+
+def rewrite(archive, edits, found):
     files = list(entries(archive.read_bytes()))
-    if not any("juggler" in name and name.endswith("/NetworkObserver.js") for name, _ in files):
+    if not any(is_the_file(name, "juggler/NetworkObserver.js") for name, _ in files):
         return 0
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as out:
         for name, body in files:
-            for edit in edits:
-                targets, call, instead = EDITS[edit]
-                if "juggler" in name and name.rsplit("/", 1)[-1] in targets:
-                    changed[edit] += body.count(call)
-                    body = body.replace(call, instead)
+            for file, text, instead, _ in edits:
+                if is_the_file(name, file):
+                    found[file, text] = found.get((file, text), 0) + body.count(text.encode("utf-8"))
+                    body = body.replace(text.encode("utf-8"), instead.encode("utf-8"))
             out.writestr(name, body)
     return 1
 
@@ -64,11 +80,13 @@ def main():
     for variant, edits in VARIANTS.items():
         folder = copies / variant
         shutil.copytree(engine, folder, symlinks=True)
-        changed = dict.fromkeys(edits, 0)
-        archives = sum(rewrite(path, edits, changed) for path in sorted(folder.rglob("omni.ja")))
-        print("VARIANT %s: archives written %d, calls changed %s" % (variant, archives, changed))
-        assert archives == 1
-        assert changed == {edit: CALLS[edit] for edit in edits}
+        found = {}
+        archives = sum(rewrite(path, edits, found) for path in sorted(folder.rglob("omni.ja")))
+        print("VARIANT %s: archives written %d, texts found %s" % (variant, archives, sorted(found.values())))
+        assert archives == 1, variant
+        for file, text, _, times in edits:
+            assert found.get((file, text), 0) == times, "%s: %r in %s found %d times, expected %d" % (
+                variant, text, file, found.get((file, text), 0), times)
 
 
 if __name__ == "__main__":
