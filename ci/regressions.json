@@ -10569,5 +10569,16 @@
   "fix": "oss-invisible/playwright@f6f909cd7d30f6a4a17a0e09f2af71e5718b8225",
   "pr": "oss-invisible/playwright#853",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_what_was_logged_before_anybody_listened_is_in_the_messages.py::test_every_type_the_engine_can_say_is_told_as_stock_tells_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A warning that came from Firefox's console service had msg.type \"warn\", where stock Playwright says \"warning\"",
+  "fix": "oss-invisible/playwright@b24d2c54494a5e9049cec946b6d72a162278d945",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
  }
 ]
