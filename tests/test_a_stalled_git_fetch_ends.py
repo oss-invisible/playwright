@@ -8,7 +8,8 @@ retry starts. What they say depends on the time limit of the job. In 5000 fetche
   there for 5 s);
 - a longer job lets a slow fetch finish, and gives up only one that would not finish: under 50 kB/s for 60 s.
 
-The `env` of the workflow says the second, and a short job says the first in its own `env`. A reusable workflow of another repository runs with its
+The `env` of the workflow says the second, and a short job says the first in its own `env`. One job cannot: `published-names` is fixed whole, the same
+in every repository and with no `env`, by its own test, so while it is that job it keeps the limits of the workflow. A reusable workflow of another repository runs with its
 own `env`, not the one of the workflow that calls it, so its file needs the limits too. The shortest job that checks out must hold the worst case:
 three attempts that all stand still, and its own work. A git command of a `run` step that fetches blobs by itself (`sparse-checkout add` in a partial
 clone) is not tried again by anything, so its step tries it three times.
@@ -26,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from _round_workflows import every_workflow, jobs
 from test_every_action_is_pinned_by_commit_sha import REUSABLE, VENDORED
+from test_published_names_job import JOB as PINNED_WHOLE  # the job every repository has as it is, with no `env`
 
 pytestmark = pytest.mark.unit
 
@@ -79,6 +81,11 @@ def limits_of(text: str, block: str) -> tuple:
     return said.get("LIMIT"), said.get("TIME")
 
 
+def _pinned_whole(block: str) -> bool:
+    lines = [line for line in block.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    return bool(PINNED_WHOLE.fullmatch("".join(line + "\n" for line in lines)))
+
+
 def wrong_limits(docs: dict) -> list:
     """`file / job` of every job that checks out without the limits of its time limit."""
     out = []
@@ -87,7 +94,8 @@ def wrong_limits(docs: dict) -> list:
             if "actions/checkout@" not in block:
                 continue
             ceiling = _ceiling(block)
-            if ceiling is None or limits_of(text, block) != (SHORT if ceiling <= SHORT_CEILING_MIN else LONG):
+            short = ceiling is not None and ceiling <= SHORT_CEILING_MIN and not _pinned_whole(block)
+            if ceiling is None or limits_of(text, block) != (SHORT if short else LONG):
                 out.append("%s / %s" % (name, job))
     return sorted(out)
 
@@ -130,6 +138,14 @@ def test_a_job_with_the_limits_of_another_time_limit_is_named():
     assert set_elsewhere(docs) == []
     step = docs["w.yml"] + "      - run: export GIT_HTTP_LOW_SPEED_LIMIT=0\n"
     assert set_elsewhere({"w.yml": step}) == ["w.yml"]
+    pinned = ("  names:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    permissions:\n      contents: read\n      pull-requests: read\n"
+              "    steps:\n      - uses: actions/checkout@%s\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n"
+              "      - uses: oss-invisible/core/.github/actions/published-names@%s\n        with:\n          key: ${{ secrets.INVISIBLE_NAMES_KEY }}\n"
+              % ("0" * 40, "1" * 40))
+    head = "on: push\n" + env("", LONG) + "jobs:\n"
+    assert wrong_limits({"p.yml": head + pinned}) == []
+    # with one step more it is not the job that is fixed, and its time limit decides again
+    assert wrong_limits({"p.yml": head + pinned + "      - run: echo\n"}) == ["p.yml / names"]
 
 
 def _pkt(line: str) -> bytes:
