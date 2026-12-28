@@ -331,6 +331,10 @@ def f430(scene, machine, failed):
 
 # --- the table ----------------------------------------------------------------------------------------------------
 
+#: The readings that not every arm is read on, and the arms that are.
+ARMS_BY_READING = {}
+
+
 def report(folder):
     cells, others = {}, []
     for path in sorted(Path(folder).rglob("probe.log")):
@@ -341,15 +345,18 @@ def report(folder):
             if item.get("kind") == "arm":
                 key = (item["scenario"], item["leg"], item["phase"], item["reading"])
                 cells.setdefault(key, {}).setdefault(item["machine"], {})[item["arm"]] = item["middle"]
-            elif item.get("kind") in ("error", "values", "values-check", "process", "check", "note"):
+            elif item.get("kind") in ("error", "values", "values-check", "process", "check", "note", "heard"):
                 others.append(item)
     for key, machines in sorted(cells.items()):
-        whole = [m for _, m in sorted(machines.items()) if all(arm in m for arm in ARMS)]
+        arms = ARMS_BY_READING.get(key[-1], ARMS)
+        whole = [m for _, m in sorted(machines.items()) if all(arm in m for arm in arms)]
         if not whole:
             continue
         base = statistics.fmean(m["retail"] for m in whole)
         texts = []
         for name, a, b in PAIRS:
+            if a not in arms or b not in arms:
+                continue
             difference = statistics.fmean(m[a] - m[b] for m in whole)
             same = abs(difference) < 1.0 or abs(difference) < 0.05 * abs(base)
             texts.append("%s %+.2f ms %+.1f%% %s [%s]" % (name, difference, 100 * difference / base if base else 0.0,

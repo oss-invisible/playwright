@@ -5,6 +5,9 @@ of a new window, read on ``old`` (the archive under test with the JavaScript of 
 A measurement, not a test, never merged. A visit of an arm is one load of each page. As in the test, every load of a
 client that listens to nothing is made before the first one of a client that listens to the network.
 
+``old`` is read by the client that listens to nothing alone: a client that listens to it is not told of all the scripts.
+How many it is told of is one row of its own, ``heard``.
+
 Rows: ``TRIAL {json}``. Times in ms.
 """
 from __future__ import annotations
@@ -24,8 +27,10 @@ ARMS = ("old", "ours", "pila", "retail")
 SCENE = "hundred"
 SILENT = ("scripts_load", "nodes_made", "nodes_layout")
 LISTENING = ("scripts_load_listening",)
+HEARD_ALL = ("ours", "pila", "retail")
 
 final.ARMS = ARMS
+final.ARMS_BY_READING = {reading: HEARD_ALL for reading in LISTENING}
 final.PAIRS = (("ours-retail", "ours", "retail"), ("pila-retail", "pila", "retail"), ("old-retail", "old", "retail"),
                ("pila-old", "pila", "old"), ("ours-old", "ours", "old"))
 parts.COPY["old"] = "f463"
@@ -83,7 +88,8 @@ def scene_run(machine, failed):
         def listening_visit(arm):
             return {"scripts_load_listening": read_scripts(arm, True)}
 
-        for readings, visit in ((SILENT, silent_visit), (LISTENING, listening_visit)):
+        for readings, visit, arms in ((SILENT, silent_visit, ARMS), (LISTENING, listening_visit, HEARD_ALL)):
+            parts.ARMS_OF[SCENE] = arms
             times = {phase: {reading: {arm: [] for arm in ARMS} for reading in readings} for phase in ("fresh", "rest")}
 
             def keep(phase, arm, got):
@@ -95,7 +101,13 @@ def scene_run(machine, failed):
                     parts.arm_rows(SCENE, machine, phase, reading, times[phase][reading])
 
             parts.take_turns(SCENE, machine, visit, failed, lambda: None, keep, summarise)
-            done.extend(arm for arm in ARMS if not times["rest"][readings[-1]][arm])
+            done.extend(arm for arm in arms if not times["rest"][readings[-1]][arm])
+        if "old" not in failed.arms:
+            try:
+                got = on("old", lambda: hundred.load(drivers["old"], sites["old"].url("/page"), True, size))
+                parts.row(kind="heard", scenario=SCENE, machine=machine, arm="old", of=hundred.BODIES, **got["heard"])
+            except Exception as error:  # noqa: BLE001
+                failed.add("old", error)
     finally:
         for reference in sessions.values():
             try:
