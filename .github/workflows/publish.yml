@@ -402,6 +402,20 @@ jobs:
       - name: the simple index lists this version
         run: python scripts/ci_index_wait.py --self
 
+  # The launch counter is written when a version is out: the publication is the fact it waits for, so it is the one that starts it.
+  counters:
+    needs: [on-index]
+    if: ${{ !inputs.dry_run && !cancelled() && needs.on-index.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: start the counters of this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run counters.yml -R "$GITHUB_REPOSITORY" --ref main
+
   published-set:
     needs: [already-published, upload, on-index]
     if: ${{ !inputs.dry_run && needs.already-published.outputs.present != 'yes' && needs.upload.outputs.branch != '' }}

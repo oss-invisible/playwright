@@ -36,6 +36,7 @@ ONLY_IN_THE_REAL_ROAD = {
     ("on-index", "actions/checkout"): ("upload",),
     ("on-index", "the index serves this version with the sha256 of the signed files"): ("upload",),
     ("on-index", "the simple index lists this version"): ("upload",),
+    ("counters", "start the counters of this repository"): ("upload",),
     ("published-set", "actions/checkout"): ("upload",),
     ("published-set", "write the published set, and commit it"): ("upload",),
     ("tag", "tag v<version> and its GitHub release, with the signed files"): ("tag", "release"),
