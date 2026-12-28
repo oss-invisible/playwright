@@ -4,6 +4,11 @@ same events of each, in the same order, with the same payloads and errors.
 Both are driven by the same steps: a socket that talks text and binary and is closed by the server; a handshake the server answers 403; a
 socket of an iframe of another site; a socket still open when its page navigates away; a socket still open when its page closes.
 `page.on("request")` is listened to as well: the handshake is not a request of the page.
+
+THE CLOSE OF A SOCKET LEFT BEHIND RACES THE DOCUMENT THAT FOLLOWS, in stock as in ours: a client drops the sockets of a document when the next
+one commits, and a close that arrives after that is never told (4 of 72 rounds on Linux, either of the two). So the server holds the answer to
+`/next` until the client has the close: nothing races it, and each of the two has to say it, once, in the same form. Past HELD seconds the
+server answers and the step is red.
 """
 from __future__ import annotations
 
@@ -23,6 +28,12 @@ pytestmark = pytest.mark.e2e
 
 #: seconds a step that waits for an event may take before the run is broken (a wait, not a measure)
 PATIENCE = 30
+#: seconds the server holds `/next` for the close of the socket left behind: under the time a `goto` is given, so that the step says why
+HELD = 10
+#: set by the client once it has the close of the socket left behind
+close_told = threading.Event()
+#: set by the server when it answered `/next` without that close
+gave_up = threading.Event()
 
 #: what the page does with its socket: it sends a text and a binary frame once it has heard a binary one
 OPEN = """url => {
@@ -35,12 +46,15 @@ OPEN = """url => {
 
 
 class _Pages(BaseHTTPRequestHandler):
-    """`/with-frame` holds `/frame` of another site (the same server under its other name); every other path is an empty page."""
+    """`/with-frame` holds `/frame` of another site (the same server under its other name); `/next` is answered once the client has the close of
+    the socket left behind; every other path is an empty page."""
 
     def log_message(self, *args):
         pass
 
     def do_GET(self):
+        if self.path == "/next" and not close_told.wait(HELD):
+            gave_up.set()
         body = b""
         if self.path == "/with-frame":
             body = b'<iframe src="http://localhost:%d/frame"></iframe>' % self.server.server_address[1]
@@ -121,6 +135,12 @@ async def _ended(asking):
     return "answered"
 
 
+def _judge_left_behind(record):
+    """The socket left behind is said closed while the next document is held: its one frame, then one close, and closed."""
+    assert not gave_up.is_set(), "no close was told while the next document was held: %r" % record
+    assert record["events"] == [["framereceived", "first"], ["close", True]] and record["is_closed"] is True, record
+
+
 async def _what_the_client_is_told(browser, pages, sockets):
     context = await browser.new_context()
     page = await context.new_page()
@@ -159,9 +179,13 @@ async def _what_the_client_is_told(browser, pages, sockets):
 
     left = await opened(page, "/stays")
     await asyncio.wait_for(left.first, PATIENCE)
-    await page.goto(pages + "/")
+    close_told.clear()
+    gave_up.clear()
+    left.socket.on("close", lambda _: close_told.set())
+    await page.goto(pages + "/next")
     await round_trip()
     said["navigated_away"] = left.record()
+    _judge_left_behind(said["navigated_away"])
 
     stays = await opened(page, "/stays")
     await asyncio.wait_for(stays.first, PATIENCE)
@@ -173,6 +197,7 @@ async def _what_the_client_is_told(browser, pages, sockets):
     said["open_at_page_close"] = [await _ended(waiting), stays.record()]
     said["requests"] = requests
     await context.close()
+    assert left.record() == said["navigated_away"], "told again later: %r" % left.record()
     return said
 
 
