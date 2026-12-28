@@ -10360,5 +10360,16 @@
   "fix": "oss-invisible/engine@e7449d06ffcfbce46389703b0f686d59d09f7e4c",
   "pr": "oss-invisible/engine#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_job_that_runs_a_test_of_the_retail_sets_it.py::test_every_part_that_runs_a_test_of_a_localized_build_fetches_the_localized_builds",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "only the Windows part 8 fetched the localized retail builds, while the rows of parts 5 and 11 hold tests that compare with them: four tests red on a reference that nothing fetched, in run 52316883547",
+  "fix": "oss-invisible/playwright@10d62d6386db9e675b1c8d1e041f49aea63f3528",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-28"
  }
 ]
