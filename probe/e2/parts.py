@@ -20,6 +20,10 @@ ours, SETTLE_S, Navigate), every profile is new.
   ours            the package as it is used: its client attaches to every window.
   ours-<copy>     the same with a copy of probe/e2/variants.py.
 
+Here (probe/e1) long-same has four arms, and both ours copies and the bare one run the head of the driver (probe/e2/
+variants.py): ours, ours-unattached, ours-bare, retail. long-profile is long-same for ours and ours-unattached with the
+profiler on: rows of probe/e1/profile_rows.py, its times are not a measure.
+
 Arms of long-new-settled: the gesture of the client against the one of retail, with and without SETTLE_S before the goto.
 
 Phases: ``fresh`` right after the start of the browsers, ``rest`` after REST_S seconds in which every browser stood still.
@@ -41,29 +45,31 @@ import statistics
 import sys
 import tempfile
 import threading
+import time
 import traceback
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 WRAPPER = Path(os.environ.get("WRAPPER_DIR") or "wrapper").resolve()
-sys.path[:0] = [str(WRAPPER / "tests"), str(WRAPPER / "scripts"), str(HERE.parent / "e3"), str(HERE)]
+sys.path[:0] = [str(WRAPPER / "tests"), str(WRAPPER / "scripts"), str(HERE.parent / "e3"), str(HERE.parent / "e1"), str(HERE)]
 
+import profile_rows  # noqa: E402
 import variants  # noqa: E402
 
 WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
 CASE = "1920x1080-dpr1.0"
-#: the copies of probe/e2/variants.py whose edits are private: each takes one part away from ours-bare
-PARTS_OFF = ("b1", "b2", "b3", "b4", "b5")
 #: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
-COPY = {"ours": "ours", "ours-bare": "bare", "engine": "ours", "engine-prefs": "ours", **{"bare-" + b: b for b in PARTS_OFF}}
-#: arms whose edits are not published: an error of theirs may quote them, so only its type leaves the machine
-UNPUBLISHED = tuple(arm for arm, copy in COPY.items() if variants.VARIANTS[copy] == variants.PRIVATE)
+COPY = {"ours": "ours", "ours-unattached": "ours", "ours-bare": "bare"}
+#: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
+#: this repository it passed through leave the machine
+UNPUBLISHED = tuple(COPY)
 ARMS_OF = {
-    "long-same": ("engine", "engine-prefs", "ours", "ours-bare", *("bare-" + b for b in PARTS_OFF), "retail"),
+    "long-same": ("ours", "ours-unattached", "ours-bare", "retail"),
+    "long-profile": ("ours", "ours-unattached"),
 }
 #: Turns of each phase: (fresh, rest).
-TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24)}
+TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (10, 30)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -75,6 +81,34 @@ return JSON.stringify(w.gBrowser.selectedBrowser.browsingContext.currentWindowGl
 def row(**values):
     values["leg"] = LEG
     print("TRIAL " + json.dumps(values, separators=(",", ":")), flush=True)
+
+
+#: long-profile: {"folder": where the profiles are written, "windows": {arm: [...]}}
+PROFILE = None
+
+
+def profiled(arm):
+    """The variables that make the browser launched now record itself, and write the file of ``arm`` when it quits."""
+    return {"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_INTERVAL": "0.5", "MOZ_PROFILER_STARTUP_FEATURES": "js",
+            "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain", "MOZ_PROFILER_STARTUP_ENTRIES": "16777216",
+            "MOZ_PROFILER_SHUTDOWN": os.path.join(PROFILE["folder"], arm + ".json")}
+
+
+def profile_report(scenario, machine, arms, failed):
+    for arm in arms:
+        path = os.path.join(PROFILE["folder"], arm + ".json")
+        try:
+            row(kind="note", scenario=scenario, machine=machine, arm=arm, profile_bytes=os.path.getsize(path))
+            items = profile_rows.read(path, PROFILE["windows"][arm])
+            for item in items:
+                row(scenario=scenario, machine=machine, arm=arm, **item)
+            if not any(item.get("samples_in_windows") for item in items):
+                raise RuntimeError("no sample of the profile falls in a document")
+        except Exception as error:  # noqa: BLE001
+            failed.add(arm, error)
+        finally:
+            with contextlib.suppress(OSError):
+                os.remove(path)
 
 
 def told(error):
@@ -240,8 +274,12 @@ class Failed:
 
     def add(self, arm, error):
         self.arms.add(arm)
-        row(kind="error", scenario=self.scenario, machine=self.machine, arm=arm,
-            error=type(error).__name__ if arm in UNPUBLISHED else told(error))
+        if arm in UNPUBLISHED:
+            lines = ["%s:%d" % (Path(f.filename).name, f.lineno) for f in traceback.extract_tb(error.__traceback__)]
+            text = "%s at %s" % (type(error).__name__, " ".join(lines[-6:]))
+        else:
+            text = told(error)
+        row(kind="error", scenario=self.scenario, machine=self.machine, arm=arm, error=text)
 
 
 def take_turns(scenario, machine, visit, failed, pause, keep, summarise):
@@ -449,7 +487,7 @@ def long_page(scenario, machine, failed):
     from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import _fresh_page
 
     arms = ARMS_OF[scenario]
-    same_page = scenario == "long-same"
+    same_page = scenario in ("long-same", "long-profile")
     #: ms between the window and the goto of the arm
     delays = {arm: 0 if arm in ("ours-client", "retail-0s") else int(SETTLE_S * 1000) for arm in arms}
     sites = {arm: case._Site() for arm in arms}
@@ -470,7 +508,8 @@ def long_page(scenario, machine, failed):
         if persistent:
             extra["profile_dir"] = tempfile.mkdtemp(prefix="e2-profile-")
         own[arm] = Own()
-        own[arm].open(arm, **extra)
+        with with_variables(profiled(arm) if PROFILE else {}):
+            own[arm].open(arm, **extra)
         if persistent:
             return extra["profile_dir"]
         if not extra_args:                  # no window at start-up: Marionette answers once there is one
@@ -518,13 +557,21 @@ def long_page(scenario, machine, failed):
                 page.goto(sites[arm].url("/page"))
                 ready(page)
                 first = pid_of(session)
+            asked = time.time() * 1000
             page.goto(sites[arm].url("/page"))
             ready(page)
+            read = time.time() * 1000
             after = None if first is None else pid_of(session)
-            return page.eval(case.READ_JS)["times"], page.eval(PAGE_SIZE), None if first is None else after != first
+            readings = page.eval(case.READ_JS)["times"]
+            if PROFILE:
+                began = page.eval("performance.timeOrigin")
+                PROFILE["windows"][arm].append((began, began + readings["load"], asked, read, pid_of(session)))
+            return readings, page.eval(PAGE_SIZE), None if first is None else after != first
 
     marionettes, size, shape, red = {}, None, None, False
     try:
+        if PROFILE:
+            PROFILE["windows"] = {arm: [] for arm in arms}
         for arm in arms:                    # the first arm of ours gives the size every window is sized to
             if arm not in ("ours", "ours-client", "ours-client-2s"):
                 continue
@@ -598,6 +645,8 @@ def long_page(scenario, machine, failed):
             browser.close()
         for site in sites.values():
             site.__exit__(None, None, None)
+    if PROFILE:                             # written when the browsers quit
+        profile_report(scenario, machine, arms, failed)
     if red:
         RED.append("process")
     return [arm for arm in arms if not times["rest"]["load"][arm]]
@@ -607,17 +656,9 @@ def long_page(scenario, machine, failed):
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
-    ("preferences and environment of the package", "engine-prefs", "engine"),
-    ("ours-bare against the engine with them", "ours-bare", "engine-prefs"),
-    ("part b1", "ours-bare", "bare-b1"),
-    ("part b2", "ours-bare", "bare-b2"),
-    ("part b3", "ours-bare", "bare-b3"),
-    ("part b4", "ours-bare", "bare-b4"),
-    ("part b5", "ours-bare", "bare-b5"),
-    ("ours-bare against the engine", "ours-bare", "engine"),
-    ("page actors and the client", "ours", "ours-bare"),
-    ("engine - retail", "engine", "retail"),
-    ("ours-bare - retail", "ours-bare", "retail"),
+    ("page actors and agents, no client", "ours-unattached", "ours-bare"),
+    ("the client on top of them", "ours", "ours-unattached"),
+    ("package without actors - retail", "ours-bare", "retail"),
     ("TOTAL ours - retail", "ours", "retail"),
 )
 
@@ -634,7 +675,7 @@ def report(folder):
             if item["kind"] == "arm":
                 key = (item["scenario"], item["reading"], item["phase"], item["leg"])
                 cells.setdefault(key, {}).setdefault(item["machine"], {})[item["arm"]] = item["middle"]
-            elif item["kind"] in ("error", "note", "process", "check"):
+            elif item["kind"] in ("error", "note", "process", "check", "coverage", "profile", "handler", "self"):
                 others.append(item)
     for key, machines in sorted(cells.items()):
         print("== %s %s %s %s" % key)
@@ -649,13 +690,13 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"f290-new": f290, "f290-warm": f290, "long-new": long_page, "long-same": long_page, "long-new-settled": long_page}
+SCENARIOS = {"f290-new": f290, "f290-warm": f290, "long-new": long_page, "long-same": long_page, "long-new-settled": long_page, "long-profile": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 
 
 def main():
-    global SMOKE
+    global SMOKE, PROFILE
     parser = argparse.ArgumentParser()
     parser.add_argument("--scenario", choices=sorted(SCENARIOS))
     parser.add_argument("--machine", type=int, default=1)
@@ -666,6 +707,12 @@ def main():
         report(args.report)
         return
     SMOKE = args.smoke
+    if args.scenario == "long-profile":
+        PROFILE = {"folder": tempfile.mkdtemp(prefix="e1-profile-"), "windows": {}}
+        from invisible_core import environment
+
+        # the package keeps the MOZ_ variables of the machine out of the engine's environment: those of the measure pass
+        environment.FAMILIES_PASSED = tuple(environment.FAMILIES_PASSED) + tuple(profiled(""))
     failed = Failed(args.scenario, args.machine)
     try:
         without = SCENARIOS[args.scenario](args.scenario, args.machine, failed)

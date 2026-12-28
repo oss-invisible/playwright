@@ -6,6 +6,9 @@ without what the call starts. Every copy, the unchanged one too, gets its omni.j
 Every edit names one file of the engine's JavaScript, the text to replace, what stands in its place and how many times
 the text must be there: any other count stops the run. A new arm is one entry of ``VARIANTS``.
 
+Here (probe/e1) every copy but ``base`` first takes the edits ``head`` of the file named by ``VARIANTS_FILE``: the
+JavaScript of the head, whole files. Of ``head`` only whether its counts are right is printed.
+
 The edits of an arm marked ``PRIVATE`` are not written here: they come from the JSON file named by ``VARIANTS_FILE``
 (arm -> list of [file, text, what stands in its place, times]). Of such an arm only its name and whether the counts are
 right are printed, never a text, a file or a count, in an error too.
@@ -29,12 +32,10 @@ PRIVATE = "from the file"
 VARIANTS = {
     "ours": (),
     "bare": NO_PAGE_ACTORS,
-    "b1": PRIVATE,
-    "b2": PRIVATE,
-    "b3": PRIVATE,
-    "b4": PRIVATE,
-    "b5": PRIVATE,
+    "base": (),
 }
+#: the copies that keep the driver of the archive; every other one runs the head
+AS_BUILT = ("base",)
 
 
 def entries(data):
@@ -89,26 +90,29 @@ def copy_with(engine, folder, edits, private):
 
 def main():
     engine, copies = Path(sys.argv[1]), Path(sys.argv[2])
+    only = os.environ.get("VARIANTS_ONLY", "").split()
+    try:
+        head = [tuple(edit) for edit in json.loads(Path(os.environ["VARIANTS_FILE"]).read_text("utf-8"))["head"]]
+    except BaseException as error:  # noqa: BLE001  nothing of the file may be printed, a traceback neither
+        print("head: non applicato (%s)" % type(error).__name__)
+        sys.exit(1)
     refused = False
     for variant, edits in VARIANTS.items():
-        if edits == PRIVATE:
-            try:
-                wanted = [tuple(edit) for edit in json.loads(Path(os.environ["VARIANTS_FILE"]).read_text("utf-8"))[variant]]
-                archives, found = copy_with(engine, copies / variant, wanted, True)
-                right = archives == 1 and bool(wanted) and all(
-                    found.get((file, text), 0) == times for file, text, _, times in wanted)
-                print("%s: conto %s" % (variant, "ok" if right else "diverso"))
-            except BaseException as error:  # noqa: BLE001  nothing of the file may be printed, a traceback neither
-                right = False
-                print("%s: non applicato (%s)" % (variant, type(error).__name__))
-            refused = refused or not right
+        if only and variant not in only:
             continue
-        archives, found = copy_with(engine, copies / variant, edits, False)
-        print("VARIANT %s: archives written %d, texts found %s" % (variant, archives, sorted(found.values())))
-        assert archives == 1, variant
-        for file, text, _, times in edits:
-            assert found.get((file, text), 0) == times, "%s: %r in %s found %d times, expected %d" % (
-                variant, text, file, found.get((file, text), 0), times)
+        private = () if variant in AS_BUILT else head
+        try:
+            archives, found = copy_with(engine, copies / variant, [*private, *edits], bool(private))
+            right = archives == 1 and all(found.get((file, text), 0) == times for file, text, _, times in private)
+        except BaseException as error:  # noqa: BLE001  nothing of the file may be printed, a traceback neither
+            print("head: non applicato (%s)" % type(error).__name__)
+            sys.exit(1)
+        if private:
+            print("head: conto %s" % ("ok" if right and head else "diverso"))
+            refused = refused or not (right and head)
+        public = [found.get((file, text), 0) for file, text, _, _ in edits]
+        print("VARIANT %s: archives written %d, texts found %s" % (variant, archives, public))
+        refused = refused or archives != 1 or public != [times for _, _, _, times in edits]
     if refused:
         sys.exit(1)
 
