@@ -110,12 +110,29 @@ class RecordingConnection:
         #: viewport already, so there is nothing for a wheel to do.
         self.scroll_room = 0.0
         self.scrolled_by = 0.0
+        #: The strokes whose check of the target (`onlyIf`) was refused: the engine sends nothing of what is left of them.
+        self.refused: set = set()
+
+    def _refuses(self, params) -> bool:
+        """The check of the target a press carries, run as the engine runs it: the point must still be on the element."""
+        if params.get("stroke") in self.refused:
+            return True
+        if "onlyIf" not in params:
+            return False
+        b = self.boxes[self.current]
+        if b["x"] <= params["x"] <= b["x"] + b["width"] and b["y"] <= params["y"] <= b["y"] + b["height"]:
+            return False
+        if params.get("stroke") is not None:
+            self.refused.add(params["stroke"])
+        return True
 
     def send(self, method, params=None, session=None, timeout=None, **kw):
+        if method == "Page.dispatchMouseEvent" and self._refuses(params or {}):
+            return {"refused": "<div> intercepts pointer events"}   # nothing reaches the page
         if method.startswith("Page.dispatch"):
             rec = {"t": round(self.clock.t, 9), "m": method}
             rec.update({k: v for k, v in (params or {}).items()
-                        if k != "landsOn"})
+                        if k not in ("landsOn", "onlyIf")})   # the engine's, never the page's
             self.log.append(rec)
         if method == "Page.dispatchWheelEvent" and self.scroll_room:
             # a document that scrolls: a notch is 102 px, and it goes as far as it can
@@ -143,10 +160,11 @@ class FakeInjected:
         self.conn = conn
         self.boxes = boxes
         self.hits = hits
-        self.state_reads = 0
         self.queries = []
         self.disposed = []
         self.scrolled = []
+        #: How long the page's log was when a box's state was first read.
+        self.read_at = None
 
     def context_id(self, frame_id, *, timeout=30.0):
         return "utility"                                     # the world is born: nothing to wait for
@@ -174,6 +192,10 @@ class FakeInjected:
         return [{"left": 0.0, "top": 0.0, "width": float(VIEWPORT["width"]), "height": float(VIEWPORT["height"]),
                  "wheel": True, "up": done, "down": self.conn.scroll_room - done}]
 
+    def hit_target_condition(self, f, el, point, *, child):
+        # the check of the target the press carries (`onlyIf`): the engine runs it, so it asks this script nothing
+        return {"executionContextId": "utility", "args": [{"value": float(point[0])}, {"value": float(point[1])}]}
+
     def element_states(self, f, el, states, unless_hidden=False):
         return {"ok": True}
 
@@ -194,9 +216,10 @@ class FakeInjected:
         return "done" if near else "other"
 
     def element_state(self, f, el, state):
-        # unchecked before the click, checked after it
-        self.state_reads += 1
-        return self.state_reads > 1
+        # unchecked until a click reached the page after the first look: a refused press changes nothing
+        if self.read_at is None:
+            self.read_at = len(self.conn.log)
+        return any(e.get("type") == "mouseup" for e in self.conn.log[self.read_at:])
 
     def bounding_box(self, f, el):
         b = self.boxes[self.conn.current]
@@ -555,7 +578,7 @@ def _moves_before_the_press(page):
 
 
 def test_an_offscreen_target_is_scrolled_to_by_the_action_and_then_walked_to(clock):
-    """A hand's order: the page scrolls, the hand goes, presses. The scroll is the action's own loop's, run as a trial, and no event
+    """A hand's order: the page scrolls, the hand goes, presses. The scroll is the action's own loop's, and no event
     reaches the page before it. It used to give up and let the action jump to the exact centre with one `mousemove`
     (oss-invisible/playwright#764). The page here is one the wheel cannot move (`scroll_room` 0, as under
     `overflow: hidden`), so the engine's scroll is the one that brings the element in."""
@@ -569,9 +592,9 @@ def test_an_offscreen_target_is_scrolled_to_by_the_action_and_then_walked_to(clo
 
     page.injected_fake.scroll_into_view = scroll
     page.frame.op_click({"selector": "#far", "noWaitAfter": True})
-    # the loop asks the engine on every turn (a no-op in view): two turns before anything is sent, one after the walk
-    assert scrolled[:2] == [[], []], "nothing was sent before the scroll"
-    assert len(scrolled) == 3 and all(e["type"] == "mousemove" for e in scrolled[2])
+    # the loop asks the engine on every turn (a no-op in view): both turns before anything is sent, and none between the
+    # walk and the press, where the page is asked nothing
+    assert scrolled == [[], []], "nothing was sent before the scroll, and nothing was asked after the walk"
     assert len(_moves_before_the_press(page)) > 3
     downs = [(e["x"], e["y"]) for e in page.log if e["type"] == "mousedown"]
     assert len(downs) == 1 and downs[0] != (450.0, 320.0)
@@ -640,30 +663,34 @@ def _a_click_on_a_box_in_view(clock):
 
 
 def test_in_view_the_wheel_around_the_action_only_reads(clock, monkeypatch):
-    """The action after the walk looks once more where the element is, and no more: the page gets the same events at the
-    same instants, and the engine is asked three things on top, the quad, the border the point is measured from and the
-    boxes that clip it."""
+    """With nothing to turn, the wheel around the action only looks where the element is: the page gets the same events at
+    the same instants, and the engine is asked two things on top, the quad and the boxes that clip it."""
     events, asked = _a_click_on_a_box_in_view(clock)
     monkeypatch.setattr(Pointer, "_by_wheel", lambda self: contextlib.nullcontext())
     plain_events, plain_asked = _a_click_on_a_box_in_view(clock)
     assert events == plain_events
     extra = collections.Counter(asked) - collections.Counter(plain_asked)
-    assert extra == {"Page.getContentQuads": 1, "border widths": 1, _reach_by_wheel.BOXES_JS: 1}, extra
+    assert extra == {"Page.getContentQuads": 1, _reach_by_wheel.BOXES_JS: 1}, extra
     assert not collections.Counter(plain_asked) - collections.Counter(asked)
 
 
 @pytest.mark.parametrize("kind", ["click", "hover", "check"])
 def test_an_element_the_page_moves_away_under_the_walk_is_reached_with_the_wheel(clock, kind):
-    """A page can move the element while the mouse is on its way. The action brings it back with the wheel and the hand
-    walks onto it again: no scroll without a wheel, and no jump from where the wheel turned."""
+    """A page can move the element while the mouse is on its way. The press's own check refuses, the action starts over
+    from looking, brings it back with the wheel and the hand walks onto it again: no scroll without a wheel, and no jump
+    from where the wheel turned."""
     boxes = {"#far": {"x": 400.0, "y": 300.0, "width": 100.0, "height": 40.0}}
     page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
     page.injected_fake.conn.scroll_room = 2000.0
     walk = page.pointer._walk_onto
 
+    walks = []
+
     def moved_under_the_walk(aim):
         walk(aim)
-        boxes["#far"]["y"] = 1500.0
+        walks.append(aim)
+        if len(walks) == 1:   # the page moves it once
+            boxes["#far"]["y"] = 1500.0
 
     page.pointer._walk_onto = moved_under_the_walk
     moved_when_the_engine_was_asked = []

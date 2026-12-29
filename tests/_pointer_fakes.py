@@ -79,6 +79,10 @@ class FakeActions:
     by_wheel = Actions.by_wheel
     _wheel_hand = None
 
+    #: The core's own way of letting the client's hand walk inside an action.
+    walking = Actions.walking
+    _client_hand = None
+
     #: The core's own series of notches, over this stand-in: a notch is worth what a retail page's is, and lands in `wheels`.
     wheel = Actions.wheel
 
@@ -88,7 +92,8 @@ class FakeActions:
 
     def hit_target(self, frame_id, element, point):
         self._page.hit_asked.append((frame_id, element, point))
-        return "done" if self._page.hits else "other"
+        hits = self._page.hits
+        return "done" if (hits(point) if callable(hits) else hits) else "other"
 
 
 class FakeInjected:
@@ -135,6 +140,42 @@ def make_pointer(seed=4242, max_seconds=1.5, *, number=0, width=1280,
     pointer = Pointer(page.actions, page.injected, number, seed, max_seconds,
                       lambda: page.viewport_size, draws=draws)
     return page, pointer
+
+
+def core_action(pointer, selector="#buy", *, seen=None, force=False, point=None):
+    """`run(position, timeout)` as the core's action goes about it with the client's hand on it (`Actions.walking`): the
+    element, the point it would press (`point`, else the centre of the box or the caller's offset in it), `choose`, and
+    `walk` to the point to press. The press itself is not sent: what reaches the engine is the hand's walk. `seen` gets
+    what the hand chose, the point to press, and the two arguments of the action."""
+    def run(position, timeout):
+        actions, injected = pointer.actions, pointer.injected
+        element = injected.query_selector("main", selector)
+        box = injected.bounding_box("main", element)
+        if point is not None:
+            target = point
+        elif position is not None:
+            target = (box["x"] + position["x"], box["y"] + position["y"])
+        else:
+            target = (box["x"] + box["width"] / 2.0, box["y"] + box["height"] / 2.0)
+        gesture, chosen = actions._client_hand, None
+        if gesture is not None:
+            chosen = gesture.choose("main", element, target, position, force)
+            if chosen is not None:
+                target = (box["x"] + chosen["x"], box["y"] + chosen["y"])
+            gesture.walk(target)
+        if seen is not None:
+            seen.update(chosen=chosen, point=target, position=position, timeout=timeout)
+        injected.dispose("main", element)
+        return "done"
+
+    return run
+
+
+def walk_to(pointer, selector="#buy", position=None, timeout=30.0, **how):
+    """One action of the page's hand on `selector`, up to the press; returns what `core_action` saw."""
+    seen = how.pop("seen", {})
+    pointer.act("main", selector, position, timeout, core_action(pointer, selector, seen=seen, **how))
+    return seen
 
 
 def use_clock(monkeypatch, clock) -> None:

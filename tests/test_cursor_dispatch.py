@@ -33,7 +33,7 @@ from invisible_core.juggler import _motion
 from invisible_playwright import _cursor
 from invisible_playwright._juggler import pointer as pointer_mod
 
-from _pointer_fakes import BOX, LateClock, VirtualClock, make_pointer, use_clock
+from _pointer_fakes import BOX, LateClock, VirtualClock, make_pointer, use_clock, walk_to
 
 pytestmark = pytest.mark.unit
 
@@ -252,7 +252,7 @@ def test_the_cap_bounds_a_whole_action_not_each_stroke(monkeypatch):
     pointer.hand.last_event_at = clock.now()
     clock.t += 9.0  # a long think, so the fidget is in play too
     t0 = clock.now()
-    pointer.approach("main", "#buy", None)
+    walk_to(pointer)
     assert clock.now() - t0 <= 0.3 + 1e-6, clock.now() - t0
     assert page.moves
 
@@ -269,7 +269,7 @@ def test_an_approach_is_more_than_one_stroke(monkeypatch):
     reversals = 0
     for seed in range(30):
         page, pointer = make_pointer(seed=seed)
-        pointer.approach("main", "#buy", None)
+        walk_to(pointer)
         pts = page.moves
         assert len(pts) > 3
         target = (BOX["x"] + BOX["width"] / 2.0, BOX["y"] + BOX["height"] / 2.0)
@@ -403,7 +403,7 @@ def _session(seed, monkeypatch):
     for _ in range(3):
         pointer.hand.last_event_at = clock.now()
         clock.t += 6.0
-        pointer.approach("main", "#buy", None)
+        walk_to(pointer)
     return page.moves
 
 

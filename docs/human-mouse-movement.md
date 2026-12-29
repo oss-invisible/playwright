@@ -139,6 +139,8 @@ with InvisiblePlaywright(seed=42, humanize=True) as browser:
     page.click("#submit")   # arcs to the button, with device-shaped events
 ```
 
+With `humanize=False` there is no path at all: the pointer jumps to where it presses and the press follows the checks at once, and a page can read both, so switch it off only where that does not matter.
+
 Honest limit, since this page is about what things do not fix: humanised motion is a
 behavioural signal and it does nothing for the machine underneath. A convincing
 pointer on [a browser announcing a software GPU](webgl-renderer-strings.md) is still a browser announcing a

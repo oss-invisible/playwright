@@ -59,27 +59,23 @@ def test_nothing_fidgets_between_an_action_and_the_next_one(clock, monkeypatch, 
     assert _seeds_that_fidget(clock, monkeypatch, [first, ["click", "#c"]]) == []
 
 
-@pytest.mark.parametrize("lands", [True, False], ids=["at the chosen point again", "at the caller's own"])
-def test_the_gap_starts_at_the_end_of_a_second_attempt_too(clock, lands):
-    """The first attempt runs out of its slice of the time (`_LANDING_ATTEMPT_S`), and the action is the second one."""
-    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
-    attempts = []
+def test_the_gap_starts_at_the_end_of_an_action_that_looked_twice(clock):
+    """The page moves the element under the walk, the press is refused and the action starts over: its end is the second one's."""
+    boxes = _boxes_of("x")
+    page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    walk = page.pointer._walk_onto
+    walks = []
 
-    def run(position, timeout):
-        attempts.append(position)
-        if len(attempts) == 1:
-            page.injected_fake.hits = "all" if lands else "centre"
-            raise TimeoutError("the element was not stable in time")
-        clock.sleep(0.5)
-        return "done"
+    def moved_under_the_first_walk(aim):
+        walk(aim)
+        walks.append(clock.now())
+        if len(walks) == 1:
+            boxes["#b"]["y"] = 520.0
 
-    if lands:
-        assert page.pointer.act("main", "#b", None, 30.0, run) == "done"
-    else:
-        with pytest.warns(RuntimeWarning, match="retried with its own arguments"):
-            assert page.pointer.act("main", "#b", None, 30.0, run) == "done"
-    assert attempts == [attempts[0], attempts[0] if lands else None]
-    assert page.pointer.hand.last_event_at == clock.now()
+    page.pointer._walk_onto = moved_under_the_first_walk
+    page.frame.op_click({"selector": "#b", "noWaitAfter": True})
+    assert len(walks) == 2
+    assert page.pointer.hand.last_event_at == clock.now() > walks[-1]
 
 
 def test_a_pause_of_the_caller_after_a_click_is_still_filled(clock, monkeypatch):

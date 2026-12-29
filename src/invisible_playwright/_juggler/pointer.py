@@ -29,14 +29,16 @@ used to answer, carried over unchanged):
   arrive as the same kind of stroke;
 * NOT `dragAndDrop`, whose travel the core's `Actions` already draws.
 
-THE ORDER IS A HAND'S: the element is there, the page scrolls, the hand goes to
-it, presses. When there is nothing to walk to yet (no element, a point outside
-the window, a point that does not land on the element) the action's own loop
-runs first as a `trial` (it waits, scrolls with the engine's command, checks the
-target and touches nothing), and then the hand walks. There is one definition of
-"ready and in view", the loop's: nothing here waits or scrolls. Until 77.66.0 the
-hand gave up in that case and the page saw ONE `mousemove`, onto the exact centre
-(oss-invisible/playwright#764).
+THE ORDER IS A PERSON'S: look, move, press. The hand is walked INSIDE the
+action (`Actions.walking`): the action waits for the element, scrolls it into
+view and checks it, then asks the hand which point to press (`_Gesture.choose`),
+and only then walks (`_Gesture.walk`) and presses. Between the path and the press
+the page is asked NOTHING: a page busy with a task of its own answers late, and a
+press that waited for that answer is born after it, a delay no user's machine
+adds. The check of the target travels with the press itself (`onlyIf`); if the
+target moved while the hand travelled the engine presses nothing and the action
+starts over from looking, within what is left of its time. There is one
+definition of "ready and in view", the action's: nothing here waits or scrolls.
 
 HOW IT STAYS THE SAME AS THE CLIENT WAS. The stroke generator, the planners
 (`_behaviour`) and the discipline events are delivered under (`Pacer`) are the
@@ -49,9 +51,9 @@ origin): this module must reproduce it to the last coordinate and millisecond.
 
 ⛔ NOTHING HERE MAY FAIL AN ACTION THAT WOULD HAVE SUCCEEDED. A probe that finds
 the element gone, a planner that raises, a viewport that cannot be read: the
-action runs exactly as the caller wrote it. The `trial` is the action itself:
-what it raises is the action's error, raised once. Only a broken install says so, once
-per process.
+action runs exactly as the caller wrote it. The one thing said to the action is
+that its own point is covered (`WrongHitTarget`), which its own check would say.
+Only a broken install says so, once per process.
 """
 from __future__ import annotations
 
@@ -68,9 +70,9 @@ from invisible_core.juggler import (
     plan_scroll, session_hand,
     steps_from_waypoints, tail_within,
 )
+from invisible_core.juggler.actions import WrongHitTarget
 from invisible_core.juggler.connection import (
     ProtocolError, ReplyTimeout, TargetClosedError)
-from invisible_core.juggler.deadline import Deadline
 from invisible_core.juggler.injected import (
     ContextDestroyed, EvaluationError, FrameDetached)
 from invisible_core.seedmix import sub_seed
@@ -89,11 +91,6 @@ _IDLE_MAX_GAP_MS = 45_000.0
 # it. The rest belongs to the approach, which is the part that has to work.
 _IDLE_BUDGET_FRAC = 0.35
 
-# Landing off-centre hands the automation layer a click position we chose. If
-# that position turns out not to be actionable we retry with the caller's own
-# arguments, so the first attempt is given a bounded slice of the time rather
-# than the caller's whole timeout.
-_LANDING_ATTEMPT_S = 5.0
 _LANDING_MIN_BOX_PX = 12.0
 # How far from the centre of a control the landing point may stray, as a
 # fraction of the box: sigma of the draw and the hard clip. Tighter than the
@@ -332,7 +329,7 @@ class _Aim:
     box: Dict[str, float]
     landing: tuple
     override: Optional[Dict[str, float]]
-    #: Does the point fall on the element now? A point that does not is not one to walk to before the action is ready.
+    #: Does the point fall on the element now? When it does not, the action's own point is looked at before the hand walks.
     lands: bool = True
     #: The pointer already rests on the control and the action is taken from where it is: nothing to walk (`presses_where_it_is`).
     stay: bool = False
@@ -349,6 +346,69 @@ def _inside(x: float, y: float, w: Optional[float], h: Optional[float]) -> bool:
     return 0.0 <= x < float(w) and 0.0 <= y < float(h)
 
 
+class _Gesture:
+    """One action's walk, as `Actions.walking` asks for it: `choose` once the element passed the action's checks, `walk`
+    where the action moves the pointer. The action calls both again on each new attempt, and the streams of an action give
+    the same offset each time.
+
+    ⛔ EVERY QUESTION TO THE PAGE IS IN `choose`. `walk` asks it nothing: the size it plans inside is the one `choose`
+    read."""
+
+    def __init__(self, pointer: "Pointer") -> None:
+        self.pointer = pointer
+        self.aim: Optional[_Aim] = None
+        self.bounds: Optional[Tuple[float, float]] = None
+
+    def choose(self, frame_id: str, element: str, point: Sequence[float], position: Optional[dict],
+               force: bool) -> Optional[Dict[str, float]]:
+        """The offset to press, as `position` is written, or None for the action's own `point`.
+
+        `WrongHitTarget` when neither the point the hand would choose nor `point` lands on the element and the action is
+        not forced: there is nothing to walk to, and the action looks again, as it does when the check of its press
+        refuses."""
+        pointer = self.pointer
+        pointer.hand.busy = True
+        try:
+            self.aim = None
+            # A page that does not say its size, in a session that declared none, has nothing to plan inside: no walk, and
+            # the action runs as the caller wrote it (the answer is `ViewportUnknown`, said once).
+            bounds = pointer._quietly(pointer._bounds)
+            if bounds is None:
+                return None
+            aim = pointer._quietly(lambda: pointer._choose_landing(frame_id, "", position, element))
+            if aim is None:
+                return None
+            if not aim.lands and not force:
+                verdict = pointer._quietly(lambda: pointer.actions.hit_target(frame_id, element, point))
+                if verdict not in (None, "done"):
+                    raise WrongHitTarget(verdict)
+            if not pointer._in_window(aim):
+                return None
+            pointer._quietly(pointer._here)  # the hand is placed here: the first time, from the size of the page
+            self.aim, self.bounds = aim, bounds
+            return aim.override
+        finally:
+            pointer.hand.busy = False
+
+    def walk(self, point: Sequence[float]) -> Optional[int]:
+        """Walk to `point`, where the action is about to press, and leave the arrival to the action. Returns the events
+        sent; None when the hand stays where it presses (`presses_where_it_is`)."""
+        pointer, aim = self.pointer, self.aim
+        if aim is None:
+            return 0
+        aim.landing = (point[0], point[1])
+        if aim.stay:
+            pointer._walk_onto(aim)
+            return None
+        sent = pointer._sent
+        pointer.hand.busy, pointer._planned_in = True, self.bounds
+        try:
+            pointer._quietly(lambda: pointer._walk_onto(aim))
+        finally:
+            pointer.hand.busy, pointer._planned_in = False, None
+        return pointer._sent - sent
+
+
 class Pointer:
     """The hand of one page: what an action does with the pointer before it
     acts. Inert (`active` False) when the session did not ask for it, which
@@ -360,6 +420,10 @@ class Pointer:
     #: Whether the walk of the running action has sent the page at least one event (`act` clears it, `_walk` sets it): `hover` steps
     #: beside its point only for a hand that stood still (`Actions.hover`).
     walked: bool = False
+    #: The events the walks of this page have sent.
+    _sent: int = 0
+    #: While a walk is drawn, the size it plans inside: read before it, so that nothing is asked of the page on the way.
+    _planned_in: Optional[Tuple[float, float]] = None
 
     def __init__(self, actions: Any, injected: Any, number: int,
                  session_seed: Optional[int], budget_s: Optional[float],
@@ -401,6 +465,8 @@ class Pointer:
 
     def _bounds(self) -> Tuple[float, float]:
         """Viewport size to plan inside (`ViewportUnknown` when there is none: the action runs as the caller wrote it)."""
+        if self._planned_in is not None:
+            return self._planned_in
         w, h = self._viewport()
         if not w or not h:
             raise ViewportUnknown("the hand has no viewport to plan inside: the page gave none and the session declared none")
@@ -430,6 +496,7 @@ class Pointer:
         sent = self.actions.walk(evs, origin=(hand.x, hand.y), emit_last=emit_last,
                                  now=_CLOCK.now, sleep=_CLOCK.sleep)
         self.walked = self.walked or sent > 0
+        self._sent += sent
         hand.synced = getattr(self.actions, "position", None)
         return sent
 
@@ -502,20 +569,6 @@ class Pointer:
             return self.injected.border_widths(frame_id, handle)
         except _PROBE_ERRORS:
             return 0.0, 0.0
-
-    def _still_lands(self, frame_id: str, selector: str, element: Optional[str],
-                     override: Dict[str, float]) -> bool:
-        """Does the chosen landing (``override``, an offset in the element's box) still land on the element, on the box measured again now?
-        The same question `_choose_landing` asked; an element that is gone or a probe the page cannot answer is a no."""
-        handle, box = self._element_box(frame_id, selector, element)
-        if handle is None or box is None:
-            return False
-        try:
-            left, top = self._border(frame_id, handle)
-            return self._hits(frame_id, handle, box["x"] + left + float(override["x"]), box["y"] + top + float(override["y"]))
-        finally:
-            if element is None:  # a node the caller holds stays the caller's
-                self._dispose(frame_id, handle)
 
     def _choose_landing(self, frame_id: str, selector: str,
                         position: Optional[dict],
@@ -680,50 +733,6 @@ class Pointer:
 
     # -- the entry points --------------------------------------------------
 
-    def approach(self, frame_id: str, selector: str, position: Optional[dict],
-                 trial: bool = False,
-                 element: Optional[str] = None,
-                 ready: Optional[Callable[[], Any]] = None) -> Optional[Dict[str, float]]:
-        """Walk the pointer onto the element this action is about to touch.
-
-        Returns the `position` the action should run with, or None.
-
-        `ready()` is the action's own loop as a `trial`. It runs when there is
-        nothing to walk to (no element, a point outside the window or one that
-        does not land on the element), and then the aim is taken again. What it
-        raises comes out: it is the action's own error.
-
-        ⛔ A TRIAL RUN performs the actionability checks without touching
-        anything, so it must not move the pointer either. It is honoured in
-        `Actions._retry`, where actionability lives; this only keeps the
-        pointer still while that happens.
-        """
-        hand = self.hand
-        if hand is None or hand.busy or trial:
-            return None
-        hand.busy = True
-        hand.action += 1
-        try:
-            # A page that does not say its size, in a session that declared none, has nothing to plan inside: no trial and no walk,
-            # and the action runs as the caller wrote it (the answer is `ViewportUnknown`, said once).
-            if self._quietly(self._bounds) is None:
-                return None
-            aim = self._quietly(lambda: self._choose_landing(frame_id, selector, position, element))
-            if ready is not None and not (aim is not None and self._in_window(aim) and aim.lands):
-                ready()
-                aim = self._quietly(lambda: self._choose_landing(frame_id, selector, position, element))
-
-            if aim is None or not self._in_window(aim):
-                return None
-            # The point is chosen before the hand walks, so a walk the engine
-            # stops half way does not give it back: the action goes to it from
-            # where the pointer got, never to the centre of the box instead.
-            self._quietly(lambda: self._walk_onto(aim))
-            self._stays = aim.stay
-            return aim.override
-        finally:
-            hand.busy = False
-
     def landing_offset(self, frame_id: str, element: str) -> Optional[Dict[str, float]]:
         """The `position` a hand would use on `element`, without walking there: for an action that makes its own walk (a drag).
 
@@ -766,73 +775,26 @@ class Pointer:
     def act(self, frame_id: str, selector: str, position: Optional[dict],
             timeout: Optional[float], run: Callable[..., Any],
             *, trial: bool = False, element: Optional[str] = None) -> Any:
-        """Run a pointer action on an element the way a hand would.
-
-        ``element`` is the object id of a node the caller already holds (an
-        ElementHandle): the walk aims at THAT node and `selector` is not looked up.
+        """Run a pointer action on an element the way a person would.
 
         `run(position, timeout)` performs the plain action with those two
-        arguments, and `run(position, timeout, trial=True)` runs its loop without
-        acting. The approach comes first (`approach`: after that trial when the
-        element is not ready to be walked to); if it chose a landing point the
-        action is told to click it, within a bounded slice of the caller's
-        time, and if that point is not actionable the caller's own call is made
-        with what is left of its time, so a call that would have succeeded
-        still does.
+        arguments, on `selector` or on `element`, the object id of a node the
+        caller already holds (an ElementHandle). The hand is walked from inside it
+        (`Actions.walking`, `_Gesture`): after its checks and before its press,
+        with nothing asked of the page between the two. The caller's arguments and
+        its whole time are the action's.
 
-        The caller's time covers the trial and the action, not the walk.
+        ⛔ A TRIAL RUN performs the actionability checks without touching
+        anything, so it is no gesture: the pointer stays where it is.
         """
-        left = [timeout]
-
-        def ready() -> None:
-            waiting = Deadline(timeout)
-            with self._by_wheel():
-                run(position, timeout, trial=True)
-            left[0] = None if timeout is None else waiting.left(floor=0.05)
-
-        self._stays = False
+        hand = self.hand
+        if trial or hand is None or hand.busy:
+            return run(position, timeout)
+        hand.action += 1
         self.walked = False
-        override = self.approach(frame_id, selector, position, trial, element, ready)
-        if not trial:  # a trial the caller asked for is no gesture
-            # The page can move the element between the walk and the action: it comes back into view as before the walk.
-            reaching = run
-
-            def run(*args, **kwargs):
-                with self._by_wheel():
-                    return reaching(*args, **kwargs)
-        if self._stays:
-            plain = run
-
-            def run(*args, **kwargs):
-                with self.actions.resting():
-                    return plain(*args, **kwargs)
-        timeout = left[0]
-        if not override:
+        with self._by_wheel(), self.actions.walking(_Gesture(self)):
             done = run(position, timeout)
-            return done if trial else self._ended(done)  # a trial touches nothing: the hand is still at rest
-        deadline = Deadline(timeout)
-        first = (_LANDING_ATTEMPT_S if timeout is None
-                 else min(_LANDING_ATTEMPT_S, timeout))
-        try:
-            return self._ended(run(override, first))
-        except TimeoutError as exc:
-            # The walk counts for the first attempt only: after one that went elsewhere the hand stands still (`Actions.hover`).
-            self.walked = False
-            # ⛔ SLOWNESS NEVER MOVES THE CLICK. The bounded slice ran out, which on a loaded machine means only that the element was slow to be
-            # stable or the page slow to answer: if the chosen point still lands on the element (the same question that chose it, on the box
-            # measured again), it keeps the rest of the caller's time. Only a point that no longer lands goes back to the caller's own call
-            # (run 47561309148: under load the slice ran out on a point that landed, and the click went to the exact centre humanize avoids).
-            if self._still_lands(frame_id, selector, element, override):
-                return self._ended(run(override, None if timeout is None else deadline.left(floor=0.05)))
-            _cursor._warn_once(
-                "landing-retry",
-                "an off-centre landing point was not actionable (%s); the "
-                "action was retried with its own arguments. Set %s=off to "
-                "disable off-centre landing."
-                % (type(exc).__name__, _cursor.LANDING_ENV),
-            )
-        return self._ended(run(position,
-                               None if timeout is None else deadline.left(floor=0.05)))
+        return self._ended(done)
 
     # -- an element out of view ----------------------------------------------
 

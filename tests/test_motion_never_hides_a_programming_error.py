@@ -18,7 +18,7 @@ from invisible_core.juggler.injected import ContextDestroyed, FrameDetached
 
 from invisible_playwright import _cursor
 
-from _pointer_fakes import FakeActions, VirtualClock, make_pointer, use_clock
+from _pointer_fakes import FakeActions, VirtualClock, core_action, make_pointer, use_clock
 
 pytestmark = [pytest.mark.unit,
               # the guard cases are the ones that warn, once each: it is what the motion says when it lets the action run
@@ -75,10 +75,10 @@ IDS = [type(e).__name__ for e in ENGINE_AND_PAGE_ERRORS]
 
 def test_an_action_over_actions_without_a_walk_raises_instead_of_clicking_with_no_path(monkeypatch):
     page, pointer = _pointer(monkeypatch, NoWalk)
-    ran = []
+    seen = {}
     with pytest.raises(AttributeError, match="walk"):
-        pointer.act("main", "#b", None, 5.0, lambda position, timeout: ran.append(1))
-    assert ran == [], "the click went out although its path could not"
+        pointer.act("main", "#b", None, 5.0, core_action(pointer, "#b", seen=seen))
+    assert seen == {}, "the click went out although its path could not"
 
 
 def test_the_walk_before_a_mouse_click_raises_instead_of_clicking_with_no_path(monkeypatch):
@@ -102,8 +102,9 @@ def test_a_wheel_burst_over_actions_without_a_walk_raises(monkeypatch):
 @pytest.mark.parametrize("failure", ENGINE_AND_PAGE_ERRORS, ids=IDS)
 def test_an_engine_error_during_the_approach_leaves_the_action_to_run(monkeypatch, failure):
     page, pointer = _pointer(monkeypatch, lambda p: WalkRaises(p, failure))
-    got = pointer.act("main", "#b", None, 5.0, lambda position, timeout: "ran")
-    assert got == "ran"
+    seen = {}
+    got = pointer.act("main", "#b", None, 5.0, core_action(pointer, "#b", seen=seen))
+    assert got == "done" and seen["position"] is None
 
 
 @pytest.mark.parametrize("failure", ENGINE_AND_PAGE_ERRORS, ids=IDS)

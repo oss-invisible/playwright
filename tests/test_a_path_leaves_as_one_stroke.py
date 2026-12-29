@@ -24,7 +24,7 @@ from invisible_core.juggler.actions import Actions
 
 from invisible_playwright import _cursor
 
-from _pointer_fakes import BOX, FakeInjected, FakePage, VirtualClock, make_pointer, use_clock
+from _pointer_fakes import BOX, FakeInjected, FakePage, VirtualClock, make_pointer, use_clock, walk_to
 from invisible_playwright._juggler.pointer import Pointer
 
 pytestmark = pytest.mark.unit
@@ -45,7 +45,7 @@ def quiet(monkeypatch):
 def test_the_approach_is_one_walk_and_no_single_move(monkeypatch):
     use_clock(monkeypatch, VirtualClock())
     page, pointer = make_pointer()
-    pointer.approach("main", "#b", None)
+    walk_to(pointer, "#b")
     assert len(page.walks) == 1
     assert len(page.walks[0]["events"]) > 3, "a path of one point is not a path"
     assert page.singles == [], "a point of the path was sent as a command of its own"
@@ -76,10 +76,10 @@ def test_the_idle_movement_and_the_approach_are_each_one_walk(monkeypatch):
     clock = VirtualClock()
     use_clock(monkeypatch, clock)
     page, pointer = make_pointer()
-    pointer.approach("main", "#b", None)
+    walk_to(pointer, "#b")
     page.walks.clear()
     clock.t += 30.0  # the script was busy elsewhere
-    pointer.approach("main", "#b", None)
+    walk_to(pointer, "#b")
     assert len(page.walks) == 2, "the fidget and the approach are one path each"
     assert page.singles == []
 
@@ -87,7 +87,7 @@ def test_the_idle_movement_and_the_approach_are_each_one_walk(monkeypatch):
 def test_the_instants_handed_over_are_the_pacers_and_grow(monkeypatch):
     use_clock(monkeypatch, VirtualClock())
     page, pointer = make_pointer()
-    pointer.approach("main", "#b", None)
+    walk_to(pointer, "#b")
     ts = [e.t_ms for e in page.walks[0]["events"]]
     assert ts == sorted(ts) and ts[-1] > 0.0
 
@@ -156,7 +156,7 @@ def _one_stroke_in_order(params):
 
 def test_every_point_of_the_approach_is_sent_before_any_reply_is_waited_for(monkeypatch):
     engine, actions, pointer = _real(monkeypatch)
-    pointer.approach("main", "#b", None)
+    walk_to(pointer, "#b")
     n = len(engine.sent)
     assert engine.kinds() == ["send"] * n + ["wait"] * n, "a point waited for the reply of the one before it"
     _one_stroke_in_order(engine.params("Page.dispatchMouseEvent"))

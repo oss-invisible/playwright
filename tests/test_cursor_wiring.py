@@ -26,6 +26,7 @@ import warnings
 
 import pytest
 
+from invisible_core.juggler.actions import WrongHitTarget
 from invisible_core.seedmix import sub_seed
 from invisible_playwright import _cursor
 from invisible_playwright._juggler import pointer as pointer_mod
@@ -33,7 +34,7 @@ from invisible_playwright._juggler.pointer import ViewportUnknown
 from invisible_playwright.launcher import InvisiblePlaywright
 from invisible_playwright.async_api import InvisiblePlaywright as AsyncInvisiblePlaywright
 
-from _pointer_fakes import BOX, VirtualClock, make_pointer, use_clock
+from _pointer_fakes import BOX, VirtualClock, core_action, make_pointer, use_clock, walk_to
 
 
 # ── a stub generator standing in for _motion ────────────────────────────────
@@ -98,14 +99,6 @@ def stub_motion(monkeypatch):
 
 class _FakeBrowser:
     pass
-
-
-def _landing_of(position):
-    """Absolute point the action was told to act on: `position` is an offset
-    from the box's top-left, or None for the centre."""
-    if not position:
-        return (BOX["x"] + BOX["width"] / 2.0, BOX["y"] + BOX["height"] / 2.0)
-    return (BOX["x"] + position["x"], BOX["y"] + position["y"])
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -704,37 +697,29 @@ def test_the_wrapper_is_installed_exactly_once():
 
 
 @pytest.mark.unit
-def test_the_whole_approach_runs_before_the_action(stub_motion, monkeypatch):
+def test_the_whole_approach_runs_before_the_press(stub_motion, monkeypatch):
     """This is the hover fix, stated as an assertion.
 
-    The failure it replaces was an ordering failure: the path used to be drawn
-    from inside the action, so the check that confirms the pointer is over the
-    right element saw a waypoint from the far end of the curve and concluded
-    the element was covered. Here the path is finished, and the pointer is
-    already on the target, before the action is even entered - so the only
-    event inside the checked window is the action's own move.
+    The failure it replaces was an ordering failure: a waypoint from the far end
+    of the curve reached the engine inside the window of the check that confirms
+    the pointer is over the right element, and the check concluded the element
+    was covered. The path is walked inside the action, after its checks, and it
+    is finished, with the pointer already on the target, when the action's own
+    event leaves - so that event is the only one inside the checked window.
     """
     page, pointer = make_pointer(seed=99, max_seconds=1.0)
-    observed = {}
 
-    def run(position, timeout):
-        observed["moves_before_action"] = list(page.moves)
-        observed["position"] = position
-        observed["timeout"] = timeout
+    seen = walk_to(pointer)
 
-    pointer.act("main", "#buy", None, 30.0, run)
-
-    moves = observed["moves_before_action"]
+    moves = list(page.moves)
     assert len(moves) > 1, "the pointer must actually travel, not jump"
-    # The pointer is standing ON the element when the action starts, and the
+    # The pointer is standing ON the element when the action presses, and the
     # last hop onto the click point is the action's own move - the single event
     # the hit-target check gets to see.
-    landing = _landing_of(observed["position"])
+    landing = seen["point"]
     assert 400.0 <= moves[-1][0] <= 500.0 and 300.0 <= moves[-1][1] <= 340.0
     assert 0 < math.hypot(moves[-1][0] - landing[0],
                           moves[-1][1] - landing[1]) < 25.0
-    # And no waypoint is left pending to fire inside the action's own window.
-    assert page.moves == moves
 
 
 @pytest.mark.unit
@@ -745,14 +730,11 @@ def test_the_action_is_told_to_click_off_the_geometric_centre(stub_motion):
     seen = []
     for seed in range(24):
         page, pointer = make_pointer(seed=seed, max_seconds=1.0)
-        captured = {}
-        pointer.act("main", "#buy", None, 30.0,
-                    lambda position, timeout, *, captured=captured: captured.update(
-                        position=position, timeout=timeout))
-        assert captured["position"] is not None, "the action still aims at the centre"
-        # the first attempt is bounded, so the caller's own call is reachable
-        assert captured["timeout"] == 5.0
-        seen.append(_landing_of(captured["position"]))
+        got = walk_to(pointer)
+        assert got["chosen"] is not None, "the action still aims at the centre"
+        # the caller's arguments and its whole time are the action's
+        assert got["position"] is None and got["timeout"] == 30.0
+        seen.append(got["point"])
 
     centre = (450.0, 320.0)
     assert centre not in seen
@@ -764,12 +746,7 @@ def test_the_action_is_told_to_click_off_the_geometric_centre(stub_motion):
 @pytest.mark.unit
 def test_two_actions_of_one_session_do_not_land_on_the_same_pixel(stub_motion):
     page, pointer = make_pointer(seed=7, max_seconds=1.0)
-    seen = []
-    for _ in range(8):
-        captured = {}
-        pointer.act("main", "#buy", None, 30.0,
-                    lambda position, timeout, *, captured=captured: captured.update(position=position))
-        seen.append(_landing_of(captured["position"]))
+    seen = [walk_to(pointer)["point"] for _ in range(8)]
     assert len(set(seen)) >= 7, seen
 
 
@@ -777,12 +754,10 @@ def test_two_actions_of_one_session_do_not_land_on_the_same_pixel(stub_motion):
 def test_a_caller_supplied_position_is_never_overridden(stub_motion):
     """The caller asked to click a specific pixel. That is not ours to move."""
     page, pointer = make_pointer(seed=11, max_seconds=1.0)
-    captured = {}
-    pointer.act("main", "#buy", {"x": 3.0, "y": 4.0}, 30.0,
-                lambda position, timeout: captured.update(
-                    position=position, timeout=timeout))
-    assert captured["position"] == {"x": 3.0, "y": 4.0}
-    assert captured["timeout"] == 30.0
+    got = walk_to(pointer, position={"x": 3.0, "y": 4.0})
+    assert got["chosen"] is None and got["position"] == {"x": 3.0, "y": 4.0}
+    assert got["point"] == (403.0, 304.0)
+    assert got["timeout"] == 30.0
     # ...and the pointer still walked there.
     assert page.moves and page.moves[-1] != (450.0, 320.0)
 
@@ -792,12 +767,29 @@ def test_a_point_that_does_not_hit_the_element_is_not_used(stub_motion):
     """A bounding box is not the element: an inline link wrapping two lines has
     points inside its box that belong to the page behind it. Handing one of
     those to the action would turn a working click into a hit-target failure,
-    so a point we chose is checked before it is used."""
+    so a point we chose is checked before it is used. When the action's own
+    point is covered too there is nothing to walk to: the action is told what
+    its own check would say, and looks again. A forced action keeps its own
+    point."""
     page, pointer = make_pointer(seed=13, max_seconds=1.0, hits=False)
-    calls = []
-    pointer.act("main", "#buy", None, 30.0,
-                lambda position, timeout, trial=False: calls.append((position, trial)))
-    assert calls == [(None, True), (None, False)], "an unverified point reached the action, or the action's loop did not run first"
+    seen = {}
+    with pytest.raises(WrongHitTarget):
+        walk_to(pointer, seen=seen)
+    assert seen == {} and page.moves == [], "an unverified point reached the action, or the pointer set off to it"
+
+    page, pointer = make_pointer(seed=13, max_seconds=1.0, hits=False)
+    got = walk_to(pointer, force=True)
+    assert got["chosen"] is None and got["point"] == (450.0, 320.0), "an unverified point reached the action"
+
+
+@pytest.mark.unit
+def test_an_element_only_the_action_s_own_point_reaches_is_walked_to_there(stub_motion):
+    """A link wrapped on two lines: the centre of its box is not on it, the
+    action's point (the centre of its first line) is. The hand goes there."""
+    page, pointer = make_pointer(seed=13, max_seconds=1.0, hits=lambda p: tuple(p) == (420.0, 310.0))
+    got = walk_to(pointer, point=(420.0, 310.0))
+    assert got["chosen"] is None and got["point"] == (420.0, 310.0)
+    assert page.moves
 
 
 @pytest.mark.unit
@@ -813,106 +805,108 @@ def test_the_landing_is_checked_by_the_actions_own_hit_test_in_the_boxs_space(
     page, pointer = make_pointer(seed=13, max_seconds=1.0)
     monkeypatch.setattr(pointer_mod, "landing_point",
                         lambda *args, **kwargs: (410.0, 312.0))
-    aim = pointer._choose_landing("frame-7", "#buy", None)
+    aim = pointer._choose_landing("frame-7", "", None, "el")
     assert page.hit_asked == [("frame-7", "el", (410.0, 312.0))]
     assert aim.override == {"x": 10.0, "y": 12.0}
-    assert page.disposed == ["el"], "the probe's handle must be released"
+    assert page.disposed == [], "the node is the action's: the hand releases nothing"
 
 
 @pytest.mark.unit
-def test_a_landing_that_is_not_actionable_retries_the_caller_s_own_call(stub_motion):
+def test_an_attempt_after_a_refused_press_chooses_again(stub_motion):
     """The invariant that outranks every stealth property in this module:
     aiming must never turn a call that would have succeeded into one that
-    fails."""
+    fails. The action looks again when its press is refused, the hand is asked
+    again, and a point that no longer lands on the element is not used."""
     page, pointer = make_pointer(seed=17, max_seconds=1.0)
-    calls = []
+    attempts = []
 
     def run(position, timeout):
-        calls.append((position, timeout))
-        if position is not None:
-            page.hits = False      # the point stopped belonging to the element: asked again, it no longer lands
-            raise TimeoutError("hit target check failed")
+        for _ in range(2):   # the action's loop: the first press was refused, it looks again
+            seen = {}
+            core_action(pointer, seen=seen)(position, timeout)
+            attempts.append(seen)
+            page.hits = lambda p: tuple(p) == (450.0, 320.0)   # the point stops belonging to the element
         return "clicked"
 
-    with pytest.warns(RuntimeWarning, match="off-centre"):
-        result = pointer.act("main", "#buy", None, 30.0, run)
-    assert result == "clicked"
-    assert len(calls) == 2
-    assert calls[0][0] is not None and calls[0][1] == 5.0
-    # the caller's own call, with what is left of the caller's time
-    assert calls[1][0] is None and 24.0 < calls[1][1] <= 30.0
+    assert pointer.act("main", "#buy", None, 30.0, run) == "clicked"
+    assert attempts[0]["chosen"] is not None
+    assert attempts[1]["chosen"] is None and attempts[1]["point"] == (450.0, 320.0)
+    assert [(a["position"], a["timeout"]) for a in attempts] == [(None, 30.0)] * 2
 
 
 @pytest.mark.unit
 def test_a_slow_landing_keeps_its_point_for_the_rest_of_the_caller_s_time(stub_motion):
-    """Run 47561309148: on a loaded runner the bounded first attempt ran out on a point that still landed on the element, and the click went to
-    the exact centre. Slowness never moves the click: the same point gets what is left of the caller's time, with no warning."""
+    """Run 47561309148: on a loaded runner the first attempt ran out on a point that still landed on the element, and the click went to
+    the exact centre. Slowness never moves the click: every attempt of one action gets the same point, with no warning."""
     page, pointer = make_pointer(seed=17, max_seconds=1.0)
-    calls = []
+    attempts = []
 
     def run(position, timeout):
-        calls.append((position, timeout))
-        if len(calls) == 1:
-            raise TimeoutError("not stable in 5s")
+        for _ in range(2):
+            seen = {}
+            core_action(pointer, seen=seen)(position, timeout)
+            attempts.append(seen)
         return "clicked"
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        result = pointer.act("main", "#buy", None, 30.0, run)
-    assert result == "clicked"
-    assert len(calls) == 2
-    assert calls[0][0] is not None and calls[0][1] == 5.0
-    assert calls[1][0] == calls[0][0], "the second attempt went to another point: %r" % (calls,)
-    assert 24.0 < calls[1][1] <= 30.0
-    assert page.disposed[-1] == "el", "the probe's handle must be released"
+        assert pointer.act("main", "#buy", None, 30.0, run) == "clicked"
+    assert attempts[0]["chosen"] is not None
+    assert attempts[1]["chosen"] == attempts[0]["chosen"], "the second attempt went to another point: %r" % (attempts,)
 
 
 @pytest.mark.unit
 def test_landing_can_be_switched_off(stub_motion, monkeypatch):
     monkeypatch.setenv(_cursor.LANDING_ENV, "off")
     page, pointer = make_pointer(seed=19, max_seconds=1.0)
-    captured = {}
-    pointer.act("main", "#buy", None, 30.0,
-                lambda position, timeout: captured.update(
-                    position=position, timeout=timeout))
-    assert captured == {"position": None, "timeout": 30.0}
+    got = walk_to(pointer)
+    assert got["chosen"] is None and got["position"] is None and got["timeout"] == 30.0
     assert page.moves, "the pointer still travels; only the aim is left alone"
 
 
 @pytest.mark.unit
 def test_an_offscreen_target_is_left_to_the_action(stub_motion):
-    """The action is about to scroll; aiming at where the element used to be
-    would send waypoints out of the viewport, which parks the pointer at the
-    origin. Skipping is strictly better than that."""
+    """The action scrolls before it asks the hand; a point that is still
+    outside the window would send waypoints out of the viewport, which parks
+    the pointer at the origin. Skipping is strictly better than that."""
     page, pointer = make_pointer(
         seed=100, max_seconds=1.0, width=800, height=600,
         box={"x": 100.0, "y": 2400.0, "width": 80.0, "height": 30.0})
-    assert pointer.approach("main", "#deep", None) is None
+    assert walk_to(pointer, "#deep")["chosen"] is None
     assert page.moves == []
 
 
 @pytest.mark.unit
 def test_a_missing_element_never_adds_a_wait_or_an_error(stub_motion):
-    """Aiming is a hint. If the element is not there yet we give up silently and
-    let the action do its own waiting and raise its own errors."""
+    """Aiming is a hint. The hand is asked only once the action has found its
+    element: until then the action does its own waiting and raises its own
+    errors, with the caller's own arguments."""
     page, pointer = make_pointer(seed=101, max_seconds=1.0, box=None)
-    assert pointer.approach("main", "#later", None) is None
-    assert page.moves == []
-    assert page.queried == [("main", "#later")]
+    calls = []
+    pointer.act("main", "#later", None, 30.0, lambda position, timeout: calls.append((position, timeout)))
+    assert calls == [(None, 30.0)]
+    assert page.moves == [] and page.queried == []
 
 
 @pytest.mark.unit
 def test_a_probe_the_page_cannot_answer_is_a_missing_element(stub_motion):
-    """The frame navigated or the selector is not one: not an error of ours."""
+    """The frame navigated between the action's look and the hand's: not an
+    error of ours."""
     from invisible_core.juggler.injected import ContextDestroyed
 
     page, pointer = make_pointer(seed=101, max_seconds=1.0)
+    reads = []
+    box_of = page.injected.bounding_box
 
-    def gone(*a, **k):
-        raise ContextDestroyed("navigated")
-    page.injected.query_selector = gone
-    assert pointer.approach("main", "#x", None) is None
-    assert page.moves == []
+    def gone_for_the_hand(frame_id, element):
+        reads.append(element)
+        if len(reads) > 1:
+            raise ContextDestroyed("navigated")
+        return box_of(frame_id, element)
+
+    page.injected.bounding_box = gone_for_the_hand
+    assert walk_to(pointer, "#x")["chosen"] is None
+    assert len(reads) == 2 and page.moves == []
 
 
 @pytest.mark.unit
@@ -949,7 +943,9 @@ def test_a_trial_run_does_not_move_the_pointer(stub_motion):
     """trial=True asks for the actionability checks without the action, so a
     real pointer would not move either."""
     page, pointer = make_pointer(seed=8, max_seconds=1.0)
-    assert pointer.approach("main", "#b", None, trial=True) is None
+    seen = {}
+    pointer.act("main", "#b", None, 30.0, core_action(pointer, "#b", seen=seen), trial=True)
+    assert seen["chosen"] is None
     assert page.moves == []
 
 
@@ -1162,17 +1158,17 @@ def test_the_core_we_resolve_against_decides_the_cursor_default():
 
 
 @pytest.mark.unit
-def test_the_walk_counts_for_the_first_attempt_of_an_action_only(stub_motion):
-    """The second `run` of `act` is a new call: after an attempt that did not get there the hand is a hand that stood still."""
+def test_the_walk_counts_for_its_own_action_only(stub_motion):
+    """`walked` is False until the hand of the running action has sent the page an event, and the next action starts from False."""
     page, pointer = make_pointer(seed=99, max_seconds=1.0)
     seen = []
 
     def run(position, timeout):
         seen.append(pointer.walked)
-        if len(seen) == 1:
-            raise TimeoutError("the first attempt ran out of time")
+        core_action(pointer)(position, timeout)
+        seen.append(pointer.walked)
 
     pointer.act("main", "#buy", None, 30.0, run)
+    pointer.act("main", "#buy", None, 30.0, lambda position, timeout: seen.append(pointer.walked))
 
-    assert seen == [True, False]
-
+    assert seen == [False, True, False]
