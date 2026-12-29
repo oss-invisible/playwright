@@ -10679,5 +10679,16 @@
   "fix": "oss-invisible/playwright@e98f2fc0b69b9808213393dc794c2b359af07383",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-29"
+ },
+{
+  "test": "tests/test_the_third_frame_after_a_pause_waits_for_the_clock_of_the_frames_e2e.py::test_the_third_frame_after_a_pause_waits_for_the_next_point_of_the_clock_of_the_frames",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page that asked for frames again after a pause found the clock of the frames started anew by its own call: the third frame came a whole period later every time",
+  "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
  }
 ]
