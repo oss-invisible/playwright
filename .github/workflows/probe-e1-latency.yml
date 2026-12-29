@@ -25,7 +25,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 3229a26b1e9b92622aaa778bb73e4a1081948fd0
+  VARIANTS_SHA: d134a8d5667e2119c14c1d10be08039636ec9b65
 
 jobs:
   refusal:
@@ -81,13 +81,12 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|nohold|bare|base): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|lazy|bare|base): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 1 ]
           grep -qE '^head: conto diverso' "$RUNNER_TEMP/copies.out"
   smoke:
-    if: false  # measured on this head in run 52404135433
     needs: refusal
     name: smoke ${{ matrix.scenario }} ${{ matrix.leg }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
@@ -206,7 +205,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|nohold|bare|base): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|lazy|bare|base): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -245,7 +244,6 @@ jobs:
           path: probe.log
 
   trials:
-    if: false  # measured on this head in run 52404135433
     needs: smoke
     name: ${{ matrix.scenario }} ${{ matrix.leg }} ${{ matrix.machine }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
@@ -364,7 +362,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|nohold|bare|base): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|lazy|bare|base): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -521,7 +519,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|nohold|bare|base): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|lazy|bare|base): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -671,16 +669,16 @@ jobs:
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
             -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
           set +e
-          VARIANTS_ONLY="ours nohold base" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          VARIANTS_ONLY="ours lazy base" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|nohold|bare|base): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|lazy|bare|base): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
-          for variant in ours nohold base; do
+          for variant in ours lazy base; do
             python -m invisible_core seal --binary "$copies/$variant/$exe" --tag "$SEAL_TAG" -o "$copies/$variant.seal.json"
           done
           echo "VARIANTS_DIR=$copies" >> "$GITHUB_ENV"
@@ -695,14 +693,14 @@ jobs:
         run: |
           set -uo pipefail
           failed=0
-          for arm in stock base ours nohold; do
+          for arm in stock base ours lazy; do
             if [ "$RUNNER_OS" = Windows ]; then
               timeout 900 python probe/e1/frames.py $arm > "$RUNNER_TEMP/$arm.out" 2>&1 || failed=1
             else
               timeout 900 dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python probe/e1/frames.py $arm > "$RUNNER_TEMP/$arm.out" 2>&1 || failed=1
             fi
             # only lines of these shapes may leave the machine, whatever the script or the browser wrote
-            allowed='^(VER (stock|base|ours|nohold) [0-9.]+|(SEQ|HAS|MORE|DELAY) (stock|base|ours|nohold) [a-z]+ [A-Za-z0-9=:,/ _-]*|DONE (stock|base|ours|nohold)|FAIL (stock|base|ours|nohold) [A-Za-z]+)\r?$'
+            allowed='^(VER (stock|base|ours|lazy) [0-9.]+|(SEQ|HAS|MORE|DELAY) (stock|base|ours|lazy) [a-z]+ [A-Za-z0-9=:,/ _-]*|DONE (stock|base|ours|lazy)|FAIL (stock|base|ours|lazy) [A-Za-z]+)\r?$'
             grep -E "$allowed" "$RUNNER_TEMP/$arm.out" || true
             echo "$arm: other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/$arm.out" || true)"
           done
@@ -710,7 +708,6 @@ jobs:
 
   report:
     needs: [trials, profile]
-    if: false  # measured on this head in run 52404135433
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

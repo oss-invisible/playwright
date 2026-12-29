@@ -31,13 +31,13 @@ PRIVATE = "from the file"
 #: arm -> its edits
 VARIANTS = {
     "ours": (),
-    "nohold": (),  # the head without the last change of the driver (probe/e1: what a client is told of a frame)
+    "lazy": (),  # the head with one change more in the driver (probe/e1: the page's world at its first use)
     "bare": NO_PAGE_ACTORS,
     "base": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ("base",)
-TEXTS = {"nohold": "nohold"}
+TEXTS = {"lazy": "lazy"}
 
 
 def entries(data):

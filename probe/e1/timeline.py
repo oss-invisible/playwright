@@ -20,6 +20,8 @@ FIELDS = ("messageType", "eventType", "actor", "name", "direction", "phase", "si
 ARMS_WITH_PUBLIC_NAMES = ("retail",)
 FASTEST = 3
 CHUNK = 25
+#: the reasons of a garbage collection are names of an enumeration of Firefox
+REASON = re.compile(r"^[A-Z0-9_]+$")
 
 
 def short(text):
@@ -160,6 +162,14 @@ def marker_rows(process, thread, names, begin, end, zero):
                     extra[key] = value
                 elif isinstance(value, str):
                     extra[key] = names.tell(value)
+        nursery = data.get("nursery")
+        if isinstance(nursery, dict):       # why a minor collection ran, and how much it found
+            reason = str(nursery.get("reason", ""))
+            if reason:
+                extra["reason"] = reason if REASON.match(reason) else names.tell(reason)
+            for key in ("bytes_used", "bytes_tenured", "cells_tenured"):
+                if str(nursery.get(key, "")).isdigit():
+                    extra[key] = int(nursery[key])
         rows.append([round(start - zero, 3), None if stop is None else round(stop - start, 3), told, extra])
     return sorted(rows, key=lambda row: row[0])
 
@@ -204,7 +214,7 @@ def rows(profile, windows, names):
     by_marker, by_stack = collections.defaultdict(lambda: [0, 0.0]), collections.Counter()
     for load in loads:
         for _, duration, name, extra in marker_rows(*load["found"], names, load["zero"], load["loaded"], load["zero"]):
-            key = " ".join([name] + [str(extra[k]) for k in ("messageType", "eventType", "actor", "name", "direction")
+            key = " ".join([name] + [str(extra[k]) for k in ("messageType", "eventType", "actor", "name", "direction", "reason")
                                      if k in extra])
             by_marker[key][0] += 1
             by_marker[key][1] += duration or 0.0

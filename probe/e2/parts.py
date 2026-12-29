@@ -20,9 +20,9 @@ ours, SETTLE_S, Navigate), every profile is new.
   ours            the package as it is used: its client attaches to every window.
   ours-<copy>     the same with a copy of probe/e2/variants.py.
 
-Here (probe/e1) long-same has four arms, and both ours copies and the bare one run the head of the driver (probe/e2/
-variants.py): ours, ours-unattached, ours-bare, retail. long-profile is long-same for ours and ours-unattached with the
-profiler on: rows of probe/e1/timeline.py, its times are not a measure.
+Here (probe/e1) long-same has four arms: ours and ours-bare run the head of the driver, ours-lazy the head with the
+page's world made a debuggee at its first use (probe/e2/variants.py), and retail. Both texts carry the same profiler
+markers. long-profile is long-same with the profiler on: rows of probe/e1/timeline.py, its times are not a measure.
 
 Arms of long-new-settled: the gesture of the client against the one of retail, with and without SETTLE_S before the goto.
 
@@ -60,13 +60,13 @@ WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
 CASE = "1920x1080-dpr1.0"
 #: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
-COPY = {"ours": "ours", "ours-unattached": "ours", "ours-bare": "bare"}
+COPY = {"ours": "ours", "ours-lazy": "lazy", "ours-unattached": "ours", "ours-bare": "bare"}
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY)
 ARMS_OF = {
-    "long-same": ("ours", "ours-unattached", "ours-bare", "retail"),
-    "long-profile": ("ours", "ours-unattached", "ours-bare", "retail"),
+    "long-same": ("ours", "ours-lazy", "ours-bare", "retail"),
+    "long-profile": ("ours", "ours-lazy", "ours-bare", "retail"),
 }
 #: Turns of each phase: (fresh, rest).
 TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6)}
@@ -600,10 +600,10 @@ def long_page(scenario, machine, failed):
         if PROFILE:
             PROFILE["windows"] = {arm: [] for arm in arms}
         for arm in arms:                    # the first arm of ours gives the size every window is sized to
-            if arm not in ("ours", "ours-client", "ours-client-2s"):
+            if arm not in ("ours", "ours-lazy", "ours-client", "ours-client-2s"):
                 continue
             try:
-                persistent = arm == "ours"
+                persistent = arm in ("ours", "ours-lazy")
                 profile = launch(arm, persistent)
                 # NewSession is answered only once a window exists, and the engine starts with none (-silent). The first
                 # window stays open, as the one Mozilla's release holds: the session asks NewWindow from it.
@@ -685,10 +685,12 @@ def long_page(scenario, machine, failed):
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
-    ("page actors and agents, no client", "ours-unattached", "ours-bare"),
-    ("the client on top of them", "ours", "ours-unattached"),
+    ("the page's world at first use: gain", "ours-lazy", "ours"),
+    ("page actors, agents and client", "ours", "ours-bare"),
+    ("the same with the world at first use", "ours-lazy", "ours-bare"),
     ("package without actors - retail", "ours-bare", "retail"),
     ("TOTAL ours - retail", "ours", "retail"),
+    ("TOTAL ours-lazy - retail", "ours-lazy", "retail"),
 )
 
 
