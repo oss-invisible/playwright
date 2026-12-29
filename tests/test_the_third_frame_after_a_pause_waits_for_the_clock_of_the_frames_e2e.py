@@ -9,7 +9,6 @@ The reference is this formula and not the retail Firefox of the machine of a rou
 the points is measured by the gtests of its grid in the engine; this test reads what a page sees of it.
 
 What tells a clock that starts again with the call from one that was there all along: started with the call, the third frame always comes a whole period later, and no time is under half a period.
-A frame the machine dropped makes a time late on either kind of clock (on a loaded runner a quarter of Mozilla's own times are), so late times are refused only when they are most of them.
 """
 from __future__ import annotations
 
@@ -32,6 +31,6 @@ def test_the_third_frame_after_a_pause_waits_for_the_next_point_of_the_clock_of_
         times = sorted(third_frames_after_a_pause(page, PAUSES))
     under_half = sum(time < 0.5 for time in times) / len(times)
     late = sum(time > 1.25 for time in times) / len(times)
-    assert len(times) == PAUSES and under_half >= 0.1 and under_half <= 0.8 and late <= 0.5, (
+    assert len(times) == PAUSES and under_half >= 0.1 and under_half <= 0.8 and late <= 0.1, (
         "the third frame after a pause, in periods of the frames: %.0f%% under half a period (the next point of a clock that runs: about half of them less the work of the frames), "
         "%.0f%% over 1.25: %s" % (under_half * 100, late * 100, ", ".join("%.2f" % time for time in times)))
