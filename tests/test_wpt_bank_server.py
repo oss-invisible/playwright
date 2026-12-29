@@ -306,8 +306,14 @@ def test_no_arm_opens_a_page_before_the_start_of_its_browser_is_over(side, tmp_p
 
     for name in ("MOZ_LOG", "MOZ_LOG_FILE"):
         monkeypatch.delenv(name, raising=False)
+    # This lab writes no log: a tree that waits for a line of one would wait here for the whole of its limit, then refuse.
+    monkeypatch.setattr(run.idle_startup, "LIMIT_S", 0.2, raising=False)
     steps = []
-    launches = _open_one_page(side, steps, tmp_path, monkeypatch)
+    try:
+        launches = _open_one_page(side, steps, tmp_path, monkeypatch)
+    except RuntimeError as error:
+        launches = error
+    assert isinstance(launches, list), "the arm waits for something its browser is not asked for: %s" % launches
     first_of_a_page = {"retail": "WebDriver:ExecuteScript", "ours": "forget the cookies", "published": "forget the cookies"}[side]
     assert "startup over" in steps, (steps, launches)
     assert steps.index("startup over") < steps.index(first_of_a_page), steps
