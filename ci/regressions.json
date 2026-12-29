@@ -10767,5 +10767,16 @@
   "fix": "oss-invisible/playwright@e51ba0fd90ad27e68a61b2101d2e997c0ec7359e",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_a_new_page_gives_the_client_its_first_document_as_on_stock_e2e.py::test_the_client_hears_the_first_document_of_a_new_page_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A popup window lost the request, the response and the end of its first document",
+  "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
  }
 ]
