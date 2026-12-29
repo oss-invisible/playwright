@@ -77,7 +77,7 @@ WOPEN_ARMS = ("ours-b", "ours-bo", "ours-bare", "retail")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
 #: f290p-*, framep-*: the page of f290-*, frame-*, with the time of the pieces of one arm
 PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
-ARMS_OF = {"wopen": WOPEN_ARMS, "long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": FLOOR_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FLOOR_ARMS, "frame-many": FLOOR_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
+ARMS_OF = {"wopen": WOPEN_ARMS, "long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": FLOOR_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FLOOR_ARMS, "frame-many": FLOOR_ARMS, "frame-four": FLOOR_ARMS, "raf-four": FLOOR_ARMS, "init-new": ("ours-b", "ours-bf"), "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
            "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS, "framep-same": PIECE_ARMS, "framep-script": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
@@ -87,7 +87,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"wopen": (16, 60), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 30), "append": (10, 30), "ask": (5, 20)}
+TURNS = {"wopen": (16, 60), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 30), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -636,6 +636,140 @@ WOPEN_READINGS = ("open_call", "open_after", "popup_origin", "popup_response", "
 SCENE_PREFS = {"wopen": {"dom.disable_open_during_load": False, "privacy.reduceTimerPrecision": False}}
 
 
+#: the scenes whose four frames are of four sites never seen before in the browser, one set of addresses a visit
+FOUR = ("frame-four", "raf-four")
+FOUR_FRAMES = "".join('<iframe src="http://127.0.{k}.%d:{port}/frame" onload="loads.push(performance.now())"></iframe>' % n
+                      for n in range(2, 6))
+#: the largest step between two animation frames in the 2 s after load: of their time stamps, and of the clock read in
+#: the callbacks; the first callback after load; the load of the last frame
+RAF_PAGE = """<!doctype html><meta charset=utf-8><body><p>four</p><script>
+const loads = [];
+addEventListener("load", () => {
+  const start = performance.now();
+  let stamp = null, at = start, gap = 0, gapNow = 0, first = 0;
+  const tick = now => {
+    const when = performance.now();
+    if (stamp === null) first = when - start;
+    else { gap = Math.max(gap, now - stamp); gapNow = Math.max(gapNow, when - at); }
+    stamp = now; at = when;
+    if (when - start < 2000) return requestAnimationFrame(tick);
+    const n = performance.getEntriesByType("navigation")[0];
+    window.raf = {dom_content_loaded: n.domContentLoadedEventEnd - n.responseEnd, load: n.loadEventEnd - n.responseEnd,
+      frames_load: Math.max(...loads) - n.responseEnd, raf_first: first, raf_gap: gap, raf_gap_now: gapNow};
+  };
+  requestAnimationFrame(tick);
+});
+</script>"""
+RAF_READINGS = ("dom_content_loaded", "load", "after_dcl", "frames_load", "raf_first", "raf_gap", "raf_gap_now")
+
+
+def four_site(case, page):
+    """``/page?k=N`` puts the four frames on 127.0.N.2 to .5."""
+    site = case._Site()
+    base = site._handler
+
+    class Handler(base):
+        def do_GET(self):
+            path, _, query = self.path.partition("?")
+            if path == "/page":
+                body = page.replace("{k}", query.rpartition("=")[2] or "200").replace("{port}", str(self.server.server_port))
+            elif path == "/frame":
+                body = "<!doctype html><meta charset=utf-8><p>frame</p>"
+            else:
+                return base.do_GET(self)
+            body = body.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+    site._handler = Handler
+    return on_every_address(case, site)
+
+
+#: the first document of a page in a new context: what an init script declared, and the times of the document
+INIT_PAGE = """<!doctype html><meta charset=utf-8><body><p>first</p><script>
+document.documentElement.dataset.ran = String(window.declared);
+addEventListener("load", () => setTimeout(() => {
+  const n = performance.getEntriesByType("navigation")[0];
+  document.documentElement.dataset.dcl = n.domContentLoadedEventEnd - n.responseEnd;
+  document.documentElement.dataset.load = n.loadEventEnd - n.responseEnd;
+}, 0));
+</script>"""
+#: `hot`: right after another new context took the process that was ready; `waited`: after PREALLOC_S of rest
+INIT_CASES = tuple("%s_%s" % (pace, script) for pace in ("hot", "waited") for script in ("declared", "plain"))
+INIT_READINGS = tuple("%s_%s" % (what, one) for one in INIT_CASES for what in ("open", "goto", "sum", "dcl"))
+PREALLOC_S = 1.5
+
+
+def first_document(scenario, machine, failed):
+    """The time to a new page of a new context and to its first document, with and without an init script declared."""
+    import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as case
+
+    arms = ARMS_OF[scenario]
+    site = served(case, {"/page": INIT_PAGE.encode("utf-8")})
+    site.__enter__()
+    own = {}
+    times = {phase: {reading: {arm: [] for arm in arms} for reading in INIT_READINGS} for phase in ("fresh", "rest")}
+
+    def visit(arm):
+        def steps():                        # in the thread of the client of this arm
+            browser, url, got = own[arm].browser, site.url("/page"), {}
+            for one in INIT_CASES:
+                pace, script = one.split("_")
+                before = None
+                if pace == "hot":
+                    before = browser.new_context()
+                    before.new_page().goto(url)
+                context = browser.new_context()
+                if script == "declared":
+                    context.add_init_script("window.declared = 1;")
+                if pace == "waited":
+                    threading.Event().wait(PREALLOC_S)
+                asked = time.perf_counter()
+                page = context.new_page()
+                opened = time.perf_counter()
+                page.goto(url)
+                gone = time.perf_counter()
+                page.wait_for_function("document.documentElement.dataset.load !== undefined")
+                read = page.evaluate("Object.assign({}, document.documentElement.dataset)")
+                assert read["ran"] == ("1" if script == "declared" else "undefined"), "the init script: " + read["ran"]
+                got["open_" + one] = (opened - asked) * 1000
+                got["goto_" + one] = (gone - opened) * 1000
+                got["sum_" + one] = (gone - asked) * 1000
+                got["dcl_" + one] = float(read["dcl"])
+                context.close()
+                if before is not None:
+                    before.close()
+            return got
+
+        return own[arm].call(steps)
+
+    def keep(phase, arm, got):
+        for reading in INIT_READINGS:
+            times[phase][reading][arm].append(got[reading])
+
+    def summarise(phase):
+        for reading in INIT_READINGS:
+            arm_rows(scenario, machine, phase, reading, times[phase][reading])
+
+    try:
+        for arm in arms:
+            try:
+                own[arm] = Own()
+                own[arm].open(arm)
+            except Exception as error:  # noqa: BLE001
+                failed.add(arm, error)
+        take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
+    finally:
+        for browser in own.values():
+            browser.close()
+        site.__exit__(None, None, None)
+    return [arm for arm in arms if not times["rest"][INIT_READINGS[0]][arm]]
+
+
 def on_every_address(case, site):
     """The site entered on every loopback address: the frame of another site is served by 127.0.0.2."""
     def enter():
@@ -653,6 +787,11 @@ def site_of(case, scenario):
     if scenario == "append":
         return served(case, {"/page": APPEND_PAGE.encode("utf-8")})
     scenario = scenario.replace("framep-", "frame-")
+    if scenario == "raf-four":
+        return four_site(case, RAF_PAGE + FOUR_FRAMES)
+    if scenario == "frame-four":
+        assert case.PAGE.count("<body>") == 1 and "{port}" not in case.PAGE and "{k}" not in case.PAGE
+        return four_site(case, case.PAGE.replace("<body>", "<body><script>const loads = [];</script>" + FOUR_FRAMES))
     if scenario == "frame-script":
         assert case.PAGE.count("<body>") == 1
         script = '<script>document.body.appendChild(document.createElement("iframe"))</script>'
@@ -690,8 +829,9 @@ def long_page(scenario, machine, failed):
     same_page = scenario in ("wopen", "long-same", "hot-same", "frame-same", "frame-cross", "frame-many", "frame-script", "framep-same", "framep-script", "append")
     appending = scenario == "append"
     nodes = scenario == "nodes-new"
-    readings_of = WOPEN_READINGS if opening else APPEND_READINGS if appending else NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else LONG_READINGS
-    read_js = "(() => ({times: window.opened}))()" if opening else "(() => ({times: window.appended}))()" if appending else NODES_JS if nodes else case.READ_JS
+    raf = scenario == "raf-four"
+    readings_of = WOPEN_READINGS if opening else APPEND_READINGS if appending else NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else RAF_READINGS if raf else LONG_READINGS
+    read_js = "(() => ({times: window.opened}))()" if opening else "(() => ({times: window.appended}))()" if appending else "(() => ({times: window.raf}))()" if raf else NODES_JS if nodes else case.READ_JS
     #: ms between the window and the goto of the arm
     delays = {arm: 0 if arm in ("ours-client", "retail-0s") else int(SETTLE_S * 1000) for arm in arms}
     sites = {arm: site_of(case, scenario) for arm in arms}
@@ -703,7 +843,7 @@ def long_page(scenario, machine, failed):
         site.__enter__()
 
     def ready(page):
-        done = "!!window.opened" if opening else "!!window.appended" if appending else NODES_READY_JS if nodes else "window.probe.snapshots.length >= 2"
+        done = "!!window.opened" if opening else "!!window.appended" if appending else "!!window.raf" if raf else NODES_READY_JS if nodes else "window.probe.snapshots.length >= 2"
         wait_until(lambda: page.eval(done), DEADLINE_S, lambda: page.wait_for_timeout(100))
 
     def launch(arm, persistent, extra_args=()):
@@ -785,7 +925,7 @@ def long_page(scenario, machine, failed):
                 ready(page)
                 first = pid_of(session)
             asked = time.time() * 1000
-            page.goto(sites[arm].url("/page"))
+            page.goto(sites[arm].url("/page?k=%d" % turns_of[arm] if scenario in FOUR else "/page"))
             ready(page)
             read = time.time() * 1000
             after = None if first is None else pid_of(session)
@@ -903,16 +1043,12 @@ def long_page(scenario, machine, failed):
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
-    ("the clocks themselves: pf - B", "ours-pf", "ours-b"),
-    ("union 18a - union 18b", "ours-b", "ours-bf"),
-    ("union 18b - no actors", "ours-bf", "ours-bare"),
-    ("our JS with B (B - no actors)", "ours-b", "ours-bare"),
+    ("before - after (union 18b - new)", "ours-b", "ours-bf"),
+    ("after - no actors", "ours-bf", "ours-bare"),
+    ("before - no actors", "ours-b", "ours-bare"),
     ("package without actors - retail", "ours-bare", "retail"),
-    ("TOTAL union 18b - retail", "ours-bf", "retail"),
-    ("TOTAL union 18a - retail", "ours-b", "retail"),
-    ("actor made in the loop of window.open: bo - B", "ours-bo", "ours-b"),
-    ("bo - no actors", "ours-bo", "ours-bare"),
-    ("TOTAL bo - retail", "ours-bo", "retail"),
+    ("TOTAL after - retail", "ours-bf", "retail"),
+    ("TOTAL before - retail", "ours-b", "retail"),
 )
 
 def report(folder):
@@ -949,7 +1085,7 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
+SCENARIOS = {"f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 
