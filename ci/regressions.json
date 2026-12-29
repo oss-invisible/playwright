@@ -10789,5 +10789,49 @@
   "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_the_first_page_waits_for_the_startup_of_the_engine.py::test_the_first_call_that_needs_the_startup_waits_for_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the launch waited for the end of the browser's startup, which now needs the window of the launch line: one to two seconds paid by launch() instead of by the first call that needs them",
+  "fix": "oss-invisible/playwright@3bd7e0ce3d0c9decc2eeb36ac3347b5dd438b223",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_the_first_page_waits_for_the_startup_of_the_engine.py::test_a_startup_the_engine_refused_is_said_to_the_first_call_and_closes_the_browser",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a startup that fails after launch() returned has to be said by the first call that waits for it, with the browser closed, never in silence",
+  "fix": "oss-invisible/playwright@3bd7e0ce3d0c9decc2eeb36ac3347b5dd438b223",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_the_first_page_waits_for_the_startup_of_the_engine.py::test_the_window_of_the_launch_is_not_a_page_of_the_session",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the window Firefox opens at the launch was adopted as a page of the client's default context",
+  "fix": "oss-invisible/playwright@3bd7e0ce3d0c9decc2eeb36ac3347b5dd438b223",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_the_first_page_waits_for_the_startup_of_the_engine.py::test_a_served_browser_pays_the_startup_at_its_launch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a served browser was reported ready before the end of its startup, so its first client paid for it or heard its failure",
+  "fix": "oss-invisible/playwright@3bd7e0ce3d0c9decc2eeb36ac3347b5dd438b223",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
  }
 ]
