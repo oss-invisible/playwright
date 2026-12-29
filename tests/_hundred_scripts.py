@@ -48,6 +48,9 @@ NODES_READINGS = ("nodes_made", "nodes_layout")
 #: The readings of the page of a hundred thousand nodes, one load for the three, and how long after its load the page starts its work.
 STILL_READINGS = ("still_nodes_made", "still_nodes_layout", "still_script")
 STILL_PATH = "/still"
+#: The same page with the hundred thousand nodes empty: its layout measures no text, so no font. One reading, the layout.
+STILL_EMPTY_READINGS = ("still_empty_nodes_layout",)
+STILL_EMPTY_PATH = "/still-empty"
 STILL_S = 2.0
 #: A cross-origin isolated page reads ``performance.now`` in steps of 20 microseconds.
 ISOLATED = (("Cross-Origin-Opener-Policy", "same-origin"), ("Cross-Origin-Embedder-Policy", "require-corp"))
@@ -56,20 +59,26 @@ _NODES_HEAD = "<!doctype html><meta charset=utf-8><style>%s</style><body>%s<div 
     "".join('<p class="c%d">paragraph %d of the page, <b>with</b> <i>some</i> words to lay out</p>' % (i % 400, i) for i in range(200)))
 
 
-def _make_and_lay_out(count: int) -> str:
-    """The script that makes ``count`` nodes and asks a layout, with the clock read at each step."""
+def _make_and_lay_out(count: int, text: str = "d.textContent = 'row ' + i; ") -> str:
+    """The script that makes ``count`` nodes and asks a layout, with the clock read at each step; ``text`` is what gives each node its own."""
     return ("const s0 = performance.now(); const b = document.getElementById('b'); const f = document.createDocumentFragment();"
-            "for (let i = 0; i < %d; i++) { const d = document.createElement('div'); d.className = 'c' + (i %% 400); d.textContent = 'row ' + i; f.appendChild(d); }"
-            "b.appendChild(f); const s1 = performance.now(); getComputedStyle(b.lastChild).color; const s2 = performance.now(); b.offsetHeight; const s3 = performance.now();" % count)
+            "for (let i = 0; i < %d; i++) { const d = document.createElement('div'); d.className = 'c' + (i %% 400); %sf.appendChild(d); }"
+            "b.appendChild(f); const s1 = performance.now(); getComputedStyle(b.lastChild).color; const s2 = performance.now(); b.offsetHeight; const s3 = performance.now();" % (count, text))
 
 
 NODES_PAGE = "%s<script>%sdocument.body.dataset.made = s1 - s0; document.body.dataset.layout = s3 - s2;</script>" % (_NODES_HEAD, _make_and_lay_out(1000))
 # ``layout`` is written last: it is what says the work is over.
-STILL_PAGE = "%s<script>addEventListener('load', () => setTimeout(() => {%s%s}, %d));</script>" % (
-    _NODES_HEAD, _make_and_lay_out(100000),
-    "let x = 0; for (let i = 0; i < 3000000; i++) { x = (x + i * 7) % 1000003; } const s4 = performance.now();"
-    "document.body.dataset.x = x; document.body.dataset.made = s1 - s0; document.body.dataset.script = s4 - s3; document.body.dataset.layout = s3 - s2;",
-    int(STILL_S * 1000))
+def _still_page(make_and_lay_out: str) -> str:
+    """The page that does that work, and the loop after it, once it has been still for ``STILL_S``."""
+    return "%s<script>addEventListener('load', () => setTimeout(() => {%s%s}, %d));</script>" % (
+        _NODES_HEAD, make_and_lay_out,
+        "let x = 0; for (let i = 0; i < 3000000; i++) { x = (x + i * 7) % 1000003; } const s4 = performance.now();"
+        "document.body.dataset.x = x; document.body.dataset.made = s1 - s0; document.body.dataset.script = s4 - s3; document.body.dataset.layout = s3 - s2;",
+        int(STILL_S * 1000))
+
+
+STILL_PAGE = _still_page(_make_and_lay_out(100000))
+STILL_EMPTY_PAGE = _still_page(_make_and_lay_out(100000, ""))
 NODES_READY_JS = "(() => !!(document.body && document.body.dataset.layout))()"
 NODES_READ_JS = ("(() => ({nodes_made: Number(document.body.dataset.made), nodes_layout: Number(document.body.dataset.layout), isolated: self.crossOriginIsolated, "
                  "inner: [innerWidth, innerHeight]}))()")
@@ -89,6 +98,7 @@ class Site:
         scripts = {"%s%d.js" % (MARKER, index): _comment(index, SMALL_BYTES) for index in range(BODIES)}
         nodes = NODES_PAGE.encode("utf-8")
         still = STILL_PAGE.encode("utf-8")
+        still_empty = STILL_EMPTY_PAGE.encode("utf-8")
         given = {path: text.encode("utf-8") for path, text in (isolated_pages or {}).items()}
 
         class Handler(BaseHTTPRequestHandler):
@@ -102,6 +112,8 @@ class Site:
                     status, kind, body, extra = 200, HTML, nodes, ISOLATED
                 elif path == STILL_PATH:
                     status, kind, body, extra = 200, HTML, still, ISOLATED
+                elif path == STILL_EMPTY_PATH:
+                    status, kind, body, extra = 200, HTML, still_empty, ISOLATED
                 elif path in given:
                     status, kind, body, extra = 200, HTML, given[path], ISOLATED
                 elif path == "/page":

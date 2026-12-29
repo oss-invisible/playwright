@@ -23,6 +23,7 @@ the readings (``tests/_stroked_sentence.py``). It is read last, after the page o
 A FIFTH PAGE, on the same arm: the page of a hundred thousand nodes, whose work starts after the page has been still for a while (``tests/_hundred_scripts.py``), the first load of a new window,
 one load for the three readings (``still_nodes_made``, ``still_nodes_layout``, ``still_script``). The thousand nodes above take about a millisecond, the step of the clock of a page, so what
 they read cannot tell a creation of nodes a half slower; these can. It is read last, after the sentence, so that what the other pages read stays what was calibrated.
+After it the same page with its nodes empty (``still_empty_nodes_layout``): a layout that measures no text, so no font.
 
 THE BROWSERS, their loads in turn in one job, one load each in a round: retail Firefox 162; the bare, the engine of this round without the client (``tests/_bare_engine.py``): started and
 driven as retail is, on the ``user.js`` and the environment that the client of the candidate gave its engine; the published package, from an environment of its own with its own engine
@@ -227,6 +228,19 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
                                 loads[name][round_][reading] = got[reading]
                         print("still round %d of %d after %.0f s" % (round_ + 1, rounds, time.monotonic() - started), flush=True)
                     for reading in _hundred_scripts.STILL_READINGS:
+                        print("%s, median of the loads (ms): %s" % (reading, ", ".join("%s %.2f" % (name, statistics.median(load[reading] for load in loads[name]))
+                                                                                  for name in page_orders[0])), flush=True)
+                    for round_ in range(rounds):
+                        for name in page_orders[round_ % len(page_orders)]:
+                            url = scripts_sites[name].url(_hundred_scripts.STILL_EMPTY_PATH)
+                            if name == "retail":
+                                got = _reference(lambda url=url: _hundred_scripts.load_still(retail, url, size))
+                            else:
+                                got = arms[name].still(url)
+                                assert got["inner"] == size, "%s: the page of the new window has the size %r, not %r" % (name, got["inner"], size)
+                            loads[name][round_]["still_empty_nodes_layout"] = got["still_nodes_layout"]
+                        print("still empty round %d of %d after %.0f s" % (round_ + 1, rounds, time.monotonic() - started), flush=True)
+                    for reading in _hundred_scripts.STILL_EMPTY_READINGS:
                         print("%s, median of the loads (ms): %s" % (reading, ", ".join("%s %.2f" % (name, statistics.median(load[reading] for load in loads[name]))
                                                                                   for name in page_orders[0])), flush=True)
                 for arm in arms.values():
