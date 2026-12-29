@@ -35,11 +35,13 @@ VARIANTS = {
     "b": (),
     "bc": (),
     "bf": (),
+    # probe/e1: b with a clock around pieces of its work, the numbers said under opaque labels
+    "pf": (),
     "bare": NO_PAGE_ACTORS,
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {"b": "b", "bc": "bc", "bf": "bf"}
+TEXTS = {"b": "b", "bc": "bc", "bf": "bf", "pf": "pf"}
 
 
 def entries(data):

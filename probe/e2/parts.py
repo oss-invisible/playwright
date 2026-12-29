@@ -62,7 +62,7 @@ WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
 CASE = "1920x1080-dpr1.0"
 #: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
-COPY = {"ours": "ours", "ours-b": "b", "ours-bc": "bc", "ours-bf": "bf", "ours-bare": "bare"}
+COPY = {"ours": "ours", "ours-b": "b", "ours-bc": "bc", "ours-bf": "bf", "ours-pf": "pf", "ours-bare": "bare"}
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY)
@@ -70,10 +70,13 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-bc", "ours-bf")
+CLIENT_ARMS = ("ours", "ours-b", "ours-bc", "ours-bf", "ours-pf")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
+#: f290p-*: the same page, with the time of the pieces of one arm
+PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
 ARMS_OF = {"long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": FLOOR_ARMS, "frame-script": FLOOR_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
-           "f290-new": F290_ARMS, "f290-warm": F290_ARMS}
+           "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
+           "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
 #: to be compiled
 HOT = "".join(
@@ -81,7 +84,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "append": (10, 30), "ask": (5, 20)}
+TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -95,6 +98,13 @@ NODES_READY_JS = "(() => !!(document.body && document.body.dataset.layout) && pe
 #: the minor collections of ours-ba, counted in its parent process, in a preference of that run
 HEAR_SWEEPS_JS = """Services.ppmm.addMessageListener('e1:gc', () => Services.prefs.setIntPref('e1.swept', Services.prefs.getIntPref('e1.swept', 0) + 1));"""
 SWEEPS_JS = """return Services.prefs.getIntPref('e1.swept', 0);"""
+#: the pieces: every process says [label, ms] pairs, kept until an observer notification takes them and starts again
+HEAR_PIECES_JS = """const kept = {};
+Services.ppmm.addMessageListener('e1:t', {receiveMessage: m => { for (const [l, ms] of m.data) (kept[l] ||= []).push(ms); }});
+Services.obs.addObserver({observe: s => { s.QueryInterface(Ci.nsISupportsString).data = JSON.stringify(kept);
+  for (const l of Object.keys(kept)) delete kept[l]; }}, 'e1-read');"""
+PIECES_JS = """const s = Cc['@mozilla.org/supports-string;1'].createInstance(Ci.nsISupportsString);
+Services.obs.notifyObservers(s, 'e1-read'); return s.data;"""
 #: The process of the document the selected tab of the newest window shows.
 PID_JS = """const w = Array.from(Services.wm.getEnumerator("navigator:browser")).pop();
 return JSON.stringify(w.gBrowser.selectedBrowser.browsingContext.currentWindowGlobal.osPid);"""
@@ -373,7 +383,7 @@ def f290(scenario, machine, failed):
     from _waits import wait_until
     from _window_origin import CASES
 
-    keep_site = scenario == "f290-warm"
+    keep_site = scenario.endswith("-warm")
     arms = ARMS_OF[scenario]
     sites = {arm: case._Site() for arm in arms}
     for site in sites.values():
@@ -410,6 +420,8 @@ def f290(scenario, machine, failed):
                     profile = launch(arm)
                     page = own[arm].call(own[arm].browser.new_page)
                     sessions[arm] = attached(profile).session
+                    if arm == "ours-pf":
+                        sessions[arm].call("chrome", "WebDriver:ExecuteScript", {"script": HEAR_PIECES_JS, "args": []})
                     shape = shape or own[arm].call(lambda: page.evaluate("[outerWidth, outerHeight]"))
                 elif arm == "ours-bare":
                     sessions[arm] = attached(launch(arm, on_the_command_line("about:blank", shape))).session
@@ -439,8 +451,29 @@ def f290(scenario, machine, failed):
             if not keep_site:
                 threading.Event().wait(case.PAUSE_MS / 1000)
 
-        take_turns(scenario, machine, visit, failed, pause, keep,
-                   lambda phase: arm_rows(scenario, machine, phase, "ms", times[phase]))
+        counted = [0]
+
+        def summarise(phase):
+            arm_rows(scenario, machine, phase, "ms", times[phase])
+            if "ours-pf" not in sessions or "ours-pf" in failed.arms:
+                return
+            threading.Event().wait(2)   # the last pairs are said at an idle moment
+            visits, counted[0] = served["ours-pf"] - counted[0], served["ours-pf"]
+            try:
+                said = sessions["ours-pf"].call("chrome", "WebDriver:ExecuteScript", {"script": PIECES_JS, "args": []})
+                said = json.loads(said["value"] if isinstance(said, dict) else said)
+            except Exception as error:  # noqa: BLE001
+                failed.add("ours-pf", error)
+                return
+            if not said:
+                RED.append("no pieces")
+            for label, values in sorted(said.items()):
+                ordered = sorted(values)
+                row(kind="piece", scenario=scenario, machine=machine, phase=phase, label=label, n=len(ordered),
+                    visits=visits, per_visit=round(sum(ordered) / max(visits, 1), 4), middle=round(middle(ordered), 4),
+                    high=round(ordered[int(len(ordered) * 0.9)], 4))
+
+        take_turns(scenario, machine, visit, failed, pause, keep, summarise)
     finally:
         for arm, session in sessions.items():
             if arm != "retail":
@@ -802,6 +835,7 @@ def long_page(scenario, machine, failed):
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
+    ("the clocks themselves: pf - B", "ours-pf", "ours-b"),
     ("the agents of a frame: B - floor", "ours-b", "ours-bf"),
     ("floor - no actors", "ours-bf", "ours-bare"),
     ("our JS with B (B - no actors)", "ours-b", "ours-bare"),
@@ -811,7 +845,7 @@ PARTS = (
 )
 
 def report(folder):
-    cells, others = {}, []
+    cells, others, pieces = {}, [], {}
     for path in sorted(Path(folder).rglob("probe.log")):
         for line in path.read_text("utf-8", "replace").splitlines():
             if not line.startswith("TRIAL "):
@@ -822,6 +856,9 @@ def report(folder):
             if item["kind"] == "arm":
                 key = (item["scenario"], item["reading"], item["phase"], item["leg"])
                 cells.setdefault(key, {}).setdefault(item["machine"], {})[item["arm"]] = item["middle"]
+            elif item["kind"] == "piece":
+                key = (item["scenario"], item["phase"], item["label"])
+                pieces.setdefault(key, []).append(item)
             elif item["kind"] in ("error", "note", "process", "check", "coverage", "profile", "handler", "self"):
                 others.append(item)
     for key, machines in sorted(cells.items()):
@@ -833,11 +870,15 @@ def report(folder):
             if pairs:
                 print("   PART %-42s %+8.2f ms  (%s - %s; machines %s)" % (
                     name, statistics.fmean(pairs), a, b, ", ".join("%+.2f" % v for v in pairs)))
+    for key, found in sorted(pieces.items()):
+        print("PIECE %s %s %-4s" % key + " per visit %.3f ms, each %.3f ms (high %.3f), n %d in %d visits" % (
+            statistics.fmean(f["per_visit"] for f in found), statistics.fmean(f["middle"] for f in found),
+            statistics.fmean(f["high"] for f in found), sum(f["n"] for f in found), sum(f["visits"] for f in found)))
     for item in others:
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"f290-new": f290, "f290-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "append": long_page, "nodes-new": long_page, "ask": long_page}
+SCENARIOS = {"f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "append": long_page, "nodes-new": long_page, "ask": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 
