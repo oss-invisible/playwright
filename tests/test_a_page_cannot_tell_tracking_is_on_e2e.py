@@ -123,6 +123,7 @@ class _Site:
             # about 67,000 connections in ten minutes, more than the ports Windows has for them (16,384) while each waits out its TIME_WAIT, and a
             # fetch then fails with NetworkError, with the tracking on or off (runs 52328461195 and 52334835813).
             protocol_version = "HTTP/1.1"
+            disable_nagle_algorithm = True      # headers and body are two sends: no wait for the client's ACK
 
             def do_GET(self):
                 path = self.path.partition("?")[0]

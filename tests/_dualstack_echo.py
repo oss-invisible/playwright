@@ -48,6 +48,7 @@ def family_of(peer: str) -> int:
 
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True      # headers and body are two sends: no wait for the client's ACK
     server: "EchoServer"
 
     def do_GET(self) -> None:  # noqa: N802  (the name http.server calls)

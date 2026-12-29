@@ -18,6 +18,7 @@ pytestmark = pytest.mark.e2e
 
 class _Server(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True      # headers and body are two sends: no wait for the client's ACK
 
     def do_GET(self):
         if self.path != "/lines":

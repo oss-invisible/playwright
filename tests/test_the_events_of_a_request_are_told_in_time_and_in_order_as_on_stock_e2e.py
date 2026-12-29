@@ -54,6 +54,7 @@ class _Pages(BaseHTTPRequestHandler):
     """`FILES`, the answers of `HELD` when the test releases them, and 404 to the handshake of a socket."""
 
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True      # headers and body are two sends: no wait for the client's ACK
 
     def log_message(self, *args):
         pass

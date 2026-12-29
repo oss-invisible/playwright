@@ -108,6 +108,7 @@ class _Site(LocalServer):
 
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True      # headers and body are two sends: no wait for the client's ACK
 
     def do_GET(self):
         path = self.path.split("?")[0]

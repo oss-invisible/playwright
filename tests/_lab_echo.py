@@ -181,6 +181,7 @@ def _question(url: str) -> Optional[str]:
 def _handler(echo: "LabEcho", tls: Optional[ssl.SSLContext]):
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        disable_nagle_algorithm = True      # headers and body are two sends: no wait for the client's ACK
         timeout = 10
 
         def setup(self) -> None:

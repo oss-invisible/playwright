@@ -1849,6 +1849,7 @@ class PageSite:
 
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+            disable_nagle_algorithm = True      # headers and body are two sends: no wait for the client's ACK
 
             def setup(self) -> None:
                 if context is not None:

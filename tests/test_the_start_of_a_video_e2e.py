@@ -85,6 +85,7 @@ addEventListener("load", () => requestIdleCallback(() => { idle = true; second()
 
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True      # headers and body are two sends: no wait for the client's ACK
 
     def log_message(self, *args: Any) -> None:
         pass
