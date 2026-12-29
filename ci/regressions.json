@@ -10745,5 +10745,27 @@
   "fix": "oss-invisible/playwright@d3097e1844f3045c4b05c77fc7e1ca4e0dc894c1",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_the_regression_registry_is_checked_in_the_pr_round.py::test_a_job_that_runs_the_unit_suite_checks_out_the_whole_history_and_no_step_cuts_it[unit]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A test of the unit suite ran out of its 240 s fetching the history that the checkout of its job had not taken (job 162211542888 of the core)",
+  "fix": "oss-invisible/playwright@e51ba0fd90ad27e68a61b2101d2e997c0ec7359e",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_the_regression_registry_is_checked_in_the_pr_round.py::test_a_job_that_runs_the_unit_suite_checks_out_the_whole_history_and_no_step_cuts_it[unit-first]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A test of the unit suite ran out of its 240 s fetching the history that the checkout of its job had not taken (job 162211542888 of the core)",
+  "fix": "oss-invisible/playwright@e51ba0fd90ad27e68a61b2101d2e997c0ec7359e",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
  }
 ]
