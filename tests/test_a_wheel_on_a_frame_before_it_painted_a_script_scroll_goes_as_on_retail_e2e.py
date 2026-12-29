@@ -25,7 +25,8 @@ from _retail_reference import run_retail_twin
 from _stock_twin import BrokenControl, both
 from _window_origin import observe, wait_for
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference browser whose focus is read has the desktop of the job alone
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 CASE = "1920x1080-dpr1.0"
 ROUNDS = 12
@@ -132,7 +133,7 @@ def test_a_wheel_on_a_frame_before_it_painted_a_script_scroll_goes_as_on_retail(
         sites.route("B", "/frame", FRAME)
         sites.route("B", "/held", lambda handler: beacon.set() or "")
         sites.route("A", "/", COUNT + "<iframe width=400 height=300 src='%s'></iframe>" % sites.url("B", "/frame") + TALL)
-        retail, ours = run_retail_twin(CASE, firefox_binary, shares(sites.url("A", "/"), beacon))
+        retail, ours = run_retail_twin(CASE, firefox_binary, shares(sites.url("A", "/"), beacon), reads_focus=True)
     reference, got = retail["wheel"], ours["wheel"]
     # the control: the steps reach the two states on retail, or nothing is said about ours
     lost = "page still, frame at its end, wheel heard by frame, frame in its own process"

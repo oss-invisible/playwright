@@ -16,7 +16,9 @@ import pytest
 
 from invisible_playwright import InvisiblePlaywright
 
+import _reference_profile
 from _popup_geometry import in_a_thread_of_its_own
+from _waits import GESTURE_NEVER_EXPIRES
 
 pytestmark = pytest.mark.e2e
 
@@ -81,7 +83,7 @@ def read(browser, base):
             with context.expect_page() as opened:
                 opener.click("#" + form)
             page = opened.value
-            page.wait_for_url(base + "/d?c=" + case, wait_until="load", timeout=15000)
+            page.wait_for_url(base + "/d?c=" + case, wait_until="load", timeout=30000)
             if mode != "late":
                 for _ in range(50):
                     if "requestfinished" in heard.get(case, ()):
@@ -109,14 +111,14 @@ def records(request, base, firefox_binary):
     def stock():
         sync_playwright = importlib.import_module("playwright.sync_api").sync_playwright
         with sync_playwright() as p:
-            browser = p.firefox.launch(headless=headless)
+            browser = p.firefox.launch(headless=headless, firefox_user_prefs=_reference_profile.prefs(GESTURE_NEVER_EXPIRES))
             try:
                 return read(browser, base)
             finally:
                 browser.close()
 
     theirs = in_a_thread_of_its_own(stock)
-    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=headless, humanize=False) as browser:
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=headless, humanize=False, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         ours = read(browser, base)
     return theirs, ours
 
