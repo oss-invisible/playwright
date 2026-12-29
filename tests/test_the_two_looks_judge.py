@@ -307,7 +307,8 @@ def test_the_line_of_a_release_reads_these_beyond_five_percent_of_retail(monkeyp
         "linux/new-page scripts_load_listening": (0.05, 0.078),
         "linux/new-page nodes_made": (0.069, 0.144),
         "linux/new-page nodes_layout": (0.088, 0.188),
-        "linux/new-page still_nodes_made": (0.056, 0.134),
+        "linux/new-page still_nodes_made": (0.05, 0.063),
+        "linux/new-page still_nodes_layout": (0.05, 0.056),
         "windows/new-page dom_content_loaded": (0.05, 0.097),
         "windows/new-page load": (0.05, 0.091),
         "windows/new-page longest_gap": (0.067, 0.133),
@@ -316,8 +317,8 @@ def test_the_line_of_a_release_reads_these_beyond_five_percent_of_retail(monkeyp
         "windows/new-page nodes_layout": (0.064, 0.129),
         "windows/new-page stroke_new": (0.069, 0.155),
         "windows/new-page stroke_same": (0.05, 0.055),
-        "windows/new-page still_nodes_layout": (0.05, 0.062),
-        "windows/new-page still_system_nodes_layout": (0.05, 0.062),
+        "windows/new-page still_nodes_made": (0.05, 0.072),
+        "windows/new-page still_nodes_layout": (0.05, 0.069),
         "windows/same-page longest_gap": (0.05, 0.076),
     }
 
