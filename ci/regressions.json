@@ -10778,5 +10778,16 @@
   "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_a_new_tab_counts_one_history_entry_after_its_first_load_e2e.py::test_a_new_tab_counts_one_history_entry_after_its_first_load",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A new tab read history.length 2 after its first load and 1 a moment later in the same document; retail reads 1 throughout",
+  "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
  }
 ]
