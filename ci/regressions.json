@@ -10789,5 +10789,16 @@
   "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_a_new_profile_has_h264_and_widevine_from_the_browser_archive_e2e.py::test_a_new_profile_has_h264_and_widevine_from_the_browser_archive",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A new profile sent no H.264 video over WebRTC until Firefox had downloaded the OpenH264 module, about 20 s later, and access to Widevine waited for its download: every new session fetched both. With modules older than the ones Mozilla serves, every new session downloads about 22 MB again until the next release, so a candidate that compiles with such a pin stops",
+  "fix": "oss-invisible/core@95f405a6ed93ecb1103b6b98a0fc5794bf656d06",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
  }
 ]

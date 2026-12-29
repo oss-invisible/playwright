@@ -2835,7 +2835,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 166,
+  "min_tests": 167,
   "needs_retail": [
    "linux"
   ],
@@ -2845,6 +2845,7 @@
    "tests/test_a_file_chooser_reaches_every_client_e2e.py",
    "tests/test_a_goto_during_a_change_of_process_is_not_aborted_e2e.py",
    "tests/test_a_key_of_a_window_just_brought_forward_goes_to_its_focused_frame_e2e.py",
+   "tests/test_a_new_profile_has_h264_and_widevine_from_the_browser_archive_e2e.py",
    "tests/test_a_popup_is_reported_when_the_engine_says_it_is_ready_as_playwright_does_e2e.py",
    "tests/test_a_viewport_restores_the_window_as_retail_e2e.py",
    "tests/test_fission_strategy1_bench.py",
@@ -3256,7 +3257,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 22,
+  "min_tests": 23,
   "needs_retail": [
    "windows"
   ],
@@ -3284,6 +3285,7 @@
    "tests/test_a_microtask_runs_between_two_listeners_of_an_input_event_e2e.py",
    "tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py",
    "tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py",
+   "tests/test_a_new_profile_has_h264_and_widevine_from_the_browser_archive_e2e.py",
    "tests/test_a_node_the_page_removes_under_the_pointer_is_let_go_f457_e2e.py",
    "tests/test_a_page_cannot_probe_the_juggler_e2e.py",
    "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py",

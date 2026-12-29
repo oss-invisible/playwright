@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- The browser archive now ships the OpenH264 and Widevine modules and is about 18 MB bigger. A new profile starts with both:
+  H.264 over WebRTC and Widevine are there from the first page, and Firefox no longer downloads them in every new session.
+
 ## [80.71.0] - 2026-12-28
 
 The browser is now Firefox 162.0.2 (it was 159.0), and every package of the project is numbered 80.x.
