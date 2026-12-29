@@ -1733,6 +1733,39 @@ def test_an_engine_process_is_named_by_its_kind_and_the_python_that_runs_the_lab
     assert ab.classify_pid(99, python_pid=10, process=process) == "unknown" and ab.classify_pid(None, python_pid=10) == "unknown"
 
 
+def test_a_forked_child_of_linux_is_the_browser_by_its_executable_whatever_the_name_of_its_thread():
+    """A child of the fork server on Linux answers ``name()`` with the name of its thread ("Socket Process") and ``cmdline()`` with its rewritten title, one string
+    (``ipc/glue/ForkServer.cpp`` calls ``SetProcessTitle``, which writes the arguments joined by spaces, with the rest of the old area left as empty entries). The
+    executable is still the browser, so what it opens is the browser's and is compared, never another process's."""
+
+    class Child:
+        def __init__(self, name, exe, cmd):
+            self.n, self.e, self.c = name, exe, cmd
+
+        def name(self):
+            return self.n
+
+        def exe(self):
+            if self.e is None:
+                raise OSError("not readable")
+            return self.e
+
+        def cmdline(self):
+            return self.c
+
+    title = "/opt/engine/firefox -contentproc -prefsHandle 0:1 -parentPid 7 %s"
+    table = {
+        1: Child("Socket Process", "/opt/engine/firefox", [title % "socket"]),
+        2: Child("Isolated Web Co", "/opt/engine/firefox-bin", [title % "tab", "", ""]),
+        3: Child("RDD Process", "C:\\engine\\firefox.exe", ["C:\\engine\\firefox.exe", "-contentproc", "rdd"]),
+        4: Child("firefox", None, ["firefox", "-no-remote"]),
+        5: Child("Socket Process", "/usr/bin/python3", ["python3"]),
+        6: Child("MainThread", "/usr/bin/node", ["node"]),
+    }
+    seen = {pid: ab.classify_pid(pid, python_pid=10, process=table.__getitem__) for pid in table}
+    assert seen == {1: "browser:socket", 2: "browser:tab", 3: "browser:rdd", 4: "browser:parent", 5: "other:socket process", 6: "other:mainthread"}
+
+
 def test_the_owner_of_a_client_socket_is_found_by_the_port_the_gateway_sees_and_the_port_of_the_gateway():
     from types import SimpleNamespace as NS
 

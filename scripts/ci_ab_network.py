@@ -1889,7 +1889,11 @@ def lab_prefs() -> Dict[str, Any]:
 # ---------------------------------------------------------------------------------------------------------------------------------
 def browser_kind(cmd: List[str]) -> str:
     """What an engine process is, from its command line: ``parent``, the kind of a ``-contentproc`` (the last argument: ``socket``, ``tab``, ``rdd``, ``utility``...), or
-    ``backgroundtask:<name>`` (the pingsender of the shutdown)."""
+    ``backgroundtask:<name>`` (the pingsender of the shutdown). A child of the fork server on Linux has its command line as one string, the rewritten title of the
+    process, with the rest of the old area as empty entries."""
+    cmd = [a for a in cmd if a]
+    if len(cmd) == 1 and " -" in cmd[0]:
+        cmd = cmd[0].split()
     if "--backgroundtask" in cmd or "-backgroundtask" in cmd:
         flag = "--backgroundtask" if "--backgroundtask" in cmd else "-backgroundtask"
         i = cmd.index(flag)
@@ -1901,7 +1905,8 @@ def browser_kind(cmd: List[str]) -> str:
 
 def classify_pid(pid: Optional[int], python_pid: Optional[int] = None, process: Optional[Callable[[int], Any]] = None) -> str:
     """``core`` for the Python process that runs the lab (it is the one that imports the core and the wrapper, and makes the core's own requests at launch), ``browser:<kind>`` for
-    a process of the engine, ``other:<name>`` for anything else, ``unknown`` when the process was not found."""
+    a process of the engine, ``other:<name>`` for anything else, ``unknown`` when the process was not found. The engine is told by its EXECUTABLE: on Linux ``name()`` of a
+    child of the fork server is the name of its thread ("Socket Process"), and only when the executable cannot be read does the name decide."""
     if pid is None:
         return "unknown"
     if pid == (os.getpid() if python_pid is None else python_pid):
@@ -1913,7 +1918,11 @@ def classify_pid(pid: Optional[int], python_pid: Optional[int] = None, process: 
             process = psutil.Process
         proc = process(pid)
         name = os.path.splitext(proc.name().lower())[0]
-        if name.startswith(("firefox", "invisible")):
+        try:
+            program = os.path.splitext(proc.exe().replace("\\", "/").rsplit("/", 1)[-1].lower())[0]
+        except Exception:  # noqa: BLE001 - the executable may not be readable
+            program = ""
+        if (program or name).startswith(("firefox", "invisible")):
             return "browser:" + browser_kind([str(a) for a in proc.cmdline()])
         return "other:" + name
     except Exception:  # noqa: BLE001 - a process that is gone, or one that may not be read
