@@ -125,17 +125,31 @@ def test_a_published_version_that_leaves_the_mdns_group_on_the_loopback_runs_aft
 OPENING = ["forget the cookies", "open a window", "close the one before", "navigate"]
 
 
-#: The line of the log of the engine that says the idle tasks of the start are done.
-ANNOUNCEMENT = "[Parent 1: Main Thread]: D/ObserverService nsObserverService::NotifyObservers(browser-idle-startup-tasks-finished)\n"
+#: The line the package gives Firefox up to 79, as far as this matters here: with -silent Firefox opens no window and answers
+#: Browser.enable while it is still starting.
+SILENT_LINE = ("-no-remote", "-headless", "-juggler-pipe", "-silent")
 
 
-def _announce(env):
-    """A browser launched with `env` says in its log that its start is over, if the environment asks it for that log."""
-    if "ObserverService:4" in env.get("MOZ_LOG", ""):
-        Path(env["MOZ_LOG_FILE"] + ".moz_log").write_text(ANNOUNCEMENT, encoding="utf-8")
+def _firefox(monkeypatch):
+    """Firefox as the package starts it: what each launch gave it, line and environment."""
+    from invisible_core.juggler import connection
+
+    launches = []
+    for name in ("_spawn_windows", "_spawn_posix"):
+        monkeypatch.setattr(connection, name, lambda executable, argv, env: launches.append((list(argv), dict(env))))
+    return launches
 
 
-def _package_that_writes_down(steps):
+def _launched_by_the_package(launches, steps, line=SILENT_LINE):
+    """The package starts Firefox and returns when Browser.enable is answered: after the start, unless the line has -silent."""
+    from invisible_core.juggler import connection
+
+    connection._spawn_posix("firefox", list(line), dict(os.environ))
+    if "-silent" not in launches[-1][0]:
+        steps.append("startup over")
+
+
+def _package_that_writes_down(steps, launches):
     """InvisiblePlaywright with a context that writes down what an arm asks of it for a page. context.new_page() opens a window."""
     class Page:
         def close(self):
@@ -155,7 +169,7 @@ def _package_that_writes_down(steps):
             return Page()
 
     def launch(**options):
-        _announce(os.environ)
+        _launched_by_the_package(launches, [])
         return contextlib.nullcontext(Context())
 
     return launch
@@ -187,13 +201,14 @@ def test_retail_opens_every_page_in_the_same_kind_of_thing_as_ours(tmp_path, mon
     package = types.ModuleType("invisible_playwright")
     monkeypatch.setitem(sys.modules, "invisible_playwright", package)
 
-    package.InvisiblePlaywright = _package_that_writes_down(steps["ours"])
+    launches = _firefox(monkeypatch)
+    package.InvisiblePlaywright = _package_that_writes_down(steps["ours"], launches)
     for side in ("retail", "ours"):
         with run.SIDES[side](tmp_path, 1.0) as go:
             for url in pages:
                 go(url)
 
-    package.InvisiblePlaywright = _package_that_writes_down(steps["published"])
+    package.InvisiblePlaywright = _package_that_writes_down(steps["published"], launches)
     spec = importlib.util.spec_from_file_location("wpt_bank_published_arm", REPO / "wpt_bank" / "published_arm.py")
     published_arm = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(published_arm)
@@ -205,17 +220,8 @@ def test_retail_opens_every_page_in_the_same_kind_of_thing_as_ours(tmp_path, mon
     assert steps["retail"] == OPENING * len(pages), steps
 
 
-def _browser_that_ends_its_start_late(steps, launched):
-    """InvisiblePlaywright with no window of its own, as ours: the start of the browser is over a moment after its first window."""
-    def late(env):
-        def over():
-            steps.append("startup over")
-            _announce(env)
-
-        timer = threading.Timer(0.2, over)
-        launched.append(timer)
-        timer.start()
-
+def _package_that_opens_no_window(steps, launches, start):
+    """InvisiblePlaywright with no window of its own: <start> starts its browser."""
     class Page:
         def close(self):
             steps.append("close the one before")
@@ -226,20 +232,18 @@ def _browser_that_ends_its_start_late(steps, launched):
     class Context:
         pages = ()
 
-        def __init__(self):
-            self.env, self.windows = dict(os.environ), 0
-
         def clear_cookies(self):
             steps.append("forget the cookies")
 
         def new_page(self):
             steps.append("open a window")
-            self.windows += 1
-            if self.windows == 1:
-                late(self.env)
             return Page()
 
-    return lambda **options: contextlib.nullcontext(Context())
+    def launch(**options):
+        start()
+        return contextlib.nullcontext(Context())
+
+    return launch
 
 
 def _published_arm():
@@ -249,11 +253,12 @@ def _published_arm():
     return module
 
 
-def _open_one_page(side, steps, launched, tmp_path, monkeypatch):
-    """One arm of the bank opens one page, on a browser that exists only as what it is asked."""
+def _open_one_page(side, steps, tmp_path, monkeypatch, start=None):
+    """One arm of the bank opens one page, on a browser that exists only as what it is asked. Gives what each launch gave Firefox."""
     page = "https://web-platform.test:8443/a.html"
     monkeypatch.setattr(run.cells, "copy_trust_model", lambda *args: None)
     monkeypatch.setattr(run.tempfile, "tempdir", str(tmp_path))
+    launches = _firefox(monkeypatch)
     if side == "retail":
         class Display:
             def __enter__(self):
@@ -268,18 +273,11 @@ def _open_one_page(side, steps, launched, tmp_path, monkeypatch):
 
             def call(self, command, parameters):
                 steps.append(command)
-
-        def firefox(command, env, **kwargs):
-            def over():
-                steps.append("startup over")
-                _announce(env)
-
-            timer = threading.Timer(0.2, over)
-            launched.append(timer)
-            timer.start()
+                if command == "WebDriver:NewSession":
+                    steps.append("startup over")  # Marionette answers it only then
 
         monkeypatch.setattr(run, "OwnDisplay", Display)
-        monkeypatch.setattr(run.subprocess, "Popen", firefox)
+        monkeypatch.setattr(run.subprocess, "Popen", lambda command, env, **kwargs: launches.append((list(command), dict(env))))
         monkeypatch.setattr(run.webfont_probe, "open_launch_log", lambda *args: io.BytesIO())
         monkeypatch.setattr(run.webfont_probe, "marionette_active_port", lambda *args, **kwargs: 1)
         monkeypatch.setattr(run.webfont_probe, "_Marionette", Marionette)
@@ -288,44 +286,49 @@ def _open_one_page(side, steps, launched, tmp_path, monkeypatch):
         monkeypatch.setattr(run.retail, "retail_executable", lambda: "retail")
     else:
         package = types.ModuleType("invisible_playwright")
-        package.InvisiblePlaywright = _browser_that_ends_its_start_late(steps, launched)
+        package.InvisiblePlaywright = _package_that_opens_no_window(steps, launches, start or (lambda: _launched_by_the_package(launches, steps)))
         monkeypatch.setitem(sys.modules, "invisible_playwright", package)
     if side == "published":
-        monkeypatch.setattr(os, "environ", dict(os.environ))  # published_arm is a process of its own and writes its environment
         monkeypatch.setattr(sys, "stdin", io.StringIO(page + "\n"))
         _published_arm().main([str(tmp_path), "UTC", "en-US", "1"])
     else:
         with run.SIDES[side](tmp_path, 1.0) as go:
             go(page)
+    return launches
 
 
 @pytest.mark.parametrize("side", sorted(run.SIDES))
 def test_no_arm_opens_a_page_before_the_start_of_its_browser_is_over(side, tmp_path, monkeypatch):
-    """Marionette answers only after `browser-idle-startup-tasks-finished`, so retail navigated a browser whose start was over, and
-    ours and the published one navigated about two seconds before that: the bank compared two states of a browser, not two browsers."""
-    steps, launched = [], []
-    before = {name: os.environ.get(name) for name in ("MOZ_LOG", "MOZ_LOG_FILE")}
-    try:
-        _open_one_page(side, steps, launched, tmp_path, monkeypatch)
-    finally:
-        for timer in launched:
-            timer.cancel()
+    """Retail is answered by Marionette only after `browser-idle-startup-tasks-finished`; ours and the published one are answered
+    then when Firefox starts on a page of its own and without -silent. No arm asks the engine for a log: written line by line it
+    slows a browser driven by Juggler, and a page reads that."""
+    from invisible_core.juggler import connection
+
+    for name in ("MOZ_LOG", "MOZ_LOG_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    steps = []
+    launches = _open_one_page(side, steps, tmp_path, monkeypatch)
     first_of_a_page = {"retail": "WebDriver:ExecuteScript", "ours": "forget the cookies", "published": "forget the cookies"}[side]
-    assert "startup over" in steps, steps
+    assert "startup over" in steps, (steps, launches)
     assert steps.index("startup over") < steps.index(first_of_a_page), steps
-    monkeypatch.undo()
-    assert {name: os.environ.get(name) for name in before} == before, "the log of one browser stayed in the environment of the job"
+    [(line, env)] = launches
+    assert not [name for name in env if name.startswith("MOZ_LOG")], "the browser of the bank logs"
+    if side != "retail":
+        assert "-silent" not in line and line[-1] == "about:blank", line
+        assert [argument for argument in line if argument != "about:blank"] == [a for a in SILENT_LINE if a != "-silent"], line
+    patched = [connection._spawn_windows, connection._spawn_posix]
+    assert all(spawn.__name__ == "<lambda>" for spawn in patched), "the launches of one arm stayed changed in the job"
 
 
-@pytest.mark.parametrize("side", sorted(run.SIDES))
-def test_an_arm_whose_browser_never_says_its_start_is_over_is_red(side, tmp_path, monkeypatch):
-    monkeypatch.setattr(run.idle_startup, "LIMIT_S", 0.05)
-    monkeypatch.setitem(globals(), "_announce", lambda env: None)
-    steps, launched = [], []
-    try:
-        with pytest.raises(RuntimeError, match="browser-idle-startup-tasks-finished"):
-            _open_one_page(side, steps, launched, tmp_path, monkeypatch)
-    finally:
-        for timer in launched:
-            timer.cancel()
-    assert not {"navigate", "WebDriver:Navigate"} & set(steps), steps
+@pytest.mark.parametrize("side", ["ours", "published"])
+def test_an_arm_whose_launch_the_bank_did_not_see_is_red(side, tmp_path, monkeypatch):
+    """A package that starts Firefox by another way than the one the bank changes would keep -silent, and nothing would say it."""
+    steps = []
+    with pytest.raises(RuntimeError, match="start is over"):
+        _open_one_page(side, steps, tmp_path, monkeypatch, start=lambda: None)
+    assert not {"navigate", "open a window"} & set(steps), steps
+
+
+def test_a_line_that_already_starts_on_a_window_is_left_as_it_is():
+    line = ["-no-remote", "-headless", "-juggler-pipe", "about:blank"]
+    assert run.idle_startup.whole_start(line) == line

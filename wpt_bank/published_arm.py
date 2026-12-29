@@ -14,9 +14,9 @@ from invisible_playwright import InvisiblePlaywright
 
 def main(argv: list) -> int:
     profile, zone, language, seed = argv
-    with idle_startup.logged(profile), InvisiblePlaywright(seed=int(seed), headless=True, humanize=False, show_cursor=False, profile_dir=profile, timezone=zone, locale=language) as context:
+    with idle_startup.waited() as went_through, InvisiblePlaywright(seed=int(seed), headless=True, humanize=False, show_cursor=False, profile_dir=profile, timezone=zone, locale=language) as context:
+        went_through()
         open_page = context.pages[0] if context.pages else context.new_page()
-        idle_startup.wait(profile)
         print("ready", flush=True)
         for line in sys.stdin:
             try:
