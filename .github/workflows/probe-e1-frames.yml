@@ -90,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: [b, bf]
+        copy: [bf]
     env:
       COPY: ${{ matrix.copy }}
       TEMP: D:\a\_temp
@@ -217,7 +217,7 @@ jobs:
           python -m pip install --quiet "./wrapper[dev]" "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF"
           export INVPW_BINARY_PATH="$VARIANTS_DIR\\$COPY\\firefox.exe" INVISIBLE_SEAL_FILE="$VARIANTS_DIR\\$COPY.seal.json"
           set +e
-          (cd wrapper && timeout 70m python -m pytest tests/test_a_page_that_moves_on_e2e.py tests/test_nested_frame_actions.py -m "not slow" -q -p no:cacheprovider --junitxml="$RUNNER_TEMP/junit.xml") > "$RUNNER_TEMP/pytest.out" 2>&1
+          (cd wrapper && timeout 70m python -m pytest tests/test_a_page_that_moves_on_e2e.py -m "not slow" -q -p no:cacheprovider --junitxml="$RUNNER_TEMP/junit.xml") > "$RUNNER_TEMP/pytest.out" 2>&1
           code=$?
           set -e
           echo "pytest exit $code"

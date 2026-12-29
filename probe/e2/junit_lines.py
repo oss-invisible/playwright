@@ -23,8 +23,16 @@ for case in ET.parse(sys.argv[1]).getroot().iter("testcase"):
         classes = sorted(set(re.findall(r"\b[A-Za-z_]*(?:Error|Exception|Timeout|Failed|Closed|Refused|Mismatch)\b", text)))
         files = re.findall(r"([A-Za-z0-9_]+\.py):(\d+)", text)
         said = [p for p in PHRASES if p.lower() in text.lower()]
+        if not found["told"] and "BrowserType.launch" in text:
+            found["told"] += 1
+            # plain English words only, every other token is masked
+            for line in [l for l in text.splitlines() if l.strip()][:40]:
+                words = [w if re.fullmatch(r"[A-Za-z]?[a-z]+[,.:;]?|BrowserType\.launch:?|[A-Z]{2,}[,.:]?|\d{1,3}", w) else "#" for w in line.split()]
+                if any(w != "#" for w in words):
+                    print("SAID %s %s" % (label, " ".join(words)[:200]))
         extra = " %s %s classes=%s files=%s phrases=%s" % (kind.group(0) if kind else "?", ",".join("%s:%s" % hit for hit in lines[:6]),
                                                          ",".join(classes[:8]), ",".join("%s:%s" % hit for hit in files[-6:]), "|".join(said))
     if outcome != "passed" or "right_after_goto" in name:
         print("TEST %s %s %s%s" % (label, outcome, name, extra))
+found.pop("told", None)
 print("TEST %s total %s" % (label, dict(found)))
