@@ -1,17 +1,17 @@
-name: probe-e5-f554-pages
+name: probe-e5-f554-more
 
-# A measurement, never merged (F554): two pages with an AudioContext (probe/f554/pages.py), build of 80, five fresh Windows runners
-# per page. Machine 1 runs with the cubeb log.
+# A measurement, never merged (F554): more than one output stream in a page (probe/f554/pages_c.py), build of 80, three fresh
+# Windows runners per page.
 
 on:
   push:
-    branches: [probe/80-f554-pages]
+    branches: [probe/80-f554-more]
 
 permissions:
   contents: read
 
 concurrency:
-  group: probe-e5-f554-pages
+  group: probe-e5-f554-more
   cancel-in-progress: true
 
 env:
@@ -28,8 +28,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        page: [a, b]
-        machine: [1, 2, 3, 4, 5]
+        page: [c, d]
+        machine: [1, 2, 3]
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
@@ -103,9 +103,9 @@ jobs:
           echo "INVISIBLE_SEAL_FILE=$seal" >> "$GITHUB_ENV"
           python scripts/ci_lab_geoip.py build --pin ci/geoip.json
           python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: the two pages of F554
+      - name: the pages with more than one stream
         working-directory: pkg
-        timeout-minutes: 8
+        timeout-minutes: 12
         env:
           TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
-        run: python -u ../probe/f554/two_pages.py --binary "$FF_EXE" --page ${{ matrix.page }} --label "80-${{ matrix.machine }}" ${{ matrix.machine == 1 && '--log' || '' }}
+        run: python -u ../probe/f554/more_pages.py --binary "$FF_EXE" --page ${{ matrix.page }} --label "80-${{ matrix.machine }}"
