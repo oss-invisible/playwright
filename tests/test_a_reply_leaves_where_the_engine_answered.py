@@ -582,6 +582,7 @@ def _a_browser_above(session: _Session) -> BrowserDispatcher:
     browser.server, browser.guid, browser.parent, browser.disposed = session.server, "browser@1", None, False
     browser.conn = session.engine.connection
     browser._persona_watcher, browser._persona_token = None, object()
+    browser._enable_wait, browser._startup_failure_said = (lambda: None), False     # a browser whose startup has ended
     browser._end_lock, browser._end_claimed = threading.Lock(), False
     browser._targets_lock, browser._adoptions, browser._artifacts = threading.RLock(), {}, {}
     session.server.register(browser)

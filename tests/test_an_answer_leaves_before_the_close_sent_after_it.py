@@ -104,6 +104,9 @@ class _Wire:
     def add_listener(self, *args: Any, **kwargs: Any) -> None:
         pass
 
+    def startup_send(self, method: str, params: Any = None, **kwargs: Any) -> Any:
+        return {}
+
     def startup_post(self, method: str, params: Any = None, on_done: Any = None) -> Any:
         if on_done is not None:
             on_done(None)                   # answered at once

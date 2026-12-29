@@ -48,10 +48,12 @@ def _launched(session):
     enable = session.engine.next()
     assert enable["method"] == "Browser.enable"
     try:
-        return made.get(timeout=BOUND_S), enable
+        browser = made.get(timeout=BOUND_S)
     except queue.Empty:
+        browser = None
         session.engine.answer({"id": enable["id"], "result": {}})
-        pytest.fail("the launch waited for the end of the browser's startup")
+    assert browser is not None, "the launch waited for the end of the browser's startup"
+    return browser, enable
 
 
 def _waited_for(browser) -> threading.Event:

@@ -51,6 +51,7 @@ def _browser_dispatcher() -> Tuple[BrowserDispatcher, _Pipe]:
     dispatcher = BrowserDispatcher.__new__(BrowserDispatcher)
     dispatcher.conn = pipe
     dispatcher.launch_proxy = dict(LAUNCH_PROXY)
+    dispatcher._enable_wait = lambda: None          # a browser whose startup has ended
     return dispatcher, pipe
 
 
