@@ -10668,5 +10668,16 @@
   "fix": "oss-invisible/playwright@ae57b998b2caa1d28401f5bfa701d814388af35f",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_a_job_that_runs_a_test_of_the_retail_sets_it.py::test_every_windows_row_lists_the_languages_its_files_ask_for",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Two Windows parts of the suite ran a test of a localized retail build and their rows listed no retail_locales: the engine's gate fetched none and was red with a missing reference, while e2e.yml was green",
+  "fix": "oss-invisible/playwright@e98f2fc0b69b9808213393dc794c2b359af07383",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
  }
 ]
