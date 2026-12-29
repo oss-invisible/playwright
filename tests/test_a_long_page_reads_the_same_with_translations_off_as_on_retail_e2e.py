@@ -39,6 +39,7 @@ from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 import pytest
+from _frames_after_a_pause import third_frames_after_a_pause
 from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
 from _servers import LocalServer
 import _marionette
@@ -153,9 +154,10 @@ def _new_window(driver: Driver) -> Iterator[Driver]:
         session.call("content", "WebDriver:SwitchToWindow", {"handle": left[0], "name": left[0], "focus": True})
 
 
-def _load(site: _Site, driver: Driver, same_page: bool, document: bool, size: Optional[Sequence[float]] = None) -> Dict[str, Any]:
+def _load(site: _Site, driver: Driver, same_page: bool, document: bool, size: Optional[Sequence[float]] = None, after_pause: bool = False) -> Dict[str, Any]:
     """One judged load of the page in a window of its own: its first load, or with ``same_page`` the second ``goto`` of the page already open. ``size`` is given to retail alone, where the times are
-    read: the size of the page of ours, which its new window is sized to. ``inner`` in what it returns is the size the page had."""
+    read: the size of the page of ours, which its new window is sized to. ``inner`` in what it returns is the size the page had. With ``after_pause`` the times carry ``frames_after_pause``,
+    read after all the others: the third frame after a pause, in ms of a screen of 60 Hz (``_frames_after_a_pause``)."""
     from _hundred_scripts import PAGE_SIZE, size_as_page      # that module imports ``_new_window`` of this one
     with _new_window(driver) as page:
         if size is not None and page.kind != "ours":
@@ -168,7 +170,10 @@ def _load(site: _Site, driver: Driver, same_page: bool, document: bool, size: Op
             page.goto(site.url("/page"))
         ready = "window.probe.done" if document else "window.probe.snapshots.length >= 2"
         wait_until(lambda: page.eval(ready), DEADLINE_S, lambda: page.wait_for_timeout(100))
-        return dict(page.eval(READ_JS), inner=page.eval(PAGE_SIZE))
+        read = dict(page.eval(READ_JS), inner=page.eval(PAGE_SIZE))
+        if after_pause:
+            read["times"]["frames_after_pause"] = third_frames_after_a_pause(page, 1)[0] * 1000 / 60
+        return read
 
 
 def _reference(step: Callable[[], Any]) -> Any:

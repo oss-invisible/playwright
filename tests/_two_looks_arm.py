@@ -129,7 +129,7 @@ def main(firefox: str) -> None:
                 if "stroke" in ask:
                     _answer(_stroked_sentence.load(driver, ask["stroke"]))
                     continue
-                load = _load(_Address(ask["url"]), driver, ask["same_page"], False)
+                load = _load(_Address(ask["url"]), driver, ask["same_page"], False, after_pause=True)
                 _answer({"times": load["times"], "snapshots": len(load["snapshots"]), "inner": load["inner"]})
     finally:
         patch.undo()

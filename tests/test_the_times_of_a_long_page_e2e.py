@@ -156,11 +156,11 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
                     for round_ in range(rounds):
                         for name in orders[round_ % len(orders)]:
                             if name == "retail":
-                                got = _reference(lambda: _load(sites["retail"], retail, same_page, False, size))
+                                got = _reference(lambda: _load(sites["retail"], retail, same_page, False, size, after_pause=True))
                                 if got["inner"] != size:
                                     raise BrokenControl("BROKEN CONTROL, no finding about ours: the page of the retail window had the size %r, not %r" % (got["inner"], size))
                             elif name == "bare":
-                                got = without_client(lambda: _load(sites["bare"], bare, same_page, False, size))
+                                got = without_client(lambda: _load(sites["bare"], bare, same_page, False, size, after_pause=True))
                                 if got["inner"] != size:
                                     raise BrokenControl("BROKEN CONTROL, no finding about ours: the page of the window of the bare had the size %r, not %r" % (got["inner"], size))
                             else:
@@ -225,4 +225,8 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
                               "versions": {name: arm.ready for name, arm in arms.items()}, "binary": binary, "seconds": time.monotonic() - started, "arms": loads}
     out.mkdir(parents=True, exist_ok=True)
     (out / ("times-%s-%s-%s-%d.json" % (system, page, look, machine))).write_text(json.dumps(record), encoding="utf-8")
+    # Printed and not judged: ci/two-looks.json declares no such reading. The clock of the frames of a runner is not that of a screen (retail Firefox on it waits up to two periods), so it is no
+    # reference for this one; the third frame is judged by its distribution, tests/test_the_third_frame_after_a_pause_waits_for_the_clock_of_the_frames_e2e.py.
+    print("third frame after a pause, ms of a screen of 60 Hz, median of the loads: %s"
+          % ", ".join("%s %.2f" % (name, statistics.median(load["frames_after_pause"] for load in read)) for name, read in loads.items() if read), flush=True)
     assert all(len(read) == rounds for read in loads.values()), {name: len(read) for name, read in loads.items()}
