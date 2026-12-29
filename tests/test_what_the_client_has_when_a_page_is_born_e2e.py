@@ -529,7 +529,8 @@ def test_a_popup_the_opener_closes_before_its_answer(context, page, site):
     page.click("#closelater")
     assert site.arrived("closelater").wait(30), "the popup never asked for its document"
     page.evaluate("window.kept.close()")
-    _until(context, lambda: page.evaluate("window.kept.closed"), "the popup closed")
+    # as for the popup closed at once: its page event before ``_popup``, which would else take it for its own
+    _until(context, lambda: reported and page.evaluate("window.kept.closed"), "the closed popup reported")
     other = _popup(page, "url")          # opened after: what the first one does has happened when this one is reported
     seen = {
         "reported": [(site.rel(url), popup.is_closed()) for popup, url in reported],
