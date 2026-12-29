@@ -24,7 +24,8 @@ Here (probe/e1) the arms of a frame of the same process are ours-b (the driver m
 ours-bf (the same, saying and making nothing for the frames of its process: the floor, a measure only), ours-bare (no page
 actors) and retail; ours-b and ours-bf have their client attached to every window. Scenes: frame-same (the long page with
 a frame of its own site in its markup), frame-script (the same page, a script of its body appends a frame with no
-address), append (a loaded page appends 201 such frames, one a task, and times appendChild and the next task).
+address), append (a loaded page appends 201 such frames, one a task, and times appendChild and the next task). framep-same and
+framep-script are the first two again with the time of the pieces of one arm.
 
 Arms of long-new-settled: the gesture of the client against the one of retail, with and without SETTLE_S before the goto.
 
@@ -72,11 +73,11 @@ FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
 CLIENT_ARMS = ("ours", "ours-b", "ours-bc", "ours-bf", "ours-pf")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
-#: f290p-*: the same page, with the time of the pieces of one arm
+#: f290p-*, framep-*: the page of f290-*, frame-*, with the time of the pieces of one arm
 PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
 ARMS_OF = {"long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": FLOOR_ARMS, "frame-script": FLOOR_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
-           "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS}
+           "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS, "framep-same": PIECE_ARMS, "framep-script": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
 #: to be compiled
 HOT = "".join(
@@ -84,7 +85,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "append": (10, 30), "ask": (5, 20)}
+TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -371,6 +372,24 @@ def arm_rows(scenario, machine, phase, reading, by_arm):
                 values=[round(v, 2) for v in values])
 
 
+def pieces_rows(session, scenario, machine, phase, visits, failed):
+    """The pieces the processes of ours-pf said since the last call, one row a label."""
+    threading.Event().wait(2)   # the last pairs are said at an idle moment
+    try:
+        said = session.call("chrome", "WebDriver:ExecuteScript", {"script": PIECES_JS, "args": []})
+        said = json.loads(said["value"] if isinstance(said, dict) else said)
+    except Exception as error:  # noqa: BLE001
+        failed.add("ours-pf", error)
+        return
+    if not said:
+        RED.append("no pieces")
+    for label, values in sorted(said.items()):
+        ordered = sorted(values)
+        row(kind="piece", scenario=scenario, machine=machine, phase=phase, label=label, n=len(ordered),
+            visits=visits, per_visit=round(sum(ordered) / max(visits, 1), 4), middle=round(middle(ordered), 4),
+            high=round(ordered[int(len(ordered) * 0.9)], 4))
+
+
 # --- F290: a frame of another site -------------------------------------------------------------------------------
 
 def f290(scenario, machine, failed):
@@ -457,21 +476,8 @@ def f290(scenario, machine, failed):
             arm_rows(scenario, machine, phase, "ms", times[phase])
             if "ours-pf" not in sessions or "ours-pf" in failed.arms:
                 return
-            threading.Event().wait(2)   # the last pairs are said at an idle moment
             visits, counted[0] = served["ours-pf"] - counted[0], served["ours-pf"]
-            try:
-                said = sessions["ours-pf"].call("chrome", "WebDriver:ExecuteScript", {"script": PIECES_JS, "args": []})
-                said = json.loads(said["value"] if isinstance(said, dict) else said)
-            except Exception as error:  # noqa: BLE001
-                failed.add("ours-pf", error)
-                return
-            if not said:
-                RED.append("no pieces")
-            for label, values in sorted(said.items()):
-                ordered = sorted(values)
-                row(kind="piece", scenario=scenario, machine=machine, phase=phase, label=label, n=len(ordered),
-                    visits=visits, per_visit=round(sum(ordered) / max(visits, 1), 4), middle=round(middle(ordered), 4),
-                    high=round(ordered[int(len(ordered) * 0.9)], 4))
+            pieces_rows(sessions["ours-pf"], scenario, machine, phase, visits, failed)
 
         take_turns(scenario, machine, visit, failed, pause, keep, summarise)
     finally:
@@ -599,6 +605,7 @@ APPEND_READINGS = ("append_first", "append_mean", "append_p95", "task_first", "t
 def site_of(case, scenario):
     if scenario == "append":
         return served(case, {"/page": APPEND_PAGE.encode("utf-8")})
+    scenario = scenario.replace("framep-", "frame-")
     if scenario == "frame-script":
         assert case.PAGE.count("<body>") == 1
         script = '<script>document.body.appendChild(document.createElement("iframe"))</script>'
@@ -626,7 +633,7 @@ def long_page(scenario, machine, failed):
     from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import _fresh_page
 
     arms = ARMS_OF[scenario]
-    same_page = scenario in ("long-same", "hot-same", "frame-same", "frame-script", "append")
+    same_page = scenario in ("long-same", "hot-same", "frame-same", "frame-script", "framep-same", "framep-script", "append")
     appending = scenario == "append"
     nodes = scenario == "nodes-new"
     readings_of = APPEND_READINGS if appending else NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else LONG_READINGS
@@ -751,6 +758,8 @@ def long_page(scenario, machine, failed):
                 pages[arm] = page
                 if arm == "ours-ba":
                     marionettes[arm].session.call("chrome", "WebDriver:ExecuteScript", {"script": HEAR_SWEEPS_JS, "args": []})
+                if arm == "ours-pf":
+                    marionettes[arm].session.call("chrome", "WebDriver:ExecuteScript", {"script": HEAR_PIECES_JS, "args": []})
                 if size is None:
                     size = own[arm].call(lambda: page.evaluate("[innerWidth, innerHeight]"))
                     shape = own[arm].call(lambda: page.evaluate("[outerWidth, outerHeight]"))
@@ -798,9 +807,14 @@ def long_page(scenario, machine, failed):
             if changed is not None:
                 changes.setdefault((phase, len(times[phase][readings_of[0]][arm])), {})[arm] = changed
 
+        counted = [0]
+
         def summarise(phase):
             for reading in readings_of:
                 arm_rows(scenario, machine, phase, reading, times[phase][reading])
+            if "ours-pf" in marionettes and "ours-pf" not in failed.arms:
+                visits, counted[0] = turns_of["ours-pf"] - counted[0], turns_of["ours-pf"]
+                pieces_rows(marionettes["ours-pf"].session, scenario, machine, phase, visits, failed)
 
         take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
         row(kind="note", scenario=scenario, machine=machine, inner=sizes, served=turns_of)
@@ -878,7 +892,7 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "append": long_page, "nodes-new": long_page, "ask": long_page}
+SCENARIOS = {"f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "nodes-new": long_page, "ask": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 
