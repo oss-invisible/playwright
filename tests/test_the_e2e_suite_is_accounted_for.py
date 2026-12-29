@@ -80,6 +80,12 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.fakeweb: the same document on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_events_of_a_request_are_told_in_time_and_in_order_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_a_blank_frame_is_told_once_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: the same page on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_a_page_with_a_frame_of_another_site_in_its_markup_reaches_its_load_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: the same page on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_the_address_of_a_frame_of_another_site_is_told_while_the_page_is_busy_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: the same page on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_goto_referer_reaches_the_server_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_mocked_answer_of_another_origin_is_read_as_on_stock_e2e.py":
@@ -359,7 +365,7 @@ EXCLUDED = {
         (("linux",), "the reference is retail Firefox on Windows, where the dialog of Windows Hello takes the focus: the rows of Windows run it"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 149
+EXCLUDED_COUNT = 152
 
 
 @functools.lru_cache(maxsize=None)

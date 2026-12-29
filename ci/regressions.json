@@ -10690,5 +10690,38 @@
   "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_a_blank_frame_is_told_once_as_on_stock_e2e.py::test_a_blank_frame_says_its_address_once_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Juggler said the address of a blank document when the frame was known and again when it committed: a frame born blank was told two framenavigated, where stock Firefox tells one",
+  "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_a_page_with_a_frame_of_another_site_in_its_markup_reaches_its_load_e2e.py::test_a_page_with_a_frame_of_another_site_in_its_markup_reaches_its_load_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Juggler told the client a framenavigated for the blank document a frame of another site waits on, before its address, where stock Firefox tells none",
+  "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_the_address_of_a_frame_of_another_site_is_told_while_the_page_is_busy_e2e.py::test_the_address_of_a_frame_of_another_site_is_told_while_the_page_is_busy",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Juggler lost the navigation of a frame of another site that committed while the page holding it was busy: the client had about:blank as its address for ever",
+  "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
  }
 ]
