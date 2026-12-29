@@ -26,6 +26,7 @@ from __future__ import annotations
 import ctypes
 import os
 import signal
+import struct
 import subprocess
 import sys
 import time
@@ -72,6 +73,11 @@ def _kernel32():
     k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
     k.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
     k.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p]
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k.IsProcessInJob.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
+    k.WaitForSingleObject.restype = wintypes.DWORD
+    k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
     k.CloseHandle.argtypes = [wintypes.HANDLE]
     return k
 
@@ -80,7 +86,7 @@ class _Tree:
     """A command and every process it starts, so that all of them can be ended and waited for: a process group on Linux, a job object on Windows."""
 
     def __init__(self, cmd, **kwargs):
-        self.job = None
+        self.job, self.held = None, []
         if os.name != "nt":
             self.proc = subprocess.Popen(cmd, start_new_session=True, **kwargs)
             return
@@ -117,9 +123,34 @@ class _Tree:
             living += int(group) == self.proc.pid and state not in "ZX"
         return living
 
+    def _hold(self) -> None:
+        """Open a handle to every process the job lists. The job's count says a process has left the job, not that it has ended: it leaves the
+        count before its object is signalled, with its files still open. Only a handle opened while the job lists it can be waited on afterwards.
+        A pid can pass to another process between the list and the open, so a handle is kept only if its process is of this job."""
+        from ctypes import wintypes
+
+        slots = 64
+        while True:
+            listed = ctypes.create_string_buffer(8 + slots * ctypes.sizeof(ctypes.c_size_t))  # JOBOBJECT_BASIC_PROCESS_ID_LIST: two counts, then the pids
+            ok = self.kernel.QueryInformationJobObject(self.job, 3, listed, len(listed), None)
+            assigned, count = struct.unpack_from("II", listed, 0)
+            if ok or assigned <= slots:
+                break
+            slots = assigned + 16
+        for pid in struct.unpack_from("@%dN" % (count if ok else 0), listed, 8):
+            handle = self.kernel.OpenProcess(0x00100000 | 0x1000, False, pid)  # SYNCHRONIZE, PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                continue
+            member = wintypes.BOOL()
+            if self.kernel.IsProcessInJob(handle, self.job, ctypes.byref(member)) and member.value:
+                self.held.append(handle)
+            else:
+                self.kernel.CloseHandle(handle)
+
     def end(self, *, sleep=time.sleep) -> bool:
         """End every process of the tree and wait for them: True when none is left."""
         if self.job:
+            self._hold()  # before they are told to end: afterwards the job no longer lists them
             self.kernel.TerminateJobObject(self.job, 1)
         else:
             try:
@@ -128,7 +159,7 @@ class _Tree:
                 pass
         self.proc.wait()
         last = time.monotonic() + GONE_LIMIT_S
-        while self._living():
+        while self._living() or any(self.kernel.WaitForSingleObject(handle, 0) for handle in self.held):  # 0: that process has ended
             if time.monotonic() > last:
                 return False
             sleep(0.05)
@@ -136,8 +167,9 @@ class _Tree:
 
     def close(self) -> None:
         if self.job:
-            self.kernel.CloseHandle(self.job)
-            self.job = None
+            for handle in (*self.held, self.job):
+                self.kernel.CloseHandle(handle)
+            self.job, self.held = None, []
 
 
 def _wait(proc, timeout):

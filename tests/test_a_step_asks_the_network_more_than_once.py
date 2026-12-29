@@ -311,12 +311,82 @@ def test_the_processes_of_an_ended_command_are_gone_when_the_next_try_starts(net
     assert not hanging.child_runs(), "the child of the ended command still runs: it can still write in the repository"
 
 
+def _alive(pid):
+    if os.name == "nt":
+        import ctypes
+
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        if not handle:
+            return False
+        try:
+            return kernel.WaitForSingleObject(handle, 0) == 0x102  # WAIT_TIMEOUT: still running
+        finally:
+            kernel.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    stat = Path("/proc/%d/stat" % pid)
+    try:
+        return stat.read_text(encoding="utf-8", errors="replace").rsplit(")", 1)[1].split()[0] not in "ZX"
+    except OSError:
+        return not Path("/proc/self").exists()
+
+
+# A parent and a child that holds 50 MB and says its pid: the tree of a command that hangs, without the repository of the cases above.
+PARENT_AND_CHILD = ("import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', \"import os, time; held = b'x' * (50 << 20); print(os.getpid(), flush=True); time.sleep(120)\"], "
+                    "stdin=subprocess.DEVNULL); time.sleep(120)")
+# A job of Windows counts a process out before the process has ended, and a process with memory to give back ends later: on a PC 30 ends in 30 left such a child still there.
+ENDS = 10
+
+
+def _ended_now(pid):
+    """A question to ask once the tree is ended: has the process `pid` ended, with no wait? On Windows its handle is opened now, while it runs."""
+    if os.name != "nt":
+        return lambda: not _alive(pid)
+    import ctypes
+
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+    assert handle, "the child is not there to be watched"
+
+    def ask():
+        try:
+            return kernel.WaitForSingleObject(handle, 0) == 0  # WAIT_OBJECT_0
+        finally:
+            kernel.CloseHandle(handle)
+
+    return ask
+
+
+def test_when_the_end_of_a_tree_returns_its_processes_have_ended(network):
+    late = 0
+    for _ in range(ENDS):
+        tree = network._Tree([sys.executable, "-c", PARENT_AND_CHILD], stdout=subprocess.PIPE, text=True)
+        try:
+            ended = _ended_now(int(tree.proc.stdout.readline()))
+            assert tree.end(sleep=lambda seconds: None), "a process of the tree is still there after the limit"
+            late += not ended()
+        finally:
+            tree.end()
+            tree.proc.stdout.close()
+            tree.close()
+    assert late == 0, "%d times in %d the child had not ended when end() returned: it can still hold a lock file of git" % (late, ENDS)
+
+
 @pytest.mark.parametrize("command", [["git", "ls-remote", "--heads", "origin"], ["git", "clone", "https://example.com/r.git"], ["git", "status"]])
 def test_a_command_that_takes_no_lock_in_the_repository_removes_none(network, command):
     assert network._git_folders(command, cwd=ROOT) == []
 
 
-PINNED_SHA256 = "18d9a360751a5cc549cb20187454013c8ae981a1821af5ad6af8f2c8a4bcca00"
+PINNED_SHA256 = "37a7d4cd411a4fe84fe27a3d174b140ac6cf9888b6a7ac19150469735e3a3d13"
 
 
 def test_the_network_script_of_this_repository_is_the_pinned_copy_of_the_core():
