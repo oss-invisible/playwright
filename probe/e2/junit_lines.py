@@ -5,6 +5,9 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 
+PHRASES = ("BrowserType.launch", "has been closed", "Connection closed", "seal", "GeoIP", "tracking", "certificate", "executable",
+           "crashed", "Protocol error", "NS_ERROR", "timed out", "Timeout", "not found", "fixture", "security state", "profile",
+           "permission", "proxy", "version", "setup", "teardown", "No module named")
 found, label = Counter(), sys.argv[2]
 for case in ET.parse(sys.argv[1]).getroot().iter("testcase"):
     name = "%s::%s" % (case.get("classname"), case.get("name"))
@@ -16,7 +19,12 @@ for case in ET.parse(sys.argv[1]).getroot().iter("testcase"):
         text = (bad[0].get("message") or "") + "\n" + (bad[0].text or "")
         kind = re.match(r"[A-Za-z_.]*(?:Error|Exception|Timeout|Failed)", text)
         lines = sorted(set(re.findall(r"tests[\\/]([A-Za-z0-9_]+\.py):(\d+)", text)))
-        extra = " %s %s" % (kind.group(0) if kind else "?", ",".join("%s:%s" % hit for hit in lines[:6]))
+        # only class names, names of Python files and fixed phrases leave the machine: never the words of an error
+        classes = sorted(set(re.findall(r"\b[A-Za-z_]*(?:Error|Exception|Timeout|Failed|Closed|Refused|Mismatch)\b", text)))
+        files = re.findall(r"([A-Za-z0-9_]+\.py):(\d+)", text)
+        said = [p for p in PHRASES if p.lower() in text.lower()]
+        extra = " %s %s classes=%s files=%s phrases=%s" % (kind.group(0) if kind else "?", ",".join("%s:%s" % hit for hit in lines[:6]),
+                                                         ",".join(classes[:8]), ",".join("%s:%s" % hit for hit in files[-6:]), "|".join(said))
     if outcome != "passed" or "right_after_goto" in name:
         print("TEST %s %s %s%s" % (label, outcome, name, extra))
 print("TEST %s total %s" % (label, dict(found)))
