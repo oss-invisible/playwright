@@ -392,6 +392,58 @@ def test_the_page_of_a_hundred_scripts_is_judged_against_retail_as_it_reads(tmp_
     assert "+50.0%% from the expected value on %d machines, beyond the limit of" % (cfg["copies"] + cfg["more"]) in out
 
 
+#: A comparison with retail that is printed, and the reading said to be judged instead of it.
+SAID = {"why": "the text of the page is measured with other fonts", "run": 7, "instead": "still_nodes_made"}
+
+
+def _with_a_printed_reading():
+    pair = lambda: {"published": entry(1.0, 0.02, 0.05), "retail": entry(1.0, 0.02, 0.05)}
+    cfg = config({"linux/new-page": {"still_nodes_layout": pair(), "still_nodes_made": pair()}})
+    cfg["cases"]["linux/new-page"]["still_nodes_layout"]["retail"].update(printed=dict(SAID), between_runs=0.01, between_runs_from=[1, 2])
+    return cfg
+
+
+@pytest.mark.parametrize("line", [False, True], ids=["a-round", "the-line-of-a-release"])
+def test_a_comparison_that_is_printed_gives_no_verdict_and_says_why(tmp_path, monkeypatch, capsys, line):
+    apart = {"candidate": {"still_nodes_layout": 110.0, "still_nodes_made": 100.0}, "retail": {"still_nodes_layout": 100.0, "still_nodes_made": 100.0},
+             "published": {"still_nodes_layout": 110.0, "still_nodes_made": 100.0}}
+    assert not red_of(tmp_path, monkeypatch, _with_a_printed_reading(), lambda machine: apart, line=line, core=ENGINE_80)
+    out = capsys.readouterr().out
+    assert ("linux/new-page still_nodes_layout against retail: +10.0%% from the expected value on 3 machines, no verdict: %s (run 7); "
+            "still_nodes_made is judged against retail in its place" % SAID["why"]) in out
+    assert "still_nodes_layout against retail: red" not in out and "still_nodes_layout against retail-raw" not in out
+    assert "linux/new-page still_nodes_layout against published: equal" in out
+
+
+@pytest.mark.parametrize("reading, reference", [("still_nodes_layout", "published"), ("still_nodes_made", "retail")], ids=["its-own-published", "the-one-judged-instead"])
+def test_beside_a_comparison_that_is_printed_the_others_are_judged(tmp_path, monkeypatch, capsys, reading, reference):
+    same = {"still_nodes_layout": 100.0, "still_nodes_made": 100.0}
+    arms = {"candidate": dict(same, **{reading: 110.0}), "retail": dict(same), "published": dict(same)}
+    assert red_of(tmp_path, monkeypatch, _with_a_printed_reading(), lambda machine: arms, core=ENGINE_80)
+    assert "linux/new-page %s against %s: red" % (reading, reference) in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("change, word", [
+    (lambda r: r["still_nodes_layout"]["published"].update(printed=dict(SAID)), "only a comparison with retail is printed"),
+    (lambda r: r["still_nodes_layout"]["retail"].update(printed=True), "printed does not say why"),
+    (lambda r: r["still_nodes_layout"]["retail"]["printed"].update(why=" "), "printed does not say why"),
+    (lambda r: r["still_nodes_layout"]["retail"]["printed"].pop("run"), "printed does not say why"),
+    (lambda r: r["still_nodes_layout"]["retail"]["printed"].update(instead="still_script"), "said to be judged instead, is not judged against retail"),
+    (lambda r: r["still_nodes_layout"]["retail"]["printed"].update(instead="still_nodes_layout"), "said to be judged instead, is not judged against retail"),
+    (lambda r: r["still_nodes_made"].pop("retail"), "said to be judged instead, is not judged against retail"),
+], ids=["against-published", "a-truth", "no-reason", "no-run", "instead-of-an-unknown-reading", "instead-of-itself", "instead-of-one-retail-does-not-judge"])
+def test_a_comparison_is_printed_only_with_its_reason_its_run_and_another_reading_in_its_place(change, word):
+    cfg = _with_a_printed_reading()
+    assert judge.check_config(cfg) == []
+    change(cfg["cases"]["linux/new-page"])
+    assert any(word in line for line in judge.check_config(cfg)), judge.check_config(cfg)
+
+
+def test_the_numbers_of_the_repo_print_no_comparison_that_is_not_named_here():
+    """A comparison that gives no verdict is named here, one by one: a new one is a change of this test too."""
+    assert {key for key, value in _entries().items() if "printed" in value} == set()
+
+
 #: The readings of the page of a hundred thousand nodes.
 STILL = ("still_nodes_made", "still_nodes_layout", "still_script")
 

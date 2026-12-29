@@ -36,6 +36,11 @@ netting by it would let the same pass in the candidate. So a difference a change
 (``BEFORE_THE_FILE``). A record with no version, or a tag that is neither here nor given by origin: red. A reading that file declared nothing of is expected as the candidate is, and a line says so.
 When the published package itself stands from what was declared of it by more than the margin, a line says by how much; that is no red, and no line is printed for ``NOT_NETTED``.
 
+A COMPARISON THAT IS PRINTED. An entry against ``retail`` with ``printed`` gives no verdict, on no look and on no line: the round prints how far the candidate stands, why (``why``), the run that
+showed it (``run``) and the reading judged against retail in its place (``instead``). For a time that reads what is not the engine: the same text measured with other fonts. The comparison with the
+published package is judged as before. Only retail is printed, only with all three said, and only beside another reading of the same case that retail judges; the file of main says it, never the
+file of a branch.
+
 ON THE LINE OF A RELEASE (the workflow says it, ``LINE_OF_A_RELEASE`` is ``true``) the netted row is not enough: the package of the release is about to be published, and a declared difference that is
 no longer true passes there, since the published package carries the same. So there an entry against ``retail`` with ``between_runs`` is judged a second time as it reads (``retail-raw``: the
 candidate over its expected value, minus 1, either direction, nothing taken away), in doubt beyond the larger of ``doubt`` x sqrt(between_runs^2 + noise^2 / machines) and the margin, red the same
@@ -108,7 +113,7 @@ COPY = "published_bis"
 BARE = "bare"
 REFERENCES = ("published", "retail", BARE)
 #: What an entry of the config can say of a reading against a reference; the last two are of a share against retail (the module's ON THE LINE OF A RELEASE).
-FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified", "between_runs", "between_runs_from")
+FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified", "between_runs", "between_runs_from", "printed")
 #: What the workflow sets to ``true`` on the line of a release, and the row that judges retail there as it reads.
 LINE = "LINE_OF_A_RELEASE"
 #: The key of the config that names the readings which count from an engine, each with it.
@@ -143,6 +148,19 @@ def _run(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
+def _not_printable(reference: str, said: Any, readings: Dict[str, Any]) -> List[str]:
+    """What is wrong in the ``printed`` of an entry (the module's A COMPARISON THAT IS PRINTED)."""
+    if reference != "retail":
+        return ["only a comparison with retail is printed"]
+    if not (isinstance(said, dict) and set(said) == {"why", "run", "instead"} and isinstance(said["why"], str) and said["why"].strip() and _run(said["run"])
+            and isinstance(said["instead"], str)):
+        return ["printed does not say why, with which run, and which reading is judged instead"]
+    other = (readings.get(said["instead"]) or {}).get("retail")
+    if not other or "printed" in other:
+        return ["%s, said to be judged instead, is not judged against retail" % said["instead"]]
+    return []
+
+
 def check_config(config: Dict[str, Any]) -> List[str]:
     """What is wrong in the config."""
     out = []
@@ -175,6 +193,8 @@ def check_config(config: Dict[str, Any]) -> List[str]:
                     out.append("%s: kind is neither ratio nor ms" % where)
                 for name in sorted(set(entry) - set(FIELDS)):
                     out.append("%s: %s is not a field of an entry" % (where, name))
+                if "printed" in entry:
+                    out += ["%s: %s" % (where, wrong) for wrong in _not_printable(reference, entry["printed"], readings)]
                 if not (_number(entry.get("share")) and entry["share"] > 0):
                     out.append("%s: share is not a number over 0" % where)
                 for name in ("noise", "margin"):
@@ -471,6 +491,8 @@ def _rows(case: str, references: Dict[str, Any], bare: bool) -> List[Tuple[str, 
         counted.pop("retail", None)
     else:
         counted.pop(BARE, None)
+    if "printed" in counted.get("retail", {}):                                # the module's A COMPARISON THAT IS PRINTED
+        counted.pop("retail")
     out = list(counted.items())
     entry = counted.get("retail")
     if on_the_line() and entry and "between_runs" in entry:
@@ -707,6 +729,26 @@ def only_read(config: Dict[str, Any], records: Records, engine: int) -> List[str
     return out
 
 
+def printed_alone(config: Dict[str, Any], records: Records) -> List[str]:
+    """A line for each comparison with retail that this round prints and does not judge, on the machines of the first look, with the reason, the run and the reading judged instead."""
+    out = []
+    for case, readings in config["cases"].items():
+        machines = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1) if (case, "first", machine) in records]
+        for reading, references in readings.items():
+            entry = references.get("retail", {})
+            if "printed" not in entry:
+                continue
+            said = entry["printed"]
+            values = _deviations(machines, CANDIDATE, "retail", reading, entry, config["rounds"], case, [])
+            if not machines or len(values) != len(machines):
+                out.append("%s %s against retail: not read on every machine, no verdict" % (case, reading))
+                continue
+            scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
+            out.append("%s %s against retail: %+.1f%s from the expected value on %d machines, no verdict: %s (run %d); %s is judged against retail in its place"
+                       % (case, reading, sum(values) / len(values) * scale, unit, len(values), said["why"], said["run"], said["instead"]))
+    return out
+
+
 def _unasked(config: Dict[str, Any], records: Records, cases_again: List[str]) -> List[str]:
     """The readings nobody asked for: a case the config does not have, a machine out of its look, a second look of a case with no doubt."""
     asked = {(case, "first", machine) for case in config["cases"] for machine in range(1, config["copies"] + 1)}
@@ -826,7 +868,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     for key, is_bad in sorted(judged.items()):
         said = "in doubt, measure not finished" if is_bad is None else bad if is_bad else "equal"
         print("%s %s against %s: %s%s" % (*key, said, ", " + why[key] if key in why else ""))
-    lines = unseen(config, records, bare) + of_the_published(config, records, bare)
+    lines = unseen(config, records, bare) + of_the_published(config, records, bare) + printed_alone(config, records)
     if engine is not None and "bare_from_engine" in config:
         lines += only_read(config, records, engine)
     if engine is not None:
