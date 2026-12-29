@@ -754,7 +754,8 @@ def write_junit(folder: Path, config: Dict[str, Any], branch: Optional[Path], ju
             asked_equal = equal.get(tuple(reading.split()))
             if asked_equal:
                 _, machines, found = asked_equal
-                said_equal = [("equal", "yes" if found and found[0] == "yes" and not broken and not own else "no")]
+                # A testcase that fails is never said equal. ``said`` is all that fails THIS one: its reds, its own broken bench or missing value, the faults of the round.
+                said_equal = [("equal", "yes" if found and found[0] == "yes" and not said else "no")]
                 if found:
                     said_equal += [("deviation", "%+.1f" % (found[1] * 100)), ("deviation_ms", "%+.2f" % found[2]), ("machines", str(machines))]
                 for key, value in said_equal:

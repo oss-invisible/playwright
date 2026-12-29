@@ -1097,9 +1097,9 @@ def test_a_count_that_is_0_on_both_is_equal(tmp_path):
 def test_from_engine_80_linux_is_said_equal_to_the_engine_alone_and_windows_to_retail(tmp_path, case, against):
     cfg = dict(BARE, cases={case: BARE["cases"][CASE]})
     arms = _three(100.0, bare=100.0 if against == "bare" else 120.0, retail=100.0 if against == "retail" else 120.0, published=100.0)
-    # windows is red against bare, which is not what equal asks
+    # windows is red against bare: the deviation is still the one beside retail, and a testcase that fails is never said equal
     assert _both_looks(tmp_path, [arms] * 3, cfg=cfg, case=case, core=ENGINE_80) == ((0, 0) if against == "bare" else (10, 1))
-    assert _equality(tmp_path, case.split("/")[0], case)[:2] == ("yes", "+0.0")
+    assert _equality(tmp_path, case.split("/")[0], case)[:2] == ("yes" if against == "bare" else "no", "+0.0")
 
 
 def test_a_round_with_a_red_line_says_equal_of_nothing(tmp_path):
@@ -1116,6 +1116,53 @@ def test_a_reading_whose_bench_is_broken_is_never_said_equal(tmp_path):
     _second_look(tmp_path, _beside_retail(101.0), cfg=ALIKE, copy={READ: 130.0})
     assert _verdict_junit(tmp_path, ALIKE) == 1
     assert "the bench is broken" in _failures(tmp_path, "linux")["%s %s" % (CASE, READ)]
+    assert _said(tmp_path)["%s %s" % (CASE, READ)]["equal"] == "no"
+
+
+#: Two readings of one case, ``dom_content_loaded`` before ``load`` in the order the junit is built.
+TWO_ALIKE = config({CASE: {READ: ALIKE["cases"][CASE][READ], "load": ALIKE["cases"][CASE][READ]}})
+
+
+def _two_readings(read, load):
+    """``_beside_retail`` for the two readings of TWO_ALIKE, ours being ``read`` and ``load``."""
+    return {name: {READ: values[READ], "load": other[name]["load"]} for other in [_beside_retail(load, reading="load")] for name, values in _beside_retail(read).items()}
+
+
+@pytest.mark.parametrize("sick, healthy", [(READ, "load"), ("load", READ)], ids=["sick_first", "sick_last"])
+def test_a_broken_bench_says_no_equality_for_its_reading_and_for_no_other(tmp_path, sick, healthy):
+    for machine, value in enumerate((101.0, 104.0, 107.0), 1):
+        write(tmp_path / "readings", CASE, "first", machine, _two_readings(value, value), TWO_ALIKE["rounds"])
+    _second_look(tmp_path, _two_readings(101.0, 101.0), cfg=TWO_ALIKE, copy={sick: 130.0, healthy: 101.0})
+    assert _verdict_junit(tmp_path, TWO_ALIKE) == 1
+    said, failures = _said(tmp_path), _failures(tmp_path, "linux")
+    assert "the bench is broken" in failures["%s %s" % (CASE, sick)]
+    assert failures["%s %s" % (CASE, healthy)] is None
+    assert said["%s %s" % (CASE, sick)]["equal"] == "no"
+    assert said["%s %s" % (CASE, healthy)]["equal"] == "yes"
+
+
+@pytest.mark.parametrize("sick, healthy", [(READ, "load"), ("load", READ)], ids=["sick_first", "sick_last"])
+def test_a_missing_value_says_no_equality_for_its_reading_and_for_no_other(tmp_path, sick, healthy):
+    for machine in (1, 2, 3):
+        arms = _two_readings(101.0, 101.0)
+        if machine == 2:
+            del arms["published"][sick]          # equality is read beside retail, which is all there
+        write(tmp_path / "readings", CASE, "first", machine, arms, TWO_ALIKE["rounds"])
+    assert _verdict_junit(tmp_path, TWO_ALIKE) == 1
+    said, failures = _said(tmp_path), _failures(tmp_path, "linux")
+    assert failures["%s %s" % (CASE, sick)] is not None
+    assert failures["%s %s" % (CASE, healthy)] is None
+    assert said["%s %s" % (CASE, sick)]["equal"] == "no"
+    assert said["%s %s" % (CASE, healthy)]["equal"] == "yes"
+
+
+def test_a_testcase_that_fails_is_never_said_equal(tmp_path):
+    arms = dict(_beside_retail(103.0), published={READ: 90.0})          # 3% from retail, 14% from the published package
+    for machine in (1, 2, 3):
+        write(tmp_path / "readings", CASE, "first", machine, arms, ALIKE["rounds"])
+    _second_look(tmp_path, arms, cfg=ALIKE)
+    assert _verdict_junit(tmp_path, ALIKE) == 1
+    assert "red against published" in _failures(tmp_path, "linux")["%s %s" % (CASE, READ)]
     assert _said(tmp_path)["%s %s" % (CASE, READ)]["equal"] == "no"
 
 
