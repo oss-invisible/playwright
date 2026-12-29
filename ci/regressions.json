@@ -10723,5 +10723,27 @@
   "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_a_list_of_matches_waits_for_the_utility_world_with_no_limit.py::test_the_wait_for_the_world_of_a_list_in_an_element_has_no_limit",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A list of the matches inside an element gave up after ten seconds waiting for the utility world, although its command has no time limit",
+  "fix": "oss-invisible/playwright@d3097e1844f3045c4b05c77fc7e1ca4e0dc894c1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_a_list_of_matches_waits_for_the_utility_world_with_no_limit.py::test_a_page_that_closes_while_the_list_waits_for_the_world_ends_the_command_with_the_close",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A list of the matches inside an element waiting for the utility world of a page that closed did not end with the error of the close",
+  "fix": "oss-invisible/playwright@d3097e1844f3045c4b05c77fc7e1ca4e0dc894c1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
  }
 ]
