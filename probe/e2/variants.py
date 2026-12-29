@@ -33,12 +33,12 @@ VARIANTS = {
     "ours": (),
     # probe/e1: the head with one change in the driver, its texts in the file named by VARIANTS_FILE
     "b": (),
-    "ba": (),
+    "bc": (),
     "bare": NO_PAGE_ACTORS,
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {"b": "b", "ba": "ba"}
+TEXTS = {"b": "b", "bc": "bc"}
 
 
 def entries(data):
