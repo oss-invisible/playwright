@@ -161,9 +161,10 @@ def test_two_times_are_equal_within_the_margin_or_under_a_step_of_the_clock(tmp_
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
-@pytest.mark.parametrize("ours_ms, red", [(1.41, False), (2.0, True)], ids=["within-the-margin", "over-the-margin-under-1-ms"])
-def test_the_isolated_page_of_a_thousand_nodes_is_told_apart_by_its_own_finer_clock(tmp_path, monkeypatch, ours_ms, red):
-    """1.4 ms to make the nodes, read in steps of 20 microseconds: a step of 1 ms would call a third more the same time."""
+@pytest.mark.parametrize("ours_ms, red", [(1.9, False), (2.3, False), (2.5, True)], ids=["0.5ms-on-1.4", "0.9ms-on-1.4", "1.1ms-on-1.4"])
+def test_the_page_of_a_thousand_nodes_is_judged_by_the_same_step_as_every_other_time(tmp_path, monkeypatch, ours_ms, red):
+    """1.4 ms to make the nodes, read in steps of 20 microseconds, and the same rule as for every time: under 1 ms or under the margin, equal. What the clock can tell apart is not what a change of
+    speed is: on a page of 100000 nodes the same work stands by -1.6% (run 52421247432), a fixed cost at the birth of the page and no speed."""
     cfg = config({"windows/new-page": {"nodes_made": {"retail": entry(1.0, 0.001, 0.05)}}})
     arms = {"retail": {"nodes_made": 1.4}, "published": {"nodes_made": 1.4}, "candidate": {"nodes_made": ours_ms}}
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
@@ -256,9 +257,8 @@ def test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_system
     assert judge.check_config(WHOLE) == []
     assert set(WHOLE["cases"]) == {"%s/%s" % (system, page) for system in ("linux", "windows") for page in ("new-page", "same-page")}
     for case, readings in WHOLE["cases"].items():
-        second_page = _hundred_scripts.READINGS + _hundred_scripts.NODES_READINGS if case.endswith("/new-page") else ()      # the two small pages are read on a new window alone
-        if case == "windows/new-page":
-            second_page += _stroked_sentence.JUDGED      # the stroked sentence is judged where retail draws text as ours does
+        second_page = tuple(name for name in judge.NOT_NETTED if name not in (*STROKED, *FRAMED)) if case.endswith("/new-page") else ()  # the small pages are read on a new window alone
+        second_page += STROKED if case == "windows/new-page" else ()                       # and the sentence stroked on a canvas on Windows alone
         alone = set(twin.TIMES) | (set() if case.endswith("/new-page") else set(FRAMED))      # what the engine alone reads
         assert set(readings) == alone | set(second_page), case
         # the engine alone reads the long page, with its frame on the arm of the same page, and no other
@@ -313,6 +313,8 @@ def test_the_line_of_a_release_reads_these_beyond_five_percent_of_retail(monkeyp
         "linux/new-page scripts_load_listening": (0.05, 0.078),
         "linux/new-page nodes_made": (0.069, 0.144),
         "linux/new-page nodes_layout": (0.088, 0.188),
+        "linux/new-page still_nodes_made": (0.05, 0.063),
+        "linux/new-page still_nodes_layout": (0.05, 0.056),
         "windows/new-page dom_content_loaded": (0.05, 0.097),
         "windows/new-page load": (0.05, 0.091),
         "windows/new-page longest_gap": (0.067, 0.133),
@@ -321,6 +323,8 @@ def test_the_line_of_a_release_reads_these_beyond_five_percent_of_retail(monkeyp
         "windows/new-page nodes_layout": (0.064, 0.129),
         "windows/new-page stroke_new": (0.069, 0.155),
         "windows/new-page stroke_same": (0.05, 0.055),
+        "windows/new-page still_nodes_made": (0.05, 0.072),
+        "windows/new-page still_nodes_layout": (0.05, 0.069),
         "windows/same-page longest_gap": (0.05, 0.076),
         "windows/same-page frame_load": (0.054, 0.104),
     }
@@ -353,10 +357,22 @@ def _beyond(cfg, case, name, reference):
     return 1.5 * _limit(cfg, case, name, reference)
 
 
+def _with_the_one_judged_instead(case, name):
+    """The config of one reading and, when its comparison with retail is printed, of the reading judged in its place too, with what each package reads of that one: as declared."""
+    said = WHOLE["cases"][case][name]["retail"].get("printed")
+    if not said:
+        return declared(case, name), {}
+    other = said["instead"]
+    of_retail = WHOLE["cases"][case][other]["retail"]
+    reads = {"candidate": 100.0, "retail": (100.0 - of_retail["fixed"]) / of_retail["share"], "published": 100.0}
+    return declared(case, name, other), {side: {other: value} for side, value in reads.items()}
+
+
 @pytest.mark.parametrize("case, name", RATIOS, ids=["%s-%s" % (case.replace("/", "-"), name) for case, name in RATIOS])
 @pytest.mark.parametrize("change", ["as-declared", "grown", "shorter-than-declared", "slower-than-published"])
 def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch, capsys, change, case, name):
-    cfg = declared(case, name)
+    cfg, beside = _with_the_one_judged_instead(case, name)
+    printed = bool(beside)
     against_retail = {"grown": 1 + _beyond(cfg, case, name, "retail"), "shorter-than-declared": 1 - _beyond(cfg, case, name, "retail")}.get(change, 1)
     against_published = 1 + _beyond(cfg, case, name, "published") if change == "slower-than-published" else 1
 
@@ -364,15 +380,17 @@ def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch
     retail = (100.0 / against_retail - of_retail["fixed"]) / of_retail["share"]
     # the published package as declared of it beside this retail, and in the last change that much faster than the candidate
     published = (of_retail["fixed"] + of_retail["share"] * retail) / against_published
-    arms = {"candidate": {name: 100.0}, "retail": {name: retail}, "published": {name: published}}
+    reads = {"candidate": 100.0, "retail": retail, "published": published}
+    arms = {side: dict(beside.get(side, {}), **{name: value}) for side, value in reads.items()}
     core = ENGINE_80 if name in judge.NOT_NETTED else ENGINE_79
     judged = "retail"
     if case.startswith("linux/") and name in FRAMED:      # read from engine 80, where on Linux the engine alone stands in for retail (the module's AGAINST ITS OWN ENGINE)
         judged, arms["bare"] = "bare", {name: retail}
-    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms, core=core) == (change != "as-declared")
+    # where retail is printed, a candidate shorter than retail is seen by the reading judged instead, which reads as declared here
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms, core=core) == (change != "as-declared" and not (printed and change == "shorter-than-declared"))
     out = capsys.readouterr().out
     # where nothing is netted, a published package that stands elsewhere says nothing of the candidate against retail
-    of_retail_red = change != "as-declared" and not (change == "slower-than-published" and name in judge.NOT_NETTED)
+    of_retail_red = not printed and change != "as-declared" and not (change == "slower-than-published" and name in judge.NOT_NETTED)
     assert ("%s %s against %s: red" % (case, name, judged) in out) == of_retail_red
     # the published package stands where it was declared to, so a candidate that grew against retail grew against it too, as far as
     # that growth passes what is allowed against the published package: its arm may be the noisier one, and its limit the wider
@@ -404,6 +422,77 @@ def test_the_page_of_a_hundred_scripts_is_judged_against_retail_as_it_reads(tmp_
     out = capsys.readouterr().out
     assert "%s %s against retail: red" % (case, name) in out
     assert "+50.0%% from the expected value on %d machines, beyond the limit of" % (cfg["copies"] + cfg["more"]) in out
+
+
+#: A comparison with retail that is printed, and the reading said to be judged instead of it.
+SAID = {"why": "the text of the page is measured with other fonts", "run": 7, "instead": "still_nodes_made"}
+
+
+def _with_a_printed_reading():
+    pair = lambda: {"published": entry(1.0, 0.02, 0.05), "retail": entry(1.0, 0.02, 0.05)}
+    cfg = config({"linux/new-page": {"still_nodes_layout": pair(), "still_nodes_made": pair()}})
+    cfg["cases"]["linux/new-page"]["still_nodes_layout"]["retail"].update(printed=dict(SAID), between_runs=0.01, between_runs_from=[1, 2])
+    return cfg
+
+
+@pytest.mark.parametrize("line", [False, True], ids=["a-round", "the-line-of-a-release"])
+def test_a_comparison_that_is_printed_gives_no_verdict_and_says_why(tmp_path, monkeypatch, capsys, line):
+    apart = {"candidate": {"still_nodes_layout": 110.0, "still_nodes_made": 100.0}, "retail": {"still_nodes_layout": 100.0, "still_nodes_made": 100.0},
+             "published": {"still_nodes_layout": 110.0, "still_nodes_made": 100.0}}
+    assert not red_of(tmp_path, monkeypatch, _with_a_printed_reading(), lambda machine: apart, line=line, core=ENGINE_80)
+    out = capsys.readouterr().out
+    assert ("linux/new-page still_nodes_layout against retail: +10.0%% from the expected value on 3 machines, no verdict: %s (run 7); "
+            "still_nodes_made is judged against retail in its place" % SAID["why"]) in out
+    assert "still_nodes_layout against retail: red" not in out and "still_nodes_layout against retail-raw" not in out
+    assert "linux/new-page still_nodes_layout against published: equal" in out
+
+
+@pytest.mark.parametrize("reading, reference", [("still_nodes_layout", "published"), ("still_nodes_made", "retail")], ids=["its-own-published", "the-one-judged-instead"])
+def test_beside_a_comparison_that_is_printed_the_others_are_judged(tmp_path, monkeypatch, capsys, reading, reference):
+    same = {"still_nodes_layout": 100.0, "still_nodes_made": 100.0}
+    arms = {"candidate": dict(same, **{reading: 110.0}), "retail": dict(same), "published": dict(same)}
+    assert red_of(tmp_path, monkeypatch, _with_a_printed_reading(), lambda machine: arms, core=ENGINE_80)
+    assert "linux/new-page %s against %s: red" % (reading, reference) in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("change, word", [
+    (lambda r: r["still_nodes_layout"]["published"].update(printed=dict(SAID)), "only a comparison with retail is printed"),
+    (lambda r: r["still_nodes_layout"]["retail"].update(printed=True), "printed does not say why"),
+    (lambda r: r["still_nodes_layout"]["retail"]["printed"].update(why=" "), "printed does not say why"),
+    (lambda r: r["still_nodes_layout"]["retail"]["printed"].pop("run"), "printed does not say why"),
+    (lambda r: r["still_nodes_layout"]["retail"]["printed"].update(instead="still_script"), "said to be judged instead, is not judged against retail"),
+    (lambda r: r["still_nodes_layout"]["retail"]["printed"].update(instead="still_nodes_layout"), "said to be judged instead, is not judged against retail"),
+    (lambda r: r["still_nodes_made"].pop("retail"), "said to be judged instead, is not judged against retail"),
+], ids=["against-published", "a-truth", "no-reason", "no-run", "instead-of-an-unknown-reading", "instead-of-itself", "instead-of-one-retail-does-not-judge"])
+def test_a_comparison_is_printed_only_with_its_reason_its_run_and_another_reading_in_its_place(change, word):
+    cfg = _with_a_printed_reading()
+    assert judge.check_config(cfg) == []
+    change(cfg["cases"]["linux/new-page"])
+    assert any(word in line for line in judge.check_config(cfg)), judge.check_config(cfg)
+
+
+def test_the_numbers_of_the_repo_print_no_comparison_that_is_not_named_here():
+    """A comparison that gives no verdict is named here, one by one: a new one is a change of this test too."""
+    assert {key for key, value in _entries().items() if "printed" in value} == {("linux/new-page", "still_system_nodes_layout", "retail")}
+
+
+#: The readings of the page of a hundred thousand nodes: the three of the page in one web font, and the layout of the same page in the fonts of the system.
+STILL = ("still_nodes_made", "still_nodes_layout", "still_script", "still_system_nodes_layout")
+
+
+@pytest.mark.parametrize("case", ["linux/new-page", "windows/new-page"], ids=["linux", "windows"])
+@pytest.mark.parametrize("name", STILL)
+def test_the_numbers_of_the_repo_see_a_tenth_more_on_the_page_of_a_hundred_thousand_nodes(tmp_path, monkeypatch, capsys, case, name):
+    """A tenth more than retail and the published package read is red on each of the readings, on the first and the second look of a round of engine 80. In the fonts of the system on Linux retail
+    is printed, so the red there is the one against the published package, which lays out the same fonts."""
+    cfg, beside = _with_the_one_judged_instead(case, name)
+    same = {side: dict(beside.get(side, {}), **{name: 100.0}) for side in ("candidate", "retail", "published")}
+    assert not red_of(tmp_path / "equal", monkeypatch, cfg, lambda machine: same, core=ENGINE_80)
+    capsys.readouterr()
+    more = dict(same, candidate=dict(same["candidate"], **{name: 110.0}))
+    assert red_of(tmp_path / "more", monkeypatch, cfg, lambda machine: more, core=ENGINE_80)
+    printed = (case, name) == ("linux/new-page", "still_system_nodes_layout")
+    assert "%s %s against %s: red" % (case, name, "published" if printed else "retail") in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("retail_ms", [10.0, 100.0], ids=["a-fast-machine", "a-slow-machine"])
@@ -1198,10 +1287,11 @@ def test_two_times_under_a_step_of_the_page_clock_are_equal_whatever_their_share
     assert _equality(tmp_path) == ("yes", "+6.0", "+0.60", "3")
 
 
-def test_on_a_cross_origin_isolated_page_the_step_is_the_one_of_its_clock(tmp_path):
+@pytest.mark.parametrize("ours, theirs, said", [(0.53, 0.5, ("yes", "+6.0", "+0.03", "3")), (21.4, 20.0, ("no", "+7.0", "+1.40", "3"))], ids=["6-percent-and-30-us", "7-percent-and-1.4-ms"])
+def test_on_a_cross_origin_isolated_page_the_step_is_the_same_1_ms(tmp_path, ours, theirs, said):
     cfg = config({CASE: {"nodes_made": {"published": entry(1.0, 0.032, 0.09), "retail": entry(1.0, 0.034, 0.09)}}})
-    assert _both_looks(tmp_path, [_beside_retail(0.53, 0.5, "nodes_made")] * 3, cfg=cfg) == (0, 0)  # 6% and 30 microseconds, over the 20 of that clock
-    assert _equality(tmp_path, read="nodes_made") == ("no", "+6.0", "+0.03", "3")
+    assert _both_looks(tmp_path, [_beside_retail(ours, theirs, "nodes_made")] * 3, cfg=cfg) == (0, 0)  # inside the margin of 9%: no red either way
+    assert _equality(tmp_path, read="nodes_made") == said
 
 
 def test_a_count_that_is_0_on_both_is_equal(tmp_path):
