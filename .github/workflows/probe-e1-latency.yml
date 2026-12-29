@@ -1,12 +1,10 @@
 name: probe-e1-latency
 
-# Second round: where the time between `gpq` and `gp` goes on the scenes with frames (`gpn`: the listener asks less;
-# `gpn` muted; `gpa`: one pass and one write a turn) and in the first command (`gpt`: marks; `gpl`: modules early).
-# Does a page load as fast as with no page actors when nothing of the driver is made in its process until the client
-# asks? Copies of one build: `b` (the base), `gp` (the parent says commit, load, ready and navigations from the web
-# progress), `gpq` (gp without that listener), against the package without page actors and Mozilla's release; and the
-# events a client hears with `b` and `gp`. The texts are not in this repository: they are read at a fixed commit of the
-# private one, used and removed in the same step. `refusal` gives the script a file with one count wrong on purpose.
+# How much of a browser's start and of the first command to a new page is the script cache a used profile has: a new
+# profile against a new profile with the `startupCache/` of a session before, for the package without page actors, for
+# `b` (the base) and for `gp` (the parent says commit, load, ready and navigations), and Mozilla's release on a new and
+# on a used profile. The texts of the copies are not in this repository: they are read at a fixed commit of the private
+# one, used and removed in the same step. Six jobs.
 
 on:
   push:
@@ -29,74 +27,14 @@ env:
   VARIANTS_SHA: 37910698745966ed228f5583b77e85f076bf4576
 
 jobs:
-  refusal:
-    name: a wrong count is refused
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: A read token for the archive
-        id: read
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
-          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
-          owner: oss-invisible
-          repositories: engine
-          permission-actions: read
-      - name: A read token for the texts of the private arms
-        id: texts
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
-          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
-          owner: oss-invisible
-          repositories: engine
-          permission-contents: read
-      - name: The archive under test
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: asset-linux-x86_64
-          path: art
-          run-id: ${{ env.BUILD_RUN }}
-          github-token: ${{ steps.read.outputs.token }}
-          repository: oss-invisible/engine
-      - name: The script refuses and names the arm only
-        shell: bash
-        env:
-          TEXTS_TOKEN: ${{ steps.texts.outputs.token }}
-        run: |
-          set -euo pipefail
-          mkdir ff
-          set -- art/firefox-*-stealth-linux-x86_64.*
-          tar xzf "$1" -C ff
-          copies="$RUNNER_TEMP/copies"
-          texts="$RUNNER_TEMP/variants.json"
-          trap 'rm -f "$texts"' EXIT
-          curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
-            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
-          python -I -c "import json,sys; d=json.load(open(sys.argv[1],encoding='utf-8')); d['head'][0][3]+=1; json.dump(d,open(sys.argv[1],'w',encoding='utf-8'))" "$texts" > /dev/null 2>&1
-          set +e
-          VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
-          code=$?
-          set -e
-          rm -f "$texts"
-          # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp|gpq|gpn|gpa|gpt|gpl|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
-          grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
-          echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
-          [ "$code" = 1 ]
-          grep -qE '^head: conto diverso' "$RUNNER_TEMP/copies.out"
   smoke:
-    needs: refusal
-    name: smoke ${{ matrix.scenario }} ${{ matrix.leg }}
+    name: smoke ${{ matrix.leg }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 10
       matrix:
-        scenario: [frame-cross, frame-many, frame-four, raf-four, cmd-new]
+        scenario: [both]
         leg: [win-x86_64]
         machine: [1]
     env:
@@ -233,14 +171,19 @@ jobs:
           set -uo pipefail
           set +e
           # Only the TRIAL rows (numbers and names of arms) leave the machine: the rest of the output stays in it.
-          cmd=(python probe/e2/parts.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }})
-          if [ "$GITHUB_JOB" = smoke ]; then cmd+=(--smoke); fi
-          if [ "$RUNNER_OS" = Windows ]; then
-            "${cmd[@]}" > "$RUNNER_TEMP/run.out" 2>&1
-          else
-            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/run.out" 2>&1
-          fi
-          code=$?
+          scenarios=${{ matrix.scenario }}
+          if [ "$scenarios" = both ]; then scenarios="start cmd-new"; fi
+          code=0
+          : > "$RUNNER_TEMP/run.out"
+          for scenario in $scenarios; do
+            cmd=(python probe/e2/parts.py --scenario "$scenario" --machine ${{ matrix.machine }})
+            if [ "$GITHUB_JOB" = smoke ]; then cmd+=(--smoke); fi
+            if [ "$RUNNER_OS" = Windows ]; then
+              "${cmd[@]}" >> "$RUNNER_TEMP/run.out" 2>&1 || code=1
+            else
+              dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" >> "$RUNNER_TEMP/run.out" 2>&1 || code=1
+            fi
+          done
           grep '^TRIAL ' "$RUNNER_TEMP/run.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > probe.log || true
           cut -c1-600 probe.log
           echo "TRIAL rows: $(wc -l < probe.log)"
@@ -256,14 +199,13 @@ jobs:
     if: ${{ !cancelled() && needs.smoke.result != 'skipped' }}  # an arm that fails the smoke does not stop the others
     name: ${{ matrix.scenario }} ${{ matrix.leg }} ${{ matrix.machine }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
-      max-parallel: 12
       matrix:
-        scenario: [frame-cross, frame-many, frame-four, raf-four, cmd-new]
+        scenario: [start, cmd-new]
         leg: [win-x86_64]
-        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        machine: [1, 2]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -398,14 +340,19 @@ jobs:
           set -uo pipefail
           set +e
           # Only the TRIAL rows (numbers and names of arms) leave the machine: the rest of the output stays in it.
-          cmd=(python probe/e2/parts.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }})
-          if [ "$GITHUB_JOB" = smoke ]; then cmd+=(--smoke); fi
-          if [ "$RUNNER_OS" = Windows ]; then
-            "${cmd[@]}" > "$RUNNER_TEMP/run.out" 2>&1
-          else
-            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/run.out" 2>&1
-          fi
-          code=$?
+          scenarios=${{ matrix.scenario }}
+          if [ "$scenarios" = both ]; then scenarios="start cmd-new"; fi
+          code=0
+          : > "$RUNNER_TEMP/run.out"
+          for scenario in $scenarios; do
+            cmd=(python probe/e2/parts.py --scenario "$scenario" --machine ${{ matrix.machine }})
+            if [ "$GITHUB_JOB" = smoke ]; then cmd+=(--smoke); fi
+            if [ "$RUNNER_OS" = Windows ]; then
+              "${cmd[@]}" >> "$RUNNER_TEMP/run.out" 2>&1 || code=1
+            else
+              dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" >> "$RUNNER_TEMP/run.out" 2>&1 || code=1
+            fi
+          done
           grep '^TRIAL ' "$RUNNER_TEMP/run.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > probe.log || true
           cut -c1-600 probe.log
           echo "TRIAL rows: $(wc -l < probe.log)"
@@ -415,143 +362,6 @@ jobs:
         with:
           name: ${{ github.job }}-${{ matrix.scenario }}-${{ matrix.leg }}-${{ matrix.machine }}
           path: probe.log
-
-  events:
-    needs: refusal
-    name: events of pages with frames, popups and navigations
-    runs-on: windows-latest
-    timeout-minutes: 90
-    env:
-      TEMP: D:\a\_temp
-      TMP: D:\a\_temp
-      MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: A screen of the size the pages are read at
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - name: The package that drives the engine
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          repository: oss-invisible/playwright
-          ref: ${{ env.WRAPPER_REF }}
-          path: wrapper
-      - name: A read token for the archive
-        id: read
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
-          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
-          owner: oss-invisible
-          repositories: engine
-          permission-actions: read
-      - name: A read token for the texts of the private arms
-        id: texts
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
-          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
-          owner: oss-invisible
-          repositories: engine
-          permission-contents: read
-      - name: The archive under test
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: asset-win-x86_64
-          path: art
-          run-id: ${{ env.BUILD_RUN }}
-          github-token: ${{ steps.read.outputs.token }}
-          repository: oss-invisible/engine
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: "3.11"
-      - name: The package, the engine, Mozilla's release
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -m pip install --quiet "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF" ./wrapper psutil cryptography pytest
-          mkdir ff
-          set -- art/firefox-*-stealth-win-x86_64.*
-          if [ "$RUNNER_OS" = Windows ]; then
-            python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall('ff')" "$1"
-            exe=ff/firefox.exe
-          else
-            tar xzf "$1" -C ff
-            exe=ff/firefox
-          fi
-          chmod +x "$exe" 2>/dev/null || true
-          mkdir "$RUNNER_TEMP/release-dl" "$RUNNER_TEMP/release"
-          base="https://archive.mozilla.org/pub/firefox/releases/$RELEASE_VERSION"
-          if [ "$RUNNER_OS" = Windows ]; then
-            curl -fsSL --retry 4 -o "$RUNNER_TEMP/release-dl/setup.exe" "$base/win64/en-US/Firefox%20Setup%20$RELEASE_VERSION.exe"
-            sha256sum "$RUNNER_TEMP/release-dl/setup.exe"
-            7z x -y -o"$RUNNER_TEMP/release" "$RUNNER_TEMP/release-dl/setup.exe" > /dev/null
-            rm -f "$RUNNER_TEMP/release/core/updater.exe"
-            release="$(cygpath -w "$RUNNER_TEMP/release/core/firefox.exe")"
-            grep -E '^(Version|BuildID)=' "$RUNNER_TEMP/release/core/application.ini"
-            echo "FF_EXE=$(cygpath -w "$PWD/$exe")" >> "$GITHUB_ENV"
-          else
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq xvfb dbus-x11 openbox libxtst6 > /dev/null
-            python -m playwright install-deps firefox > /dev/null 2>&1 || true
-            curl -fsSL --retry 4 -o "$RUNNER_TEMP/release-dl/firefox.tar.xz" "$base/linux-x86_64/en-US/firefox-$RELEASE_VERSION.tar.xz"
-            sha256sum "$RUNNER_TEMP/release-dl/firefox.tar.xz"
-            tar -xJf "$RUNNER_TEMP/release-dl/firefox.tar.xz" -C "$RUNNER_TEMP/release"
-            rm -f "$RUNNER_TEMP/release/firefox/updater"
-            release="$RUNNER_TEMP/release/firefox/firefox"
-            grep -E '^(Version|BuildID)=' "$RUNNER_TEMP/release/firefox/application.ini"
-            echo "FF_EXE=$PWD/$exe" >> "$GITHUB_ENV"
-          fi
-          echo "INVPW_RETAIL_FIREFOX=$release" >> "$GITHUB_ENV"
-      - name: The inputs of a launch (seal, key, GeoIP database, certificates)
-        shell: bash
-        env:
-          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
-          TEXTS_TOKEN: ${{ steps.texts.outputs.token }}
-        run: |
-          set -euo pipefail
-          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
-          echo "INVISIBLE_CORE_AUTOFIX=off" >> "$GITHUB_ENV"
-          echo "INVISIBLE_CORE_PIN=allow" >> "$GITHUB_ENV"
-          python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
-          copies="$RUNNER_TEMP/copies"
-          exe=firefox
-          if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; exe=firefox.exe; fi
-          texts="$RUNNER_TEMP/variants.json"
-          trap 'rm -f "$texts"' EXIT
-          curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
-            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
-          set +e
-          VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
-          code=$?
-          set -e
-          rm -f "$texts"
-          # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp|gpq|gpn|gpa|gpt|gpl|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
-          grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
-          echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
-          [ "$code" = 0 ]
-          for variant in $(cd probe/e2 && python -c "import variants; print(*variants.VARIANTS)" | tr -d '\r'); do
-            python -m invisible_core seal --binary "$copies/$variant/$exe" --tag "$SEAL_TAG" -o "$copies/$variant.seal.json"
-          done
-          echo "VARIANTS_DIR=$copies" >> "$GITHUB_ENV"
-          echo "INVISIBLE_SEAL_FILE=$copies/ours.seal.json" >> "$GITHUB_ENV"
-          (cd wrapper && python scripts/ci_lab_geoip.py build --pin ci/geoip.json)
-          (cd wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json)
-      - name: The events a client hears, with both copies
-        shell: bash
-        run: |
-          set -uo pipefail
-          timeout 60m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp gpa > "$RUNNER_TEMP/events.out" 2>&1 || true
-          grep '^EVENTS ' "$RUNNER_TEMP/events.out" | tee events.log || true
-          echo "other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/events.out" || true)"
-          [ -s events.log ]
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: events
-          path: events.log
 
   report:
     needs: [trials]

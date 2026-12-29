@@ -57,6 +57,8 @@ import re
 import statistics
 import sys
 import tempfile
+import hashlib
+import shutil
 import threading
 import time
 import traceback
@@ -74,7 +76,8 @@ LEG = "win" if WINDOWS else "linux"
 CASE = "1920x1080-dpr1.0"
 #: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
 COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours-bare": "bare",
-        "ours-gpn": "gpn", "ours-gpm": "gpn", "ours-gpa": "gpa", "ours-gpt": "gpt", "ours-gpl": "gpl"}
+        "ours-gpn": "gpn", "ours-gpm": "gpn", "ours-gpa": "gpa", "ours-gpt": "gpt", "ours-gpl": "gpl",
+        "ours-b-warm": "b", "ours-gp-warm": "gp", "ours-bare-warm": "bare"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -94,13 +97,17 @@ ATTACHED = CLIENT_ARMS + ("ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl")
 #: scenes in which the client gives commands to the page it measures: the arms it can drive
 DRIVEN_ARMS = ("ours-b", "ours-gp")
 #: the first command: today, parent-only, parent-only with marks, parent-only with the modules loaded before
-COMMAND_ARMS = ("ours-b", "ours-gp", "ours-gpt", "ours-gpl")
+COMMAND_ARMS = ("ours-b", "ours-b-warm", "ours-gp", "ours-gp-warm", "ours-bare", "ours-bare-warm")
+#: the start of a browser: a new profile against a new profile with the script cache of a session before; Mozilla's
+#: release with a new profile and with the whole profile of a session before
+START_ARMS = ("ours-bare", "ours-bare-warm", "ours-gp", "ours-gp-warm", "retail", "retail-used")
+START_READINGS = ("launch", "first_page", "first_ask")
 #: B, B making the actor of a window.open() in the loop of the call, no actors, retail
 WOPEN_ARMS = ("ours-b", "ours-bo", "ours-bare", "retail")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
 #: f290p-*, framep-*: the page of f290-*, frame-*, with the time of the pieces of one arm
 PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
-ARMS_OF = {"wopen": SCENE_ARMS, "long-same": SCENE_ARMS, "long-cold": SCENE_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FRAME_ARMS, "frame-many": FRAME_ARMS, "frame-four": FRAME_ARMS, "raf-four": FRAME_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": COMMAND_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
+ARMS_OF = {"wopen": SCENE_ARMS, "long-same": SCENE_ARMS, "long-cold": SCENE_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FRAME_ARMS, "frame-many": FRAME_ARMS, "frame-four": FRAME_ARMS, "raf-four": FRAME_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": COMMAND_ARMS, "start": START_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
            "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS, "framep-same": PIECE_ARMS, "framep-script": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
@@ -110,7 +117,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"wopen": (16, 60), "long-cold": (10, 30), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 30), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (8, 20), "append": (10, 30), "ask": (5, 20)}
+TURNS = {"wopen": (16, 60), "long-cold": (10, 30), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 30), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (12, 36), "start": (8, 32), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -926,11 +933,15 @@ def first_command(scenario, machine, failed):
                 marks={name: round(middle([g[name] for g in groups if name in g]), 3) for name in names})
 
     try:
+        stashes = {}
         for arm in arms:
             try:
                 own[arm] = Own()
+                if arm.endswith("-warm") and COPY[arm] not in stashes:
+                    stashes[COPY[arm]] = warm_ours(COPY[arm], site.url("/page"))
                 with with_variables({"E2_MARKS": str(marks_file)} if arm == "ours-gpt" else {}):
-                    own[arm].open(arm)
+                    with seeded(stashes[COPY[arm]] if arm.endswith("-warm") else None):
+                        own[arm].open(arm)
             except Exception as error:  # noqa: BLE001
                 failed.add(arm, error)
         take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
@@ -939,6 +950,252 @@ def first_command(scenario, machine, failed):
             browser.close()
         site.__exit__(None, None, None)
     return [arm for arm in arms if not times["rest"][CMD_READINGS[0]][arm]]
+
+
+# --- the script cache of a session before ----------------------------------------------------------------------------
+
+#: the folder whose cache the next launch of ours gets, and the ms the copy of it took
+SEED = {"stash": None, "copied": 0.0}
+#: seconds a session lives before it ends: the caches are written after the browser has been idle and on a timer
+WARM_S = (45, 30)
+
+
+def copy_cache(stash, profile):
+    """The cache folder and the file that says which build wrote it: without the second Firefox throws the first away."""
+    shutil.copytree(Path(stash) / "startupCache", Path(profile) / "startupCache")
+    shutil.copy2(Path(stash) / "compatibility.ini", Path(profile) / "compatibility.ini")
+
+
+@contextlib.contextmanager
+def seeded(stash):
+    """The launches of ours inside the block start on a profile that has the cache of ``stash``. The copy is made after
+    the client has built the command line, so the browser is started with the same arguments as on a new profile."""
+    from invisible_core.juggler import connection
+
+    name = "_spawn_windows" if WINDOWS else "_spawn_posix"
+    spawn = getattr(connection, name)
+
+    def with_cache(executable, argv, env):
+        began = time.perf_counter()
+        copy_cache(stash, argv[argv.index("-profile") + 1])
+        SEED["copied"] = (time.perf_counter() - began) * 1000
+        return spawn(executable, argv, env)
+
+    SEED["copied"] = 0.0
+    if stash is None:
+        yield
+        return
+    setattr(connection, name, with_cache)
+    try:
+        yield
+    finally:
+        setattr(connection, name, spawn)
+
+
+def keep_cache(profile, who):
+    stash = Path(tempfile.mkdtemp(prefix="e2-stash-"))
+    cache = Path(profile) / "startupCache"
+    assert cache.is_dir() and (Path(profile) / "compatibility.ini").is_file(), "%s wrote no cache" % who
+    copy_cache(profile, stash)
+    return stash
+
+
+def warm_ours(copy, url):
+    """A session of the copy that reads a page, lives long enough to write its caches and ends; what it wrote."""
+    profile = tempfile.mkdtemp(prefix="e2-warm-")
+    own = Own()
+    try:
+        own.open("ours-" + copy, profile_dir=profile)
+
+        def steps():
+            for seconds in WARM_S:
+                page = own.browser.new_page()
+                page.goto(url)
+                page.evaluate("performance.now()")
+                threading.Event().wait(seconds)
+                page.close()
+
+        own.call(steps)
+    finally:
+        own.close()
+    return keep_cache(profile, copy)
+
+
+def said_about(scenario, machine, who, stash, port):
+    """What is in a cache folder, and whether its bytes name this machine, this session or a site it read."""
+    needles = {"temp": tempfile.gettempdir(), "computer": os.environ.get("COMPUTERNAME") or os.uname().nodename,
+               "user": os.environ.get("USERNAME") or os.environ.get("USER") or "", "engine": os.environ.get("VARIANTS_DIR") or "",
+               "site": "127.0.0.1:%d" % port, "warm": "e2-warm-", "retail": "invpw-retail-"}
+    for path in sorted((Path(stash) / "startupCache").iterdir()):
+        data = path.read_bytes()
+        found = {label: data.count(text.encode("utf-8")) + data.count(text.encode("utf-16-le"))
+                 for label, text in needles.items() if len(text) > 3}
+        row(kind="cache", scenario=scenario, machine=machine, who=who, file=path.name, size=len(data),
+            sha=hashlib.sha256(data).hexdigest()[:16], juggler=data.count(b"juggler"),
+            found={label: n for label, n in found.items() if n})
+
+
+#: what the startup cache answered since the browser started
+HITS_JS = """return ["HitMemory", "HitDisk", "Miss"].map(k => Glean.startupCache.requests[k].testGetValue() || 0);"""
+
+
+def used_retail(binary, stash):
+    """A retail session on a new profile, or on a copy of the whole profile ``stash``; ``launch_ms`` is the time from
+    the start of the process to a Marionette session, the port read every 10 ms."""
+    import webfont_probe
+    from _retail_reference import RETAIL_FOCUS_PREFS, RetailSession
+    from _window_origin import CASES
+
+    class Used(RetailSession):
+        launch_ms = None
+
+        def _launch(self, env, extra=()):
+            if stash is not None:
+                shutil.copytree(stash, self._profile, dirs_exist_ok=True)
+
+            def soon(profile=None, timeout=120.0):
+                end = time.time() + timeout
+                while time.time() < end:
+                    try:
+                        found = re.search(r"\d+", (Path(profile) / "MarionetteActivePort").read_text("utf-8"))
+                    except OSError:
+                        found = None
+                    if found and int(found.group()) > 0:
+                        return int(found.group())
+                    time.sleep(0.01)
+                raise OSError("no Marionette port in %.0f s" % timeout)
+
+            read = webfont_probe.marionette_active_port
+            webfont_probe.marionette_active_port = soon
+            try:
+                began = time.perf_counter()
+                super()._launch(env, extra)
+                self.launch_ms = (time.perf_counter() - began) * 1000
+            finally:
+                webfont_probe.marionette_active_port = read
+
+    return Used(binary, CASES[CASE][0], prefs=dict(RETAIL_FOCUS_PREFS), hidden=True)
+
+
+def warm_retail(binary, url):
+    """A whole profile of Mozilla's release after a session that read a page and ended."""
+    from _retail_reference import RetailDriver
+
+    stash = Path(tempfile.mkdtemp(prefix="e2-used-"))
+    reference = used_retail(binary, None)
+    with reference:
+        driver = RetailDriver(reference)
+        for seconds in WARM_S:
+            driver.goto(url)
+            threading.Event().wait(seconds)
+        reference.quit()
+        reference._marionette.close()
+        reference._marionette = None
+        assert (Path(reference._profile) / "startupCache").is_dir(), "the release wrote no cache"
+        shutil.copytree(reference._profile, stash, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("parent.lock", "lock", ".parentlock", "MarionetteActivePort"))
+    return stash
+
+
+def start(scenario, machine, failed):
+    """The time a browser takes to start, then to show its first page and to answer its first question."""
+    import _marionette
+    import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as case
+    from _retail_reference import RetailDriver, retail_executable
+    from _stock_twin import PRODUCT_FOCUS_PREFS
+
+    arms = ARMS_OF[scenario]
+    site = served(case, {"/page": ANIMATED_PAGE.encode("utf-8")})
+    site.__enter__()
+    url = site.url("/page")
+    port = int(url.split(":")[2].split("/")[0])
+    times = {phase: {reading: {arm: [] for arm in arms} for reading in START_READINGS} for phase in ("fresh", "rest")}
+    stashes = {}
+
+    def visit_ours(arm):
+        own, got = Own(), {}
+        try:
+            with seeded(stashes[COPY[arm]] if arm.endswith("-warm") else None):
+                began = time.perf_counter()
+                own.open(arm)
+                got["launch"] = (time.perf_counter() - began) * 1000 - SEED["copied"]
+
+            def steps():
+                began = time.perf_counter()
+                page = own.browser.new_context().new_page()
+                page.goto(url)
+                got["first_page"] = (time.perf_counter() - began) * 1000
+                began = time.perf_counter()
+                page.evaluate("performance.now()")
+                got["first_ask"] = (time.perf_counter() - began) * 1000
+
+            own.call(steps)
+        finally:
+            own.close()
+        return got
+
+    def visit_retail(arm):
+        got = {}
+        with used_retail(retail_executable(), stashes["retail"] if arm == "retail-used" else None) as reference:
+            got["launch"] = reference.launch_ms
+            driver = RetailDriver(reference)
+            began = time.perf_counter()
+            driver.goto(url)
+            got["first_page"] = (time.perf_counter() - began) * 1000
+            began = time.perf_counter()
+            driver.eval("performance.now()")
+            got["first_ask"] = (time.perf_counter() - began) * 1000
+        return got
+
+    def visit(arm):
+        return visit_retail(arm) if arm.startswith("retail") else visit_ours(arm)
+
+    def keep(phase, arm, got):
+        for reading in START_READINGS:
+            times[phase][reading][arm].append(got[reading])
+
+    def summarise(phase):
+        for reading in START_READINGS:
+            arm_rows(scenario, machine, phase, reading, times[phase][reading])
+
+    def hits(who, stash):
+        """One launch a kind with Marionette, to say the cache that was put there is the cache that is read."""
+        try:
+            if who.startswith("retail"):
+                with used_retail(retail_executable(), stash) as reference:
+                    said = reference.call("chrome", "WebDriver:ExecuteScript", {"script": HITS_JS, "args": []})
+            else:
+                extra = _marionette.launch(dict(PRODUCT_FOCUS_PREFS))
+                extra["profile_dir"] = tempfile.mkdtemp(prefix="e2-hits-")
+                own = Own()
+                try:
+                    with seeded(stash):
+                        own.open("ours-gp", **extra)
+                    driver = attached(extra["profile_dir"])
+                    said = driver.session.call("chrome", "WebDriver:ExecuteScript", {"script": HITS_JS, "args": []})
+                finally:
+                    own.close()
+            said = said["value"] if isinstance(said, dict) else said
+            row(kind="check", scenario=scenario, machine=machine, who=who, hit_memory_hit_disk_miss=said)
+        except Exception as error:  # noqa: BLE001  a check that cannot be made does not take the times with it
+            row(kind="check", scenario=scenario, machine=machine, who=who, error=type(error).__name__)
+
+    try:
+        try:
+            for copy in ("bare", "gp"):
+                stashes[copy] = warm_ours(copy, url)
+                said_about(scenario, machine, copy, stashes[copy], port)
+            stashes["retail"] = warm_retail(retail_executable(), url)
+            said_about(scenario, machine, "retail", stashes["retail"], port)
+        except Exception as error:  # noqa: BLE001
+            failed.add("ours-bare-warm", error)          # an arm of UNPUBLISHED: only its type leaves
+            return list(arms)
+        for who, stash in (("new", None), ("warm", stashes["gp"]), ("retail-new", None), ("retail-used", stashes["retail"])):
+            hits(who, stash)
+        take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
+    finally:
+        site.__exit__(None, None, None)
+    return [arm for arm in arms if not times["rest"][START_READINGS[0]][arm]]
 
 
 def on_every_address(case, site):
@@ -1251,6 +1508,11 @@ def long_page(scenario, machine, failed):
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
+    ("cache of a session before, no actors", "ours-bare-warm", "ours-bare"),
+    ("cache of a session before, parent-only", "ours-gp-warm", "ours-gp"),
+    ("cache of a session before, today", "ours-b-warm", "ours-b"),
+    ("Mozilla's release, used - new profile", "retail-used", "retail"),
+    ("parent-only - today, both with cache", "ours-gp-warm", "ours-b-warm"),
     ("listener narrowed - parent-only", "ours-gpn", "ours-gp"),
     ("pipe and client (gpn - muted)", "ours-gpn", "ours-gpm"),
     ("muted - without listener", "ours-gpm", "ours-gpq"),
@@ -1289,7 +1551,7 @@ def report(folder):
             elif item["kind"] == "piece":
                 key = (item["scenario"], item["phase"], item["label"])
                 pieces.setdefault(key, []).append(item)
-            elif item["kind"] in ("error", "note", "process", "check", "coverage", "profile", "handler", "self"):
+            elif item["kind"] in ("error", "note", "process", "check", "cache", "coverage", "profile", "handler", "self"):
                 others.append(item)
     for key, machines in sorted(cells.items()):
         print("== %s %s %s %s" % key)
@@ -1323,7 +1585,7 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"long-cold": long_page, "f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "cmd-new": first_command, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
+SCENARIOS = {"long-cold": long_page, "f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "cmd-new": first_command, "start": start, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 
