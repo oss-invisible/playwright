@@ -1053,6 +1053,8 @@ def launch_server(host: str = DEFAULT_HOST, port: int = 0, *,
         LocalUtilsDispatcher(server)
         browser = server.object(
             browser_type.op_launch(params)["browser"]["guid"])
+        # A served browser lives long and is ready when this returns: the end of the startup is paid here, not by its first client.
+        browser._engine_ready()
 
         class _Reported:  # what assert_wire_version reads off a Browser
             version = browser.initializer.get("version", "")

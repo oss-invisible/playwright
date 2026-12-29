@@ -8004,6 +8004,7 @@ class BrowserDispatcher(Dispatcher):
             command, body = launch_proxy_command(self.launch_proxy, exit=Exit.from_wire(json.loads(params["exit"])))
         except (KeyError, TypeError, ValueError) as exc:
             raise ProtocolException("setSessionRoad cannot be applied: %s" % exc)
+        self._engine_ready()
         self.conn.send(command, body)
         return None
 
@@ -8022,6 +8023,7 @@ class BrowserDispatcher(Dispatcher):
 
         ⛔ THE POSITION OF THE EXIT IS KEPT EVEN WHEN NO CONTEXT FOLLOWS IT (`default_location`): `location: null` in the file gives the position back to the exit, and it is the
         position of the exit now."""
+        self._engine_ready()
         live = self.live
         if live is None:
             return None
@@ -8290,10 +8292,6 @@ class BrowserDispatcher(Dispatcher):
         self._starter = ThreadStarterLease(lambda: server.thread_starter)
         conn.add_close_listener(self._starter.stop)
         conn.add_listener(self._route_browser_event)
-        # The last step of starting the browser, under what is left of the
-        # caller's `launch(timeout=)` (`Connection.startup_send`), not a
-        # bound of its own: until 0.34.0 it had 30 s whatever the caller said.
-        conn.startup_send("Browser.enable", {"attachToDefaultContext": True})
         super().__init__(server, browser_type,
                          {"version": version, "name": "firefox",
                           "browserName": "firefox"})
@@ -8316,13 +8314,32 @@ class BrowserDispatcher(Dispatcher):
         #: Who announces the end of the browser: the one that takes it first, `op_close` or the end of the engine's connection.
         self._end_lock = threading.Lock()
         self._end_claimed = False
-        # ⛔ Adoptions start HERE, not at `add_listener` above. Anything the
-        # engine attached in between predates every context (see the note on
-        # the target map): recorded for its session, never built into a page.
-        self._adopt_enabled = True
+        #: Whether a startup that failed has been said to a caller (`_engine_ready`).
+        self._startup_failure_said = False
         # ⛔ AN ENGINE THAT DIES SAYS NOTHING: no detach, no reply. Without this the client never heard `disconnected` and a wait on a
-        # download never ended. Registered last: it runs at once on a connection already gone, and needs everything above.
+        # download never ended. Registered here: it runs at once on a connection already gone, and needs everything above.
         conn.add_close_listener(self._engine_ended)
+        # The last step of starting the browser, written last: it needs everything above, its answer starts the adoptions (`_enable_answered`).
+        # ⛔ WRITTEN HERE, WAITED ON BY WHOEVER NEEDS IT (`_engine_ready`): the engine answers when Firefox has finished starting on the window
+        # of its launch line, and `launch()` does not wait for that. It is under what is left of the caller's `launch(timeout=)`
+        # (`Connection.startup_post`), not a bound of its own.
+        self._enable_wait = conn.startup_post("Browser.enable", {"attachToDefaultContext": True}, on_done=self._enable_answered)
+
+    def _enable_answered(self, reply: Any) -> None:
+        """Adoptions start HERE, on the engine's reader and so in the order of its messages, not at `add_listener`. What the engine attached before
+        it answered `Browser.enable` is the window of the launch line, Firefox's own: recorded for its session, never built into a page."""
+        self._adopt_enabled = True
+
+    def _engine_ready(self) -> None:
+        """Wait for `Browser.enable`, before the first call that needs it. A startup that failed, past the launch's `timeout` or refused, closes
+        the browser, and the caller gets why. ⛔ CALLED WITH NO LOCK AND NO PLACE HELD: it waits for the engine."""
+        try:
+            self._enable_wait()
+        except Exception:
+            self._startup_failure_said = True
+            with contextlib.suppress(Exception):
+                self.conn.close()
+            raise
 
     def _claim_the_end(self) -> bool:
         """Whether the caller is the one that announces the end of the browser: true once."""
@@ -8445,6 +8462,10 @@ class BrowserDispatcher(Dispatcher):
                         break
         if method == "Browser.attachedToTarget":
             info = params.get("targetInfo") or {}
+            if not self._adopt_enabled:
+                # The window of the launch (`_enable_answered`): nobody reads it, so nothing of its session is kept either.
+                with self._buffer_lock:
+                    self._live.add(params.get("sessionId"))
             with self._sessions_ready:
                 self._sessions[info.get("targetId")] = params.get("sessionId")
                 self._sessions_ready.notify_all()
@@ -9027,6 +9048,7 @@ class BrowserDispatcher(Dispatcher):
         # seconds after the launch when a loaded host answers slowest. Every
         # reply still ends: the engine answers, or the pipe closes and the
         # connection raises TargetClosedError at once.
+        self._engine_ready()
         result = self.conn.send("Browser.createBrowserContext",
                                 {"removeOnDetach": True}, timeout=None)
         context_id = result["browserContextId"]
@@ -9544,6 +9566,7 @@ class BrowserDispatcher(Dispatcher):
         A session with no persona file (prefs a caller wrote by hand, a machine the file refuses) has no `LiveState` and follows nothing: the three that are absent are given the
         values of the launch (`launch_values`), as the client wrote them before the server decided.
         """
+        self._engine_ready()
         with self._values_held():
             session = session_context and self.live is not None
             # docs/decisions/wrapper-18: a field present in the params was written by the user of the launch (`timezone=`, `locale=`: the client writes none of the three of its own initiative
@@ -9568,6 +9591,16 @@ class BrowserDispatcher(Dispatcher):
 
     def op_close(self, params: Dict) -> Any:
         self.close_reason = self.close_reason or params.get("reason")
+        try:
+            # A close before the first context is the first call that needs the startup: a browser that never started is said, not closed in silence.
+            # A failure already said is not said twice (`op_launch_persistent` closes the browser whose default context it could not make).
+            if not self._startup_failure_said:
+                self._engine_ready()
+        finally:
+            self._end_the_browser()
+        return None
+
+    def _end_the_browser(self) -> None:
         self.stop_persona_watch()
         # Every context closes with its browser, and the client is told about each page and context before the browser itself.
         first = self._claim_the_end()
@@ -9580,7 +9613,6 @@ class BrowserDispatcher(Dispatcher):
         if first:
             self.emit("close")
             self.dispose()
-        return None
 
 
 def _remove_path(path: str) -> None:

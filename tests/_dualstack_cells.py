@@ -1302,8 +1302,8 @@ def copy_trust_model(model: Path, profile: Path) -> Path:
 
 def prepare_ours_model(case: Dict[str, Any], model: Path, trust_model: Path, seconds: float = NIMBUS_UPDATE_SECONDS, diagnostics: Optional[Dict[str, Any]] = None) -> Dict[str, List[str]]:
     """The model of a profile of ours that comes back: ours is launched as ``open_ours`` launches it (``ours_session``: the seed and the options of the case) on a new profile made from ``trust_model`` (the files
-    ``prepare_trust_model`` made, as ``trusting_profile`` makes it), with no pref and no variable that points it at another server of Remote Settings. Ours runs with ``-silent``: its first window, and so Nimbus, is born
-    from the first page of the client (``new_page``). Ours has no Marionette, so the end of the first update is read where the browser leaves it: the profile's ``prefs.js`` on disk holds ``UPDATE_DONE_PREF`` as true, the state retail waits for in
+    ``prepare_trust_model`` made, as ``trusting_profile`` makes it), with no pref and no variable that points it at another server of Remote Settings. The client opens its first page (``new_page``),
+    as ``open_ours`` does. Ours has no Marionette, so the end of the first update is read where the browser leaves it: the profile's ``prefs.js`` on disk holds ``UPDATE_DONE_PREF`` as true, the state retail waits for in
     ``prepare_nimbus_model`` (``getBoolPref(name, false)``). The browser writes ``prefs.js`` itself shortly after a user pref changes, ``Preferences::HandleDirty``; a file that cannot be read yet is not yet. The session is then closed (a clean quit), the profile is copied into ``model`` and
     the prefs the core wrote in the profile's ``user.js`` are taken out of the model's ``prefs.js`` (``strip_prefs``) together with that file: the core writes its own at every launch. Returns the active enrollments of the two
     stores. A browser that does not get to the end of the update in ``seconds``, or a model with no enrollment or with two stores that disagree, is a ``RuntimeError``. ``diagnostics`` is filled as it goes, whatever the
@@ -2095,7 +2095,7 @@ def read_ours_prefs(case: Dict[str, Any]) -> Dict[str, Any]:
     back or the profile that trusts the CA of the lab, ``returning_profile`` / ``trusting_profile``) made once more with the four things of ``PREFS_LAUNCH_DIFFERENCES`` and no other, each of ``case["read_prefs"]`` read once in chrome
     scope as ``read_pref`` reads it for retail, and the browser closed. ``launch`` says which profile it was and lists the four differences (the record of the cell carries it). It runs OUTSIDE the run it is for (the command ``prefs``, started
     by the caller before the run) so that nothing this launch asks of the lab is in the records of the run (``World.since``), and the browser of the run itself has no Marionette. The launch opens its page (``ours_browser(...).new_page``, as the
-    run does) BEFORE the session is asked for: the wrapper starts with ``-silent``, no window exists until a page does, and ``WebDriver:NewSession`` is answered only once a window exists (the command timed out at 180 s without it)."""
+    run does) BEFORE the session is asked for: ``WebDriver:NewSession`` is answered only once the start-up has ended (with a launch that had no window, ``-silent``, the command timed out at 180 s without a page)."""
     import webfont_probe
 
     errors: List[str] = []

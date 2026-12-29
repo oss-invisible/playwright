@@ -1,8 +1,8 @@
 """A Marionette session is asked for only after the launch has a window: the twins no longer wait 300 s for an answer that cannot come.
 
-The wrapper launches the engine with ``-silent``: there is no window at start-up. Marionette's ``WebDriver:NewSession`` waits for the end of the browser's start-up, which only a window ends,
+Marionette's ``WebDriver:NewSession`` waits for the end of the browser's start-up, which only a window ends. The wrapper launched the engine with ``-silent`` (no window at start-up),
 so a test that asked for the session before its first ``new_page()`` never got its answer and the socket gave up after 300 s (the twins ``run_retail_twin`` and ``_on_ours``: every
-stock twin and every retail twin of the engine candidate, both systems). Two checks, no browser:
+stock twin and every retail twin of the engine candidate, both systems). The launch now keeps the window of ``about:blank``; the order (the page first) stays, it is the one that was measured. Two checks, no browser:
 
 1. The order is written in the signature and the call sites. ``Chrome`` takes the page of the launch as a required argument, and a scan of every test and script (ast) refuses a function that
    makes a session (``_Marionette(...)``, ``marionette_active_port(...)``, ``WebDriver:NewSession``, or a helper or class that does, found by name across the files) before the
@@ -126,8 +126,8 @@ def sessions_before_a_window(sources: Dict[str, str]) -> List[str]:
         windows = [(c.lineno, c.col_offset) for c in calls if _opens_a_window(c)]
         for call in calls:
             if asks(call) and not any(at < (call.lineno, call.col_offset) for at in windows):
-                out.append("%s:%d: %s asks for a Marionette session before any page of %s() is open (NewSession is answered only once a window exists, and the wrapper launches "
-                           "with -silent: the socket times out after 300 s); open the page first (page = browser.new_page()), then ask for the session" % (path, call.lineno, _name(call) or NEW_SESSION, function.name))
+                out.append("%s:%d: %s asks for a Marionette session before any page of %s() is open (NewSession is answered only once the start-up has ended: asked before "
+                           "a window exists, the socket times out after 300 s); open the page first (page = browser.new_page()), then ask for the session" % (path, call.lineno, _name(call) or NEW_SESSION, function.name))
     return out
 
 
@@ -248,7 +248,7 @@ def test_chrome_takes_the_page_and_nothing_makes_it_without():
 # ----------------------------------------------------------------------------------------------------------- the behaviour, on a Marionette that waits for a window
 
 class World:
-    """The engine started with ``-silent``: no window until a page is opened. ``NewSession`` is answered then, and times out as the socket does before it."""
+    """An engine with no window until a page is opened, as ``-silent`` starts it. ``NewSession`` is answered then, and times out as the socket does before it."""
 
     def __init__(self) -> None:
         self.window = False

@@ -54,8 +54,8 @@ CASES: Dict[str, str] = {
     "push": '<script>window.__push = "pending"; window.__pushStage = "start"; (async () => { if (!navigator.serviceWorker) { window.__push = "no-service-worker"; return; }'
             'window.__pushStage = "registering"; const r = await navigator.serviceWorker.register("/sw.js"); window.__pushStage = "registered";'
             'await navigator.serviceWorker.ready; window.__pushStage = "ready";'
-            # WHY THE PAGE ASKS AGAIN (run 43501478312: Linux, both schemes, stage `ready`, `pending` for 30 s; Windows passes). The launch has `-silent`
-            # (invisible_core/juggler/connection.py:1245), which means NO window at start-up (browser/components/BrowserContentHandler.sys.mjs:626,
+            # WHY THE PAGE ASKS AGAIN (run 43501478312: Linux, both schemes, stage `ready`, `pending` for 30 s; Windows passes). The launch of that run had `-silent` (the
+            # non-persistent launch no longer passes it: the ask stays as a bounded guard), which means NO window at start-up (browser/components/BrowserContentHandler.sys.mjs:626,
             # preventDefault) and Juggler declares the browser started at once (juggler/components/Juggler.js:86-88) instead of waiting for
             # `browser-idle-startup-tasks-finished` (Juggler.js:93). The first window is made by the first new page; only then does
             # `sessionstore-windows-restored` (browser/components/sessionstore/SessionStore.sys.mjs:1865) schedule BrowserGlue's idle tasks

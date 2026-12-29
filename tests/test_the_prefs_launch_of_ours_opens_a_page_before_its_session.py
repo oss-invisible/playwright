@@ -1,6 +1,6 @@
 """The launch that reads the prefs of ours (``read_ours_prefs``, the command ``prefs`` of the cells) opens a page before it asks for its Marionette session.
 
-THE KNOWN-BAD INPUT. The wrapper starts the engine with ``-silent``: there is no window at start-up, and ``WebDriver:NewSession`` is answered only once a window exists (see
+THE KNOWN-BAD INPUT. The wrapper started the engine with ``-silent``: there was no window at start-up, and ``WebDriver:NewSession`` is answered only once a window exists (see
 ``test_a_marionette_session_is_asked_after_the_first_window.py``). ``read_ours_prefs`` asked for the session as soon as the launch returned, with no page: the command ``prefs`` of the cell
 ``names-only-h3-direct-home`` ran out at 180 s on Linux (run 50515425185, ``build_prefs_launch_seconds`` 180.04, an empty ``prefs.stderr``). The measured launch (``open_ours``) opens its page first.
 
@@ -24,7 +24,7 @@ IDLE_PREF = "network.http.http3.idle_timeout"
 
 
 class Engine:
-    """The engine started with ``-silent``: no window until a page is opened; ``NewSession`` is answered then, and gives up as the socket does before it."""
+    """An engine with no window until a page is opened, as ``-silent`` starts it; ``NewSession`` is answered then, and gives up as the socket does before it."""
 
     def __init__(self) -> None:
         self.window = False

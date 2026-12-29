@@ -105,7 +105,7 @@ class Chrome:
     """Chrome scope of the browser below this process, through Marionette (the route of ``test_software_compositing_is_declared_e2e.py``).
 
     ``page`` is the page the browser of this launch already opened, and it is required on purpose: ``WebDriver:NewSession`` waits for the end of the browser's start-up, which only a window
-    ends, and the wrapper launches with ``-silent`` (no window at start-up). A session asked before the first page never gets its answer (the socket times out after 300 s). With the page
+    ends. With a launch that had no window (``-silent``), a session asked before the first page never got its answer (the socket times out after 300 s). With the page
     as an argument the wrong order cannot be written."""
 
     def __init__(self, page) -> None:
