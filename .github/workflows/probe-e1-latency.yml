@@ -30,7 +30,7 @@ jobs:
   smoke:
     name: smoke ${{ matrix.leg }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -166,6 +166,7 @@ jobs:
           python tests/_runner_animations.py
           python -c "import sys; sys.path.insert(0, 'tests'); from _runner_animations import SystemAnimations; on = SystemAnimations().on(); print('animations on:', on); sys.exit(0 if on else 1)"
       - name: The measure
+        timeout-minutes: 24
         shell: bash
         run: |
           set -uo pipefail
@@ -174,7 +175,9 @@ jobs:
           scenarios=${{ matrix.scenario }}
           if [ "$scenarios" = both ]; then scenarios="start cmd-new"; fi
           code=0
+          export E2_STACKS="$RUNNER_TEMP/stacks.txt"
           : > "$RUNNER_TEMP/run.out"
+          : > "$E2_STACKS"
           for scenario in $scenarios; do
             cmd=(python probe/e2/parts.py --scenario "$scenario" --machine ${{ matrix.machine }})
             if [ "$GITHUB_JOB" = smoke ]; then cmd+=(--smoke); fi
@@ -184,10 +187,17 @@ jobs:
               dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" >> "$RUNNER_TEMP/run.out" 2>&1 || code=1
             fi
           done
+          exit $code
+      - name: The rows
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
           grep '^TRIAL ' "$RUNNER_TEMP/run.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > probe.log || true
           cut -c1-600 probe.log
           echo "TRIAL rows: $(wc -l < probe.log)"
-          exit $code
+          # where each thread was, if a step ran long: file names, line numbers and function names only
+          grep -aE '^(Thread |Current thread )|^  File "[^"]+", line [0-9]+ in [A-Za-z0-9_<>]+.?$' "$RUNNER_TEMP/stacks.txt" | tail -n 80 || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -196,7 +206,7 @@ jobs:
 
   trials:
     needs: smoke
-    if: ${{ !cancelled() && needs.smoke.result != 'skipped' }}  # an arm that fails the smoke does not stop the others
+    if: ${{ needs.smoke.result == 'success' }}
     name: ${{ matrix.scenario }} ${{ matrix.leg }} ${{ matrix.machine }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 120
@@ -335,6 +345,7 @@ jobs:
           python tests/_runner_animations.py
           python -c "import sys; sys.path.insert(0, 'tests'); from _runner_animations import SystemAnimations; on = SystemAnimations().on(); print('animations on:', on); sys.exit(0 if on else 1)"
       - name: The measure
+        timeout-minutes: 105
         shell: bash
         run: |
           set -uo pipefail
@@ -343,7 +354,9 @@ jobs:
           scenarios=${{ matrix.scenario }}
           if [ "$scenarios" = both ]; then scenarios="start cmd-new"; fi
           code=0
+          export E2_STACKS="$RUNNER_TEMP/stacks.txt"
           : > "$RUNNER_TEMP/run.out"
+          : > "$E2_STACKS"
           for scenario in $scenarios; do
             cmd=(python probe/e2/parts.py --scenario "$scenario" --machine ${{ matrix.machine }})
             if [ "$GITHUB_JOB" = smoke ]; then cmd+=(--smoke); fi
@@ -353,10 +366,17 @@ jobs:
               dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" >> "$RUNNER_TEMP/run.out" 2>&1 || code=1
             fi
           done
+          exit $code
+      - name: The rows
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
           grep '^TRIAL ' "$RUNNER_TEMP/run.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > probe.log || true
           cut -c1-600 probe.log
           echo "TRIAL rows: $(wc -l < probe.log)"
-          exit $code
+          # where each thread was, if a step ran long: file names, line numbers and function names only
+          grep -aE '^(Thread |Current thread )|^  File "[^"]+", line [0-9]+ in [A-Za-z0-9_<>]+.?$' "$RUNNER_TEMP/stacks.txt" | tail -n 80 || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

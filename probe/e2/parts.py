@@ -50,6 +50,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import faulthandler
 import json
 import os
 import queue
@@ -151,6 +152,14 @@ return JSON.stringify(w.gBrowser.selectedBrowser.browsingContext.currentWindowGl
 def row(**values):
     values["leg"] = LEG
     print("TRIAL " + json.dumps(values, separators=(",", ":")), flush=True)
+
+
+BEGAN = time.perf_counter()
+
+
+def step(name, **more):
+    """Where the script is: with it a run that is stopped says how far it went."""
+    row(kind="step", step=name, at=round(time.perf_counter() - BEGAN, 1), **more)
 
 
 #: long-profile: {"folder": where the profiles are written, "windows": {arm: [...]}}
@@ -392,6 +401,8 @@ def take_turns(scenario, machine, visit, failed, pause, keep, summarise):
             for arm in square[turn % len(square)]:
                 if arm in failed.arms:
                     continue
+                if SMOKE:
+                    step("visit", phase=phase, arm=arm)
                 try:
                     keep(phase, arm, visit(arm))
                 except Exception as error:  # noqa: BLE001  one arm that fails leaves the others
@@ -936,6 +947,7 @@ def first_command(scenario, machine, failed):
         stashes = {}
         for arm in arms:
             try:
+                step("open", arm=arm)
                 own[arm] = Own()
                 if arm.endswith("-warm") and COPY[arm] not in stashes:
                     stashes[COPY[arm]] = warm_ours(COPY[arm], site.url("/page"))
@@ -1183,14 +1195,17 @@ def start(scenario, machine, failed):
     try:
         try:
             for copy in ("bare", "gp"):
+                step("warm", copy=copy)
                 stashes[copy] = warm_ours(copy, url)
                 said_about(scenario, machine, copy, stashes[copy], port)
+            step("warm", copy="retail")
             stashes["retail"] = warm_retail(retail_executable(), url)
             said_about(scenario, machine, "retail", stashes["retail"], port)
         except Exception as error:  # noqa: BLE001
             failed.add("ours-bare-warm", error)          # an arm of UNPUBLISHED: only its type leaves
             return list(arms)
         for who, stash in (("new", None), ("warm", stashes["gp"]), ("retail-new", None), ("retail-used", stashes["retail"])):
+            step("hits", who=who)
             hits(who, stash)
         take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
     finally:
@@ -1551,7 +1566,7 @@ def report(folder):
             elif item["kind"] == "piece":
                 key = (item["scenario"], item["phase"], item["label"])
                 pieces.setdefault(key, []).append(item)
-            elif item["kind"] in ("error", "note", "process", "check", "cache", "coverage", "profile", "handler", "self"):
+            elif item["kind"] in ("error", "note", "process", "check", "cache", "coverage", "profile", "handler", "self", "step"):
                 others.append(item)
     for key, machines in sorted(cells.items()):
         print("== %s %s %s %s" % key)
@@ -1602,6 +1617,8 @@ def main():
         report(args.report)
         return
     SMOKE = args.smoke
+    if os.environ.get("E2_STACKS"):   # file names, lines and function names of every thread, no values and no sources
+        faulthandler.dump_traceback_later(420, repeat=True, file=open(os.environ["E2_STACKS"], "a"))
     if args.scenario in ("long-profile", "hot-profile"):
         PROFILE = {"folder": tempfile.mkdtemp(prefix="e1-profile-"), "windows": {}}
         from invisible_core import environment
