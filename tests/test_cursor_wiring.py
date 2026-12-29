@@ -1158,6 +1158,26 @@ def test_the_core_we_resolve_against_decides_the_cursor_default():
 
 
 @pytest.mark.unit
+def test_the_walk_counts_for_the_first_attempt_of_an_action_only(stub_motion):
+    """The attempts of an action are the core's, inside one `run`, and what it reads of the hand is the count of THIS walk: a
+    second attempt that finds the hand where it presses sends nothing and says so, and a hover then steps beside its point,
+    as for a hand that stood still (`Actions.hover`)."""
+    page, pointer = make_pointer(seed=99, max_seconds=1.0)
+    element = page.injected.query_selector("main", "#buy")
+    point = (BOX["x"] + BOX["width"] / 2.0, BOX["y"] + BOX["height"] / 2.0)
+    gesture, counts = pointer_mod._Gesture(pointer), []
+
+    def run(position, timeout):
+        for _ in range(2):
+            chosen = gesture.choose("main", element, point, None, False)
+            counts.append(gesture.walk(point if chosen is None else (BOX["x"] + chosen["x"], BOX["y"] + chosen["y"])))
+
+    pointer.act("main", "#buy", None, 30.0, run)
+
+    assert counts[0] > 0 and counts[1] in (0, None)
+
+
+@pytest.mark.unit
 def test_the_walk_counts_for_its_own_action_only(stub_motion):
     """`walked` is False until the hand of the running action has sent the page an event, and the next action starts from False."""
     page, pointer = make_pointer(seed=99, max_seconds=1.0)
