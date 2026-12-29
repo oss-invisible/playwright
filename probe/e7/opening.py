@@ -1,7 +1,8 @@
 """Probe: what a page reads of the time a new tab takes to open, on a click.
 
-A measurement, not a test, never merged. On one machine four browsers take turns, a fresh one in each block and in a Williams
+A measurement, not a test, never merged. On one machine five browsers take turns, a fresh one in each block and in a Williams
 square: ``16`` (the package with the engine under test and the head of its driver), ``16b`` (the head with one change in it),
+``16ba`` (``16b`` with the announcement of a new page put off),
 ``bare`` (the head with no page actors) and ``retail`` (Mozilla's release, nothing driving it). In every block the opener opens a
 new tab with ``window.open`` on a click of the system's mouse, and then a link with ``target=_blank``, in turn.
 
@@ -34,13 +35,13 @@ from urllib.parse import parse_qs, urlsplit
 
 WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
-ARMS = ("16", "16b", "bare", "retail")
+ARMS = ("16", "16b", "16ba", "bare", "retail")
 #: arm -> the copy of the engine it runs (probe/e2/variants.py)
-COPY = {"16": "ours", "16b": "b", "bare": "bare"}
-#: a Williams square of the four arms
-SQUARE = ((0, 1, 3, 2), (1, 2, 0, 3), (2, 3, 1, 0), (3, 0, 2, 1))
+COPY = {"16": "ours", "16b": "b", "16ba": "ba", "bare": "bare"}
+#: a Williams design of the five arms: every arm in every place, and after every other arm, as often
+SQUARE = tuple(tuple((x + i) % 5 for x in first) for first in ((0, 1, 4, 2, 3), (3, 2, 4, 1, 0)) for i in range(5))
 FORMS = ("tab", "link")
-ROUNDS = 8
+ROUNDS = 10
 PER_FORM = 16  # openings of each way that count, in a block
 WARMUP = 4  # openings of a block that do not count
 READINGS = ("origin", "dcl", "click_dcl", "request", "req_start", "res_start")
@@ -418,7 +419,8 @@ def report(folder):
             if values:
                 mean, half = spread(values)
                 print("   ARM  %-7s %8.2f +- %5.2f ms  (machines %d)" % (arm, mean, half, len(values)))
-        for a, b in (("16", "retail"), ("16b", "retail"), ("bare", "retail"), ("16b", "16"), ("16", "bare"), ("16b", "bare")):
+        for a, b in (("16", "retail"), ("16b", "retail"), ("bare", "retail"), ("16b", "16"), ("16", "bare"), ("16b", "bare"),
+                     ("16ba", "16b"), ("16ba", "16"), ("16ba", "retail"), ("16ba", "bare")):
             pairs = [m[a] - m[b] for m in means.values() if a in m and b in m]
             if pairs:
                 mean, half = spread(pairs)
