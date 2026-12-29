@@ -23,8 +23,9 @@ gives no red and takes no equal away. No site has our engine without the client 
 round of an older engine the reading is printed on both systems and gives no verdict. A round whose records do not name one engine is red. The file of a branch says nothing about this reference.
 
 TWO TIMES ARE EQUAL WITHIN THE MARGIN OR UNDER A STEP OF THE PAGE'S CLOCK. A page reads these times in steps of 1 ms (``STEP_MS``), so there is nothing for it to read in a difference smaller than
-that: whatever its share of the time, the candidate and what is expected of it are equal when they stand by less than a step on the mean of the machines. The page of a thousand nodes is cross-origin
-isolated and reads in steps of 20 microseconds (``ISOLATED_STEP_MS``), so those are its steps. ``told_apart`` is the one place of the rule: the tests that compare two times with a margin ask it too.
+that: whatever its share of the time, the candidate and what is expected of it are equal when they stand by less than a step on the mean of the machines. The rule is one for every time, also for one a
+cross-origin isolated page reads in finer steps (the page of a thousand nodes): under 1 ms or under the margin, two times are equal. ``told_apart`` is the one place of the rule: the tests that compare
+two times with a margin ask it too.
 
 AGAINST RETAIL, WHAT THE RUN AND THE MACHINE ADD IS TAKEN AWAY. The published package reads the same page on the same machine in the same minutes. What it stands there from what was declared of
 it is not the change: the run as a whole stands apart from the run that estimated the numbers, by the same amount on all its machines, so more machines do not average it out. So the deviation
@@ -34,6 +35,11 @@ version the records name. A reading of ``NOT_NETTED`` is judged as it reads, the
 netting by it would let the same pass in the candidate. So a difference a change closed on main and no package has yet reads 0, and so does one main has since declared larger. 79.67.0 was published before the file
 (``BEFORE_THE_FILE``). A record with no version, or a tag that is neither here nor given by origin: red. A reading that file declared nothing of is expected as the candidate is, and a line says so.
 When the published package itself stands from what was declared of it by more than the margin, a line says by how much; that is no red, and no line is printed for ``NOT_NETTED``.
+
+A COMPARISON THAT IS PRINTED. An entry against ``retail`` with ``printed`` gives no verdict, on no look and on no line: the round prints how far the candidate stands, why (``why``), the run that
+showed it (``run``) and the reading judged against retail in its place (``instead``). For a time that reads what is not the engine: the same text measured with other fonts. The comparison with the
+published package is judged as before. Only retail is printed, only with all three said, and only beside another reading of the same case that retail judges; the file of main says it, never the
+file of a branch.
 
 ON THE LINE OF A RELEASE (the workflow says it, ``LINE_OF_A_RELEASE`` is ``true``) the netted row is not enough: the package of the release is about to be published, and a declared difference that is
 no longer true passes there, since the published package carries the same. So there an entry against ``retail`` with ``between_runs`` is judged a second time as it reads (``retail-raw``: the
@@ -107,7 +113,7 @@ COPY = "published_bis"
 BARE = "bare"
 REFERENCES = ("published", "retail", BARE)
 #: What an entry of the config can say of a reading against a reference; the last two are of a share against retail (the module's ON THE LINE OF A RELEASE).
-FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified", "between_runs", "between_runs_from")
+FIELDS = ("kind", "share", "fixed", "noise", "margin", "estimated", "verified", "between_runs", "between_runs_from", "printed")
 #: What the workflow sets to ``true`` on the line of a release, and the row that judges retail there as it reads.
 LINE = "LINE_OF_A_RELEASE"
 #: The key of the config that names the readings which count from an engine, each with it.
@@ -116,13 +122,11 @@ SINCE = "readings_from_engine"
 FIREFOX = "firefox_of_engine"
 RAW = "retail-raw"
 #: The readings the published package is never taken away from (the module's AGAINST RETAIL).
-NOT_NETTED = ("scripts_load", "scripts_load_listening", "nodes_made", "nodes_layout", "stroke_new", "stroke_same")
+NOT_NETTED = ("scripts_load", "scripts_load_listening", "nodes_made", "nodes_layout", "stroke_new", "stroke_same",
+              "still_nodes_made", "still_nodes_layout", "still_script", "still_system_nodes_layout", "frame_dom_content_loaded", "frame_load")
 #: One step of the clock a page reads a time with, in ms: ``privacy.resistFingerprinting.reduceTimerPrecision.microseconds`` is 1000 (modules/libpref/init/StaticPrefList.yaml), and a page that
 #: does not resist fingerprinting is clamped to it (``TimerResolution``, toolkit/components/resistfingerprinting/nsRFPService.cpp).
 STEP_MS = 1.0
-#: The step of a cross-origin isolated page, in ms, and the readings of a page that is one (the page of a thousand nodes, read by the test of the line of engine 80).
-ISOLATED_STEP_MS = 0.02
-ISOLATED_READINGS = ("nodes_made", "nodes_layout")
 #: Under this share of the reference, or under a step of the page's clock, two times are EQUAL, which is what closes a defect (the module's EQUAL).
 EQUAL_SHARE = 0.05
 #: The two-sided 95% points of Student's t by degrees of freedom, from 1; beyond the last one, the last one.
@@ -142,6 +146,19 @@ def _number(value: Any) -> bool:
 
 def _run(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _not_printable(reference: str, said: Any, readings: Dict[str, Any]) -> List[str]:
+    """What is wrong in the ``printed`` of an entry (the module's A COMPARISON THAT IS PRINTED)."""
+    if reference != "retail":
+        return ["only a comparison with retail is printed"]
+    if not (isinstance(said, dict) and set(said) == {"why", "run", "instead"} and isinstance(said["why"], str) and said["why"].strip() and _run(said["run"])
+            and isinstance(said["instead"], str)):
+        return ["printed does not say why, with which run, and which reading is judged instead"]
+    other = (readings.get(said["instead"]) or {}).get("retail")
+    if not other or "printed" in other:
+        return ["%s, said to be judged instead, is not judged against retail" % said["instead"]]
+    return []
 
 
 def check_config(config: Dict[str, Any]) -> List[str]:
@@ -176,6 +193,8 @@ def check_config(config: Dict[str, Any]) -> List[str]:
                     out.append("%s: kind is neither ratio nor ms" % where)
                 for name in sorted(set(entry) - set(FIELDS)):
                     out.append("%s: %s is not a field of an entry" % (where, name))
+                if "printed" in entry:
+                    out += ["%s: %s" % (where, wrong) for wrong in _not_printable(reference, entry["printed"], readings)]
                 if not (_number(entry.get("share")) and entry["share"] > 0):
                     out.append("%s: share is not a number over 0" % where)
                 for name in ("noise", "margin"):
@@ -365,14 +384,14 @@ class _OfReading(str):
         return out
 
 
-def told_apart(difference_ms: float, step_ms: float = STEP_MS) -> bool:
+def told_apart(difference_ms: float) -> bool:
     """Whether a page can tell apart two times ``difference_ms`` from each other (the module's TWO TIMES ARE EQUAL)."""
-    return abs(difference_ms) >= step_ms
+    return abs(difference_ms) >= STEP_MS
 
 
-def _apart(differences: List[float], reading: str) -> bool:
-    """``told_apart`` of the mean of the machines' differences, with the step of the clock of the page that reads ``reading``."""
-    return told_apart(sum(differences) / len(differences), ISOLATED_STEP_MS if reading in ISOLATED_READINGS else STEP_MS)
+def _apart(differences: List[float]) -> bool:
+    """``told_apart`` of the mean of the machines' differences."""
+    return told_apart(sum(differences) / len(differences))
 
 
 def _deviations(records: List[Dict[str, Any]], browser: str, against: str, reading: str, entry: Dict[str, Any], rounds: int, where: str, problems: List[str],
@@ -472,6 +491,8 @@ def _rows(case: str, references: Dict[str, Any], bare: bool) -> List[Tuple[str, 
         counted.pop("retail", None)
     else:
         counted.pop(BARE, None)
+    if "printed" in counted.get("retail", {}):                                # the module's A COMPARISON THAT IS PRINTED
+        counted.pop("retail")
     out = list(counted.items())
     entry = counted.get("retail")
     if on_the_line() and entry and "between_runs" in entry:
@@ -491,7 +512,7 @@ def _beyond(deviations: List[float], differences: List[float], reading: str, ent
     """Whether the machines stand from the expected value by more than ``factor`` x their noise / sqrt(machines), than the margin, and by a step of the page's clock or more."""
     deviation = sum(deviations) / len(deviations)
     limit = _limit(entry, factor, len(deviations), reference)
-    return (deviation if reference == "published" else abs(deviation)) > limit and _apart(differences, reading)
+    return (deviation if reference == "published" else abs(deviation)) > limit and _apart(differences)
 
 
 #: Against each reference, what a reading has to do to be green.
@@ -563,12 +584,11 @@ def _equality(machines: List[Dict[str, Any]], reading: str, against: str, rounds
             return None
         times.append(ours - theirs)
         shares.append(0.0 if ours == theirs else ours / theirs - 1 if theirs > 0 else 1.0)
-    step = ISOLATED_STEP_MS if reading in ISOLATED_READINGS else STEP_MS
     share, ms = sum(shares) / len(shares), sum(times) / len(times)
     wide_share, wide_ms = (_half_interval(shares), _half_interval(times)) if first_look_alone else (0.0, 0.0)
-    if not told_apart(abs(ms) + wide_ms, step) or abs(share) + wide_share < EQUAL_SHARE:
+    if not told_apart(abs(ms) + wide_ms) or abs(share) + wide_share < EQUAL_SHARE:
         return "yes", share, ms
-    if told_apart(max(abs(ms) - wide_ms, 0.0), step) and abs(share) - wide_share >= EQUAL_SHARE:
+    if told_apart(max(abs(ms) - wide_ms, 0.0)) and abs(share) - wide_share >= EQUAL_SHARE:
         return "no", share, ms
     return None, share, ms
 
@@ -619,7 +639,7 @@ def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str,
                 apart: List[float] = []
                 copies = _deviations(more, COPY, "published", reading, entry, config["rounds"], "%s, the identical copy" % case, lines, apart)
                 if len(copies) == len(more):
-                    if abs(sum(copies) / len(copies)) > entry["margin"] and _apart(apart, reading):
+                    if abs(sum(copies) / len(copies)) > entry["margin"] and _apart(apart):
                         lines.append("%s %s: the bench is broken, two copies of the published package stand apart by more than the margin" % (case, reading))
             for reference, entry in _rows(case, references, bare):
                 if found.get((case, reading, reference)):
@@ -648,7 +668,7 @@ def unseen(config: Dict[str, Any], records: Records, bare: bool) -> List[str]:
                 continue
             away = sum(gone) / len(gone)
             limit = max(_limit(entry, config["doubt"], config["copies"]), _limit(entry, config["red"], config["copies"] + config["more"]))
-            if abs(away) <= limit or not _apart(apart, reading):
+            if abs(away) <= limit or not _apart(apart):
                 theirs = sum(_read(record, "retail", reading, config["rounds"]) for record in machines) / len(machines)
                 scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
                 within = "within the limit of %.1f%s" % (limit * scale, unit) if abs(away) <= limit else "under a step of the page's clock from it"
@@ -706,6 +726,26 @@ def only_read(config: Dict[str, Any], records: Records, engine: int) -> List[str
                       else "on Windows retail judges, and this says whose a cost is")
             out.append("%s %s against %s: %+.1f%s from the expected value on %d machines, no verdict: %s"
                        % (case, reading, BARE, sum(values) / len(values) * scale, unit, len(values), reason))
+    return out
+
+
+def printed_alone(config: Dict[str, Any], records: Records) -> List[str]:
+    """A line for each comparison with retail that this round prints and does not judge, on the machines of the first look, with the reason, the run and the reading judged instead."""
+    out = []
+    for case, readings in config["cases"].items():
+        machines = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1) if (case, "first", machine) in records]
+        for reading, references in readings.items():
+            entry = references.get("retail", {})
+            if "printed" not in entry:
+                continue
+            said = entry["printed"]
+            values = _deviations(machines, CANDIDATE, "retail", reading, entry, config["rounds"], case, [])
+            if not machines or len(values) != len(machines):
+                out.append("%s %s against retail: not read on every machine, no verdict" % (case, reading))
+                continue
+            scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
+            out.append("%s %s against retail: %+.1f%s from the expected value on %d machines, no verdict: %s (run %d); %s is judged against retail in its place"
+                       % (case, reading, sum(values) / len(values) * scale, unit, len(values), said["why"], said["run"], said["instead"]))
     return out
 
 
@@ -828,7 +868,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     for key, is_bad in sorted(judged.items()):
         said = "in doubt, measure not finished" if is_bad is None else bad if is_bad else "equal"
         print("%s %s against %s: %s%s" % (*key, said, ", " + why[key] if key in why else ""))
-    lines = unseen(config, records, bare) + of_the_published(config, records, bare)
+    lines = unseen(config, records, bare) + of_the_published(config, records, bare) + printed_alone(config, records)
     if engine is not None and "bare_from_engine" in config:
         lines += only_read(config, records, engine)
     if engine is not None:
