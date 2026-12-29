@@ -1,20 +1,20 @@
-name: probe-e7-f430-arms
+name: probe-e7-f430-announce
 
 # A measurement, never merged. What a page reads of the time a new tab takes to open on a click, on Linux and on Windows with
-# the system animations on: the package with the head of the driver, the same with one change in it, the head without page
-# actors, and Mozilla's release. The texts of the head are not in this repository: they are read at a fixed commit of the
+# the system animations on: the package with the head of the driver, the same with one change in it (`b`), `b` with the
+# announcement of a new page put off (`ba`), the head without page actors, and Mozilla's release. The texts of the head are not in this repository: they are read at a fixed commit of the
 # private one, used and removed in the same step. `refusal` gives the script a file with one count wrong on purpose and reads
 # that it says so and nothing more.
 
 on:
   push:
-    branches: [probe/e7-f430-arms-win]
+    branches: [probe/e7-f430-announce]
 
 permissions:
   contents: read
 
 concurrency:
-  group: probe-e7-f430-arms-${{ github.ref_name }}
+  group: probe-e7-f430-announce-${{ github.ref_name }}
   cancel-in-progress: true
 
 env:
@@ -24,7 +24,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 6b55bd6779814dbc59bf35b749582a3e85e97ab1
+  VARIANTS_SHA: ec9e99f5ab1592c719dc2393f1fa808fe2935528
 
 jobs:
   refusal:
@@ -94,7 +94,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        leg: [win-x86_64]
+        leg: [linux-x86_64, win-x86_64]
         machine: [1]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -258,7 +258,7 @@ jobs:
       fail-fast: false
       max-parallel: 12
       matrix:
-        leg: [win-x86_64]
+        leg: [linux-x86_64, win-x86_64]
         machine: [1, 2, 3, 4, 5, 6]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -411,6 +411,176 @@ jobs:
         with:
           name: ${{ github.job }}-${{ matrix.leg }}-${{ matrix.machine }}
           path: probe.log
+
+  popup:
+    needs: refusal
+    name: popup ${{ matrix.leg }}
+    runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        leg: [linux-x86_64, win-x86_64]
+        machine: [1]
+    env:
+      TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+      MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: A screen of the size the pages are read at
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: The package that drives the engine
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/playwright
+          ref: ${{ env.WRAPPER_REF }}
+          path: wrapper
+      - name: A read token for the archive
+        id: read
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-actions: read
+      - name: A read token for the texts of the private arms
+        id: texts
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+      - name: The archive under test
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-${{ matrix.leg }}
+          path: art
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ steps.read.outputs.token }}
+          repository: oss-invisible/engine
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: The package, the engine, Mozilla's release
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF" ./wrapper psutil cryptography pytest
+          mkdir ff
+          set -- art/firefox-*-stealth-${{ matrix.leg }}.*
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall('ff')" "$1"
+            exe=ff/firefox.exe
+          else
+            tar xzf "$1" -C ff
+            exe=ff/firefox
+          fi
+          chmod +x "$exe" 2>/dev/null || true
+          mkdir "$RUNNER_TEMP/release-dl" "$RUNNER_TEMP/release"
+          base="https://archive.mozilla.org/pub/firefox/releases/$RELEASE_VERSION"
+          if [ "$RUNNER_OS" = Windows ]; then
+            curl -fsSL --retry 4 -o "$RUNNER_TEMP/release-dl/setup.exe" "$base/win64/en-US/Firefox%20Setup%20$RELEASE_VERSION.exe"
+            sha256sum "$RUNNER_TEMP/release-dl/setup.exe"
+            7z x -y -o"$RUNNER_TEMP/release" "$RUNNER_TEMP/release-dl/setup.exe" > /dev/null
+            rm -f "$RUNNER_TEMP/release/core/updater.exe"
+            release="$(cygpath -w "$RUNNER_TEMP/release/core/firefox.exe")"
+            grep -E '^(Version|BuildID)=' "$RUNNER_TEMP/release/core/application.ini"
+            echo "FF_EXE=$(cygpath -w "$PWD/$exe")" >> "$GITHUB_ENV"
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xvfb dbus-x11 openbox libxtst6 > /dev/null
+            python -m playwright install-deps firefox > /dev/null 2>&1 || true
+            curl -fsSL --retry 4 -o "$RUNNER_TEMP/release-dl/firefox.tar.xz" "$base/linux-x86_64/en-US/firefox-$RELEASE_VERSION.tar.xz"
+            sha256sum "$RUNNER_TEMP/release-dl/firefox.tar.xz"
+            tar -xJf "$RUNNER_TEMP/release-dl/firefox.tar.xz" -C "$RUNNER_TEMP/release"
+            rm -f "$RUNNER_TEMP/release/firefox/updater"
+            release="$RUNNER_TEMP/release/firefox/firefox"
+            grep -E '^(Version|BuildID)=' "$RUNNER_TEMP/release/firefox/application.ini"
+            echo "FF_EXE=$PWD/$exe" >> "$GITHUB_ENV"
+          fi
+          echo "INVPW_RETAIL_FIREFOX=$release" >> "$GITHUB_ENV"
+      - name: The inputs of a launch (seal, key, GeoIP database, certificates)
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+          TEXTS_TOKEN: ${{ steps.texts.outputs.token }}
+        run: |
+          set -euo pipefail
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          echo "INVISIBLE_CORE_AUTOFIX=off" >> "$GITHUB_ENV"
+          echo "INVISIBLE_CORE_PIN=allow" >> "$GITHUB_ENV"
+          python -m playwright install --with-deps firefox > /dev/null
+          python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
+          copies="$RUNNER_TEMP/copies"
+          exe=firefox
+          if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; exe=firefox.exe; fi
+          texts="$RUNNER_TEMP/variants.json"
+          trap 'rm -f "$texts"' EXIT
+          curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
+            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
+          set +e
+          VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          code=$?
+          set -e
+          rm -f "$texts"
+          # only lines of these two shapes may leave the machine, whatever the script wrote
+          allowed='^(VARIANT (ours|b|ba|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
+          echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
+          [ "$code" = 0 ]
+          for variant in $(cd probe/e2 && python -c "import variants; print(*variants.VARIANTS)" | tr -d '\r'); do
+            python -m invisible_core seal --binary "$copies/$variant/$exe" --tag "$SEAL_TAG" -o "$copies/$variant.seal.json"
+          done
+          echo "VARIANTS_DIR=$copies" >> "$GITHUB_ENV"
+          echo "INVISIBLE_SEAL_FILE=$copies/ours.seal.json" >> "$GITHUB_ENV"
+          (cd wrapper && python scripts/ci_lab_geoip.py build --pin ci/geoip.json)
+          (cd wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json)
+      - name: No notification of the runner takes the front
+        if: runner.os == 'Windows'
+        run: python probe/e2/silence.py
+      - name: The system animations are on, as on a home's Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cd wrapper
+          python tests/_runner_animations.py
+          python -c "import sys; sys.path.insert(0, 'tests'); from _runner_animations import SystemAnimations; on = SystemAnimations().on(); print('animations on:', on); sys.exit(0 if on else 1)"
+      - name: The first documents of the pages a page opens
+        timeout-minutes: 30
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set +e -uo pipefail
+          test=tests/test_a_new_page_gives_the_client_its_first_document_as_on_stock_e2e.py
+          cp probe/e7/popup_e2e.py "wrapper/$test"
+          cd wrapper
+          exe=firefox
+          if [ "$RUNNER_OS" = Windows ]; then exe=firefox.exe; fi
+          bad=0
+          for arm in ours b ba; do
+            binary="$VARIANTS_DIR/$arm/$exe"
+            seal="$VARIANTS_DIR/$arm.seal.json"
+            cmd=(python -m pytest -m e2e "$test" -p no:cacheprovider -v -rfE --tb=line)
+            if [ "$RUNNER_OS" != Windows ]; then
+              cmd=(xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}")
+            fi
+            INVISIBLE_SEAL_FILE="$seal" INVPW_BINARY_PATH="$binary" STEALTHFOX_E2E_BINARY="$binary" "${cmd[@]}" > "$RUNNER_TEMP/$arm.log" 2>&1
+            code=$?
+            echo "E7P|$arm|exit $code"
+            [ "$code" = 0 ] || bad=1
+            # no line that names the driver's own files leaves the machine
+            grep -E '(^FAILED|^ERROR| passed| failed|AssertionError)' "$RUNNER_TEMP/$arm.log" | grep -viE 'juggler|chrome://|resource://|tk1\.' | cut -c1-200 | sed "s/^/E7P|$arm|/"
+          done
+          exit $bad
 
   report:
     needs: [trials]
