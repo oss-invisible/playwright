@@ -243,11 +243,16 @@ def test_a_config_that_cannot_judge_is_red(tmp_path, capsys, change, word):
     assert word in capsys.readouterr().out
 
 
+#: The readings of the sentence stroked on a canvas, held on Windows alone.
+STROKED = ("stroke_new", "stroke_same")
+
+
 def test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_systems():
     assert judge.check_config(WHOLE) == []
     assert set(WHOLE["cases"]) == {"%s/%s" % (system, page) for system in ("linux", "windows") for page in ("new-page", "same-page")}
     for case, readings in WHOLE["cases"].items():
-        second_page = judge.NOT_NETTED if case.endswith("/new-page") else ()                  # the two small pages are read on a new window alone
+        second_page = tuple(name for name in judge.NOT_NETTED if name not in STROKED) if case.endswith("/new-page") else ()  # the small pages are read on a new window alone
+        second_page += STROKED if case == "windows/new-page" else ()                       # and the sentence stroked on a canvas on Windows alone
         assert set(readings) == set(twin.TIMES) | set(second_page), case
         # the engine alone reads the long page, and no other
         for name, references in readings.items():
@@ -255,7 +260,8 @@ def test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_system
         # what stands between the candidate and its own engine is declared as nothing
         assert all((references["bare"]["share"], references["bare"]["fixed"]) == (1.0, 0) for name, references in readings.items() if name in twin.TIMES), case
     assert WHOLE["bare_from_engine"] == 80
-    # the readings of the two small pages came with engine 80, and no older one is asked for them
+    # the readings of the small pages came with engine 80, and no older one is asked for them
+    assert set(STROKED) <= set(judge.NOT_NETTED)
     assert WHOLE["readings_from_engine"] == dict.fromkeys(judge.NOT_NETTED, 80)
     assert WHOLE["firefox_of_engine"] == {"80": 162}
 
@@ -306,6 +312,8 @@ def test_the_line_of_a_release_reads_these_beyond_five_percent_of_retail(monkeyp
         "windows/new-page scripts_load_listening": (0.05, 0.075),
         "windows/new-page nodes_made": (0.088, 0.2),
         "windows/new-page nodes_layout": (0.064, 0.129),
+        "windows/new-page stroke_new": (0.069, 0.155),
+        "windows/new-page stroke_same": (0.05, 0.055),
         "windows/same-page longest_gap": (0.05, 0.076),
     }
 
@@ -748,8 +756,15 @@ def test_the_numbers_of_the_repo_ask_engine_80_for_the_readings_of_the_small_pag
     cfg = declared("windows/new-page", name)
     for machine in range(1, cfg["copies"] + 1):
         write(tmp_path / "readings", "windows/new-page", "first", machine, {browser: {} for browser in ("candidate", "published", "retail")}, cfg["rounds"], core=core)
-    assert look("verdict", tmp_path, cfg) == int(red)
-    assert ("%s is missing on candidate" % name in capsys.readouterr().out) == red
+    assert _verdict_junit(tmp_path, cfg) == int(red)
+    out = capsys.readouterr().out
+    assert ("%s is missing on candidate" % name in out) == red
+    said = "windows/new-page %s: no verdict, the engine of this round is 79, the reading counts from 80" % name
+    assert (said in out.splitlines()) == (not red)                                       # never silent
+    root = ElementTree.parse(tmp_path / "junit" / "result-two-looks-windows" / "two-looks.xml").getroot()
+    case, = root.iter("testcase")
+    assert (case.find("failure") is not None) == red
+    assert (case.find("skipped") is not None) == (not red)
 
 
 def test_the_junit_skips_a_reading_the_engine_of_the_round_does_not_count_yet(tmp_path):
