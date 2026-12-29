@@ -77,7 +77,7 @@ WOPEN_ARMS = ("ours-b", "ours-bo", "ours-bare", "retail")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
 #: f290p-*, framep-*: the page of f290-*, frame-*, with the time of the pieces of one arm
 PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
-ARMS_OF = {"wopen": WOPEN_ARMS, "long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": FLOOR_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FLOOR_ARMS, "frame-many": FLOOR_ARMS, "frame-four": FLOOR_ARMS, "raf-four": FLOOR_ARMS, "init-new": ("ours-b", "ours-bf"), "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
+ARMS_OF = {"wopen": WOPEN_ARMS, "long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": FLOOR_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FLOOR_ARMS, "frame-many": FLOOR_ARMS, "frame-four": FLOOR_ARMS, "raf-four": FLOOR_ARMS, "init-new": ("ours-b", "ours-bf"), "cmd-new": ("ours-b", "ours-bf"), "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
            "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS, "framep-same": PIECE_ARMS, "framep-script": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
@@ -87,7 +87,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"wopen": (16, 60), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 30), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "append": (10, 30), "ask": (5, 20)}
+TURNS = {"wopen": (16, 60), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 30), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (8, 20), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -770,6 +770,91 @@ def first_document(scenario, machine, failed):
     return [arm for arm in arms if not times["rest"][INIT_READINGS[0]][arm]]
 
 
+#: a page that draws at every animation frame and keeps the clock of each: what the first command of a client costs it
+ANIMATED_PAGE = """<!doctype html><meta charset=utf-8><body><div id=box style="width:20px;height:20px;background:#000"></div><script>
+window.stamps = [];
+(function turn() {
+  window.stamps.push(performance.now());
+  document.getElementById("box").style.marginLeft = (window.stamps.length % 100) + "px";
+  requestAnimationFrame(turn);
+})();
+</script>"""
+#: `ask` and `ask2`: the first and the second command, as the client waits for them; `gap`: the largest step between two
+#: frames within 60 ms of the first command; `quiet`: the largest step in the second before it
+CMD_READINGS = tuple("%s_%s" % (what, pace) for pace in ("hot", "waited") for what in ("ask", "ask2", "gap", "quiet"))
+SETTLE_S = 1.5
+
+
+def largest_step(stamps, start, end):
+    return max((b - a for a, b in zip(stamps, stamps[1:]) if b >= start and a <= end), default=0.0)
+
+
+def first_command(scenario, machine, failed):
+    """The first command a client gives to the page of a new context, a page that animates and has no init script."""
+    import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as case
+
+    arms = ARMS_OF[scenario]
+    site = served(case, {"/page": ANIMATED_PAGE.encode("utf-8")})
+    site.__enter__()
+    own = {}
+    times = {phase: {reading: {arm: [] for arm in arms} for reading in CMD_READINGS} for phase in ("fresh", "rest")}
+
+    def visit(arm):
+        def steps():                        # in the thread of the client of this arm
+            browser, url, got = own[arm].browser, site.url("/page"), {}
+            for pace in ("hot", "waited"):
+                before = None
+                if pace == "hot":
+                    before = browser.new_context()
+                    before.new_page().goto(url)
+                context = browser.new_context()
+                if pace == "waited":
+                    threading.Event().wait(PREALLOC_S)
+                page = context.new_page()
+                page.goto(url)
+                threading.Event().wait(SETTLE_S)
+                asked = time.perf_counter()
+                at = page.evaluate("performance.now()")
+                answered = time.perf_counter()
+                threading.Event().wait(0.5)
+                again = time.perf_counter()
+                page.evaluate("performance.now()")
+                got["ask2_" + pace] = (time.perf_counter() - again) * 1000
+                got["ask_" + pace] = (answered - asked) * 1000
+                stamps = page.evaluate("window.stamps")
+                assert len(stamps) > 30, "frames: %d" % len(stamps)
+                got["gap_" + pace] = largest_step(stamps, at - 60, at + 60)
+                got["quiet_" + pace] = largest_step(stamps, at - 1000, at - 100)
+                context.close()
+                if before is not None:
+                    before.close()
+            return got
+
+        return own[arm].call(steps)
+
+    def keep(phase, arm, got):
+        for reading in CMD_READINGS:
+            times[phase][reading][arm].append(got[reading])
+
+    def summarise(phase):
+        for reading in CMD_READINGS:
+            arm_rows(scenario, machine, phase, reading, times[phase][reading])
+
+    try:
+        for arm in arms:
+            try:
+                own[arm] = Own()
+                own[arm].open(arm)
+            except Exception as error:  # noqa: BLE001
+                failed.add(arm, error)
+        take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
+    finally:
+        for browser in own.values():
+            browser.close()
+        site.__exit__(None, None, None)
+    return [arm for arm in arms if not times["rest"][CMD_READINGS[0]][arm]]
+
+
 def on_every_address(case, site):
     """The site entered on every loopback address: the frame of another site is served by 127.0.0.2."""
     def enter():
@@ -1085,7 +1170,7 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
+SCENARIOS = {"f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "cmd-new": first_command, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 

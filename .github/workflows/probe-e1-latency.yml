@@ -25,7 +25,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: ccf9d2cc81c279c8f9da21fec511ee5dbfd8f2c2
+  VARIANTS_SHA: fa9f9ee0d1832dd126c43ca298c074b468049eae
 
 jobs:
   refusal:
@@ -95,7 +95,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        scenario: [frame-four, raf-four, init-new]
+        scenario: [frame-four, raf-four, init-new, cmd-new]
         leg: [win-x86_64]
         machine: [1]
     env:
@@ -260,7 +260,7 @@ jobs:
       fail-fast: false
       max-parallel: 16
       matrix:
-        scenario: [frame-four, raf-four, init-new]
+        scenario: [frame-four, raf-four, init-new, cmd-new]
         leg: [win-x86_64]
         machine: [1, 2, 3, 4, 5]
     env:
@@ -693,7 +693,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          timeout 40m python probe/e2/frames_events.py "$VARIANTS_DIR" bc bf > "$RUNNER_TEMP/events.out" 2>&1 || true
+          timeout 40m python probe/e2/frames_events.py "$VARIANTS_DIR" b bf > "$RUNNER_TEMP/events.out" 2>&1 || true
           grep '^EVENTS ' "$RUNNER_TEMP/events.out" | tee events.log || true
           echo "other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/events.out" || true)"
           [ -s events.log ]
