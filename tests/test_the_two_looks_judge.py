@@ -247,19 +247,23 @@ def test_a_config_that_cannot_judge_is_red(tmp_path, capsys, change, word):
 #: The readings of the sentence stroked on a canvas, held on Windows alone.
 STROKED = ("stroke_new", "stroke_same")
 
+#: The times of the long page with a frame of its own site, read by the arm of the same page on the engine alone too.
+FRAMED = ("frame_dom_content_loaded", "frame_load")
+
 
 def test_the_config_of_the_repo_judges_every_reading_of_both_arms_on_both_systems():
     assert judge.check_config(WHOLE) == []
     assert set(WHOLE["cases"]) == {"%s/%s" % (system, page) for system in ("linux", "windows") for page in ("new-page", "same-page")}
     for case, readings in WHOLE["cases"].items():
-        second_page = tuple(name for name in judge.NOT_NETTED if name not in STROKED) if case.endswith("/new-page") else ()  # the small pages are read on a new window alone
+        second_page = tuple(name for name in judge.NOT_NETTED if name not in (*STROKED, *FRAMED)) if case.endswith("/new-page") else ()  # the small pages are read on a new window alone
         second_page += STROKED if case == "windows/new-page" else ()                       # and the sentence stroked on a canvas on Windows alone
-        assert set(readings) == set(twin.TIMES) | set(second_page), case
-        # the engine alone reads the long page, and no other
+        alone = set(twin.TIMES) | (set() if case.endswith("/new-page") else set(FRAMED))      # what the engine alone reads
+        assert set(readings) == alone | set(second_page), case
+        # the engine alone reads the long page, with its frame on the arm of the same page, and no other
         for name, references in readings.items():
-            assert set(references) == set(judge.REFERENCES) - (set() if name in twin.TIMES else {judge.BARE}), (case, name)
+            assert set(references) == set(judge.REFERENCES) - (set() if name in alone else {judge.BARE}), (case, name)
         # what stands between the candidate and its own engine is declared as nothing
-        assert all((references["bare"]["share"], references["bare"]["fixed"]) == (1.0, 0) for name, references in readings.items() if name in twin.TIMES), case
+        assert all((references["bare"]["share"], references["bare"]["fixed"]) == (1.0, 0) for name, references in readings.items() if name in alone), case
     assert WHOLE["bare_from_engine"] == 80
     # the readings of the small pages came with engine 80, and no older one is asked for them
     assert set(STROKED) <= set(judge.NOT_NETTED)
@@ -320,6 +324,7 @@ def test_the_line_of_a_release_reads_these_beyond_five_percent_of_retail(monkeyp
         "windows/new-page still_nodes_made": (0.05, 0.072),
         "windows/new-page still_nodes_layout": (0.05, 0.069),
         "windows/same-page longest_gap": (0.05, 0.076),
+        "windows/same-page frame_load": (0.054, 0.104),
     }
 
 
@@ -376,12 +381,15 @@ def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch
     reads = {"candidate": 100.0, "retail": retail, "published": published}
     arms = {side: dict(beside.get(side, {}), **{name: value}) for side, value in reads.items()}
     core = ENGINE_80 if name in judge.NOT_NETTED else ENGINE_79
+    judged = "retail"
+    if case.startswith("linux/") and name in FRAMED:      # read from engine 80, where on Linux the engine alone stands in for retail (the module's AGAINST ITS OWN ENGINE)
+        judged, arms["bare"] = "bare", {name: retail}
     # where retail is printed, a candidate shorter than retail is seen by the reading judged instead, which reads as declared here
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms, core=core) == (change != "as-declared" and not (printed and change == "shorter-than-declared"))
     out = capsys.readouterr().out
     # where nothing is netted, a published package that stands elsewhere says nothing of the candidate against retail
     of_retail_red = not printed and change != "as-declared" and not (change == "slower-than-published" and name in judge.NOT_NETTED)
-    assert ("%s %s against retail: red" % (case, name) in out) == of_retail_red
+    assert ("%s %s against %s: red" % (case, name, judged) in out) == of_retail_red
     # the published package stands where it was declared to, so a candidate that grew against retail grew against it too, as far as
     # that growth passes what is allowed against the published package: its arm may be the noisier one, and its limit the wider
     grown_past_published = change == "grown" and against_retail - 1 > _limit(cfg, case, name, "published")
@@ -393,18 +401,24 @@ def _published_stands_apart(case, name):
     return declared(case, name), {"candidate": {name: 100.0}, "retail": {name: 100.0}, "published": {name: 150.0}}
 
 
+def _windows_case(name):
+    """The case of Windows that declares the reading: the frame is read on the arm of the same page alone."""
+    return next(case for case, readings in sorted(WHOLE["cases"].items()) if case.startswith("windows/") and name in readings)
+
+
 @pytest.mark.parametrize("name", judge.NOT_NETTED)
 def test_the_page_of_a_hundred_scripts_is_judged_against_retail_as_it_reads(tmp_path, monkeypatch, capsys, name):
     """Netted, a candidate that reads as retail does would be red beside a published package that does not, and one that reads as the published package does would be green."""
-    cfg, arms = _published_stands_apart("windows/new-page", name)
+    case = _windows_case(name)
+    cfg, arms = _published_stands_apart(case, name)
     assert not red_of(tmp_path / "as-retail", monkeypatch, cfg, lambda machine: arms, core=ENGINE_80)
     out = capsys.readouterr().out
-    assert "windows/new-page %s against retail: equal" % name in out
+    assert "%s %s against retail: equal" % (case, name) in out
     assert "published package 1.0.0" not in out
     arms["candidate"] = arms["published"]
     assert red_of(tmp_path / "as-published", monkeypatch, cfg, lambda machine: arms, core=ENGINE_80)
     out = capsys.readouterr().out
-    assert "windows/new-page %s against retail: red" % name in out
+    assert "%s %s against retail: red" % (case, name) in out
     assert "+50.0%% from the expected value on %d machines, beyond the limit of" % (cfg["copies"] + cfg["more"]) in out
 
 
@@ -843,18 +857,19 @@ def test_an_engine_a_reading_counts_from_that_is_no_number_is_red(tmp_path, caps
 @pytest.mark.parametrize("name", judge.NOT_NETTED)
 @pytest.mark.parametrize("core, red", [(ENGINE_79, False), (ENGINE_80, True)], ids=["engine-79", "engine-80"])
 def test_the_numbers_of_the_repo_ask_engine_80_for_the_readings_of_the_small_pages(tmp_path, capsys, core, red, name):
-    cfg = declared("windows/new-page", name)
+    case = _windows_case(name)
+    cfg = declared(case, name)
     for machine in range(1, cfg["copies"] + 1):
-        write(tmp_path / "readings", "windows/new-page", "first", machine, {browser: {} for browser in ("candidate", "published", "retail")}, cfg["rounds"], core=core)
+        write(tmp_path / "readings", case, "first", machine, {browser: {} for browser in ("candidate", "published", "retail")}, cfg["rounds"], core=core)
     assert _verdict_junit(tmp_path, cfg) == int(red)
     out = capsys.readouterr().out
     assert ("%s is missing on candidate" % name in out) == red
-    said = "windows/new-page %s: no verdict, the engine of this round is 79, the reading counts from 80" % name
+    said = "%s %s: no verdict, the engine of this round is 79, the reading counts from 80" % (case, name)
     assert (said in out.splitlines()) == (not red)                                       # never silent
     root = ElementTree.parse(tmp_path / "junit" / "result-two-looks-windows" / "two-looks.xml").getroot()
-    case, = root.iter("testcase")
-    assert (case.find("failure") is not None) == red
-    assert (case.find("skipped") is not None) == (not red)
+    testcase, = root.iter("testcase")
+    assert (testcase.find("failure") is not None) == red
+    assert (testcase.find("skipped") is not None) == (not red)
 
 
 def test_the_junit_skips_a_reading_the_engine_of_the_round_does_not_count_yet(tmp_path):
@@ -924,7 +939,7 @@ def test_the_reading_test_reads_the_version_of_the_binary_beside_the_executable(
 
 
 #: (case, reading) of the config of the repo whose entry against the engine alone is a ratio.
-EVERY = [(case, name) for case, readings in WHOLE["cases"].items() for name, references in readings.items() if name in twin.TIMES and references["bare"].get("kind", "ratio") == "ratio"]
+EVERY = [(case, name) for case, readings in WHOLE["cases"].items() for name, references in readings.items() if name in (*twin.TIMES, *FRAMED) and references["bare"].get("kind", "ratio") == "ratio"]
 
 
 @pytest.mark.parametrize("case, name", EVERY, ids=["%s-%s" % (case.replace("/", "-"), name) for case, name in EVERY])
