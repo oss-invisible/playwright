@@ -111,7 +111,7 @@ class Session:
         self.server = Server()
         self.injected = InjectedScript(self.engine.connection, "session")
         # The InjectedScript of a utility world is built already: what is under test is the command that uses it.
-        self.injected._script = lambda frame_id: (self.injected.contexts[(frame_id, UTILITY_WORLD)], "script-" + frame_id)
+        self.injected._script = lambda frame_id, *, timeout=30.0: (self.injected.contexts[(frame_id, UTILITY_WORLD)], "script-" + frame_id)
         self.frames = {}
         page = APage(self.injected, self.frames)
         for name in ("one", "two"):
