@@ -32,15 +32,13 @@ PRIVATE = "from the file"
 VARIANTS = {
     "ours": (),
     # probe/e1: the head with one change in the driver, its texts in the file named by VARIANTS_FILE
-    "keep": (),
-    "defer": (),
-    "all": (),
+    "b": (),
+    "ba": (),
     "bare": NO_PAGE_ACTORS,
-    "base": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
-AS_BUILT = ("base",)
-TEXTS = {"keep": "keep", "defer": "defer", "all": "all"}
+AS_BUILT = ()
+TEXTS = {"b": "b", "ba": "ba"}
 
 
 def entries(data):

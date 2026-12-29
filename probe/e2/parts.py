@@ -20,11 +20,12 @@ ours, SETTLE_S, Navigate), every profile is new.
   ours            the package as it is used: its client attaches to every window.
   ours-<copy>     the same with a copy of probe/e2/variants.py.
 
-Here (probe/e1) long-same has six arms: ours and ours-bare run the head of the driver; ours-keep the head that keeps the
-debuggees of a destroyed context; ours-defer a stand-in where a tab that already has agents only notes a new document
-and does the rest after its DOMContentLoaded; ours-all both; and retail. Every text carries the same profiler markers.
-hot-same is long-same with a hundred inline scripts, compiled by their loops, in the head of the page. long-profile and
-hot-profile are the two with the profiler on: rows of probe/e1/timeline.py, their times are not a measure.
+Here (probe/e1) every ours arm but ours-bare has its client attached to every window: ours runs the head of the driver,
+ours-b the head with one change in it, ours-ba the same plus a minor collection at a quiet moment after each page is shown;
+ours-bare runs the head with no page actors; and retail. The scenes: long-same (a long page loaded again), hot-same (the
+same with a hundred inline scripts compiled by their loops), frame-same (the same long page with a frame of its own site),
+nodes-new (a page that makes 100000 nodes as it is parsed, first load of a new window). ask: what the first and the second
+thing a client asks of a page cost right after its goto, on the arms that have a client.
 
 Arms of long-new-settled: the gesture of the client against the one of retail, with and without SETTLE_S before the goto.
 
@@ -62,13 +63,14 @@ WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
 CASE = "1920x1080-dpr1.0"
 #: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
-COPY = {"ours": "ours", "ours-keep": "keep", "ours-defer": "defer", "ours-all": "all", "ours-unattached": "ours",
-        "ours-bare": "bare"}
+COPY = {"ours": "ours", "ours-b": "b", "ours-ba": "ba", "ours-bare": "bare"}
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY)
-E1_ARMS = ("ours", "ours-keep", "ours-defer", "ours-all", "ours-bare", "retail")
-ARMS_OF = {scenario: E1_ARMS for scenario in ("long-same", "long-profile", "hot-same", "hot-profile")}
+E1_ARMS = ("ours", "ours-b", "ours-ba", "ours-bare", "retail")
+#: the arms whose client is attached to a page it can be asked about
+CLIENT_ARMS = ("ours", "ours-b", "ours-ba")
+ARMS_OF = {"long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": E1_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
 #: to be compiled
 HOT = "".join(
@@ -76,10 +78,20 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6)}
+TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "nodes-new": (8, 24), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
+NODES_READINGS = ("dom_content_loaded", "load", "after_dcl", "nodes_made", "nodes_layout")
+#: ms the client waits for each call: the two gotos, then the first and the second thing asked after each
+ASK_READINGS = ("goto", "eval1", "eval2", "goto_eval1", "goto_after_eval", "click1", "click2", "goto_click1")
+NODES_JS = """(() => { const n = performance.getEntriesByType('navigation')[0];
+  return {times: {dom_content_loaded: n.domContentLoadedEventEnd - n.responseEnd, load: n.loadEventEnd - n.responseEnd,
+                  nodes_made: Number(document.body.dataset.made), nodes_layout: Number(document.body.dataset.layout)}}; })()"""
+NODES_READY_JS = "(() => !!(document.body && document.body.dataset.layout) && performance.getEntriesByType('navigation')[0].loadEventEnd > 0)()"
+#: the minor collections of ours-ba, counted in its parent process, in a preference of that run
+HEAR_SWEEPS_JS = """Services.ppmm.addMessageListener('e1:gc', () => Services.prefs.setIntPref('e1.swept', Services.prefs.getIntPref('e1.swept', 0) + 1));"""
+SWEEPS_JS = """return Services.prefs.getIntPref('e1.swept', 0);"""
 #: The process of the document the selected tab of the newest window shows.
 PID_JS = """const w = Array.from(Services.wm.getEnumerator("navigator:browser")).pop();
 return JSON.stringify(w.gBrowser.selectedBrowser.browsingContext.currentWindowGlobal.osPid);"""
@@ -510,6 +522,42 @@ def process_rows(scenario, machine, changes):
     return bool(differ)
 
 
+def served(case, pages, headers=()):
+    """A site of the test that answers ``pages`` (path -> document) and leaves every other path to its own handler."""
+    site = case._Site()
+    base = site._handler
+
+    class Handler(base):
+        def do_GET(self):
+            if self.path not in pages:
+                return base.do_GET(self)
+            body = pages[self.path]
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for name, value in headers:
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+    site._handler = Handler
+    return site
+
+
+def site_of(case, scenario):
+    if scenario == "frame-same":
+        assert case.PAGE.count("<body>") == 1
+        page = case.PAGE.replace("<body>", '<body><iframe src="/frame"></iframe>')
+        return served(case, {"/page": page.encode("utf-8"), "/frame": b"<!doctype html><meta charset=utf-8><p>frame</p>"})
+    if scenario == "nodes-new":
+        from _hundred_scripts import ISOLATED, NODES_PAGE
+
+        assert NODES_PAGE.count("i < 1000;") == 1
+        return served(case, {"/page": NODES_PAGE.replace("i < 1000;", "i < 100000;").encode("utf-8")}, ISOLATED)
+    return case._Site(HOT) if scenario.startswith("hot-") else case._Site()
+
+
 def long_page(scenario, machine, failed):
     import _marionette
     import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as case
@@ -521,18 +569,23 @@ def long_page(scenario, machine, failed):
     from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import _fresh_page
 
     arms = ARMS_OF[scenario]
-    same_page = scenario in ("long-same", "long-profile", "hot-same", "hot-profile")
+    same_page = scenario in ("long-same", "hot-same", "frame-same")
+    nodes = scenario == "nodes-new"
+    readings_of = NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else LONG_READINGS
+    read_js = NODES_JS if nodes else case.READ_JS
     #: ms between the window and the goto of the arm
     delays = {arm: 0 if arm in ("ours-client", "retail-0s") else int(SETTLE_S * 1000) for arm in arms}
-    sites = {arm: case._Site(HOT) if scenario.startswith("hot-") else case._Site() for arm in arms}
-    times = {phase: {reading: {arm: [] for arm in arms} for reading in LONG_READINGS} for phase in ("fresh", "rest")}
+    sites = {arm: site_of(case, scenario) for arm in arms}
+    times = {phase: {reading: {arm: [] for arm in arms} for reading in readings_of} for phase in ("fresh", "rest")}
+    pages = {}
     sizes, changes = {}, {}
     own, sessions, drivers = {}, {}, {}
     for site in sites.values():
         site.__enter__()
 
     def ready(page):
-        wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
+        done = NODES_READY_JS if nodes else "window.probe.snapshots.length >= 2"
+        wait_until(lambda: page.eval(done), DEADLINE_S, lambda: page.wait_for_timeout(100))
 
     def launch(arm, persistent, extra_args=()):
         folder = Path(os.environ["VARIANTS_DIR"]) / COPY[arm]
@@ -577,6 +630,27 @@ def long_page(scenario, machine, failed):
 
         return own[arm].call(steps)
 
+    def ask_visit(arm):
+        def steps():                        # in the thread of the client of this arm
+            page, url, got = pages[arm], sites[arm].url("/page"), {}
+
+            def timed(name, job):
+                asked = time.perf_counter()
+                job()
+                got[name] = (time.perf_counter() - asked) * 1000
+
+            timed("goto", lambda: page.goto(url))
+            timed("eval1", lambda: page.evaluate("1"))
+            timed("eval2", lambda: page.evaluate("1"))
+            timed("goto_after_eval", lambda: page.goto(url))
+            timed("click1", lambda: page.click("p"))
+            timed("click2", lambda: page.click("p"))
+            got["goto_eval1"] = got["goto"] + got["eval1"]
+            got["goto_click1"] = got["goto_after_eval"] + got["click1"]
+            return got, None, None
+
+        return own[arm].call(steps)
+
     def marionette_visit(arm, size):
         driver = drivers[arm] if arm in sessions else marionettes[arm]
         session = driver.session
@@ -596,7 +670,7 @@ def long_page(scenario, machine, failed):
             ready(page)
             read = time.time() * 1000
             after = None if first is None else pid_of(session)
-            readings = page.eval(case.READ_JS)["times"]
+            readings = page.eval(read_js)["times"]
             if PROFILE:
                 timing = page.eval(TIMING_JS)
                 PROFILE["windows"][arm].append((asked, read, pid_of(session), timing))
@@ -607,15 +681,18 @@ def long_page(scenario, machine, failed):
         if PROFILE:
             PROFILE["windows"] = {arm: [] for arm in arms}
         for arm in arms:                    # the first arm of ours gives the size every window is sized to
-            if arm not in ("ours", "ours-keep", "ours-defer", "ours-all", "ours-client", "ours-client-2s"):
+            if arm not in CLIENT_ARMS:
                 continue
             try:
-                persistent = arm in ("ours", "ours-keep", "ours-defer", "ours-all")
+                persistent = True
                 profile = launch(arm, persistent)
                 # NewSession is answered only once a window exists, and the engine starts with none (-silent). The first
                 # window stays open, as the one Mozilla's release holds: the session asks NewWindow from it.
                 page = own[arm].call(own[arm].browser.new_page) if persistent else drivers[arm].page
                 marionettes[arm] = attached(profile)
+                pages[arm] = page
+                if arm == "ours-ba":
+                    marionettes[arm].session.call("chrome", "WebDriver:ExecuteScript", {"script": HEAR_SWEEPS_JS, "args": []})
                 if size is None:
                     size = own[arm].call(lambda: page.evaluate("[innerWidth, innerHeight]"))
                     shape = own[arm].call(lambda: page.evaluate("[outerWidth, outerHeight]"))
@@ -644,28 +721,36 @@ def long_page(scenario, machine, failed):
             except Exception as error:  # noqa: BLE001
                 failed.add(arm, error)
 
-        served = dict.fromkeys(arms, 0)
+        turns_of = dict.fromkeys(arms, 0)
 
         def visit(arm):
-            served[arm] += 1
+            turns_of[arm] += 1
+            if scenario == "ask":
+                return ask_visit(arm)
             if arm.startswith("ours-client"):
                 return client_visit(arm)
             return marionette_visit(arm, size)
 
         def keep(phase, arm, got):
             times_of, sizes[arm], changed = got
-            times_of["after_dcl"] = times_of["load"] - times_of["dom_content_loaded"]
-            for reading in LONG_READINGS:
+            if "load" in times_of:
+                times_of["after_dcl"] = times_of["load"] - times_of["dom_content_loaded"]
+            for reading in readings_of:
                 times[phase][reading][arm].append(times_of[reading])
             if changed is not None:
                 changes.setdefault((phase, len(times[phase]["load"][arm])), {})[arm] = changed
 
         def summarise(phase):
-            for reading in LONG_READINGS:
+            for reading in readings_of:
                 arm_rows(scenario, machine, phase, reading, times[phase][reading])
 
         take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
-        row(kind="note", scenario=scenario, machine=machine, inner=sizes, served=served)
+        row(kind="note", scenario=scenario, machine=machine, inner=sizes, served=turns_of)
+        if "ours-ba" in marionettes and "ours-ba" not in failed.arms:
+            said = marionettes["ours-ba"].session.call("chrome", "WebDriver:ExecuteScript", {"script": SWEEPS_JS, "args": []})
+            row(kind="check", scenario=scenario, machine=machine, arm="ours-ba", swept=said["value"])
+            if not said["value"]:
+                RED.append("sweep")
         red = process_rows(scenario, machine, changes)
         if PROFILE:
             dump_profiles(scenario, machine, dict({arm: drivers[arm] for arm in sessions}, **marionettes), failed)
@@ -685,23 +770,22 @@ def long_page(scenario, machine, failed):
         profile_report(scenario, machine, arms, failed)
     if red:
         RED.append("process")
-    return [arm for arm in arms if not times["rest"]["load"][arm]]
+    return [arm for arm in arms if not times["rest"][readings_of[0]][arm]]
 
 
 # --- the table ----------------------------------------------------------------------------------------------------
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
-    ("debuggees kept: gain", "ours-keep", "ours"),
-    ("agents after DOMContentLoaded: gain", "ours-defer", "ours"),
-    ("both: gain", "ours-all", "ours"),
-    ("page actors, agents and client", "ours", "ours-bare"),
-    ("the same with both", "ours-all", "ours-bare"),
+    ("B: gain", "ours-b", "ours"),
+    ("minor collection over B: gain", "ours-ba", "ours-b"),
+    ("page actors, agents and client, head", "ours", "ours-bare"),
+    ("the same with B", "ours-b", "ours-bare"),
+    ("the same with B and the collection", "ours-ba", "ours-bare"),
     ("package without actors - retail", "ours-bare", "retail"),
-    ("TOTAL ours - retail", "ours", "retail"),
-    ("TOTAL ours-all - retail", "ours-all", "retail"),
+    ("TOTAL head - retail", "ours", "retail"),
+    ("TOTAL B - retail", "ours-b", "retail"),
 )
-
 
 def report(folder):
     cells, others = {}, []
@@ -730,8 +814,7 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"f290-new": f290, "f290-warm": f290, "long-new": long_page, "long-same": long_page, "long-new-settled": long_page, "long-profile": long_page,
-             "hot-same": long_page, "hot-profile": long_page}
+SCENARIOS = {"long-same": long_page, "hot-same": long_page, "frame-same": long_page, "nodes-new": long_page, "ask": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 
