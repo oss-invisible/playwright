@@ -22,12 +22,16 @@ THE PAGE OF A HUNDRED THOUSAND NODES (``/still``). The same style sheet, paragra
 runs ``STILL_S`` after ``load``: the page has been still, and what a new process does at its birth is over. Three readings: ``still_nodes_made`` and ``still_nodes_layout``, as above, and
 ``still_script``, the milliseconds of the loop (about 12 ms on a runner). A thousand nodes take about a millisecond, which is the step of the clock of a page, so a creation a half slower reads
 the same there; a hundred thousand take about a hundred. Nothing is asked of the page while it is still, and the new window is not waited for: the pause of the page is that wait.
+The text of ``/still`` is in one web font that the page serves (``FONT``), the same bytes for every browser and every system: in the fonts of the system a browser on Linux that declares
+Windows lays out the text in the Windows fonts while retail Firefox of the same runner lays it out in the fonts of Linux, so the two layouts read two different things.
+``/still-system`` is the same page in the fonts of the system, one reading, ``still_system_nodes_layout``: on Windows every browser reads the same fonts there.
 """
 from __future__ import annotations
 
 import json
 import threading
 from http.server import BaseHTTPRequestHandler
+from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence
 from urllib.parse import urlsplit
 
@@ -48,9 +52,12 @@ NODES_READINGS = ("nodes_made", "nodes_layout")
 #: The readings of the page of a hundred thousand nodes, one load for the three, and how long after its load the page starts its work.
 STILL_READINGS = ("still_nodes_made", "still_nodes_layout", "still_script")
 STILL_PATH = "/still"
-#: The same page with the hundred thousand nodes empty: its layout measures no text, so no font. One reading, the layout.
-STILL_EMPTY_READINGS = ("still_empty_nodes_layout",)
-STILL_EMPTY_PATH = "/still-empty"
+#: The same page in the fonts of the system, where the page of ``STILL_PATH`` has one web font for every browser. One reading, the layout.
+STILL_SYSTEM_READINGS = ("still_system_nodes_layout",)
+STILL_SYSTEM_PATH = "/still-system"
+#: The web font of the page of ``STILL_PATH`` (``tests/data/fonts/sources.json``), served by the page's own server.
+FONT_PATH = "/font.ttf"
+FONT = Path(__file__).resolve().parent / "data" / "fonts" / "DejaVuSans.ttf"
 STILL_S = 2.0
 #: A cross-origin isolated page reads ``performance.now`` in steps of 20 microseconds.
 ISOLATED = (("Cross-Origin-Opener-Policy", "same-origin"), ("Cross-Origin-Embedder-Policy", "require-corp"))
@@ -59,11 +66,11 @@ _NODES_HEAD = "<!doctype html><meta charset=utf-8><style>%s</style><body>%s<div 
     "".join('<p class="c%d">paragraph %d of the page, <b>with</b> <i>some</i> words to lay out</p>' % (i % 400, i) for i in range(200)))
 
 
-def _make_and_lay_out(count: int, text: str = "d.textContent = 'row ' + i; ") -> str:
-    """The script that makes ``count`` nodes and asks a layout, with the clock read at each step; ``text`` is what gives each node its own."""
+def _make_and_lay_out(count: int) -> str:
+    """The script that makes ``count`` nodes and asks a layout, with the clock read at each step."""
     return ("const s0 = performance.now(); const b = document.getElementById('b'); const f = document.createDocumentFragment();"
-            "for (let i = 0; i < %d; i++) { const d = document.createElement('div'); d.className = 'c' + (i %% 400); %sf.appendChild(d); }"
-            "b.appendChild(f); const s1 = performance.now(); getComputedStyle(b.lastChild).color; const s2 = performance.now(); b.offsetHeight; const s3 = performance.now();" % (count, text))
+            "for (let i = 0; i < %d; i++) { const d = document.createElement('div'); d.className = 'c' + (i %% 400); d.textContent = 'row ' + i; f.appendChild(d); }"
+            "b.appendChild(f); const s1 = performance.now(); getComputedStyle(b.lastChild).color; const s2 = performance.now(); b.offsetHeight; const s3 = performance.now();" % count)
 
 
 NODES_PAGE = "%s<script>%sdocument.body.dataset.made = s1 - s0; document.body.dataset.layout = s3 - s2;</script>" % (_NODES_HEAD, _make_and_lay_out(1000))
@@ -77,8 +84,10 @@ def _still_page(make_and_lay_out: str) -> str:
         int(STILL_S * 1000))
 
 
-STILL_PAGE = _still_page(_make_and_lay_out(100000))
-STILL_EMPTY_PAGE = _still_page(_make_and_lay_out(100000, ""))
+STILL_SYSTEM_PAGE = _still_page(_make_and_lay_out(100000))
+# The layout is -1 when the web font is not the one in use: ``load_still`` stops on it.
+STILL_PAGE = STILL_SYSTEM_PAGE.replace("<style>", "<style>@font-face{font-family:probe;src:url(%s)}body{font-family:probe}" % FONT_PATH).replace(
+    "document.body.dataset.layout = s3 - s2;", "document.body.dataset.layout = document.fonts.size === 1 && [...document.fonts][0].status === 'loaded' ? s3 - s2 : -1;")
 NODES_READY_JS = "(() => !!(document.body && document.body.dataset.layout))()"
 NODES_READ_JS = ("(() => ({nodes_made: Number(document.body.dataset.made), nodes_layout: Number(document.body.dataset.layout), isolated: self.crossOriginIsolated, "
                  "inner: [innerWidth, innerHeight]}))()")
@@ -98,7 +107,8 @@ class Site:
         scripts = {"%s%d.js" % (MARKER, index): _comment(index, SMALL_BYTES) for index in range(BODIES)}
         nodes = NODES_PAGE.encode("utf-8")
         still = STILL_PAGE.encode("utf-8")
-        still_empty = STILL_EMPTY_PAGE.encode("utf-8")
+        still_system = STILL_SYSTEM_PAGE.encode("utf-8")
+        font = FONT.read_bytes()
         given = {path: text.encode("utf-8") for path, text in (isolated_pages or {}).items()}
 
         class Handler(BaseHTTPRequestHandler):
@@ -112,8 +122,10 @@ class Site:
                     status, kind, body, extra = 200, HTML, nodes, ISOLATED
                 elif path == STILL_PATH:
                     status, kind, body, extra = 200, HTML, still, ISOLATED
-                elif path == STILL_EMPTY_PATH:
-                    status, kind, body, extra = 200, HTML, still_empty, ISOLATED
+                elif path == STILL_SYSTEM_PATH:
+                    status, kind, body, extra = 200, HTML, still_system, ISOLATED
+                elif path == FONT_PATH:
+                    status, kind, body, extra = 200, "font/ttf", font, ISOLATED
                 elif path in given:
                     status, kind, body, extra = 200, HTML, given[path], ISOLATED
                 elif path == "/page":
@@ -216,6 +228,8 @@ def load_still(driver: Driver, url: str, size: Optional[Sequence[float]] = None)
         if not wait_until(lambda: page.eval(NODES_READY_JS), DEADLINE_S, lambda: page.wait_for_timeout(100)):
             raise AssertionError("the page of a hundred thousand nodes did not run its script within %d s on %s" % (DEADLINE_S, page.kind))
         read = page.eval(STILL_READ_JS)
+    if read["still_nodes_layout"] < 0:
+        raise AssertionError("the web font of the page of a hundred thousand nodes was not the one in use on %s" % driver.kind)
     if not read["isolated"]:
         raise AssertionError("the page of a hundred thousand nodes is not cross-origin isolated on %s: its clock moves in steps of 1 ms" % driver.kind)
     return read

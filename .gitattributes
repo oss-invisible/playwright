@@ -68,3 +68,6 @@ scripts/ci_download_artifact.sh text eol=lf
 # The retail reading of the WebGL2 sample counts (tests/data/webgl_sample_counts): hashed byte for byte against its sources.json, so no checkout converts its line endings.
 tests/data/webgl_sample_counts/** -text
 tests/data/retail_speech_voices_20261220/** -text
+
+# The font that a test page serves to every browser is hashed byte for byte against tests/data/fonts/sources.json.
+tests/data/fonts/** -text

@@ -1,0 +1,6 @@
+{
+  "DejaVuSans.ttf": {
+    "source": "layout/reftests/fonts/dejavu-sans/DejaVuSans.ttf of the Firefox source tree (https://github.com/mozilla-firefox/firefox), DejaVu Sans 2.31; DejaVuSans.LICENSE.txt is the copyright and the licence of its name table",
+    "sha256": "5e81b81b0092f82550541420c3e5f4c39a19ba983dbd472421d516a239b4cf86"
+  }
+}
