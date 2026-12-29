@@ -70,6 +70,9 @@ class Arm:
     def stroke(self, url: str) -> Dict[str, Any]:
         return self._ask({"stroke": url})
 
+    def still(self, url: str) -> Dict[str, Any]:
+        return self._ask({"still": url})
+
     def close(self) -> None:
         """Ends the process: its browser closes as stdin does, and a process that does not end is killed."""
         if self.process.poll() is not None:
@@ -128,6 +131,9 @@ def main(firefox: str) -> None:
                     continue
                 if "stroke" in ask:
                     _answer(_stroked_sentence.load(driver, ask["stroke"]))
+                    continue
+                if "still" in ask:
+                    _answer(_hundred_scripts.load_still(driver, ask["still"]))
                     continue
                 load = _load(_Address(ask["url"]), driver, ask["same_page"], False, after_pause=True)
                 _answer({"times": load["times"], "snapshots": len(load["snapshots"]), "inner": load["inner"]})

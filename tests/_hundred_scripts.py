@@ -17,6 +17,11 @@ THE PAGE OF A THOUSAND NODES (``/nodes``). A style sheet of 400 rules, 200 parag
 one and then ``offsetHeight``. Two readings: ``nodes_made``, the milliseconds from before the first ``createElement`` to after the append (F516), and ``nodes_layout``, the milliseconds of
 ``offsetHeight`` once the style is flushed, the layout of the whole page (F517). Both are the first work of a new process. The page is cross-origin isolated, so its clock moves in steps of
 20 microseconds and not of 1 ms: retail takes about 1.4 ms to make the nodes.
+
+THE PAGE OF A HUNDRED THOUSAND NODES (``/still``). The same style sheet, paragraphs and script with 100000 ``div``, followed by a loop of plain JavaScript that touches no DOM, and all of it
+runs ``STILL_S`` after ``load``: the page has been still, and what a new process does at its birth is over. Three readings: ``still_nodes_made`` and ``still_nodes_layout``, as above, and
+``still_script``, the milliseconds of the loop (about 12 ms on a runner). A thousand nodes take about a millisecond, which is the step of the clock of a page, so a creation a half slower reads
+the same there; a hundred thousand take about a hundred. Nothing is asked of the page while it is still, and the new window is not waited for: the pause of the page is that wait.
 """
 from __future__ import annotations
 
@@ -40,31 +45,50 @@ SETTLE_S = 2.0
 PAGE_SIZE = "[innerWidth, innerHeight]"
 #: The readings of the page of a thousand nodes, one load for both.
 NODES_READINGS = ("nodes_made", "nodes_layout")
+#: The readings of the page of a hundred thousand nodes, one load for the three, and how long after its load the page starts its work.
+STILL_READINGS = ("still_nodes_made", "still_nodes_layout", "still_script")
+STILL_PATH = "/still"
+STILL_S = 2.0
 #: A cross-origin isolated page reads ``performance.now`` in steps of 20 microseconds.
 ISOLATED = (("Cross-Origin-Opener-Policy", "same-origin"), ("Cross-Origin-Embedder-Policy", "require-corp"))
-NODES_PAGE = "<!doctype html><meta charset=utf-8><style>%s</style><body>%s<div id=b></div><script>%s</script>" % (
+_NODES_HEAD = "<!doctype html><meta charset=utf-8><style>%s</style><body>%s<div id=b></div>" % (
     "".join(".c%d{margin:%dpx;padding:%dpx;color:#%06x;border-bottom:1px solid #ddd}" % (i, i % 7, i % 5, (i * 2654435761) % 0xFFFFFF) for i in range(400)),
-    "".join('<p class="c%d">paragraph %d of the page, <b>with</b> <i>some</i> words to lay out</p>' % (i % 400, i) for i in range(200)),
-    "const s0 = performance.now(); const b = document.getElementById('b'); const f = document.createDocumentFragment();"
-    "for (let i = 0; i < 1000; i++) { const d = document.createElement('div'); d.className = 'c' + (i % 400); d.textContent = 'row ' + i; f.appendChild(d); }"
-    "b.appendChild(f); const s1 = performance.now(); getComputedStyle(b.lastChild).color; const s2 = performance.now(); b.offsetHeight; const s3 = performance.now();"
-    "document.body.dataset.made = s1 - s0; document.body.dataset.layout = s3 - s2;")
+    "".join('<p class="c%d">paragraph %d of the page, <b>with</b> <i>some</i> words to lay out</p>' % (i % 400, i) for i in range(200)))
+
+
+def _make_and_lay_out(count: int) -> str:
+    """The script that makes ``count`` nodes and asks a layout, with the clock read at each step."""
+    return ("const s0 = performance.now(); const b = document.getElementById('b'); const f = document.createDocumentFragment();"
+            "for (let i = 0; i < %d; i++) { const d = document.createElement('div'); d.className = 'c' + (i %% 400); d.textContent = 'row ' + i; f.appendChild(d); }"
+            "b.appendChild(f); const s1 = performance.now(); getComputedStyle(b.lastChild).color; const s2 = performance.now(); b.offsetHeight; const s3 = performance.now();" % count)
+
+
+NODES_PAGE = "%s<script>%sdocument.body.dataset.made = s1 - s0; document.body.dataset.layout = s3 - s2;</script>" % (_NODES_HEAD, _make_and_lay_out(1000))
+# ``layout`` is written last: it is what says the work is over.
+STILL_PAGE = "%s<script>addEventListener('load', () => setTimeout(() => {%s%s}, %d));</script>" % (
+    _NODES_HEAD, _make_and_lay_out(100000),
+    "let x = 0; for (let i = 0; i < 3000000; i++) { x = (x + i * 7) % 1000003; } const s4 = performance.now();"
+    "document.body.dataset.x = x; document.body.dataset.made = s1 - s0; document.body.dataset.script = s4 - s3; document.body.dataset.layout = s3 - s2;",
+    int(STILL_S * 1000))
 NODES_READY_JS = "(() => !!(document.body && document.body.dataset.layout))()"
 NODES_READ_JS = ("(() => ({nodes_made: Number(document.body.dataset.made), nodes_layout: Number(document.body.dataset.layout), isolated: self.crossOriginIsolated, "
                  "inner: [innerWidth, innerHeight]}))()")
+STILL_READ_JS = ("(() => ({still_nodes_made: Number(document.body.dataset.made), still_nodes_layout: Number(document.body.dataset.layout), "
+                 "still_script: Number(document.body.dataset.script), isolated: self.crossOriginIsolated, inner: [innerWidth, innerHeight]}))()")
 MARKER = "/script-small/"
 READ_JS = ("(() => ({load: performance.getEntriesByType('navigation')[0].loadEventStart, "
            "count: performance.getEntriesByType('resource').filter(e => e.name.includes(%s)).length, inner: [innerWidth, innerHeight]}))()" % json.dumps(MARKER))
 
 
 class Site:
-    """The local server of one browser: ``/page`` and its hundred scripts, ``/nodes``, and the pages a test gives, path to text, served as ``/nodes`` is."""
+    """The local server of one browser: ``/page`` and its hundred scripts, ``/nodes``, ``/still``, and the pages a test gives, path to text, served as ``/nodes`` is."""
 
     def __init__(self, isolated_pages: Optional[Mapping[str, str]] = None) -> None:
         self._server: Optional[LocalServer] = None
         page = _scripts_page("small").encode("utf-8")
         scripts = {"%s%d.js" % (MARKER, index): _comment(index, SMALL_BYTES) for index in range(BODIES)}
         nodes = NODES_PAGE.encode("utf-8")
+        still = STILL_PAGE.encode("utf-8")
         given = {path: text.encode("utf-8") for path, text in (isolated_pages or {}).items()}
 
         class Handler(BaseHTTPRequestHandler):
@@ -76,6 +100,8 @@ class Site:
                 extra = ()
                 if path == "/nodes":
                     status, kind, body, extra = 200, HTML, nodes, ISOLATED
+                elif path == STILL_PATH:
+                    status, kind, body, extra = 200, HTML, still, ISOLATED
                 elif path in given:
                     status, kind, body, extra = 200, HTML, given[path], ISOLATED
                 elif path == "/page":
@@ -164,4 +190,20 @@ def load_nodes(driver: Driver, url: str, size: Optional[Sequence[float]] = None)
         read = page.eval(NODES_READ_JS)
     if not read["isolated"]:
         raise AssertionError("the page of a thousand nodes is not cross-origin isolated on %s: its clock moves in steps of 1 ms" % driver.kind)
+    return read
+
+
+def load_still(driver: Driver, url: str, size: Optional[Sequence[float]] = None) -> Dict[str, Any]:
+    """One load of the page of a hundred thousand nodes at ``url`` in a new window of ``driver``. ``size`` is given to retail alone: the size of the page of ours. Nothing is asked of the
+    page while it waits to start its work."""
+    with _new_window(driver) as page:
+        if page.kind != "ours":
+            size_as_page(page, size)        # type: ignore[arg-type]
+        page.goto(url)
+        page.wait_for_timeout(int((STILL_S + 0.5) * 1000))
+        if not wait_until(lambda: page.eval(NODES_READY_JS), DEADLINE_S, lambda: page.wait_for_timeout(100)):
+            raise AssertionError("the page of a hundred thousand nodes did not run its script within %d s on %s" % (DEADLINE_S, page.kind))
+        read = page.eval(STILL_READ_JS)
+    if not read["isolated"]:
+        raise AssertionError("the page of a hundred thousand nodes is not cross-origin isolated on %s: its clock moves in steps of 1 ms" % driver.kind)
     return read
