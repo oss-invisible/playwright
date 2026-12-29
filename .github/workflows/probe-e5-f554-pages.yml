@@ -41,7 +41,7 @@ jobs:
         with: { persist-credentials: false }
       # the package and the lab scripts of the build of 80; this branch is main plus the probe
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { ref: 86207b234d51, path: pkg, persist-credentials: false }
+        with: { ref: 86207b234d51f0286c596a9345eb491d8acdbc2e, path: pkg, persist-credentials: false }
       - name: the screen of the red runs
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
