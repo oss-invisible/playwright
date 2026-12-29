@@ -25,6 +25,10 @@ one load for the three readings (``still_nodes_made``, ``still_nodes_layout``, `
 they read cannot tell a creation of nodes a half slower; these can. It is read last, after the sentence, so that what the other pages read stays what was calibrated.
 Its text is in one web font that the page serves, the same bytes for every browser. After it the same page in the fonts of the system (``still_system_nodes_layout``).
 
+ON THE SAME-PAGE ARM ALONE (F547): the long page whose body begins with a frame of its own site, the second load of a page already open, in the same rounds and orders and on the same browsers,
+the bare included, in a block of its own after the long page. Its readings are ``frame_dom_content_loaded`` and ``frame_load``: a page with a frame of its own site asks more of a browser than
+one without, so the long page alone does not say what it costs.
+
 THE BROWSERS, their loads in turn in one job, one load each in a round: retail Firefox 162; the bare, the engine of this round without the client (``tests/_bare_engine.py``): started and
 driven as retail is, on the ``user.js`` and the environment that the client of the candidate gave its engine; the published package, from an environment of its own with its own engine
 (``PUBLISHED_PYTHON``); the candidate, the package of this tree on the engine of this round; and on the second look the published package once more, the identical copy, which says how far two
@@ -103,6 +107,10 @@ def _named(name: str) -> str:
     return value
 
 
+#: The times of the long page with a frame of its own site that the arm of the same page reads, each as ``frame_<name>`` (F547).
+FRAME_READINGS = ("dom_content_loaded", "load")
+
+
 def binary_of(executable: Any) -> Dict[str, str]:
     """The version and the build of the Firefox of ``executable``, from the ``application.ini`` beside it: the record carries it and the judge holds the engine the core says to it."""
     ini = configparser.ConfigParser(interpolation=None)
@@ -129,10 +137,11 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
     rounds = math.ceil(config["rounds"] / square) * square
     loads: Dict[str, List[Dict[str, float]]] = {name: [] for name in ["retail", "bare"] + ours}
     sites = {name: _Site(FAULT % fault if name == "candidate" and fault else "") for name in loads}
+    frame_sites = {name: _Site(FAULT % fault if name == "candidate" and fault else "", frame=True) for name in loads} if same_page else {}
     scripts_sites = {name: _hundred_scripts.Site({_stroked_sentence.PATH: _stroked_sentence.PAGE}) for name in loads}
     arms: Dict[str, Arm] = {}
     started = time.monotonic()
-    for site in (*sites.values(), *scripts_sites.values()):
+    for site in (*sites.values(), *frame_sites.values(), *scripts_sites.values()):
         site.__enter__()
     session = RetailSession(retail_executable(), CASES[CASE][0], prefs=RETAIL_FOCUS_PREFS)
     try:
@@ -158,21 +167,35 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
                 without_client(bare_session.__enter__)
                 try:
                     bare = without_client(lambda: RetailDriver(bare_session))
+                    def turn_of(name: str, served: Dict[str, _Site], after_pause: bool) -> Dict[str, Any]:
+                        """One load of the page of ``served`` on the browser ``name``."""
+                        if name == "retail":
+                            got = _reference(lambda: _load(served["retail"], retail, same_page, False, size, after_pause=after_pause))
+                            if got["inner"] != size:
+                                raise BrokenControl("BROKEN CONTROL, no finding about ours: the page of the retail window had the size %r, not %r" % (got["inner"], size))
+                        elif name == "bare":
+                            got = without_client(lambda: _load(served["bare"], bare, same_page, False, size, after_pause=after_pause))
+                            if got["inner"] != size:
+                                raise BrokenControl("BROKEN CONTROL, no finding about ours: the page of the window of the bare had the size %r, not %r" % (got["inner"], size))
+                        else:
+                            got = arms[name].load(served[name].url("/page"), same_page)
+                            assert got["inner"] == size, "%s: the page of the new window has the size %r, not %r" % (name, got["inner"], size)
+                        return got["times"]
+
                     for round_ in range(rounds):
                         for name in orders[round_ % len(orders)]:
-                            if name == "retail":
-                                got = _reference(lambda: _load(sites["retail"], retail, same_page, False, size, after_pause=True))
-                                if got["inner"] != size:
-                                    raise BrokenControl("BROKEN CONTROL, no finding about ours: the page of the retail window had the size %r, not %r" % (got["inner"], size))
-                            elif name == "bare":
-                                got = without_client(lambda: _load(sites["bare"], bare, same_page, False, size, after_pause=True))
-                                if got["inner"] != size:
-                                    raise BrokenControl("BROKEN CONTROL, no finding about ours: the page of the window of the bare had the size %r, not %r" % (got["inner"], size))
-                            else:
-                                got = arms[name].load(sites[name].url("/page"), same_page)
-                                assert got["inner"] == size, "%s: the page of the new window has the size %r, not %r" % (name, got["inner"], size)
-                            loads[name].append(got["times"])
+                            loads[name].append(turn_of(name, sites, True))
                         print("round %d of %d after %.0f s" % (round_ + 1, rounds, time.monotonic() - started), flush=True)
+                    if same_page:
+                        for round_ in range(rounds):
+                            for name in orders[round_ % len(orders)]:
+                                got = turn_of(name, frame_sites, False)
+                                for reading in FRAME_READINGS:
+                                    loads[name][round_]["frame_" + reading] = got[reading]
+                            print("frame round %d of %d after %.0f s" % (round_ + 1, rounds, time.monotonic() - started), flush=True)
+                        for reading in FRAME_READINGS:
+                            print("frame_%s, median of the loads (ms): %s" % (reading, ", ".join("%s %.2f" % (name, statistics.median(load["frame_" + reading] for load in loads[name]))
+                                                                                                 for name in orders[0])), flush=True)
                 finally:
                     without_client(lambda: bare_session.__exit__(None, None, None))
                 if not same_page:
@@ -250,7 +273,7 @@ def test_the_times_of_a_long_page_are_read_on_the_three_browsers(same_page, fire
     finally:
         for arm in arms.values():
             arm.close()
-        for site in (*sites.values(), *scripts_sites.values()):
+        for site in (*sites.values(), *frame_sites.values(), *scripts_sites.values()):
             site.__exit__(None, None, None)
     system, page = "windows" if sys.platform == "win32" else "linux", "same-page" if same_page else "new-page"
     record: Dict[str, Any] = {"system": system, "case": page, "look": look, "machine": machine, "rounds": rounds, "fault": fault,

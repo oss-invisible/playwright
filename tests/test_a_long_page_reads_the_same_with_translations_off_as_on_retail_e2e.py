@@ -86,6 +86,8 @@ addEventListener('load', () => { for (const ms of %s) setTimeout(() => {
   if (probe.snapshots.length === %d) probe.done = true;
 }, ms); });
 </script></head><body>%s</body></html>""" % (list(SNAPSHOTS), len(SNAPSHOTS), _BODY)
+#: The frame of the page's own site that ``_Site(frame=True)`` puts first in its body (F547).
+FRAME = "<!doctype html><meta charset=utf-8><p>frame</p>"
 
 READ_JS = """(() => { const n = performance.getEntriesByType('navigation')[0];
   return {snapshots: window.probe.snapshots, types: window.probe.types,
@@ -95,11 +97,15 @@ READ_JS = """(() => { const n = performance.getEntriesByType('navigation')[0];
 
 class _Site:
     """The local server of one browser of the twin; ``requests`` is the path and the headers (names in lower case) of every request, in the order of arrival. ``head`` goes into the head of
-    the page it serves, before the script that reads it: nothing, but for the proofs of the judge of the times (``tests/test_the_times_of_a_long_page_e2e.py``)."""
+    the page it serves, before the script that reads it: nothing, but for the proofs of the judge of the times (``tests/test_the_times_of_a_long_page_e2e.py``). With ``frame`` the body of the
+    page begins with a frame of the same site, ``FRAME``, served at ``/frame``."""
 
-    def __init__(self, head: str = "") -> None:
+    def __init__(self, head: str = "", frame: bool = False) -> None:
         self.requests: List[Tuple[str, Dict[str, str]]] = []
         page = PAGE.replace('<meta charset="utf-8">', '<meta charset="utf-8">' + head, 1)
+        served = {"/page": page.encode("utf-8")}
+        if frame:
+            served = {"/page": page.replace("<body>", '<body><iframe src="/frame"></iframe>', 1).encode("utf-8"), "/frame": FRAME.encode("utf-8")}
         lock = threading.Lock()
         site = self
 
@@ -110,8 +116,8 @@ class _Site:
             def do_GET(self) -> None:
                 with lock:
                     site.requests.append((self.path, {name.lower(): value for name, value in self.headers.items()}))
-                found = self.path == "/page"
-                body = page.encode("utf-8") if found else b""
+                found = self.path in served
+                body = served.get(self.path, b"")
                 self.send_response(200 if found else 404)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
