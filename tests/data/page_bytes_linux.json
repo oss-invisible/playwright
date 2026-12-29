@@ -1,6 +1,6 @@
 {
  "os": "linux",
- "source": "GitHub Actions run 43661728392 (workflow page-bytes-reference-hunt, runner image ubuntu24 20261111.370.1), wrapper commit 455d5619e5, invisible-core 64.71.0, engine firefox-64_159.0_20261114003728, seed 42, locale en-US, timezone Europe/Rome, headless=True; 2 launches, every key below is equal in all of them. `pngs`: the PNG keys, compared on their length and decoded pixels because every PNG carries a per-launch chunk. The keys c2d.measure, c2d.text.* and dom.span_boxes are from GitHub Actions run 51527390354 (compositing-linux, engine 78), equal to run 51486927515: they follow the Windows 11 font files of the bundle and the DirectWrite code built on Linux. The gl* keys of the blend, math, triangle, texture.linear, texture.mip and float_target scenes are not from that run: they are from run 51529735099 (engine run 51519461973, core b78feea18429, two launches of two reads, all equal). The older values held the readback noise, which is gone: with it declared off the published engine 77 reads the same bytes as this engine on the texture keys and on gl2.float_target (runs 51530847725 and 51530929703): the texture keys now read those bytes, and gl2.float_target moves with the noise of the interpolators. The keys c2d.composite.getImageData, c2d.image.getImageData, c2d.image.jpeg, c2d.image.png, c2d.image.toBlob, c2d.image.webp and env.ua are read from retail Firefox 162.0.2 (win64, BuildID 20261218144139, installer sha256 5c5920bc40f1bc130adfefa1a97ccf39153f9fac7ebcacbb40788f605a7d7b93) on two windows-2025 runners, GitHub Actions run 52039786727 (workflow retail-reference-pages), four warm reads all equal, and they are what the engine 162 reads on Linux and Windows (run 52043218156). The c2d keys changed with Firefox 162, whose premultiply and unpremultiply of canvas pixels round to nearest (gfx/2d/Swizzle.cpp, gfx/2d/SwizzleGeneric.h). gl1.triangle.drawImage and gl2.triangle.drawImage are what the engine 162 reads (run 52043218156), like the other keys of the triangle scene with the interpolator noise of the engine on; the test also checks that each is the readPixels of the same page unpremultiplied as Firefox 162 does (gfx/2d/Swizzle.cpp). The keys c2d.offscreen.getImageData and c2d.offscreen.convertToBlob are read from retail Firefox 162.0.2 (the same build) in GitHub Actions run 52039786727, a cold and two warm reads all equal.",
+ "source": "GitHub Actions run 43661728392 (workflow page-bytes-reference-hunt, runner image ubuntu24 20261111.370.1), wrapper commit 455d5619e5, invisible-core 64.71.0, engine firefox-64_159.0_20261114003728, seed 42, locale en-US, timezone Europe/Rome, headless=True; 2 launches, every key below is equal in all of them. `pngs`: the PNG keys, compared on their length and decoded pixels because every PNG carries a per-launch chunk. The keys c2d.measure and dom.span_boxes are from GitHub Actions run 51527390354 (compositing-linux, engine 78), equal to run 51486927515: they follow the Windows 11 font files of the bundle and the DirectWrite code built on Linux. The gl* keys of the blend, math, triangle, texture.linear, texture.mip and float_target scenes are not from that run: they are from run 51529735099 (engine run 51519461973, core b78feea18429, two launches of two reads, all equal). The older values held the readback noise, which is gone: with it declared off the published engine 77 reads the same bytes as this engine on the texture keys and on gl2.float_target (runs 51530847725 and 51530929703): the texture keys now read those bytes, and gl2.float_target moves with the noise of the interpolators. The keys c2d.composite.getImageData, c2d.image.getImageData, c2d.image.jpeg, c2d.image.png, c2d.image.toBlob, c2d.image.webp and env.ua are read from retail Firefox 162.0.2 (win64, BuildID 20261218144139, installer sha256 5c5920bc40f1bc130adfefa1a97ccf39153f9fac7ebcacbb40788f605a7d7b93) on two windows-2025 runners, GitHub Actions run 52039786727 (workflow retail-reference-pages), four warm reads all equal, and they are what the engine 162 reads on Linux and Windows (run 52043218156). The c2d keys changed with Firefox 162, whose premultiply and unpremultiply of canvas pixels round to nearest (gfx/2d/Swizzle.cpp, gfx/2d/SwizzleGeneric.h). gl1.triangle.drawImage and gl2.triangle.drawImage are what the engine 162 reads (run 52043218156), like the other keys of the triangle scene with the interpolator noise of the engine on; the test also checks that each is the readPixels of the same page unpremultiplied as Firefox 162 does (gfx/2d/Swizzle.cpp). The keys c2d.offscreen.getImageData and c2d.offscreen.convertToBlob are read from retail Firefox 162.0.2 (the same build) in GitHub Actions run 52039786727, a cold and two warm reads all equal. The keys c2d.text.getImageData, png, jpeg, webp and toBlob and c2d.gradtext.getImageData and png are read from retail Firefox 162.0.2 (the same build) on a windows-11-arm runner, GitHub Actions run 52428907985 (workflow probe-r80-stock-text), two launches all equal; the keys that are not PNG read the same in run 52422153576. Windows 11 is the system of the fonts of the bundle, and its c2d.measure is the value this file holds; the windows-2025 runner of the same runs reads other text pixels and another c2d.measure.",
  "keys": {
   "c2d.composite.getImageData": {
    "h": "1ec7457e27445a",
@@ -15,7 +15,7 @@
    "n": 5431
   },
   "c2d.gradtext.getImageData": {
-   "h": "ba9fb4487cdea",
+   "h": "9427516283759",
    "n": 352800
   },
   "c2d.image.getImageData": {
@@ -67,16 +67,16 @@
    "n": 3287
   },
   "c2d.text.getImageData": {
-   "h": "1dff9ea0e852f4",
+   "h": "1d81d2cd4f6040",
    "n": 856960
   },
   "c2d.text.jpeg": {
-   "h": "1227f20a5409fb",
-   "n": 41579
+   "h": "1d310efd34ec09",
+   "n": 42959
   },
   "c2d.text.webp": {
-   "h": "b377bb1ba3d49",
-   "n": 26187
+   "h": "16a82772d71769",
+   "n": 26847
   },
   "dom.fonts_check": {
    "s": "[[\"16px sans-serif\",true],[\"20px serif\",true],[\"18px monospace\",true],[\"bold 16px Arial\",true],[\"italic 15px 'Segoe UI'\",true],[\"16px 'Times New Roman'\",true],[\"16px Calibri\",true],[\"14px Consolas\",true],[\"16px Verdana\",true],[\"16px Tahoma\",true],[\"17px Georgia\",true],[\"16px 'Segoe UI Emoji'\",true],[\"16px 'Microsoft YaHei'\",true],[\"16px 'Yu Gothic'\",true]]"
@@ -308,11 +308,11 @@
    "sha256": "fb585f18240eb1a787a5b146d6332a0376dae76f8c8716e99f68fbbf9eff905e"
   },
   "c2d.gradtext.png": {
-   "n": 56850,
-   "w": 420,
-   "h": 210,
    "ct": 6,
-   "sha256": "a294763c6eca0c9178d09052cfaa5ac92932d8cf32909f31bbb387810d473310"
+   "h": 210,
+   "n": 56546,
+   "sha256": "a3088c78e3e5b870d8723782285c45f6bd5c7878b54eefea61fea501a6677341",
+   "w": 420
   },
   "c2d.image.png": {
    "n": 19526,
@@ -378,18 +378,18 @@
    "sha256": "89ee57c100f4682099bd3a5f2de56c5b31091dae253bd7e3db4f254fb8b9e6a3"
   },
   "c2d.text.png": {
-   "n": 51006,
-   "w": 520,
-   "h": 412,
    "ct": 6,
-   "sha256": "fde404667706382c891b87e8250401fcb113e674d894de863ec96d94e96cdea9"
+   "h": 412,
+   "n": 45886,
+   "sha256": "02f969bbf47b50e9b6217ab178c517c436783555d72a17e3d684ad1ccdfc3f6e",
+   "w": 520
   },
   "c2d.text.toBlob": {
-   "n": 38237,
-   "w": 520,
-   "h": 412,
    "ct": 6,
-   "sha256": "fde404667706382c891b87e8250401fcb113e674d894de863ec96d94e96cdea9"
+   "h": 412,
+   "n": 34397,
+   "sha256": "02f969bbf47b50e9b6217ab178c517c436783555d72a17e3d684ad1ccdfc3f6e",
+   "w": 520
   },
   "gl1.triangle.toDataURL": {
    "ct": 6,
