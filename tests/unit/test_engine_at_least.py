@@ -163,6 +163,7 @@ def test_the_release_being_made_carries_only_its_own_properties():
                                                        "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py",
                                                        "tests/test_webgl_declared_limits_e2e.py"]
     assert sorted(registry["firefox-80"]["files"]) == ["tests/test_a_key_the_engine_refuses_ends_the_launch_e2e.py",
+                                                       "tests/test_a_new_profile_has_h264_and_widevine_from_the_browser_archive_e2e.py",
                                                        "tests/test_a_page_cannot_tell_tracking_is_on_e2e.py",
                                                        "tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py",
                                                        "tests/test_speech_recognition_as_retail_e2e.py",
