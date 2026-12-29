@@ -5,8 +5,11 @@ machine with no sound server left `AudioContext` suspended and `<audio>` without
 card. A page reads that from `resume()` never settling and from `currentTime` standing still. The engine now runs a silent
 output with a real clock when an output latency is declared and the host cannot open a device.
 
-The first stream of a browser takes a while to start, as a first WASAPI stream does (retail: 137 to 552 ms from `resume()`
-to running on a warm machine, `oss-invisible/RetailCaptures` bdc09d5), and a later context starts at once.
+The first stream of a browser takes a while to start, as a first WASAPI stream does, and a later context starts at once.
+Retail reads 137 to 552 ms for the first one and 5 to 17 ms for the later ones, at each launch of one PC, and the engine draws
+its start between the first two (series folder `fingerprint/audio/silent-output`). The verdict reads those durations from the
+wall clock, so the test is of the `wall_clock` lane, which runs alone: with four browsers at once beside it the first context
+read 759 ms (run 52426798896), the load of the runner and not of the browser.
 
 The page is started by a click, as the autoplay policy of Firefox wants. The same page then reads: the context runs, its
 `currentTime` advances with the clock, a one-second `<audio>` ends. The browser is then closed with the context still running:
@@ -21,7 +24,7 @@ import time
 
 import pytest
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 PAGE = """<button id=go>go</button><script>
 const wav = () => {
@@ -74,6 +77,7 @@ def test_audio_runs_and_the_browser_closes_where_the_host_has_no_device(firefox_
     closed_in = time.monotonic() - closing
 
     assert result["running"] == "running", result
+    # Around the 137..552 ms of retail: under 100 the first stream started at once, as a later one does.
     assert 100 < result["first"] < 700, result
     assert result["second"] < 60, result
     assert 0.8 < result["rate"] < 1.2, result
