@@ -490,6 +490,9 @@ class _Trees:
         self.asked.append((frame_id, None, args[0]))
         return "- document"
 
+    def context_id(self, frame_id, *, timeout=30.0):
+        return "utility"                                     # the world is born: nothing to wait for
+
     def query_selector(self, frame_id, selector, *, strict=False, root=None):
         return selector.partition(" >> ")[0]
 

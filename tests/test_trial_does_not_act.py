@@ -38,6 +38,9 @@ class _Injected:
         self.states_asked = 0
         self.scrolled: list = []
 
+    def context_id(self, frame_id, *, timeout=30.0):
+        return "utility"                                     # the world is born: nothing to wait for
+
     def query_selector(self, frame, selector, **kw):
         return "element"
 

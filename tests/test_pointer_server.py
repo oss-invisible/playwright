@@ -148,6 +148,9 @@ class FakeInjected:
         self.disposed = []
         self.scrolled = []
 
+    def context_id(self, frame_id, *, timeout=30.0):
+        return "utility"                                     # the world is born: nothing to wait for
+
     def query_selector(self, f, selector, strict=False):
         self.queries.append(selector)
         if selector in self.boxes:

@@ -101,6 +101,9 @@ class FakeInjected:
         self.measured = []
         self.state_reads = 0
 
+    def context_id(self, frame_id, *, timeout=30.0):
+        return "utility"                                     # the world is born: nothing to wait for
+
     def query_selector(self, f, selector, strict=False):
         self.queried.append(selector)
         return "resolved-from-the-selector"

@@ -95,6 +95,9 @@ class FakeInjected:
     def __init__(self, page) -> None:
         self._page = page
 
+    def context_id(self, frame_id, *, timeout=30.0):
+        return "utility"                                     # the world is born: nothing to wait for
+
     def query_selector(self, frame_id, selector, strict=False):
         self._page.queried.append((frame_id, selector))
         return "el" if self._page.box is not None else None

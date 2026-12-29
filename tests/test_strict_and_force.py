@@ -54,6 +54,9 @@ class _Injected:
         self.checks = 0
         self.disposed: list = []
 
+    def context_id(self, frame_id, *, timeout=30.0):
+        return "utility"                                     # the world is born: nothing to wait for
+
     def query_selector(self, frame, selector, *, strict=False):
         # The double follows the REAL signature. A double taking `**kwargs`
         # would have swallowed the parameter this file is about and stayed
