@@ -28,6 +28,7 @@ from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle
 
+from _press_check import PressCheck, engine_check
 from invisible_playwright import _cursor
 from invisible_playwright._juggler import pointer as pointer_mod
 from invisible_playwright._juggler.dispatcher import Dispatcher
@@ -77,6 +78,10 @@ class RecordingConnection:
 
     def send(self, method, params=None, session=None, timeout=None, **kw):
         params = params or {}
+        if method == "Page.dispatchMouseEvent":
+            refused = engine_check(params)    # the check the press carries: a refused event never reaches the page
+            if refused is not None:
+                return refused
         if method in ("Page.dispatchMouseEvent", "Page.dispatchTapEvent"):
             self.log.append({"m": method, "type": params.get("type", "tap"), "x": params["x"], "y": params["y"]})
         if method == "Page.getContentQuads":
@@ -91,7 +96,7 @@ class RecordingConnection:
         return {}
 
 
-class FakeInjected:
+class FakeInjected(PressCheck):
     """The page's script: the element's box, a hit test that accepts every point of the box, the state of a checkbox that is unchecked until clicked."""
 
     def __init__(self, conn) -> None:

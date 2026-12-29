@@ -31,6 +31,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from _press_check import PressCheck, engine_check
 from invisible_playwright import InvisiblePlaywright
 from invisible_playwright._juggler import server as server_module
 from invisible_core.juggler.actions import Actions, ElementNotActionable
@@ -42,7 +43,7 @@ MAIN = "frame-main"
 ACT_OPTIONS = ("trial", "strict", "force")
 
 
-class _Injected:
+class _Injected(PressCheck):
     """Enough of the injected script for the retry loop to reach a point."""
 
     def __init__(self, hit="done", matches=1, states_ok=True):
@@ -101,6 +102,10 @@ class _Conn:
         self.sent: list = []
 
     def send(self, method, params=None, **kw):
+        if method == "Page.dispatchMouseEvent":
+            refused = engine_check(params)    # the check the press carries: a refused event never reaches the page
+            if refused is not None:
+                return refused
         self.sent.append(method)
         if method == "Page.getContentQuads":
             return {"quads": [{"p1": {"x": 10.0, "y": 20.0},
@@ -126,6 +131,8 @@ def _actions(hit="done", matches=1, states_ok=True) -> Actions:
     actions.inj = _Injected(hit, matches, states_ok)
     actions.c = _Conn()
     actions.session = "session"
+    actions.keyboard = SimpleNamespace(modifier_mask=lambda: 0)
+    actions.position = (0.0, 0.0)
     return actions
 
 
@@ -212,9 +219,11 @@ def test_without_force_a_covered_element_still_refuses():
     from invisible_core.juggler.actions import WrongHitTarget
 
     actions = _actions(hit="<div id='overlay'> intercepts the pointer")
+    # the check travels with the first event of the commit, so the commit here is a press
     with pytest.raises(WrongHitTarget, match="overlay"):
-        actions._act_on_target(MAIN, "element", (10.0, 20.0),
-                               approach=lambda: None, commit=lambda: "ok")
+        actions._act_on_target(MAIN, "element", (10.0, 20.0), approach=lambda: None,
+                               commit=lambda: actions._mouse_event("mousedown", (10.0, 20.0)))
+    assert "Page.dispatchMouseEvent" not in actions.c.sent, "it refused AND pressed"
 
 
 def test_a_forced_trial_does_not_check_the_hit_target():
