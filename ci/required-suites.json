@@ -370,7 +370,8 @@
    "tests/test_a_new_page_tells_the_errors_and_sockets_of_its_first_lines_as_on_stock_e2e.py",
    "tests/test_a_blank_frame_is_told_once_as_on_stock_e2e.py",
    "tests/test_a_page_with_a_frame_of_another_site_in_its_markup_reaches_its_load_e2e.py",
-   "tests/test_the_address_of_a_frame_of_another_site_is_told_while_the_page_is_busy_e2e.py"
+   "tests/test_the_address_of_a_frame_of_another_site_is_told_while_the_page_is_busy_e2e.py",
+   "tests/test_a_new_page_gives_the_client_its_first_document_as_on_stock_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
