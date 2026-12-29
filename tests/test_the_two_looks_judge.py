@@ -317,6 +317,7 @@ def test_the_line_of_a_release_reads_these_beyond_five_percent_of_retail(monkeyp
         "windows/new-page stroke_new": (0.069, 0.155),
         "windows/new-page stroke_same": (0.05, 0.055),
         "windows/new-page still_nodes_layout": (0.05, 0.062),
+        "windows/new-page still_system_nodes_layout": (0.05, 0.062),
         "windows/same-page longest_gap": (0.05, 0.076),
     }
 
@@ -348,10 +349,22 @@ def _beyond(cfg, case, name, reference):
     return 1.5 * _limit(cfg, case, name, reference)
 
 
+def _with_the_one_judged_instead(case, name):
+    """The config of one reading and, when its comparison with retail is printed, of the reading judged in its place too, with what each package reads of that one: as declared."""
+    said = WHOLE["cases"][case][name]["retail"].get("printed")
+    if not said:
+        return declared(case, name), {}
+    other = said["instead"]
+    of_retail = WHOLE["cases"][case][other]["retail"]
+    reads = {"candidate": 100.0, "retail": (100.0 - of_retail["fixed"]) / of_retail["share"], "published": 100.0}
+    return declared(case, name, other), {side: {other: value} for side, value in reads.items()}
+
+
 @pytest.mark.parametrize("case, name", RATIOS, ids=["%s-%s" % (case.replace("/", "-"), name) for case, name in RATIOS])
 @pytest.mark.parametrize("change", ["as-declared", "grown", "shorter-than-declared", "slower-than-published"])
 def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch, capsys, change, case, name):
-    cfg = declared(case, name)
+    cfg, beside = _with_the_one_judged_instead(case, name)
+    printed = bool(beside)
     against_retail = {"grown": 1 + _beyond(cfg, case, name, "retail"), "shorter-than-declared": 1 - _beyond(cfg, case, name, "retail")}.get(change, 1)
     against_published = 1 + _beyond(cfg, case, name, "published") if change == "slower-than-published" else 1
 
@@ -359,12 +372,14 @@ def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch
     retail = (100.0 / against_retail - of_retail["fixed"]) / of_retail["share"]
     # the published package as declared of it beside this retail, and in the last change that much faster than the candidate
     published = (of_retail["fixed"] + of_retail["share"] * retail) / against_published
-    arms = {"candidate": {name: 100.0}, "retail": {name: retail}, "published": {name: published}}
+    reads = {"candidate": 100.0, "retail": retail, "published": published}
+    arms = {side: dict(beside.get(side, {}), **{name: value}) for side, value in reads.items()}
     core = ENGINE_80 if name in judge.NOT_NETTED else ENGINE_79
-    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms, core=core) == (change != "as-declared")
+    # where retail is printed, a candidate shorter than retail is seen by the reading judged instead, which reads as declared here
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms, core=core) == (change != "as-declared" and not (printed and change == "shorter-than-declared"))
     out = capsys.readouterr().out
     # where nothing is netted, a published package that stands elsewhere says nothing of the candidate against retail
-    of_retail_red = change != "as-declared" and not (change == "slower-than-published" and name in judge.NOT_NETTED)
+    of_retail_red = not printed and change != "as-declared" and not (change == "slower-than-published" and name in judge.NOT_NETTED)
     assert ("%s %s against retail: red" % (case, name) in out) == of_retail_red
     # the published package stands where it was declared to, so a candidate that grew against retail grew against it too, as far as
     # that growth passes what is allowed against the published package: its arm may be the noisier one, and its limit the wider
@@ -441,24 +456,26 @@ def test_a_comparison_is_printed_only_with_its_reason_its_run_and_another_readin
 
 def test_the_numbers_of_the_repo_print_no_comparison_that_is_not_named_here():
     """A comparison that gives no verdict is named here, one by one: a new one is a change of this test too."""
-    assert {key for key, value in _entries().items() if "printed" in value} == set()
+    assert {key for key, value in _entries().items() if "printed" in value} == {("linux/new-page", "still_system_nodes_layout", "retail")}
 
 
-#: The readings of the page of a hundred thousand nodes.
-STILL = ("still_nodes_made", "still_nodes_layout", "still_script")
+#: The readings of the page of a hundred thousand nodes: the three of the page in one web font, and the layout of the same page in the fonts of the system.
+STILL = ("still_nodes_made", "still_nodes_layout", "still_script", "still_system_nodes_layout")
 
 
 @pytest.mark.parametrize("case", ["linux/new-page", "windows/new-page"], ids=["linux", "windows"])
 @pytest.mark.parametrize("name", STILL)
 def test_the_numbers_of_the_repo_see_a_tenth_more_on_the_page_of_a_hundred_thousand_nodes(tmp_path, monkeypatch, capsys, case, name):
-    """A tenth more than retail and the published package read is red on each of the three readings, on the first and the second look of a round of engine 80."""
-    cfg = declared(case, name)
-    same = {"candidate": {name: 100.0}, "retail": {name: 100.0}, "published": {name: 100.0}}
+    """A tenth more than retail and the published package read is red on each of the readings, on the first and the second look of a round of engine 80. In the fonts of the system on Linux retail
+    is printed, so the red there is the one against the published package, which lays out the same fonts."""
+    cfg, beside = _with_the_one_judged_instead(case, name)
+    same = {side: dict(beside.get(side, {}), **{name: 100.0}) for side in ("candidate", "retail", "published")}
     assert not red_of(tmp_path / "equal", monkeypatch, cfg, lambda machine: same, core=ENGINE_80)
     capsys.readouterr()
-    more = dict(same, candidate={name: 110.0})
+    more = dict(same, candidate=dict(same["candidate"], **{name: 110.0}))
     assert red_of(tmp_path / "more", monkeypatch, cfg, lambda machine: more, core=ENGINE_80)
-    assert "%s %s against retail: red" % (case, name) in capsys.readouterr().out
+    printed = (case, name) == ("linux/new-page", "still_system_nodes_layout")
+    assert "%s %s against %s: red" % (case, name, "published" if printed else "retail") in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("retail_ms", [10.0, 100.0], ids=["a-fast-machine", "a-slow-machine"])
