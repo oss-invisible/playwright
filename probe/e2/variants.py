@@ -78,9 +78,9 @@ def is_the_file(name, wanted):
     return folder in name.split("/") and (name == rest or name.endswith("/" + rest))
 
 
-def rewrite(archive, edits, found, private=False):
+def rewrite(archive, edits, found, private=False, every=False):
     files = list(entries(archive.read_bytes()))
-    if not any(is_the_file(name, "juggler/NetworkObserver.js") for name, _ in files):
+    if not every and not any(is_the_file(name, "juggler/NetworkObserver.js") for name, _ in files):
         return 0
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as out:
         for name, body in files:
@@ -100,6 +100,13 @@ def copy_with(engine, folder, edits, private):
     found = {}
     archives = sum(rewrite(path, edits, found, private) for path in sorted(folder.rglob("omni.ja")))
     return archives, found
+
+
+def rewritten_release(executable, folder):
+    """Mozilla's release with its root ``omni.ja`` (the archive that holds the driver in the engine) written again by
+    the code of every copy, nothing edited: what the rewrite itself costs."""
+    shutil.copytree(Path(executable).parent, folder, symlinks=True)
+    return rewrite(folder / "omni.ja", (), {}, every=True)
 
 
 def main():
@@ -128,6 +135,15 @@ def main():
         public = [found.get((file, text), 0) for file, text, _, _ in edits]
         print("VARIANT %s: archives written %d, texts found %s" % (variant, archives, public))
         refused = refused or archives != 1 or public != [times for _, _, _, times in edits]
+    release = os.environ.get("INVPW_RETAIL_FIREFOX")
+    if release:
+        try:
+            archives = rewritten_release(release, copies / "retail-rw")
+        except BaseException as error:  # noqa: BLE001
+            print("VARIANT retail-rw: non applicato (%s)" % type(error).__name__)
+            sys.exit(1)
+        print("VARIANT retail-rw: archives written %d, texts found []" % archives)
+        refused = refused or archives != 1
     if refused:
         sys.exit(1)
 

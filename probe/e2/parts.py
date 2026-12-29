@@ -83,7 +83,7 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
-UNPUBLISHED = tuple(COPY)
+UNPUBLISHED = tuple(COPY) + ("engine", "engine-prefs")
 E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
@@ -93,6 +93,10 @@ CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq")
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
 FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-bare")
+#: what the delay of twenty frames is made of, all in one job: Mozilla's release; the same with its omni.ja written
+#: again by the code of the copies; the engine with no driver (no --juggler-pipe), without and with the preferences of
+#: the package; no page actors; the form gp; today
+MANY_ARMS = ("ours-b", "ours-gp", "ours-bare", "engine", "engine-prefs", "retail", "retail-rw")
 #: the arms a client is attached to when their browser starts, in the scenes of long_page
 ATTACHED = CLIENT_ARMS + ("ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl")
 #: scenes in which the client gives commands to the page it measures: the arms it can drive
@@ -108,7 +112,7 @@ WOPEN_ARMS = ("ours-b", "ours-bo", "ours-bare", "retail")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
 #: f290p-*, framep-*: the page of f290-*, frame-*, with the time of the pieces of one arm
 PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
-ARMS_OF = {"wopen": SCENE_ARMS, "long-same": SCENE_ARMS, "long-cold": SCENE_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FRAME_ARMS, "frame-many": FRAME_ARMS, "frame-four": FRAME_ARMS, "raf-four": FRAME_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": COMMAND_ARMS, "start": START_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
+ARMS_OF = {"wopen": SCENE_ARMS, "long-same": SCENE_ARMS, "long-cold": SCENE_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FRAME_ARMS, "frame-many": MANY_ARMS, "frame-four": FRAME_ARMS, "raf-four": FRAME_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": COMMAND_ARMS, "start": START_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
            "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS, "framep-same": PIECE_ARMS, "framep-script": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
@@ -335,12 +339,12 @@ def window_of(release, shape):
 OWN_DISPLAY = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
 
 
-def of_the_package():
+def of_the_package(copy="ours"):
     """The preferences in ``user.js`` of the browser ``ours`` runs, and what its environment has more than ours: what the
     package gives the engine. Neither is ever printed."""
     import psutil
 
-    under = os.path.normcase(os.path.realpath(Path(binary_of("ours")).parent)) + os.sep
+    under = os.path.normcase(os.path.realpath(Path(binary_of(copy)).parent)) + os.sep
     for process in psutil.process_iter(["exe", "cmdline"]):
         exe, line = process.info["exe"], process.info["cmdline"] or []
         if (exe and os.path.normcase(os.path.realpath(exe)).startswith(under) and "-contentproc" not in line
@@ -1418,7 +1422,7 @@ def long_page(scenario, machine, failed):
         package = None
         if "engine-prefs" in arms:
             try:
-                package = of_the_package()      # read while the browser of ours is the only one of its copy
+                package = of_the_package("b")   # read while the browser of ours is the only one of its copy
                 row(kind="note", scenario=scenario, machine=machine, preferences=len(package[0]), variables=len(package[1]))
             except Exception as error:  # noqa: BLE001
                 failed.add("engine-prefs", error)
@@ -1429,9 +1433,11 @@ def long_page(scenario, machine, failed):
                 if arm in ("ours-bare", "ours-unattached") or arm.startswith("bare-"):
                     marionettes[arm] = attached(launch(arm, False, on_the_command_line("about:blank", shape)))
                 elif arm == "engine":
-                    release(arm, binary_of("ours"))
+                    release(arm, binary_of("b"))
                 elif arm == "engine-prefs":
-                    release(arm, binary_of("ours"), package)
+                    release(arm, binary_of("b"), package)
+                elif arm == "retail-rw":
+                    release(arm, str(Path(os.environ["VARIANTS_DIR"]) / "retail-rw" / Path(retail_executable()).name))
                 elif arm.startswith("retail"):
                     release(arm, retail_executable(), ({}, profiled()) if PROFILE else None)
             except Exception as error:  # noqa: BLE001
@@ -1523,6 +1529,12 @@ def long_page(scenario, machine, failed):
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
+    ("2-1 the rewrite of omni.ja, release", "retail-rw", "retail"),
+    ("3-1 engine without driver - release", "engine", "retail"),
+    ("3-2 engine without driver - rewritten", "engine", "retail-rw"),
+    ("4-3 the preferences of the package", "engine-prefs", "engine"),
+    ("5-4 the driver in the parent", "ours-bare", "engine-prefs"),
+    ("6-5 the form gp", "ours-gp", "ours-bare"),
     ("cache of a session before, no actors", "ours-bare-warm", "ours-bare"),
     ("cache of a session before, parent-only", "ours-gp-warm", "ours-gp"),
     ("cache of a session before, today", "ours-b-warm", "ours-b"),
