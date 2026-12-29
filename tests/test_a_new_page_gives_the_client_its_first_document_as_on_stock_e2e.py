@@ -66,7 +66,7 @@ def read(browser, base):
         heard = {}
         if mode != "late":
             for name in EVENTS:
-                def listener(item, name=name):
+                def listener(item, name=name, heard=heard):
                     request = item.request if name == "response" else item
                     case = first_document(request.url)
                     if case:
