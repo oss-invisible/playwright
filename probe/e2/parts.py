@@ -4,6 +4,12 @@ A measurement, not a test, never merged. The pages and the servers are those of 
 commit the job checks out). All arms of a machine run at once, each with a browser of its own, and take turns, so the
 differences are paired.
 
+The arms of this probe (probe/e1), all in the same run and on the same machines: ours-b (today), ours-gp (no agent of
+ours in a page process until the client asks, the parent says commit, load, ready and navigations), ours-gpq (ours-gp
+without the listener of the parent), ours-bare (no page actors) and retail; the three first ones have their client
+attached to every window, which asks nothing of the measured page. long-cold is long-same with no process prepared and a
+site never seen at every visit. init-new and cmd-new drive the pages with the client, with ours-b and ours-gp.
+
 Arms of the frame scenarios
   ours            the package with the engine under test, unchanged, driven by its client.
   ours-<copy>     the same with a copy of probe/e2/variants.py.
@@ -20,12 +26,8 @@ ours, SETTLE_S, Navigate), every profile is new.
   ours            the package as it is used: its client attaches to every window.
   ours-<copy>     the same with a copy of probe/e2/variants.py.
 
-Here (probe/e1) the arms of a frame of the same process are ours-b (the driver makes its agents when something asks),
-ours-bf (the same, saying and making nothing for the frames of its process: the floor, a measure only), ours-bare (no page
-actors) and retail; ours-b and ours-bf have their client attached to every window. Scenes: frame-same (the long page with
-a frame of its own site in its markup), frame-script (the same page, a script of its body appends a frame with no
-address), append (a loaded page appends 201 such frames, one a task, and times appendChild and the next task). framep-same and
-framep-script are the first two again with the time of the pieces of one arm.
+Scenes: frame-same (the long page with a frame of its own site in its markup), frame-cross (one of another site),
+frame-many (twenty of its own site), frame-four and raf-four (four of four sites never seen), wopen (window.open).
 
 Arms of long-new-settled: the gesture of the client against the one of retail, with and without SETTLE_S before the goto.
 
@@ -63,7 +65,7 @@ WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
 CASE = "1920x1080-dpr1.0"
 #: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
-COPY = {"ours": "ours", "ours-b": "b", "ours-bc": "bc", "ours-bf": "bf", "ours-pf": "pf", "ours-bo": "bo", "ours-bare": "bare"}
+COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours-bare": "bare"}
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY)
@@ -71,13 +73,17 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-bc", "ours-bf", "ours-pf", "ours-bo")
+CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq")
+#: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
+SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
+#: scenes in which the client gives commands to the page it measures: the arms it can drive
+DRIVEN_ARMS = ("ours-b", "ours-gp")
 #: B, B making the actor of a window.open() in the loop of the call, no actors, retail
 WOPEN_ARMS = ("ours-b", "ours-bo", "ours-bare", "retail")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
 #: f290p-*, framep-*: the page of f290-*, frame-*, with the time of the pieces of one arm
 PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
-ARMS_OF = {"wopen": WOPEN_ARMS, "long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": FLOOR_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FLOOR_ARMS, "frame-many": FLOOR_ARMS, "frame-four": FLOOR_ARMS, "raf-four": FLOOR_ARMS, "init-new": ("ours-b", "ours-bf"), "cmd-new": ("ours-b", "ours-bf"), "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
+ARMS_OF = {"wopen": SCENE_ARMS, "long-same": SCENE_ARMS, "long-cold": SCENE_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": SCENE_ARMS, "frame-many": SCENE_ARMS, "frame-four": SCENE_ARMS, "raf-four": SCENE_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": DRIVEN_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
            "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS, "framep-same": PIECE_ARMS, "framep-script": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
@@ -87,7 +93,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"wopen": (16, 60), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 30), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (8, 20), "append": (10, 30), "ask": (5, 20)}
+TURNS = {"wopen": (16, 60), "long-cold": (10, 30), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 30), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (8, 20), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -633,7 +639,19 @@ addEventListener("load", () => setTimeout(() => {
 </script>"""
 WOPEN_READINGS = ("open_call", "open_after", "popup_origin", "popup_response", "popup_dcl", "popup_load", "popup_posted")
 #: the preferences of a scene, the same for every arm: a page that opens without a gesture, and clocks not rounded
-SCENE_PREFS = {"wopen": {"dom.disable_open_during_load": False, "privacy.reduceTimerPrecision": False}}
+SCENE_PREFS = {"wopen": {"dom.disable_open_during_load": False, "privacy.reduceTimerPrecision": False},
+               "long-cold": {"dom.ipc.processPrelaunch.enabled": False}}
+#: [documents of the tree of the selected tab of the newest window that have the actor of the driver, documents of it]
+ACTORS_JS = """const w = Array.from(Services.wm.getEnumerator("navigator:browser")).pop();
+const tree = [w.gBrowser.selectedBrowser.browsingContext];
+let made = 0, total = 0;
+while (tree.length) {
+  const context = tree.pop();
+  tree.push(...context.children);
+  total++;
+  try { if (context.currentWindowGlobal.getExistingActor("JugglerFrame")) made++; } catch (e) {}
+}
+return JSON.stringify([made, total]);"""
 
 
 #: the scenes whose four frames are of four sites never seen before in the browser, one set of addresses a visit
@@ -698,8 +716,9 @@ addEventListener("load", () => setTimeout(() => {
   document.documentElement.dataset.load = n.loadEventEnd - n.responseEnd;
 }, 0));
 </script>"""
-#: `hot`: right after another new context took the process that was ready; `waited`: after PREALLOC_S of rest
-INIT_CASES = tuple("%s_%s" % (pace, script) for pace in ("hot", "waited") for script in ("declared", "plain"))
+#: `hot`: right after another new context took the process that was ready; `waited`: after PREALLOC_S of rest. No
+#: init script is declared: the copy under test runs none before something asks
+INIT_CASES = tuple("%s_%s" % (pace, script) for pace in ("hot", "waited") for script in ("plain",))
 INIT_READINGS = tuple("%s_%s" % (what, one) for one in INIT_CASES for what in ("open", "goto", "sum", "dcl"))
 PREALLOC_S = 1.5
 
@@ -871,6 +890,8 @@ def site_of(case, scenario):
         return served(case, {"/page": OPENER_PAGE.encode("utf-8"), "/popup": POPUP_PAGE.encode("utf-8")})
     if scenario == "append":
         return served(case, {"/page": APPEND_PAGE.encode("utf-8")})
+    if scenario == "long-cold":
+        return on_every_address(case, case._Site())
     scenario = scenario.replace("framep-", "frame-")
     if scenario == "raf-four":
         return four_site(case, RAF_PAGE + FOUR_FRAMES)
@@ -1010,7 +1031,11 @@ def long_page(scenario, machine, failed):
                 ready(page)
                 first = pid_of(session)
             asked = time.time() * 1000
-            page.goto(sites[arm].url("/page?k=%d" % turns_of[arm] if scenario in FOUR else "/page"))
+            address = sites[arm].url("/page?k=%d" % turns_of[arm] if scenario in FOUR else "/page")
+            if scenario == "long-cold":         # a site this browser never saw: its process is launched now
+                assert address.count("//127.0.0.1:") == 1
+                address = address.replace("//127.0.0.1:", "//127.1.%d.%d:" % (1 + turns_of[arm] // 250, 1 + turns_of[arm] % 250))
+            page.goto(address)
             ready(page)
             read = time.time() * 1000
             after = None if first is None else pid_of(session)
@@ -1018,6 +1043,10 @@ def long_page(scenario, machine, failed):
             if PROFILE:
                 timing = page.eval(TIMING_JS)
                 PROFILE["windows"][arm].append((asked, read, pid_of(session), timing))
+            said = session.call("chrome", "WebDriver:ExecuteScript", {"script": ACTORS_JS, "args": []})["value"]
+            made, total = json.loads(said)
+            actors[arm][0] += made
+            actors[arm][1] += total
             return readings, page.eval(PAGE_SIZE), None if first is None else after != first
 
     marionettes, size, shape, red = {}, None, None, False
@@ -1068,6 +1097,7 @@ def long_page(scenario, machine, failed):
                 failed.add(arm, error)
 
         turns_of = dict.fromkeys(arms, 0)
+        actors = {arm: [0, 0] for arm in arms}
 
         def visit(arm):
             turns_of[arm] += 1
@@ -1097,6 +1127,9 @@ def long_page(scenario, machine, failed):
 
         take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
         row(kind="note", scenario=scenario, machine=machine, inner=sizes, served=turns_of)
+        for arm, (made, total) in actors.items():
+            if total:
+                row(kind="check", scenario=scenario, machine=machine, arm=arm, with_actor=made, documents=total)
         if "ours-ba" in marionettes and "ours-ba" not in failed.arms:
             said = marionettes["ours-ba"].session.call("chrome", "WebDriver:ExecuteScript", {"script": SWEEPS_JS, "args": []})
             row(kind="check", scenario=scenario, machine=machine, arm="ours-ba", swept=said["value"])
@@ -1128,12 +1161,14 @@ def long_page(scenario, machine, failed):
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
-    ("before - after (union 18b - new)", "ours-b", "ours-bf"),
-    ("after - no actors", "ours-bf", "ours-bare"),
-    ("before - no actors", "ours-b", "ours-bare"),
+    ("parent-only - no actors", "ours-gp", "ours-bare"),
+    ("parent without listener - no actors", "ours-gpq", "ours-bare"),
+    ("the listener of the parent", "ours-gp", "ours-gpq"),
+    ("today - no actors", "ours-b", "ours-bare"),
+    ("parent-only - today", "ours-gp", "ours-b"),
     ("package without actors - retail", "ours-bare", "retail"),
-    ("TOTAL after - retail", "ours-bf", "retail"),
-    ("TOTAL before - retail", "ours-b", "retail"),
+    ("TOTAL parent-only - retail", "ours-gp", "retail"),
+    ("TOTAL today - retail", "ours-b", "retail"),
 )
 
 def report(folder):
@@ -1160,8 +1195,10 @@ def report(folder):
         for name, a, b in PARTS:
             pairs = [m[a] - m[b] for m in machines.values() if a in m and b in m]
             if pairs:
-                print("   PART %-42s %+8.2f ms  (%s - %s; machines %s)" % (
-                    name, statistics.fmean(pairs), a, b, ", ".join("%+.2f" % v for v in pairs)))
+                base = statistics.fmean(m[b] for m in machines.values() if a in m and b in m)
+                share = "%+.1f%%" % (100 * statistics.fmean(pairs) / base) if base else "-"
+                print("   PART %-36s %+8.2f ms %8s  (%s - %s; machines %s)" % (
+                    name, statistics.fmean(pairs), share, a, b, ", ".join("%+.2f" % v for v in pairs)))
     for key, found in sorted(pieces.items()):
         print("PIECE %s %s %-4s" % key + " per visit %.3f ms, each %.3f ms (high %.3f), n %d in %d visits" % (
             statistics.fmean(f["per_visit"] for f in found), statistics.fmean(f["middle"] for f in found),
@@ -1170,7 +1207,7 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "cmd-new": first_command, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
+SCENARIOS = {"long-cold": long_page, "f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "cmd-new": first_command, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 

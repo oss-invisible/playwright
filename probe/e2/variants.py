@@ -31,19 +31,18 @@ PRIVATE = "from the file"
 #: arm -> its edits
 VARIANTS = {
     "ours": (),
-    # probe/e1: the head with one change in the driver, its texts in the file named by VARIANTS_FILE
+    # probe/e1: the base with one change in the driver, its texts in the file named by VARIANTS_FILE
     "b": (),
-    "bc": (),
-    "bf": (),
-    # probe/e1: b with a clock around pieces of its work, the numbers said under opaque labels
-    "pf": (),
-    # probe/e1: b with the actor of a window.open() made in the loop of the call
-    "bo": (),
+    # probe/e1: nothing of the driver is made in a page process until the client asks; the parent says commit, load,
+    # ready and navigations from the web progress
+    "gp": (),
+    # probe/e1: gp without the listener of the parent, to weigh the rest of the parent
+    "gpq": (),
     "bare": NO_PAGE_ACTORS,
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {"b": "b", "bc": "bc", "bf": "bf", "pf": "pf", "bo": "bo"}
+TEXTS = {"b": "b", "gp": "gp", "gpq": "gpq"}
 
 
 def entries(data):

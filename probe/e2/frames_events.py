@@ -1,13 +1,17 @@
-"""The events a client hears of a page with frames, and ``page.frames`` after it, with two copies of the engine.
+"""The events a client hears of pages with frames, popups and navigations, and what it can ask after them, with copies of the engine.
 
 ``frames_events.py <folder of the copies> <copy> <copy>``. Each scene is loaded ROUNDS times with each copy. Lines: ``EVENTS <scene> <copy>
-x<times> <sequence>`` for every distinct sequence, then ``SAME`` or ``DIFF`` per scene. A sequence holds numbers of frames, names and paths of
-the pages of this file only; of an error only its type leaves the machine (the copies run texts that are not published).
+x<times> <sequence>`` for every distinct sequence, then ``SAME`` or ``DIFF`` per scene: the two copies are compared without their
+DOMContentLoaded, which the arm under test says together with load. For a ``DIFF`` scene, ``EVENTS trace`` lines are what the parent
+process of the second copy heard of the web progress in its first round (the file named by ``E2_TRACE``). A sequence holds numbers of
+frames, names and paths of the pages of this file only; of an error only its type leaves the machine (the copies run texts that are not
+published).
 """
 from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import threading
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,6 +21,9 @@ from urllib.parse import urlsplit
 ROUNDS = 5
 SETTLE_MS = 1500
 HEAD = "<!doctype html><meta charset=utf-8>"
+#: ms a call of a scene waits at most
+WAIT_MS = 10000
+AFTER_LOAD = "<script>addEventListener('load',()=>setTimeout(()=>{%s},100));</script>"
 
 
 def scenes(port):
@@ -33,7 +40,37 @@ def scenes(port):
         "hashed": "<iframe name=h src=/leaf></iframe><script>location.hash='here';</script><p>end</p>",
         "removed": "<iframe name=r1 src=/leaf></iframe><iframe name=r2 src='%s/leaf'></iframe><script>document.querySelector('[name=r1]').remove();</script><iframe name=r3 src=/leaf></iframe>" % other,
         "srcless": "<iframe name=s></iframe><iframe name=t srcdoc='<p>x</p>'></iframe><script>frames[0].document.body.textContent='written';</script>",
+        "blank": "<iframe name=k src=about:blank></iframe><p>end</p>",
+        "nameid": "<iframe id=onlyid src=/leaf></iframe><iframe name=named id=other src=/leaf></iframe>",
+        "opened": "<iframe name=o src=/leaf></iframe>" + AFTER_LOAD % (
+            "const d=frames[0].document;d.open();d.write('<p>again</p>');d.close();setTimeout(()=>{document.open();document.write('<p>top again</p>');document.close();},200);"),
+        "nocontent": "<iframe name=n src=/leaf></iframe>" + AFTER_LOAD % "frames[0].location.href='/nothing';setTimeout(()=>{location.href='/nothing';},300);",
+        "download": "<iframe name=d src=/leaf></iframe>" + AFTER_LOAD % "frames[0].location.href='/file';setTimeout(()=>{location.href='/file';},300);",
+        "history": "<iframe name=b src=/leaf></iframe><p>end</p>",
+        "popup_url": "<p>opener</p>" + AFTER_LOAD % "window.open('/leaf');",
+        "popup_bare": "<p>opener</p>" + AFTER_LOAD % "window.open();",
+        "popup_written": "<p>opener</p>" + AFTER_LOAD % "const w=window.open();w.document.write('<p>written</p>');w.document.close();",
     }
+
+
+def about_blank(page, base, url):
+    page.goto("about:blank")
+    page.wait_for_timeout(500)
+    page.goto(url)
+
+
+def back_and_forward(page, base, url):
+    page.goto(base + "/leaf")
+    page.wait_for_timeout(300)
+    page.go_back()
+    page.wait_for_timeout(500)
+    page.go_forward()
+    page.wait_for_timeout(300)
+    page.go_back()
+
+
+#: scene -> what the client does after the first goto has settled; a scene without one only waits
+ACTIONS = {"blank": about_blank, "history": back_and_forward}
 
 
 def site():
@@ -45,6 +82,17 @@ def site():
 
         def do_GET(self):
             path = urlsplit(self.path).path
+            if path in ("/nothing", "/file"):
+                self.send_response(204 if path == "/nothing" else 200)
+                self.send_header("Cache-Control", "no-store")
+                if path == "/file":
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Disposition", "attachment; filename=probe.bin")
+                    self.send_header("Content-Length", "1")
+                self.end_headers()
+                if path == "/file":
+                    self.wfile.write(b"x")
+                return
             body = {"/leaf": HEAD + "<p>leaf</p>", "/mid": HEAD + "<iframe name=m src=/leaf></iframe>"}.get(path)
             if body is None:
                 body = pages.get(path)
@@ -69,48 +117,108 @@ def path_of(url):
     return ("b:" if parts.hostname == "127.0.0.2" else "") + parts.path + ("#" + parts.fragment if parts.fragment else "")
 
 
-def visit(browser, url, scene):
-    page = browser.new_page()
-    said, numbers = [], {}
+def watch(page, said, tag=""):
+    """Writes the events of ``page`` in ``said``; returns the number of one of its frames."""
+    numbers = {}
 
     def number(frame):
         if frame == page.main_frame:
-            return "top"
-        return numbers.setdefault(frame, "f%d" % len(numbers))
+            return tag + "top"
+        return numbers.setdefault(frame, "%sf%d" % (tag, len(numbers)))
 
     page.on("frameattached", lambda f: said.append("+" + number(f)))
     page.on("framenavigated", lambda f: said.append("n:%s:%s" % (number(f), path_of(f.url))))
     page.on("framedetached", lambda f: said.append("-" + number(f)))
-    page.on("domcontentloaded", lambda _: said.append("DCL"))
-    page.on("load", lambda _: said.append("LOAD"))
+    page.on("domcontentloaded", lambda _: said.append(tag + "DCL"))
+    page.on("load", lambda _: said.append(tag + "LOAD"))
+    page.on("download", lambda d: said.append(tag + "DOWNLOAD:" + path_of(d.url)))
+    return number
+
+
+def asked(frame, expression):
+    """What ``frame`` answers, or the type of the error: an evaluate alone waits for ever on a frame with no context."""
+    try:
+        return frame.wait_for_function(expression, timeout=WAIT_MS).json_value()
+    except Exception as error:  # noqa: BLE001
+        return type(error).__name__
+
+
+def visit(browser, base, scene):
+    url = "%s/%s" % (base, scene)
+    page = browser.new_page()
+    page.set_default_timeout(WAIT_MS)
+    said, popups = [], []
+    number = watch(page, said)
+
+    def opened(popup):
+        popup.set_default_timeout(WAIT_MS)
+        said.append("POPUP")
+        popups.append((popup, watch(popup, said, "p%d." % (len(popups) + 1))))
+
+    page.on("popup", opened)
+    step = "goto"
     try:
         page.goto(url)
         at_once = []
+        step = "at once"
         for frame in page.frames:           # asked right after the goto: a frame the client was told of answers
-            try:
-                frame.evaluate("1")
-                at_once.append("ok")
-            except Exception as error:  # noqa: BLE001
-                at_once.append(type(error).__name__)
+            got = asked(frame, "1")
+            at_once.append("ok" if got == 1 else str(got))
         page.wait_for_timeout(SETTLE_MS)
+        if scene in ACTIONS:
+            step = "action"
+            said.append("| action")
+            ACTIONS[scene](page, base, url)
+            page.wait_for_timeout(SETTLE_MS)
+        step = "after"
         said.append("| url:" + path_of(page.url))
         said.append("| at once:" + ",".join(sorted(Counter(at_once))))
-        for frame in page.frames:
-            try:
-                there = path_of(frame.evaluate("location.href"))
-            except Exception as error:  # noqa: BLE001
-                there = type(error).__name__
-            parent = frame.parent_frame
-            said.append("| %s[%s]<%s %s=%s" % (number(frame), frame.name, "-" if parent is None else number(parent), path_of(frame.url), there))
+        for shown, numbered in [(page, number)] + popups:
+            for frame in shown.frames:
+                there = asked(frame, "() => location.href")
+                parent = frame.parent_frame
+                said.append("| %s[%s]<%s %s=%s" % (numbered(frame), frame.name, "-" if parent is None else numbered(parent),
+                                                  path_of(frame.url), path_of(there)))
+        if scene.startswith("popup"):
+            said.append("| popups:%d pages:%d" % (len(popups), len(page.context.pages)))
         for scene_path in ("/pushed", "/hashed"):
             if scene_path == "/" + scene:
                 page.wait_for_url(lambda u: path_of(u) in ("/pushed", "/hashed#here"), timeout=5000)
                 said.append("| wait_for_url ok")
     except Exception as error:  # noqa: BLE001
-        said.append("ERROR " + type(error).__name__)
+        said.append("ERROR %s in %s" % (type(error).__name__, step))
     finally:
-        page.close()
-    return " ".join(said)
+        sequence = " ".join(said)           # before the close, which says events of its own
+        try:
+            page.close()
+        except Exception:  # noqa: BLE001
+            pass
+    return sequence
+
+
+def without_dcl(sequence):
+    return " ".join(token for token in sequence.split(" ") if not token.endswith("DCL"))
+
+
+def say(line):
+    print("EVENTS " + line, flush=True)
+
+
+def trace_of(path, scene):
+    """The lines the parent wrote in the first round of ``scene``."""
+    try:
+        lines = Path(path).read_text("utf-8", "replace").splitlines()
+    except OSError as error:
+        return [type(error).__name__]
+    marker = "== %s 0" % scene
+    if marker not in lines:
+        return []
+    at = lines.index(marker) + 1
+    found = []
+    while at < len(lines) and not lines[at].startswith("== "):
+        found.append(lines[at])
+        at += 1
+    return found
 
 
 def main():
@@ -119,21 +227,35 @@ def main():
     folder, copies = Path(sys.argv[1]), sys.argv[2:]
     exe = "firefox.exe" if sys.platform == "win32" else "firefox"
     server, base, names = site()
-    heard = {}
+    heard, traces = {}, {}
     for copy in copies:
         os.environ["INVISIBLE_SEAL_FILE"] = str(folder / ("%s.seal.json" % copy))
+        handle, traces[copy] = tempfile.mkstemp(prefix="e2-trace-", suffix=".log")
+        os.close(handle)
+        os.environ["E2_TRACE"] = traces[copy]           # read by the parent process of a copy that writes a trace
         try:
-            with InvisiblePlaywright(seed=4321, binary_path=str(folder / copy / exe), headless=True) as browser:
+            with InvisiblePlaywright(seed=4321, binary_path=str(folder / copy / exe), headless=True,
+                                     extra_prefs={"dom.disable_open_during_load": False}) as browser:
                 for name in names:
-                    heard[name, copy] = Counter(visit(browser, "%s/%s" % (base, name), name) for _ in range(ROUNDS))
+                    times_of = heard[name, copy] = Counter()
+                    for round_ in range(ROUNDS):
+                        with open(traces[copy], "a", encoding="utf-8") as out:
+                            out.write("== %s %d\n" % (name, round_))
+                        try:
+                            times_of[visit(browser, base, name)] += 1
+                        except Exception as error:  # noqa: BLE001
+                            times_of["ERROR %s in new page" % type(error).__name__] += 1
+                    for sequence, times in times_of.most_common():
+                        say("%s %s x%d %s" % (name, copy, times, sequence))
         except Exception as error:  # noqa: BLE001
-            print("EVENTS launch", copy, type(error).__name__)
+            say("launch %s %s" % (copy, type(error).__name__))
     for name in names:
-        for copy in copies:
-            for sequence, times in heard.get((name, copy), Counter()).most_common():
-                print("EVENTS %s %s x%d %s" % (name, copy, times, sequence))
-        kinds = [set(heard.get((name, copy), ())) for copy in copies]
-        print("EVENTS %s %s" % (name, "SAME" if kinds[0] == kinds[-1] and kinds[0] else "DIFF"))
+        kinds = [{without_dcl(sequence) for sequence in heard.get((name, copy), ())} for copy in copies]
+        same = kinds[0] == kinds[-1] and bool(kinds[0])
+        say("%s %s" % (name, "SAME" if same else "DIFF"))
+        if not same:
+            for line in trace_of(traces[copies[-1]], name)[:150]:
+                say("trace %s %s" % (name, line[:200]))
     server.shutdown()
     sys.stdout.flush()
     os._exit(0)
