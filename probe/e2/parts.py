@@ -20,12 +20,11 @@ ours, SETTLE_S, Navigate), every profile is new.
   ours            the package as it is used: its client attaches to every window.
   ours-<copy>     the same with a copy of probe/e2/variants.py.
 
-Here (probe/e1) every ours arm but ours-bare has its client attached to every window: ours runs the head of the driver,
-ours-b the head with one change in it, ours-ba the same plus a minor collection at a quiet moment after each page is shown;
-ours-bare runs the head with no page actors; and retail. The scenes: long-same (a long page loaded again), hot-same (the
-same with a hundred inline scripts compiled by their loops), frame-same (the same long page with a frame of its own site),
-nodes-new (a page that makes 100000 nodes as it is parsed, first load of a new window). ask: what the first and the second
-thing a client asks of a page cost right after its goto, on the arms that have a client.
+Here (probe/e1) the arms of a frame of the same process are ours-b (the driver makes its agents when something asks),
+ours-bf (the same, saying and making nothing for the frames of its process: the floor, a measure only), ours-bare (no page
+actors) and retail; ours-b and ours-bf have their client attached to every window. Scenes: frame-same (the long page with
+a frame of its own site in its markup), frame-script (the same page, a script of its body appends a frame with no
+address), append (a loaded page appends 201 such frames, one a task, and times appendChild and the next task).
 
 Arms of long-new-settled: the gesture of the client against the one of retail, with and without SETTLE_S before the goto.
 
@@ -63,15 +62,17 @@ WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
 CASE = "1920x1080-dpr1.0"
 #: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
-COPY = {"ours": "ours", "ours-b": "b", "ours-bc": "bc", "ours-bare": "bare"}
+COPY = {"ours": "ours", "ours-b": "b", "ours-bc": "bc", "ours-bf": "bf", "ours-bare": "bare"}
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY)
-E1_ARMS = ("ours", "ours-b", "ours-ba", "ours-bare", "retail")
+E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
+#: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
+FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-bc")
+CLIENT_ARMS = ("ours", "ours-b", "ours-bc", "ours-bf")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
-ARMS_OF = {"long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": E1_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
+ARMS_OF = {"long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": FLOOR_ARMS, "frame-script": FLOOR_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
 #: to be compiled
@@ -80,7 +81,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "nodes-new": (8, 24), "ask": (5, 20)}
+TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -532,7 +533,43 @@ def served(case, pages, headers=()):
     return site
 
 
+#: the frames a script appends to a loaded page, one a task: the first and then 200 more, each removed after it was
+#: timed. `append_*` is the time inside appendChild, `task_*` the time from before it to the next task, which holds
+#: what the call left to a task.
+APPEND_PAGE = """<!doctype html><meta charset=utf-8><body><p>append</p><script>
+addEventListener("load", () => setTimeout(async () => {
+  const channel = new MessageChannel();
+  let wake = null;
+  channel.port1.onmessage = () => wake();
+  const next = () => new Promise(resolve => { wake = resolve; channel.port2.postMessage(0); });
+  const inside = [], task = [];
+  for (let i = 0; i <= 200; i++) {
+    const frame = document.createElement("iframe");
+    const before = performance.now();
+    document.body.appendChild(frame);
+    const appended = performance.now();
+    await next();
+    task.push(performance.now() - before);
+    inside.push(appended - before);
+    frame.remove();
+    await next();
+  }
+  const mean = values => values.reduce((a, b) => a + b, 0) / values.length;
+  const p95 = values => values.slice().sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1];
+  window.appended = {append_first: inside[0], append_mean: mean(inside.slice(1)), append_p95: p95(inside.slice(1)),
+    task_first: task[0], task_mean: mean(task.slice(1)), task_p95: p95(task.slice(1))};
+}, 300));
+</script>"""
+APPEND_READINGS = ("append_first", "append_mean", "append_p95", "task_first", "task_mean", "task_p95")
+
+
 def site_of(case, scenario):
+    if scenario == "append":
+        return served(case, {"/page": APPEND_PAGE.encode("utf-8")})
+    if scenario == "frame-script":
+        assert case.PAGE.count("<body>") == 1
+        script = '<script>document.body.appendChild(document.createElement("iframe"))</script>'
+        return served(case, {"/page": case.PAGE.replace("<body>", "<body>" + script).encode("utf-8")})
     if scenario == "frame-same":
         assert case.PAGE.count("<body>") == 1
         page = case.PAGE.replace("<body>", '<body><iframe src="/frame"></iframe>')
@@ -556,10 +593,11 @@ def long_page(scenario, machine, failed):
     from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import _fresh_page
 
     arms = ARMS_OF[scenario]
-    same_page = scenario in ("long-same", "hot-same", "frame-same")
+    same_page = scenario in ("long-same", "hot-same", "frame-same", "frame-script", "append")
+    appending = scenario == "append"
     nodes = scenario == "nodes-new"
-    readings_of = NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else LONG_READINGS
-    read_js = NODES_JS if nodes else case.READ_JS
+    readings_of = APPEND_READINGS if appending else NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else LONG_READINGS
+    read_js = "(() => ({times: window.appended}))()" if appending else NODES_JS if nodes else case.READ_JS
     #: ms between the window and the goto of the arm
     delays = {arm: 0 if arm in ("ours-client", "retail-0s") else int(SETTLE_S * 1000) for arm in arms}
     sites = {arm: site_of(case, scenario) for arm in arms}
@@ -571,7 +609,7 @@ def long_page(scenario, machine, failed):
         site.__enter__()
 
     def ready(page):
-        done = NODES_READY_JS if nodes else "window.probe.snapshots.length >= 2"
+        done = "!!window.appended" if appending else NODES_READY_JS if nodes else "window.probe.snapshots.length >= 2"
         wait_until(lambda: page.eval(done), DEADLINE_S, lambda: page.wait_for_timeout(100))
 
     def launch(arm, persistent, extra_args=()):
@@ -764,12 +802,12 @@ def long_page(scenario, machine, failed):
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
-    ("C over B: gain", "ours-bc", "ours-b"),
+    ("the agents of a frame: B - floor", "ours-b", "ours-bf"),
+    ("floor - no actors", "ours-bf", "ours-bare"),
     ("our JS with B (B - no actors)", "ours-b", "ours-bare"),
-    ("our JS with B and C", "ours-bc", "ours-bare"),
     ("package without actors - retail", "ours-bare", "retail"),
+    ("TOTAL floor - retail", "ours-bf", "retail"),
     ("TOTAL B - retail", "ours-b", "retail"),
-    ("TOTAL B and C - retail", "ours-bc", "retail"),
 )
 
 def report(folder):
@@ -799,7 +837,7 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"f290-new": f290, "f290-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "nodes-new": long_page, "ask": long_page}
+SCENARIOS = {"f290-new": f290, "f290-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "append": long_page, "nodes-new": long_page, "ask": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 

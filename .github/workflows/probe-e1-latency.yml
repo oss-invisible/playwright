@@ -1,10 +1,11 @@
 name: probe-e1-latency
 
-# A measurement, never merged. A frame of another site on Windows with the system animations on, as on a home's: the
-# time the frame tells, the package with one change in the driver, that change plus a second one, the package without
-# page actors, and Mozilla's release. The texts of the head are not in this repository: they are read at a fixed commit
-# of the private one, used and removed in the same step. `refusal` gives the script a file with one count wrong on
-# purpose and reads that it says so and nothing more.
+# A measurement, never merged. A page with a frame of its own process on Windows with the system animations on, as
+# on a home's: the long page with the frame in its markup, the same page making one with a script while it loads,
+# and the time of appendChild of a frame in a loaded page. Arms: the driver with its agents on request, the same
+# saying and making nothing for the frames, the package without page actors, Mozilla's release. The texts of the
+# head are not in this repository: they are read at a fixed commit of the private one, used and removed in the same
+# step. `refusal` gives the script a file with one count wrong on purpose and reads that it says so and nothing more.
 
 on:
   push:
@@ -24,7 +25,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: daad56a5498d44cce37b677656883bd05bb16350
+  VARIANTS_SHA: 2202756af70ed1ad33962c0145da2ee5217fda4e
 
 jobs:
   refusal:
@@ -80,7 +81,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|bc|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|bc|bf|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 1 ]
@@ -94,7 +95,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        scenario: [f290-new, f290-warm]
+        scenario: [frame-same, frame-script, append]
         leg: [win-x86_64]
         machine: [1]
     env:
@@ -204,7 +205,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|bc|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|bc|bf|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -259,7 +260,7 @@ jobs:
       fail-fast: false
       max-parallel: 16
       matrix:
-        scenario: [f290-new, f290-warm]
+        scenario: [frame-same, frame-script, append]
         leg: [win-x86_64]
         machine: [1, 2, 3, 4, 5]
     env:
@@ -369,7 +370,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|bc|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|bc|bf|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
