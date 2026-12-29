@@ -80,7 +80,7 @@ def test_the_check_runs_the_core_checker_with_the_suites_and_the_registry_of_mai
     assert ".core-main" not in step and "ci_regressions.py" not in step, "the step reads the checker only through the variable the core's main step sets"
     # the order: main is fetched before, and the core is checked out before the check
     check = job.index("      - name: Check the regression registry\n")
-    assert job.index("git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main") < check
+    assert job.index("git fetch --no-tags origin main:refs/remotes/origin/main") < check
     assert job.index("The regression checker of the core's main (a core main without it is red)") < check
 
 
@@ -144,6 +144,19 @@ def _needs(job):
     return found.group(1).replace(" ", "").split(",")
 
 
+@pytest.mark.parametrize("name", ["unit", "unit-first"])
+def test_a_job_that_runs_the_unit_suite_checks_out_the_whole_history_and_no_step_cuts_it(name):
+    """The checker of the core reads the history of the tree it checks, and on a checkout one commit deep it fetches the rest inside a test of this suite, under its own limit of 240 s: the
+    fetch was still running when the limit came (job 162211542888 of run 52437326837 of the core). So the checkout takes it all, under a limit of its own step and with the tries of the action,
+    where a network that stands still is seen; and no later fetch has a depth, which would make a whole checkout one commit deep again."""
+    job = _job(name)
+    first = job[job.index("      - uses: actions/checkout@"):]
+    step = first[:re.search(r"\n      - (name|uses): ", first[1:]).start() + 1]
+    assert "\n        timeout-minutes: 8\n" in step and "\n          fetch-depth: 0\n" in step, step
+    fetches = [line.strip() for line in job.splitlines() if "git fetch" in line and not line.strip().startswith("#")]
+    assert fetches and not any("--depth" in line for line in fetches), fetches
+
+
 def test_the_whole_registry_is_checked_by_a_step_the_short_check_cannot_do_without():
     job = _job("unit-first")
     step = _step(job, "Check the regression registry")
@@ -155,7 +168,7 @@ def test_the_whole_registry_is_checked_by_a_step_the_short_check_cannot_do_witho
     assert 'git show "$MAIN_PIN:ci/regressions.json"' in step and "--main-registry" in step
     assert "continue-on-error" not in job
     check = job.index("      - name: Check the regression registry\n")
-    assert job.index("git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main") < check
+    assert job.index("git fetch --no-tags origin main:refs/remotes/origin/main") < check
     assert job.index("The regression checker of the core's main (a core main without it is red)") < check
     # obligatory: the short check and the verdict wait for the job, and the script that judges the short check is red without it
     assert "unit-first" in _needs("short") and "run: python3 scripts/ci_round.py short\n" in _job("short")
