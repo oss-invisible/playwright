@@ -763,7 +763,7 @@ def long_page(scenario, machine, failed):
             for reading in readings_of:
                 times[phase][reading][arm].append(times_of[reading])
             if changed is not None:
-                changes.setdefault((phase, len(times[phase]["load"][arm])), {})[arm] = changed
+                changes.setdefault((phase, len(times[phase][readings_of[0]][arm])), {})[arm] = changed
 
         def summarise(phase):
             for reading in readings_of:
