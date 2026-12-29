@@ -1,6 +1,6 @@
 # The two looks: the times of a long page, read on the published package, the candidate and retail Firefox 159.0 on the same machine, and judged over several
 # machines by scripts/ci_two_looks.py with the numbers of ci/two-looks.json (both as they are on main: a branch does not judge itself, it may only tighten a number against retail). FIRST LOOK: every case (a
-# system and an arm of the page) on `copies` machines. SECOND LOOK: only for a case with a reading in doubt, on `more` machines, with the published package a second
+# system and an arm of the page) on `copies` machines, which the `numbers` job reads from that file so that the run asks for as many as the judge wants. SECOND LOOK: only for a case with a reading in doubt, on `more` machines, with the published package a second
 # time. Against retail what the published package stands from its own declaration is taken away from the candidate: that declaration is ci/two-looks.json at the
 # tag of its version, which the judge fetches when the checkout does not have it. On a push of engine/firefox-* retail is also judged as it reads, with the shift
 # between runs in the limit (LINE_OF_A_RELEASE of the two steps of the judge). The `verdict` job is the one answer and is red on a machine that did not read.
@@ -47,9 +47,32 @@ jobs:
       packages: xvfb libnss3-tools libavcodec60 openbox
       playwright_wrapper_ref: ${{ github.sha }}
 
+  numbers:
+    name: numbers
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:        # a short job gives up a slow fetch early (test_a_stalled_git_fetch_ends.py)
+      GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+      GIT_HTTP_LOW_SPEED_TIME: "20"
+    outputs:
+      machines: ${{ steps.copies.outputs.machines }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: The judge and its numbers, those of main
+        uses: ./.github/actions/two-looks-judge
+      - name: The machines of the first look, `copies` of the numbers
+        id: copies
+        run: |
+          python3 - "$RUNNER_TEMP/judge/two-looks.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              print("machines=%s" % json.dumps(list(range(1, json.load(handle)["copies"] + 1)), separators=(",", ":")))
+          PY
+
   look:
     name: look (${{ matrix.os }}, ${{ matrix.case }}, ${{ matrix.machine }})
-    needs: deps
+    needs: [deps, numbers]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
@@ -57,7 +80,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest]
         case: [new-page, same-page]
-        machine: [1, 2, 3]          # `copies` of ci/two-looks.json
+        machine: ${{ fromJSON(needs.numbers.outputs.machines) }}
     env:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}

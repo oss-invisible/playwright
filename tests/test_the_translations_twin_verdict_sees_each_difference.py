@@ -108,7 +108,7 @@ GAP_NEW_PAGE_WIN = [(11, 3.65), (10, 4.2), (15, 7.55), (14, 12.75), (12, 3.95), 
 
 
 def test_the_gap_of_each_machine_of_a_new_page_under_windows_is_green(tmp_path, monkeypatch):
-    """Each machine in turn as the three of the first look, the ten of the second the ones after it: the noise and the margin of the repo, around the mean of these 28."""
+    """Each machine in turn as every one of the first look, those of the second the ones after it: the noise and the margin of the repo, around the mean of these 28."""
     ratios = [(retail + longer) / retail for retail, longer in GAP_NEW_PAGE_WIN]
     cfg = records.declared("windows/new-page", "longest_gap")
     references = cfg["cases"]["windows/new-page"]["longest_gap"]
