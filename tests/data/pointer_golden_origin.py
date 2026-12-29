@@ -45,13 +45,16 @@ that before it writes:
 REVISION 3: the core's generator draws a movement as a reach that misses and its corrections, so the `mousemove` of all four
 sessions are drawn again, by the current server. What the old client's walk still says is everything else: which presses, releases,
 taps and wheel notches each session makes, in which order, on which points and with which buttons. The generator checks that before
-it writes, and with a core that draws the paths of before `--from-current` still finds the file of before.
+it writes, and with a core that draws the paths of before `--from-current` still finds the file of before. The arrival of the pointer
+before every press stays where it was. The file names the core it was drawn with (its commit, which is why the run needs the core
+from a checkout) and a digest of that core's `CursorMotion`.
 A wheel notch is turned where the hand stands, and between notches it drifts along a drawn path, so the point of a notch is the
 generator's like the `mousemove`: everything else of the notch must be what the file holds.
     PYTHONPATH=<this tree>/src python tests/data/pointer_golden_origin.py --revise-generator
 """
 import asyncio
 import json
+import subprocess
 import sys
 import time
 from types import SimpleNamespace
@@ -433,8 +436,23 @@ def revise_standstill(path):
     })
 
 
+def _core_commit():
+    """The commit of the core this run draws with. Refuses a core that is not a clean checkout: no commit would name what it draws."""
+    import pathlib
+    import invisible_core
+    package = str(pathlib.Path(invisible_core.__file__).parent)
+
+    def git(*args):
+        return subprocess.run(("git", "-C", package) + args, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("ls-files", "--error-unmatch", "__init__.py")
+    assert not git("status", "--porcelain", "--", "."), "the core has uncommitted changes: refusing"
+    return git("rev-parse", "--short=12", "HEAD")
+
+
 def revise_generator(path):
-    """Rewrite every session from the current server, refusing unless all that is not a `mousemove` is what the file holds."""
+    """Rewrite every session from the current server, refusing unless all that is not a `mousemove` is what the file holds, and the
+    pointer arrives before every press where it arrived."""
     import pathlib
     root = pathlib.Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(root))
@@ -453,14 +471,21 @@ def revise_generator(path):
         return [{k: v for k, v in e.items() if k not in drawn.get(e["m"], ("t", "latency"))}
                 for e in evs if e.get("type") != "mousemove"]
 
+    def arrivals(evs):  # the path changes, the destination does not
+        return [(a["x"], a["y"]) for a, b in zip(evs, evs[1:]) if b.get("type") == "mousedown" and a.get("type") == "mousemove"]
+
+    commit = _core_commit()
     for name, sc in g["scenarios"].items():
         new = _server_session(sc["spec"], name)
         assert acts(new) == acts(T._libm_free(sc["engine_events"])), \
             "session %s differs by more than its mousemove: refusing" % name
+        assert arrivals(new) == arrivals(T._libm_free(sc["engine_events"])), \
+            "session %s: the pointer arrives somewhere else before a press: refusing" % name
         sc["engine_events"] = new
+    g["_origin"]["core"] = {"commit": commit, "cursor_motion": T.cursor_motion_digest()}
     g["_origin"].setdefault("revisions", []).append({
         "what": "every session: the mousemove are drawn again",
-        "why": "the core's generator draws a movement as a reach that misses and its corrections, not as one stroke that lands on its target",
+        "why": "the core's generator changed: invisible-core %s" % commit,
         "change": "the mousemove, and with them the instants and the latency draws of what follows; every press, release and tap is the one it was, in its order, on its point and with its buttons; every wheel notch is the one it was, in its order and with its turn, at the point the hand has drifted to",
         "generator": "tests/data/pointer_golden_origin.py --revise-generator",
     })

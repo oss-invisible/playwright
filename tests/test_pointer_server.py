@@ -10,9 +10,10 @@ in-process client's humanised pointer at commit 5d9ad70, when the walk was the
 client's (`_cursor._approach` and friends sending N `mouseMove` before the
 action), for the same seeds, page numbers, boxes and idle gaps. Its origin is
 written in the file and the script that made it is `tests/data/
-pointer_golden_origin.py`. Its paths were drawn again when the core's generator
-changed (revision 3 there): what is still the old client's is which acts a session
-makes, on which points. These tests assert that a plain `Frame.click` (and
+pointer_golden_origin.py`. Its paths are drawn again whenever the core's generator
+changes (revision 3 there): what is still the old client's is which acts a session
+makes, on which points. The file names the core it was last drawn with and a
+digest of that core's `CursorMotion`, so a red says whether the generator moved. These tests assert that a plain `Frame.click` (and
 hover, dblclick, tap, check) arriving at the server draws the SAME sequence of
 events - same coordinates, same instants - which is what makes a page see the
 same through any client. They fail on the old server, where the one
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import collections
 import contextlib
+import hashlib
 import json
 import pathlib
 import time
@@ -49,9 +51,33 @@ from invisible_playwright._juggler.server import (
 
 pytestmark = pytest.mark.unit
 
-GOLDEN = json.loads(
+_GOLDEN_FILE = json.loads(
     (pathlib.Path(__file__).parent / "data" / "pointer_golden.json").read_text(
-        encoding="utf-8"))["scenarios"]
+        encoding="utf-8"))
+GOLDEN = _GOLDEN_FILE["scenarios"]
+
+
+def cursor_motion_digest():
+    """A digest of what the installed core's `CursorMotion` draws for the golden's seeds, short movements and long ones. Only the core is
+    asked: nothing of the server is in it."""
+    digest = hashlib.sha256()
+    for name in sorted(GOLDEN):
+        _, motion = core_behaviour.session_hand(GOLDEN[name]["spec"]["seed"])
+        for index, reach in enumerate((2.0, 6.0, 12.0, 30.0, 120.0, 600.0), 1):
+            for point in motion.path(100.0, 100.0, 100.0 + reach, 100.0 + reach / 3.0, index=index):
+                digest.update(("%.3f %.3f %.3f;" % (point.x, point.y, point.t_ms)).encode("ascii"))
+    return digest.hexdigest()[:16]
+
+
+def _what_the_golden_was_drawn_with():
+    """The message of a red: has the core's generator moved since the golden was drawn, or has something else?"""
+    drawn, here = _GOLDEN_FILE["_origin"]["core"], cursor_motion_digest()
+    again = "draw it again from that core: python tests/data/pointer_golden_origin.py --revise-generator"
+    if here != drawn["cursor_motion"]:
+        return ("the golden was drawn with invisible-core %s, and the CursorMotion of the core here is another one (%s, the golden's %s): %s"
+                % (drawn["commit"], here, drawn["cursor_motion"], again))
+    return ("CursorMotion draws what it drew for the golden (invisible-core %s): the server changed what it sends, or the core changed "
+            "around the generator (planners, actions); in the second case %s" % (drawn["commit"], again))
 
 VIEWPORT = {"width": 1280, "height": 720}
 
@@ -362,8 +388,8 @@ def test_a_plain_action_draws_the_walk_the_client_used_to_draw(clock, monkeypatc
     play(page, clock, spec["ops"])
     expected = _libm_free(GOLDEN[name]["engine_events"])
     got = _normalised(page.log, clock.strokes)
-    assert len(got) == len(expected)
-    assert got == expected
+    assert len(got) == len(expected), _what_the_golden_was_drawn_with()
+    assert got == expected, _what_the_golden_was_drawn_with()
 
 
 def test_a_click_is_more_than_one_mousemove(clock):
