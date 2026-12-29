@@ -159,9 +159,10 @@ def test_two_times_are_equal_within_the_margin_or_under_a_step_of_the_clock(tmp_
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
-@pytest.mark.parametrize("ours_ms, red", [(1.41, False), (2.0, True)], ids=["within-the-margin", "over-the-margin-under-1-ms"])
-def test_the_isolated_page_of_a_thousand_nodes_is_told_apart_by_its_own_finer_clock(tmp_path, monkeypatch, ours_ms, red):
-    """1.4 ms to make the nodes, read in steps of 20 microseconds: a step of 1 ms would call a third more the same time."""
+@pytest.mark.parametrize("ours_ms, red", [(1.9, False), (2.3, False), (2.5, True)], ids=["0.5ms-on-1.4", "0.9ms-on-1.4", "1.1ms-on-1.4"])
+def test_the_page_of_a_thousand_nodes_is_judged_by_the_same_step_as_every_other_time(tmp_path, monkeypatch, ours_ms, red):
+    """1.4 ms to make the nodes, read in steps of 20 microseconds, and the same rule as for every time: under 1 ms or under the margin, equal. What the clock can tell apart is not what a change of
+    speed is: on a page of 100000 nodes the same work stands by -1.6% (run 52421247432), a fixed cost at the birth of the page and no speed."""
     cfg = config({"windows/new-page": {"nodes_made": {"retail": entry(1.0, 0.001, 0.05)}}})
     arms = {"retail": {"nodes_made": 1.4}, "published": {"nodes_made": 1.4}, "candidate": {"nodes_made": ours_ms}}
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
@@ -1120,10 +1121,11 @@ def test_two_times_under_a_step_of_the_page_clock_are_equal_whatever_their_share
     assert _equality(tmp_path) == ("yes", "+6.0", "+0.60", "3")
 
 
-def test_on_a_cross_origin_isolated_page_the_step_is_the_one_of_its_clock(tmp_path):
+@pytest.mark.parametrize("ours, theirs, said", [(0.53, 0.5, ("yes", "+6.0", "+0.03", "3")), (21.4, 20.0, ("no", "+7.0", "+1.40", "3"))], ids=["6-percent-and-30-us", "7-percent-and-1.4-ms"])
+def test_on_a_cross_origin_isolated_page_the_step_is_the_same_1_ms(tmp_path, ours, theirs, said):
     cfg = config({CASE: {"nodes_made": {"published": entry(1.0, 0.032, 0.09), "retail": entry(1.0, 0.034, 0.09)}}})
-    assert _both_looks(tmp_path, [_beside_retail(0.53, 0.5, "nodes_made")] * 3, cfg=cfg) == (0, 0)  # 6% and 30 microseconds, over the 20 of that clock
-    assert _equality(tmp_path, read="nodes_made") == ("no", "+6.0", "+0.03", "3")
+    assert _both_looks(tmp_path, [_beside_retail(ours, theirs, "nodes_made")] * 3, cfg=cfg) == (0, 0)  # inside the margin of 9%: no red either way
+    assert _equality(tmp_path, read="nodes_made") == said
 
 
 def test_a_count_that_is_0_on_both_is_equal(tmp_path):

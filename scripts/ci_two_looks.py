@@ -23,8 +23,9 @@ gives no red and takes no equal away. No site has our engine without the client 
 round of an older engine the reading is printed on both systems and gives no verdict. A round whose records do not name one engine is red. The file of a branch says nothing about this reference.
 
 TWO TIMES ARE EQUAL WITHIN THE MARGIN OR UNDER A STEP OF THE PAGE'S CLOCK. A page reads these times in steps of 1 ms (``STEP_MS``), so there is nothing for it to read in a difference smaller than
-that: whatever its share of the time, the candidate and what is expected of it are equal when they stand by less than a step on the mean of the machines. The page of a thousand nodes is cross-origin
-isolated and reads in steps of 20 microseconds (``ISOLATED_STEP_MS``), so those are its steps. ``told_apart`` is the one place of the rule: the tests that compare two times with a margin ask it too.
+that: whatever its share of the time, the candidate and what is expected of it are equal when they stand by less than a step on the mean of the machines. The rule is one for every time, also for one a
+cross-origin isolated page reads in finer steps (the page of a thousand nodes): under 1 ms or under the margin, two times are equal. ``told_apart`` is the one place of the rule: the tests that compare
+two times with a margin ask it too.
 
 AGAINST RETAIL, WHAT THE RUN AND THE MACHINE ADD IS TAKEN AWAY. The published package reads the same page on the same machine in the same minutes. What it stands there from what was declared of
 it is not the change: the run as a whole stands apart from the run that estimated the numbers, by the same amount on all its machines, so more machines do not average it out. So the deviation
@@ -120,9 +121,6 @@ NOT_NETTED = ("scripts_load", "scripts_load_listening", "nodes_made", "nodes_lay
 #: One step of the clock a page reads a time with, in ms: ``privacy.resistFingerprinting.reduceTimerPrecision.microseconds`` is 1000 (modules/libpref/init/StaticPrefList.yaml), and a page that
 #: does not resist fingerprinting is clamped to it (``TimerResolution``, toolkit/components/resistfingerprinting/nsRFPService.cpp).
 STEP_MS = 1.0
-#: The step of a cross-origin isolated page, in ms, and the readings of a page that is one (the page of a thousand nodes, read by the test of the line of engine 80).
-ISOLATED_STEP_MS = 0.02
-ISOLATED_READINGS = ("nodes_made", "nodes_layout")
 #: Under this share of the reference, or under a step of the page's clock, two times are EQUAL, which is what closes a defect (the module's EQUAL).
 EQUAL_SHARE = 0.05
 #: The two-sided 95% points of Student's t by degrees of freedom, from 1; beyond the last one, the last one.
@@ -365,14 +363,14 @@ class _OfReading(str):
         return out
 
 
-def told_apart(difference_ms: float, step_ms: float = STEP_MS) -> bool:
+def told_apart(difference_ms: float) -> bool:
     """Whether a page can tell apart two times ``difference_ms`` from each other (the module's TWO TIMES ARE EQUAL)."""
-    return abs(difference_ms) >= step_ms
+    return abs(difference_ms) >= STEP_MS
 
 
-def _apart(differences: List[float], reading: str) -> bool:
-    """``told_apart`` of the mean of the machines' differences, with the step of the clock of the page that reads ``reading``."""
-    return told_apart(sum(differences) / len(differences), ISOLATED_STEP_MS if reading in ISOLATED_READINGS else STEP_MS)
+def _apart(differences: List[float]) -> bool:
+    """``told_apart`` of the mean of the machines' differences."""
+    return told_apart(sum(differences) / len(differences))
 
 
 def _deviations(records: List[Dict[str, Any]], browser: str, against: str, reading: str, entry: Dict[str, Any], rounds: int, where: str, problems: List[str],
@@ -491,7 +489,7 @@ def _beyond(deviations: List[float], differences: List[float], reading: str, ent
     """Whether the machines stand from the expected value by more than ``factor`` x their noise / sqrt(machines), than the margin, and by a step of the page's clock or more."""
     deviation = sum(deviations) / len(deviations)
     limit = _limit(entry, factor, len(deviations), reference)
-    return (deviation if reference == "published" else abs(deviation)) > limit and _apart(differences, reading)
+    return (deviation if reference == "published" else abs(deviation)) > limit and _apart(differences)
 
 
 #: Against each reference, what a reading has to do to be green.
@@ -563,12 +561,11 @@ def _equality(machines: List[Dict[str, Any]], reading: str, against: str, rounds
             return None
         times.append(ours - theirs)
         shares.append(0.0 if ours == theirs else ours / theirs - 1 if theirs > 0 else 1.0)
-    step = ISOLATED_STEP_MS if reading in ISOLATED_READINGS else STEP_MS
     share, ms = sum(shares) / len(shares), sum(times) / len(times)
     wide_share, wide_ms = (_half_interval(shares), _half_interval(times)) if first_look_alone else (0.0, 0.0)
-    if not told_apart(abs(ms) + wide_ms, step) or abs(share) + wide_share < EQUAL_SHARE:
+    if not told_apart(abs(ms) + wide_ms) or abs(share) + wide_share < EQUAL_SHARE:
         return "yes", share, ms
-    if told_apart(max(abs(ms) - wide_ms, 0.0), step) and abs(share) - wide_share >= EQUAL_SHARE:
+    if told_apart(max(abs(ms) - wide_ms, 0.0)) and abs(share) - wide_share >= EQUAL_SHARE:
         return "no", share, ms
     return None, share, ms
 
@@ -619,7 +616,7 @@ def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str,
                 apart: List[float] = []
                 copies = _deviations(more, COPY, "published", reading, entry, config["rounds"], "%s, the identical copy" % case, lines, apart)
                 if len(copies) == len(more):
-                    if abs(sum(copies) / len(copies)) > entry["margin"] and _apart(apart, reading):
+                    if abs(sum(copies) / len(copies)) > entry["margin"] and _apart(apart):
                         lines.append("%s %s: the bench is broken, two copies of the published package stand apart by more than the margin" % (case, reading))
             for reference, entry in _rows(case, references, bare):
                 if found.get((case, reading, reference)):
@@ -648,7 +645,7 @@ def unseen(config: Dict[str, Any], records: Records, bare: bool) -> List[str]:
                 continue
             away = sum(gone) / len(gone)
             limit = max(_limit(entry, config["doubt"], config["copies"]), _limit(entry, config["red"], config["copies"] + config["more"]))
-            if abs(away) <= limit or not _apart(apart, reading):
+            if abs(away) <= limit or not _apart(apart):
                 theirs = sum(_read(record, "retail", reading, config["rounds"]) for record in machines) / len(machines)
                 scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
                 within = "within the limit of %.1f%s" % (limit * scale, unit) if abs(away) <= limit else "under a step of the page's clock from it"
