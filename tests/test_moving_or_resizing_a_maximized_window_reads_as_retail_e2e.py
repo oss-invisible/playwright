@@ -136,12 +136,12 @@ def _click(driver, column: int, row: int) -> None:
 
 
 def _logged(driver, name: str) -> Any:
-    assert wait_until(lambda: name in json.loads(driver.eval(LOG) or "{}"), DEADLINE_S * 3, lambda: driver.wait_for_timeout(100)), "%s: no record of %r in %s" % (driver.kind, name, driver.eval(LOG))
+    assert wait_until(lambda: name in json.loads(driver.eval(LOG) or "{}"), DEADLINE_S * 3, lambda: driver.wait_for_timeout(100)), "%s: no record of %r in %s; %s" % (driver.kind, name, driver.eval(LOG), driver.trace())
     return json.loads(driver.eval(LOG))[name]
 
 
 def _closed(driver, name: str) -> None:
-    assert wait_until(lambda: driver.windows() == 1, DEADLINE_S, lambda: driver.wait_for_timeout(100)), "%s: the popup of %r did not close" % (driver.kind, name)
+    assert wait_until(lambda: driver.windows() == 1, DEADLINE_S, lambda: driver.wait_for_timeout(100)), "%s: the popup of %r did not close; %s" % (driver.kind, name, driver.trace())
 
 
 def _records(driver, url: str, stored=None) -> Dict[str, Any]:

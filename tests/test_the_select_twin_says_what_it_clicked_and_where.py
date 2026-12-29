@@ -292,6 +292,25 @@ def test_the_retail_driver_records_the_point_it_sent_to_the_widget_and_its_devic
     assert driver.kind == "retail"
 
 
+def test_the_retail_driver_waits_for_the_window_to_be_active_before_it_sends_a_click_and_can_say_what_the_window_heard():
+    sent = []
+
+    class Recording(FakeSession):
+        def call(self, context: str, command: str, params: Dict[str, Any]) -> Any:
+            if command == "WebDriver:ExecuteScript":
+                sent.append((params["script"], params["args"]))
+                if params["script"] == _retail_reference.FOCUS_JS:
+                    return {"value": json.dumps({"came": "activate", "events": [[5, "activate", "window"]]})}
+            return super().call(context, command, params)
+
+    driver = _retail_reference.RetailDriver(Recording())
+    driver.click(110.0, 34.0)
+    assert sent[0] == (_retail_reference.FOCUS_JS, [_retail_reference.FOCUS_BOUND_MS]), "the first thing of a click is the wait for the activation"
+    assert all(script != _retail_reference.FOCUS_JS for script, _ in sent[1:]) and len(sent) > 1
+    assert driver.trace().endswith('[[5, "activate", "window"]]') and sent[-1] == (_retail_reference.FOCUS_JS, [0]), "the trace only reads: no bound, so no wait and no focus()"
+    assert _retail_reference.FOCUS_BOUND_MS < 30000, "Marionette cuts a script at 30 s: the bound has to answer first"
+
+
 def test_the_retail_driver_reads_the_frame_and_is_back_in_the_top_document_even_when_the_read_fails():
     session = FakeSession()
     driver = _retail_reference.RetailDriver(session)

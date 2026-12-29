@@ -132,6 +132,10 @@ class Driver:
     #: The last ``click``, as the driver sent it: ``{"point": [x, y], "unit": ..., "device": [x, y]}`` (None before the first click).
     last_click: Optional[Dict[str, Any]] = None
 
+    def trace(self) -> str:
+        """What the driver recorded of the window's focus and clicks, for the message of a failure ("" when it records nothing)."""
+        return ""
+
     def goto(self, url: str) -> None:
         raise NotImplementedError
 
@@ -231,6 +235,33 @@ return JSON.stringify({ok: true, at: [b.left + x, b.top + y], dpr: win.devicePix
 WINDOWS_JS = """
 return JSON.stringify({count: Array.from(Services.wm.getEnumerator("navigator:browser")).length});
 """
+
+
+#: Asked before every click of the retail driver: the window of the click is the active one of the focus manager. A popup that closes gives the activation back later than it leaves the list of
+#: windows, and a click sent in between can be lost. It waits for the window's ``activate`` event, never a fixed time: the argument only bounds a window that is never activated, and the click is sent then
+#: with ``came`` "never" in the trace. Every call records the window's activation and the mouse events its document hears, for the message of a failure. With no argument it only answers the record.
+FOCUS_JS = """
+const [bound] = arguments;
+const win = Services.wm.getMostRecentWindow("navigator:browser");
+if (!win.__twinEvents) {
+  win.__twinEvents = [];
+  for (const type of ["activate", "deactivate", "focus", "blur", "mousedown", "mouseup", "click"])
+    win.addEventListener(type, e => win.__twinEvents.push([Math.round(win.performance.now()), type, e.target === win ? "window" : String(e.target.localName || e.target.nodeName)]), true);
+}
+const say = came => {
+  if (came) win.__twinEvents.push([Math.round(win.performance.now()), "before a click", came]);
+  return JSON.stringify({came, events: win.__twinEvents.slice(-60)});
+};
+if (!bound) return say(null);
+if (Services.focus.activeWindow === win) return say("already active");
+return new Promise(resolve => {
+  win.addEventListener("activate", () => resolve(say("activate")), {once: true});
+  win.setTimeout(() => resolve(say("never")), bound);
+  win.focus();
+});
+"""
+#: the bound of the wait for that event, ms: under Marionette's own limit of a script (30 s)
+FOCUS_BOUND_MS = 20000
 
 
 SIZE_JS = """
@@ -619,7 +650,11 @@ class RetailDriver(Driver):
             self._send("mousemove", last[0] + (x - last[0]) * i / steps, last[1] + (y - last[1]) * i / steps)
         self._at = (x, y)
 
+    def trace(self) -> str:
+        return "the retail window's events [ms, event, target]: %s" % json.dumps(self.chrome.script(FOCUS_JS, (0,))["events"])
+
     def click(self, x: float, y: float) -> None:
+        self.chrome.script(FOCUS_JS, (FOCUS_BOUND_MS,))
         self.move(x, y)
         down = self._send("mousedown", x, y, 0, 1)
         self._send("mouseup", x, y, 0, 1)
