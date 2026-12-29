@@ -32,8 +32,8 @@ from _retail_reference import RetailDriver, RetailSession, retail_executable
 from _servers import LocalServer
 from invisible_playwright import InvisiblePlaywright
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from wpt_bank.judge import SIGNIFICANT, two_sided  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "wpt_bank"))
+import judge  # noqa: E402
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
@@ -171,7 +171,7 @@ return (async () => {
 
 
 def _retail(url: str, work: int, period: int) -> dict:
-    with RetailSession(retail_executable(), 1.0, hidden=True) as session:
+    with RetailSession(retail_executable(), 1.0, hidden=True, reads_focus=True) as session:
         driver = RetailDriver(session)
         driver.goto(url)
         time.sleep(1.0)
@@ -226,7 +226,7 @@ def test_an_input_on_a_busy_page_is_as_late_as_on_retail(measured, action, capsy
     apart = []
     for what, (hits, total) in _shares(ours[action], work).items():
         their_hits, their_total = theirs[what]
-        if total and their_total and two_sided(hits, total, their_hits, their_total) < SIGNIFICANT:
+        if total and their_total and judge.two_sided(hits, total, their_hits, their_total) < judge.SIGNIFICANT:
             apart.append("%s: ours %d of %d, retail %d of %d" % (what, hits, total, their_hits, their_total))
     assert not apart, "%s, %s: %s" % (name, action, "; ".join(apart))
 
