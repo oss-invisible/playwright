@@ -31,9 +31,11 @@ RUN_51966532299 = (
 @pytest.mark.parametrize("first_look_times, all_times, second, red", [(1.0, 1.0, False, False), (1.09, 1.0, True, False), (1.0, 1.09, True, True), (1.0, 0.91, True, True)],
                          ids=["as-read", "the-first-look-in-doubt", "a-candidate-slower-past-the-margin", "a-candidate-faster-past-the-margin"])
 def test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_published_package(tmp_path, monkeypatch, capsys, first_look_times, all_times, second, red):
-    cfg = declared("windows/new-page", "dom_content_loaded", "load", "longest_gap", "long_tasks")      # what that run read
-    for name, share in (("dom_content_loaded", 1.167), ("load", 1.203), ("longest_gap", 1.249)):    # the shares of that day, so that a later number of main does not move this run
-        cfg["cases"]["windows/new-page"][name]["retail"].update(share=share, fixed=0)
+    cfg = dict(declared("windows/new-page", "dom_content_loaded", "load", "longest_gap", "long_tasks"), copies=3, more=10)     # what that run read, on the machines of that day: 3, then 10 more
+    # the shares and the margins of that day, so that a later number of main does not move this run
+    for name, share, margin in (("dom_content_loaded", 1.167, 0.05), ("load", 1.203, 0.07), ("longest_gap", 1.249, 0.14)):
+        cfg["cases"]["windows/new-page"][name]["retail"].update(share=share, fixed=0, margin=margin)
+        cfg["cases"]["windows/new-page"][name]["published"]["margin"] = margin
 
     def arms(machine):
         out = {browser: dict(zip(("dom_content_loaded", "load", "longest_gap"), values), long_tasks=0)
@@ -42,5 +44,9 @@ def test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_publi
         return out
 
     assert red_of(tmp_path, monkeypatch, cfg, arms) == red
-    assert bool(asked(tmp_path / "output")) == second
-    assert ("windows/new-page dom_content_loaded against retail: red" in capsys.readouterr().out) == red
+    said = capsys.readouterr().out
+    assert (": doubt\n" in said) == second                                                            # what the first look puts in doubt
+    # as read nothing is in doubt: the three machines of the first look are still too few to say that the candidate is equal to retail, and only for that the second look is taken
+    assert asked(tmp_path / "output")
+    assert second or "against retail: the first look cannot say whether it is equal" in said
+    assert ("windows/new-page dom_content_loaded against retail: red" in said) == red
