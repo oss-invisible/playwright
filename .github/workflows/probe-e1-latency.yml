@@ -25,7 +25,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: b31639b1dd77544e7aefdac8fc96ccb40b511e62
+  VARIANTS_SHA: 28f1f98a21a97ea193522f7dad3c84cc91be278b
 
 jobs:
   refusal:
@@ -81,7 +81,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|bc|bf|pf|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|bc|bf|pf|bo|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 1 ]
@@ -95,7 +95,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        scenario: [append, f290p-new, f290p-warm, framep-same, framep-script]
+        scenario: [wopen]
         leg: [win-x86_64]
         machine: [1]
     env:
@@ -205,7 +205,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|bc|bf|pf|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|bc|bf|pf|bo|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -260,7 +260,7 @@ jobs:
       fail-fast: false
       max-parallel: 16
       matrix:
-        scenario: [append, f290p-new, f290p-warm, framep-same, framep-script]
+        scenario: [wopen]
         leg: [win-x86_64]
         machine: [1, 2, 3, 4, 5]
     env:
@@ -370,7 +370,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|bc|bf|pf|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|bc|bf|pf|bo|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]

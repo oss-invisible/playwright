@@ -63,7 +63,7 @@ WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
 CASE = "1920x1080-dpr1.0"
 #: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
-COPY = {"ours": "ours", "ours-b": "b", "ours-bc": "bc", "ours-bf": "bf", "ours-pf": "pf", "ours-bare": "bare"}
+COPY = {"ours": "ours", "ours-b": "b", "ours-bc": "bc", "ours-bf": "bf", "ours-pf": "pf", "ours-bo": "bo", "ours-bare": "bare"}
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY)
@@ -71,11 +71,13 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-bc", "ours-bf", "ours-pf")
+CLIENT_ARMS = ("ours", "ours-b", "ours-bc", "ours-bf", "ours-pf", "ours-bo")
+#: B, B making the actor of a window.open() in the loop of the call, no actors, retail
+WOPEN_ARMS = ("ours-b", "ours-bo", "ours-bare", "retail")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
 #: f290p-*, framep-*: the page of f290-*, frame-*, with the time of the pieces of one arm
 PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
-ARMS_OF = {"long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": FLOOR_ARMS, "frame-script": FLOOR_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
+ARMS_OF = {"wopen": WOPEN_ARMS, "long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": FLOOR_ARMS, "frame-script": FLOOR_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
            "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS, "framep-same": PIECE_ARMS, "framep-script": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
@@ -85,7 +87,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "append": (10, 30), "ask": (5, 20)}
+TURNS = {"wopen": (16, 60), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -602,7 +604,41 @@ addEventListener("load", () => setTimeout(async () => {
 APPEND_READINGS = ("append_first", "append_mean", "append_p95", "task_first", "task_mean", "task_p95")
 
 
+#: a loaded page opens a tab of its own site, writes in it before it has loaded, and waits for its load: every time is
+#: from before window.open, on the clocks of the two pages
+OPENER_PAGE = """<!doctype html><meta charset=utf-8><body><p>opener</p><script>
+addEventListener("load", () => setTimeout(() => {
+  const t0 = performance.now();
+  const opened = window.open("/popup", "_blank");
+  const t1 = performance.now();
+  opened.document.title = "x";
+  opened.document.body.appendChild(opened.document.createElement("p"));
+  const t2 = performance.now();
+  addEventListener("message", event => {
+    const t3 = performance.now();
+    const origin = event.data.origin - (performance.timeOrigin + t0);
+    window.opened = {open_call: t1 - t0, open_after: t2 - t1, popup_origin: origin,
+      popup_response: origin + event.data.response, popup_dcl: origin + event.data.dcl,
+      popup_load: origin + event.data.load, popup_posted: t3 - t0};
+    opened.close();
+  }, {once: true});
+}, 300));
+</script>"""
+POPUP_PAGE = """<!doctype html><meta charset=utf-8><body><p>popup</p><script>
+addEventListener("load", () => setTimeout(() => {
+  const entry = performance.getEntriesByType("navigation")[0];
+  opener.postMessage({origin: performance.timeOrigin, response: entry.responseEnd,
+                      dcl: entry.domContentLoadedEventEnd, load: entry.loadEventEnd}, "*");
+}, 0));
+</script>"""
+WOPEN_READINGS = ("open_call", "open_after", "popup_origin", "popup_response", "popup_dcl", "popup_load", "popup_posted")
+#: the preferences of a scene, the same for every arm: a page that opens without a gesture, and clocks not rounded
+SCENE_PREFS = {"wopen": {"dom.disable_open_during_load": False, "privacy.reduceTimerPrecision": False}}
+
+
 def site_of(case, scenario):
+    if scenario == "wopen":
+        return served(case, {"/page": OPENER_PAGE.encode("utf-8"), "/popup": POPUP_PAGE.encode("utf-8")})
     if scenario == "append":
         return served(case, {"/page": APPEND_PAGE.encode("utf-8")})
     scenario = scenario.replace("framep-", "frame-")
@@ -633,11 +669,12 @@ def long_page(scenario, machine, failed):
     from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import _fresh_page
 
     arms = ARMS_OF[scenario]
-    same_page = scenario in ("long-same", "hot-same", "frame-same", "frame-script", "framep-same", "framep-script", "append")
+    opening = scenario == "wopen"
+    same_page = scenario in ("wopen", "long-same", "hot-same", "frame-same", "frame-script", "framep-same", "framep-script", "append")
     appending = scenario == "append"
     nodes = scenario == "nodes-new"
-    readings_of = APPEND_READINGS if appending else NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else LONG_READINGS
-    read_js = "(() => ({times: window.appended}))()" if appending else NODES_JS if nodes else case.READ_JS
+    readings_of = WOPEN_READINGS if opening else APPEND_READINGS if appending else NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else LONG_READINGS
+    read_js = "(() => ({times: window.opened}))()" if opening else "(() => ({times: window.appended}))()" if appending else NODES_JS if nodes else case.READ_JS
     #: ms between the window and the goto of the arm
     delays = {arm: 0 if arm in ("ours-client", "retail-0s") else int(SETTLE_S * 1000) for arm in arms}
     sites = {arm: site_of(case, scenario) for arm in arms}
@@ -649,13 +686,13 @@ def long_page(scenario, machine, failed):
         site.__enter__()
 
     def ready(page):
-        done = "!!window.appended" if appending else NODES_READY_JS if nodes else "window.probe.snapshots.length >= 2"
+        done = "!!window.opened" if opening else "!!window.appended" if appending else NODES_READY_JS if nodes else "window.probe.snapshots.length >= 2"
         wait_until(lambda: page.eval(done), DEADLINE_S, lambda: page.wait_for_timeout(100))
 
     def launch(arm, persistent, extra_args=()):
         folder = Path(os.environ["VARIANTS_DIR"]) / COPY[arm]
         before = profiles_of(folder)
-        extra = _marionette.launch(PRODUCT_FOCUS_PREFS)
+        extra = _marionette.launch(dict(PRODUCT_FOCUS_PREFS, **SCENE_PREFS.get(scenario, {})))
         extra["extra_args"] += list(extra_args)
         if persistent:
             extra["profile_dir"] = tempfile.mkdtemp(prefix="e2-profile-")
@@ -674,7 +711,7 @@ def long_page(scenario, machine, failed):
 
     def release(arm, binary, package=None):
         prefs, variables = package or ({}, {})
-        reference = RetailSession(binary, CASES[CASE][0], prefs=dict(RETAIL_FOCUS_PREFS, **prefs), hidden=True)
+        reference = RetailSession(binary, CASES[CASE][0], prefs=dict(RETAIL_FOCUS_PREFS, **prefs, **SCENE_PREFS.get(scenario, {})), hidden=True)
         with with_variables(variables):
             reference.__enter__()
         sessions[arm] = reference
@@ -856,6 +893,9 @@ PARTS = (
     ("package without actors - retail", "ours-bare", "retail"),
     ("TOTAL floor - retail", "ours-bf", "retail"),
     ("TOTAL B - retail", "ours-b", "retail"),
+    ("actor made in the loop of window.open: bo - B", "ours-bo", "ours-b"),
+    ("bo - no actors", "ours-bo", "ours-bare"),
+    ("TOTAL bo - retail", "ours-bo", "retail"),
 )
 
 def report(folder):
@@ -892,7 +932,7 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "nodes-new": long_page, "ask": long_page}
+SCENARIOS = {"f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 
