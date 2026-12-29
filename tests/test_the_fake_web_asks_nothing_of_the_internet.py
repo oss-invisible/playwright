@@ -84,8 +84,11 @@ def files_of_the_fake_web_row():
     mocked = "tests/test_a_mocked_answer_of_another_origin_is_read_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
     first = "tests/test_a_new_page_tells_the_errors_and_sockets_of_its_first_lines_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
     told = "tests/test_the_events_of_a_request_are_told_in_time_and_in_order_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
+    blank = "tests/test_a_blank_frame_is_told_once_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
+    markup = "tests/test_a_page_with_a_frame_of_another_site_in_its_markup_reaches_its_load_e2e.py"      # the same: its own server, Playwright's Firefox
+    busy = "tests/test_the_address_of_a_frame_of_another_site_is_told_while_the_page_is_busy_e2e.py"      # the same: its own server, Playwright's Firefox
     assert len(wanted) == 2
-    return sorted(wanted + [cell, sizes, asked, frame, hops, late, sheet, downloads, socket, referer, mocked, first, told])
+    return sorted(wanted + [cell, sizes, asked, frame, hops, late, sheet, downloads, socket, referer, mocked, first, told, blank, markup, busy])
 
 
 def test_the_e2e_tests_of_the_fake_web_are_in_a_row_of_the_required_suites_on_both_systems():
