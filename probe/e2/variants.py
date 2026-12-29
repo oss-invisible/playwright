@@ -38,11 +38,18 @@ VARIANTS = {
     "gp": (),
     # probe/e1: gp without the listener of the parent, to weigh the rest of the parent
     "gpq": (),
+    # probe/e1, second round: gp whose listener asks only for the document and the location (also run muted by the
+    # harness); the same with one pass an event and one write a turn of the loop; gp with marks; gp with the modules of
+    # the page processes loaded before a command asks
+    "gpn": (),
+    "gpa": (),
+    "gpt": (),
+    "gpl": (),
     "bare": NO_PAGE_ACTORS,
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {"b": "b", "gp": "gp", "gpq": "gpq"}
+TEXTS = {key: key for key in ("b", "gp", "gpq", "gpn", "gpa", "gpt", "gpl")}
 
 
 def entries(data):

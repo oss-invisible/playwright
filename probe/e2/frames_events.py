@@ -251,6 +251,8 @@ def main():
             say("launch %s %s" % (copy, type(error).__name__))
     for name in names:
         kinds = [{without_dcl(sequence) for sequence in heard.get((name, copy), ())} for copy in copies]
+        for copy, kind in zip(copies[1:-1], kinds[1:-1]):      # the copies between the first and the last, one line each
+            say("%s %s %s" % (name, copy, "SAME" if kind == kinds[0] and kind else "DIFF"))
         same = kinds[0] == kinds[-1] and bool(kinds[0])
         say("%s %s" % (name, "SAME" if same else "DIFF"))
         if not same:

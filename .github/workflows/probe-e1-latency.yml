@@ -1,5 +1,7 @@
 name: probe-e1-latency
 
+# Second round: where the time between `gpq` and `gp` goes on the scenes with frames (`gpn`: the listener asks less;
+# `gpn` muted; `gpa`: one pass and one write a turn) and in the first command (`gpt`: marks; `gpl`: modules early).
 # Does a page load as fast as with no page actors when nothing of the driver is made in its process until the client
 # asks? Copies of one build: `b` (the base), `gp` (the parent says commit, load, ready and navigations from the web
 # progress), `gpq` (gp without that listener), against the package without page actors and Mozilla's release; and the
@@ -24,7 +26,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 3bec0eda920bd18eb6829f11c3ce2a8b54eeb703
+  VARIANTS_SHA: 37910698745966ed228f5583b77e85f076bf4576
 
 jobs:
   refusal:
@@ -80,7 +82,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp|gpq|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp|gpq|gpn|gpa|gpt|gpl|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 1 ]
@@ -94,7 +96,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        scenario: [wopen, long-same, long-cold, frame-same, frame-cross, frame-many, frame-four, raf-four, init-new, cmd-new]
+        scenario: [frame-cross, frame-many, frame-four, raf-four, cmd-new]
         leg: [win-x86_64]
         machine: [1]
     env:
@@ -204,7 +206,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp|gpq|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp|gpq|gpn|gpa|gpt|gpl|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -259,9 +261,9 @@ jobs:
       fail-fast: false
       max-parallel: 12
       matrix:
-        scenario: [wopen, long-same, long-cold, frame-same, frame-cross, frame-many, frame-four, raf-four, init-new, cmd-new]
+        scenario: [frame-cross, frame-many, frame-four, raf-four, cmd-new]
         leg: [win-x86_64]
-        machine: [1, 2, 3, 4, 5]
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -369,7 +371,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp|gpq|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp|gpq|gpn|gpa|gpt|gpl|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -526,7 +528,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp|gpq|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp|gpq|gpn|gpa|gpt|gpl|bare): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -541,7 +543,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          timeout 40m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp > "$RUNNER_TEMP/events.out" 2>&1 || true
+          timeout 60m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp gpa > "$RUNNER_TEMP/events.out" 2>&1 || true
           grep '^EVENTS ' "$RUNNER_TEMP/events.out" | tee events.log || true
           echo "other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/events.out" || true)"
           [ -s events.log ]

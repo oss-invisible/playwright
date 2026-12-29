@@ -10,6 +10,14 @@ without the listener of the parent), ours-bare (no page actors) and retail; the 
 attached to every window, which asks nothing of the measured page. long-cold is long-same with no process prepared and a
 site never seen at every visit. init-new and cmd-new drive the pages with the client, with ours-b and ours-gp.
 
+The second round of probe/e1 asks where the time between ours-gpq and ours-gp goes, on the four scenes with frames of
+frame-* and raf-four: ours-bare, ours-gpq, ours-gp, ours-gpn (the listener asks only for the document and the location),
+ours-gpm (the copy gpn told to write no page, network or runtime event on the pipe: it does the work and builds them),
+ours-gpa (gpn, one pass an event and one write a turn of the loop) and ours-gpl (gp with the modules of the page
+processes loaded before a command asks). cmd-new drives ours-b, ours-gp, ours-gpt (gp with marks) and ours-gpl. A
+``count`` row says what an arm with the counter did in a phase (calls of its listener, events by name, writes), a
+``mark`` row when each step of the first command happened, in ms from the message that started it.
+
 Arms of the frame scenarios
   ours            the package with the engine under test, unchanged, driven by its client.
   ours-<copy>     the same with a copy of probe/e2/variants.py.
@@ -65,7 +73,10 @@ WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
 CASE = "1920x1080-dpr1.0"
 #: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
-COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours-bare": "bare"}
+COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours-bare": "bare",
+        "ours-gpn": "gpn", "ours-gpm": "gpn", "ours-gpa": "gpa", "ours-gpt": "gpt", "ours-gpl": "gpl"}
+#: the copies whose parent process counts what it does, read by an observer notification
+COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY)
@@ -76,14 +87,20 @@ FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
+#: the arms of the second round on the scenes with frames
+FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-bare")
+#: the arms a client is attached to when their browser starts, in the scenes of long_page
+ATTACHED = CLIENT_ARMS + ("ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl")
 #: scenes in which the client gives commands to the page it measures: the arms it can drive
 DRIVEN_ARMS = ("ours-b", "ours-gp")
+#: the first command: today, parent-only, parent-only with marks, parent-only with the modules loaded before
+COMMAND_ARMS = ("ours-b", "ours-gp", "ours-gpt", "ours-gpl")
 #: B, B making the actor of a window.open() in the loop of the call, no actors, retail
 WOPEN_ARMS = ("ours-b", "ours-bo", "ours-bare", "retail")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
 #: f290p-*, framep-*: the page of f290-*, frame-*, with the time of the pieces of one arm
 PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
-ARMS_OF = {"wopen": SCENE_ARMS, "long-same": SCENE_ARMS, "long-cold": SCENE_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": SCENE_ARMS, "frame-many": SCENE_ARMS, "frame-four": SCENE_ARMS, "raf-four": SCENE_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": DRIVEN_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
+ARMS_OF = {"wopen": SCENE_ARMS, "long-same": SCENE_ARMS, "long-cold": SCENE_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FRAME_ARMS, "frame-many": FRAME_ARMS, "frame-four": FRAME_ARMS, "raf-four": FRAME_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": COMMAND_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
            "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS, "framep-same": PIECE_ARMS, "framep-script": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
@@ -114,6 +131,11 @@ Services.obs.addObserver({observe: s => { s.QueryInterface(Ci.nsISupportsString)
   for (const l of Object.keys(kept)) delete kept[l]; }}, 'e1-read');"""
 PIECES_JS = """const s = Cc['@mozilla.org/supports-string;1'].createInstance(Ci.nsISupportsString);
 Services.obs.notifyObservers(s, 'e1-read'); return s.data;"""
+#: what the parent of a counted copy did since the last read
+COUNTS_JS = """const s = Cc['@mozilla.org/supports-string;1'].createInstance(Ci.nsISupportsString);
+Services.obs.notifyObservers(s, 'e2-counts'); return s.data;"""
+#: from here on the parent of this browser builds its page, network and runtime events and writes none
+MUTE_JS = """Services.obs.notifyObservers(null, 'e2-mute');"""
 #: The process of the document the selected tab of the newest window shows.
 PID_JS = """const w = Array.from(Services.wm.getEnumerator("navigator:browser")).pop();
 return JSON.stringify(w.gBrowser.selectedBrowser.browsingContext.currentWindowGlobal.osPid);"""
@@ -808,6 +830,28 @@ def largest_step(stamps, start, end):
     return max((b - a for a, b in zip(stamps, stamps[1:]) if b >= start and a <= end), default=0.0)
 
 
+def marked_commands(events):
+    """``events`` are [name, ms] of both processes. One group for each actor a command made: the marks from the message
+    that started it to the answer of the command that reads the clock, in ms from that message."""
+    events = sorted(events, key=lambda event: event[1])
+    names = [name for name, _ in events]
+    groups = []
+    for at, name in enumerate(names):
+        if name != "A0":
+            continue
+        start = max((i for i in range(at) if names[i].startswith("P.recv ")), default=None)
+        end = next((i for i in range(at, len(names)) if names[i].startswith("P.sent Runtime.") and names[i].endswith(" now")
+                    and not names[i].startswith("P.sent Runtime.ensureExecutionContext")), None)
+        if start is None or end is None:
+            continue
+        seen, group = {}, {}
+        for name_, when in events[start:end + 1]:
+            seen[name_] = seen.get(name_, 0) + 1
+            group[name_ if seen[name_] == 1 else "%s #%d" % (name_, seen[name_])] = when - events[start][1]
+        groups.append(group)
+    return groups
+
+
 def first_command(scenario, machine, failed):
     """The first command a client gives to the page of a new context, a page that animates and has no init script."""
     import test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e as case
@@ -817,6 +861,15 @@ def first_command(scenario, machine, failed):
     site.__enter__()
     own = {}
     times = {phase: {reading: {arm: [] for arm in arms} for reading in CMD_READINGS} for phase in ("fresh", "rest")}
+    marks_file = Path(tempfile.mkdtemp(prefix="e2-marks-")) / "marks.jsonl"
+    marks = {phase: {"hot": [], "waited": []} for phase in ("fresh", "rest")}
+    read_up_to, unread = [0], []
+
+    def new_marks():
+        threading.Event().wait(0.5)         # the copy writes them on an idle turn after its answer
+        lines = marks_file.read_text("utf-8").splitlines() if marks_file.exists() else []
+        fresh, read_up_to[0] = lines[read_up_to[0]:], len(lines)
+        return marked_commands([event for line in fresh for event in json.loads(line)])
 
     def visit(arm):
         def steps():                        # in the thread of the client of this arm
@@ -849,21 +902,35 @@ def first_command(scenario, machine, failed):
                     before.close()
             return got
 
-        return own[arm].call(steps)
+        got = own[arm].call(steps)
+        if arm == "ours-gpt":
+            unread.append(new_marks())
+        return got
 
     def keep(phase, arm, got):
         for reading in CMD_READINGS:
             times[phase][reading][arm].append(got[reading])
+        if arm == "ours-gpt":
+            found = unread.pop()
+            if len(found) >= 2:             # the last two commands that made an actor: the page `hot`, then `waited`
+                for pace, group in zip(("hot", "waited"), found[-2:]):
+                    marks[phase][pace].append(group)
 
     def summarise(phase):
         for reading in CMD_READINGS:
             arm_rows(scenario, machine, phase, reading, times[phase][reading])
+        for pace, groups in marks[phase].items():
+            names = sorted({name for group in groups for name in group})
+            row(kind="mark", scenario=scenario, machine=machine, phase=phase, pace=pace, n=len(groups),
+                visits=len(times[phase][CMD_READINGS[0]].get("ours-gpt", [])),
+                marks={name: round(middle([g[name] for g in groups if name in g]), 3) for name in names})
 
     try:
         for arm in arms:
             try:
                 own[arm] = Own()
-                own[arm].open(arm)
+                with with_variables({"E2_MARKS": str(marks_file)} if arm == "ours-gpt" else {}):
+                    own[arm].open(arm)
             except Exception as error:  # noqa: BLE001
                 failed.add(arm, error)
         take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
@@ -1054,7 +1121,7 @@ def long_page(scenario, machine, failed):
         if PROFILE:
             PROFILE["windows"] = {arm: [] for arm in arms}
         for arm in arms:                    # the first arm of ours gives the size every window is sized to
-            if arm not in CLIENT_ARMS:
+            if arm not in ATTACHED:
                 continue
             try:
                 persistent = True
@@ -1071,6 +1138,8 @@ def long_page(scenario, machine, failed):
                 if size is None:
                     size = own[arm].call(lambda: page.evaluate("[innerWidth, innerHeight]"))
                     shape = own[arm].call(lambda: page.evaluate("[outerWidth, outerHeight]"))
+                if arm == "ours-gpm":
+                    marionettes[arm].session.call("chrome", "WebDriver:ExecuteScript", {"script": MUTE_JS, "args": []})
             except Exception as error:  # noqa: BLE001
                 failed.add(arm, error)
         row(kind="note", scenario=scenario, machine=machine, size=size, outer=shape)
@@ -1117,6 +1186,18 @@ def long_page(scenario, machine, failed):
                 changes.setdefault((phase, len(times[phase][readings_of[0]][arm])), {})[arm] = changed
 
         counted = [0]
+        visits_counted = dict.fromkeys(arms, 0)
+
+        def counts_of(arm):
+            said = marionettes[arm].session.call("chrome", "WebDriver:ExecuteScript", {"script": COUNTS_JS, "args": []})["value"]
+            return json.loads(said) if said else {}
+
+        counted_arms = [arm for arm in arms if arm in marionettes and COPY.get(arm) in COUNTED]
+        for arm in counted_arms:            # what the launch did is not of the visits
+            try:
+                counts_of(arm)
+            except Exception as error:  # noqa: BLE001
+                failed.add(arm, error)
 
         def summarise(phase):
             for reading in readings_of:
@@ -1124,6 +1205,15 @@ def long_page(scenario, machine, failed):
             if "ours-pf" in marionettes and "ours-pf" not in failed.arms:
                 visits, counted[0] = turns_of["ours-pf"] - counted[0], turns_of["ours-pf"]
                 pieces_rows(marionettes["ours-pf"].session, scenario, machine, phase, visits, failed)
+            for arm in counted_arms:
+                if arm in failed.arms:
+                    continue
+                visits, visits_counted[arm] = turns_of[arm] - visits_counted[arm], turns_of[arm]
+                try:
+                    row(kind="count", scenario=scenario, machine=machine, phase=phase, arm=arm, visits=visits,
+                        counts=counts_of(arm))
+                except Exception as error:  # noqa: BLE001
+                    failed.add(arm, error)
 
         take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
         row(kind="note", scenario=scenario, machine=machine, inner=sizes, served=turns_of)
@@ -1161,6 +1251,13 @@ def long_page(scenario, machine, failed):
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
+    ("listener narrowed - parent-only", "ours-gpn", "ours-gp"),
+    ("pipe and client (gpn - muted)", "ours-gpn", "ours-gpm"),
+    ("muted - without listener", "ours-gpm", "ours-gpq"),
+    ("one pass, one write - narrowed", "ours-gpa", "ours-gpn"),
+    ("one pass, one write - no actors", "ours-gpa", "ours-bare"),
+    ("modules early - parent-only", "ours-gpl", "ours-gp"),
+    ("marks - parent-only", "ours-gpt", "ours-gp"),
     ("parent-only - no actors", "ours-gp", "ours-bare"),
     ("parent without listener - no actors", "ours-gpq", "ours-bare"),
     ("the listener of the parent", "ours-gp", "ours-gpq"),
@@ -1173,6 +1270,7 @@ PARTS = (
 
 def report(folder):
     cells, others, pieces = {}, [], {}
+    counts, marks = {}, {}
     for path in sorted(Path(folder).rglob("probe.log")):
         for line in path.read_text("utf-8", "replace").splitlines():
             if not line.startswith("TRIAL "):
@@ -1183,6 +1281,11 @@ def report(folder):
             if item["kind"] == "arm":
                 key = (item["scenario"], item["reading"], item["phase"], item["leg"])
                 cells.setdefault(key, {}).setdefault(item["machine"], {})[item["arm"]] = item["middle"]
+            elif item["kind"] == "count":
+                key = (item["scenario"], item["phase"], item["arm"])
+                counts.setdefault(key, []).append(item)
+            elif item["kind"] == "mark":
+                marks.setdefault((item["phase"], item["pace"]), []).append(item)
             elif item["kind"] == "piece":
                 key = (item["scenario"], item["phase"], item["label"])
                 pieces.setdefault(key, []).append(item)
@@ -1203,6 +1306,19 @@ def report(folder):
         print("PIECE %s %s %-4s" % key + " per visit %.3f ms, each %.3f ms (high %.3f), n %d in %d visits" % (
             statistics.fmean(f["per_visit"] for f in found), statistics.fmean(f["middle"] for f in found),
             statistics.fmean(f["high"] for f in found), sum(f["n"] for f in found), sum(f["visits"] for f in found)))
+    for key, found in sorted(counts.items()):
+        visits = sum(f["visits"] for f in found)
+        names = sorted({name for f in found for name in f["counts"]})
+        if visits:
+            print("COUNT %s %s %s per visit, %d visits: " % (*key, visits) + ", ".join(
+                "%s %.2f" % (name, sum(f["counts"].get(name, 0) for f in found) / visits) for name in names))
+    for key, found in sorted(marks.items()):
+        names = {name for f in found for name in f["marks"]}
+        at = {name: [f["marks"][name] for f in found if name in f["marks"]] for name in names}
+        print("MARKS cmd-new %s %s: %d commands of %d visits, ms from the message, mean of the machines (machines)" % (
+            *key, sum(f["n"] for f in found), sum(f["visits"] for f in found)))
+        for name in sorted(names, key=lambda name: statistics.fmean(at[name])):
+            print("MARK %s %s %8.2f (%d) %s" % (*key, statistics.fmean(at[name]), len(at[name]), name))
     for item in others:
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
