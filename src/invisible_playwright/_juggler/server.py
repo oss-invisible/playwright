@@ -1896,7 +1896,7 @@ class FrameDispatcher(Dispatcher):
             # with the object of each node. The places are named "0", "1", ...
             # and are put in numeric order here, so "10" never comes before "2".
             places = self.injected.properties(
-                self.injected.context_id(frame_id), found)
+                self.injected.context_id(frame_id, timeout=None), found)
             indexed = sorted((int(place["name"]), place["value"].get("objectId"))
                              for place in places if place["name"].isdigit())
             return [object_id for _, object_id in indexed if object_id]
