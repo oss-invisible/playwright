@@ -22,6 +22,11 @@ FASTEST = 3
 CHUNK = 25
 #: the reasons of a garbage collection are names of an enumeration of Firefox
 REASON = re.compile(r"^[A-Z0-9_]+$")
+#: the feature jsallocations records one object allocated in a hundred
+SAMPLED = 100
+#: whose code asked for an allocation, the first that has a frame on its stack
+ORIGINS = ("driver", "marionette", "page", "chrome", "native")
+ALLOCATION = "JS allocation"
 
 
 def short(text):
@@ -147,7 +152,7 @@ def segments(taken, zero):
 def marker_rows(process, thread, names, begin, end, zero):
     rows = []
     for start, stop, name, data in markers(process, thread):
-        if start > end or (stop if stop is not None else start) < begin:
+        if name == ALLOCATION or start > end or (stop if stop is not None else start) < begin:
             continue
         told = names.tell(name)
         extra = {}
@@ -194,6 +199,71 @@ def moments(process, thread, asked, read):
     return began, next((time for time, name in found if name == "DOMContentLoaded" and time >= began), None)
 
 
+def origins(thread):
+    """For every stack of a thread: (place in ORIGINS, the innermost script of that origin)."""
+    strings = thread["stringTable"]
+    frames = thread["frameTable"]
+    at = column(frames, "location")
+    of_frame = []
+    for frame in frames["data"]:
+        found = SCRIPT.search(strings[frame[at]])
+        told = script(found["url"], found["line"]) if found else None
+        of_frame.append((len(ORIGINS) - 1 if told is None else ORIGINS.index(told.split(":")[0]), told))
+    stacks = thread["stackTable"]
+    prefix_at, frame_at = column(stacks, "prefix"), column(stacks, "frame")
+    result = []
+    for stack in stacks["data"]:
+        prefix, own = stack[prefix_at], of_frame[stack[frame_at]]
+        below = None if prefix is None else result[prefix]
+        result.append(own if below is None or own[0] <= below[0] else below)
+    return result
+
+
+def allocations(loads):
+    """What was allocated on the page's main thread, per load: from the end of the answer to DOMContentLoaded, and the
+    whole cycle from the DOMContentLoaded before. Bytes are estimated from the sample: objects only, not strings."""
+    totals = {window: [collections.Counter(), collections.Counter(), collections.Counter(), 0, 0] for window in ("answer", "cycle")}
+    of_thread = {}
+    for load in loads:
+        process, thread = load["found"]
+        if id(thread) not in of_thread:
+            recorded = list(markers(process, thread))
+            of_thread[id(thread)] = (origins(thread), recorded)
+        origin_of, recorded = of_thread[id(thread)]
+        before = max((start for start, _, name, _ in recorded if name == "DOMContentLoaded" and start < load["began"]),
+                     default=None)
+        for window, begin in (("answer", load["zero"]), ("cycle", before)):
+            if begin is None:
+                continue
+            bytes_of, samples_of, leaves, _, _ = totals[window]
+            totals[window][3] += 1
+            for start, _, name, data in recorded:
+                if not begin < start <= load["loaded"]:
+                    continue
+                if name == "GCMinor":
+                    totals[window][4] += 1
+                if name != ALLOCATION or not str(data.get("size", "")).isdigit():
+                    continue
+                try:
+                    stack = data["stack"]["samples"]
+                    index = stack["data"][0][stack["schema"]["stack"]]
+                    who, leaf = origin_of[index]
+                except (KeyError, IndexError, TypeError):
+                    who, leaf = len(ORIGINS) - 1, None
+                size = int(data["size"]) * SAMPLED
+                bytes_of[who, bool(data.get("inNursery"))] += size
+                samples_of[who] += 1
+                leaves[leaf or ORIGINS[who]] += size
+    for window, (bytes_of, samples_of, leaves, count, minor) in totals.items():
+        if not count:
+            continue
+        yield {"kind": "alloc", "window": window, "of": count, "minor": round(minor / count, 2),
+               "rows": [[origin, round(bytes_of[who, True] / count / 1024, 1), round(bytes_of[who, False] / count / 1024, 1),
+                         samples_of[who]] for who, origin in enumerate(ORIGINS)]}
+        yield {"kind": "alloc_top", "window": window,
+               "rows": [[leaf, round(size / count / 1024, 1)] for leaf, size in leaves.most_common(20)]}
+
+
 def rows(profile, windows, names):
     """``windows``: one (start of the goto, end of the readings, pid of the document, navigation timing) per measured
     document."""
@@ -229,6 +299,7 @@ def rows(profile, windows, names):
     table = sorted(([*what, round(ms / count, 3)] for what, ms in by_stack.items()), key=lambda row: -row[3])
     for at in range(0, min(len(table), 100), CHUNK):
         yield {"kind": "mean_stacks", "rows": table[at:at + CHUNK]}
+    yield from allocations(loads)
     for rank, load in enumerate(sorted(loads, key=lambda l: l["dcl"])[:FASTEST]):
         head = {"rank": rank, "load": load["number"]}
         yield dict(head, kind="load", dcl=round(load["dcl"], 3),

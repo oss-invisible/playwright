@@ -20,9 +20,11 @@ ours, SETTLE_S, Navigate), every profile is new.
   ours            the package as it is used: its client attaches to every window.
   ours-<copy>     the same with a copy of probe/e2/variants.py.
 
-Here (probe/e1) long-same has four arms: ours and ours-bare run the head of the driver, ours-lazy the head with the
-page's world made a debuggee at its first use (probe/e2/variants.py), and retail. Both texts carry the same profiler
-markers. long-profile is long-same with the profiler on: rows of probe/e1/timeline.py, its times are not a measure.
+Here (probe/e1) long-same has six arms: ours and ours-bare run the head of the driver; ours-keep the head that keeps the
+debuggees of a destroyed context; ours-defer a stand-in where a tab that already has agents only notes a new document
+and does the rest after its DOMContentLoaded; ours-all both; and retail. Every text carries the same profiler markers.
+hot-same is long-same with a hundred inline scripts, compiled by their loops, in the head of the page. long-profile and
+hot-profile are the two with the profiler on: rows of probe/e1/timeline.py, their times are not a measure.
 
 Arms of long-new-settled: the gesture of the client against the one of retail, with and without SETTLE_S before the goto.
 
@@ -60,16 +62,21 @@ WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
 CASE = "1920x1080-dpr1.0"
 #: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
-COPY = {"ours": "ours", "ours-lazy": "lazy", "ours-unattached": "ours", "ours-bare": "bare"}
+COPY = {"ours": "ours", "ours-keep": "keep", "ours-defer": "defer", "ours-all": "all", "ours-unattached": "ours",
+        "ours-bare": "bare"}
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY)
-ARMS_OF = {
-    "long-same": ("ours", "ours-lazy", "ours-bare", "retail"),
-    "long-profile": ("ours", "ours-lazy", "ours-bare", "retail"),
-}
+E1_ARMS = ("ours", "ours-keep", "ours-defer", "ours-all", "ours-bare", "retail")
+ARMS_OF = {scenario: E1_ARMS for scenario in ("long-same", "long-profile", "hot-same", "hot-profile")}
+#: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
+#: to be compiled
+HOT = "".join(
+    "<script>(function(){function a(n){return n+%d}function b(n){return a(n)*2}function c(n){return b(n)-1}"
+    "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
+    "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6)}
+TURNS = {"f290-new": (24, 64), "f290-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -98,7 +105,7 @@ Services.profiler.dumpProfileToFileAsync(arguments[0]).then(() => done("written"
 
 def profiled():
     """The variables that make the browser launched now record itself."""
-    return {"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_INTERVAL": "0.25", "MOZ_PROFILER_STARTUP_FEATURES": "js,cpu,ipcmessages",
+    return {"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_INTERVAL": "0.25", "MOZ_PROFILER_STARTUP_FEATURES": "js,cpu,ipcmessages,jsallocations",
             "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain", "MOZ_PROFILER_STARTUP_ENTRIES": "33554432"}
 
 
@@ -514,10 +521,10 @@ def long_page(scenario, machine, failed):
     from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import _fresh_page
 
     arms = ARMS_OF[scenario]
-    same_page = scenario in ("long-same", "long-profile")
+    same_page = scenario in ("long-same", "long-profile", "hot-same", "hot-profile")
     #: ms between the window and the goto of the arm
     delays = {arm: 0 if arm in ("ours-client", "retail-0s") else int(SETTLE_S * 1000) for arm in arms}
-    sites = {arm: case._Site() for arm in arms}
+    sites = {arm: case._Site(HOT) if scenario.startswith("hot-") else case._Site() for arm in arms}
     times = {phase: {reading: {arm: [] for arm in arms} for reading in LONG_READINGS} for phase in ("fresh", "rest")}
     sizes, changes = {}, {}
     own, sessions, drivers = {}, {}, {}
@@ -600,10 +607,10 @@ def long_page(scenario, machine, failed):
         if PROFILE:
             PROFILE["windows"] = {arm: [] for arm in arms}
         for arm in arms:                    # the first arm of ours gives the size every window is sized to
-            if arm not in ("ours", "ours-lazy", "ours-client", "ours-client-2s"):
+            if arm not in ("ours", "ours-keep", "ours-defer", "ours-all", "ours-client", "ours-client-2s"):
                 continue
             try:
-                persistent = arm in ("ours", "ours-lazy")
+                persistent = arm in ("ours", "ours-keep", "ours-defer", "ours-all")
                 profile = launch(arm, persistent)
                 # NewSession is answered only once a window exists, and the engine starts with none (-silent). The first
                 # window stays open, as the one Mozilla's release holds: the session asks NewWindow from it.
@@ -685,12 +692,14 @@ def long_page(scenario, machine, failed):
 
 #: part of the time -> the two arms whose difference it is
 PARTS = (
-    ("the page's world at first use: gain", "ours-lazy", "ours"),
+    ("debuggees kept: gain", "ours-keep", "ours"),
+    ("agents after DOMContentLoaded: gain", "ours-defer", "ours"),
+    ("both: gain", "ours-all", "ours"),
     ("page actors, agents and client", "ours", "ours-bare"),
-    ("the same with the world at first use", "ours-lazy", "ours-bare"),
+    ("the same with both", "ours-all", "ours-bare"),
     ("package without actors - retail", "ours-bare", "retail"),
     ("TOTAL ours - retail", "ours", "retail"),
-    ("TOTAL ours-lazy - retail", "ours-lazy", "retail"),
+    ("TOTAL ours-all - retail", "ours-all", "retail"),
 )
 
 
@@ -721,7 +730,8 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"f290-new": f290, "f290-warm": f290, "long-new": long_page, "long-same": long_page, "long-new-settled": long_page, "long-profile": long_page}
+SCENARIOS = {"f290-new": f290, "f290-warm": f290, "long-new": long_page, "long-same": long_page, "long-new-settled": long_page, "long-profile": long_page,
+             "hot-same": long_page, "hot-profile": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 
@@ -738,7 +748,7 @@ def main():
         report(args.report)
         return
     SMOKE = args.smoke
-    if args.scenario == "long-profile":
+    if args.scenario in ("long-profile", "hot-profile"):
         PROFILE = {"folder": tempfile.mkdtemp(prefix="e1-profile-"), "windows": {}}
         from invisible_core import environment
 

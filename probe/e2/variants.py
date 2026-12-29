@@ -31,13 +31,16 @@ PRIVATE = "from the file"
 #: arm -> its edits
 VARIANTS = {
     "ours": (),
-    "lazy": (),  # the head with one change more in the driver (probe/e1: the page's world at its first use)
+    # probe/e1: the head with one change in the driver, its texts in the file named by VARIANTS_FILE
+    "keep": (),
+    "defer": (),
+    "all": (),
     "bare": NO_PAGE_ACTORS,
     "base": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ("base",)
-TEXTS = {"lazy": "lazy"}
+TEXTS = {"keep": "keep", "defer": "defer", "all": "all"}
 
 
 def entries(data):
