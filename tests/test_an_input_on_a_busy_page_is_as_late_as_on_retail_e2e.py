@@ -30,6 +30,7 @@ import pytest
 
 from _retail_reference import RetailDriver, RetailSession, retail_executable
 from _servers import LocalServer
+from _waits import wait_until
 from invisible_playwright import InvisiblePlaywright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "wpt_bank"))
@@ -114,8 +115,10 @@ def _pause(work: int, period: int) -> float:
     return (work + 20 + random.random() * period) / 1000.0
 
 
-def _take(page) -> list:
-    time.sleep(1.0)
+def _take(page, kind: str) -> list:
+    """What the page heard of the inputs of one action, once it has heard one of this kind for each of them."""
+    wait_until(lambda: page.evaluate("k => got.filter(e => e[0] === k).length", kind) >= ROUNDS, 30,
+               lambda: page.wait_for_timeout(50))
     return page.evaluate("() => got.splice(0)")
 
 
@@ -126,7 +129,7 @@ def _ours(binary: str, url: str, work: int, period: int) -> dict:
         page.goto(url)
         for action in ACTIONS:
             page.mouse.move(300, 200)
-            _take(page)
+            page.evaluate("() => got.splice(0)")
             last = 0
             for i in range(ROUNDS):
                 time.sleep(_pause(work, period))
@@ -140,7 +143,7 @@ def _ours(binary: str, url: str, work: int, period: int) -> dict:
                     last = random.choice([spot for spot in range(len(SPOTS)) if spot != last])
                     page.click("#b%d" % last)
             kind = "wheel" if action == "wheel" else "mousedown"
-            out[action] = [(delay, first) for type_, delay, first in _take(page) if type_ == kind]
+            out[action] = [(delay, first) for type_, delay, first in _take(page, kind) if type_ == kind]
     return out
 
 
@@ -174,12 +177,12 @@ def _retail(url: str, work: int, period: int) -> dict:
     with RetailSession(retail_executable(), 1.0, hidden=True, reads_focus=True) as session:
         driver = RetailDriver(session)
         driver.goto(url)
-        time.sleep(1.0)
         driver.eval("(window.wrappedJSObject || window).got.length = 0")
         for first in range(0, ROUNDS, 5):
             said = driver.session.call("chrome", "WebDriver:ExecuteScript", {"script": BATCH, "args": [work, period, first, 5]})["value"]
             assert said == "ok", said
-        time.sleep(1.0)
+        # one wheel step and one press for each round
+        wait_until(lambda: driver.eval("(window.wrappedJSObject || window).got.length") >= 2 * ROUNDS, 30, lambda: time.sleep(0.05))
         got = json.loads(driver.eval("JSON.stringify((window.wrappedJSObject || window).got)"))
     wheel = [(delay, first) for type_, delay, first in got if type_ == "wheel"]
     press = [(delay, first) for type_, delay, first in got if type_ == "mousedown"]
@@ -269,6 +272,11 @@ EVENTS = {
 }
 
 
+#: gesture -> the event that is the last the page hears of it.
+LAST = {"click": "click:b", "dblclick": "dblclick:b", "hover": "mouseover:b", "down_and_up": "click:b", "drag": "mouseup:t", "tap": "click:b",
+        "moves_under_the_hand": "click:m", "covered_under_the_hand": "click:c"}
+
+
 @pytest.fixture(scope="module")
 def free_browser(firefox_binary):
     with InvisiblePlaywright(seed=SEED, pin=PIN, binary_path=firefox_binary, headless=True) as browser:
@@ -284,7 +292,7 @@ def test_a_gesture_on_a_free_page_gives_its_events_in_order(free_browser, base, 
         began = time.perf_counter()
         _gestures(page, gesture)
         took = time.perf_counter() - began
-        time.sleep(0.5)
+        wait_until(lambda: LAST[gesture] in page.evaluate("() => got"), 30, lambda: page.wait_for_timeout(50))
         got = page.evaluate("() => got")
     finally:
         context.close()
