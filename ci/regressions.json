@@ -10646,5 +10646,27 @@
   "fix": "oss-invisible/playwright@b5f163f2f57a53330cb7fb37eb9e06654d4ad127",
   "pr": "oss-invisible/playwright#855",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_ab_network.py::test_a_forked_child_of_linux_is_the_browser_by_its_executable_whatever_the_name_of_its_thread",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The network comparison named the socket process of Linux a foreign program: a child of the forkserver is named after its thread and its title is one string",
+  "fix": "oss-invisible/playwright@7f850dc0573b0982d16c66413f1b41bd65736869",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
+ },
+{
+  "test": "tests/test_a_keep_alive_server_of_the_tests_never_waits_for_an_ack.py::test_every_server_of_the_tests_that_speaks_http_1_1_sends_without_waiting_for_an_ack",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Kept-alive servers of the tests sent headers and body in two writes with Nagle on: 40 ms more per request on Linux, and a test of the tracking ran out of the time of its job",
+  "fix": "oss-invisible/playwright@ae57b998b2caa1d28401f5bfa701d814388af35f",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-29"
  }
 ]

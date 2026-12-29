@@ -598,11 +598,12 @@
    "tests/test_storage_state_lists_the_localstorage_as_on_stock_e2e.py",
    "tests/test_an_object_with_a_wrapped_js_object_key_is_read_no_more_than_on_stock_e2e.py",
    "tests/test_an_exposed_function_answers_as_on_stock_e2e.py",
-   "tests/test_stock_and_ours_read_the_desktop_of_a_home_windows_e2e.py"
+   "tests/test_stock_and_ours_read_the_desktop_of_a_home_windows_e2e.py",
+   "tests/test_a_response_body_is_the_same_whenever_it_is_asked_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "A no-cors fetch of a small text/plain of another site settles as on stock Firefox, with and without a route: the engine holds such a response until its check of the body answers. Second file: every request of a page (redirect, 204, abort, fulfill, held and cancelled, no-cors of another site) ends once, with its body. The same steps first on Playwright's own Firefox (stock_firefox), driven by the stock Playwright client, and second on ours. Third file: storage_state() lists the localStorage of every visited origin as stock does, asking no server and telling no page. Fourth file: an object with a key of its own named wrappedJSObject costs the page no reading stock does not make. Fifth file: the arguments a call of page.expose_function reads of the page and the values it receives of Python are stock's, and the function differs from stock's only as declared (native, the page's original Promise, no stack of the client's; stock-test: tests/test_an_exposed_function_answers_as_on_stock_e2e.py::test_the_function_differs_from_stock_only_as_declared). Sixth file: a page of stock and a page of ours read the same desktop of a home Windows (motion, transparency, inverted and forced colours); the Windows runner has the animations off until tests/_runner_animations.py turns them on. The file is in no whole-suite row: the reference is installed only for this row's legs.",
+  "note": "A no-cors fetch of a small text/plain of another site settles as on stock Firefox, with and without a route: the engine holds such a response until its check of the body answers. Second file: every request of a page (redirect, 204, abort, fulfill, held and cancelled, no-cors of another site) ends once, with its body. The same steps first on Playwright's own Firefox (stock_firefox), driven by the stock Playwright client, and second on ours. Third file: storage_state() lists the localStorage of every visited origin as stock does, asking no server and telling no page. Fourth file: an object with a key of its own named wrappedJSObject costs the page no reading stock does not make. Fifth file: the arguments a call of page.expose_function reads of the page and the values it receives of Python are stock's, and the function differs from stock's only as declared (native, the page's original Promise, no stack of the client's; stock-test: tests/test_an_exposed_function_answers_as_on_stock_e2e.py::test_the_function_differs_from_stock_only_as_declared). Sixth file: a page of stock and a page of ours read the same desktop of a home Windows (motion, transparency, inverted and forced colours); the Windows runner has the animations off until tests/_runner_animations.py turns them on. The file is in no whole-suite row: the reference is installed only for this row's legs. Seventh file: response.body() gives the same bytes whenever it is asked (while the page loads, with a request in flight, while it arrives, after a quiet moment, a navigation, a close), as on stock; a browser killed with writes to do leaves no bodies.",
   "stock_firefox": true
  },
  {
@@ -1052,6 +1053,7 @@
    "tests/test_a_handle_action_walks_like_a_selector_action.py",
    "tests/test_a_held_back_request_of_a_page_fails_the_e2e_test_that_launched_the_browser.py",
    "tests/test_a_job_that_runs_a_test_of_the_retail_sets_it.py",
+   "tests/test_a_keep_alive_server_of_the_tests_never_waits_for_an_ack.py",
    "tests/test_a_lab_proxy_and_a_doh_gateway_that_declared_their_exit_carry_the_question_of_the_exit_to_the_echo.py",
    "tests/test_a_launch_asks_nobody_on_the_internet_where_it_leaves_from.py",
    "tests/test_a_launch_behind_a_proxy_measures_the_exit_once.py",
@@ -1718,6 +1720,7 @@
    "tests/test_a_handle_action_walks_like_a_selector_action.py",
    "tests/test_a_held_back_request_of_a_page_fails_the_e2e_test_that_launched_the_browser.py",
    "tests/test_a_job_that_runs_a_test_of_the_retail_sets_it.py",
+   "tests/test_a_keep_alive_server_of_the_tests_never_waits_for_an_ack.py",
    "tests/test_a_lab_proxy_and_a_doh_gateway_that_declared_their_exit_carry_the_question_of_the_exit_to_the_echo.py",
    "tests/test_a_launch_asks_nobody_on_the_internet_where_it_leaves_from.py",
    "tests/test_a_launch_behind_a_proxy_measures_the_exit_once.py",
