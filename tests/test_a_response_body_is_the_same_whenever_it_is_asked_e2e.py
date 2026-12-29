@@ -180,6 +180,7 @@ def _told(browser, server, base):
     return told, waited
 
 
+@pytest.mark.wall_clock       # one read is judged by its duration: the machine is the job's alone
 def test_a_response_body_is_the_same_whenever_it_is_asked(firefox_binary):
     from invisible_playwright import InvisiblePlaywright
 
