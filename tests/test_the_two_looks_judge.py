@@ -471,6 +471,18 @@ def test_a_comparison_is_printed_only_with_its_reason_its_run_and_another_readin
     assert any(word in line for line in judge.check_config(cfg)), judge.check_config(cfg)
 
 
+def test_the_junit_says_which_comparison_with_retail_is_only_printed(tmp_path):
+    cfg = _with_a_printed_reading()
+    arms = {name: {"still_nodes_layout": 100.0, "still_nodes_made": 100.0} for name in ("candidate", "retail", "published")}
+    for machine in range(1, 4):
+        write(tmp_path / "readings", "linux/new-page", "first", machine, arms, cfg["rounds"], core=ENGINE_80)
+    assert _verdict_junit(tmp_path, cfg, branch=cfg) == 0
+    root = ElementTree.parse(tmp_path / "junit" / "result-two-looks-linux" / "two-looks.xml").getroot()
+    said = {case.find("properties/property").get("value"): {item.get("name"): item.get("value") for item in case.findall("properties/property")} for case in root.iter("testcase")}
+    assert said["linux/new-page still_nodes_layout"]["retail_printed"] == "no verdict: %s (run 7); still_nodes_made is judged against retail in its place" % SAID["why"]
+    assert "retail_printed" not in said["linux/new-page still_nodes_made"]
+
+
 def test_the_numbers_of_the_repo_print_no_comparison_that_is_not_named_here():
     """A comparison that gives no verdict is named here, one by one: a new one is a change of this test too."""
     assert {key for key, value in _entries().items() if "printed" in value} == {("linux/new-page", "still_system_nodes_layout", "retail")}

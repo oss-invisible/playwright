@@ -81,6 +81,7 @@ yet, or a machine is not there): a reading nobody judged is not a pass. A ``red:
 testcase and no other; any other ``red:`` line is about the round (a machine missing, read twice or not asked for, a file that is no reading, a version nobody can name) and fails every testcase.
 The exit code is the same with or without it.
 
+A reading whose comparison with retail is printed says it on its testcase, green or not (the property ``retail_printed``, with the reason, the run and the reading judged instead).
 Each testcase says how many machines read its case in each look (the properties ``first_look_machines`` and ``second_look_machines``), and each reading judged says what EQUAL asks: ``equal``
 (yes or no; no on a round with a ``red:`` line about itself, and on a reading with one of its own), ``deviation`` (the mean, in percent), ``deviation_ms`` (the mean difference) and ``machines`` (on how many).
 
@@ -797,6 +798,11 @@ def write_junit(folder: Path, config: Dict[str, Any], branch: Optional[Path], ju
             testcase = ElementTree.SubElement(suite, "testcase", classname=classname, name=name)
             properties = ElementTree.SubElement(testcase, "properties")
             ElementTree.SubElement(properties, "property", name="reading", value=reading)
+            of_case, of_reading = reading.split()
+            printed = config["cases"].get(of_case, {}).get(of_reading, {}).get("retail", {}).get("printed")
+            if printed:                                              # the module's A COMPARISON THAT IS PRINTED: a green testcase says it too
+                ElementTree.SubElement(properties, "property", name="retail_printed",
+                                       value="no verdict: %s (run %d); %s is judged against retail in its place" % (printed["why"], printed["run"], printed["instead"]))
             for look in ("first", "second"):
                 machines = sum(1 for key in records if key[:2] == (reading.split()[0], look))
                 ElementTree.SubElement(properties, "property", name="%s_look_machines" % look, value=str(machines))
