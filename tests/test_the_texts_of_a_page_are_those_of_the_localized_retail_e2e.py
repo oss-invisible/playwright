@@ -234,6 +234,10 @@ POPUP_PAGE = """<!doctype html><meta charset="utf-8"><script src="/formats.js"><
 WORKER_JS = "importScripts('/formats.js'); postMessage(readFormats());"
 FORMAT_LANGUAGES = ("ja", "de", "ar", "it-IT", "en-US")
 FORMAT_READINGS = 16
+#: Mozilla's build of a language of the formats, where its name is not the language: the Italian one is ``it``.
+FORMAT_BUILD = {"it-IT": "it"}
+#: the localized builds the file asks for (en-US is the job's own retail): the rows list them in retail_locales
+LOCALIZED_LANGUAGES = LANGUAGES + tuple(FORMAT_BUILD.get(language, language) for language in FORMAT_LANGUAGES if language != "en-US" and FORMAT_BUILD.get(language, language) not in LANGUAGES)
 CONTROL_WIDTHS = 4
 #: The page opens its new window with no click, in both browsers.
 POPUP_PREFS = {"dom.disable_open_during_load": False}
@@ -360,8 +364,8 @@ def _check_the_formats_of_the_reference(language: str, retail: Dict[str, Any]) -
 
 
 def _retail_of(language: str) -> str:
-    """The official build in ``language``: the job's own for en-US, and Mozilla's Italian build is named ``it``."""
-    return retail_executable() if language == "en-US" else localized_executable({"it-IT": "it"}.get(language, language))
+    """The official build in ``language``: the job's own for en-US, and Mozilla's build of FORMAT_BUILD else."""
+    return retail_executable() if language == "en-US" else localized_executable(FORMAT_BUILD.get(language, language))
 
 
 @pytest.mark.parametrize("language", FORMAT_LANGUAGES)

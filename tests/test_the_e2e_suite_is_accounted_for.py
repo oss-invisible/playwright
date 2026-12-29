@@ -253,6 +253,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.dnd: the same locator queries on Playwright's own Firefox (the control) and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_stock_and_ours_read_the_desktop_of_a_home_windows_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.orb (fourth file): a page of Playwright's own Firefox and a page of ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_a_response_body_is_the_same_whenever_it_is_asked_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.orb (seventh file): the same bodies on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_broken_gzip_body_ends_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.dnd (fourth file): the same damaged gzip responses on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py":
@@ -357,7 +359,7 @@ EXCLUDED = {
         (("linux",), "the reference is retail Firefox on Windows, where the dialog of Windows Hello takes the focus: the rows of Windows run it"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 148
+EXCLUDED_COUNT = 149
 
 
 @functools.lru_cache(maxsize=None)

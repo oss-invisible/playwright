@@ -28,6 +28,9 @@ from _windows_culture import FORMAT_OF, windows_regional_format
 #: On Windows the retail reading sets the regional format and the smoothing of the machine, which every browser started on it reads: the file has the machine alone there.
 pytestmark = [pytest.mark.e2e] + ([pytest.mark.wall_clock] if sys.platform == "win32" else [])
 
+#: the localized builds the file asks for: the rows list them in retail_locales
+LOCALIZED_LANGUAGES = ("ja",)
+
 CASE = "1920x1080-dpr1.0"
 #: The smoothing of the reading and the persona's text quality for it: 5 is ClearType, 0 is no smoothing.
 QUALITY = {"cleartype": 5, "no-smoothing": 0}

@@ -23,9 +23,18 @@ THE LOCALIZED BUILDS. A file that calls ``localized_executable(`` compares with 
 input names it: empty means none. Every Windows part whose row holds such a file must be a part for which ``locales`` is not empty. The plan of the parts moves files
 between them, so the parts are read from the rows, never written here.
 
+THE ROWS NAME THE LANGUAGES. The engine's gate runs a row with no line of e2e.yml: it sets INVPW_RETAIL_LOCALIZED on the Windows leg only when the row lists
+``retail_locales``, and only those languages are what the row says it needs. So a Windows row that holds such a file lists every language of the file's
+``LOCALIZED_LANGUAGES`` (the module is imported, so a language added to what parametrizes it counts) and every language a call names as text, and
+``localized_executable`` refuses a language its caller's ``LOCALIZED_LANGUAGES`` does not hold. A test file asks for it itself, never a helper of ``tests/``,
+whose files no row lists. Known-bad input: the rows of the parts 5 and 11 of commit
+437e9242b, with no ``retail_locales``: red in the engine's gate with "MISSING REFERENCE", while e2e.yml was green.
+
 THE KNOWN-BAD INPUT. ``locales: ${{ matrix.part == 8 && ... || '' }}`` with a test of the Japanese build in the row of part 11: red in every run with
 "holds no localized retail Firefox", a reference that nothing fetched.
 """
+import ast
+import importlib
 import json
 import re
 from pathlib import Path
@@ -33,6 +42,7 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 
 import pytest
 
+import _retail_reference
 from test_a_row_that_runs_a_test_of_the_retail_declares_it import entry_points, systems_asked
 
 pytestmark = pytest.mark.unit
@@ -54,6 +64,8 @@ PART_STEP = re.compile(r"if:[^\n]*matrix\.part == (\d+)\s*\n(?:\s+timeout-minute
 #: what in a test file asks for a localized build, and the line of the action that fetches them
 LOCALIZED_ASKS = "localized_executable("
 LOCALES = re.compile(r"(?m)^\s+locales:\s*(.+?)\s*$")
+#: the name a test file takes a localized build by, under any alias
+LOCALIZED_NAME = "localized_executable"
 #: the helpers' functions that reach the retail build
 ENTRY_POINTS = entry_points({p.stem: p.read_text(encoding="utf-8") for p in (ROOT / "tests").glob("_*.py")})
 
@@ -144,6 +156,44 @@ def localized_problems(workflow_text: str, rows: List[dict], read: Callable[[str
                     if LOCALIZED_ASKS in (read(name) or ""):
                         bad.append("job %s runs %s in the row %s and fetches no localized retail Firefox for part %s: name that part in the `locales` expression of "
                                    "./.github/actions/retail-firefox" % (job, name, row["id"], part))
+    return bad
+
+
+def declared_languages(name: str) -> Tuple[str, ...]:
+    """The ``LOCALIZED_LANGUAGES`` of a test file, read from the imported module; empty when it names none."""
+    return tuple(getattr(importlib.import_module(Path(name).stem), "LOCALIZED_LANGUAGES", ()))
+
+
+def localized_asks(text: str) -> Optional[Set[str]]:
+    """The languages a source names as text in its calls, or None when it never names the function (a name in a string or a comment asks for nothing)."""
+    if LOCALIZED_NAME not in text:
+        return None
+    nodes = list(ast.walk(ast.parse(text)))
+    if not any((isinstance(n, ast.Name) and n.id == LOCALIZED_NAME) or (isinstance(n, ast.Attribute) and n.attr == LOCALIZED_NAME) or (isinstance(n, ast.alias) and n.name == LOCALIZED_NAME)
+               for n in nodes):
+        return None
+    return {n.args[0].value for n in nodes if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", None)) == LOCALIZED_NAME
+            and n.args and isinstance(n.args[0], ast.Constant)}
+
+
+def row_locale_problems(rows: List[dict], read: Callable[[str], Optional[str]], declared: Callable[[str], Tuple[str, ...]]) -> List[str]:
+    """One line per Windows row and file that asks for a localized build the row does not list in ``retail_locales``."""
+    bad = []
+    for row in rows:
+        if "windows" not in row.get("os", []):  # the localized builds are firefox.exe: a Linux row asks for none
+            continue
+        for name in sorted({entry.split("::")[0] for entry in row["tests"]}):
+            literals = localized_asks(read(name) or "")
+            if literals is None or name == "tests/" + Path(__file__).name:  # this file calls it only to see it refused
+                continue
+            languages = declared(name)
+            if not languages:
+                bad.append("%s asks for a localized build and names no LOCALIZED_LANGUAGES: write the tuple of every language it asks for" % name)
+            missing = sorted((set(languages) | literals) - set(row.get("retail_locales") or []))
+            if missing:
+                bad.append("the row %s runs %s, which asks for INVPW_RETAIL_LOCALIZED/<%s>, and does not list them in retail_locales" % (row["id"], name, ", ".join(missing)))
+            if row.get("retail_locales") and "windows" not in (row.get("needs_retail") or []):
+                bad.append("the row %s lists retail_locales and does not declare needs_retail windows: the engine's gate refuses it" % row["id"])
     return bad
 
 
@@ -256,6 +306,45 @@ def test_a_part_that_asks_for_a_localized_build_is_red_unless_the_locales_input_
     bad = localized_problems(WINDOWS_JOB % step, ROWS, read)
     assert bool(bad) is red, bad
     assert not red or ("part 4" in bad[0] and "tests/test_ask_on_windows.py" in bad[0]), bad
+
+
+def test_every_windows_row_lists_the_languages_its_files_ask_for():
+    bad = row_locale_problems(real_rows(), read_test, declared_languages)
+    assert not bad, "%d fault(s) in ci/required-suites.json:\n  %s" % (len(bad), "\n  ".join(bad))
+
+
+_ASKS_JA = {"tests/test_ask_on_windows.py": 'executable = localized_executable(build)\n'}
+_LOCALE_ROW = {"id": "wrapper.e2e.suite.windows.4", "os": ["windows"], "needs_retail": ["windows"], "tests": ["tests/test_ask_on_windows.py::test_one"]}
+
+
+@pytest.mark.parametrize("row, source, languages, said", [
+    (dict(_LOCALE_ROW), _ASKS_JA, ("ja",), "<ja>"),
+    (dict(_LOCALE_ROW, retail_locales=["de"]), _ASKS_JA, ("de", "ja"), "<ja>"),
+    (dict(_LOCALE_ROW, retail_locales=["ja"]), _ASKS_JA, (), "names no LOCALIZED_LANGUAGES"),
+    (dict(_LOCALE_ROW, retail_locales=["ja"]), {"tests/test_ask_on_windows.py": 'localized_executable("de")\n'}, ("ja",), "<de>"),
+    (dict(_LOCALE_ROW, retail_locales=["ja"], needs_retail=[]), _ASKS_JA, ("ja",), "needs_retail"),
+    (dict(_LOCALE_ROW, retail_locales=["ja"]), _ASKS_JA, ("ja",), None),
+    (dict(_LOCALE_ROW, os=["linux"]), _ASKS_JA, ("ja",), None),
+])
+def test_a_row_that_does_not_list_a_language_its_file_asks_for_is_red(row, source, languages, said):
+    bad = row_locale_problems([row], source.get, lambda name: languages)
+    assert (bad == []) if said is None else (len(bad) == 1 and said in bad[0]), bad
+
+
+def test_an_alias_is_seen_and_a_name_in_a_string_asks_for_nothing():
+    assert localized_asks("from _retail_reference import localized_executable as build\nbuild('ja')\n") == set()
+    assert localized_asks("import _retail_reference as r\nr.localized_executable('ja')\n") == {"ja"}
+    assert localized_asks("SAID = 'localized_executable(\"ja\")'  # localized_executable('de')\n") is None
+
+
+def test_no_helper_of_the_tests_asks_for_a_localized_build():
+    asking = [p.name for p in (ROOT / "tests").glob("_*.py") if p.name != "_retail_reference.py" and localized_asks(p.read_text(encoding="utf-8")) is not None]
+    assert not asking, "%s ask for a localized build: no row lists a helper, so ask for it in the test file and name its LOCALIZED_LANGUAGES there" % asking
+
+
+def test_a_language_the_module_does_not_name_is_refused_when_it_is_asked_for():
+    with pytest.raises(ValueError, match="LOCALIZED_LANGUAGES"):
+        _retail_reference.localized_executable("ko")
 
 
 # ---------------------------------------------------------------- what else a row asks of the job that runs it: Playwright's own Firefox, the telemetry host at the loopback

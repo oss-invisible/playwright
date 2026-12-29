@@ -107,6 +107,8 @@ def retail_version(executable: str) -> Optional[str]:
 
 def localized_executable(language: str) -> str:
     """``firefox.exe`` of the official retail Firefox 162.0.2 BUILT in ``language``: ``<INVPW_RETAIL_LOCALIZED>/<language>`` is the work folder that ``firefox_build.py fetch --locale <language>`` wrote."""
+    if language not in sys._getframe(1).f_globals.get("LOCALIZED_LANGUAGES", ()):
+        raise ValueError("the test asks for the localized build %r and its module does not name it in LOCALIZED_LANGUAGES, the tuple the rows of ci/required-suites.json are checked against (their retail_locales)" % language)
     retail_executable()  # the action that fetches the localized builds fetches this one first: a job with no retail at all is told that
     root = os.environ.get(LOCALIZED_VARIABLE, "")
     build = Path(root) / language / "build.json"

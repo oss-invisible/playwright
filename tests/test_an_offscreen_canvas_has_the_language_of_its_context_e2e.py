@@ -35,6 +35,8 @@ pytestmark = [pytest.mark.e2e] + ([pytest.mark.wall_clock] if sys.platform == "w
 CASE = "1920x1080-dpr1.0"
 #: (the language of the session, that of the context, the official build of the context's language): the two languages of each pair are of two language groups.
 PAIRS = (("en-US", "ja-JP", "ja"), ("ja-JP", "de-DE", "de"))
+#: the localized builds the file asks for: the rows list them in retail_locales
+LOCALIZED_LANGUAGES = tuple(build for _session, _context, build in PAIRS)
 CANVAS = "canvas of the page"
 REALMS = (CANVAS, "OffscreenCanvas of the page", "canvas of the frame of another site", "OffscreenCanvas of the frame of another site",
           "OffscreenCanvas of a dedicated worker", "OffscreenCanvas of a shared worker", "OffscreenCanvas of a service worker")

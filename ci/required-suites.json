@@ -3178,6 +3178,10 @@
   "needs_retail": [
    "windows"
   ],
+  "retail_locales": [
+   "ja",
+   "de"
+  ],
   "min_tests": 118,
   "exact": true,
   "tests": [
@@ -3498,6 +3502,9 @@
   "min_tests": 153,
   "needs_retail": [
    "windows"
+  ],
+  "retail_locales": [
+   "ja"
   ],
   "exact": true,
   "tests": [
