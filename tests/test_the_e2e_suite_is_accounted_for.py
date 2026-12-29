@@ -164,6 +164,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.dnd: the same actions on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_intersection_and_lazy_loading_in_a_frame_of_another_site_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.intersection: the same steps on a reference (Playwright's own Firefox, or retail Firefox 162 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_a_wheel_on_a_frame_before_it_painted_a_script_scroll_goes_as_on_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.tooltip (third file): the same wheel on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.worker_canvas: the same readings on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_page_cannot_tell_tracking_is_on_e2e.py":
@@ -365,7 +367,7 @@ EXCLUDED = {
         (("linux",), "the reference is retail Firefox on Windows, where the dialog of Windows Hello takes the focus: the rows of Windows run it"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 152
+EXCLUDED_COUNT = 153
 
 
 @functools.lru_cache(maxsize=None)
