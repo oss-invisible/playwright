@@ -637,13 +637,35 @@ def test_from_engine_80_the_retail_of_linux_does_not_change_the_outcome(tmp_path
     assert "against retail" not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("ours, retail, against", [(33.0, 33.0, None), (35.0, 35.0, "bare"), (33.0, 36.0, "retail")], ids=["equal-to-both", "over-the-engine-alone", "apart-from-retail"])
-def test_from_engine_80_windows_is_judged_against_retail_and_against_the_engine_alone(tmp_path, monkeypatch, capsys, ours, retail, against):
-    cfg = dict(BARE, cases={"windows/new-page": BARE["cases"][CASE]})
+#: The line of a reading of the engine alone on Windows, where it is printed and judges nothing.
+PRINTED = "%s load against bare: %s from the expected value on 3 machines, no verdict: on Windows retail judges, and this says whose a cost is"
+
+
+@pytest.mark.parametrize("ours, retail, red, equal, said", [(33.0, 33.0, False, "yes", "+0.0%"), (35.0, 35.0, False, "yes", "+6.1%"), (33.0, 36.0, True, "no", "+0.0%")],
+                         ids=["equal-to-both", "over-the-engine-alone-and-as-retail", "apart-from-retail"])
+def test_from_engine_80_windows_is_judged_against_retail_and_the_engine_alone_is_only_printed(tmp_path, monkeypatch, capsys, ours, retail, red, equal, said):
+    case = "windows/new-page"
+    cfg = dict(BARE, cases={case: {"load": BARE["cases"][CASE][READ]}})
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
     # the published package stands from retail as declared, so what is left against retail is the candidate alone
-    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: _three(ours, retail=retail, published=retail), core=ENGINE_80) == (against is not None)
-    found = [line for line in capsys.readouterr().out.splitlines() if ": red," in line and " against " in line]
-    assert [line.split(" against ")[1].split(":")[0] for line in found] == ([against] if against else [])
+    arms = {arm: {"load": values[READ]} for arm, values in _three(ours, retail=retail, published=retail).items()}
+    _both_looks(tmp_path, [arms] * 3, cfg=cfg, case=case, core=ENGINE_80)
+    capsys.readouterr()
+    assert _verdict_junit(tmp_path, cfg) == int(red)
+    out = capsys.readouterr().out.splitlines()
+    assert PRINTED % (case, said) in out
+    assert [line.split(" against ")[1].split(":")[0] for line in out if ": red," in line and " against " in line] == (["retail"] if red else [])
+    assert not [line for line in out if "against bare: red" in line or "against bare: equal" in line]
+    assert _equality(tmp_path, "windows", case, "load")[0] == equal
+
+
+def test_from_engine_80_a_reading_of_the_engine_alone_that_windows_did_not_read_is_said(tmp_path, monkeypatch, capsys):
+    case = "windows/new-page"
+    cfg = dict(BARE, cases={case: BARE["cases"][CASE]})
+    arms = _three(33.0)
+    del arms["bare"]
+    assert not red_of(tmp_path, monkeypatch, cfg, lambda machine: arms, core=ENGINE_80)
+    assert "%s %s against bare: not read on every machine, no verdict" % (case, READ) in capsys.readouterr().out.splitlines()
 
 
 @pytest.mark.parametrize("core, red", [(ENGINE_79, False), (ENGINE_80, True)], ids=["engine-79-reads-and-prints", "engine-80-judges"])
@@ -805,12 +827,15 @@ EVERY = [(case, name) for case, readings in WHOLE["cases"].items() for name, ref
 def test_the_numbers_of_the_repo_see_our_client_cost_a_page_something(tmp_path, monkeypatch, capsys, change, case, name):
     cfg = declared(case, name)
     ours = 100.0
+    judges = case.startswith("linux/")                 # on Windows retail judges and the engine alone is printed
     bare = ours / (1 + _beyond(cfg, case, name, "bare")) if change == "over-it" else ours
     of_retail = cfg["cases"][case][name]["retail"]
     retail = (ours - of_retail["fixed"]) / of_retail["share"]
     arms = {"candidate": {name: ours}, "published": {name: ours}, "retail": {name: retail}, "bare": {name: bare}}
-    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms, core=ENGINE_80) == (change == "over-it")
-    assert ("%s %s against bare: red" % (case, name) in capsys.readouterr().out) == (change == "over-it")
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms, core=ENGINE_80) == (judges and change == "over-it")
+    out = capsys.readouterr().out
+    assert ("%s %s against bare: red" % (case, name) in out) == (judges and change == "over-it")
+    assert ("%s %s against bare: " % (case, name) in out and "no verdict: on Windows retail judges" in out) == (not judges)
 
 
 def _job(workflow: str, name: str) -> str:
@@ -1097,9 +1122,9 @@ def test_a_count_that_is_0_on_both_is_equal(tmp_path):
 def test_from_engine_80_linux_is_said_equal_to_the_engine_alone_and_windows_to_retail(tmp_path, case, against):
     cfg = dict(BARE, cases={case: BARE["cases"][CASE]})
     arms = _three(100.0, bare=100.0 if against == "bare" else 120.0, retail=100.0 if against == "retail" else 120.0, published=100.0)
-    # windows is red against bare: the deviation is still the one beside retail, and a testcase that fails is never said equal
-    assert _both_looks(tmp_path, [arms] * 3, cfg=cfg, case=case, core=ENGINE_80) == ((0, 0) if against == "bare" else (10, 1))
-    assert _equality(tmp_path, case.split("/")[0], case)[:2] == ("yes" if against == "bare" else "no", "+0.0")
+    # on windows the engine alone reads 20% over us: printed, and it takes no equal away from a reading that is the one of retail
+    assert _both_looks(tmp_path, [arms] * 3, cfg=cfg, case=case, core=ENGINE_80) == (0, 0)
+    assert _equality(tmp_path, case.split("/")[0], case)[:2] == ("yes", "+0.0")
 
 
 def test_a_round_with_a_red_line_says_equal_of_nothing(tmp_path):

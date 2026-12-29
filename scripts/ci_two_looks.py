@@ -16,10 +16,11 @@ read the same deviation.
 A deviation against ``published`` counts when the candidate is SLOWER; against ``retail``, whose expected value is what is declared to differ, in either direction: grown, or gone.
 
 AGAINST ITS OWN ENGINE. ``bare`` is the engine of the candidate started without the client, with the preferences and the environment the client gives it: what stands between the two is what our
-client costs a page, declared as nothing (``share`` 1, ``fixed`` 0). It is read on the long page alone: the small pages of the new window have none, and there retail counts on both systems. It counts, in either direction, in a round whose engine, the first number of the candidate's core on every record, is
-``bare_from_engine`` of the file of main or newer. There, on Linux, it takes the place of retail, which is not part of the verdict: a retail Linux draws on another clock of the frames than an engine
-that draws as on Windows, so what stands between them is not what the client costs. On Windows both count. In a round of an older engine the reading is printed and gives no verdict. A round whose
-records do not name one engine is red. The file of a branch says nothing about this reference.
+client costs a page, declared as nothing (``share`` 1, ``fixed`` 0). It is read on the long page alone: the small pages of the new window have none, and there retail counts on both systems. It counts, in either direction, on Linux, in a round whose engine, the first number of the candidate's core on every record, is
+``bare_from_engine`` of the file of main or newer. There it takes the place of retail, which is not part of the verdict: a retail Linux draws on another clock of the frames than an engine
+that draws as on Windows, so what stands between them is not what the client costs. On Windows retail judges and the engine alone does not: the reading is printed, to say whose a cost is, and it
+gives no red and takes no equal away. No site has our engine without the client to compare with, so a page cannot read what stands between the two; what it can read is what stands from retail. In a
+round of an older engine the reading is printed on both systems and gives no verdict. A round whose records do not name one engine is red. The file of a branch says nothing about this reference.
 
 TWO TIMES ARE EQUAL WITHIN THE MARGIN OR UNDER A STEP OF THE PAGE'S CLOCK. A page reads these times in steps of 1 ms (``STEP_MS``), so there is nothing for it to read in a difference smaller than
 that: whatever its share of the time, the candidate and what is expected of it are equal when they stand by less than a step on the mean of the machines. The page of a thousand nodes is cross-origin
@@ -467,10 +468,10 @@ def no_verdict_yet(config: Dict[str, Any], readings: List[str], engine: int) -> 
 def _rows(case: str, references: Dict[str, Any], bare: bool) -> List[Tuple[str, Dict[str, Any]]]:
     """The rows a reading is judged by: the references of the config that count in this round and, on the line of a release, retail as it reads."""
     counted = dict(references)
-    if not (bare and BARE in counted):
-        counted.pop(BARE, None)
-    elif case.startswith("linux/"):                    # the module's AGAINST ITS OWN ENGINE
+    if bare and BARE in counted and case.startswith("linux/"):                    # the module's AGAINST ITS OWN ENGINE
         counted.pop("retail", None)
+    else:
+        counted.pop(BARE, None)
     out = list(counted.items())
     entry = counted.get("retail")
     if on_the_line() and entry and "between_runs" in entry:
@@ -684,7 +685,8 @@ def of_the_published(config: Dict[str, Any], records: Records, bare: bool) -> Li
 
 
 def only_read(config: Dict[str, Any], records: Records, engine: int) -> List[str]:
-    """A line for each reading of the candidate against its own engine that a round of an older engine prints and does not judge, on the machines of the first look."""
+    """A line for each reading of the candidate against its own engine that this round prints and does not judge, on the machines of the first look: every one in a round of an older engine,
+    the ones of Windows in any other."""
     out = []
     for case, readings in config["cases"].items():
         machines = [records[(case, "first", machine)] for machine in range(1, config["copies"] + 1) if (case, "first", machine) in records]
@@ -692,11 +694,18 @@ def only_read(config: Dict[str, Any], records: Records, engine: int) -> List[str
             entry = references.get(BARE)
             if not machines or not entry:
                 continue
+            older = engine < config["bare_from_engine"]
+            if not older and case.startswith("linux/"):                     # judged there, not only read
+                continue
             values = _deviations(machines, CANDIDATE, BARE, reading, entry, config["rounds"], case, [])
-            if len(values) == len(machines):
-                scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
-                out.append("%s %s against %s: %+.1f%s from the expected value on %d machines, no verdict: the engine of this round is %d, the reference counts from %d"
-                           % (case, reading, BARE, sum(values) / len(values) * scale, unit, len(values), engine, config["bare_from_engine"]))
+            if len(values) != len(machines):
+                out.append("%s %s against %s: not read on every machine, no verdict" % (case, reading, BARE))
+                continue
+            scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
+            reason = ("the engine of this round is %d, the reference counts from %d" % (engine, config["bare_from_engine"]) if older
+                      else "on Windows retail judges, and this says whose a cost is")
+            out.append("%s %s against %s: %+.1f%s from the expected value on %d machines, no verdict: %s"
+                       % (case, reading, BARE, sum(values) / len(values) * scale, unit, len(values), reason))
     return out
 
 
@@ -820,7 +829,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         said = "in doubt, measure not finished" if is_bad is None else bad if is_bad else "equal"
         print("%s %s against %s: %s%s" % (*key, said, ", " + why[key] if key in why else ""))
     lines = unseen(config, records, bare) + of_the_published(config, records, bare)
-    if engine is not None and not bare:
+    if engine is not None and "bare_from_engine" in config:
         lines += only_read(config, records, engine)
     if engine is not None:
         lines += no_verdict_yet(whole, later, engine)
