@@ -77,7 +77,7 @@ WOPEN_ARMS = ("ours-b", "ours-bo", "ours-bare", "retail")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
 #: f290p-*, framep-*: the page of f290-*, frame-*, with the time of the pieces of one arm
 PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
-ARMS_OF = {"wopen": WOPEN_ARMS, "long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": FLOOR_ARMS, "frame-script": FLOOR_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
+ARMS_OF = {"wopen": WOPEN_ARMS, "long-same": E1_ARMS, "hot-same": E1_ARMS, "frame-same": FLOOR_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FLOOR_ARMS, "frame-many": FLOOR_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
            "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS, "framep-same": PIECE_ARMS, "framep-script": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
@@ -87,7 +87,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"wopen": (16, 60), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "append": (10, 30), "ask": (5, 20)}
+TURNS = {"wopen": (16, 60), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 30), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -560,7 +560,7 @@ def served(case, pages, headers=()):
         def do_GET(self):
             if self.path not in pages:
                 return base.do_GET(self)
-            body = pages[self.path]
+            body = pages[self.path].replace(b"{port}", str(self.server.server_port).encode())
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -636,6 +636,17 @@ WOPEN_READINGS = ("open_call", "open_after", "popup_origin", "popup_response", "
 SCENE_PREFS = {"wopen": {"dom.disable_open_during_load": False, "privacy.reduceTimerPrecision": False}}
 
 
+def on_every_address(case, site):
+    """The site entered on every loopback address: the frame of another site is served by 127.0.0.2."""
+    def enter():
+        site._server = case.LocalServer(("0.0.0.0", 0), site._handler)
+        threading.Thread(target=site._server.serve_forever, daemon=True).start()
+        return site
+
+    site.__enter__ = enter
+    return site
+
+
 def site_of(case, scenario):
     if scenario == "wopen":
         return served(case, {"/page": OPENER_PAGE.encode("utf-8"), "/popup": POPUP_PAGE.encode("utf-8")})
@@ -650,6 +661,12 @@ def site_of(case, scenario):
         assert case.PAGE.count("<body>") == 1
         page = case.PAGE.replace("<body>", '<body><iframe src="/frame"></iframe>')
         return served(case, {"/page": page.encode("utf-8"), "/frame": b"<!doctype html><meta charset=utf-8><p>frame</p>"})
+    if scenario in ("frame-cross", "frame-many"):
+        assert case.PAGE.count("<body>") == 1 and "{port}" not in case.PAGE
+        frames = '<iframe src="http://127.0.0.2:{port}/frame"></iframe>' if scenario == "frame-cross" else '<iframe src="/frame"></iframe>' * 20
+        page = case.PAGE.replace("<body>", "<body>" + frames)
+        site = served(case, {"/page": page.encode("utf-8"), "/frame": b"<!doctype html><meta charset=utf-8><p>frame</p>"})
+        return on_every_address(case, site)
     if scenario == "nodes-new":
         from _hundred_scripts import ISOLATED, NODES_PAGE
 
@@ -670,7 +687,7 @@ def long_page(scenario, machine, failed):
 
     arms = ARMS_OF[scenario]
     opening = scenario == "wopen"
-    same_page = scenario in ("wopen", "long-same", "hot-same", "frame-same", "frame-script", "framep-same", "framep-script", "append")
+    same_page = scenario in ("wopen", "long-same", "hot-same", "frame-same", "frame-cross", "frame-many", "frame-script", "framep-same", "framep-script", "append")
     appending = scenario == "append"
     nodes = scenario == "nodes-new"
     readings_of = WOPEN_READINGS if opening else APPEND_READINGS if appending else NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else LONG_READINGS
@@ -887,12 +904,12 @@ def long_page(scenario, machine, failed):
 #: part of the time -> the two arms whose difference it is
 PARTS = (
     ("the clocks themselves: pf - B", "ours-pf", "ours-b"),
-    ("the agents of a frame: B - floor", "ours-b", "ours-bf"),
-    ("floor - no actors", "ours-bf", "ours-bare"),
+    ("union 18a - union 18b", "ours-b", "ours-bf"),
+    ("union 18b - no actors", "ours-bf", "ours-bare"),
     ("our JS with B (B - no actors)", "ours-b", "ours-bare"),
     ("package without actors - retail", "ours-bare", "retail"),
-    ("TOTAL floor - retail", "ours-bf", "retail"),
-    ("TOTAL B - retail", "ours-b", "retail"),
+    ("TOTAL union 18b - retail", "ours-bf", "retail"),
+    ("TOTAL union 18a - retail", "ours-b", "retail"),
     ("actor made in the loop of window.open: bo - B", "ours-bo", "ours-b"),
     ("bo - no actors", "ours-bo", "ours-bare"),
     ("TOTAL bo - retail", "ours-bo", "retail"),
@@ -932,7 +949,7 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
+SCENARIOS = {"f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 
