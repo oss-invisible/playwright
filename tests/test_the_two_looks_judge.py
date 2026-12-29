@@ -307,6 +307,7 @@ def test_the_line_of_a_release_reads_these_beyond_five_percent_of_retail(monkeyp
         "linux/new-page scripts_load_listening": (0.05, 0.078),
         "linux/new-page nodes_made": (0.069, 0.144),
         "linux/new-page nodes_layout": (0.088, 0.188),
+        "linux/new-page still_nodes_made": (0.056, 0.134),
         "windows/new-page dom_content_loaded": (0.05, 0.097),
         "windows/new-page load": (0.05, 0.091),
         "windows/new-page longest_gap": (0.067, 0.133),
@@ -315,6 +316,7 @@ def test_the_line_of_a_release_reads_these_beyond_five_percent_of_retail(monkeyp
         "windows/new-page nodes_layout": (0.064, 0.129),
         "windows/new-page stroke_new": (0.069, 0.155),
         "windows/new-page stroke_same": (0.05, 0.055),
+        "windows/new-page still_nodes_layout": (0.05, 0.062),
         "windows/same-page longest_gap": (0.05, 0.076),
     }
 
@@ -388,6 +390,23 @@ def test_the_page_of_a_hundred_scripts_is_judged_against_retail_as_it_reads(tmp_
     out = capsys.readouterr().out
     assert "windows/new-page %s against retail: red" % name in out
     assert "+50.0%% from the expected value on %d machines, beyond the limit of" % (cfg["copies"] + cfg["more"]) in out
+
+
+#: The readings of the page of a hundred thousand nodes.
+STILL = ("still_nodes_made", "still_nodes_layout", "still_script")
+
+
+@pytest.mark.parametrize("case", ["linux/new-page", "windows/new-page"], ids=["linux", "windows"])
+@pytest.mark.parametrize("name", STILL)
+def test_the_numbers_of_the_repo_see_a_tenth_more_on_the_page_of_a_hundred_thousand_nodes(tmp_path, monkeypatch, capsys, case, name):
+    """A tenth more than retail and the published package read is red on each of the three readings, on the first and the second look of a round of engine 80."""
+    cfg = declared(case, name)
+    same = {"candidate": {name: 100.0}, "retail": {name: 100.0}, "published": {name: 100.0}}
+    assert not red_of(tmp_path / "equal", monkeypatch, cfg, lambda machine: same, core=ENGINE_80)
+    capsys.readouterr()
+    more = dict(same, candidate={name: 110.0})
+    assert red_of(tmp_path / "more", monkeypatch, cfg, lambda machine: more, core=ENGINE_80)
+    assert "%s %s against retail: red" % (case, name) in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("retail_ms", [10.0, 100.0], ids=["a-fast-machine", "a-slow-machine"])

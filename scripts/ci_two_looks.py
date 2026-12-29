@@ -117,7 +117,8 @@ SINCE = "readings_from_engine"
 FIREFOX = "firefox_of_engine"
 RAW = "retail-raw"
 #: The readings the published package is never taken away from (the module's AGAINST RETAIL).
-NOT_NETTED = ("scripts_load", "scripts_load_listening", "nodes_made", "nodes_layout", "stroke_new", "stroke_same")
+NOT_NETTED = ("scripts_load", "scripts_load_listening", "nodes_made", "nodes_layout", "stroke_new", "stroke_same",
+              "still_nodes_made", "still_nodes_layout", "still_script")
 #: One step of the clock a page reads a time with, in ms: ``privacy.resistFingerprinting.reduceTimerPrecision.microseconds`` is 1000 (modules/libpref/init/StaticPrefList.yaml), and a page that
 #: does not resist fingerprinting is clamped to it (``TimerResolution``, toolkit/components/resistfingerprinting/nsRFPService.cpp).
 STEP_MS = 1.0
