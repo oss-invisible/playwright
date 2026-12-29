@@ -47,6 +47,10 @@ ROUNDS = 40
 AGE_MS = 20
 SEED = 42
 PIN = {"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}
+#: The PC of the free page declares a touch screen, which tap needs; the events of the mouse are the same on it.
+FREE_PIN = dict(PIN, **{"hardware.max_touch_points": 5})
+#: Where the hand stands before a gesture whose every event is compared: its way from there to #b passes over no other element.
+START = (300, 30)
 #: Where the targets of the locator clicks stand: far enough apart for the hand's paths to differ in length.
 SPOTS = ((40, 40), (520, 60), (980, 40), (60, 300), (900, 320), (40, 560), (500, 540), (960, 520))
 
@@ -174,7 +178,7 @@ return (async () => {
 
 
 def _retail(url: str, work: int, period: int) -> dict:
-    with RetailSession(retail_executable(), 1.0, hidden=True, reads_focus=True) as session:
+    with RetailSession(retail_executable(), 1.0, reads_focus=True) as session:
         driver = RetailDriver(session)
         driver.goto(url)
         driver.eval("(window.wrappedJSObject || window).got.length = 0")
@@ -279,7 +283,7 @@ LAST = {"click": "click:b", "dblclick": "dblclick:b", "hover": "mouseover:b", "d
 
 @pytest.fixture(scope="module")
 def free_browser(firefox_binary):
-    with InvisiblePlaywright(seed=SEED, pin=PIN, binary_path=firefox_binary, headless=True) as browser:
+    with InvisiblePlaywright(seed=SEED, pin=FREE_PIN, binary_path=firefox_binary, headless=True) as browser:
         yield browser
 
 
@@ -289,6 +293,9 @@ def test_a_gesture_on_a_free_page_gives_its_events_in_order(free_browser, base, 
     try:
         page = context.new_page()
         page.goto(base + "/free")
+        if gesture in EVENTS:
+            page.mouse.move(*START)      # a new page's hand starts anywhere, and a way over another element is an event more
+            page.evaluate("() => got.splice(0)")
         began = time.perf_counter()
         _gestures(page, gesture)
         took = time.perf_counter() - began
