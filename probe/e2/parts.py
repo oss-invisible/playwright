@@ -84,9 +84,10 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-b-warm": "b", "ours-gp-warm": "gp", "ours-bare-warm": "bare",
         "bare-fl": "fl", "bare-ov": "ov", "bare-nb": "nb", "bare-nh": "nh", "ours-gp1": "gp1", "ours-gp12": "gp12", "ours-gp2": "gp2",
         "ours-gp3": "gp3", "ours-gp3n": "gp3n", "ours-gp4": "gp4",
-        "ours-gp5": "gp5", "ours-gp5np": "gp5np"}
+        "ours-gp5": "gp5", "ours-gp5np": "gp5np",
+        "ours-gp5bc": "gp5bc", "ours-gp5net": "gp5net", "ours-gp5mute": "gp5mute"}
 #: the copies whose parent process counts what it does, read by an observer notification
-COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np")
+COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY) + ("engine", "engine-prefs")
@@ -99,11 +100,11 @@ CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12",
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
 FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-bare")
-#: twenty frames born in one job, the same on Windows and Linux: gp5, gp5 without the proxy filter in JavaScript,
-#: Mozilla's release, today
-MANY_ARMS = ("ours-gp5", "ours-gp5np", "retail", "ours-b")
+#: twenty frames born in one job: gp5, gp5 with one piece off at a time (no write on the BrowsingContext, no network
+#: note of a frame below, nothing on the pipe), no page actors, Mozilla's release
+MANY_ARMS = ("ours-gp5", "ours-gp5bc", "ours-gp5net", "ours-gp5mute", "ours-bare", "retail")
 #: the arms a client is attached to when their browser starts, in the scenes of long_page
-ATTACHED = CLIENT_ARMS + ("ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl")
+ATTACHED = CLIENT_ARMS + ("ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-gp5bc", "ours-gp5net", "ours-gp5mute")
 #: scenes in which the client gives commands to the page it measures: the arms it can drive
 DRIVEN_ARMS = ("ours-b", "ours-gp")
 #: the first command: today, parent-only, parent-only with marks, parent-only with the modules loaded before
@@ -1419,7 +1420,7 @@ def long_page(scenario, machine, failed):
                 if size is None:
                     size = own[arm].call(lambda: page.evaluate("[innerWidth, innerHeight]"))
                     shape = own[arm].call(lambda: page.evaluate("[outerWidth, outerHeight]"))
-                if arm == "ours-gpm":
+                if arm in ("ours-gpm", "ours-gp5mute"):
                     marionettes[arm].session.call("chrome", "WebDriver:ExecuteScript", {"script": MUTE_JS, "args": []})
             except Exception as error:  # noqa: BLE001
                 failed.add(arm, error)
@@ -1563,6 +1564,13 @@ PARTS = (
     ("TOTAL gp5np - release", "ours-gp5np", "retail"),
     ("the proxy filter in JavaScript", "ours-gp5", "ours-gp5np"),
     ("gp5 - today", "ours-gp5", "ours-b"),
+    ("the writes on the BrowsingContext in gp5", "ours-gp5", "ours-gp5bc"),
+    ("the network notes of the frames below in gp5", "ours-gp5", "ours-gp5net"),
+    ("the pipe and its client in gp5 (gp5 - muted)", "ours-gp5", "ours-gp5mute"),
+    ("gp5 - no actors", "ours-gp5", "ours-bare"),
+    ("TOTAL gp5bc - release", "ours-gp5bc", "retail"),
+    ("TOTAL gp5net - release", "ours-gp5net", "retail"),
+    ("TOTAL gp5mute - release", "ours-gp5mute", "retail"),
     ("gp5np - today", "ours-gp5np", "ours-b"),
     ("TOTAL gp12 - release", "ours-gp12", "retail"),
     ("without target and session - release", "bare-nb", "retail"),

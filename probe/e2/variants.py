@@ -35,14 +35,19 @@ VARIANTS = {
     "b": (),
     # probe/e1: no agent of ours in a page process until the client asks, the parent says commit, load and ready; what it
     # hears of a frame below waits for a free turn only while the main document loads; DOMContentLoaded of the main
-    # document when Mozilla says it, of a frame below when its agent does, where there is one, else with its load (gp5);
-    # gp5 without the proxy filter in JavaScript (gp5np). Their texts in the file, every one counted
+    # document when Mozilla says it, of a frame below when its agent does, where there is one, else with its load (gp5).
+    # gp5 with one piece off at a time: no write on the BrowsingContext (gp5bc), no network note of a frame below on
+    # the pipe (gp5net), all the work and nothing of the page on the pipe once told (gp5mute). Their texts in the file
     "gp5": (),
-    "gp5np": (),
+    "gp5bc": (),
+    "gp5net": (),
+    "gp5mute": (),
+    # probe/e1: no page actors, the floor
+    "bare": NO_PAGE_ACTORS,
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "gp5", "gp5np")}
+TEXTS = {key: key for key in ("b", "gp5", "gp5bc", "gp5net", "gp5mute", "bare")}
 
 
 def entries(data):
