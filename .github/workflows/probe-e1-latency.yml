@@ -1,11 +1,12 @@
 name: probe-e1-latency
 
-# Twenty frames of the page's own site, born in one job: gp11, gp11 with no content of a response kept (gp11nb), gp11
-# with the network tap never started (gp11nn) and Mozilla's release, four Windows machines and two Linux, the page
-# opened alone (frame-many) and after another one was used (frame-second). The last two copies are limits that say what
-# keeping the content and the tap cost, not forms. The client is the one of the line that is measured, with one change
-# for the copies (probe/e2/ask_frame.py). The texts of the copies are not in this repository: they are read at a fixed
-# commit of the private one, used and removed in the same step. Every job has a short round first.
+# Twenty frames of the page's own site, loaded in a new window after a first page was used (frame-second), four Windows
+# machines and two Linux, forty visits: gp11; gp11 with that first page a tab of its own at every turn; gp11 with the
+# first page never navigated again; gp11 with the network tap never started (gp11nn); Mozilla's release, its first page
+# clicked by Marionette's own input. It asks what of the first page makes the load grow from visit to visit. The client
+# is the one of the line that is measured, with one change for the copies (probe/e2/ask_frame.py). The texts of the
+# copies are not in this repository: they are read at a fixed commit of the private one, used and removed in the same
+# step. Every job has a short round first.
 
 on:
   push:
@@ -35,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [frame-many, frame-second]
+        scenario: [frame-second]
         leg: [win-x86_64, linux-x86_64]
         machine: [1, 2, 3, 4]
         exclude:

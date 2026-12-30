@@ -93,7 +93,8 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp9": "gp9", "ours-gp9nn": "gp9nn",
         "ours-gp10": "gp10", "ours-gp10nd": "gp10nd",
         "ours-gp10c": "gp10c", "ours-gp11": "gp11", "ours-gp11n3": "gp11n3",
-        "ours-gp11nb": "gp11nb", "ours-gp11nn": "gp11nn"}
+        "ours-gp11nb": "gp11nb", "ours-gp11nn": "gp11nn",
+        "ours-gp11-tab": "gp11", "ours-gp11-once": "gp11"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -103,7 +104,7 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3", "ours-gp11nb", "ours-gp11nn")
+CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3", "ours-gp11nb", "ours-gp11nn", "ours-gp11-tab", "ours-gp11-once")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
@@ -111,7 +112,9 @@ FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-g
 #: twenty frames born in one job: gp11, gp11 with no content of a response kept, gp11 with no network tap (two limits,
 #: not forms), Mozilla's release.
 #: frame-second is the same page opened while a first one, the same, has been used: a title and a click
-MANY_ARMS = ("ours-gp11", "ours-gp11nb", "ours-gp11nn", "retail")
+#: gp11; its first page a tab of its own at every turn; its first page never navigated again; no network tap; the
+#: release, clicked by Marionette's own input
+MANY_ARMS = ("ours-gp11", "ours-gp11-tab", "ours-gp11-once", "ours-gp11nn", "retail")
 #: an arm that only says what a part is worth: without a number it does not make the run red
 LIMIT_ARMS = ()
 #: with --profile, on frame-many: the arms recorded, and ours-gp5n, gp5 with a call counter in every function of the
@@ -1426,13 +1429,22 @@ def long_page(scenario, machine, failed):
         if arm in sessions:
             driver.goto(url)
             driver.session.call("content", "WebDriver:GetTitle", {})
-            driver.session.call("content", "WebDriver:ExecuteScript", {"script": "document.querySelector('p').click()", "args": []})
+            found = driver.session.call("content", "WebDriver:FindElement", {"using": "css selector", "value": "p"})
+            element = found.get("value", found)
+            driver.session.call("content", "WebDriver:ElementClick", {"id": list(element.values())[0]})
             return
 
         def steps():
-            pages[arm].goto(url)
-            pages[arm].title()
-            pages[arm].click("p")
+            if arm == "ours-gp11-tab":      # a first page of its own at every turn: the one before is closed first
+                if arm in spare:
+                    spare[arm].close()
+                spare[arm] = own[arm].browser.new_page()
+            page = spare.get(arm, pages[arm])
+            if arm != "ours-gp11-once" or arm not in navigated:
+                page.goto(url)
+                navigated.add(arm)
+            page.title()
+            page.click("p")
 
         own[arm].call(steps)
 
@@ -1478,6 +1490,7 @@ def long_page(scenario, machine, failed):
 
     marionettes, size, shape, red = {}, None, None, False
     seen_now, procs = {}, {}
+    spare, navigated = {}, set()     # frame-second: the first pages that are not the window's own
     try:
         if PROFILE:
             PROFILE["windows"] = {arm: [] for arm in arms}
