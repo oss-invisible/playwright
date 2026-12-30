@@ -178,6 +178,8 @@ jobs:
           sudo apt-get $APT update
           sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
           sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: Playwright's own Firefox (the control of the tests that compare with it)
+        run: python -m playwright install firefox
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: The published engine
@@ -280,6 +282,8 @@ jobs:
           printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$' || { echo "core_ref must be a hexadecimal commit sha of 7 to 40 characters"; exit 1; }
           python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
           python scripts/ci_e2e_cells.py pinned-core
+      - name: Playwright's own Firefox (the control of the tests that compare with it)
+        run: python -m playwright install firefox
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: The published engine
