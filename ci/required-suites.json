@@ -552,6 +552,27 @@
   "note": "One file, one leg, so that its times are read with no other browser running on the machine. The time from the gesture of the system to the arrival of the first request of the opened page at the server of the test, for window.open, a link with target=_blank and a new tab with a goto, on retail Firefox 162 with nothing that drives it and on ours, in alternating blocks on the same machine; for each way the median of the ratios is judged: ours is late when it is over retail by more than 10% and by more than 10 ms. The leg needs RETAIL Firefox 162 (INVPW_RETAIL_FIREFOX) and a window manager (openbox, on Linux). The file is in no whole-suite row: the reference is installed only for this row's legs."
  },
  {
+  "id": "wrapper.e2e.stock_twin.withdrawn",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 6,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_what_was_withdrawn_reads_as_a_real_firefox_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "One file, one leg. One case for each reading that was filed as a difference and is not one: the first load of a frame of another site, back, forward and reload, back with a service worker, back over a frame, a reload whose prompt was accepted, and a drag of small moves. Ours and RETAIL Firefox 162 in the same run (the leg sets INVPW_RETAIL_FIREFOX), each on the road a person would take, and Playwright's own Firefox for the answers of its client; openbox and XTEST on Linux. The file is in no whole-suite row: the reference is installed only for this row's legs.",
+  "stock_firefox": true
+ },
+ {
   "id": "wrapper.e2e.stock_twin.ice",
   "giro": "G2",
   "os": [
