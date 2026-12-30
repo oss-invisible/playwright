@@ -184,6 +184,12 @@ def _address_bar(session: RetailSession, url: str) -> None:
     _chrome(session, "win.gURLBar.focus(); win.gURLBar.value = arguments[0]; win.gURLBar.handleCommand(); return true;", url)
 
 
+def _shown(session: RetailSession, url: str) -> None:
+    """``url`` typed in the address bar, and its page loaded."""
+    _address_bar(session, url)
+    _wait_chrome(session, "return win.gBrowser.selectedBrowser.currentURI.spec === arguments[0] && !win.gBrowser.selectedTab.hasAttribute('busy');", url)
+
+
 def _click_at(session: RetailSession, where: str, *args: Any) -> None:
     """A press and a release of the left button on the window, at the point ``where`` (JS that sets ``x`` and ``y``)."""
     _chrome(session, where + " for (const type of ['mousedown', 'mouseup']) win.synthesizeMouseEvent(type, x, y, {button: 0, clickCount: 1, modifiers: 0, inputSource: 1},"
@@ -357,6 +363,10 @@ def test_a_frame_of_another_site_on_the_first_page_loads_within_what_retail_take
 
 # ------------------------------------------------------------------------------------------------ back, forward, reload
 
+#: A new tab shows this before the pages that read ``history``: whether the blank page of its start still counts there for its first page is not of these readings,
+#: and both browsers have it now one way and now the other.
+START = {"/start": "<!doctype html><title>start</title>"}
+
 CHAIN_PAGE = """<!doctype html><meta charset=utf-8><title>h</title><script>
 """ + TELL + """
 addEventListener('pageshow', e => {
@@ -365,7 +375,7 @@ addEventListener('pageshow', e => {
       entry ? entry.index : null]);
 });
 </script>"""
-CHAIN = {path: CHAIN_PAGE for path in ("/a", "/b", "/c")}
+CHAIN = dict(START, **{path: CHAIN_PAGE for path in ("/a", "/b", "/c")})
 
 
 def _walk(server: _Pages, steps: list[Callable[[], Any]]) -> str:
@@ -379,12 +389,14 @@ def test_back_forward_and_reload_by_the_client_read_as_by_the_toolbar(firefox_bi
     with launch_case(firefox_binary, CASE) as browser, _retail_interface() as session:
         def ours() -> str:
             with _serving(CHAIN) as server, _client_page(browser) as page:
+                page.goto(server.url("/start"))
                 return _walk(server, [lambda: page.goto(server.url("/a")), lambda: page.goto(server.url("/b")), lambda: page.goto(server.url("/c")),
                                       page.go_back, page.go_back, page.go_forward, page.reload])
 
         def retail() -> str:
             with _serving(CHAIN) as server:
                 _new_tab(session)
+                _shown(session, server.url("/start"))
                 return _walk(server, [lambda: _address_bar(session, server.url("/a")), lambda: _address_bar(session, server.url("/b")),
                                       lambda: _address_bar(session, server.url("/c")), lambda: _toolbar(session, "back-button"),
                                       lambda: _toolbar(session, "back-button"), lambda: _toolbar(session, "forward-button"),
@@ -447,7 +459,7 @@ f.src = 'http://localhost:' + location.port + '/one';
 document.body.appendChild(f);
 addEventListener('pageshow', () => tell(['top', history.length]));
 </script>""",
-    "/one": FRAME_PAGE, "/two": FRAME_PAGE,
+    "/one": FRAME_PAGE, "/two": FRAME_PAGE, **START,
 }
 #: The centre of the link of the frame, in the content area.
 LINK = (100, 50)
@@ -476,6 +488,7 @@ def _framed_by_the_client(browser: Any) -> dict[str, Any]:
         return "no error"
 
     with _serving(FRAMED) as server, _client_page(browser) as page:
+        page.goto(server.url("/start"))
         return _framed(server, lambda: page.goto(server.url("/top")), lambda: page.frame_locator("iframe").locator("a").click(),
                        lambda: answered(page.go_back), lambda: answered(page.go_forward))
 
@@ -499,6 +512,7 @@ def test_back_over_a_frame_of_another_site_reads_as_retail_and_answers_as_stock(
 
             with _serving(FRAMED) as server:
                 _new_tab(session)
+                _shown(session, server.url("/start"))
                 return _framed(server, lambda: _address_bar(session, server.url("/top")),
                                lambda: _click_at(session, "const r = win.gBrowser.selectedBrowser.getBoundingClientRect(); const x = r.left + arguments[0], y = r.top + arguments[1];", *LINK),
                                travel("back-button"), travel("forward-button"))["pages"]
@@ -593,8 +607,12 @@ for (const type of ['pointerdown', 'mousedown', 'pointermove', 'mousemove', 'poi
   }, true);
 addEventListener('load', () => {
   const since = performance.getEntriesByType('navigation')[0].domInteractive;
-  let frames = 0;
-  const draw = () => requestAnimationFrame(() => ++frames >= 3 && performance.now() - since >= 100 ? navigator.sendBeacon('/report', JSON.stringify(['takes input'])) : draw());
+  let frames = 0, ready = false;
+  const draw = () => requestAnimationFrame(() => {
+    if (ready) navigator.sendBeacon('/report', '["drew"]');
+    else if (++frames >= 3 && performance.now() - since >= 100) ready = navigator.sendBeacon('/report', '["takes input"]');
+    draw();
+  });
   draw();
 });
 </script>"""}
@@ -602,19 +620,25 @@ FROM, TO, AWAY, STEP = (100, 80), (460, 80), (700, 500), 5
 VIEWPORT = {"width": 1200, "height": 700}
 
 
-def _drag(server: _Pages, move: Callable[[float, float], Any], press: Callable[[bool], Any], frame: Callable[[], Any], got: Callable[[], list]) -> str:
+def _drag(server: _Pages, move: Callable[[float, float], Any], press: Callable[[bool], Any], got: Callable[[], list]) -> str:
     """One road of moves, each made once, and the page has drawn a frame before the next; the first once the document takes input.
+
+    The page says itself that it drew: while a drag of the system is on, a browser may answer nothing that is asked of it.
 
     Up to the birth of the drag the page hears every move. A drag of the system is born between two moves, and the one made while it is born reaches nobody: from there no
     move is waited for by itself, but the page has heard the drag at the end of the road before the button is let go."""
     def born(reports: list) -> bool:
         return any(told[0] == "dragstart" for told in reports)
 
+    def drew(reports: list) -> int:
+        return sum(told == ["drew"] for told in reports)
+
     def moved(x: float, y: float) -> None:
         before = len(server.reports)
         move(x, y)
         server.until(lambda reports: born(reports) or any(len(told) == 2 and abs(told[1] - x) <= 1 for told in reports[before:]), "no report of the move to %s" % ((x, y),))
-        frame()
+        seen = drew(server.reports)         # one of the next may have left before the move reached the page: the third is of a frame after it
+        server.until(lambda reports: drew(reports) >= seen + 3, "no frame drawn after the move to %s" % ((x, y),))
 
     server.wait_for("takes input")
     moved(*AWAY)
@@ -630,13 +654,12 @@ def _drag(server: _Pages, move: Callable[[float, float], Any], press: Callable[[
 
 
 def test_a_drag_of_small_moves_enters_what_the_mouse_of_a_person_enters(firefox_binary, monkeypatch):
-    frames = "new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn)))"
     with launch_case(firefox_binary, CASE) as browser:
         def ours() -> str:
             with _serving(DRAG_PAGE) as server, _client_page(browser, viewport=VIEWPORT) as page:
                 page.goto(server.url("/a"))
                 return _drag(server, page.mouse.move, lambda down: page.mouse.down() if down else page.mouse.up(),
-                             lambda: page.evaluate("() => %s" % frames), lambda: page.evaluate("() => got"))
+                             lambda: page.evaluate("() => got"))
 
         mine = [ours() for _ in range(2)]
 
@@ -652,7 +675,6 @@ def test_a_drag_of_small_moves_enters_what_the_mouse_of_a_person_enters(firefox_
                 left, top, scale = driver.eval("[window.mozInnerScreenX, window.mozInnerScreenY, devicePixelRatio]")
                 _to_the_front()
                 return _drag(server, lambda x, y: hand.move((left + x) * scale, (top + y) * scale), hand.button,
-                             lambda: session.call("content", "WebDriver:ExecuteScript", {"script": "return %s;" % frames, "args": []}),
                              lambda: driver.eval("(window.wrappedJSObject || window).got"))
 
         readings = iter(mine)
