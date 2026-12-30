@@ -1,9 +1,8 @@
 name: probe-e1-latency
 
-# Twenty frames of the page's own site, born in one job: gp5 (no agent in a page process until the client asks; what the
-# parent hears of a frame below waits only while the main document loads), gp5 with one piece off at a time (no write on
-# the BrowsingContext, no network note of a frame below on the pipe, nothing of the page on the pipe), the copy with no
-# page actors and Mozilla's release, on six Windows machines. Every copy counts what was taken off. The texts of the
+# Twenty frames of the page's own site, born in one job, with the profiler on: who spends the main thread of the parent and
+# of the page's process in gp5, in the copy with no page actors and in Mozilla's release; and how many times every
+# function of the parent's driver runs in one load (gp5 counted, not recorded). Three Windows machines. The texts of the
 # copies are not in this repository: they are read at a fixed commit of the private one, used and removed in the same
 # step. Every job has a short round of its own first.
 
@@ -37,7 +36,7 @@ jobs:
       matrix:
         scenario: [frame-many]
         leg: [win-x86_64]
-        machine: [1, 2, 3, 4, 5, 6]
+        machine: [1, 2, 3]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -135,6 +134,10 @@ jobs:
           copies="$RUNNER_TEMP/copies"
           exe=firefox
           if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; exe=firefox.exe; fi
+          # the parser of the call counters of gp5n
+          (mkdir "$RUNNER_TEMP/parser" && cd "$RUNNER_TEMP/parser" && npm install --silent --no-save --ignore-scripts typescript@5.6.3)
+          export NODE_PATH="$RUNNER_TEMP/parser/node_modules"
+          if [ "$RUNNER_OS" = Windows ]; then NODE_PATH="$(cygpath -w "$NODE_PATH")"; fi
           texts="$RUNNER_TEMP/variants.json"
           trap 'rm -f "$texts"' EXIT
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
@@ -145,7 +148,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp5|gp5bc|gp5net|gp5mute|bare|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|gp5|gp5n|bare|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT gp5n: counted functions [0-9]+|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -172,7 +175,7 @@ jobs:
         run: |
           set -uo pipefail
           set +e
-          cmd=(python probe/e2/parts.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }} --smoke)
+          cmd=(python probe/e2/parts.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }} --smoke --profile)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1
           else
@@ -196,7 +199,7 @@ jobs:
           : > "$RUNNER_TEMP/run.out"
           : > "$E2_STACKS"
           for scenario in $scenarios; do
-            cmd=(python probe/e2/parts.py --scenario "$scenario" --machine ${{ matrix.machine }})
+            cmd=(python probe/e2/parts.py --scenario "$scenario" --machine ${{ matrix.machine }} --profile)
             if [ "$RUNNER_OS" = Windows ]; then
               "${cmd[@]}" >> "$RUNNER_TEMP/run.out" 2>&1 || code=1
             else

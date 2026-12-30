@@ -19,7 +19,9 @@ import json
 import os
 import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 import zipfile
 import zlib
 from pathlib import Path
@@ -32,22 +34,23 @@ PRIVATE = "from the file"
 VARIANTS = {
     "ours": (),
     # probe/e1: today, the head (the anchor of the run)
-    "b": (),
     # probe/e1: no agent of ours in a page process until the client asks, the parent says commit, load and ready; what it
     # hears of a frame below waits for a free turn only while the main document loads; DOMContentLoaded of the main
     # document when Mozilla says it, of a frame below when its agent does, where there is one, else with its load (gp5).
     # gp5 with one piece off at a time: no write on the BrowsingContext (gp5bc), no network note of a frame below on
     # the pipe (gp5net), all the work and nothing of the page on the pipe once told (gp5mute). Their texts in the file
     "gp5": (),
-    "gp5bc": (),
-    "gp5net": (),
-    "gp5mute": (),
+    # gp5 with a call counter at the entry of every function of the parent's JavaScript of the driver (instrument.js)
+    "gp5n": (),
     # probe/e1: no page actors, the floor
     "bare": NO_PAGE_ACTORS,
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "gp5", "gp5bc", "gp5net", "gp5mute", "bare")}
+TEXTS = {key: key for key in ("gp5", "bare")}
+TEXTS["gp5n"] = "gp5"
+#: hands out the counts and zeroes them
+COUNTS_OUT = b"\nServices.obs.addObserver(s => { s.QueryInterface(Ci.nsISupportsString).data = JSON.stringify(globalThis.__e2n || {}); globalThis.__e2n = {}; }, 'e2-fn');\n"
 
 
 def entries(data):
@@ -100,6 +103,38 @@ def copy_with(engine, folder, edits, private):
     return archives, found
 
 
+def counted(folder):
+    """The counters in the parent's files of the driver, in every archive of the copy: how many functions have one."""
+    total, heard = 0, False
+    for archive in sorted(folder.rglob("omni.ja")):
+        files = list(entries(archive.read_bytes()))
+        wanted = [at for at, (name, _) in enumerate(files)
+                  if "juggler" in name.split("/") and name.endswith((".js", ".mjs")) and "/content/" not in name and "JugglerFrameChild" not in name]
+        if not wanted:
+            continue
+        with tempfile.TemporaryDirectory() as work:
+            manifest = []
+            for at in wanted:
+                path = Path(work) / ("%d.js" % at)
+                path.write_bytes(files[at][1])
+                manifest.append([str(path), files[at][0].split("juggler/", 1)[1]])
+            (Path(work) / "manifest.json").write_text(json.dumps(manifest), "utf-8")
+            said = subprocess.run(["node", str(Path(__file__).with_name("instrument.js")), str(Path(work) / "manifest.json")],
+                                  capture_output=True, text=True, check=True).stdout
+            total += int(said.strip())
+            for at, (path, told) in zip(wanted, manifest):
+                body = Path(path).read_bytes()
+                if told == "protocol/Dispatcher.js":
+                    body, heard = body + COUNTS_OUT, True
+                files[at] = (files[at][0], body)
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as out:
+            for name, body in files:
+                out.writestr(name, body)
+    if not heard:
+        raise RuntimeError("no dispatcher")
+    return total
+
+
 def rewritten_release(executable, folder):
     """Mozilla's release with its root ``omni.ja`` (the archive that holds the driver in the engine) written again by
     the code of every copy, nothing edited: what the rewrite itself costs."""
@@ -132,6 +167,12 @@ def main():
             refused = refused or not right
         public = [found.get((file, text), 0) for file, text, _, _ in edits]
         print("VARIANT %s: archives written %d, texts found %s" % (variant, archives, public))
+        if variant == "gp5n":
+            try:
+                print("VARIANT gp5n: counted functions %d" % counted(copies / variant))
+            except BaseException as error:  # noqa: BLE001  nothing of the file may be printed, a traceback neither
+                print("head: non applicato (%s)" % type(error).__name__)
+                sys.exit(1)
         refused = refused or archives != 1 or public != [times for _, _, _, times in edits]
     release = os.environ.get("INVPW_RETAIL_FIREFOX")
     if release:

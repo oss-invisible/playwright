@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import collections
 import contextlib
 import json
 import os
@@ -72,6 +73,7 @@ HERE = Path(__file__).resolve().parent
 WRAPPER = Path(os.environ.get("WRAPPER_DIR") or "wrapper").resolve()
 sys.path[:0] = [str(WRAPPER / "tests"), str(WRAPPER / "scripts"), str(HERE.parent / "e3"), str(HERE.parent / "e1"), str(HERE)]
 
+import parent  # noqa: E402
 import timeline  # noqa: E402
 import variants  # noqa: E402
 
@@ -84,10 +86,10 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-b-warm": "b", "ours-gp-warm": "gp", "ours-bare-warm": "bare",
         "bare-fl": "fl", "bare-ov": "ov", "bare-nb": "nb", "bare-nh": "nh", "ours-gp1": "gp1", "ours-gp12": "gp12", "ours-gp2": "gp2",
         "ours-gp3": "gp3", "ours-gp3n": "gp3n", "ours-gp4": "gp4",
-        "ours-gp5": "gp5", "ours-gp5np": "gp5np",
+        "ours-gp5": "gp5", "ours-gp5n": "gp5n", "ours-gp5np": "gp5np",
         "ours-gp5bc": "gp5bc", "ours-gp5net": "gp5net", "ours-gp5mute": "gp5mute"}
 #: the copies whose parent process counts what it does, read by an observer notification
-COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute")
+COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY) + ("engine", "engine-prefs")
@@ -103,8 +105,14 @@ FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-g
 #: twenty frames born in one job: gp5, gp5 with one piece off at a time (no write on the BrowsingContext, no network
 #: note of a frame below, nothing on the pipe), no page actors, Mozilla's release
 MANY_ARMS = ("ours-gp5", "ours-gp5bc", "ours-gp5net", "ours-gp5mute", "ours-bare", "retail")
+#: with --profile, on frame-many: the arms recorded, and ours-gp5n, gp5 with a call counter in every function of the
+#: parent's driver, which is not recorded
+PROFILE_ARMS = ("ours-gp5", "ours-gp5n", "ours-bare", "retail")
+#: hands out the counts of ours-gp5n since the last call, and zeroes them
+FN_JS = """const s = Cc['@mozilla.org/supports-string;1'].createInstance(Ci.nsISupportsString);
+Services.obs.notifyObservers(s, 'e2-fn'); return s.data;"""
 #: the arms a client is attached to when their browser starts, in the scenes of long_page
-ATTACHED = CLIENT_ARMS + ("ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-gp5bc", "ours-gp5net", "ours-gp5mute")
+ATTACHED = CLIENT_ARMS + ("ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-gp5bc", "ours-gp5net", "ours-gp5mute", "ours-gp5n")
 #: scenes in which the client gives commands to the page it measures: the arms it can drive
 DRIVEN_ARMS = ("ours-b", "ours-gp")
 #: the first command: today, parent-only, parent-only with marks, parent-only with the modules loaded before
@@ -187,13 +195,15 @@ Services.profiler.dumpProfileToFileAsync(arguments[0]).then(() => done("written"
 
 def profiled():
     """The variables that make the browser launched now record itself."""
-    return {"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_INTERVAL": "0.25", "MOZ_PROFILER_STARTUP_FEATURES": "js,cpu,ipcmessages,jsallocations",
+    return {"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_INTERVAL": "0.25", "MOZ_PROFILER_STARTUP_FEATURES": "js,cpu,ipcmessages",
             "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain", "MOZ_PROFILER_STARTUP_ENTRIES": "33554432"}
 
 
 def dump_profiles(scenario, machine, drivers, failed):
     """Each recorded browser writes what it has in its buffers, asked from its own chrome."""
     for arm, driver in drivers.items():
+        if arm == "ours-gp5n":
+            continue
         try:
             session = driver.session
             session.call("chrome", "WebDriver:SetTimeouts", {"script": 240000})
@@ -206,7 +216,16 @@ def dump_profiles(scenario, machine, drivers, failed):
 
 def profile_report(scenario, machine, arms, failed):
     names = timeline.Names()
+    for which, counted in PROFILE.get("calls", {}).items():
+        calls = collections.Counter()
+        for one in counted:
+            calls.update(one)
+        for item in parent.chunks("fncount", {"which": which, "of": len(counted)},
+                                  [[key, round(n / len(counted), 2)] for key, n in calls.most_common(200)]):
+            row(scenario=scenario, machine=machine, arm="ours-gp5n", **item)
     for arm in sorted(arms, key=lambda arm: arm not in timeline.ARMS_WITH_PUBLIC_NAMES):  # the release first
+        if arm == "ours-gp5n":
+            continue
         path = os.path.join(PROFILE["folder"], arm + ".json")
         try:
             row(kind="note", scenario=scenario, machine=machine, arm=arm, profile_bytes=os.path.getsize(path))
@@ -214,11 +233,11 @@ def profile_report(scenario, machine, arms, failed):
             if profile is not None:
                 if arm in timeline.ARMS_WITH_PUBLIC_NAMES:
                     names.learn(profile)
-                items = list(timeline.rows(profile, PROFILE["windows"][arm], names))
+                items = list(parent.rows(profile, PROFILE["windows"][arm], names))
             for item in items:
                 row(scenario=scenario, machine=machine, arm=arm, **item)
             del profile
-            if not any(item.get("found") for item in items):
+            if not any(item.get("kind") == "pmean" for item in items):
                 raise RuntimeError("no document is found in the profile")
         except Exception as error:  # noqa: BLE001
             failed.add(arm, error)
@@ -1309,7 +1328,7 @@ def long_page(scenario, machine, failed):
         if persistent:
             extra["profile_dir"] = tempfile.mkdtemp(prefix="e2-profile-")
         own[arm] = Own()
-        with with_variables(profiled() if PROFILE else {}):
+        with with_variables(profiled() if PROFILE and arm != "ours-gp5n" else {}):
             own[arm].open(arm, **extra)
         if persistent:
             return extra["profile_dir"]
@@ -1365,6 +1384,25 @@ def long_page(scenario, machine, failed):
 
         return own[arm].call(steps)
 
+    def calls_of(session):
+        said = session.call("chrome", "WebDriver:ExecuteScript", {"script": FN_JS, "args": []})["value"]
+        return json.loads(said) if said else {}
+
+    def load_begins(session, arm):
+        """With --profile: the counts of ours-gp5n are zeroed; the time the goto is asked, in ms."""
+        if PROFILE and arm == "ours-gp5n":
+            calls_of(session)
+        return time.time() * 1000
+
+    def load_ends(session, page, arm, asked, pid, which):
+        """With --profile: the counts of one load of ours-gp5n, or the window of one load of a recorded arm."""
+        if not PROFILE:
+            return
+        if arm == "ours-gp5n":
+            PROFILE.setdefault("calls", {}).setdefault(which, []).append(calls_of(session))
+        else:
+            PROFILE["windows"][arm].append((asked, time.time() * 1000, pid, page.eval(TIMING_JS), which))
+
     def marionette_visit(arm, size):
         driver = drivers[arm] if arm in sessions else marionettes[arm]
         session = driver.session
@@ -1376,22 +1414,21 @@ def long_page(scenario, machine, failed):
                     first = pid_of(session)
                 page.wait_for_timeout(delays[arm])
             if same_page:
+                before = load_begins(session, arm)
                 page.goto(sites[arm].url("/page"))
                 ready(page)
                 first = pid_of(session)
-            asked = time.time() * 1000
+                load_ends(session, page, arm, before, first, "first")
+            asked = load_begins(session, arm)
             address = sites[arm].url("/page?k=%d" % turns_of[arm] if scenario in FOUR else "/page")
             if scenario == "long-cold":         # a site this browser never saw: its process is launched now
                 assert address.count("//127.0.0.1:") == 1
                 address = address.replace("//127.0.0.1:", "//127.1.%d.%d:" % (1 + turns_of[arm] // 250, 1 + turns_of[arm] % 250))
             page.goto(address)
             ready(page)
-            read = time.time() * 1000
+            load_ends(session, page, arm, asked, pid_of(session), "second")
             after = None if first is None else pid_of(session)
             readings = page.eval(read_js)["times"]
-            if PROFILE:
-                timing = page.eval(TIMING_JS)
-                PROFILE["windows"][arm].append((asked, read, pid_of(session), timing))
             said = session.call("chrome", "WebDriver:ExecuteScript", {"script": ACTORS_JS, "args": []})["value"]
             made, total = json.loads(said)
             actors[arm][0] += made
@@ -1657,12 +1694,13 @@ RED = []
 
 
 def main():
-    global SMOKE, PROFILE
+    global SMOKE, PROFILE, REST_S
     parser = argparse.ArgumentParser()
     parser.add_argument("--scenario", choices=sorted(SCENARIOS))
     parser.add_argument("--machine", type=int, default=1)
     parser.add_argument("--report", default="")
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--profile", action="store_true")
     args = parser.parse_args()
     if args.report:
         report(args.report)
@@ -1673,7 +1711,9 @@ def main():
         from invisible_core.testing import stack_watchdog
 
         stack_watchdog.arm("probe", 420, file=open(os.environ["E2_STACKS"], "a"), announce=False)
-    if args.scenario in ("long-profile", "hot-profile"):
+    if args.profile:
+        ARMS_OF["frame-many"], TURNS["frame-many"], REST_S = PROFILE_ARMS, (6, 6), 5
+    if args.profile or args.scenario in ("long-profile", "hot-profile"):
         PROFILE = {"folder": tempfile.mkdtemp(prefix="e1-profile-"), "windows": {}}
         from invisible_core import environment
 
