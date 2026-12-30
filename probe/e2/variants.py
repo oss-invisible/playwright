@@ -31,19 +31,19 @@ PRIVATE = "from the file"
 #: arm -> its edits
 VARIANTS = {
     "ours": (),
-    # probe/e1: the base with one change in the driver, its texts in the file named by VARIANTS_FILE
-    "b": (),
+    # no page actors; the same without the announcement of the frames, without the writes on the BrowsingContext,
+    # without anything made for a tab, without the page session: their texts in the file, every one counted
     "bare": NO_PAGE_ACTORS,
-    # no page actors and one piece of the parent off, its texts in the file: the proxy filter; the network tap; what is
-    # made for every tab and every frame; all three
-    "np": NO_PAGE_ACTORS,
-    "nt": NO_PAGE_ACTORS,
+    "fl": NO_PAGE_ACTORS,
+    "ov": NO_PAGE_ACTORS,
     "nb": NO_PAGE_ACTORS,
-    "na": NO_PAGE_ACTORS,
+    "nh": NO_PAGE_ACTORS,
+    # no agent of ours in a page process until the client asks, counted
+    "gp": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "np", "nt", "nb", "na")}
+TEXTS = {key: key for key in ("bare", "fl", "ov", "nb", "nh", "gp")}
 
 
 def entries(data):

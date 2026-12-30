@@ -18,6 +18,9 @@ processes loaded before a command asks). cmd-new drives ours-b, ours-gp, ours-gp
 ``count`` row says what an arm with the counter did in a phase (calls of its listener, events by name, writes), a
 ``mark`` row when each step of the first command happened, in ms from the message that started it.
 
+The third round, on frame-many alone: ours-gp, ours-bare and ours-bare with one piece of the page session off (bare-fl,
+bare-ov, bare-nb, bare-nh), retail; every arm of ours is counted.
+
 Arms of the frame scenarios
   ours            the package with the engine under test, unchanged, driven by its client.
   ours-<copy>     the same with a copy of probe/e2/variants.py.
@@ -29,7 +32,8 @@ Arms of long-new and long-same: every one is driven by Marionette with the same 
 ours, SETTLE_S, Navigate), every profile is new.
   retail          Mozilla's release.
   engine          the engine under test with no package at all.
-  ours-bare       the package, the copy whose page processes get no actors; its client attaches to no window.
+  ours-bare       the package, the copy whose page processes get no actors; no command line, but the parent still makes
+                  a target and a page session for every window.
   ours-unattached the package, unchanged; its client attaches to no window.
   ours            the package as it is used: its client attaches to every window.
   ours-<copy>     the same with a copy of probe/e2/variants.py.
@@ -79,9 +83,9 @@ CASE = "1920x1080-dpr1.0"
 COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours-bare": "bare",
         "ours-gpn": "gpn", "ours-gpm": "gpn", "ours-gpa": "gpa", "ours-gpt": "gpt", "ours-gpl": "gpl",
         "ours-b-warm": "b", "ours-gp-warm": "gp", "ours-bare-warm": "bare",
-        "bare-np": "np", "bare-nt": "nt", "bare-nb": "nb", "bare-na": "na"}
+        "bare-fl": "fl", "bare-ov": "ov", "bare-nb": "nb", "bare-nh": "nh"}
 #: the copies whose parent process counts what it does, read by an observer notification
-COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl")
+COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY) + ("engine", "engine-prefs")
@@ -94,10 +98,10 @@ CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq")
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
 FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-bare")
-#: what the parent of the driver costs when twenty frames are born, all in one job: today, whose client gives the size;
-#: no page actors; the same with one piece of the parent off (the proxy filter, the network tap, what is made for a tab
-#: and its frames, all three); the engine with no driver with the preferences of the package; Mozilla's release
-MANY_ARMS = ("ours-b", "ours-bare", "bare-np", "bare-nt", "bare-nb", "bare-na", "engine-prefs", "retail")
+#: what the parent of the driver does when twenty frames are born, all in one job and all counted: gp, whose client gives
+#: the size; no page actors; the same without the announcement of the frames, without the writes on the BrowsingContext,
+#: without anything made for a tab, without the page session alone; Mozilla's release
+MANY_ARMS = ("ours-gp", "ours-bare", "bare-fl", "bare-ov", "bare-nb", "bare-nh", "retail")
 #: the arms a client is attached to when their browser starts, in the scenes of long_page
 ATTACHED = CLIENT_ARMS + ("ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl")
 #: scenes in which the client gives commands to the page it measures: the arms it can drive
@@ -1536,13 +1540,14 @@ PARTS = (
     ("4-3 the preferences of the package", "engine-prefs", "engine"),
     ("5-4 the driver in the parent", "ours-bare", "engine-prefs"),
     ("6-5 the form gp", "ours-gp", "ours-bare"),
-    ("7 the proxy filter", "ours-bare", "bare-np"),
-    ("8 the network tap", "ours-bare", "bare-nt"),
-    ("9 tab and frame listeners", "ours-bare", "bare-nb"),
-    ("10 the three together", "ours-bare", "bare-na"),
-    ("11 rest: pipe, launch, client", "bare-na", "engine-prefs"),
+    ("6 the page session and the target", "ours-bare", "bare-nb"),
+    ("7 the page session alone", "ours-bare", "bare-nh"),
+    ("8 the target without a session", "bare-nh", "bare-nb"),
+    ("9 the announcement of the frames", "ours-bare", "bare-fl"),
+    ("10 the writes on the BrowsingContext", "ours-bare", "bare-ov"),
     ("the driver in the parent - release", "ours-bare", "retail"),
-    ("the three off - release", "bare-na", "retail"),
+    ("gp - release", "ours-gp", "retail"),
+    ("without target and session - release", "bare-nb", "retail"),
     ("cache of a session before, no actors", "ours-bare-warm", "ours-bare"),
     ("cache of a session before, parent-only", "ours-gp-warm", "ours-gp"),
     ("cache of a session before, today", "ours-b-warm", "ours-b"),
