@@ -10844,5 +10844,16 @@
   "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_a_filled_range_and_color_are_user_valid_e2e.py::test_a_filled_range_and_color_are_user_valid",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A slider or a colour set by fill never matched :user-valid: fill wrote the value and built the events itself (F558)",
+  "fix": "oss-invisible/engine@f3e89cecacf0fb643ff0f27b276e3563bc45c02c",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
  }
 ]
