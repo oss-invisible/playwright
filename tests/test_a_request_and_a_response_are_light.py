@@ -70,7 +70,7 @@ def traffic(page, n, post=None, details=None):
     conn.dispatch_event("Network.requestWillBeSent", request, page.session)
     conn.dispatch_event("Network.responseReceived", {
         "requestId": rid, "status": 200, "statusText": "OK", "headers": HEADERS,
-        "remoteIPAddress": "93.184.216.34", "remotePort": 443,
+        "remoteIPAddress": "192.0.2.34", "remotePort": 443,
         "securityDetails": dict(details) if details else None}, page.session)
     conn.dispatch_event("Network.requestFinished", {"requestId": rid, "protocolVersion": "h2"},
                         page.session)
@@ -100,7 +100,7 @@ def test_the_raw_headers_are_still_answered_as_they_were_sent(browser):
     request = traffic(page, 1, details=DETAILS)
     assert request.op_raw_request_headers({}) == {"headers": HEADERS}
     assert request.response.op_raw_response_headers({}) == {"headers": HEADERS}
-    assert request.response.op_server_addr({}) == {"value": {"ipAddress": "93.184.216.34", "port": 443}}
+    assert request.response.op_server_addr({}) == {"value": {"ipAddress": "192.0.2.34", "port": 443}}
     assert request.response.op_security_details({}) == {"value": DETAILS}
 
 
