@@ -148,6 +148,7 @@ Other calls:
 Memory and resources:
 - Downloads no longer keep two operating system handles each until the context closes.
 - A long session with a route no longer keeps the call stack of every request.
+- A long session on pages with many frames no longer slows down from one page to the next.
 - On Python 3.14.0 to 3.14.6, finished tasks are now released while the browser is open.
 - A node that the page removes from under the pointer is no longer kept alive by this package.
 

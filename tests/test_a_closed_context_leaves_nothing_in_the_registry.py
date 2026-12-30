@@ -11,9 +11,10 @@ and `browser._artifacts` kept every download. A recycled context (a server that
 renews its context every few dozen fetches) pays that for the life of the
 browser. The three children of a context (Debugger, Tracing, APIRequestContext)
 were announced under the browser and adopted by the context on the wire, but
-`dispose` forgets a subtree by walking `parent`, and theirs stayed the browser.
+`dispose` forgets what lies under the object that goes, and for the server the
+three stayed under the browser.
 
-Known-bad: with `child.parent = self` removed from `BrowserContextDispatcher`,
+Known-bad: with `server.adopt(child, self)` removed from `BrowserContextDispatcher`,
 the registry test fails; with `released` removed from the context, the list test
 and the census fail; with the artifact's `released` removed, the artifact test
 fails.

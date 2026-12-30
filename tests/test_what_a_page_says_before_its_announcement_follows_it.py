@@ -148,6 +148,7 @@ def _popup(born):
     page.frame = frame
     # REGISTERED, AS THE SERVER LEAVES IT: the registry writes marks of its own on a dispatcher, and the state of a page must not share
     # their names.
+    page.parent = None
     Server().register(page)
     return page, told
 
