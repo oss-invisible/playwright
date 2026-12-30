@@ -72,6 +72,9 @@ class _Handler(BaseHTTPRequestHandler):
         page = self.server.pages.get(url.path)      # type: ignore[attr-defined]
         if url.path == "/before":
             self._send(200, b"", [("Content-Type", "text/plain")])
+        elif url.path == "/held.js":            # a document that asks for it stands in its head until the test lets it go
+            self.server.let_go.wait(DEADLINE_S)     # type: ignore[attr-defined]
+            self._send(200, b"", [("Content-Type", "text/javascript")])
         elif page is None:
             self._send(404)
         else:
@@ -91,6 +94,7 @@ class _Pages(LocalServer):
     def __init__(self, pages: dict[str, str]):
         super().__init__(("127.0.0.1", 0), _Handler)
         self.pages, self.reports, self._open, self._changed = pages, [], 0, threading.Condition()
+        self.let_go = threading.Event()
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def process_request(self, request: Any, client_address: Any) -> None:
@@ -146,6 +150,7 @@ def _serving(pages: dict[str, str]):
     try:
         yield server
     finally:
+        server.let_go.set()
         server.shutdown()
         server.server_close()
 
@@ -669,3 +674,191 @@ def test_a_drag_of_small_moves_enters_what_the_mouse_of_a_person_enters(firefox_
 
         readings = iter(mine)
         _among_retail(lambda: next(readings), retail, len(mine), 2, 5)
+
+
+# ------------------------------------------------------------------------------------------------ an input no document takes
+
+def _answered(call: Callable[[], Any]) -> str:
+    try:
+        call()
+    except Exception as error:  # noqa: BLE001  the kind of the error is the reading
+        return type(error).__name__
+    return "no error"
+
+
+def _ours_and_stock(firefox_binary: str, read: Callable[[Any], Any]) -> tuple[Any, Any]:
+    """The same steps by the client on ours and by the client of Playwright on its own Firefox."""
+    with launch_case(firefox_binary, CASE) as browser:
+        mine = read(browser)
+    print("ours %s" % (mine,), flush=True)
+    with stock_client()() as playwright:
+        stock = playwright.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
+        try:
+            theirs = read(stock)
+        finally:
+            stock.close()
+    print("stock %s" % (theirs,), flush=True)
+    return mine, theirs
+
+
+#: A frame of the page's own site. ``/blank`` waits in its head for a script the server keeps, so it has nothing laid out. It tells that it stands at once, by a beacon: its fetches may wait for
+#: that script.
+KEYED_FRAME = """<!doctype html><meta charset=utf-8><script>
+for (const type of ['keydown', 'keyup']) addEventListener(type, e => parent.heard.push(type + ' ' + e.key), true);
+navigator.sendBeacon('/report', JSON.stringify({stands: location.pathname}));
+</script>%s<body><input id=i></body>"""
+KEYED = {"/top": "<!doctype html><meta charset=utf-8><script>window.heard = [];</script><body><iframe src=/ready></iframe>",
+         "/ready": KEYED_FRAME % "", "/blank": KEYED_FRAME % "<script src=/held.js></script>"}
+
+
+def _typed_to_a_blank_frame(browser: Any) -> dict[str, Any]:
+    def stands(path: str) -> Callable[[list], bool]:
+        return lambda reports: {"stands": path} in reports
+
+    with _serving(KEYED) as server, _client_page(browser) as page:
+        page.goto(server.url("/top"))
+        server.until(stands("/ready"), "the frame never loaded")
+        page.frames[1].focus("#i")
+        page.evaluate("() => { frames[0].location.replace('/blank'); }")
+        server.until(stands("/blank"), "the blank frame never stood")
+        page.wait_for_function("() => frames[0].performance.now() > 300")       # past the 100 ms at which Firefox lets a document take what a person does
+        answer = _answered(lambda: page.keyboard.press("a"))
+        server.let_go.set()
+        page.wait_for_function("() => frames[0].document.readyState === 'complete'")
+        page.keyboard.press("b")
+        page.wait_for_function("() => heard.includes('keyup b')")
+        return {"answer": answer, "heard": page.evaluate("() => heard")}
+
+
+def test_a_key_to_a_blank_frame_of_the_site_is_lost_as_on_stock(firefox_binary):
+    """Firefox gives a key to nobody while the frame that has the focus has nothing laid out (``PresShell::EventHandler::GetFrameForHandlingEventWith``): the key of a person is lost too, and the
+    client of Playwright on its own Firefox answers that it was pressed."""
+    mine, theirs = _ours_and_stock(firefox_binary, _typed_to_a_blank_frame)
+    assert theirs["heard"][-2:] == ["keydown b", "keyup b"], "BROKEN CONTROL: the frame, once it is ready, heard %s on stock" % theirs["heard"]
+    assert mine == theirs, "a key to a blank frame of the site: ours %s, Playwright's own Firefox %s" % (mine, theirs)
+
+
+#: The script of the frame, of another site, works for a second from its birth: no input is served before.
+JUMPED = {
+    "/top": """<!doctype html><meta charset=utf-8><style>body{margin:0}iframe{position:absolute;left:20px;top:20px;width:300px;height:220px;border:0}
+div{position:absolute;left:360px;top:20px;width:60px;height:40px;background:#ccc}</style><iframe></iframe><div draggable=true>drag</div><script>
+window.heard = [];
+addEventListener('message', e => heard.push(e.data));
+addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', 'x'));
+window.go = n => { heard = []; document.querySelector('iframe').src = 'http://localhost:' + location.port + '/works?' + n; };
+</script>""",
+    "/works": """<!doctype html><meta charset=utf-8><script>
+addEventListener('dragover', e => e.preventDefault(), true);
+addEventListener('drop', e => { e.preventDefault(); parent.postMessage('drop ' + (e.clientX < 150 ? 'left' : 'right'), '*'); }, true);
+addEventListener('load', () => requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage('shown', '*'))));
+navigator.sendBeacon('/report', JSON.stringify({stands: location.search}));
+for (const end = performance.now() + 1000; performance.now() < end;);
+</script><body style='margin:0;height:220px'>""",
+}
+#: Four loads: one is enough to lose the drop, and stock loses it in every one.
+JUMPS = 4
+
+
+def _dragged_in_one_jump(browser: Any) -> dict[str, Any]:
+    """A drag of one jump to the left of the frame while its script works, then one of several moves to its right once it is ready, which is the control and comes after everything of the first."""
+    answers, heard = [], 0
+
+    def drag(page: Any, x: int, steps: int) -> None:
+        page.mouse.move(390, 40)
+        page.mouse.down()
+        page.mouse.move(x, 100, steps=steps)
+        page.mouse.up()
+
+    with _serving(JUMPED) as server, _client_page(browser) as page:
+        page.goto(server.url("/top"))
+        for number in range(JUMPS):
+            page.evaluate("n => go(n)", number)
+            server.until(lambda reports, number=number: {"stands": "?%d" % number} in reports, "the frame never stood")
+            answers.append(_answered(lambda: drag(page, 120, 1)))
+            page.wait_for_function("() => heard.includes('shown')")
+            page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")      # and the page has drawn it, or the pointer is still on the page
+            drag(page, 250, 5)
+            page.wait_for_function("() => heard.includes('drop right')")
+            heard += "drop left" in page.evaluate("() => heard")
+    return {"answers": answers, "drops": heard}
+
+
+def test_a_drag_of_one_jump_to_a_frame_at_work_is_no_worse_than_on_stock(firefox_binary):
+    """No hand drags in one jump. Playwright's own Firefox answers that it did and drops nothing."""
+    mine, theirs = _ours_and_stock(firefox_binary, _dragged_in_one_jump)
+    assert mine["answers"] == theirs["answers"] and mine["drops"] >= theirs["drops"], "a drag of one jump: ours %s, Playwright's own Firefox %s" % (mine, theirs)
+
+
+# ------------------------------------------------------------------------------------------------ the page a press leads to
+
+#: ``/from`` tells that it is ready once it has drawn 3 frames and 100 ms have passed since it began to load: before, Firefox drops what a person does (see :data:`DRAG_PAGE`).
+PRESSED = {
+    "/from": """<!doctype html><meta charset=utf-8><title>from</title><style>body{margin:0}#t{position:fixed;left:200px;top:150px;width:200px;height:100px}</style><button id=t>go</button><script>
+""" + TELL + """
+addEventListener('mousedown', e => {
+  sessionStorage.down = performance.timeOrigin + e.timeStamp;
+  sessionStorage.served = performance.timeOrigin + performance.now();
+  location.href = '/to' + location.search;
+}, true);
+t.addEventListener('mousemove', e => { if (e.clientX === 300) navigator.sendBeacon('/report', JSON.stringify({over: location.search})); });
+addEventListener('load', () => {
+  let frames = 0;
+  const draw = () => requestAnimationFrame(() => ++frames >= 4 && performance.now() >= 200
+      ? tell({ready: location.search, place: [window.mozInnerScreenX, window.mozInnerScreenY, devicePixelRatio]}) : draw());
+  draw();
+});
+</script>""",
+    "/to": """<!doctype html><meta charset=utf-8><title>to</title><script>
+const ran = performance.timeOrigin + performance.now();
+""" + TELL + """
+const t = performance.getEntriesByType('navigation')[0];
+addEventListener('load', () => tell({to: location.search, asked: t.requestStart, answered: t.responseStart,
+  born: performance.timeOrigin - sessionStorage.down, ran: ran - sessionStorage.down,
+  'born, from the handler': performance.timeOrigin - sessionStorage.served, 'ran, from the handler': ran - sessionStorage.served}));
+</script><p>next</p>""",
+}
+#: The presses of each browser whose median is compared.
+PRESSES = 20
+#: ``timeStamp`` is on the step of the clock of Windows (15.6 ms) on both systems of ours and on retail for Windows alone: on Linux the time starts where the page serves the press.
+FROM_THE_PRESS = ("born", "ran") if WINDOWS else ()
+FROM_THE_HANDLER = ("born, from the handler", "ran, from the handler")
+
+
+def test_the_page_a_press_leads_to_is_born_as_soon_as_after_the_mouse_of_a_person(firefox_binary, monkeypatch, record_property):
+    """From the press, as the page that is left reads it (``timeStamp``) and as it serves it, to the birth of the next document and to its first script."""
+    def read(server: _Pages, goto: Callable[[str], Any], press: Callable[[dict], Any]) -> dict[str, float]:
+        rows = []
+        for number in range(PRESSES):
+            query = "?%d" % number
+            goto(server.url("/from" + query))
+            server.until(lambda reports, query=query: any(isinstance(r, dict) and r.get("ready") == query for r in reports), "the first page never loaded")
+            press(next(r for r in server.reports if isinstance(r, dict) and r.get("ready") == query))
+            server.until(lambda reports, query=query: any(isinstance(r, dict) and r.get("to") == query for r in reports), "the press led nowhere")
+            rows.append(next(r for r in server.reports if isinstance(r, dict) and r.get("to") == query))
+        record_property("rows", json.dumps([[round(row[what]) for what in ("born", "asked", "answered", "ran", *FROM_THE_HANDLER)] for row in rows]))
+        return {what: round(statistics.median(row[what] for row in rows), 1) for what in FROM_THE_PRESS + FROM_THE_HANDLER}
+
+    with launch_case(firefox_binary, CASE) as browser, _serving(PRESSED) as server, _client_page(browser, viewport=VIEWPORT) as page:
+        mine = read(server, page.goto, lambda told: page.mouse.click(300, 200, delay=90))
+    print("ours %s" % mine, flush=True)
+    session = RetailSession(retail_executable(), 1.0, reads_focus=True)
+    session.warm = True
+    with session, _hand_on(session, monkeypatch) as hand, _serving(PRESSED) as server:
+        session.set_inner_size((VIEWPORT["width"], VIEWPORT["height"]))
+        driver = RetailDriver(session)
+
+        def press(told: dict) -> None:
+            left, top, scale = told["place"]
+            _to_the_front()
+            for x, y in ((600, 500), (450, 350), (310, 210), (300, 200)):
+                hand.move((left + x) * scale, (top + y) * scale)
+                time.sleep(PACE_S)
+            server.until(lambda reports: any(isinstance(r, dict) and r.get("over") == told["ready"] for r in reports), "the pointer never came to its place on the button")
+            hand.button(True)
+            time.sleep(0.09)
+            hand.button(False)
+
+        theirs = read(server, driver.goto, press)
+    line = "ms from the press to the birth of the next document and to its first script: ours %s, the mouse of a person %s" % (mine, theirs)
+    print(line, flush=True)
+    assert all(abs(mine[what] - theirs[what]) <= max(10.0, 0.1 * theirs[what]) for what in theirs), line
