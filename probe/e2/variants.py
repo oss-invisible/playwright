@@ -35,15 +35,12 @@ VARIANTS = {
     "ours": (),
     # probe/e1: today, the head
     "b": (),
-    # probe/e1: gp11 with the network tap never started (gp11nn), gp13 and gp13 with the tap never started (gp13nn).
-    # Their texts in the file
-    "gp11nn": (),
-    "gp13": (),
-    "gp13nn": (),
+    # probe/e1: gp14, the form proposed: the quiet document and the popups told apart in the parent. Its texts in the file
+    "gp14": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "gp11nn", "gp13", "gp13nn")}
+TEXTS = {key: key for key in ("b", "gp14")}
 #: hands out the counts and zeroes them
 COUNTS_OUT = b"\nServices.obs.addObserver(s => { s.QueryInterface(Ci.nsISupportsString).data = JSON.stringify(globalThis.__e2n || {}); globalThis.__e2n = {}; }, 'e2-fn');\n"
 

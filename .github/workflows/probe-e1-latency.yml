@@ -1,13 +1,11 @@
 name: probe-e1-latency
 
-# Twenty frames of the page's own site, loaded in a new window: alone (frame-many) and after a first page was used
-# (frame-second). Three Windows machines and two Linux, forty visits: gp13, gp13 with the network tap never started
-# (gp13nn), gp11 with the network tap never started (gp11nn) and Mozilla's release, every site in a process of its own.
-# gp13 is gp11 without piece 3, without putting off the events of the frames and with the popups said as today. Then the
-# scenes of the events on one Windows and one Linux machine: today's engine, gp13 and Playwright as published. The
-# package is the one of the line with the server that holds what lies under an object. The texts of the copies are not
-# in this repository: they are read at a fixed commit of the private one, used and removed in the same step. Every job
-# has a short round first.
+# The scenes of the events of pages with frames, popups and navigations, on one Windows and one Linux machine: today's
+# engine, gp14 and Playwright as published. gp14 is gp11 without piece 3, without putting off the events of the frames,
+# and with the popups told apart in the parent: the address of a new window said without a request is not a commit of
+# its first document. The package is the one of the line with the server that holds what lies under an object. The texts
+# of the copies are not in this repository: they are read at a fixed commit of the private one, used and removed in the
+# same step. A short round first.
 
 on:
   push:
@@ -27,7 +25,7 @@ env:
   WRAPPER_REF: a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: a077aeeb2b81c29baa4dcc4ab4576ebb1ea948b8
+  VARIANTS_SHA: ac87f7df1ac13e7f34cab23f3e13a4b19f0ed342
 
 jobs:
   trials:
@@ -37,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [frame-second, frame-many, events]
+        scenario: [events]
         leg: [win-x86_64, linux-x86_64]
         machine: [1, 2, 3]
         exclude:
@@ -159,7 +157,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp11nn|gp13|gp13nn|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp14|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -241,7 +239,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp13 stock)
+          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp14 stock)
           export E2_ROUNDS=1 E2_SCENES="written written_frame written_slow newborn newborn_init position cold_console cold_pageerror cold_websocket cold_dcl_state cold_viewport cold_worker cold_selector popup_bare popup_url popup_written"
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
@@ -251,10 +249,10 @@ jobs:
           grep '^EVENTS ' "$RUNNER_TEMP/smoke.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > smoke.log || true
           cut -c1-600 smoke.log
           echo "EVENTS rows: $(wc -l < smoke.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/smoke.out" || true)"
-          # red: a set_content, newborn or popup scene of gp13 that did not run or has a timeout; an action by selector
+          # red: a set_content, newborn or popup scene of gp14 that did not run or has a timeout; an action by selector
           # that did not do what it does in the release
           red=0
-          for copy in gp13; do
+          for copy in gp14; do
             for scene in written written_frame written_slow newborn newborn_init popup_bare popup_url popup_written; do
               line="$(grep "^EVENTS $scene $copy x" smoke.log || true)"
               if [ -z "$line" ] || grep -q TimeoutError <<< "$line"; then echo "RED $scene $copy"; red=1; fi
@@ -271,7 +269,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp13 stock)
+          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp14 stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else
