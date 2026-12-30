@@ -1,7 +1,8 @@
 """Readings that were once filed as differences and are not: each is read here on our browser and on a real Firefox 162 of the same run, so that the day one becomes a difference the case is red.
 
 ONE ROAD ON BOTH SIDES. A command of the client is compared with the gesture of a person who means the same: the button of the toolbar for ``go_back``, the address bar for ``goto``, the mouse of the system
-for ``page.mouse``, a browser nobody drives for a prompt the client accepts. The server is told by the page itself (``sendBeacon``), so no case waits for a fixed time.
+for ``page.mouse``, a browser nobody drives for a prompt the client accepts. The server is told by the page itself (``sendBeacon``), so no case waits for a fixed time; the moves of a drag
+leave at the pace of a hand.
 
 WHAT IS ASKED OF A READING WITH TWO ANSWERS. Where retail itself does not always read the same, ours is read a fixed number of times, never again, and each of its readings has to be among those retail gave in
 this run; retail is read until it has given each of ours, within a fixed number of readings."""
@@ -607,38 +608,26 @@ for (const type of ['pointerdown', 'mousedown', 'pointermove', 'mousemove', 'poi
   }, true);
 addEventListener('load', () => {
   const since = performance.getEntriesByType('navigation')[0].domInteractive;
-  let frames = 0, ready = false;
-  const draw = () => requestAnimationFrame(() => {
-    if (ready) navigator.sendBeacon('/report', '["drew"]');
-    else if (++frames >= 3 && performance.now() - since >= 100) ready = navigator.sendBeacon('/report', '["takes input"]');
-    draw();
-  });
+  let frames = 0;
+  const draw = () => requestAnimationFrame(() => ++frames >= 3 && performance.now() - since >= 100 ? navigator.sendBeacon('/report', JSON.stringify(['takes input'])) : draw());
   draw();
 });
 </script>"""}
 FROM, TO, AWAY, STEP = (100, 80), (460, 80), (700, 500), 5
 VIEWPORT = {"width": 1200, "height": 700}
+#: Between two moves made with the button down, and between the last one and its release, as a hand makes them.
+PACE_S, RELEASE_S = 0.01, 0.1
 
 
 def _drag(server: _Pages, move: Callable[[float, float], Any], press: Callable[[bool], Any], got: Callable[[], list]) -> str:
-    """One road of moves, each made once, and the page has drawn a frame before the next; the first once the document takes input.
+    """One road of moves for both sides. Before the button each move is heard by the page before the next; the first once the document takes input.
 
-    The page says itself that it drew: while a drag of the system is on, a browser may answer nothing that is asked of it.
-
-    Up to the birth of the drag the page hears every move. A drag of the system is born between two moves, and the one made while it is born reaches nobody: from there no
-    move is waited for by itself, but the page has heard the drag at the end of the road before the button is let go."""
-    def born(reports: list) -> bool:
-        return any(told[0] == "dragstart" for told in reports)
-
-    def drew(reports: list) -> int:
-        return sum(told == ["drew"] for told in reports)
-
+    From the press to the release nothing is asked of the browser and nothing is waited for: the moves leave ``PACE_S`` apart. While a drag of the system is on, a Firefox
+    on Windows may answer nothing that is asked of it and draw no frame. The page is read once it has told that the drag ended."""
     def moved(x: float, y: float) -> None:
         before = len(server.reports)
         move(x, y)
-        server.until(lambda reports: born(reports) or any(len(told) == 2 and abs(told[1] - x) <= 1 for told in reports[before:]), "no report of the move to %s" % ((x, y),))
-        seen = drew(server.reports)         # one of the next may have left before the move reached the page: the third is of a frame after it
-        server.until(lambda reports: drew(reports) >= seen + 3, "no frame drawn after the move to %s" % ((x, y),))
+        server.until(lambda reports: any(len(told) == 2 and abs(told[1] - x) <= 1 for told in reports[before:]), "no report of the move to %s" % ((x, y),))
 
     server.wait_for("takes input")
     moved(*AWAY)
@@ -646,8 +635,9 @@ def _drag(server: _Pages, move: Callable[[float, float], Any], press: Callable[[
     press(True)
     server.wait_for("mousedown")
     for x in range(FROM[0] + STEP, TO[0] + 1, STEP):
-        moved(x, FROM[1])
-    server.until(lambda reports: any(told[0] in ("dragenter", "dragover") and abs(told[1] - TO[0]) <= 1 for told in reports), "the drag never reached %s" % (TO,))
+        move(x, FROM[1])
+        time.sleep(PACE_S)
+    time.sleep(RELEASE_S)
     press(False)
     server.wait_for("dragend")
     return " ".join(got())
