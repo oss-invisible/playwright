@@ -10868,6 +10868,17 @@
   "added": "2026-12-30"
  },
  {
+  "test": "tests/test_a_stroke_that_goes_nowhere_takes_no_time.py::test_a_hand_that_is_already_there_does_not_wait",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A mouse.click where the pointer already is stood still for a second and a half: the one waypoint of a stroke that goes nowhere was read as a stroke with no times (F594)",
+  "fix": "oss-invisible/playwright@1f34a836c13541704a4ce754d1a405d53033953f",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
+ },
+ {
   "test": "tests/test_a_bar_takes_its_room_from_the_page_e2e.py::test_a_bar_takes_its_room_from_the_page",
   "os": [
    "linux",

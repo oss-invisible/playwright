@@ -118,6 +118,7 @@ Input:
   before, on Windows, it could stay trapped after the browser process was killed.
 - The mouse now reaches its target when the movement ends; before, it usually stopped one pixel short and took one late
   step, which a page could read from the event times.
+- `page.mouse.click()` or `page.mouse.move()` to the point where the pointer already is no longer waits a second and a half first.
 
 Events and order:
 - `page.on("websocket")` now fires, with frames, errors and close; before, it never did.
