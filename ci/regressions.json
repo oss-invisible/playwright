@@ -10855,5 +10855,38 @@
   "fix": "oss-invisible/engine@f3e89cecacf0fb643ff0f27b276e3563bc45c02c",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_a_reload_back_and_forward_send_the_users_act_as_the_buttons_do_e2e.py::test_the_server_reads_sec_fetch_user_as_in_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The client's reload, go_back and go_forward left out Sec-Fetch-User, which retail Firefox sends for them (F551)",
+  "fix": "oss-invisible/engine@51b7fcf0e091ff18c14fb62909bb726241a28f52",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_a_reload_back_and_forward_send_the_users_act_as_the_buttons_do_e2e.py::test_a_page_behind_stays_behind_through_reload_and_back",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The client's reload brought a page behind to the front, which no command of Firefox that reloads a tab does (F551)",
+  "fix": "oss-invisible/engine@51b7fcf0e091ff18c14fb62909bb726241a28f52",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_a_reload_back_and_forward_send_the_users_act_as_the_buttons_do_e2e.py::test_back_stops_the_running_script_and_forward_loads_the_page_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The client's go_back waited for the script that was running instead of stopping it, as Firefox's Back does (F551)",
+  "fix": "oss-invisible/engine@51b7fcf0e091ff18c14fb62909bb726241a28f52",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
  }
 ]
