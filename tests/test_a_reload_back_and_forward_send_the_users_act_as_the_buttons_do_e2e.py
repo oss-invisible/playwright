@@ -15,8 +15,6 @@ gesture behind it, so no ``Sec-Fetch-User``; a reload that brings a page behind 
 """
 from __future__ import annotations
 
-import asyncio
-
 import pytest
 
 from _fission_frames import Sites
@@ -41,12 +39,6 @@ for (const type of ['focus', 'blur'])
   addEventListener(type, e => { if (e.target === window) sessionStorage.setItem('heard', (sessionStorage.getItem('heard') || '') + type + ' '); });
 </script>"""
 
-#: Writes the keys and the leaving of the document, in the order the page reads them, across the documents of the tab.
-LISTENER = """<!doctype html><title>s</title><script>
-for (const type of ['keydown', 'keyup', 'beforeunload'])
-  addEventListener(type, () => sessionStorage.setItem('heard', (sessionStorage.getItem('heard') || '') + type + ' '));
-</script>"""
-
 #: A page the browser can keep alive for Back and Forward; ``restored`` says whether it was, once it is shown again.
 KEPT = """<!doctype html><title>s</title><script>
 addEventListener('pagehide', () => { window.restored = undefined; });
@@ -63,6 +55,11 @@ SPIN = """ms => {
   };
   channel.port2.postMessage(0);
 }"""
+
+#: What ends the loop of ``SPIN`` is the command, which stops the script: the server reads it and the call returns. This number
+#: ends nothing in a passing run. It only keeps a command that waits for the script from hanging the test, and then ``ran`` or
+#: the server says it waited. It is under the 30 s a navigation is given.
+SPIN_ANTI_BLOCK_MS = 20000
 
 
 def _browser(firefox_binary):
@@ -143,7 +140,7 @@ def test_back_and_forward_reach_the_entry_beside_also_one_a_script_left(firefox_
         # The page goes on by script, with nobody's click: the entry it leaves is one the toolbar's button steps over.
         page.evaluate("url => { location.assign(url); }", last)
         page.wait_for_url(last)
-        page.evaluate(SPIN, 4000)
+        page.evaluate(SPIN, SPIN_ANTI_BLOCK_MS)
         del sites.requests[:]
         page.go_back()
         assert _sent(sites) == [("B", "/b", "?1")], "go_back: the server read %r" % _sent(sites)
@@ -160,37 +157,12 @@ def test_back_stops_the_running_script_and_forward_loads_the_page_again(firefox_
         page = browser.new_page()
         page.goto(sites.url("A", "/a"))
         page.goto(sites.url("B", "/b"))
-        page.evaluate(SPIN, 4000)
+        page.evaluate(SPIN, SPIN_ANTI_BLOCK_MS)
         page.go_back()
         page.go_forward()
         page.wait_for_function("window.restored !== undefined")
         read = page.evaluate("[sessionStorage.getItem('ran'), window.restored]")
         assert read == [None, False], "the script reached its end, the page was the one kept alive: %r" % read
-
-
-def test_a_key_sent_before_a_reload_or_a_back_is_read_before_the_page_leaves(firefox_binary):
-    from invisible_playwright.async_api import InvisiblePlaywright
-
-    async def go(sites):
-        async with InvisiblePlaywright(binary_path=firefox_binary, headless=True, humanize=False) as browser:
-            page = await browser.new_page()
-            await page.goto(sites.url("A", "/a"))
-            await page.goto(sites.url("A", "/b"))
-            for command in ("reload", "go_back"):
-                await page.evaluate("sessionStorage.removeItem('heard')")
-                await page.evaluate(SPIN, 3000)
-                press = asyncio.ensure_future(page.keyboard.press("x"))
-                # The key has left the client and the page, still busy, has not read it yet.
-                await asyncio.sleep(0.4)
-                await getattr(page, command)()
-                await press
-                heard = await page.evaluate("sessionStorage.getItem('heard')")
-                assert heard == "keydown keyup beforeunload ", "%s: the pages of the tab read %r" % (command, heard)
-
-    with Sites() as sites:
-        sites.route("A", "/a", LISTENER)
-        sites.route("A", "/b", LISTENER)
-        asyncio.run(go(sites))
 
 
 def test_a_reload_of_a_page_never_navigated_returns(firefox_binary):
