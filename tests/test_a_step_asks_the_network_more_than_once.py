@@ -311,32 +311,6 @@ def test_the_processes_of_an_ended_command_are_gone_when_the_next_try_starts(net
     assert not hanging.child_runs(), "the child of the ended command still runs: it can still write in the repository"
 
 
-def _alive(pid):
-    if os.name == "nt":
-        import ctypes
-
-        kernel = ctypes.WinDLL("kernel32")
-        kernel.OpenProcess.restype = ctypes.c_void_p
-        kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
-        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-        handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
-        if not handle:
-            return False
-        try:
-            return kernel.WaitForSingleObject(handle, 0) == 0x102  # WAIT_TIMEOUT: still running
-        finally:
-            kernel.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    stat = Path("/proc/%d/stat" % pid)
-    try:
-        return stat.read_text(encoding="utf-8", errors="replace").rsplit(")", 1)[1].split()[0] not in "ZX"
-    except OSError:
-        return not Path("/proc/self").exists()
-
-
 # A parent and a child that holds 50 MB and says its pid: the tree of a command that hangs, without the repository of the cases above.
 PARENT_AND_CHILD = ("import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', \"import os, time; held = b'x' * (50 << 20); print(os.getpid(), flush=True); time.sleep(120)\"], "
                     "stdin=subprocess.DEVNULL); time.sleep(120)")
@@ -345,9 +319,17 @@ ENDS = 10
 
 
 def _ended_now(pid):
-    """A question to ask once the tree is ended: has the process `pid` ended, with no wait? On Windows its handle is opened now, while it runs."""
+    """A question to ask once the tree is ended: has the process `pid` ended, with no wait? It is taken now, while it runs."""
     if os.name != "nt":
-        return lambda: not _alive(pid)
+        process = psutil.Process(pid)
+
+        def gone():
+            try:
+                return not process.is_running() or process.status() == psutil.STATUS_ZOMBIE
+            except psutil.NoSuchProcess:
+                return True
+
+        return gone
     import ctypes
 
     kernel = ctypes.WinDLL("kernel32")
