@@ -37,6 +37,7 @@ EXPECTED = {
     "wrapper.e2e.stock_twin.select": {"stock_firefox": True, "needs_retail": ["linux", "windows"]},
     "wrapper.e2e.stock_twin.tooltip": {"stock_firefox": True, "needs_retail": ["linux", "windows"]},
     "wrapper.e2e.stock_twin.popup_blocker": {"needs_retail": ["linux", "windows"]},
+    "wrapper.e2e.stock_twin.withdrawn": {"stock_firefox": True, "needs_retail": ["linux", "windows"]},
     "wrapper.e2e.stock_twin.ice": {"needs_retail": ["linux", "windows"]},
     "wrapper.e2e.stock_twin.first_request": {"needs_retail": ["linux", "windows"]},
     "wrapper.e2e.stock_twin.frame_start": {"needs_retail": ["linux", "windows"]},

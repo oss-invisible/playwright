@@ -136,6 +136,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.popup_blocker (fourth file): the same steps on retail Firefox and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_low_screen_frames_its_window_as_retail_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.low_screen: retail Firefox 162 on the runner's own screen set to a low resolution and ours declaring it; it changes the display of the runner, so it has its own Windows row"),
+    "tests/test_what_was_withdrawn_reads_as_a_real_firefox_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.withdrawn: the same steps on retail Firefox 162 and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_tooltip_opens_at_the_pointer_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.tooltip: the same steps on a reference (Playwright's own Firefox, or retail Firefox 162 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_position_lands_inside_the_border_as_on_stock_e2e.py":

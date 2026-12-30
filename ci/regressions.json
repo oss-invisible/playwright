@@ -10855,5 +10855,16 @@
   "fix": "oss-invisible/engine@f3e89cecacf0fb643ff0f27b276e3563bc45c02c",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_what_was_withdrawn_reads_as_a_real_firefox_e2e.py::test_a_restart_asked_of_a_driven_browser_tells_its_page_what_a_retail_browser_that_quits_tells",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A driven browser asked to restart did not tell its page what a browser that quits tells it (F567)",
+  "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
  }
 ]
