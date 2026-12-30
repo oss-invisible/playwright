@@ -1,12 +1,12 @@
 name: probe-e1-latency
 
-# Twenty frames of the page's own site, born in one job: today, gp10, gp10 without the wait of the events of the frames
-# and Mozilla's release, four Windows machines and two Linux, the page opened alone (frame-many) and after another one
-# was used (frame-second). What a client hears, today against both and against Playwright as published, is a job of its
-# own on one machine of each system (its short round also runs gp9). Machine 2 also reads the history.length of the
-# first page of a new tab. The client is the one of the line that is measured, with one change for the copies
-# (probe/e2/ask_frame.py). The texts of the copies are not in this repository: they
-# are read at a fixed commit of the private one, used and removed in the same step. Every job has a short round first.
+# Twenty frames of the page's own site, born in one job: gp10 with its one correction (gp10c), gp11, gp11 without
+# piece 3 (gp11n3) and Mozilla's release, four Windows machines and two Linux, the page opened alone (frame-many) and
+# after another one was used (frame-second). What a client hears, gp11 against today and against Playwright as
+# published, is a job of its own on one machine of each system (its short round also runs gp10, which is there to show
+# what gp11 puts right, and gp10c). The client is the one of the line that is measured, with one change for the copies
+# (probe/e2/ask_frame.py). The texts of the copies are not in this repository: they are read at a fixed commit of the
+# private one, used and removed in the same step. Every job has a short round first.
 
 on:
   push:
@@ -26,7 +26,7 @@ env:
   WRAPPER_REF: e2bbfb8e36fe524aaa5d7420bd23eb9e164dead2
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: a6d975d4c7b3ba835a015e3289c203dcd505ae0f
+  VARIANTS_SHA: 39a078330b00f6f2cb0efe9834fb2fed880815f2
 
 jobs:
   trials:
@@ -162,7 +162,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp9|gp10|gp10nd|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp10|gp10c|gp11|gp11n3|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -244,8 +244,8 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp9 gp10 gp10nd stock)
-          export E2_ROUNDS=1 E2_SCENES="written written_frame written_slow newborn newborn_init position cold_console cold_pageerror cold_websocket cold_dcl_state cold_viewport cold_worker"
+          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp10 gp10c gp11 stock)
+          export E2_ROUNDS=1 E2_SCENES="written written_frame written_slow newborn newborn_init position cold_console cold_pageerror cold_websocket cold_dcl_state cold_viewport cold_worker cold_selector popup_bare popup_url popup_written"
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           else
@@ -254,13 +254,17 @@ jobs:
           grep '^EVENTS ' "$RUNNER_TEMP/smoke.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > smoke.log || true
           cut -c1-600 smoke.log
           echo "EVENTS rows: $(wc -l < smoke.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/smoke.out" || true)"
-          # red: a set_content or newborn scene of a gp10 copy that did not run or has a timeout (gp9 is there to show it)
+          # red: a set_content, newborn or popup scene of gp10c or gp11 that did not run or has a timeout; an action by
+          # selector that did not do what it does in the release (gp10 is there to show it)
           red=0
-          for copy in gp10 gp10nd; do
-            for scene in written written_frame written_slow newborn newborn_init; do
+          for copy in gp10c gp11; do
+            for scene in written written_frame written_slow newborn newborn_init popup_bare popup_url popup_written; do
               line="$(grep "^EVENTS $scene $copy x" smoke.log || true)"
               if [ -z "$line" ] || grep -q TimeoutError <<< "$line"; then echo "RED $scene $copy"; red=1; fi
             done
+            line="$(grep "^EVENTS cold_selector $copy x" smoke.log || true)"
+            want='click:None hover:None check:None dblclick:None sub:None got:checked,click,dbl,over,sub-click'
+            if ! grep -qF "$want" <<< "$line"; then echo "RED cold_selector $copy"; red=1; fi
           done
           if grep -q '^EVENTS launch ' smoke.log; then echo "RED launch"; red=1; fi
           [ "$red" = 0 ]
@@ -270,7 +274,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp10 gp10nd stock)
+          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp11 stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else
@@ -286,25 +290,3 @@ jobs:
         with:
           name: events-${{ matrix.leg }}
           path: events.log
-      - name: The history of the first page of a new tab
-        if: matrix.machine == 2 && matrix.scenario == 'frame-many' && !cancelled()
-        timeout-minutes: 22
-        shell: bash
-        run: |
-          set -uo pipefail
-          cmd=(timeout 20m python probe/e2/first_tab.py b gp10)
-          if [ "$RUNNER_OS" = Windows ]; then
-            "${cmd[@]}" > "$RUNNER_TEMP/history.out" 2>&1 || true
-          else
-            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/history.out" 2>&1 || true
-          fi
-          # only the HISTORY rows (numbers and words of the navigation) leave the machine
-          grep '^HISTORY ' "$RUNNER_TEMP/history.out" > history.log || true
-          cut -c1-600 history.log
-          echo "HISTORY rows: $(wc -l < history.log), other lines held back: $(grep -cv '^HISTORY ' "$RUNNER_TEMP/history.out" || true)"
-          [ -s history.log ]
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: matrix.machine == 2 && matrix.scenario == 'frame-many' && !cancelled()
-        with:
-          name: history-${{ matrix.leg }}
-          path: history.log

@@ -91,7 +91,8 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp6": "gp6", "ours-gp6ab": "gp6ab",
         "ours-gp7": "gp7", "ours-gp7ab": "gp7ab",
         "ours-gp9": "gp9", "ours-gp9nn": "gp9nn",
-        "ours-gp10": "gp10", "ours-gp10nd": "gp10nd"}
+        "ours-gp10": "gp10", "ours-gp10nd": "gp10nd",
+        "ours-gp10c": "gp10c", "ours-gp11": "gp11", "ours-gp11n3": "gp11n3"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -101,14 +102,14 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd")
+CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
 FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-bare")
-#: twenty frames born in one job: today, gp10, gp10 without the wait of the events of the frames, Mozilla's release.
+#: twenty frames born in one job: gp10 with its one correction, gp11, gp11 without piece 3, Mozilla's release.
 #: frame-second is the same page opened while a first one, the same, has been used: a title and a click
-MANY_ARMS = ("ours-b", "ours-gp10", "ours-gp10nd", "retail")
+MANY_ARMS = ("ours-gp10c", "ours-gp11", "ours-gp11n3", "retail")
 #: an arm that only says what a part is worth: without a number it does not make the run red
 LIMIT_ARMS = ()
 #: with --profile, on frame-many: the arms recorded, and ours-gp5n, gp5 with a call counter in every function of the
@@ -1566,7 +1567,7 @@ def long_page(scenario, machine, failed):
             if total:
                 row(kind="check", scenario=scenario, machine=machine, arm=arm, with_actor=made, documents=total)
         for arm in arms:    # nothing is asked of the page of the twenty frames: with gp10 no document of it has an actor
-            if scenario == "frame-many" and arm.startswith("ours-gp10") and (actors[arm][0] or not actors[arm][1]):
+            if scenario == "frame-many" and arm.startswith(("ours-gp10", "ours-gp11")) and (actors[arm][0] or not actors[arm][1]):
                 RED.append("actor")
         if "ours-ba" in marionettes and "ours-ba" not in failed.arms:
             said = marionettes["ours-ba"].session.call("chrome", "WebDriver:ExecuteScript", {"script": SWEEPS_JS, "args": []})
@@ -1628,6 +1629,11 @@ PARTS = (
     ("gp10 - today", "ours-gp10", "ours-b"),
     ("TOTAL gp10nd - release", "ours-gp10nd", "retail"),
     ("what the wait of the events of the frames is worth (gp10 - gp10nd)", "ours-gp10", "ours-gp10nd"),
+    ("TOTAL gp10c - release", "ours-gp10c", "retail"),
+    ("TOTAL gp11 - release", "ours-gp11", "retail"),
+    ("TOTAL gp11n3 - release", "ours-gp11n3", "retail"),
+    ("the pieces of gp11 (gp11 - gp10c)", "ours-gp11", "ours-gp10c"),
+    ("what piece 3 is worth (gp11 - gp11n3)", "ours-gp11", "ours-gp11n3"),
     ("TOTAL gp7 - release", "ours-gp7", "retail"),
     ("TOTAL gp7ab - release", "ours-gp7ab", "retail"),
     ("gp7 - today", "ours-gp7", "ours-b"),

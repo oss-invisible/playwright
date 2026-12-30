@@ -3,7 +3,7 @@
 The copy ``stock`` is not a copy: Playwright as published with its own Firefox. It is launched first and every copy is
 compared with it too (``compare-stock``). The scenes ``cold_*`` load each round a host never loaded before, so that the
 first document of a new process is asked, and declare to the client only what each one names. A copy whose name starts
-with ``gp9`` or ``gp10`` runs with ``E2_ASK_FRAME`` set (ask_frame.py).
+with ``gp9``, ``gp10`` or ``gp11`` runs with ``E2_ASK_FRAME`` set (ask_frame.py).
 
 ``frames_events.py <folder of the copies> <reference> <copy>...``. Each scene is loaded ROUNDS times with each copy. Lines: ``EVENTS <scene>
 <copy> x<times> <sequence>`` for every distinct sequence, then for every copy against the reference ``SAME`` or ``DIFF`` three ways:
@@ -366,6 +366,14 @@ def cold_page(path, query, port):
     at_of = "const at=p=>p.coords.latitude.toFixed(4)+','+p.coords.longitude.toFixed(4);"
     return {
         "/cold-leaf": "<p>leaf</p>",
+        "/cold-selector": ("<script>window.got=[];const saw=n=>{if(!window.got.includes(n))window.got.push(n)};"
+                           "addEventListener('message',e=>saw(e.data));</script>"
+                           "<button id=b onclick=\"saw('click')\">b</button>"
+                           "<div id=h onmouseover=\"saw('over')\" style='width:80px;height:30px'>h</div>"
+                           "<input id=c type=checkbox onchange=\"saw('checked')\">"
+                           "<div id=d ondblclick=\"saw('dbl')\" style='width:80px;height:30px'>d</div>"
+                           "<iframe name=s style='width:200px;height:100px;border:0' src='%s/cold-selector-sub'></iframe>" % other),
+        "/cold-selector-sub": "<button id=b onclick=\"parent.postMessage('sub-click','*')\">sub</button>",
         "/cold-reads": "<script>document.title='saw-'+window.__init;</script>" + framed("cold-reads-sub"),
         "/cold-reads-sub": "<script>document.title='saw-'+window.__init;</script><p>sub</p>",
         "/cold-noisy": noisy % ("top", "top") + framed("cold-noisy-sub"),
@@ -513,6 +521,19 @@ def cold_click(page, base, said):
     said.append("got:%s" % asked(page.main_frame, "() => window.clicked === 'click' && window.clicked"))
 
 
+def cold_selector(page, base, said):
+    """The actions by selector on a document that was loaded before the first of them."""
+    page.goto(cold_url(base, "selector"))
+    page.wait_for_timeout(SETTLE_MS)
+    said.append("click:%s" % told(lambda: page.click("#b")))
+    said.append("hover:%s" % told(lambda: page.hover("#h")))
+    said.append("check:%s" % told(lambda: page.check("#c")))
+    said.append("dblclick:%s" % told(lambda: page.dblclick("#d")))
+    said.append("sub:%s" % told(lambda: page.frame_locator("iframe[name=s]").locator("#b").click()))
+    page.wait_for_timeout(SETTLE_MS)
+    said.append("got:%s" % asked(page.main_frame, "() => window.got.slice().sort().join(',') || 'none'"))
+
+
 #: the scenes that drive the browser by themselves
 ALONE = {"newborn": newborn, "newborn_init": newborn_init, "position": position, "dialog_asked": lambda browser, base: dialog(browser, base, True),
          "dialog_unasked": lambda browser, base: dialog(browser, base, False),
@@ -522,7 +543,7 @@ ALONE = {"newborn": newborn, "newborn_init": newborn_init, "position": position,
          "cold_dcl_url": cold(cold_frame_dcl("slowframe", 0.0, "url")),
          "cold_dcl_mid": cold(cold_frame_dcl("midframe", DEFER_S, "state")),
          "cold_viewport": cold(cold_viewport), "cold_worker": cold(cold_worker(True)),
-         "cold_worker_unheard": cold(cold_worker(False)), "cold_click": cold(cold_click)}
+         "cold_worker_unheard": cold(cold_worker(False)), "cold_click": cold(cold_click), "cold_selector": cold(cold_selector)}
 
 
 #: scene -> what the client does after the first goto has settled; a scene without one only waits
@@ -779,7 +800,7 @@ def launched(copy, folder, exe):
     from invisible_playwright import InvisiblePlaywright
 
     os.environ["INVISIBLE_SEAL_FILE"] = str(folder / ("%s.seal.json" % copy))
-    if copy.startswith(("gp9", "gp10")):
+    if copy.startswith(("gp9", "gp10", "gp11")):
         os.environ["E2_ASK_FRAME"] = "1"
     with InvisiblePlaywright(seed=4321, binary_path=str(folder / copy / exe), headless=True,
                              extra_prefs=dict(PREFS)) as browser:
