@@ -10,6 +10,7 @@ window the user sees and on the one of a hidden session, with the declared viewp
 from __future__ import annotations
 
 import sys
+from functools import partial
 
 import pytest
 
@@ -95,12 +96,12 @@ def test_a_window_out_of_fullscreen_is_the_declared_one(firefox_binary, width, h
         for _ in range(2):
             seen = page.evaluate("() => window.resizes")
             page.click("button")
-            assert wait_for(page, lambda: page.evaluate(ENTERED, seen)), "the page did not enter fullscreen: %r" % read()
+            assert wait_for(page, partial(page.evaluate, ENTERED, seen)), "the page did not enter fullscreen: %r" % read()
             page.evaluate(ROUND_TRIP)
             settled(page, read)
             seen = page.evaluate("() => window.resizes")
             page.evaluate("() => { document.exitFullscreen(); }")
-            assert wait_for(page, lambda: page.evaluate(LEFT, seen)), "the page did not leave fullscreen: %r" % read()
+            assert wait_for(page, partial(page.evaluate, LEFT, seen)), "the page did not leave fullscreen: %r" % read()
             page.evaluate(ROUND_TRIP)
             after.append(settled(page, read))
 
