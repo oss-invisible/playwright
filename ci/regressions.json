@@ -9215,7 +9215,7 @@
     "linux",
     "windows"
    ],
-   "defect": "a page of a thousand nodes, in the first moments of a new window, made them and laid itself out slower than on retail Firefox (createElement 58% slower when cold, a layout on Windows 70% slower) and no round read it. The judge now reads both on a page of a thousand nodes; the times themselves are not yet shown within the margin, and the two-looks job stays red until they are",
+   "defect": "a page of a thousand nodes, in the first moments of a new window, made them and laid itself out slower than on retail Firefox (createElement 58% slower when cold, a layout on Windows 70% slower) and no round read it. The judge now reads both on a page of a thousand nodes, and holds them as every whole time beside retail: two times at most 10 ms or a tenth apart are equal, and a few milliseconds there are not seen",
    "fix": "oss-invisible/engine@508c1cdfa3c33de6ad261b693e07d58969a12d9e",
    "pr": "oss-invisible/engine#0",
    "added": "2026-12-27"

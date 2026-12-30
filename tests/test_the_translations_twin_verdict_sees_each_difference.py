@@ -113,8 +113,8 @@ def test_the_ceiling_of_a_new_page_under_windows_follows_the_time_of_retail(tmp_
     assert records.red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
-@pytest.mark.parametrize("name, retail_ms, longer, red", [("dom_content_loaded", 9.5, 7.95, False), ("load", 16.0, 8.6, False), ("dom_content_loaded", 8.0, 0.0, True),
-                                                          ("load", 13.0, 0.0, True)], ids=["dcl-slow-job-51823879333", "load-slow-job-51823879333", "dcl-gone", "load-gone"])
+@pytest.mark.parametrize("name, retail_ms, longer, red", [("dom_content_loaded", 9.5, 7.95, False), ("load", 16.0, 8.6, False), ("dom_content_loaded", 80.0, 0.0, True),
+                                                          ("load", 130.0, 0.0, True)], ids=["dcl-slow-job-51823879333", "load-slow-job-51823879333", "dcl-gone", "load-gone"])
 def test_the_ceilings_of_the_same_page_under_windows_follow_the_time_of_retail(tmp_path, monkeypatch, name, retail_ms, longer, red):
     """The job of run 51823879333 was red on ceilings in ms: its machine is slower, and as a ratio to retail it reads what is declared. The shares, noises and margins are the ones that job was judged
     with, of ci/two-looks.json at 5007b5c27, written here: the file of the tree holds what is declared of the version under test, which may declare no difference at all."""
@@ -127,7 +127,7 @@ def test_the_ceilings_of_the_same_page_under_windows_follow_the_time_of_retail(t
 
 def test_the_longer_gap_the_published_version_has_on_the_same_page_under_windows_is_green(tmp_path, monkeypatch):
     cfg = records.declared("windows/same-page", "longest_gap")
-    arms = {"retail": {"longest_gap": 6.0}, "published": {"longest_gap": 7.0}, "candidate": {"longest_gap": 7.0}}
+    arms = {"retail": {"longest_gap": 120.0}, "published": {"longest_gap": 140.0}, "candidate": {"longest_gap": 140.0}}      # a sixth and 20 ms longer than retail on both
     assert not records.red_of(tmp_path, monkeypatch, cfg, lambda machine: arms)
 
 

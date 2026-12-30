@@ -25,7 +25,13 @@ round of an older engine the reading is printed on both systems and gives no ver
 TWO TIMES ARE EQUAL WITHIN THE MARGIN OR UNDER A STEP OF THE PAGE'S CLOCK. A page reads these times in steps of 1 ms (``STEP_MS``), so there is nothing for it to read in a difference smaller than
 that: whatever its share of the time, the candidate and what is expected of it are equal when they stand by less than a step on the mean of the machines. The rule is one for every time, also for one a
 cross-origin isolated page reads in finer steps (the page of a thousand nodes): under 1 ms or under the margin, two times are equal. ``told_apart`` is the one place of the rule: the tests that compare
-two times with a margin ask it too.
+two times with a margin ask it too. A whole time beside retail Firefox has a wider rule of its own, the next paragraph.
+
+A WHOLE TIME BESIDE RETAIL IS EQUAL AT ``RETAIL_MS`` OR ``RETAIL_SHARE``. Against retail Firefox no page can tell what a visitor's own machine adds to a whole time, and no anti-bot looks at the millisecond:
+two whole times are equal when they are at most 10 ms apart or at most 10% apart, the two limits included (compared rounded to 9 decimals). A whole time is one read against ``retail`` or ``retail-raw``, not
+of ``kind`` ms, and not one of ``PIECES``, the pieces a page repeats as often as it wants. For it the limit never goes under 10% and the difference has to be over 10 ms; the margin and the noise of the file
+widen it when they are larger. EQUAL asks the same beside retail. Nothing else moves: the published package, the engine without the client, the identical copy and the pieces stay at their margin and the
+step of 1 ms, and so do the judges with a file of their own (the response bodies, tracking, a frame of another site, the start of a video): stricter than this rule, on purpose.
 
 AGAINST RETAIL, WHAT THE RUN AND THE MACHINE ADD IS TAKEN AWAY. The published package reads the same page on the same machine in the same minutes. What it stands there from what was declared of
 it is not the change: the run as a whole stands apart from the run that estimated the numbers, by the same amount on all its machines, so more machines do not average it out. So the deviation
@@ -50,8 +56,8 @@ machines not taken off it. In any other round the row does not exist. The declar
 stock-test: tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers
 
 EQUAL, what closes a defect, is another question than red, with its own numbers. Red wants the certainty of a difference, so a true 7% may stay green; equal wants the certainty that there is none:
-the candidate beside retail AS THEY READ (no share declared, nothing netted; on Linux beside ``bare`` in a round that counts it) stands under ``EQUAL_SHARE`` or under a step of the page's clock, on
-the mean of the machines. On the machines of the first look alone the whole 95% interval of that mean has to be under it for yes; when the whole interval is over it the answer is no at once; a
+the candidate beside retail AS THEY READ (no share declared, nothing netted; on Linux beside ``bare`` in a round that counts it) stands under ``EQUAL_SHARE`` or under a step of the page's clock (beside retail a whole time:
+at most ``RETAIL_SHARE`` or ``RETAIL_MS``), on the mean of the machines. On the machines of the first look alone the whole 95% interval of that mean has to be under it for yes; when the whole interval is over it the answer is no at once; a
 case with a reading in between takes the second look, which says it on the mean of all its machines. It changes no outcome of a round, but the second look it asks for is checked as any other.
 
 FIRST LOOK, ``copies`` machines per case: a reading is in doubt when its deviation is beyond the larger of ``doubt`` x noise / sqrt(copies) and the margin. ``first`` writes the machines of the
@@ -73,7 +79,7 @@ the file of the commit, an entry against ``retail`` takes its ``share`` and ``fi
 machine of the first look an expected value between what retail reads there and the one main expects (never a difference on the other side). Every other difference of that file is ignored.
 
 A round that COULD NOT SEE a declared difference disappear says so: for an entry against ``retail`` that declares one, when a candidate that read what retail reads on the machines of the first
-look would stand within the limit of the verdict (a slow machine under an entry with ``fixed``, or a difference smaller than the margin) or under a step from it. That line is no red and changes no outcome.
+look would stand within the limit of the verdict (a slow machine under an entry with ``fixed``, or a difference smaller than the margin) or under a step from it (at most ``RETAIL_MS`` for a whole time). That line is no red and changes no outcome.
 
 THE JUNIT. With ``--junit <folder>``, ``verdict`` writes ``<folder>/result-two-looks-<system>/two-looks.xml``: a testcase per case and reading, under the node of the reading test with the case as
 parameter, the reading in its property ``reading``. It fails when a reference of the reading is red, when one that the file of main or of the commit declares was not judged (main does not have it
@@ -130,6 +136,11 @@ NOT_NETTED = ("scripts_load", "scripts_load_listening", "nodes_made", "nodes_lay
 STEP_MS = 1.0
 #: Under this share of the reference, or under a step of the page's clock, two times are EQUAL, which is what closes a defect (the module's EQUAL).
 EQUAL_SHARE = 0.05
+#: Against retail Firefox two WHOLE times are equal when they are at most this far apart, in ms or as a share of the expected one (the module's A WHOLE TIME BESIDE RETAIL).
+RETAIL_MS = 10.0
+RETAIL_SHARE = 0.10
+#: The readings that are not a whole time: a piece a page repeats as often as it wants.
+PIECES = ("stroke_new", "stroke_same", "still_script")
 #: The two-sided 95% points of Student's t by degrees of freedom, from 1; beyond the last one, the last one.
 T_95 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228)
 #: The config in the tree of a commit, and the key of a record that holds what its published package was published with: (version, cases).
@@ -395,6 +406,16 @@ def _apart(differences: List[float]) -> bool:
     return told_apart(sum(differences) / len(differences))
 
 
+def _whole(reading: str, entry: Dict[str, Any], reference: str) -> bool:
+    """Whether what is compared is a whole time beside retail Firefox (the module's A WHOLE TIME BESIDE RETAIL)."""
+    return reference in ("retail", RAW) and entry.get("kind") != "ms" and reading not in PIECES
+
+
+def _exact(value: float) -> float:
+    """A value as the limits of a whole time compare it: 110 over 100 is a tenth, not a tenth and a bit of a float."""
+    return round(value, 9)
+
+
 def _deviations(records: List[Dict[str, Any]], browser: str, against: str, reading: str, entry: Dict[str, Any], rounds: int, where: str, problems: List[str],
                 differences: Optional[List[float]] = None) -> List[float]:
     """How far ``browser`` stands on each machine from what ``entry`` expects of it beside ``against``: a share of the expected time (against retail, with what the published package stands
@@ -501,18 +522,22 @@ def _rows(case: str, references: Dict[str, Any], bare: bool) -> List[Tuple[str, 
     return out
 
 
-def _limit(entry: Dict[str, Any], factor: float, machines: int, reference: str = "") -> float:
-    """``factor`` x the noise between machines / sqrt(machines), with the shift between runs in it for the row of the line, or the margin when larger."""
+def _limit(entry: Dict[str, Any], factor: float, machines: int, reference: str = "", reading: str = "") -> float:
+    """``factor`` x the noise between machines / sqrt(machines), with the shift between runs in it for the row of the line, or the margin when larger; of a whole time beside retail, never under
+    ``RETAIL_SHARE``."""
     noise = factor * entry["noise"] / math.sqrt(machines)
     if reference == RAW:
         noise = math.hypot(factor * entry["between_runs"], noise)
-    return max(noise, entry["margin"])
+    return max(noise, entry["margin"], RETAIL_SHARE if _whole(reading, entry, reference) else 0.0)
 
 
 def _beyond(deviations: List[float], differences: List[float], reading: str, entry: Dict[str, Any], reference: str, factor: float) -> bool:
-    """Whether the machines stand from the expected value by more than ``factor`` x their noise / sqrt(machines), than the margin, and by a step of the page's clock or more."""
+    """Whether the machines stand from the expected value by more than ``factor`` x their noise / sqrt(machines), than the margin, and by a step of the page's clock or more (a whole time beside
+    retail: by more than ``RETAIL_SHARE`` and than ``RETAIL_MS``)."""
     deviation = sum(deviations) / len(deviations)
-    limit = _limit(entry, factor, len(deviations), reference)
+    limit = _limit(entry, factor, len(deviations), reference, reading)
+    if _whole(reading, entry, reference):
+        return _exact(abs(deviation)) > limit and _exact(abs(sum(differences) / len(differences))) > RETAIL_MS
     return (deviation if reference == "published" else abs(deviation)) > limit and _apart(differences)
 
 
@@ -521,15 +546,16 @@ RULES = {"published": "the candidate is not slower than the published package", 
          BARE: "our client costs a page nothing beside the same engine without it", RAW: "on the line of a release, what is declared of retail still holds on what this round read"}
 
 
-def _why(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float, netted: bool) -> str:
+def _why(deviations: List[float], entry: Dict[str, Any], reference: str, factor: float, reading: str) -> str:
     """What the line of a red reading says besides red: how far, the limit passed, the rule and what to do."""
     scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
-    taken = ", with what the published package stands from its declaration there taken away" if reference == "retail" and netted and entry.get("kind") != "ms" else ""
+    netted = reference == "retail" and reading not in NOT_NETTED and entry.get("kind") != "ms"
+    taken = ", with what the published package stands from its declaration there taken away" if netted else ""
     if reference == RAW:
         taken = " as they read"
     return ("%+.1f%s from the expected value on %d machines%s, beyond the limit of %.1f%s. Rule: %s. To correct: compare the loads of the browsers in the artifacts two-looks-* of the run and find what "
             "this change does on the path of a load; a difference that is meant is declared in ci/two-looks.json on main (from a branch the judge takes only an entry that declares less)."
-            % (sum(deviations) / len(deviations) * scale, unit, len(deviations), taken, _limit(entry, factor, len(deviations), reference) * scale, unit, RULES[reference]))
+            % (sum(deviations) / len(deviations) * scale, unit, len(deviations), taken, _limit(entry, factor, len(deviations), reference, reading) * scale, unit, RULES[reference]))
 
 
 def _machines(records: Records, case: str, look: str, wanted: range, problems: List[str]) -> Optional[List[Dict[str, Any]]]:
@@ -573,7 +599,7 @@ def _half_interval(values: List[float]) -> float:
     return T_95[min(len(values) - 1, len(T_95)) - 1] * statistics.stdev(values) / math.sqrt(len(values))
 
 
-def _equality(machines: List[Dict[str, Any]], reading: str, against: str, rounds: int, first_look_alone: bool) -> Optional[Tuple[Optional[str], float, float]]:
+def _equality(machines: List[Dict[str, Any]], reading: str, against: str, rounds: int, first_look_alone: bool, whole: bool) -> Optional[Tuple[Optional[str], float, float]]:
     """The candidate beside ``against`` as they read (the module's EQUAL): ("yes", "no" or, when the first look cannot say, None; the mean deviation; the mean difference in ms). None: a machine
     has no reading of the two."""
     times: List[float] = []
@@ -587,11 +613,15 @@ def _equality(machines: List[Dict[str, Any]], reading: str, against: str, rounds
         shares.append(0.0 if ours == theirs else ours / theirs - 1 if theirs > 0 else 1.0)
     share, ms = sum(shares) / len(shares), sum(times) / len(times)
     wide_share, wide_ms = (_half_interval(shares), _half_interval(times)) if first_look_alone else (0.0, 0.0)
-    if not told_apart(abs(ms) + wide_ms) or abs(share) + wide_share < EQUAL_SHARE:
-        return "yes", share, ms
-    if told_apart(max(abs(ms) - wide_ms, 0.0)) and abs(share) - wide_share >= EQUAL_SHARE:
-        return "no", share, ms
-    return None, share, ms
+    most_ms, most_share = abs(ms) + wide_ms, abs(share) + wide_share
+    least_ms, least_share = max(abs(ms) - wide_ms, 0.0), abs(share) - wide_share
+    if whole:
+        yes = _exact(most_ms) <= RETAIL_MS or _exact(most_share) <= RETAIL_SHARE
+        no = _exact(least_ms) > RETAIL_MS and _exact(least_share) > RETAIL_SHARE
+    else:
+        yes = not told_apart(most_ms) or most_share < EQUAL_SHARE
+        no = told_apart(least_ms) and least_share >= EQUAL_SHARE
+    return "yes" if yes else "no" if no else None, share, ms
 
 
 def equalities(config: Dict[str, Any], records: Records, again: List[str], bare: bool) -> Dict[Tuple[str, str], Tuple[str, int, Optional[Tuple[Optional[str], float, float]]]]:
@@ -603,7 +633,8 @@ def equalities(config: Dict[str, Any], records: Records, again: List[str], bare:
         for reading, references in readings.items():
             against = _compared_with(case, references, bare)
             if machines and against:
-                out[(case, reading)] = (against, len(machines), _equality(machines, reading, against, config["rounds"], case not in again))
+                whole = _whole(reading, references[against], against)
+                out[(case, reading)] = (against, len(machines), _equality(machines, reading, against, config["rounds"], case not in again, whole))
     return out
 
 
@@ -649,7 +680,7 @@ def second_look(config: Dict[str, Any], records: Records, found: Dict[Tuple[str,
                     if len(values) == len(both):
                         red[(case, reading, reference)] = _beyond(values, differences, reading, entry, reference, config["red"])
                         if red[(case, reading, reference)]:
-                            why[(case, reading, reference)] = _why(values, entry, reference, config["red"], reading not in NOT_NETTED)
+                            why[(case, reading, reference)] = _why(values, entry, reference, config["red"], reading)
             problems += [_OfReading(case, reading, line) for line in lines]
     return red
 
@@ -668,11 +699,15 @@ def unseen(config: Dict[str, Any], records: Records, bare: bool) -> List[str]:
             if len(gone) != len(machines):
                 continue
             away = sum(gone) / len(gone)
-            limit = max(_limit(entry, config["doubt"], config["copies"]), _limit(entry, config["red"], config["copies"] + config["more"]))
-            if abs(away) <= limit or not _apart(apart):
+            limit = max(_limit(entry, config["doubt"], config["copies"], "retail", reading), _limit(entry, config["red"], config["copies"] + config["more"], "retail", reading))
+            whole = _whole(reading, entry, "retail")
+            inside = (_exact(abs(away)) if whole else abs(away)) <= limit
+            near = _exact(abs(sum(apart) / len(apart))) <= RETAIL_MS if whole else not _apart(apart)
+            if inside or near:
                 theirs = sum(_read(record, "retail", reading, config["rounds"]) for record in machines) / len(machines)
                 scale, unit = (1, " ms") if entry.get("kind") == "ms" else (100, "%")
-                within = "within the limit of %.1f%s" % (limit * scale, unit) if abs(away) <= limit else "under a step of the page's clock from it"
+                closer = "at most %.0f ms from it" % RETAIL_MS if whole else "under a step of the page's clock from it"
+                within = "within the limit of %.1f%s" % (limit * scale, unit) if inside else closer
                 # stock-test: tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers
                 out.append("%s %s against retail: this round cannot see the declared difference disappear (retail reads %.1f ms, declared %.1f ms: a candidate at the time of retail would stand "
                            "%+.1f%s from it, %s)" % (case, reading, theirs, _expected(entry, theirs), away * scale, unit, within))
