@@ -1,5 +1,10 @@
 """The events a client hears of pages with frames, popups and navigations, and what it can ask after them, with copies of the engine.
 
+The copy ``stock`` is not a copy: Playwright as published with its own Firefox. It is launched first and every copy is
+compared with it too (``compare-stock``). The scenes ``cold_*`` load each round a host never loaded before, so that the
+first document of a new process is asked, and declare to the client only what each one names. A copy whose name starts
+with ``gp9`` runs with ``E2_ASK_FRAME`` set (ask_frame.py).
+
 ``frames_events.py <folder of the copies> <reference> <copy>...``. Each scene is loaded ROUNDS times with each copy. Lines: ``EVENTS <scene>
 <copy> x<times> <sequence>`` for every distinct sequence, then for every copy against the reference ``SAME`` or ``DIFF`` three ways:
 ``exact``, the whole sequence; ``frame``, the events of each frame among those of no frame; ``own``, the events of each frame alone and
@@ -10,6 +15,7 @@ leaves the machine (the copies run texts that are not published).
 """
 from __future__ import annotations
 
+import itertools
 import os
 import re
 import sys
@@ -17,9 +23,10 @@ import tempfile
 import threading
 import time
 from collections import Counter
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 #: E2_ROUNDS and E2_SCENES (names) make a short round
 ROUNDS = int(os.environ.get("E2_ROUNDS") or 3)
@@ -267,9 +274,177 @@ def newborn(browser, base):
     return sequence
 
 
+#: a number for every host a scene has not loaded yet
+HOSTS = itertools.count()
+
+
+def cold_url(base, name):
+    """``/cold-<name>`` on a host of 127.1/16 never loaded before, with the host of another such site in the query."""
+    port = urlsplit(base).port
+    a, b = next(HOSTS), next(HOSTS)
+    host, other = ["127.1.%d.%d" % (n // 250 + 1, n % 250 + 1) for n in (a, b)]
+    return "http://%s:%d/cold-%s?o=%s" % (host, port, name, other)
+
+
+def cold_page(path, query, port):
+    """The documents of the cold scenes; None for any other path."""
+    other = "http://%s:%d" % (parse_qs(query).get("o", ["127.0.0.2"])[0], port)
+    framed = lambda name: "<iframe name=s src='%s/%s'></iframe>" % (other, name)
+    noisy = "<script>console.log('first-%s');</script><script>throw new Error('boom-%s');</script><p>n</p>"
+    socket = "<script>new WebSocket('ws://'+location.host+'/socket-%s');</script><p>w</p>"
+    worker = "<script>new Worker('/worker.js');</script><p>k</p>"
+    return {
+        "/cold-leaf": "<p>leaf</p>",
+        "/cold-reads": "<script>document.title='saw-'+window.__init;</script>" + framed("cold-reads-sub"),
+        "/cold-reads-sub": "<script>document.title='saw-'+window.__init;</script><p>sub</p>",
+        "/cold-noisy": noisy % ("top", "top") + framed("cold-noisy-sub"),
+        "/cold-noisy-sub": noisy % ("sub", "sub"),
+        "/cold-socket": socket % "top" + framed("cold-socket-sub"),
+        "/cold-socket-sub": socket % "sub",
+        "/cold-slowframe": framed("slow-leaf"),
+        "/cold-midframe": framed("mid-leaf"),
+        "/cold-worker": worker + framed("cold-worker-sub"),
+        "/cold-worker-sub": worker,
+        "/cold-clicked": ("<script>addEventListener('message',e=>{window.clicked=e.data});</script>"
+                          "<iframe name=s style='position:absolute;left:0;top:0;width:200px;height:200px;border:0' "
+                          "src='%s/cold-clicked-sub'></iframe>" % other),
+        "/cold-clicked-sub": ("<body style='margin:0;height:200px'><script>addEventListener('mousedown',()=>parent.postMessage('down','*'));"
+                              "addEventListener('click',()=>parent.postMessage('click','*'));</script>"),
+    }.get(path)
+
+
+def told(of):
+    """What a call returns, or the type of its error."""
+    try:
+        return str(of())
+    except Exception as error:  # noqa: BLE001
+        return type(error).__name__
+
+
+def cold(body):
+    """One scene on a new page: ``body(page, base, said)`` writes what it saw."""
+    def scene(browser, base):
+        said = []
+        try:
+            page = browser.new_page()
+            try:
+                page.set_default_timeout(WAIT_MS)
+                body(page, base, said)
+            finally:
+                try:
+                    page.close()
+                except Exception:  # noqa: BLE001
+                    pass
+        except Exception as error:  # noqa: BLE001
+            said.append("ERROR %s" % type(error).__name__)
+        return " ".join(said)
+    return scene
+
+
+def cold_init(page, base, said):
+    page.add_init_script("window.__init = 'init'")
+    page.goto(cold_url(base, "reads"))
+    said.append("title:%s" % told(page.title))
+    said.append("read:%s" % told(lambda: page.evaluate("String(window.__init)")))
+    page.wait_for_timeout(SETTLE_MS)
+    for frame in page.frames[1:]:
+        said.append("sub-title:%s" % told(frame.title))
+
+
+def cold_eval(page, base, said):
+    page.goto(cold_url(base, "leaf"))
+    said.append("sum:%s" % told(lambda: page.evaluate("1 + 1")))
+    said.append("title:[%s]" % told(page.title))
+    said.append("content:%s" % ("leaf" in told(page.content)))
+
+
+def cold_heard(what):
+    """Only ``what`` is listened to, from before the goto: what the two documents say in their first lines."""
+    def body(page, base, said):
+        heard = []
+        if what == "console":
+            page.on("console", lambda message: heard.append("console:%s:%s" % (message.type, message.text)))
+        elif what == "pageerror":
+            page.on("pageerror", lambda error: heard.append("pageerror:%s" % error.message))
+        else:
+            def socket(ws):
+                path = urlsplit(ws.url).path
+                heard.append("websocket:%s" % path)
+                ws.on("close", lambda *_: heard.append("closed:%s" % path))
+            page.on("websocket", socket)
+        page.goto(cold_url(base, {"console": "noisy", "pageerror": "noisy", "websocket": "socket"}[what]))
+        page.wait_for_timeout(SETTLE_MS)
+        said.extend(sorted(heard) or ["silent"])
+    return body
+
+
+def cold_frame_dcl(name, not_before, how):
+    """The DOMContentLoaded of a frame of another site the client asked nothing of, waited for while its image is held."""
+    def body(page, base, said):
+        url = cold_url(base, name)
+        started = time.monotonic()
+        page.goto(url, wait_until="domcontentloaded")
+        while (len(page.frames) < 2 or not page.frames[-1].url.endswith("-leaf")) and time.monotonic() - started < SLOW_S:
+            page.wait_for_timeout(50)
+        frame = page.frames[-1]
+        if how == "state":
+            frame.wait_for_load_state("domcontentloaded")
+        else:
+            frame.wait_for_url(frame.url, wait_until="domcontentloaded")
+        spent = time.monotonic() - started
+        said.append("dcl:%s" % ("before" if spent < not_before else "early" if spent < SLOW_S / 2 else "late"))
+        frame.wait_for_load_state("load")
+        said.append("loaded:%s" % ("late" if time.monotonic() - started >= SLOW_S / 2 else "early"))
+    return body
+
+
+def cold_viewport(page, base, said):
+    size = "[innerWidth, innerHeight]"
+    page.set_viewport_size({"width": 800, "height": 600})
+    said.append("unused:%s" % told(lambda: page.evaluate(size)))
+    page.goto(cold_url(base, "leaf"))
+    page.set_viewport_size({"width": 640, "height": 480})
+    said.append("loaded:%s" % told(lambda: page.evaluate(size)))
+    context = page.context.browser.new_context()
+    try:
+        context.new_page()
+        second = context.new_page()
+        second.set_default_timeout(WAIT_MS)
+        second.goto(cold_url(base, "leaf"))
+        second.set_viewport_size({"width": 700, "height": 500})
+        said.append("second:%s" % told(lambda: second.evaluate(size)))
+    finally:
+        context.close()
+
+
+def cold_worker(listening):
+    def body(page, base, said):
+        heard = []
+        if listening:
+            page.on("worker", lambda worker: heard.append(urlsplit(worker.url).path))
+        page.goto(cold_url(base, "worker"))
+        page.wait_for_timeout(SETTLE_MS)
+        said.append("heard:%d workers:%d" % (len(heard), len(page.workers)))
+    return body
+
+
+def cold_click(page, base, said):
+    page.goto(cold_url(base, "clicked"))
+    page.wait_for_timeout(SETTLE_MS)
+    said.append("click:%s" % told(lambda: page.mouse.click(100, 100)))
+    said.append("got:%s" % asked(page.main_frame, "() => window.clicked === 'click' && window.clicked"))
+
+
 #: the scenes that drive the browser by themselves
 ALONE = {"newborn": newborn, "dialog_asked": lambda browser, base: dialog(browser, base, True),
-         "dialog_unasked": lambda browser, base: dialog(browser, base, False)}
+         "dialog_unasked": lambda browser, base: dialog(browser, base, False),
+         "cold_init": cold(cold_init), "cold_eval": cold(cold_eval), "cold_console": cold(cold_heard("console")),
+         "cold_pageerror": cold(cold_heard("pageerror")), "cold_websocket": cold(cold_heard("websocket")),
+         "cold_dcl_state": cold(cold_frame_dcl("slowframe", 0.0, "state")),
+         "cold_dcl_url": cold(cold_frame_dcl("slowframe", 0.0, "url")),
+         "cold_dcl_mid": cold(cold_frame_dcl("midframe", DEFER_S, "state")),
+         "cold_viewport": cold(cold_viewport), "cold_worker": cold(cold_worker(True)),
+         "cold_worker_unheard": cold(cold_worker(False)), "cold_click": cold(cold_click)}
 
 
 #: scene -> what the client does after the first goto has settled; a scene without one only waits
@@ -289,6 +464,16 @@ def site():
 
         def do_GET(self):
             path = urlsplit(self.path).path
+            document = cold_page(path, urlsplit(self.path).query, self.server.server_port)
+            if document is not None or path == "/worker.js":
+                body = (HEAD + document).encode() if document is not None else b"postMessage(1);"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8" if document is not None else "text/javascript")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if path in ("/nothing", "/file"):
                 self.send_response(204 if path == "/nothing" else 200)
                 self.send_header("Cache-Control", "no-store")
@@ -496,21 +681,44 @@ def trace_of(path, scene):
     return found
 
 
-def main():
+PREFS = {"dom.disable_open_during_load": False}
+
+
+@contextmanager
+def launched(copy, folder, exe):
+    """The browser of one copy, or of Playwright as published for ``stock``."""
+    os.environ.pop("E2_ASK_FRAME", None)
+    if copy == "stock":
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as playwright:
+            browser = playwright.firefox.launch(headless=True, firefox_user_prefs=dict(PREFS))
+            try:
+                yield browser
+            finally:
+                browser.close()
+        return
     from invisible_playwright import InvisiblePlaywright
 
+    os.environ["INVISIBLE_SEAL_FILE"] = str(folder / ("%s.seal.json" % copy))
+    if copy.startswith("gp9"):
+        os.environ["E2_ASK_FRAME"] = "1"
+    with InvisiblePlaywright(seed=4321, binary_path=str(folder / copy / exe), headless=True,
+                             extra_prefs=dict(PREFS)) as browser:
+        yield browser
+
+
+def main():
     folder, copies = Path(sys.argv[1]), sys.argv[2:]
     exe = "firefox.exe" if sys.platform == "win32" else "firefox"
     server, base, names = site()
     heard, traces = {}, {}
-    for copy in copies:
-        os.environ["INVISIBLE_SEAL_FILE"] = str(folder / ("%s.seal.json" % copy))
+    for copy in sorted(copies, key=lambda c: c != "stock"):
         handle, traces[copy] = tempfile.mkstemp(prefix="e2-trace-", suffix=".log")
         os.close(handle)
         os.environ["E2_TRACE"] = traces[copy]           # read by the parent process of a copy that writes a trace
         try:
-            with InvisiblePlaywright(seed=4321, binary_path=str(folder / copy / exe), headless=True,
-                                     extra_prefs={"dom.disable_open_during_load": False}) as browser:
+            with launched(copy, folder, exe) as browser:
                 for name in [n for n in names + list(ALONE) if not ONLY or n in ONLY]:
                     times_of = heard[name, copy] = Counter()
                     measured = []
@@ -528,20 +736,24 @@ def main():
         except Exception as error:  # noqa: BLE001
             say("launch %s %s" % (copy, type(error).__name__))
     for name in [n for n in names + list(ALONE) if not ONLY or n in ONLY]:
-        reference = heard.get((name, copies[0]), ())
-        for copy in copies[1:]:
-            mine = heard.get((name, copy), ())
-            said = []
-            own = False
-            for way, seen in COMPARED:
-                sides = [{seen(s) for s in side} for side in (reference, mine)]
-                same = sides[0] == sides[1] and bool(sides[0])
-                own = same if way == "own" else own
-                said.append("%s=%s" % (way, "SAME" if same else "DIFF"))
-            say("compare %s %s %s" % (name, copy, " ".join(said)))
-            if not own:
-                for line in trace_of(traces[copy], name)[:60]:
-                    say("trace %s %s %s" % (name, copy, line[:200]))
+        for word, against, others in (("compare", copies[0], copies[1:]),
+                                      ("compare-stock", "stock", [c for c in copies if c != "stock"])):
+            if against not in copies:
+                continue
+            reference = heard.get((name, against), ())
+            for copy in others:
+                mine = heard.get((name, copy), ())
+                said = []
+                own = False
+                for way, seen in COMPARED:
+                    sides = [{seen(s) for s in side} for side in (reference, mine)]
+                    same = sides[0] == sides[1] and bool(sides[0])
+                    own = same if way == "own" else own
+                    said.append("%s=%s" % (way, "SAME" if same else "DIFF"))
+                say("%s %s %s %s" % (word, name, copy, " ".join(said)))
+                if not own and word == "compare":
+                    for line in trace_of(traces[copy], name)[:60]:
+                        say("trace %s %s %s" % (name, copy, line[:200]))
     server.shutdown()
     sys.stdout.flush()
     os._exit(0)

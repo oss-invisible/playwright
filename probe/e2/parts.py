@@ -89,7 +89,8 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp5": "gp5", "ours-gp5n": "gp5n", "ours-gp5np": "gp5np",
         "ours-gp5bc": "gp5bc", "ours-gp5net": "gp5net", "ours-gp5mute": "gp5mute",
         "ours-gp6": "gp6", "ours-gp6ab": "gp6ab",
-        "ours-gp7": "gp7", "ours-gp7ab": "gp7ab"}
+        "ours-gp7": "gp7", "ours-gp7ab": "gp7ab",
+        "ours-gp9": "gp9", "ours-gp9nn": "gp9nn"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -99,13 +100,16 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab")
+CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
 FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-bare")
-#: twenty frames born in one job: today, gp7, gp7 without the explicit about:blank of a new window, Mozilla's release
-MANY_ARMS = ("ours-b", "ours-gp7", "ours-gp7ab", "retail")
+#: twenty frames born in one job: today, gp9, gp9 with no network observed at all (a limit, not a form), Mozilla's release.
+#: frame-second is the same page opened while a first one, the same, has been used: a title and a click
+MANY_ARMS = ("ours-b", "ours-gp9", "ours-gp9nn", "retail")
+#: an arm that only says what a part is worth: without a number it does not make the run red
+LIMIT_ARMS = ("ours-gp9nn",)
 #: with --profile, on frame-many: the arms recorded, and ours-gp5n, gp5 with a call counter in every function of the
 #: parent's driver, which is not recorded
 PROFILE_ARMS = ("ours-gp5", "ours-gp5n", "ours-bare", "retail")
@@ -127,7 +131,7 @@ WOPEN_ARMS = ("ours-b", "ours-bo", "ours-bare", "retail")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
 #: f290p-*, framep-*: the page of f290-*, frame-*, with the time of the pieces of one arm
 PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
-ARMS_OF = {"wopen": SCENE_ARMS, "long-same": SCENE_ARMS, "long-cold": SCENE_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FRAME_ARMS, "frame-many": MANY_ARMS, "frame-four": FRAME_ARMS, "raf-four": FRAME_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": COMMAND_ARMS, "start": START_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
+ARMS_OF = {"wopen": SCENE_ARMS, "long-same": SCENE_ARMS, "long-cold": SCENE_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FRAME_ARMS, "frame-many": MANY_ARMS, "frame-second": MANY_ARMS, "frame-four": FRAME_ARMS, "raf-four": FRAME_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": COMMAND_ARMS, "start": START_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
            "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS, "framep-same": PIECE_ARMS, "framep-script": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
@@ -137,7 +141,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"wopen": (16, 60), "long-cold": (10, 30), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 30), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (12, 36), "start": (8, 32), "append": (10, 30), "ask": (5, 20)}
+TURNS = {"wopen": (16, 60), "long-cold": (10, 30), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 30), "frame-second": (10, 30), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (12, 36), "start": (8, 32), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -1275,7 +1279,7 @@ def site_of(case, scenario):
         assert case.PAGE.count("<body>") == 1
         page = case.PAGE.replace("<body>", '<body><iframe src="/frame"></iframe>')
         return served(case, {"/page": page.encode("utf-8"), "/frame": b"<!doctype html><meta charset=utf-8><p>frame</p>"})
-    if scenario in ("frame-cross", "frame-many"):
+    if scenario in ("frame-cross", "frame-many", "frame-second"):
         assert case.PAGE.count("<body>") == 1 and "{port}" not in case.PAGE
         frames = '<iframe src="http://127.0.0.2:{port}/frame"></iframe>' if scenario == "frame-cross" else '<iframe src="/frame"></iframe>' * 20
         page = case.PAGE.replace("<body>", "<body>" + frames)
@@ -1301,7 +1305,7 @@ def long_page(scenario, machine, failed):
 
     arms = ARMS_OF[scenario]
     opening = scenario == "wopen"
-    same_page = scenario in ("wopen", "long-same", "hot-same", "frame-same", "frame-cross", "frame-many", "frame-script", "framep-same", "framep-script", "append")
+    same_page = scenario in ("wopen", "long-same", "hot-same", "frame-same", "frame-cross", "frame-many", "frame-second", "frame-script", "framep-same", "framep-script", "append")
     appending = scenario == "append"
     nodes = scenario == "nodes-new"
     raf = scenario == "raf-four"
@@ -1404,9 +1408,27 @@ def long_page(scenario, machine, failed):
         else:
             PROFILE["windows"][arm].append((asked, time.time() * 1000, pid, page.eval(TIMING_JS), which))
 
+    def first_page(arm, driver):
+        """frame-second: the same page opened before the measured one, and used."""
+        url = sites[arm].url("/page")
+        if arm in sessions:
+            driver.goto(url)
+            driver.session.call("content", "WebDriver:GetTitle", {})
+            driver.session.call("content", "WebDriver:ExecuteScript", {"script": "document.querySelector('p').click()", "args": []})
+            return
+
+        def steps():
+            pages[arm].goto(url)
+            pages[arm].title()
+            pages[arm].click("p")
+
+        own[arm].call(steps)
+
     def marionette_visit(arm, size):
         driver = drivers[arm] if arm in sessions else marionettes[arm]
         session = driver.session
+        if scenario == "frame-second":
+            first_page(arm, driver)
         with case._new_window(driver) as page:
             size_as_page(page, size)
             first = None
@@ -1598,6 +1620,10 @@ PARTS = (
     ("TOTAL gp3n - release", "ours-gp3n", "retail"),
     ("TOTAL gp4 - release", "ours-gp4", "retail"),
     ("gp3 - today", "ours-gp3", "ours-b"),
+    ("TOTAL gp9 - release", "ours-gp9", "retail"),
+    ("gp9 - today", "ours-gp9", "ours-b"),
+    ("TOTAL gp9nn - release", "ours-gp9nn", "retail"),
+    ("what observing the network is worth (gp9 - gp9nn)", "ours-gp9", "ours-gp9nn"),
     ("TOTAL gp7 - release", "ours-gp7", "retail"),
     ("TOTAL gp7ab - release", "ours-gp7ab", "retail"),
     ("gp7 - today", "ours-gp7", "ours-b"),
@@ -1693,7 +1719,7 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"long-cold": long_page, "f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "cmd-new": first_command, "start": start, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
+SCENARIOS = {"long-cold": long_page, "f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "frame-second": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "cmd-new": first_command, "start": start, "nodes-new": long_page, "ask": long_page, "wopen": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 
@@ -1732,7 +1758,8 @@ def main():
         without = ["all"]
     row(kind="note", scenario=args.scenario, machine=args.machine, arms_without_a_number=without, arms_failed=sorted(failed.arms), red=RED)
     sys.stdout.flush()
-    os._exit(1 if without or failed.arms or RED else 0)
+    red = [arm for arm in set(without) | set(failed.arms) if arm not in LIMIT_ARMS]
+    os._exit(1 if red or RED else 0)
 
 
 if __name__ == "__main__":
