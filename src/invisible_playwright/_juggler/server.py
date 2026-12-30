@@ -4890,7 +4890,7 @@ class PageDispatcher(Dispatcher):
         self._opener = opener
         super().__init__(server, context, initializer)
         self.emit("__adopt__", {"guid": self.frame.guid})
-        self.frame.parent = self
+        server.adopt(self.frame, self)
         # ⛔ AFTER the Page exists: an event that fires during construction
         # would name a guid the client has not been told about yet.
         self._install_events()
@@ -7391,12 +7391,12 @@ class BrowserContextDispatcher(Dispatcher):
             self.emit("__adopt__", {"guid": child.guid})
             # ⛔ ADOPTED ON THE WIRE, AND ADOPTED HERE TOO. They were announced
             # under the browser (the client needs a parent it already knows) and
-            # adopted by the context, and `dispose` forgets a subtree by walking
-            # `parent`: left at the browser, the three outlived every context
+            # adopted by the context, and `dispose` forgets what lies under the
+            # object that goes: left at the browser, the three outlived every context
             # that made them, three registry entries per context for the life of
             # the browser (measured at 500 contexts: 1,500). The page does the
             # same with its main frame. The wire does not change.
-            child.parent = self
+            server.adopt(child, self)
         self.pages: List[PageDispatcher] = []
         #: `listened`, the engine's copy of it and what the pages were told change together, one change at a time.
         self._listened_lock = threading.Lock()

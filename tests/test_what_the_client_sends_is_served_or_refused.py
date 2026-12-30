@@ -185,7 +185,7 @@ def _a_frame(switch, slow_mo_ms):
     """A frame registered on `switch`, below a browser launched with that `slow_mo`."""
     frame = FrameDispatcher.__new__(FrameDispatcher)
     frame.server, frame.guid, frame.disposed, frame.page, frame.detached = switch, "frame@1", False, None, False
-    frame.parent = types.SimpleNamespace(parent=None, slow_mo_ms=slow_mo_ms)
+    frame.parent = types.SimpleNamespace(parent=None, guid="browser@1", slow_mo_ms=slow_mo_ms)
     switch.register(frame)
     return frame
 

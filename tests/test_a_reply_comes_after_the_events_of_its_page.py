@@ -251,7 +251,8 @@ def test_closing_the_browser_ends_the_wait_for_an_event_that_never_comes():
     browser.begin_closing = browser.end_waits_of = lambda closing: None
     context.browser, context.pages, context._exposed = browser, [page], {}
     context.released = lambda: None
-    page.context, page.parent = context, context
+    page.context = context
+    page.server.adopt(page, context)
     page._close_lock, page._announced_closed, page._ended = threading.RLock(), False, threading.Event()
     page._detach_listeners = lambda: None
     gates = _choosers(page, wire)
