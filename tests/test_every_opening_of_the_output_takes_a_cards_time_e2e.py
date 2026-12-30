@@ -40,7 +40,7 @@ const run = async (ctx) => {
 };
 const fresh = async (options) => {
   const c = new AudioContext(options), ms = await run(c);
-  await sleep(0.2);
+  await sleep(0.5);
   await c.close();
   return ms;
 };
@@ -133,7 +133,7 @@ E_FRAME = """<!doctype html><meta charset=utf-8><script>
   const c = new AudioContext(), t = performance.now();
   await c.resume();
   const ms = performance.now() - t;
-  await new Promise(r => setTimeout(r, 200));
+  await new Promise(r => setTimeout(r, 500));
   await c.close();
   parent.postMessage(ms, '*');
 })();
