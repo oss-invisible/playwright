@@ -23,10 +23,11 @@ import _retail_reference
 from _fission_frames import Sites
 from _retail_reference import RetailSession, retail_executable
 from _stock_twin import Chrome
-from _waits import wait_until
+from _waits import open_by_key, wait_until
 from _window_origin import DEADLINE_S
 
-pytestmark = pytest.mark.e2e
+# The reference reads the focus with a real foreground window, and a desktop has one.
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 ENGINE = "firefox-80"
 SEED = 3
@@ -182,7 +183,8 @@ def _ours(binary, monkeypatch, url, readings, width, height, scale, headless=Fal
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     pin = {"screen.width": width, "screen.height": height, "screen.dpr": scale}
     with InvisiblePlaywright(seed=SEED, pin=pin, binary_path=binary, headless=headless, humanize=False, locale="en-US", **_marionette.launch()) as browser:
-        chrome = Chrome(browser.new_page())      # Marionette answers only once a window exists
+        first = browser.new_page()      # Marionette answers only once a window exists
+        chrome = Chrome(first)
         try:
             page = browser.new_page()
             page.goto(url + "?id=f&x=1")
@@ -209,7 +211,7 @@ class _JobDisplay:
 def _retail(monkeypatch, url, readings, scale, declared):
     """Retail Firefox in a window of ``declared`` device pixels, its first tab on ``url`` as page ``f``: ``(session, window)``."""
     monkeypatch.setattr(_retail_reference, "OwnDisplay", _JobDisplay)
-    with RetailSession(retail_executable(), scale) as session:
+    with RetailSession(retail_executable(), scale, reads_focus=True) as session:
         def script(source, args=()):
             return json.loads(session.call("chrome", "WebDriver:ExecuteScript", {"script": source, "args": list(args)})["value"])
 
@@ -263,7 +265,7 @@ def test_a_bar_takes_its_room_from_the_page(engine_at_least, firefox_binary, mon
 
             _, first = window.read("f", declared)
             with page.context.expect_page() as other:
-                page.click("#go")
+                open_by_key(page, "#go")
             _, second = window.read("f2", declared)
             new = browser.new_context().new_page()
             new.goto(url + "?id=c&x=1")
@@ -336,7 +338,7 @@ def test_a_window_shrunk_by_hand_and_maximized_again_holds_the_declared_size(eng
     with _screen(monkeypatch, width, height), _serving() as (url, readings), _ours(firefox_binary, monkeypatch, url, readings, width, height, scale) as (_, page, window):
         _, load = window.read("f", lambda chrome, said: window.is_declared(chrome))
         with page.context.expect_page() as other:
-            page.click("#go")
+            open_by_key(page, "#go")
         window.read("f2")
         window.chrome("f", "shrink")
         _, shrunk = window.read("f")
