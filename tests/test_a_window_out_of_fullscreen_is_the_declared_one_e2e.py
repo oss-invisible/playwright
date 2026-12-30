@@ -71,12 +71,13 @@ def window_of_the_page(display):
 
 @pytest.mark.parametrize("context_options", [{}, {"no_viewport": True}], ids=["declared-viewport", "no-viewport"])
 @pytest.mark.parametrize("hidden", [False, True], ids=["visible", "hidden"])
-@pytest.mark.parametrize("scale", [1.25, 1.5, 2.25])
-def test_a_window_out_of_fullscreen_is_the_declared_one(firefox_binary, scale, hidden, context_options):
+# The declared screen of each scale: Windows offers 225% only on a screen that keeps 800x600 effective pixels at it, so not on 1920x1080.
+@pytest.mark.parametrize("width,height,scale", [(1920, 1080, 1.25), (1920, 1080, 1.5), (3840, 2160, 2.25)], ids=["1.25", "1.5", "2.25"])
+def test_a_window_out_of_fullscreen_is_the_declared_one(firefox_binary, width, height, scale, hidden, context_options):
     assert sys.platform == "win32", "this file is run by the Windows rows of ci/required-suites.json only"
     from invisible_playwright import InvisiblePlaywright
 
-    pin = {"screen.width": 1920, "screen.height": 1080, "screen.dpr": scale}
+    pin = {"screen.width": width, "screen.height": height, "screen.dpr": scale}
     session = InvisiblePlaywright(seed=21, pin=pin, binary_path=firefox_binary, headless=hidden, humanize=False, locale="en-US")
     with session as browser:
         page = browser.new_context(**context_options).new_page()
