@@ -41,10 +41,16 @@ VARIANTS = {
     "gp1": (),
     "gp12": (),
     "gp2": (),
+    # gp2 with DOMContentLoaded said when Mozilla says it for the main document (content-document-interactive) and the
+    # name of a frame as today (gp3); gp3 that never drains when the parent is free (gp3n); gp3 with DOMContentLoaded
+    # said when Mozilla says it for every document (gp4)
+    "gp3": (),
+    "gp3n": (),
+    "gp4": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "gp", "gp1", "gp12", "gp2")}
+TEXTS = {key: key for key in ("b", "gp", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4")}
 
 
 def entries(data):

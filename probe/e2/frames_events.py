@@ -3,8 +3,8 @@
 ``frames_events.py <folder of the copies> <reference> <copy>...``. Each scene is loaded ROUNDS times with each copy. Lines: ``EVENTS <scene>
 <copy> x<times> <sequence>`` for every distinct sequence, then for every copy against the reference ``SAME`` or ``DIFF`` three ways:
 ``exact``, the whole sequence; ``frame``, the events of each frame among those of no frame; ``own``, the events of each frame alone and
-those of no frame alone. The copy ``b`` is compared without DOMContentLoaded, which the reference says together with load. For a copy
-whose ``own`` differs, ``EVENTS trace`` lines are what its parent process heard of the web progress in its first round (the file named by
+those of no frame alone. The reference is the copy of today, DOMContentLoaded included; the slow scenes add ``dcl:early`` or
+``dcl:late`` and the late scene ``late:heard`` or ``late:silent``. For a copy whose ``own`` differs, ``EVENTS trace`` lines are what its parent process heard of the web progress in its first round (the file named by
 ``E2_TRACE``). A sequence holds numbers of frames, names, statuses and paths of the pages of this file only; of an error only its type
 leaves the machine (the copies run texts that are not published).
 """
@@ -23,6 +23,8 @@ from urllib.parse import urlsplit
 
 ROUNDS = 3
 SETTLE_MS = 1500
+#: seconds the image of a slow scene is held
+SLOW_S = 4
 HEAD = "<!doctype html><meta charset=utf-8>"
 #: ms a call of a scene waits at most
 WAIT_MS = 10000
@@ -46,13 +48,20 @@ def scenes(port):
         "removed": "<iframe name=r1 src=/leaf></iframe><iframe name=r2 src='%s/leaf'></iframe><script>document.querySelector('[name=r1]').remove();</script><iframe name=r3 src=/leaf></iframe>" % other,
         "srcless": "<iframe name=s></iframe><iframe name=t srcdoc='<p>x</p>'></iframe><script>frames[0].document.body.textContent='written';</script>",
         "blank": "<iframe name=k src=about:blank></iframe><p>end</p>",
-        "nameid": "<iframe id=onlyid src=/leaf></iframe><iframe name=named id=other src=/leaf></iframe>",
+        "nameid": ("<iframe id=onlyid src=/leaf></iframe><iframe name=named id=other src=/leaf></iframe><iframe id=bare></iframe>"
+                   "<iframe id=far src='%s/leaf'></iframe><iframe name=kept src=/leaf></iframe>" % other) + AFTER_LOAD % (
+            "const k=frames.kept;k.name='changed';k.location.reload();const o=document.getElementById('onlyid');o.id='renamed';o.src='/leaf?2';"),
+        # a frame and a main document whose DOMContentLoaded is seconds before their load
+        "slowsub": "<iframe name=s src=/slow-leaf></iframe>",
+        "slowmain": "<p>main</p><img src=/slow>",
+        # a frame appended when the client asks nothing and only waits for its event
+        "late": "<p>x</p><script>addEventListener('load',()=>setTimeout(()=>{%s},3000));</script>" % (append % ("late", "f.src='/leaf';")),
         "opened": "<iframe name=o src=/leaf></iframe>" + AFTER_LOAD % (
             "const d=frames[0].document;d.open();d.write('<p>again</p>');d.close();setTimeout(()=>{document.open();document.write('<p>top again</p>');document.close();},200);"),
         "nocontent": "<iframe name=n src=/leaf></iframe>" + AFTER_LOAD % "frames[0].location.href='/nothing';setTimeout(()=>{location.href='/nothing';},300);",
         "download": "<iframe name=d src=/leaf></iframe>" + AFTER_LOAD % "frames[0].location.href='/file';setTimeout(()=>{location.href='/file';},300);",
         "history": "<iframe name=b src=/leaf></iframe><p>end</p>",
-        "popup_url": "<p>opener</p>" + AFTER_LOAD % "window.open('/leaf');",
+        "popup_url": "<p>opener</p>" + AFTER_LOAD % "window.open('/leaf','win');",
         "popup_bare": "<p>opener</p>" + AFTER_LOAD % "window.open();",
         "popup_written": "<p>opener</p>" + AFTER_LOAD % "const w=window.open();w.document.write('<p>written</p>');w.document.close();",
     }
@@ -74,8 +83,33 @@ def back_and_forward(page, base, url):
     page.go_back()
 
 
+def waited(page, url, of_frame):
+    """Whether the DOMContentLoaded waited for comes long before the load, which the slow image holds back."""
+    page.goto("about:blank")
+    started = time.monotonic()
+    page.goto(url, wait_until="domcontentloaded")
+    if of_frame:
+        while len(page.frames) < 2 and time.monotonic() - started < SLOW_S:
+            page.wait_for_timeout(50)
+        page.frames[-1].wait_for_load_state("domcontentloaded")
+    spent = time.monotonic() - started
+    page.wait_for_load_state("load")
+    return "dcl:" + ("early" if spent < SLOW_S / 2 else "late")
+
+
+def late_frame(page, base, url):
+    try:
+        with page.expect_event("framenavigated", timeout=5000):
+            pass                                                # nothing is asked: the client only waits
+    except Exception:  # noqa: BLE001
+        return "late:silent"
+    return "late:heard"
+
+
 #: scene -> what the client does after the first goto has settled; a scene without one only waits
-ACTIONS = {"blank": about_blank, "history": back_and_forward}
+ACTIONS = {"blank": about_blank, "history": back_and_forward, "late": late_frame,
+           "slowsub": lambda page, base, url: waited(page, url, True),
+           "slowmain": lambda page, base, url: waited(page, url, False)}
 
 
 def site():
@@ -98,7 +132,16 @@ def site():
                 if path == "/file":
                     self.wfile.write(b"x")
                 return
-            body = {"/leaf": HEAD + "<p>leaf</p>", "/mid": HEAD + "<iframe name=m src=/leaf></iframe>"}.get(path)
+            if path == "/slow":
+                time.sleep(SLOW_S)
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            body = {"/leaf": HEAD + "<p>leaf</p>", "/mid": HEAD + "<iframe name=m src=/leaf></iframe>",
+                    "/slow-leaf": HEAD + "<p>leaf</p><img src=/slow>"}.get(path)
             if body is None:
                 body = pages.get(path)
             self.send_response(200 if body is not None else 404)
@@ -199,8 +242,10 @@ def visit(browser, base, scene, times=None):
         if scene in ACTIONS:
             step = "action"
             said.append("| action")
-            ACTIONS[scene](page, base, url)
+            answered = ACTIONS[scene](page, base, url)
             page.wait_for_timeout(SETTLE_MS)
+            if answered:
+                said.append("| " + answered)
         step = "after"
         said.append("| url:" + path_of(page.url))
         said.append("| at once:%d frames " % there_at_once + ",".join("%s=%d" % kind for kind in sorted(Counter(at_once).items())))
@@ -227,10 +272,6 @@ def visit(browser, base, scene, times=None):
         except Exception:  # noqa: BLE001
             pass
     return sequence
-
-
-def without_dcl(sequence):
-    return " ".join(token for token in sequence.split(" ") if not token.endswith("DCL"))
 
 
 #: the frame a token of a sequence speaks of
@@ -311,7 +352,7 @@ def main():
             said = []
             own = False
             for way, seen in COMPARED:
-                sides = [{seen(without_dcl(s) if copy == "b" else s) for s in side} for side in (reference, mine)]
+                sides = [{seen(s) for s in side} for side in (reference, mine)]
                 same = sides[0] == sides[1] and bool(sides[0])
                 own = same if way == "own" else own
                 said.append("%s=%s" % (way, "SAME" if same else "DIFF"))
