@@ -10877,5 +10877,16 @@
   "fix": "oss-invisible/playwright@1f34a836c13541704a4ce754d1a405d53033953f",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_what_goes_costs_what_lies_under_it.py::test_what_goes_reads_no_other_object_of_the_session",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Every frame that left a page, every handle let go and every route answered walked everything the server kept: a tab that lived for long loaded a page of twenty frames slower at each visit (F589)",
+  "fix": "oss-invisible/playwright@613f85459f7de99844db22b048a5e788bbec6dbd",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
  }
 ]
