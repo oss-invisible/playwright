@@ -170,8 +170,9 @@ def test_the_page_of_a_thousand_nodes_is_judged_by_the_same_step_as_every_other_
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
-@pytest.mark.parametrize("retail_ms, ours_ms, red", [(30.0, 39.9, False), (30.0, 40.1, True), (100.0, 110.0, False), (100.0, 111.0, True), (200.0, 219.0, False), (200.0, 221.0, True)],
-                         ids=["9.9ms-on-30", "10.1ms-on-30", "a-tenth-on-100", "11-percent-on-100", "9.5-percent-on-200", "10.5-percent-on-200"])
+@pytest.mark.parametrize("retail_ms, ours_ms, red", [(30.0, 39.9, False), (30.0, 40.0, False), (30.0, 40.1, True), (100.0, 110.0, False), (100.0, 111.0, True), (200.0, 219.0, False),
+                                                    (200.0, 220.0, False), (200.0, 221.0, True)],
+                         ids=["9.9ms-on-30", "10ms-on-30", "10.1ms-on-30", "a-tenth-on-100", "11-percent-on-100", "9.5-percent-on-200", "a-tenth-on-200", "10.5-percent-on-200"])
 def test_a_whole_time_beside_retail_is_equal_at_10_ms_or_a_tenth(tmp_path, monkeypatch, retail_ms, ours_ms, red):
     """Both have to be passed for two whole times to differ, and each limit is part of what is equal."""
     cfg = config({CASE: {READ: {"retail": entry(1.0, 0.001, 0.05)}}})
@@ -192,8 +193,9 @@ def test_the_published_package_is_held_to_the_margin_and_the_step_of_the_clock(t
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms)
 
 
-@pytest.mark.parametrize("ours, theirs, said", [(9.2, 8.2, ("yes", "+12.2", "+1.00", "3")), (15.0, 9.2, ("yes", "+63.0", "+5.80", "3")), (72.0, 60.0, ("no", "+20.0", "+12.00", "3"))],
-                         ids=["1-ms", "5.8-ms", "12-ms-and-20-percent"])
+@pytest.mark.parametrize("ours, theirs, said", [(9.2, 8.2, ("yes", "+12.2", "+1.00", "3")), (15.0, 9.2, ("yes", "+63.0", "+5.80", "3")), (40.0, 30.0, ("yes", "+33.3", "+10.00", "3")),
+                                                (220.0, 200.0, ("yes", "+10.0", "+20.00", "3")), (72.0, 60.0, ("no", "+20.0", "+12.00", "3"))],
+                         ids=["1-ms", "5.8-ms", "exactly-10-ms", "exactly-a-tenth", "12-ms-and-20-percent"])
 def test_a_whole_time_is_said_equal_to_retail_by_the_same_two_limits(tmp_path, ours, theirs, said):
     assert _both_looks(tmp_path, [_beside_retail(ours, theirs)] * 3) == (0, 0)
     assert _equality(tmp_path) == said
