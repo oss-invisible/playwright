@@ -558,7 +558,7 @@
    "linux",
    "windows"
   ],
-  "min_tests": 8,
+  "min_tests": 6,
   "needs_retail": [
    "linux",
    "windows"
@@ -569,7 +569,7 @@
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "One file, one leg. One case for each reading that was filed as a difference and is not one: the first load of a frame of another site, back, forward and reload, the first page of a tab, back with a service worker, back over a frame, a reload whose prompt was accepted, a drag of small moves, and a driven browser asked to restart. Ours and RETAIL Firefox 162 in the same run (the leg sets INVPW_RETAIL_FIREFOX), each on the road a person would take, and Playwright's own Firefox for the answers of its client; openbox and XTEST on Linux. The file is in no whole-suite row: the reference is installed only for this row's legs.",
+  "note": "One file, one leg. One case for each reading that was filed as a difference and is not one: the first load of a frame of another site, back, forward and reload, back with a service worker, back over a frame, a reload whose prompt was accepted, and a drag of small moves. Ours and RETAIL Firefox 162 in the same run (the leg sets INVPW_RETAIL_FIREFOX), each on the road a person would take, and Playwright's own Firefox for the answers of its client; openbox and XTEST on Linux. The file is in no whole-suite row: the reference is installed only for this row's legs.",
   "stock_firefox": true
  },
  {

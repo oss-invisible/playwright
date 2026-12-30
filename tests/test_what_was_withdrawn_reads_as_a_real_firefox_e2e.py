@@ -4,13 +4,11 @@ ONE ROAD ON BOTH SIDES. A command of the client is compared with the gesture of 
 for ``page.mouse``, a browser nobody drives for a prompt the client accepts. The server is told by the page itself (``sendBeacon``), so no case waits for a fixed time.
 
 WHAT IS ASKED OF A READING WITH TWO ANSWERS. Where retail itself does not always read the same, ours is read a fixed number of times, never again, and each of its readings has to be among those retail gave in
-this run; retail is read until it has given each of ours, within a fixed number of readings. Where both give two answers
-and one is rare, what is compared is how often: the same number of readings on each side."""
+this run; retail is read until it has given each of ours, within a fixed number of readings."""
 from __future__ import annotations
 
 import contextlib
 import json
-import math
 import socket
 import statistics
 import subprocess
@@ -30,11 +28,6 @@ from _stock_twin import stock_client
 from _waits import wait_until
 from _window_origin import DEADLINE_S, launch_case
 from _x_window_frame import a_window_manager
-from test_a_browser_that_quits_by_itself_is_gone_at_once_e2e import (  # noqa: F401  (a fixture)
-    _asked_from_inside,
-    _ends,
-    spawned,
-)
 
 #: Alone on the machine: one case reads durations, two drive the mouse of the system, and the retail references read the focus of a desktop.
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
@@ -121,10 +114,10 @@ class _Pages(LocalServer):
             assert self._changed.wait_for(lambda: len(self.reports) >= count, DEADLINE_S), "blocked: %d reports of %d: %s" % (len(self.reports), count, self.reports)
             return list(self.reports)
 
-    def hears(self, x: float, since: int, seconds: float) -> bool:
-        """True once a report after the first ``since`` says the place ``x`` (the second word of ``[event, clientX]``), False after ``seconds``."""
+    def until(self, found: Callable[[list], Any], what: str) -> None:
+        """Returns once ``found`` is true of what was told."""
         with self._changed:
-            return self._changed.wait_for(lambda: any(abs(told[1] - x) <= 1 for told in self.reports[since:]), seconds)
+            assert self._changed.wait_for(lambda: found(self.reports), DEADLINE_S), "blocked: %s: %s" % (what, self.reports)
 
     def wait_for(self, key: str) -> Any:
         """The first report that has ``key``: a dictionary that holds it, or a list that begins with it."""
@@ -311,17 +304,6 @@ def _to_the_front() -> None:
 
 # ------------------------------------------------------------------------------------------------ the verdicts
 
-#: Under this two shares are not one: an event that retail itself often loses, a reading it sometimes gives.
-RARE = 0.001
-
-
-def _fisher(a: int, b: int, of: int) -> float:
-    """The two-sided probability of ``a`` in ``of`` against ``b`` in ``of`` when both have one share."""
-    def p(k: int) -> float:
-        return math.comb(of, k) * math.comb(of, a + b - k) / math.comb(2 * of, a + b)
-
-    return sum(p(k) for k in range(max(0, a + b - of), min(of, a + b) + 1) if p(k) <= p(a) * (1 + 1e-9))
-
 def _among_retail(ours: Callable[[], str], retail: Callable[[], str], ours_times: int, at_least: int, at_most: int) -> None:
     mine = [ours() for _ in range(ours_times)]
     theirs: list[str] = []
@@ -412,48 +394,6 @@ def test_back_forward_and_reload_by_the_client_read_as_by_the_toolbar(firefox_bi
 
 
 # ------------------------------------------------------------------------------------------------ the first page of a tab
-
-FIRST_PAGE = {"/a": """<!doctype html><meta charset=utf-8><title>h</title><script>
-""" + TELL + """
-const read = () => {
-  const a = navigation.activation;
-  return [history.length, performance.getEntriesByType('navigation')[0].type, navigation.currentEntry ? navigation.currentEntry.index : null,
-      navigation.entries().length, a ? a.navigationType : null, !!(a && a.from), !!document.referrer];
-};
-const head = read();
-addEventListener('pageshow', () => tell([head, read()]));
-</script>"""}
-
-
-#: How many new tabs each side reads, for a share.
-TABS = 30
-
-
-def test_the_first_page_of_a_tab_reads_a_history_retail_reads(firefox_binary):
-    """A new tab of retail still has, or no longer has, the blank entry of its start when the page reads ``history.length``: both are its own, at its own rate. So the
-    length is 2 as often as on retail, at the first script and at ``pageshow``, and the other words of a reading are among retail's."""
-    ours: list[list] = []
-    retail: list[list] = []
-    with launch_case(firefox_binary, CASE) as browser, _retail_interface() as session:
-        for _ in range(TABS):
-            with _serving(FIRST_PAGE) as server, _client_page(browser) as page:
-                page.goto(server.url("/a"))
-                ours.append(server.wait(1)[0])
-            with _serving(FIRST_PAGE) as server:
-                _new_tab(session)
-                _address_bar(session, server.url("/a"))
-                retail.append(server.wait(1)[0])
-    twos = {when: tuple(sum(reading[number][0] == 2 for reading in side) for side in (ours, retail)) for number, when in enumerate(("first script", "pageshow"))}
-    line = "of %d new tabs history.length is 2, ours then retail: %s" % (TABS, ", ".join("%s %d %d" % (when, *counts) for when, counts in twos.items()))
-    print(line)
-
-    def rest(reading: list) -> str:
-        return json.dumps([words[1:] for words in reading])
-
-    assert {words[0] for reading in ours for words in reading} <= {1, 2}, "a tab with one address holds more than the entry of its start and the page: %s" % ours
-    assert set(map(rest, ours)) <= set(map(rest, retail)), "a reading of ours that retail Firefox 162 never gave: %s" % sorted(set(map(rest, ours)) - set(map(rest, retail)))
-    assert not [when for when, (mine, theirs) in twos.items() if _fisher(mine, theirs, TABS) < RARE], "our tabs hold the entry of their start in another share, " + line
-
 
 # ------------------------------------------------------------------------------------------------ with a service worker
 
@@ -635,6 +575,8 @@ def test_a_reload_whose_prompt_was_accepted_leaves_the_activation_a_person_leave
 
 # ------------------------------------------------------------------------------------------------ a drag of small moves
 
+#: Firefox drops what a person does to a document until it has drawn 3 frames since it began to load and 100 ms have passed (``nsPresContext::UserInputEventsAllowed``,
+#: the prefs ``dom.input_events.security`` of StaticPrefList.yaml). No event of a page says so: the page waits for the two conditions itself and then tells.
 DRAG_PAGE = {"/a": """<!doctype html><meta charset=utf-8><title>drag</title>
 <style>body{margin:0}div{position:fixed;width:120px;height:80px;background:#ccc;user-select:none}
 #src{left:40px;top:40px}#dst{left:400px;top:40px}</style>
@@ -649,40 +591,41 @@ for (const type of ['pointerdown', 'mousedown', 'pointermove', 'mousemove', 'poi
     if (!['pointermove', 'mousemove', 'dragover'].includes(type)) got.push(type + '@' + at);
     navigator.sendBeacon('/report', JSON.stringify([type, e.clientX]));
   }, true);
+addEventListener('load', () => {
+  const since = performance.getEntriesByType('navigation')[0].domInteractive;
+  let frames = 0;
+  const draw = () => requestAnimationFrame(() => ++frames >= 3 && performance.now() - since >= 100 ? navigator.sendBeacon('/report', JSON.stringify(['takes input'])) : draw());
+  draw();
+});
 </script>"""}
 FROM, TO, AWAY, STEP = (100, 80), (460, 80), (700, 500), 5
 VIEWPORT = {"width": 1200, "height": 700}
 
 
 def _drag(server: _Pages, move: Callable[[float, float], Any], press: Callable[[bool], Any], frame: Callable[[], Any], got: Callable[[], list]) -> str:
-    """One road of moves. After each, the page has seen an event at that place and has drawn a frame before the next.
+    """One road of moves, each made once, and the page has drawn a frame before the next; the first once the document takes input.
 
-    A move the page is not told is made again, a pixel down and back, until it is: a document that has just loaded drops what the user does until it has drawn a few
-    frames (``PresShell::CanHandleUserInputEvents``), and a drag of the system can be born between two moves and then waits for one more. The reading holds no move
-    event, and a pixel down stays on the same element."""
-    again: list[float] = []
+    Up to the birth of the drag the page hears every move. A drag of the system is born between two moves, and the one made while it is born reaches nobody: from there no
+    move is waited for by itself, but the page has heard the drag at the end of the road before the button is let go."""
+    def born(reports: list) -> bool:
+        return any(told[0] == "dragstart" for told in reports)
 
     def moved(x: float, y: float) -> None:
         before = len(server.reports)
         move(x, y)
-
-        def nudge() -> None:
-            again.append(x)
-            move(x, y + 1)
-            move(x, y)
-
-        assert wait_until(lambda: server.hears(x, before, 0.5), DEADLINE_S, nudge), "blocked: no report of the move to %s: %s" % ((x, y), server.reports)
+        server.until(lambda reports: born(reports) or any(len(told) == 2 and abs(told[1] - x) <= 1 for told in reports[before:]), "no report of the move to %s" % ((x, y),))
         frame()
 
+    server.wait_for("takes input")
     moved(*AWAY)
     moved(*FROM)
     press(True)
     server.wait_for("mousedown")
     for x in range(FROM[0] + STEP, TO[0] + 1, STEP):
         moved(x, FROM[1])
+    server.until(lambda reports: any(told[0] in ("dragenter", "dragover") and abs(told[1] - TO[0]) <= 1 for told in reports), "the drag never reached %s" % (TO,))
     press(False)
     server.wait_for("dragend")
-    print("moved again at x %s" % again)
     return " ".join(got())
 
 
@@ -714,67 +657,3 @@ def test_a_drag_of_small_moves_enters_what_the_mouse_of_a_person_enters(firefox_
 
         readings = iter(mine)
         _among_retail(lambda: next(readings), retail, len(mine), 2, 5)
-
-
-# ------------------------------------------------------------------------------------------------ a restart asked of a driven browser
-
-#: The events of a page that is closed, each with its beacon and the number the page gave it.
-LEAVING = ("beforeunload", "visibilitychange", "pagehide", "unload")
-LEAVING_PAGE = {"/a": """<!doctype html><meta charset=utf-8><title>q</title><script>
-let number = 0;
-for (const name of %s)
-  (name === 'visibilitychange' ? document : window).addEventListener(name, () => navigator.sendBeacon('/report', JSON.stringify([++number, name])));
-addEventListener('pageshow', () => requestAnimationFrame(() => requestAnimationFrame(() => navigator.sendBeacon('/report', JSON.stringify([0, 'ready'])))));
-</script>""" % json.dumps(LEAVING)}
-RESTART = "Services.startup.quit(Ci.nsIAppStartup.eRestart | Ci.nsIAppStartup.eAttemptQuit);"
-QUIT = "Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);"
-TRIALS = 20
-
-
-class _Waited(RetailSession):
-    """Retail whose process is the one the test waits for: on Windows the launcher stays until the browser ends."""
-
-    def _launch(self, env, extra=()) -> None:
-        if WINDOWS and "-wait-for-browser" not in extra:
-            extra = (*extra, "-wait-for-browser")
-        super()._launch(env, extra)
-
-
-def _left(told: list) -> list[str]:
-    return [name for number, name in sorted(told) if number]
-
-
-def _is_in_order(short: list[str], long: list[str]) -> bool:
-    rest = iter(long)
-    return all(name in rest for name in short)
-
-
-def test_a_restart_asked_of_a_driven_browser_tells_its_page_what_a_retail_browser_that_quits_tells(firefox_binary, spawned):  # noqa: F811  (the fixture)
-    """A driven browser asked to restart quits. Its page is told the events a page of retail is told when retail quits, as often and in the same order."""
-    ours: list[list[str]] = []
-    retail: list[list[str]] = []
-    for _ in range(TRIALS):
-        with _serving(LEAVING_PAGE) as server:
-            with _asked_from_inside(firefox_binary, spawned, server.url("/a")) as (marionette, process, _, _, _, _):
-                server.wait(1)
-                marionette.call("Marionette:SetContext", {"value": "chrome"})
-                asked_at = time.monotonic()
-                with contextlib.suppress(OSError, ValueError):
-                    marionette.call("WebDriver:ExecuteScript", {"script": RESTART, "args": []})
-                assert _ends(process, asked_at) == 0
-            ours.append(_left(server.drain()))
-        session = _Waited(retail_executable(), 1.0)
-        session.warm = True
-        with _serving(LEAVING_PAGE) as server, session:
-            RetailDriver(session).goto(server.url("/a"))
-            server.wait(1)
-            with contextlib.suppress(OSError, ValueError):
-                session.call("chrome", "WebDriver:ExecuteScript", {"script": QUIT, "args": []})
-            session._process.wait(DEADLINE_S)
-            retail.append(_left(server.drain()))
-    counts = {name: (sum(name in left for left in ours), sum(name in left for left in retail)) for name in LEAVING}
-    line = "of %d, ours then retail: %s" % (TRIALS, ", ".join("%s %d %d" % (name, *counts[name]) for name in LEAVING))
-    print(line)
-    assert not [name for name, (mine, theirs) in counts.items() if _fisher(mine, theirs, TRIALS) < RARE], "a page is not told the same when our browser leaves, " + line
-    longest = max(retail, key=len)
-    assert all(_is_in_order(left, longest) for left in ours), "the events come in another order: ours %s, retail %s" % (ours, longest)

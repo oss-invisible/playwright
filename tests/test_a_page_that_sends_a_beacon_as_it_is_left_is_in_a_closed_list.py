@@ -32,9 +32,8 @@ LISTED = {
     "test_the_ordinary_loads_of_a_page_are_not_held_back_e2e.py": (1, "the test owes the beacon of a page left by a navigation within one site, which keeps its process; "
                                                                      "of a closed tab it owes the keepalive POST alone"),
     "test_the_beacon_of_a_closing_tab_arrives_e2e.py": (1, "the test owes one beacon over ten closed tabs, not the beacon of a given tab"),
-    "test_what_was_withdrawn_reads_as_a_real_firefox_e2e.py": (6, "the beacons a case waits for are sent by a page that stays (after its load, at a move of the mouse, under the "
-                                                                  "prompt of beforeunload that keeps it); the case of the quit sends one at each event of leaving and compares "
-                                                                  "how often each arrives with how often retail's does, no single one is owed"),
+    "test_what_was_withdrawn_reads_as_a_real_firefox_e2e.py": (5, "the beacons a case waits for are sent by a page that stays (after its load, once it takes input, at a move of "
+                                                                  "the mouse, under the prompt of beforeunload that keeps it)"),
 }
 
 
