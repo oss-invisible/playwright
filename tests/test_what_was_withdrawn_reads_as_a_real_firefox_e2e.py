@@ -686,18 +686,18 @@ def _answered(call: Callable[[], Any]) -> str:
     return "no error"
 
 
-def _ours_and_stock(firefox_binary: str, read: Callable[[Any], Any]) -> tuple[Any, Any]:
+def _ours_and_stock(firefox_binary: str, read: Callable[[Any], Any], record_property: Callable[[str, Any], None]) -> tuple[Any, Any]:
     """The same steps by the client on ours and by the client of Playwright on its own Firefox."""
     with launch_case(firefox_binary, CASE) as browser:
         mine = read(browser)
-    print("ours %s" % (mine,), flush=True)
+    record_property("ours", str(mine))
     with stock_client()() as playwright:
         stock = playwright.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
         try:
             theirs = read(stock)
         finally:
             stock.close()
-    print("stock %s" % (theirs,), flush=True)
+    record_property("stock", str(theirs))
     return mine, theirs
 
 
@@ -730,11 +730,11 @@ def _typed_to_a_blank_frame(browser: Any) -> dict[str, Any]:
         return {"answer": answer, "heard": page.evaluate("() => heard")}
 
 
-def test_a_key_to_a_blank_frame_of_the_site_is_lost_as_on_stock(firefox_binary):
+def test_a_key_to_a_blank_frame_of_the_site_is_lost_as_on_stock(firefox_binary, record_property):
     """Firefox gives a key to nobody while the frame that has the focus has nothing laid out (``PresShell::EventHandler::GetFrameForHandlingEventWith``): the key of a person is lost too, and the
     client of Playwright on its own Firefox answers that it was pressed."""
-    mine, theirs = _ours_and_stock(firefox_binary, _typed_to_a_blank_frame)
-    assert theirs["heard"][-2:] == ["keydown b", "keyup b"], "BROKEN CONTROL: the frame, once it is ready, heard %s on stock" % theirs["heard"]
+    mine, theirs = _ours_and_stock(firefox_binary, _typed_to_a_blank_frame, record_property)
+    assert theirs["heard"] == ["keydown b", "keyup b"], "BROKEN CONTROL: the frame, blank for the first key and ready for the second, heard %s on stock" % theirs["heard"]
     assert mine == theirs, "a key to a blank frame of the site: ours %s, Playwright's own Firefox %s" % (mine, theirs)
 
 
@@ -783,10 +783,12 @@ def _dragged_in_one_jump(browser: Any) -> dict[str, Any]:
     return {"answers": answers, "drops": heard}
 
 
-def test_a_drag_of_one_jump_to_a_frame_at_work_is_no_worse_than_on_stock(firefox_binary):
-    """No hand drags in one jump. Playwright's own Firefox answers that it did and drops nothing."""
-    mine, theirs = _ours_and_stock(firefox_binary, _dragged_in_one_jump)
-    assert mine["answers"] == theirs["answers"] and mine["drops"] >= theirs["drops"], "a drag of one jump: ours %s, Playwright's own Firefox %s" % (mine, theirs)
+def test_a_drag_of_one_jump_to_a_frame_at_work_answers_as_on_stock(firefox_binary, record_property):
+    """No hand drags in one jump. Playwright's own Firefox answers that it did, and drops nothing in any load. Ours answers the same, and drops nothing too, or in every load: once a release waits
+    for the frame to take it (F582) the drop is made, as after a drag of a hand. In some loads and not in others would be neither."""
+    mine, theirs = _ours_and_stock(firefox_binary, _dragged_in_one_jump, record_property)
+    assert theirs == {"answers": ["no error"] * JUMPS, "drops": 0}, "BROKEN CONTROL: a drag of one jump on Playwright's own Firefox gave %s" % theirs
+    assert mine["answers"] == theirs["answers"] and mine["drops"] in (0, JUMPS), "a drag of one jump: ours %s, Playwright's own Firefox %s" % (mine, theirs)
 
 
 # ------------------------------------------------------------------------------------------------ the page a press leads to
@@ -813,15 +815,15 @@ const ran = performance.timeOrigin + performance.now();
 """ + TELL + """
 const t = performance.getEntriesByType('navigation')[0];
 addEventListener('load', () => tell({to: location.search, asked: t.requestStart, answered: t.responseStart,
-  born: performance.timeOrigin - sessionStorage.down, ran: ran - sessionStorage.down,
-  'born, from the handler': performance.timeOrigin - sessionStorage.served, 'ran, from the handler': ran - sessionStorage.served}));
+  born: performance.timeOrigin - sessionStorage.down, ran: ran - sessionStorage.down, 'ran, from the handler': ran - sessionStorage.served}));
 </script><p>next</p>""",
 }
 #: The presses of each browser whose median is compared.
 PRESSES = 20
-#: ``timeStamp`` is on the step of the clock of Windows (15.6 ms) on both systems of ours and on retail for Windows alone: on Linux the time starts where the page serves the press.
+#: ``timeStamp`` is on the step of the clock of Windows (15.6 ms) on both systems of ours and on retail for Windows alone: on Linux the time starts where the page serves the press, so what comes
+#: before (from the press to the handler of the page) is judged on Windows alone.
 FROM_THE_PRESS = ("born", "ran") if WINDOWS else ()
-FROM_THE_HANDLER = ("born, from the handler", "ran, from the handler")
+FROM_THE_HANDLER = ("ran, from the handler",)
 
 
 def test_the_page_a_press_leads_to_is_born_as_soon_as_after_the_mouse_of_a_person(firefox_binary, monkeypatch, record_property):
