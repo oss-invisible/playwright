@@ -1,11 +1,7 @@
 name: probe-e1-latency
 
-# The scenes of the events of pages with frames, popups and navigations, on one Windows and one Linux machine: today's
-# engine, gp14 and Playwright as published. gp14 is gp11 without piece 3, without putting off the events of the frames,
-# and with the popups told apart in the parent: the address of a new window said without a request is not a commit of
-# its first document. The package is the one of the line with the server that holds what lies under an object. The texts
-# of the copies are not in this repository: they are read at a fixed commit of the private one, used and removed in the
-# same step. A short round first.
+# Twenty frames of one page, new and after a first one, on three Windows and one Linux machine: gp14 with no listener,
+# with the listeners a script declares and with those of a remote client, today with a response listener, the release.
 
 on:
   push:
@@ -35,15 +31,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [events]
+        scenario: [frame-second, frame-many]
         leg: [win-x86_64, linux-x86_64]
         machine: [1, 2, 3]
         exclude:
           - leg: linux-x86_64
-            machine: 3
-          - scenario: events
             machine: 2
-          - scenario: events
+          - leg: linux-x86_64
             machine: 3
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
