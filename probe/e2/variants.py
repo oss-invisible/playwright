@@ -33,22 +33,17 @@ PRIVATE = "from the file"
 #: arm -> its edits
 VARIANTS = {
     "ours": (),
-    # probe/e1: today, the head (the anchor of the run)
-    # probe/e1: no agent of ours in a page process until the client asks, the parent says commit, load and ready; what it
-    # hears of a frame below waits for a free turn only while the main document loads; DOMContentLoaded of the main
-    # document when Mozilla says it, of a frame below when its agent does, where there is one, else with its load (gp5).
-    # gp5 with one piece off at a time: no write on the BrowsingContext (gp5bc), no network note of a frame below on
-    # the pipe (gp5net), all the work and nothing of the page on the pipe once told (gp5mute). Their texts in the file
-    "gp5": (),
-    # gp5 with a call counter at the entry of every function of the parent's JavaScript of the driver (instrument.js)
-    "gp5n": (),
-    # probe/e1: no page actors, the floor
-    "bare": NO_PAGE_ACTORS,
+    # probe/e1: today, the head
+    "b": (),
+    # probe/e1: gp5 without the proxy filter in JavaScript, the name of a frame said only when the parent does not have
+    # it, no schema check of what leaves, a web progress listener with the flags it reads, no trace of the probe (gp6);
+    # gp6 without the explicit about:blank of a new window (gp6ab). Their texts in the file
+    "gp6": (),
+    "gp6ab": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("gp5", "bare")}
-TEXTS["gp5n"] = "gp5"
+TEXTS = {key: key for key in ("b", "gp6", "gp6ab")}
 #: hands out the counts and zeroes them
 COUNTS_OUT = b"\nServices.obs.addObserver(s => { s.QueryInterface(Ci.nsISupportsString).data = JSON.stringify(globalThis.__e2n || {}); globalThis.__e2n = {}; }, 'e2-fn');\n"
 

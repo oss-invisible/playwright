@@ -25,6 +25,8 @@ ROUNDS = 3
 SETTLE_MS = 1500
 #: seconds the image of a slow scene is held
 SLOW_S = 4
+#: seconds a resource that never ends is held: longer than any scene waits
+NEVER_S = 60
 #: seconds the script of a frame is held, which holds back its DOMContentLoaded
 DEFER_S = 1
 HEAD = "<!doctype html><meta charset=utf-8>"
@@ -68,6 +70,11 @@ def scenes(port):
         "popup_url": "<p>opener</p>" + AFTER_LOAD % "window.open('/leaf','win');",
         "popup_bare": "<p>opener</p>" + AFTER_LOAD % "window.open();",
         "popup_written": "<p>opener</p>" + AFTER_LOAD % "const w=window.open();w.document.write('<p>written</p>');w.document.close();",
+        # window.name of a frame changed by its own script, and by its parent's, before another document of it
+        "winname": "<iframe name=same src=/selfname></iframe><iframe src=/selfname></iframe><iframe src='%s/selfname'></iframe>" % other + AFTER_LOAD % (
+            "const w=document.querySelector('[name=same]').contentWindow;w.name='later';w.location.reload();"),
+        # frames in a page with a resource that never ends: DOMContentLoaded comes, load never does
+        "never": "<iframe name=n1 src=/leaf></iframe><iframe name=n2 src='%s/leaf'></iframe><img src=/never>" % other,
     }
 
 
@@ -118,8 +125,76 @@ def late_frame(page, base, url):
     return "late:heard"
 
 
+def frame_loads(page, base, url):
+    done = 0
+    for frame in page.frames[1:]:
+        try:
+            frame.wait_for_load_state("load", timeout=5000)
+            done += 1
+        except Exception:  # noqa: BLE001
+            pass
+    return "sub-load ok:%d of %d" % (done, len(page.frames) - 1)
+
+
+#: what a page reads of itself when it is asked
+FIRST = ("() => JSON.stringify([location.href, document.readyState, document.visibilityState, document.hasFocus(), "
+         "history.length, navigator.userActivation.isActive])")
+
+
+def waited_new(page, said, what):
+    for state in ("domcontentloaded", "load"):
+        try:
+            page.wait_for_load_state(state)
+            said.append("| %s waited:%s" % (what, state))
+        except Exception as error:  # noqa: BLE001
+            said.append("| %s %s:%s" % (what, state, type(error).__name__))
+    said.append("| %s url:%s read:%s" % (what, path_of(page.url), asked(page.main_frame, FIRST).replace(url_root(page), "")))
+
+
+def url_root(page):
+    parts = urlsplit(page.url)
+    return "%s://%s" % (parts.scheme, parts.netloc) if parts.scheme == "http" else "\0"
+
+
+def newborn(browser, base):
+    """A page asked about the moment it is born, a new page of the client and a window.open() with no address."""
+    said = []
+    step = "new page"
+    page = browser.new_page()
+    try:
+        page.set_default_timeout(WAIT_MS)
+        watch(page, said)
+        step = "born"
+        waited_new(page, said, "born")
+        step = "set_content"
+        page.set_content("<p>set</p>")
+        said.append("| set:%s" % asked(page.main_frame, "() => document.body.textContent"))
+        step = "goto"
+        page.goto(base + "/leaf")
+        waited_new(page, said, "after goto")
+        for call in ("window.open()", "window.open('about:blank')"):
+            step = call
+            with page.expect_popup() as info:
+                page.evaluate("() => { %s; }" % call)
+            popup = info.value
+            popup.set_default_timeout(WAIT_MS)
+            waited_new(popup, said, call)
+            popup.goto(base + "/leaf")
+            waited_new(popup, said, call + " after goto")
+            popup.close()
+    except Exception as error:  # noqa: BLE001
+        said.append("ERROR %s in %s" % (type(error).__name__, step))
+    finally:
+        sequence = " ".join(said)
+        try:
+            page.close()
+        except Exception:  # noqa: BLE001
+            pass
+    return sequence
+
+
 #: scene -> what the client does after the first goto has settled; a scene without one only waits
-ACTIONS = {"blank": about_blank, "history": back_and_forward, "late": late_frame,
+ACTIONS = {"never": frame_loads, "blank": about_blank, "history": back_and_forward, "late": late_frame,
            "slowsub": lambda page, base, url: waited(page, url, True),
            "slowmain": lambda page, base, url: waited(page, url, False),
            "midsub": lambda page, base, url: waited(page, url, True, DEFER_S)}
@@ -145,6 +220,9 @@ def site():
                 if path == "/file":
                     self.wfile.write(b"x")
                 return
+            if path == "/never":
+                time.sleep(NEVER_S)
+                return
             if path == "/slow":
                 time.sleep(SLOW_S)
                 self.send_response(200)
@@ -163,7 +241,8 @@ def site():
                 return
             body = {"/leaf": HEAD + "<p>leaf</p>", "/mid": HEAD + "<iframe name=m src=/leaf></iframe>",
                     "/slow-leaf": HEAD + "<p>leaf</p><img src=/slow>",
-                    "/mid-leaf": HEAD + "<p>leaf</p><img src=/slow><script defer src=/defer></script>"}.get(path)
+                    "/mid-leaf": HEAD + "<p>leaf</p><img src=/slow><script defer src=/defer></script>",
+                    "/selfname": HEAD + "<script>if(!location.search){window.name='own';location.search='?2';}</script><p>s</p>"}.get(path)
             if body is None:
                 body = pages.get(path)
             self.send_response(200 if body is not None else 404)
@@ -249,7 +328,7 @@ def visit(browser, base, scene, times=None):
         if scene == "routed":
             page.route("**/leaf*", handle)
         started = time.monotonic()
-        page.goto(url)
+        page.goto(url, wait_until="domcontentloaded" if scene == "never" else "load")
         loaded = time.monotonic()
         there_at_once, routed_at_once = len(page.frames), len(routed)
         if scene == "routed" and times is not None and routed:
@@ -351,14 +430,14 @@ def main():
         try:
             with InvisiblePlaywright(seed=4321, binary_path=str(folder / copy / exe), headless=True,
                                      extra_prefs={"dom.disable_open_during_load": False}) as browser:
-                for name in names:
+                for name in names + ["newborn"]:
                     times_of = heard[name, copy] = Counter()
                     measured = []
                     for round_ in range(ROUNDS):
                         with open(traces[copy], "a", encoding="utf-8") as out:
                             out.write("== %s %d\n" % (name, round_))
                         try:
-                            times_of[visit(browser, base, name, measured)] += 1
+                            times_of[newborn(browser, base) if name == "newborn" else visit(browser, base, name, measured)] += 1
                         except Exception as error:  # noqa: BLE001
                             times_of["ERROR %s in new page" % type(error).__name__] += 1
                     for sequence, times in times_of.most_common():
@@ -367,7 +446,7 @@ def main():
                         say("%s %s %s" % (name, copy, line))
         except Exception as error:  # noqa: BLE001
             say("launch %s %s" % (copy, type(error).__name__))
-    for name in names:
+    for name in names + ["newborn"]:
         reference = heard.get((name, copies[0]), ())
         for copy in copies[1:]:
             mine = heard.get((name, copy), ())

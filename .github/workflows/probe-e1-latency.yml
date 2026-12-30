@@ -1,10 +1,10 @@
 name: probe-e1-latency
 
-# Twenty frames of the page's own site, born in one job, with the profiler on: who spends the main thread of the parent and
-# of the page's process in gp5, in the copy with no page actors and in Mozilla's release; and how many times every
-# function of the parent's driver runs in one load (gp5 counted, not recorded). Three Windows machines. The texts of the
-# copies are not in this repository: they are read at a fixed commit of the private one, used and removed in the same
-# step. Every job has a short round of its own first.
+# Twenty frames of the page's own site, born in one job: today, gp6, gp6 without the explicit about:blank of a new window
+# and Mozilla's release, four Windows machines and two Linux. Machine 1 of each system also writes the events a client
+# hears with the copies, machine 2 the history.length the first page of a new tab reads. The texts of the copies are not
+# in this repository: they are read at a fixed commit of the private one, used and removed in the same step. Every job
+# has a short round of its own first.
 
 on:
   push:
@@ -24,7 +24,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 9b95e6de9e51fa68f030819e2fd7001c6abdd8fd
+  VARIANTS_SHA: 44744f17d1be20394fc57efe0c06e77ab962a7b2
 
 jobs:
   trials:
@@ -35,8 +35,13 @@ jobs:
       fail-fast: false
       matrix:
         scenario: [frame-many]
-        leg: [win-x86_64]
-        machine: [1, 2, 3]
+        leg: [win-x86_64, linux-x86_64]
+        machine: [1, 2, 3, 4]
+        exclude:
+          - leg: linux-x86_64
+            machine: 3
+          - leg: linux-x86_64
+            machine: 4
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -134,10 +139,6 @@ jobs:
           copies="$RUNNER_TEMP/copies"
           exe=firefox
           if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; exe=firefox.exe; fi
-          # the parser of the call counters of gp5n
-          (mkdir "$RUNNER_TEMP/parser" && cd "$RUNNER_TEMP/parser" && npm install --silent --no-save --ignore-scripts typescript@5.6.3)
-          export NODE_PATH="$RUNNER_TEMP/parser/node_modules"
-          if [ "$RUNNER_OS" = Windows ]; then NODE_PATH="$(cygpath -w "$NODE_PATH")"; fi
           texts="$RUNNER_TEMP/variants.json"
           trap 'rm -f "$texts"' EXIT
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
@@ -148,7 +149,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|gp5|gp5n|bare|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT gp5n: counted functions [0-9]+|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp6|gp6ab|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -175,7 +176,7 @@ jobs:
         run: |
           set -uo pipefail
           set +e
-          cmd=(python probe/e2/parts.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }} --smoke --profile)
+          cmd=(python probe/e2/parts.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }} --smoke)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1
           else
@@ -199,7 +200,7 @@ jobs:
           : > "$RUNNER_TEMP/run.out"
           : > "$E2_STACKS"
           for scenario in $scenarios; do
-            cmd=(python probe/e2/parts.py --scenario "$scenario" --machine ${{ matrix.machine }} --profile)
+            cmd=(python probe/e2/parts.py --scenario "$scenario" --machine ${{ matrix.machine }})
             if [ "$RUNNER_OS" = Windows ]; then
               "${cmd[@]}" >> "$RUNNER_TEMP/run.out" 2>&1 || code=1
             else
@@ -222,3 +223,42 @@ jobs:
         with:
           name: ${{ github.job }}-${{ matrix.scenario }}-${{ matrix.leg }}-${{ matrix.machine }}
           path: probe.log
+      - name: The events a client hears
+        if: matrix.machine == 1 && !cancelled()
+        timeout-minutes: 42
+        shell: bash
+        run: |
+          set -uo pipefail
+          timeout 40m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp6 gp6ab > "$RUNNER_TEMP/events.out" 2>&1 || true
+          # only the EVENTS rows (numbers, names and paths of the pages of the script) leave the machine
+          grep '^EVENTS ' "$RUNNER_TEMP/events.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > events.log || true
+          grep '^EVENTS compare ' events.log || true
+          echo "EVENTS rows: $(wc -l < events.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/events.out" || true)"
+          [ -s events.log ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.machine == 1 && !cancelled()
+        with:
+          name: events-${{ matrix.leg }}
+          path: events.log
+      - name: The history of the first page of a new tab
+        if: matrix.machine == 2 && !cancelled()
+        timeout-minutes: 22
+        shell: bash
+        run: |
+          set -uo pipefail
+          cmd=(timeout 20m python probe/e2/first_tab.py b gp6 gp6ab)
+          if [ "$RUNNER_OS" = Windows ]; then
+            "${cmd[@]}" > "$RUNNER_TEMP/history.out" 2>&1 || true
+          else
+            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/history.out" 2>&1 || true
+          fi
+          # only the HISTORY rows (numbers and words of the navigation) leave the machine
+          grep '^HISTORY ' "$RUNNER_TEMP/history.out" > history.log || true
+          cut -c1-600 history.log
+          echo "HISTORY rows: $(wc -l < history.log), other lines held back: $(grep -cv '^HISTORY ' "$RUNNER_TEMP/history.out" || true)"
+          [ -s history.log ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.machine == 2 && !cancelled()
+        with:
+          name: history-${{ matrix.leg }}
+          path: history.log
