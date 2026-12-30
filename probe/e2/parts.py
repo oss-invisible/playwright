@@ -83,9 +83,9 @@ CASE = "1920x1080-dpr1.0"
 COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours-bare": "bare",
         "ours-gpn": "gpn", "ours-gpm": "gpn", "ours-gpa": "gpa", "ours-gpt": "gpt", "ours-gpl": "gpl",
         "ours-b-warm": "b", "ours-gp-warm": "gp", "ours-bare-warm": "bare",
-        "bare-fl": "fl", "bare-ov": "ov", "bare-nb": "nb", "bare-nh": "nh"}
+        "bare-fl": "fl", "bare-ov": "ov", "bare-nb": "nb", "bare-nh": "nh", "ours-gp1": "gp1", "ours-gp12": "gp12"}
 #: the copies whose parent process counts what it does, read by an observer notification
-COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh")
+COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY) + ("engine", "engine-prefs")
@@ -93,15 +93,14 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq")
+CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
 FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-bare")
-#: what the parent of the driver does when twenty frames are born, all in one job and all counted: gp, whose client gives
-#: the size; no page actors; the same without the announcement of the frames, without the writes on the BrowsingContext,
-#: without anything made for a tab, without the page session alone; Mozilla's release
-MANY_ARMS = ("ours-gp", "ours-bare", "bare-fl", "bare-ov", "bare-nb", "bare-nh", "retail")
+#: twenty frames born in one job: gp, whose client gives the size; gp with the browsing context of a frame asked by its
+#: id; the same with what is heard of the frames below said when the parent is free; Mozilla's release; today
+MANY_ARMS = ("ours-gp", "ours-gp1", "ours-gp12", "retail", "ours-b")
 #: the arms a client is attached to when their browser starts, in the scenes of long_page
 ATTACHED = CLIENT_ARMS + ("ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl")
 #: scenes in which the client gives commands to the page it measures: the arms it can drive
@@ -1547,6 +1546,11 @@ PARTS = (
     ("10 the writes on the BrowsingContext", "ours-bare", "bare-ov"),
     ("the driver in the parent - release", "ours-bare", "retail"),
     ("gp - release", "ours-gp", "retail"),
+    ("piece 1: frame by id - gp", "ours-gp1", "ours-gp"),
+    ("piece 2: said when free - piece 1", "ours-gp12", "ours-gp1"),
+    ("pieces 1 and 2 - gp", "ours-gp12", "ours-gp"),
+    ("TOTAL gp1 - release", "ours-gp1", "retail"),
+    ("TOTAL gp12 - release", "ours-gp12", "retail"),
     ("without target and session - release", "bare-nb", "retail"),
     ("cache of a session before, no actors", "ours-bare-warm", "ours-bare"),
     ("cache of a session before, parent-only", "ours-gp-warm", "ours-gp"),

@@ -31,19 +31,18 @@ PRIVATE = "from the file"
 #: arm -> its edits
 VARIANTS = {
     "ours": (),
-    # no page actors; the same without the announcement of the frames, without the writes on the BrowsingContext,
-    # without anything made for a tab, without the page session: their texts in the file, every one counted
-    "bare": NO_PAGE_ACTORS,
-    "fl": NO_PAGE_ACTORS,
-    "ov": NO_PAGE_ACTORS,
-    "nb": NO_PAGE_ACTORS,
-    "nh": NO_PAGE_ACTORS,
-    # no agent of ours in a page process until the client asks, counted
+    # probe/e1: today, the head (the anchor of the run)
+    "b": (),
+    # probe/e1: no agent of ours in a page process until the client asks (gp); gp with the browsing context of a frame
+    # asked by its id instead of walked for in the tree (gp1); gp1 with what the parent hears of the frames below said
+    # when the parent is free, in the order it came (gp12). Their texts in the file, every one counted
     "gp": (),
+    "gp1": (),
+    "gp12": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("bare", "fl", "ov", "nb", "nh", "gp")}
+TEXTS = {key: key for key in ("b", "gp", "gp1", "gp12")}
 
 
 def entries(data):

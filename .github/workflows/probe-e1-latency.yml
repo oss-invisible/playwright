@@ -24,7 +24,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 49ddd734c0d03025f0711ff98e72cdea7e8937f6
+  VARIANTS_SHA: 41bb7b20ccdc43fc9d2a9d3b2155ef4ac0f96d8c
 
 jobs:
   smoke:
@@ -144,7 +144,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|bare|fl|ov|nb|nh|gp|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp|gp1|gp12|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -323,7 +323,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|bare|fl|ov|nb|nh|gp|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp|gp1|gp12|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -382,3 +382,21 @@ jobs:
         with:
           name: ${{ github.job }}-${{ matrix.scenario }}-${{ matrix.leg }}-${{ matrix.machine }}
           path: probe.log
+      # after the timings, on one machine: the events a client hears, copy by copy against gp
+      - name: The events a client hears
+        if: matrix.machine == 1 && !cancelled()
+        timeout-minutes: 32
+        shell: bash
+        run: |
+          set -uo pipefail
+          timeout 30m python probe/e2/frames_events.py "$VARIANTS_DIR" gp gp1 gp12 b > "$RUNNER_TEMP/events.out" 2>&1 || true
+          # only the EVENTS rows (numbers, names and paths of the pages of the script) leave the machine
+          grep '^EVENTS ' "$RUNNER_TEMP/events.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > events.log || true
+          grep '^EVENTS compare ' events.log || true
+          echo "EVENTS rows: $(wc -l < events.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/events.out" || true)"
+          [ -s events.log ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.machine == 1 && !cancelled()
+        with:
+          name: events
+          path: events.log

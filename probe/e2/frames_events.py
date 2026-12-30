@@ -1,24 +1,27 @@
 """The events a client hears of pages with frames, popups and navigations, and what it can ask after them, with copies of the engine.
 
-``frames_events.py <folder of the copies> <copy> <copy>``. Each scene is loaded ROUNDS times with each copy. Lines: ``EVENTS <scene> <copy>
-x<times> <sequence>`` for every distinct sequence, then ``SAME`` or ``DIFF`` per scene: the two copies are compared without their
-DOMContentLoaded, which the arm under test says together with load. For a ``DIFF`` scene, ``EVENTS trace`` lines are what the parent
-process of the second copy heard of the web progress in its first round (the file named by ``E2_TRACE``). A sequence holds numbers of
-frames, names and paths of the pages of this file only; of an error only its type leaves the machine (the copies run texts that are not
-published).
+``frames_events.py <folder of the copies> <reference> <copy>...``. Each scene is loaded ROUNDS times with each copy. Lines: ``EVENTS <scene>
+<copy> x<times> <sequence>`` for every distinct sequence, then for every copy against the reference ``SAME`` or ``DIFF`` three ways:
+``exact``, the whole sequence; ``frame``, the events of each frame among those of no frame; ``own``, the events of each frame alone and
+those of no frame alone. The copy ``b`` is compared without DOMContentLoaded, which the reference says together with load. For a copy
+whose ``own`` differs, ``EVENTS trace`` lines are what its parent process heard of the web progress in its first round (the file named by
+``E2_TRACE``). A sequence holds numbers of frames, names, statuses and paths of the pages of this file only; of an error only its type
+leaves the machine (the copies run texts that are not published).
 """
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
 import threading
+import time
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-ROUNDS = 5
+ROUNDS = 3
 SETTLE_MS = 1500
 HEAD = "<!doctype html><meta charset=utf-8>"
 #: ms a call of a scene waits at most
@@ -31,6 +34,8 @@ def scenes(port):
     append = "const f=document.createElement('iframe');f.name='%s';%sdocument.body.appendChild(f);"
     return {
         "many": "".join("<iframe name=f%d src=/leaf?%d></iframe>" % (i, i) for i in range(20)),
+        # the same with every request of a frame intercepted by the client
+        "routed": "".join("<iframe name=f%d src=/leaf?%d></iframe>" % (i, i) for i in range(20)),
         "nested": "<iframe name=a src=/mid></iframe><iframe name=b src=/leaf></iframe><iframe name=c src='%s/mid'></iframe>" % other,
         "script": "<body><script>{%s}{%s}{%sf.remove();}</script><p>end</p>" % (
             append % ("blank", ""), append % ("sourced", "f.src='/leaf';"), append % ("gone", "f.src='/leaf';")),
@@ -132,6 +137,18 @@ def watch(page, said, tag=""):
     page.on("domcontentloaded", lambda _: said.append(tag + "DCL"))
     page.on("load", lambda _: said.append(tag + "LOAD"))
     page.on("download", lambda d: said.append(tag + "DOWNLOAD:" + path_of(d.url)))
+
+    def network(kind, request, extra=""):
+        try:
+            who = number(request.frame)
+        except Exception:  # noqa: BLE001  a navigation of a popup has no frame yet
+            who = tag + "noframe"
+        said.append("%s:%s%s" % (kind, who, extra))
+
+    page.on("request", lambda r: network("rq", r, ":" + path_of(r.url)))
+    page.on("response", lambda r: network("rs", r.request, ":%d" % r.status))
+    page.on("requestfinished", lambda r: network("fin", r))
+    page.on("requestfailed", lambda r: network("fail", r))
     return number
 
 
@@ -143,7 +160,7 @@ def asked(frame, expression):
         return type(error).__name__
 
 
-def visit(browser, base, scene):
+def visit(browser, base, scene, times=None):
     url = "%s/%s" % (base, scene)
     page = browser.new_page()
     page.set_default_timeout(WAIT_MS)
@@ -157,8 +174,22 @@ def visit(browser, base, scene):
 
     page.on("popup", opened)
     step = "goto"
+    routed = []
+
+    def handle(route):
+        routed.append(time.monotonic())
+        route.continue_()
+
     try:
+        if scene == "routed":
+            page.route("**/leaf*", handle)
+        started = time.monotonic()
         page.goto(url)
+        loaded = time.monotonic()
+        there_at_once, routed_at_once = len(page.frames), len(routed)
+        if scene == "routed" and times is not None and routed:
+            times.append("ms first=%d last=%d goto=%d" % (
+                (routed[0] - started) * 1000, (routed[-1] - started) * 1000, (loaded - started) * 1000))
         at_once = []
         step = "at once"
         for frame in page.frames:           # asked right after the goto: a frame the client was told of answers
@@ -172,7 +203,9 @@ def visit(browser, base, scene):
             page.wait_for_timeout(SETTLE_MS)
         step = "after"
         said.append("| url:" + path_of(page.url))
-        said.append("| at once:" + ",".join(sorted(Counter(at_once))))
+        said.append("| at once:%d frames " % there_at_once + ",".join("%s=%d" % kind for kind in sorted(Counter(at_once).items())))
+        if scene == "routed":
+            said.append("| routed:%d at goto, %d in all" % (routed_at_once, len(routed)))
         for shown, numbered in [(page, number)] + popups:
             for frame in shown.frames:
                 there = asked(frame, "() => location.href")
@@ -198,6 +231,25 @@ def visit(browser, base, scene):
 
 def without_dcl(sequence):
     return " ".join(token for token in sequence.split(" ") if not token.endswith("DCL"))
+
+
+#: the frame a token of a sequence speaks of
+EVENT = re.compile(r"^(?:[+-]|n:|rq:|rs:|fin:|fail:)((?:p\d+\.)?(?:f\d+|top))(?=:|$)")
+
+
+def by_frame(sequence, among):
+    """``sequence`` frame by frame: the events of each one, with those of no frame among them when ``among``."""
+    events, _, state = sequence.partition(" | url:")
+    tagged = []
+    for token in events.split(" "):
+        found = EVENT.match(token)
+        tagged.append((token, found.group(1) if found else None))
+    names = sorted({who for _, who in tagged if who})
+    frames = tuple((name, " ".join(t for t, who in tagged if who == name or (among and who is None))) for name in names)
+    return frames + (("none", " ".join(t for t, who in tagged if who is None)), ("state", state))
+
+
+COMPARED = (("exact", lambda s: s), ("frame", lambda s: by_frame(s, True)), ("own", lambda s: by_frame(s, False)))
 
 
 def say(line):
@@ -238,26 +290,35 @@ def main():
                                      extra_prefs={"dom.disable_open_during_load": False}) as browser:
                 for name in names:
                     times_of = heard[name, copy] = Counter()
+                    measured = []
                     for round_ in range(ROUNDS):
                         with open(traces[copy], "a", encoding="utf-8") as out:
                             out.write("== %s %d\n" % (name, round_))
                         try:
-                            times_of[visit(browser, base, name)] += 1
+                            times_of[visit(browser, base, name, measured)] += 1
                         except Exception as error:  # noqa: BLE001
                             times_of["ERROR %s in new page" % type(error).__name__] += 1
                     for sequence, times in times_of.most_common():
                         say("%s %s x%d %s" % (name, copy, times, sequence))
+                    for line in measured:
+                        say("%s %s %s" % (name, copy, line))
         except Exception as error:  # noqa: BLE001
             say("launch %s %s" % (copy, type(error).__name__))
     for name in names:
-        kinds = [{without_dcl(sequence) for sequence in heard.get((name, copy), ())} for copy in copies]
-        for copy, kind in zip(copies[1:-1], kinds[1:-1]):      # the copies between the first and the last, one line each
-            say("%s %s %s" % (name, copy, "SAME" if kind == kinds[0] and kind else "DIFF"))
-        same = kinds[0] == kinds[-1] and bool(kinds[0])
-        say("%s %s" % (name, "SAME" if same else "DIFF"))
-        if not same:
-            for line in trace_of(traces[copies[-1]], name)[:150]:
-                say("trace %s %s" % (name, line[:200]))
+        reference = heard.get((name, copies[0]), ())
+        for copy in copies[1:]:
+            mine = heard.get((name, copy), ())
+            said = []
+            own = False
+            for way, seen in COMPARED:
+                sides = [{seen(without_dcl(s) if copy == "b" else s) for s in side} for side in (reference, mine)]
+                same = sides[0] == sides[1] and bool(sides[0])
+                own = same if way == "own" else own
+                said.append("%s=%s" % (way, "SAME" if same else "DIFF"))
+            say("compare %s %s %s" % (name, copy, " ".join(said)))
+            if not own:
+                for line in trace_of(traces[copy], name)[:60]:
+                    say("trace %s %s %s" % (name, copy, line[:200]))
     server.shutdown()
     sys.stdout.flush()
     os._exit(0)
