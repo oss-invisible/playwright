@@ -92,7 +92,8 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp7": "gp7", "ours-gp7ab": "gp7ab",
         "ours-gp9": "gp9", "ours-gp9nn": "gp9nn",
         "ours-gp10": "gp10", "ours-gp10nd": "gp10nd",
-        "ours-gp10c": "gp10c", "ours-gp11": "gp11", "ours-gp11n3": "gp11n3"}
+        "ours-gp10c": "gp10c", "ours-gp11": "gp11", "ours-gp11n3": "gp11n3",
+        "ours-gp11nb": "gp11nb", "ours-gp11nn": "gp11nn"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -102,14 +103,15 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3")
+CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3", "ours-gp11nb", "ours-gp11nn")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
 FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-bare")
-#: twenty frames born in one job: gp10 with its one correction, gp11, gp11 without piece 3, Mozilla's release.
+#: twenty frames born in one job: gp11, gp11 with no content of a response kept, gp11 with no network tap (two limits,
+#: not forms), Mozilla's release.
 #: frame-second is the same page opened while a first one, the same, has been used: a title and a click
-MANY_ARMS = ("ours-gp10c", "ours-gp11", "ours-gp11n3", "retail")
+MANY_ARMS = ("ours-gp11", "ours-gp11nb", "ours-gp11nn", "retail")
 #: an arm that only says what a part is worth: without a number it does not make the run red
 LIMIT_ARMS = ()
 #: with --profile, on frame-many: the arms recorded, and ours-gp5n, gp5 with a call counter in every function of the
@@ -454,6 +456,14 @@ def arm_rows(scenario, machine, phase, reading, by_arm):
                 middle=round(middle(values), 3))
             row(kind="raw", scenario=scenario, machine=machine, phase=phase, arm=arm, reading=reading,
                 values=[round(v, 2) for v in values])
+
+
+#: CPU spent since it started (ms) and memory (MiB) of the parent process and of the content processes alive now
+PROC_JS = """return ChromeUtils.requestProcInfo().then(p => JSON.stringify([
+  Math.round(p.cpuTime / 1e6), Math.round(p.memory / 1048576),
+  Math.round(p.children.reduce((s, c) => s + c.cpuTime, 0) / 1e6),
+  Math.round(p.children.reduce((s, c) => s + c.memory, 0) / 1048576), p.children.length]));"""
+PROC_COLUMNS = ("parent_cpu_ms", "parent_mib", "content_cpu_ms", "content_mib", "content_processes")
 
 
 def pieces_rows(session, scenario, machine, phase, visits, failed):
@@ -1458,9 +1468,16 @@ def long_page(scenario, machine, failed):
             made, total = json.loads(said)
             actors[arm][0] += made
             actors[arm][1] += total
+            try:    # after the measured load: it only says where a cost that grows from visit to visit sits
+                said = session.call("chrome", "WebDriver:ExecuteScript", {"script": PROC_JS, "args": []})["value"]
+                seen_now[arm] = json.loads(said)
+            except Exception as error:  # noqa: BLE001
+                seen_now[arm] = None
+                step("proc", arm=arm, error=type(error).__name__)
             return readings, page.eval(PAGE_SIZE), None if first is None else after != first
 
     marionettes, size, shape, red = {}, None, None, False
+    seen_now, procs = {}, {}
     try:
         if PROFILE:
             PROFILE["windows"] = {arm: [] for arm in arms}
@@ -1528,6 +1545,8 @@ def long_page(scenario, machine, failed):
                 times_of["after_dcl"] = times_of["load"] - times_of["dom_content_loaded"]
             for reading in readings_of:
                 times[phase][reading][arm].append(times_of[reading])
+            if arm in seen_now:
+                procs.setdefault((phase, arm), []).append(seen_now.pop(arm))
             if changed is not None:
                 changes.setdefault((phase, len(times[phase][readings_of[0]][arm])), {})[arm] = changed
 
@@ -1548,6 +1567,12 @@ def long_page(scenario, machine, failed):
         def summarise(phase):
             for reading in readings_of:
                 arm_rows(scenario, machine, phase, reading, times[phase][reading])
+            for (at, arm), values in procs.items():
+                if at != phase:
+                    continue
+                for column, name in enumerate(PROC_COLUMNS):
+                    row(kind="raw", scenario=scenario, machine=machine, phase=phase, arm=arm, reading=name,
+                        values=[None if v is None else v[column] for v in values])
             if "ours-pf" in marionettes and "ours-pf" not in failed.arms:
                 visits, counted[0] = turns_of["ours-pf"] - counted[0], turns_of["ours-pf"]
                 pieces_rows(marionettes["ours-pf"].session, scenario, machine, phase, visits, failed)
@@ -1634,6 +1659,10 @@ PARTS = (
     ("TOTAL gp11n3 - release", "ours-gp11n3", "retail"),
     ("the pieces of gp11 (gp11 - gp10c)", "ours-gp11", "ours-gp10c"),
     ("what piece 3 is worth (gp11 - gp11n3)", "ours-gp11", "ours-gp11n3"),
+    ("TOTAL gp11nb - release", "ours-gp11nb", "retail"),
+    ("TOTAL gp11nn - release", "ours-gp11nn", "retail"),
+    ("what keeping the content is worth (gp11 - gp11nb)", "ours-gp11", "ours-gp11nb"),
+    ("what the network tap is worth (gp11 - gp11nn)", "ours-gp11", "ours-gp11nn"),
     ("TOTAL gp7 - release", "ours-gp7", "retail"),
     ("TOTAL gp7ab - release", "ours-gp7ab", "retail"),
     ("gp7 - today", "ours-gp7", "ours-b"),

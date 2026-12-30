@@ -35,19 +35,15 @@ VARIANTS = {
     "ours": (),
     # probe/e1: today, the head
     "b": (),
-    # probe/e1: on the head the branches join (b), an actor is born only for a page the client declared something for or
-    # for a frame a command goes to, and the position of the context makes none (gp10, only in the short round of the
-    # events); gp10 with the pointer listeners of an agent born late (gp10c); gp10c with work removed in the parent and two
-    # events put right (gp11); gp11 with the held records of the network made into events at once (gp11n3). Their texts
-    # in the file
-    "gp10": (),
-    "gp10c": (),
+    # probe/e1: gp11, a limit of it with no content of a response kept (gp11nb) and one with the network tap never
+    # started (gp11nn). Their texts in the file
     "gp11": (),
-    "gp11n3": (),
+    "gp11nb": (),
+    "gp11nn": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "gp10", "gp10c", "gp11", "gp11n3")}
+TEXTS = {key: key for key in ("b", "gp11", "gp11nb", "gp11nn")}
 #: hands out the counts and zeroes them
 COUNTS_OUT = b"\nServices.obs.addObserver(s => { s.QueryInterface(Ci.nsISupportsString).data = JSON.stringify(globalThis.__e2n || {}); globalThis.__e2n = {}; }, 'e2-fn');\n"
 
