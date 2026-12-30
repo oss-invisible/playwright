@@ -134,6 +134,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.popup_blocker (third file): the same page on retail Firefox and on ours while the bar of the popup blocker arrives and leaves, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_change_of_bar_wakes_a_page_as_often_as_retail_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.popup_blocker (fourth file): the same steps on retail Firefox and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_a_bar_takes_its_room_from_the_page_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.popup_blocker (fifth file): the page of a declared window beside a bar and out of fullscreen on retail Firefox and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_low_screen_frames_its_window_as_retail_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.low_screen: retail Firefox 162 on the runner's own screen set to a low resolution and ours declaring it; it changes the display of the runner, so it has its own Windows row"),
     "tests/test_what_was_withdrawn_reads_as_a_real_firefox_e2e.py":
@@ -373,7 +375,7 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the window the system has, its rectangle and its maximized state, is read with user32"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 156
+EXCLUDED_COUNT = 157
 
 
 @functools.lru_cache(maxsize=None)

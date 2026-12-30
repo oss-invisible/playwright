@@ -10866,5 +10866,16 @@
   "fix": "oss-invisible/engine@0004c66c1da7bbe65fc63f1a5e2bcd45e831fe8d",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_a_bar_takes_its_room_from_the_page_e2e.py::test_a_bar_takes_its_room_from_the_page",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A page whose window had the declared size was held at the viewport the client reads: its size was rounded at a fractional scale and the find bar, the sidebar and a notification bar took no room from it (F573)",
+  "fix": "oss-invisible/engine@a17fe63140c4481df96662e0c7b9f181272868d6",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
  }
 ]
