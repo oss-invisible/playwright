@@ -3,7 +3,12 @@
 The copy ``stock`` is not a copy: Playwright as published with its own Firefox. It is launched first and every copy is
 compared with it too (``compare-stock``). The scenes ``cold_*`` load each round a host never loaded before, so that the
 first document of a new process is asked, and declare to the client only what each one names. A copy whose name starts
-with ``gp9``, ``gp10``, ``gp11``, ``gp13`` or ``gp14`` runs with ``E2_ASK_FRAME`` set (ask_frame.py).
+with ``gp9``, ``gp10``, ``gp11``, ``gp13``, ``gp14`` or ``gp15`` runs with ``E2_ASK_FRAME`` set (ask_frame.py).
+
+With ``E2_LISTEN=1`` every document served writes a console line and throws an error in its first scripts, and every page a
+scene watches is listened to for both. The lines are compared apart, against the same references: ``lines``, which ones were
+heard and how often; ``order``, for each one whether DOMContentLoaded, load and the commit of a document of its path came
+before it. ``exact``, ``frame`` and ``own`` leave them out.
 
 ``frames_events.py <folder of the copies> <reference> <copy>...``. Each scene is loaded ROUNDS times with each copy. Lines: ``EVENTS <scene>
 <copy> x<times> <sequence>`` for every distinct sequence, then for every copy against the reference ``SAME`` or ``DIFF`` three ways:
@@ -31,6 +36,8 @@ from urllib.parse import parse_qs, urlsplit
 #: E2_ROUNDS and E2_SCENES (names) make a short round
 ROUNDS = int(os.environ.get("E2_ROUNDS") or 3)
 ONLY = os.environ.get("E2_SCENES", "").split()
+#: E2_LISTEN=1: every document says a line and throws, and the watched pages are listened to for both
+LISTEN = os.environ.get("E2_LISTEN") == "1"
 SETTLE_MS = 1500
 #: seconds the image of a slow scene is held
 SLOW_S = 4
@@ -42,6 +49,15 @@ HEAD = "<!doctype html><meta charset=utf-8>"
 #: ms a call of a scene waits at most
 WAIT_MS = 10000
 AFTER_LOAD = "<script>addEventListener('load',()=>setTimeout(()=>{%s},100));</script>"
+#: what names a document in its lines: the query of a cold scene holds a host that changes at every round
+WHERE = "location.pathname+(location.search.startsWith('?o=')?'':location.search)"
+SAYS = ("<script>console.log('L '+%s)</script><script>throw new Error('E '+%s)</script>" % (WHERE, WHERE)) if LISTEN else ""
+#: what the pages of this file say; any other text stays on the machine
+MINE = re.compile(r"^(?:L |E |first-|boom-|obj-|in-worker|late-|timer-|expected expression)")
+
+
+def mine(text):
+    return text if MINE.match(text) else "other"
 
 
 def scenes(port):
@@ -83,7 +99,8 @@ def scenes(port):
         "written_slow": "<p>main</p>",
         "popup_url": "<p>opener</p>" + AFTER_LOAD % "window.open('/leaf','win');",
         "popup_bare": "<p>opener</p>" + AFTER_LOAD % "window.open();",
-        "popup_written": "<p>opener</p>" + AFTER_LOAD % "const w=window.open();w.document.write('<p>written</p>');w.document.close();",
+        "popup_written": "<p>opener</p>" + AFTER_LOAD % ("const w=window.open();w.document.write('<p>written</p>%s');w.document.close();"
+                                                        % ("<script>console.log(\\'L /written\\')<\\/script>" if LISTEN else "")),
         # window.name of a frame changed by its own script, and by its parent's, before another document of it
         "winname": "<iframe name=same src=/selfname></iframe><iframe src=/selfname></iframe><iframe src='%s/selfname'></iframe>" % other + AFTER_LOAD % (
             "const w=document.querySelector('[name=same]').contentWindow;w.name='later';w.location.reload();"),
@@ -384,6 +401,14 @@ def cold_page(path, query, port):
         "/cold-midframe": framed("mid-leaf"),
         "/cold-worker": worker + framed("cold-worker-sub"),
         "/cold-worker-sub": worker,
+        "/cold-object": "<script>console.log('obj-top',{a:1,b:[2]});</script>" + framed("cold-object-sub"),
+        "/cold-object-sub": "<script>console.log('obj-sub',{a:1,b:[2]});</script><p>o</p>",
+        "/cold-syntax": "<script>a = ;</script>" + framed("cold-syntax-sub"),
+        "/cold-syntax-sub": "<script>a = ;</script><p>x</p>",
+        "/cold-wlines": "<script>new Worker('/worker-lines.js');</script><p>k</p>" + framed("cold-wlines-sub"),
+        "/cold-wlines-sub": "<script>new Worker('/worker-lines.js');</script><p>k</p>",
+        "/cold-timer": "<script>setTimeout(()=>console.log('timer-top'),3000);</script>" + framed("cold-timer-sub"),
+        "/cold-timer-sub": "<script>setTimeout(()=>console.log('timer-sub'),3000);</script><p>t</p>",
         "/cold-position": ("<script>window.watched=0;window.sub=[];addEventListener('message',e=>{window.sub.push(e.data)});" + at_of +
                            "navigator.geolocation.getCurrentPosition(p=>{window.top_at=at(p)},e=>{window.top_at='err'+e.code},{timeout:5000});"
                            "navigator.geolocation.watchPosition(p=>{window.watched++;window.watch_at=at(p)});</script>"
@@ -449,9 +474,9 @@ def cold_heard(what):
     def body(page, base, said):
         heard = []
         if what == "console":
-            page.on("console", lambda message: heard.append("console:%s:%s" % (message.type, message.text)))
+            page.on("console", lambda message: heard.append("console:%s:%s" % (message.type, mine(message.text))))
         elif what == "pageerror":
-            page.on("pageerror", lambda error: heard.append("pageerror:%s" % error.message))
+            page.on("pageerror", lambda error: heard.append("pageerror:%s" % mine(error.message)))
         else:
             def socket(ws):
                 path = urlsplit(ws.url).path
@@ -534,6 +559,75 @@ def cold_selector(page, base, said):
     said.append("got:%s" % asked(page.main_frame, "() => window.got.slice().sort().join(',') || 'none'"))
 
 
+def hear(page, heard, tag=""):
+    """Writes the console lines and the errors ``page`` is told of in ``heard``."""
+    page.on("console", lambda m: heard.append("%sconsole:%s:%s" % (tag, m.type, mine(m.text))))
+    page.on("pageerror", lambda e: heard.append("%spageerror:%s" % (tag, mine(e.message))))
+
+
+def cold_object(page, base, said):
+    """The arguments of a line, read as values after it was heard."""
+    heard = []
+    page.on("console", heard.append)
+    page.goto(cold_url(base, "object"))
+    page.wait_for_timeout(SETTLE_MS)
+    for message in sorted((m for m in heard if m.text.startswith("obj-")), key=lambda m: m.text):
+        said.append("%s:%s" % (mine(message.args[0].json_value()), told(lambda: message.args[1].json_value()).replace(" ", "")))
+    said.append("heard:%d" % len(heard))
+
+
+def cold_lines(name):
+    def body(page, base, said):
+        heard = []
+        hear(page, heard)
+        page.goto(cold_url(base, name))
+        page.wait_for_timeout(SETTLE_MS)
+        said.extend(sorted(heard) or ["silent"])
+    return body
+
+
+def cold_timer(page, base, said):
+    """Listened to after the load, and nothing asked of any frame: the lines come from timers of the documents."""
+    heard = []
+    page.goto(cold_url(base, "timer"))
+    hear(page, heard)
+    page.wait_for_timeout(4000)
+    said.extend(sorted(heard) or ["silent"])
+
+
+def cold_buffered(page, base, said):
+    """Nothing listened to while the two documents say their first lines: what the client keeps, then hears."""
+    page.goto(cold_url(base, "noisy"))
+    page.wait_for_timeout(SETTLE_MS)
+    said.append("kept:%s" % told(lambda: sorted(mine(m.text) for m in page.console_messages())).replace(" ", ""))
+    said.append("errors:%s" % told(lambda: sorted(mine(e.message) for e in page.page_errors())).replace(" ", ""))
+    heard = []
+    hear(page, heard)
+    for frame in page.frames:
+        told(lambda: frame.evaluate("() => { console.log('late-' + (window === top ? 'top' : 'sub')); }"))
+    page.wait_for_timeout(SETTLE_MS)
+    said.extend(sorted(heard) or ["silent"])
+
+
+def cold_two(page, base, said):
+    """Two pages of one context on one site, only the first listened to."""
+    context = page.context.browser.new_context()
+    try:
+        first, second = context.new_page(), context.new_page()
+        for one in (first, second):
+            one.set_default_timeout(WAIT_MS)
+        heard = []
+        hear(first, heard)
+        url = cold_url(base, "noisy")
+        second.goto(url)
+        first.goto(url)
+        first.wait_for_timeout(SETTLE_MS)
+        said.extend(sorted(heard) or ["silent"])
+        said.append("second-kept:%s" % told(lambda: sorted(mine(m.text) for m in second.console_messages())).replace(" ", ""))
+    finally:
+        context.close()
+
+
 #: the scenes that drive the browser by themselves
 ALONE = {"newborn": newborn, "newborn_init": newborn_init, "position": position, "dialog_asked": lambda browser, base: dialog(browser, base, True),
          "dialog_unasked": lambda browser, base: dialog(browser, base, False),
@@ -543,7 +637,9 @@ ALONE = {"newborn": newborn, "newborn_init": newborn_init, "position": position,
          "cold_dcl_url": cold(cold_frame_dcl("slowframe", 0.0, "url")),
          "cold_dcl_mid": cold(cold_frame_dcl("midframe", DEFER_S, "state")),
          "cold_viewport": cold(cold_viewport), "cold_worker": cold(cold_worker(True)),
-         "cold_worker_unheard": cold(cold_worker(False)), "cold_click": cold(cold_click), "cold_selector": cold(cold_selector)}
+         "cold_worker_unheard": cold(cold_worker(False)), "cold_click": cold(cold_click), "cold_selector": cold(cold_selector),
+         "cold_object": cold(cold_object), "cold_syntax": cold(cold_lines("syntax")), "cold_wlines": cold(cold_lines("wlines")),
+         "cold_timer": cold(cold_timer), "cold_buffered": cold(cold_buffered), "cold_two": cold(cold_two)}
 
 
 #: scene -> what the client does after the first goto has settled; a scene without one only waits
@@ -564,8 +660,9 @@ def site():
         def do_GET(self):
             path = urlsplit(self.path).path
             document = cold_page(path, urlsplit(self.path).query, self.server.server_port)
-            if document is not None or path == "/worker.js":
-                body = (HEAD + document).encode() if document is not None else b"postMessage(1);"
+            if document is not None or path in ("/worker.js", "/worker-lines.js"):
+                script = b"console.log('in-worker');" if path == "/worker-lines.js" else b"postMessage(1);"
+                body = (HEAD + SAYS + document).encode() if document is not None else script
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8" if document is not None else "text/javascript")
                 self.send_header("Cache-Control", "no-store")
@@ -610,6 +707,8 @@ def site():
                     "/selfname": HEAD + "<script>if(!location.search){window.name='own';location.search='?2';}</script><p>s</p>"}.get(path)
             if body is None:
                 body = pages.get(path)
+            if body is not None:
+                body = body.replace(HEAD, HEAD + SAYS, 1)
             self.send_response(200 if body is not None else 404)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -658,6 +757,9 @@ def watch(page, said, tag=""):
     page.on("response", lambda r: network("rs", r.request, ":%d" % r.status))
     page.on("requestfinished", lambda r: network("fin", r))
     page.on("requestfailed", lambda r: network("fail", r))
+    if LISTEN:
+        page.on("console", lambda m: said.append(tag + "log:c:" + mine(m.text).replace(" ", "_")))
+        page.on("pageerror", lambda e: said.append(tag + "log:e:" + mine(e.message).replace(" ", "_")))
     return number
 
 
@@ -759,6 +861,33 @@ def by_frame(sequence, among):
 COMPARED = (("exact", lambda s: s), ("frame", lambda s: by_frame(s, True)), ("own", lambda s: by_frame(s, False)))
 
 
+#: a token of a console line or an error of a watched page
+LOG = re.compile(r"(?:p\d+\.)?log:")
+
+
+def without_lines(sequence):
+    return " ".join(t for t in sequence.split(" ") if not LOG.match(t))
+
+
+def lines_of(sequence):
+    return tuple(sorted(t for t in sequence.split(" ") if LOG.match(t)))
+
+
+def order_of(sequence):
+    """For each line: whether DOMContentLoaded, load and as many commits of its path as lines of it came before."""
+    commits, seen, done, found = Counter(), Counter(), set(), []
+    for token in sequence.split(" "):
+        if token.endswith(("DCL", "LOAD")) and not LOG.match(token):
+            done.add(token)
+        elif token.startswith("n:"):
+            commits[token.split(":", 2)[2].partition("#")[0]] += 1
+        elif LOG.match(token):
+            path = token.rpartition("_")[2].partition("?")[0]
+            seen[token] += 1
+            found.append((token, "DCL" in done, "LOAD" in done, commits[path] >= seen[token]))
+    return tuple(sorted(found))
+
+
 def say(line):
     print("EVENTS " + line, flush=True)
 
@@ -800,7 +929,7 @@ def launched(copy, folder, exe):
     from invisible_playwright import InvisiblePlaywright
 
     os.environ["INVISIBLE_SEAL_FILE"] = str(folder / ("%s.seal.json" % copy))
-    if copy.startswith(("gp9", "gp10", "gp11", "gp13", "gp14")):
+    if copy.startswith(("gp9", "gp10", "gp11", "gp13", "gp14", "gp15")):
         os.environ["E2_ASK_FRAME"] = "1"
     with InvisiblePlaywright(seed=4321, binary_path=str(folder / copy / exe), headless=True,
                              extra_prefs=dict(PREFS)) as browser:
@@ -841,11 +970,14 @@ def main():
                 continue
             reference = heard.get((name, against), ())
             for copy in others:
-                mine = heard.get((name, copy), ())
+                side_of_copy = heard.get((name, copy), ())
                 said = []
                 own = False
-                for way, seen in COMPARED:
-                    sides = [{seen(s) for s in side} for side in (reference, mine)]
+                ways = [(way, lambda s, seen=seen: seen(without_lines(s))) for way, seen in COMPARED]
+                if LISTEN:
+                    ways += [("lines", lines_of), ("order", order_of)]
+                for way, seen in ways:
+                    sides = [{seen(s) for s in side} for side in (reference, side_of_copy)]
                     same = sides[0] == sides[1] and bool(sides[0])
                     own = same if way == "own" else own
                     said.append("%s=%s" % (way, "SAME" if same else "DIFF"))

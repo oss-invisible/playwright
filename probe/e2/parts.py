@@ -99,7 +99,8 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp11-tab": "gp11", "ours-gp11-once": "gp11",
         "ours-gp13": "gp13", "ours-gp13nn": "gp13nn",
         "ours-b-in": "b", "ours-b-walk": "b",
-        "ours-gp14": "gp14", "ours-gp14-cp": "gp14", "ours-gp14-r": "gp14", "ours-gp14-rem": "gp14", "ours-b-r": "b"}
+        "ours-gp14": "gp14", "ours-gp14-cp": "gp14", "ours-gp14-r": "gp14", "ours-gp14-rem": "gp14", "ours-b-r": "b",
+        "ours-gp15": "gp15", "ours-gp15-cp": "gp15", "ours-gp15-rem": "gp15", "ours-gp15-cpl": "gp15"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -109,7 +110,7 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3", "ours-gp11nb", "ours-gp11nn", "ours-gp11-tab", "ours-gp11-once", "ours-b-in", "ours-b-walk", "ours-gp13", "ours-gp13nn", "ours-gp14", "ours-gp14-cp", "ours-gp14-r", "ours-gp14-rem", "ours-b-r")
+CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3", "ours-gp11nb", "ours-gp11nn", "ours-gp11-tab", "ours-gp11-once", "ours-b-in", "ours-b-walk", "ours-gp13", "ours-gp13nn", "ours-gp14", "ours-gp14-cp", "ours-gp14-r", "ours-gp14-rem", "ours-b-r", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp15-cpl")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
@@ -123,16 +124,17 @@ FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-g
 #: with the site in a thread of this process, as the tests have it, and today's server as it is published (walked.py)
 #: now: gp13 (gp11 without piece 3 and without putting off the events of the frames, popups as today), gp13 with the
 #: network tap never started, gp11nn and the release, every site in a process of its own
-#: now (F597): what a client that declares listeners pays on the same page. gp14 as it is: no listener; console and
-#: pageerror; response; what a remote client declares for every page (server side). b with response. And the release.
-MANY_ARMS = ("ours-gp14", "ours-gp14-cp", "ours-gp14-r", "ours-gp14-rem", "ours-b-r", "retail")
+#: now (gp15): one listener per process for the lines, and the agents born at the first one. gp14 as it is and gp15
+#: with no listener; gp15 with console and pageerror; with what a remote client declares for every page (server side);
+#: with console and pageerror and every frame writing a line. And the release.
+MANY_ARMS = ("ours-gp14", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp15-cpl", "retail")
 #: the events a client of the arm declares on its context
-DECLARES = {"ours-gp14-cp": ("console", "weberror"), "ours-gp14-r": ("response",), "ours-b-r": ("response",)}
+DECLARES = {"ours-gp15-cp": ("console", "weberror"), "ours-gp15-cpl": ("console", "weberror")}
 #: what a remote client has every page of its server observe (``remote._SharedServer.pages_always_hear``)
 REMOTE = frozenset({"networkIdle", "pageError", "webSocket"})
 #: what the server has its context listening to, for the arms of MANY_ARMS
-LISTENED = {"ours-gp14": set(), "ours-gp14-cp": {"console", "pageError"}, "ours-gp14-r": {"response"},
-            "ours-gp14-rem": set(REMOTE), "ours-b-r": {"response"}}
+LISTENED = {"ours-gp14": set(), "ours-gp15": set(), "ours-gp15-cp": {"console", "pageError"},
+            "ours-gp15-cpl": {"console", "pageError"}, "ours-gp15-rem": set(REMOTE)}
 #: the arms whose site lives in the process of the client
 IN_THE_PROCESS = ("ours-b-in", "ours-b-walk", "retail-in")
 #: an arm that only says what a part is worth: without a number it does not make the run red
@@ -1314,6 +1316,9 @@ class Apart:
 
 
 def site_of(case, scenario):
+    #: the frame of "<scenario>+line" writes one console line
+    line = scenario.endswith("+line")
+    scenario = scenario.removesuffix("+line")
     if scenario == "wopen":
         return served(case, {"/page": OPENER_PAGE.encode("utf-8"), "/popup": POPUP_PAGE.encode("utf-8")})
     if scenario == "append":
@@ -1338,7 +1343,8 @@ def site_of(case, scenario):
         assert case.PAGE.count("<body>") == 1 and "{port}" not in case.PAGE
         frames = '<iframe src="http://127.0.0.2:{port}/frame"></iframe>' if scenario == "frame-cross" else '<iframe src="/frame"></iframe>' * 20
         page = case.PAGE.replace("<body>", "<body>" + frames)
-        site = served(case, {"/page": page.encode("utf-8"), "/frame": b"<!doctype html><meta charset=utf-8><p>frame</p>"})
+        frame = b"<!doctype html><meta charset=utf-8><p>frame</p>" + (b"<script>console.log('x')</script>" if line else b"")
+        site = served(case, {"/page": page.encode("utf-8"), "/frame": frame})
         return on_every_address(case, site)
     if scenario == "nodes-new":
         from _hundred_scripts import ISOLATED, NODES_PAGE
@@ -1368,7 +1374,8 @@ def long_page(scenario, machine, failed):
     read_js = "(() => ({times: window.opened}))()" if opening else "(() => ({times: window.appended}))()" if appending else "(() => ({times: window.raf}))()" if raf else NODES_JS if nodes else case.READ_JS
     #: ms between the window and the goto of the arm
     delays = {arm: 0 if arm in ("ours-client", "retail-0s") else int(SETTLE_S * 1000) for arm in arms}
-    sites = {arm: Apart(scenario) if scenario in ("frame-many", "frame-second") and arm not in IN_THE_PROCESS else site_of(case, scenario) for arm in arms}
+    sites = {arm: Apart(scenario + ("+line" if arm.endswith("-cpl") else "")) if scenario in ("frame-many", "frame-second") and arm not in IN_THE_PROCESS
+             else site_of(case, scenario) for arm in arms}
     times = {phase: {reading: {arm: [] for arm in arms} for reading in readings_of} for phase in ("fresh", "rest")}
     pages = {}
     sizes, changes = {}, {}
@@ -1553,7 +1560,7 @@ def long_page(scenario, machine, failed):
             try:
                 persistent = True
                 before_it = len(walked.SERVERS)
-                if arm == "ours-gp14-rem":
+                if arm == "ours-gp15-rem":
                     from invisible_playwright._juggler.server import JugglerServer
 
                     usual = JugglerServer.pages_always_hear
@@ -1568,6 +1575,9 @@ def long_page(scenario, machine, failed):
                 if arm in LISTENED:
                     assert len(walked.SERVERS) == before_it + 1, len(walked.SERVERS) - before_it
                     servers[arm] = walked.SERVERS[-1]
+                    # each server keeps its own: a declaration it handles late (it is sent without an answer) does
+                    # not read the class attribute while the remote arm is being launched
+                    servers[arm].pages_always_hear = REMOTE if arm == "ours-gp15-rem" else frozenset()
                 if arm == "ours-b-walk":
                     assert len(walked.SERVERS) == before_it + 1, len(walked.SERVERS) - before_it
                     walked.as_published(walked.SERVERS[-1])
@@ -1692,13 +1702,22 @@ def long_page(scenario, machine, failed):
             row(kind="check", scenario=scenario, machine=machine, arm=arm, listened=sorted(listened), heard=dict(heard[arm]))
             wanted = LISTENED[arm]
             every = {"console", "pageError", "webSocket", "networkIdle", "request", "response"}
-            if listened & every != wanted or ("response" in DECLARES.get(arm, ()) and not heard[arm]["response"]):
+            if listened & every != wanted or (arm.endswith("-cpl") and not heard[arm]["console"]):
                 RED.append("listened")
         for arm, (made, total) in actors.items():
             if total:
                 row(kind="check", scenario=scenario, machine=machine, arm=arm, with_actor=made, documents=total)
         for arm in arms:    # nothing is asked of the page of the twenty frames: with gp10 no document of it has an actor
-            if scenario == "frame-many" and (arm.startswith(("ours-gp10", "ours-gp11", "ours-gp13")) or arm == "ours-gp14") and (actors[arm][0] or not actors[arm][1]):
+            made, total = actors[arm]
+            if scenario != "frame-many" or not COPY.get(arm):
+                continue
+            if arm.startswith(("ours-gp10", "ours-gp11", "ours-gp13")) or arm in ("ours-gp14", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem"):
+                wrong = made or not total           # nothing said, nothing made: declared or not
+            elif arm == "ours-gp15-cpl":            # the frames write: the page's own document has them, and serves all
+                wrong = not total or made * 21 != total
+            else:
+                continue
+            if wrong:
                 RED.append("actor")
         if "ours-ba" in marionettes and "ours-ba" not in failed.arms:
             said = marionettes["ours-ba"].session.call("chrome", "WebDriver:ExecuteScript", {"script": SWEEPS_JS, "args": []})
@@ -1768,13 +1787,13 @@ PARTS = (
     ("TOTAL gp11nb - release", "ours-gp11nb", "retail"),
     ("TOTAL gp11nn - release", "ours-gp11nn", "retail"),
     ("TOTAL gp14 - release", "ours-gp14", "retail"),
-    ("TOTAL gp14 console and pageerror - release", "ours-gp14-cp", "retail"),
-    ("TOTAL gp14 response - release", "ours-gp14-r", "retail"),
-    ("TOTAL gp14 remote declarations - release", "ours-gp14-rem", "retail"),
-    ("TOTAL today response - release", "ours-b-r", "retail"),
-    ("agents (gp14-cp - gp14)", "ours-gp14-cp", "ours-gp14"),
-    ("record, events and bodies (gp14-r - gp14)", "ours-gp14-r", "ours-gp14"),
-    ("record without bodies (gp14-rem - gp14-cp)", "ours-gp14-rem", "ours-gp14-cp"),
+    ("TOTAL gp15 - release", "ours-gp15", "retail"),
+    ("TOTAL gp15 console and pageerror - release", "ours-gp15-cp", "retail"),
+    ("TOTAL gp15 remote declarations - release", "ours-gp15-rem", "retail"),
+    ("TOTAL gp15 every frame writes - release", "ours-gp15-cpl", "retail"),
+    ("gp15 - gp14", "ours-gp15", "ours-gp14"),
+    ("console and pageerror listened (gp15-cp - gp15)", "ours-gp15-cp", "ours-gp15"),
+    ("every frame writes (gp15-cpl - gp15-cp)", "ours-gp15-cpl", "ours-gp15-cp"),
     ("TOTAL gp13 - release", "ours-gp13", "retail"),
     ("TOTAL gp13nn - release", "ours-gp13nn", "retail"),
     ("what the network tap is worth (gp13 - gp13nn)", "ours-gp13", "ours-gp13nn"),

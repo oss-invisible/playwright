@@ -37,10 +37,12 @@ VARIANTS = {
     "b": (),
     # probe/e1: gp14, the form proposed: the quiet document and the popups told apart in the parent. Its texts in the file
     "gp14": (),
+    # probe/e1: gp15, gp14 with one listener per process for the lines and the agents born at the first one
+    "gp15": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "gp14")}
+TEXTS = {key: key for key in ("b", "gp14", "gp15")}
 #: hands out the counts and zeroes them
 COUNTS_OUT = b"\nServices.obs.addObserver(s => { s.QueryInterface(Ci.nsISupportsString).data = JSON.stringify(globalThis.__e2n || {}); globalThis.__e2n = {}; }, 'e2-fn');\n"
 
