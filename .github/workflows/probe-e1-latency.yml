@@ -1,8 +1,9 @@
 name: probe-e1-latency
 
-# Twenty frames of one page, new and after a first one, on three Windows and one Linux machine: gp14, gp15 (one listener
-# per process) with no listener, with console and pageerror, with what a remote client declares, with every frame writing,
-# and the release. Then the events a client hears with the lines listened to (E2_LISTEN), against the release.
+# Twenty frames of one page on two Windows and one Linux machine: gp14, gp16 (the listener of a process always on, and
+# the load states held while a writer tells its lines) with no listener, with console and pageerror, with every frame
+# writing, and the release. Then the events a client hears against the release, with the lines listened to
+# (E2_LISTEN, job events) and not (job events-quiet).
 
 on:
   push:
@@ -22,7 +23,7 @@ env:
   WRAPPER_REF: a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 3a50369e7fd2559bf92014fb91f15e0d9a45fbff
+  VARIANTS_SHA: 9632770b0e478b84dedfff301c2d24cb5844f32e
 
 jobs:
   trials:
@@ -32,19 +33,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [frame-second, frame-many]
+        scenario: [frame-many]
         leg: [win-x86_64, linux-x86_64]
-        machine: [1, 2, 3]
+        machine: [1, 2]
         exclude:
           - leg: linux-x86_64
             machine: 2
-          - leg: linux-x86_64
-            machine: 3
         include:
           - scenario: events
             leg: win-x86_64
             machine: 1
           - scenario: events
+            leg: linux-x86_64
+            machine: 1
+          - scenario: events-quiet
+            leg: win-x86_64
+            machine: 1
+          - scenario: events-quiet
             leg: linux-x86_64
             machine: 1
     env:
@@ -98,7 +103,7 @@ jobs:
           set -euo pipefail
           python probe/e2/ask_frame.py wrapper
           python -m pip install --quiet "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF" ./wrapper psutil cryptography pytest
-          if [ "${{ matrix.scenario }}" = events ]; then
+          if [[ "${{ matrix.scenario }}" == events* ]]; then
             python -m pip install --quiet playwright==1.61.0
             python -m playwright install firefox > /dev/null
           fi
@@ -159,7 +164,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp14|gp15|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp14|gp15|gp16|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -181,7 +186,7 @@ jobs:
           python tests/_runner_animations.py
           python -c "import sys; sys.path.insert(0, 'tests'); from _runner_animations import SystemAnimations; on = SystemAnimations().on(); print('animations on:', on); sys.exit(0 if on else 1)"
       - name: A short round first
-        if: matrix.scenario != 'events'
+        if: ${{ !startsWith(matrix.scenario, 'events') }}
         timeout-minutes: 14
         shell: bash
         run: |
@@ -198,7 +203,7 @@ jobs:
           echo "TRIAL rows of the short round: $(grep -c '^TRIAL ' "$RUNNER_TEMP/smoke.out"), exit $code"
           exit $code
       - name: The measure
-        if: matrix.scenario != 'events'
+        if: ${{ !startsWith(matrix.scenario, 'events') }}
         timeout-minutes: 105
         shell: bash
         run: |
@@ -221,7 +226,7 @@ jobs:
           done
           exit $code
       - name: The rows
-        if: always() && matrix.scenario != 'events'
+        if: always() && !startsWith(matrix.scenario, 'events')
         shell: bash
         run: |
           set -uo pipefail
@@ -231,19 +236,20 @@ jobs:
           # where each thread was, if a step ran long: file names, line numbers and function names only
           grep -aE '^(Thread |Current thread )|^  File "[^"]+", line [0-9]+ in [A-Za-z0-9_<>]+.?$' "$RUNNER_TEMP/stacks.txt" | tail -n 80 || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always() && matrix.scenario != 'events'
+        if: always() && !startsWith(matrix.scenario, 'events')
         with:
           name: ${{ github.job }}-${{ matrix.scenario }}-${{ matrix.leg }}-${{ matrix.machine }}
           path: probe.log
       - name: A short round of the events first
-        if: matrix.scenario == 'events'
+        if: startsWith(matrix.scenario, 'events')
         timeout-minutes: 16
+        env:
+          E2_LISTEN: ${{ matrix.scenario == 'events' && '1' || '' }}
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp14 gp15 stock)
+          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp14 gp16 stock)
           export E2_ROUNDS=1 E2_SCENES="written written_frame written_slow newborn newborn_init position cold_console cold_pageerror cold_websocket cold_dcl_state cold_viewport cold_worker cold_selector popup_bare popup_url popup_written cold_object cold_syntax cold_wlines cold_timer cold_buffered cold_two many"
-          export E2_LISTEN=1
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           else
@@ -252,10 +258,10 @@ jobs:
           grep '^EVENTS ' "$RUNNER_TEMP/smoke.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > smoke.log || true
           cut -c1-600 smoke.log
           echo "EVENTS rows: $(wc -l < smoke.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/smoke.out" || true)"
-          # red: a set_content, newborn or popup scene of gp14 or gp15 that did not run or has a timeout; an action by selector
+          # red: a set_content, newborn or popup scene of gp14 or gp16 that did not run or has a timeout; an action by selector
           # that did not do what it does in the release
           red=0
-          for copy in gp14 gp15; do
+          for copy in gp14 gp16; do
             for scene in written written_frame written_slow newborn newborn_init popup_bare popup_url popup_written; do
               line="$(grep "^EVENTS $scene $copy x" smoke.log || true)"
               if [ -z "$line" ] || grep -q TimeoutError <<< "$line"; then echo "RED $scene $copy"; red=1; fi
@@ -268,13 +274,14 @@ jobs:
           [ "$red" = 0 ]
       - name: The events a client hears
         # also after a red short round: the rows are the measure
-        if: ${{ !cancelled() && matrix.scenario == 'events' }}
+        if: ${{ !cancelled() && startsWith(matrix.scenario, 'events') }}
         timeout-minutes: 92
+        env:
+          E2_LISTEN: ${{ matrix.scenario == 'events' && '1' || '' }}
         shell: bash
         run: |
           set -uo pipefail
-          export E2_LISTEN=1
-          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp14 gp15 stock)
+          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp14 gp16 stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else
@@ -286,7 +293,7 @@ jobs:
           echo "EVENTS rows: $(wc -l < events.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/events.out" || true)"
           [ -s events.log ]
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always() && matrix.scenario == 'events'
+        if: always() && startsWith(matrix.scenario, 'events')
         with:
-          name: events-${{ matrix.leg }}
+          name: ${{ matrix.scenario }}-${{ matrix.leg }}
           path: events.log

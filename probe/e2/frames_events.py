@@ -3,7 +3,7 @@
 The copy ``stock`` is not a copy: Playwright as published with its own Firefox. It is launched first and every copy is
 compared with it too (``compare-stock``). The scenes ``cold_*`` load each round a host never loaded before, so that the
 first document of a new process is asked, and declare to the client only what each one names. A copy whose name starts
-with ``gp9``, ``gp10``, ``gp11``, ``gp13``, ``gp14`` or ``gp15`` runs with ``E2_ASK_FRAME`` set (ask_frame.py).
+with ``gp9``, ``gp10``, ``gp11``, ``gp13``, ``gp14``, ``gp15`` or ``gp16`` runs with ``E2_ASK_FRAME`` set (ask_frame.py).
 
 With ``E2_LISTEN=1`` every document served writes a console line and throws an error in its first scripts, and every page a
 scene watches is listened to for both. The lines are compared apart, against the same references: ``lines``, which ones were
@@ -206,7 +206,7 @@ def dialog(browser, base, ask_first):
         page.set_default_timeout(WAIT_MS)
         watch(page, said)
         dialogs = []
-        page.on("dialog", dialogs.append)       # with a listener the client does not answer by itself
+        page.on("dialog", lambda d: dialogs.append(d))   # with a listener the client does not answer by itself
         page.goto(base + "/dialog")
         if ask_first:
             said.append("| asked:%s" % asked(page.main_frame, "1"))
@@ -568,7 +568,7 @@ def hear(page, heard, tag=""):
 def cold_object(page, base, said):
     """The arguments of a line, read as values after it was heard."""
     heard = []
-    page.on("console", heard.append)
+    page.on("console", lambda m: heard.append(m))
     page.goto(cold_url(base, "object"))
     page.wait_for_timeout(SETTLE_MS)
     for message in sorted((m for m in heard if m.text.startswith("obj-")), key=lambda m: m.text):
@@ -929,7 +929,7 @@ def launched(copy, folder, exe):
     from invisible_playwright import InvisiblePlaywright
 
     os.environ["INVISIBLE_SEAL_FILE"] = str(folder / ("%s.seal.json" % copy))
-    if copy.startswith(("gp9", "gp10", "gp11", "gp13", "gp14", "gp15")):
+    if copy.startswith(("gp9", "gp10", "gp11", "gp13", "gp14", "gp15", "gp16")):
         os.environ["E2_ASK_FRAME"] = "1"
     with InvisiblePlaywright(seed=4321, binary_path=str(folder / copy / exe), headless=True,
                              extra_prefs=dict(PREFS)) as browser:

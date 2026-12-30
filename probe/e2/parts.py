@@ -100,7 +100,8 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp13": "gp13", "ours-gp13nn": "gp13nn",
         "ours-b-in": "b", "ours-b-walk": "b",
         "ours-gp14": "gp14", "ours-gp14-cp": "gp14", "ours-gp14-r": "gp14", "ours-gp14-rem": "gp14", "ours-b-r": "b",
-        "ours-gp15": "gp15", "ours-gp15-cp": "gp15", "ours-gp15-rem": "gp15", "ours-gp15-cpl": "gp15"}
+        "ours-gp15": "gp15", "ours-gp15-cp": "gp15", "ours-gp15-rem": "gp15", "ours-gp15-cpl": "gp15",
+        "ours-gp16": "gp16", "ours-gp16-cp": "gp16", "ours-gp16-cpl": "gp16"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -110,7 +111,7 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3", "ours-gp11nb", "ours-gp11nn", "ours-gp11-tab", "ours-gp11-once", "ours-b-in", "ours-b-walk", "ours-gp13", "ours-gp13nn", "ours-gp14", "ours-gp14-cp", "ours-gp14-r", "ours-gp14-rem", "ours-b-r", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp15-cpl")
+CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3", "ours-gp11nb", "ours-gp11nn", "ours-gp11-tab", "ours-gp11-once", "ours-b-in", "ours-b-walk", "ours-gp13", "ours-gp13nn", "ours-gp14", "ours-gp14-cp", "ours-gp14-r", "ours-gp14-rem", "ours-b-r", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp15-cpl", "ours-gp16", "ours-gp16-cp", "ours-gp16-cpl")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
@@ -127,14 +128,18 @@ FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-g
 #: now (gp15): one listener per process for the lines, and the agents born at the first one. gp14 as it is and gp15
 #: with no listener; gp15 with console and pageerror; with what a remote client declares for every page (server side);
 #: with console and pageerror and every frame writing a line. And the release.
-MANY_ARMS = ("ours-gp14", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp15-cpl", "retail")
+#: now (gp16): the listener of a process is always on, and a page that wrote holds its load states. gp14 as it is
+#: and gp16 with no listener; gp16 with console and pageerror; the same and every frame writing. And the release.
+MANY_ARMS = ("ours-gp14", "ours-gp16", "ours-gp16-cp", "ours-gp16-cpl", "retail")
 #: the events a client of the arm declares on its context
-DECLARES = {"ours-gp15-cp": ("console", "weberror"), "ours-gp15-cpl": ("console", "weberror")}
+DECLARES = {"ours-gp15-cp": ("console", "weberror"), "ours-gp15-cpl": ("console", "weberror"),
+            "ours-gp16-cp": ("console", "weberror"), "ours-gp16-cpl": ("console", "weberror")}
 #: what a remote client has every page of its server observe (``remote._SharedServer.pages_always_hear``)
 REMOTE = frozenset({"networkIdle", "pageError", "webSocket"})
 #: what the server has its context listening to, for the arms of MANY_ARMS
 LISTENED = {"ours-gp14": set(), "ours-gp15": set(), "ours-gp15-cp": {"console", "pageError"},
-            "ours-gp15-cpl": {"console", "pageError"}, "ours-gp15-rem": set(REMOTE)}
+            "ours-gp15-cpl": {"console", "pageError"}, "ours-gp15-rem": set(REMOTE),
+            "ours-gp16": set(), "ours-gp16-cp": {"console", "pageError"}, "ours-gp16-cpl": {"console", "pageError"}}
 #: the arms whose site lives in the process of the client
 IN_THE_PROCESS = ("ours-b-in", "ours-b-walk", "retail-in")
 #: an arm that only says what a part is worth: without a number it does not make the run red
@@ -1711,9 +1716,9 @@ def long_page(scenario, machine, failed):
             made, total = actors[arm]
             if scenario != "frame-many" or not COPY.get(arm):
                 continue
-            if arm.startswith(("ours-gp10", "ours-gp11", "ours-gp13")) or arm in ("ours-gp14", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem"):
+            if arm.startswith(("ours-gp10", "ours-gp11", "ours-gp13")) or arm in ("ours-gp14", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp16", "ours-gp16-cp"):
                 wrong = made or not total           # nothing said, nothing made: declared or not
-            elif arm == "ours-gp15-cpl":            # the frames write: the page's own document has them, and serves all
+            elif arm in ("ours-gp15-cpl", "ours-gp16-cpl"):            # the frames write: the page's own document has them, and serves all
                 wrong = not total or made * 21 != total
             else:
                 continue
@@ -1794,6 +1799,12 @@ PARTS = (
     ("gp15 - gp14", "ours-gp15", "ours-gp14"),
     ("console and pageerror listened (gp15-cp - gp15)", "ours-gp15-cp", "ours-gp15"),
     ("every frame writes (gp15-cpl - gp15-cp)", "ours-gp15-cpl", "ours-gp15-cp"),
+    ("TOTAL gp16 - release", "ours-gp16", "retail"),
+    ("TOTAL gp16 console and pageerror - release", "ours-gp16-cp", "retail"),
+    ("TOTAL gp16 every frame writes - release", "ours-gp16-cpl", "retail"),
+    ("gp16 - gp14", "ours-gp16", "ours-gp14"),
+    ("console and pageerror listened (gp16-cp - gp16)", "ours-gp16-cp", "ours-gp16"),
+    ("every frame writes (gp16-cpl - gp16-cp)", "ours-gp16-cpl", "ours-gp16-cp"),
     ("TOTAL gp13 - release", "ours-gp13", "retail"),
     ("TOTAL gp13nn - release", "ours-gp13nn", "retail"),
     ("what the network tap is worth (gp13 - gp13nn)", "ours-gp13", "ours-gp13nn"),
