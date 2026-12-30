@@ -10789,5 +10789,38 @@
   "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_a_browser_that_quits_by_itself_is_gone_at_once_e2e.py::test_the_client_hears_it_and_the_process_ends",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A driven browser told to quit by its user (menu, keys, restart page) stayed alive with its client waiting",
+  "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_a_browser_that_quits_by_itself_is_gone_at_once_e2e.py::test_a_restart_asked_of_a_driven_browser_is_not_a_restart",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A driven browser told to restart would start again with no client and without the proxy of its session",
+  "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_a_browser_that_quits_by_itself_is_gone_at_once_e2e.py::test_a_client_that_does_not_read_does_not_hold_the_browser",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A browser told to quit while its client did not read stayed alive over 70 s on the writer of its pipe",
+  "fix": "oss-invisible/engine@334ee4071cd97cac386dce47923c09add15b2518",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
  }
 ]
