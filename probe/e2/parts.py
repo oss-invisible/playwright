@@ -54,7 +54,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
-import faulthandler
 import json
 import os
 import queue
@@ -83,9 +82,9 @@ CASE = "1920x1080-dpr1.0"
 COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours-bare": "bare",
         "ours-gpn": "gpn", "ours-gpm": "gpn", "ours-gpa": "gpa", "ours-gpt": "gpt", "ours-gpl": "gpl",
         "ours-b-warm": "b", "ours-gp-warm": "gp", "ours-bare-warm": "bare",
-        "bare-fl": "fl", "bare-ov": "ov", "bare-nb": "nb", "bare-nh": "nh", "ours-gp1": "gp1", "ours-gp12": "gp12"}
+        "bare-fl": "fl", "bare-ov": "ov", "bare-nb": "nb", "bare-nh": "nh", "ours-gp1": "gp1", "ours-gp12": "gp12", "ours-gp2": "gp2"}
 #: the copies whose parent process counts what it does, read by an observer notification
-COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12")
+COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY) + ("engine", "engine-prefs")
@@ -93,14 +92,15 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12")
+CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
 FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-bare")
-#: twenty frames born in one job: gp, whose client gives the size; gp with the browsing context of a frame asked by its
-#: id; the same with what is heard of the frames below said when the parent is free; Mozilla's release; today
-MANY_ARMS = ("ours-gp", "ours-gp1", "ours-gp12", "retail", "ours-b")
+#: twenty frames born in one job. On Windows: gp, whose client gives the size; gp with the browsing context of a frame
+#: asked by its id and what is heard of the frames below said when the parent is free (gp12); gp with the second alone
+#: (gp2); Mozilla's release; today. On Linux: the same without gp
+MANY_ARMS = (("ours-gp",) if sys.platform == "win32" else ()) + ("ours-gp12", "ours-gp2", "retail", "ours-b")
 #: the arms a client is attached to when their browser starts, in the scenes of long_page
 ATTACHED = CLIENT_ARMS + ("ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl")
 #: scenes in which the client gives commands to the page it measures: the arms it can drive
@@ -1546,10 +1546,11 @@ PARTS = (
     ("10 the writes on the BrowsingContext", "ours-bare", "bare-ov"),
     ("the driver in the parent - release", "ours-bare", "retail"),
     ("gp - release", "ours-gp", "retail"),
-    ("piece 1: frame by id - gp", "ours-gp1", "ours-gp"),
-    ("piece 2: said when free - piece 1", "ours-gp12", "ours-gp1"),
+    ("piece 2 alone - gp", "ours-gp2", "ours-gp"),
+    ("piece 1 on top of piece 2", "ours-gp12", "ours-gp2"),
     ("pieces 1 and 2 - gp", "ours-gp12", "ours-gp"),
-    ("TOTAL gp1 - release", "ours-gp1", "retail"),
+    ("TOTAL gp2 - release", "ours-gp2", "retail"),
+    ("gp2 - today", "ours-gp2", "ours-b"),
     ("TOTAL gp12 - release", "ours-gp12", "retail"),
     ("without target and session - release", "bare-nb", "retail"),
     ("cache of a session before, no actors", "ours-bare-warm", "ours-bare"),
@@ -1647,7 +1648,10 @@ def main():
         return
     SMOKE = args.smoke
     if os.environ.get("E2_STACKS"):   # file names, lines and function names of every thread, no values and no sources
-        faulthandler.dump_traceback_later(420, repeat=True, file=open(os.environ["E2_STACKS"], "a"))
+        # the watchdog of the core, not faulthandler: its dump without the GIL killed one job of run 52672104424
+        from invisible_core.testing import stack_watchdog
+
+        stack_watchdog.arm("probe", 420, file=open(os.environ["E2_STACKS"], "a"), announce=False)
     if args.scenario in ("long-profile", "hot-profile"):
         PROFILE = {"folder": tempfile.mkdtemp(prefix="e1-profile-"), "windows": {}}
         from invisible_core import environment

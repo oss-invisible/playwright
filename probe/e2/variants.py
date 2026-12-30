@@ -35,14 +35,16 @@ VARIANTS = {
     "b": (),
     # probe/e1: no agent of ours in a page process until the client asks (gp); gp with the browsing context of a frame
     # asked by its id instead of walked for in the tree (gp1); gp1 with what the parent hears of the frames below said
-    # when the parent is free, in the order it came (gp12). Their texts in the file, every one counted
+    # when the parent is free, in the order it came (gp12); the same without the piece of gp1 (gp2). Their texts in the
+    # file, every one counted
     "gp": (),
     "gp1": (),
     "gp12": (),
+    "gp2": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "gp", "gp1", "gp12")}
+TEXTS = {key: key for key in ("b", "gp", "gp1", "gp12", "gp2")}
 
 
 def entries(data):
