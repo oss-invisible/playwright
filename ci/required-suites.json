@@ -3031,6 +3031,7 @@
    "tests/test_a_screenshot_refuses_what_would_touch_the_page_e2e.py",
    "tests/test_a_selector_engine_of_the_callers_is_refused_e2e.py",
    "tests/test_a_tiny_download_on_a_served_browser_is_saved_e2e.py",
+   "tests/test_a_window_out_of_fullscreen_is_the_declared_one_e2e.py",
    "tests/test_an_exit_with_no_country_speaks_the_language_of_the_declared_zone_e2e.py",
    "tests/test_audio_sample_rate_is_declared_e2e.py",
    "tests/test_caller_world_handles_e2e.py",

@@ -10855,5 +10855,15 @@
   "fix": "oss-invisible/engine@f3e89cecacf0fb643ff0f27b276e3563bc45c02c",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_a_window_out_of_fullscreen_is_the_declared_one_e2e.py::test_a_window_out_of_fullscreen_is_the_declared_one",
+  "os": [
+   "windows"
+  ],
+  "defect": "On Windows a maximized window that left fullscreen took the size of the host's screen instead of its declared size (F580)",
+  "fix": "oss-invisible/engine@0004c66c1da7bbe65fc63f1a5e2bcd45e831fe8d",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
  }
 ]

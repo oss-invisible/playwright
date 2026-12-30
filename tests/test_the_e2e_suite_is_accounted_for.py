@@ -369,9 +369,11 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the faces a spare process creates ahead are the DirectWrite faces of the Windows path; the engine creates none ahead on Linux"),
     "tests/test_a_waiting_passkey_request_takes_the_focus_of_its_page_as_on_retail_e2e.py::test_retail_takes_the_focus_of_the_page_of_a_waiting_request_the_same_way":
         (("linux",), "the reference is retail Firefox on Windows, where the dialog of Windows Hello takes the focus: the rows of Windows run it"),
+    "tests/test_a_window_out_of_fullscreen_is_the_declared_one_e2e.py":
+        (("linux",), "skips on Linux: the window the system has, its rectangle and its maximized state, is read with user32"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 155
+EXCLUDED_COUNT = 156
 
 
 @functools.lru_cache(maxsize=None)
