@@ -21,7 +21,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-ROUNDS = 3
+#: E2_ROUNDS and E2_SCENES (names) make a short round
+ROUNDS = int(os.environ.get("E2_ROUNDS") or 3)
+ONLY = os.environ.get("E2_SCENES", "").split()
 SETTLE_MS = 1500
 #: seconds the image of a slow scene is held
 SLOW_S = 4
@@ -70,6 +72,8 @@ def scenes(port):
         # set_content on a page, and on a frame, that have loaded
         "written": "<p>main</p>",
         "written_frame": "<iframe name=w src=/leaf></iframe><p>end</p>",
+        # set_content whose load is seconds after its DOMContentLoaded
+        "written_slow": "<p>main</p>",
         "popup_url": "<p>opener</p>" + AFTER_LOAD % "window.open('/leaf','win');",
         "popup_bare": "<p>opener</p>" + AFTER_LOAD % "window.open();",
         "popup_written": "<p>opener</p>" + AFTER_LOAD % "const w=window.open();w.document.write('<p>written</p>');w.document.close();",
@@ -152,6 +156,60 @@ def rewritten(page, base, url, of_frame=False):
     return " ".join(said)
 
 
+def rewritten_slow(page, base, url):
+    """set_content with an image the server holds: which of the two states each call returns at, and the load after."""
+    said = []
+    complete = "() => String(document.images[0].complete)"
+    for state in ("load", "domcontentloaded"):
+        started = time.monotonic()
+        try:
+            page.set_content("<p>s</p><img src=/slow?%s>" % state, wait_until=state)
+            when = "late" if time.monotonic() - started >= SLOW_S / 2 else "early"
+            said.append("set:%s:%s:complete=%s" % (state, when, asked(page.main_frame, complete)))
+            if state == "domcontentloaded":
+                page.wait_for_load_state("load")
+                said.append("then:load:complete=%s" % asked(page.main_frame, complete))
+        except Exception as error:  # noqa: BLE001
+            said.append("set:%s:%s" % (state, type(error).__name__))
+    return " ".join(said)
+
+
+def dialog(browser, base, ask_first):
+    """A dialog the client has not answered: whether the page answers a question while it is open, and after."""
+    said = []
+    page = browser.new_page()
+    try:
+        page.set_default_timeout(WAIT_MS)
+        watch(page, said)
+        dialogs = []
+        page.on("dialog", dialogs.append)       # with a listener the client does not answer by itself
+        page.goto(base + "/dialog")
+        if ask_first:
+            said.append("| asked:%s" % asked(page.main_frame, "1"))
+        started = time.monotonic()
+        while not dialogs and time.monotonic() - started < 6:
+            page.wait_for_timeout(50)
+        if dialogs:
+            try:
+                page.wait_for_function("() => 1", timeout=2000)
+                said.append("| open:answers")
+            except Exception as error:  # noqa: BLE001
+                said.append("| open:%s" % type(error).__name__)
+            dialogs[0].accept()
+            said.append("| closed:%s" % asked(page.main_frame, "() => String(window.after)"))
+        else:
+            said.append("| no dialog")
+    except Exception as error:  # noqa: BLE001
+        said.append("ERROR %s" % type(error).__name__)
+    finally:
+        sequence = " ".join(said)
+        try:
+            page.close()
+        except Exception:  # noqa: BLE001
+            pass
+    return sequence
+
+
 #: what a page reads of itself when it is asked
 FIRST = ("() => JSON.stringify([location.href, document.readyState, document.visibilityState, document.hasFocus(), "
          "history.length, navigator.userActivation.isActive])")
@@ -209,9 +267,14 @@ def newborn(browser, base):
     return sequence
 
 
+#: the scenes that drive the browser by themselves
+ALONE = {"newborn": newborn, "dialog_asked": lambda browser, base: dialog(browser, base, True),
+         "dialog_unasked": lambda browser, base: dialog(browser, base, False)}
+
+
 #: scene -> what the client does after the first goto has settled; a scene without one only waits
 ACTIONS = {"never": frame_loads, "blank": about_blank, "history": back_and_forward, "late": late_frame,
-           "written": rewritten, "written_frame": lambda page, base, url: rewritten(page, base, url, True),
+           "written_slow": rewritten_slow, "written": rewritten, "written_frame": lambda page, base, url: rewritten(page, base, url, True),
            "slowsub": lambda page, base, url: waited(page, url, True),
            "slowmain": lambda page, base, url: waited(page, url, False),
            "midsub": lambda page, base, url: waited(page, url, True, DEFER_S)}
@@ -256,7 +319,8 @@ def site():
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            body = {"/leaf": HEAD + "<p>leaf</p>", "/mid": HEAD + "<iframe name=m src=/leaf></iframe>",
+            body = {"/dialog": HEAD + "<script>addEventListener('load',()=>setTimeout(()=>{alert('d');window.after=1},2000));</script>",
+                    "/leaf": HEAD + "<p>leaf</p>", "/mid": HEAD + "<iframe name=m src=/leaf></iframe>",
                     "/slow-leaf": HEAD + "<p>leaf</p><img src=/slow>",
                     "/mid-leaf": HEAD + "<p>leaf</p><img src=/slow><script defer src=/defer></script>",
                     "/selfname": HEAD + "<script>if(!location.search){window.name='own';location.search='?2';}</script><p>s</p>"}.get(path)
@@ -447,14 +511,14 @@ def main():
         try:
             with InvisiblePlaywright(seed=4321, binary_path=str(folder / copy / exe), headless=True,
                                      extra_prefs={"dom.disable_open_during_load": False}) as browser:
-                for name in names + ["newborn"]:
+                for name in [n for n in names + list(ALONE) if not ONLY or n in ONLY]:
                     times_of = heard[name, copy] = Counter()
                     measured = []
                     for round_ in range(ROUNDS):
                         with open(traces[copy], "a", encoding="utf-8") as out:
                             out.write("== %s %d\n" % (name, round_))
                         try:
-                            times_of[newborn(browser, base) if name == "newborn" else visit(browser, base, name, measured)] += 1
+                            times_of[ALONE[name](browser, base) if name in ALONE else visit(browser, base, name, measured)] += 1
                         except Exception as error:  # noqa: BLE001
                             times_of["ERROR %s in new page" % type(error).__name__] += 1
                     for sequence, times in times_of.most_common():
@@ -463,7 +527,7 @@ def main():
                         say("%s %s %s" % (name, copy, line))
         except Exception as error:  # noqa: BLE001
             say("launch %s %s" % (copy, type(error).__name__))
-    for name in names + ["newborn"]:
+    for name in [n for n in names + list(ALONE) if not ONLY or n in ONLY]:
         reference = heard.get((name, copies[0]), ())
         for copy in copies[1:]:
             mine = heard.get((name, copy), ())

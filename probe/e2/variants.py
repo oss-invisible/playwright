@@ -36,14 +36,13 @@ VARIANTS = {
     # probe/e1: today, the head
     "b": (),
     # probe/e1: on the head the branches join (b), the parent says commit, ready and load from the web progress and the
-    # content processes get no agent until the client asks, with the DOMContentLoaded and the load an agent says told
-    # too (gp7); gp7 without the explicit about:blank of a new window (gp7ab). Their texts in the file
-    "gp7": (),
-    "gp7ab": (),
+    # content processes get no agent until the client asks; from then on the agent hears the events of its documents and
+    # says them (gp8). Their texts in the file
+    "gp8": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "gp7", "gp7ab")}
+TEXTS = {key: key for key in ("b", "gp8")}
 #: hands out the counts and zeroes them
 COUNTS_OUT = b"\nServices.obs.addObserver(s => { s.QueryInterface(Ci.nsISupportsString).data = JSON.stringify(globalThis.__e2n || {}); globalThis.__e2n = {}; }, 'e2-fn');\n"
 
