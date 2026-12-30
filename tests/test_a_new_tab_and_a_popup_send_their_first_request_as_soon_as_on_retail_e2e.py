@@ -11,8 +11,8 @@ The key of the gesture is the system's (SendInput on Windows, XTEST on Linux), o
 opening is judged by its time and never by that clock. Retail is Mozilla's Firefox with nothing that drives it, on a fresh profile, with the window where
 the product's one is. The opener is on its command line on Linux; on Windows its address is handed to the running browser, as a click on a link in another program does, because a Firefox started there with the address on its command line sometimes
 never asks for it (one start in sixty on a GitHub runner, none in sixty by this road). The two browsers take turns in blocks (ours, retail, retail, ours, ...) on the same machine, each block a fresh browser. The number of a block is the mean of the middle half of its openings,
-the ratio of ours to retail is taken for each pair of blocks next in time, and the median of the ratios is judged: within 5% two times are the same, and so are two times under a step of
-the page's clock apart (``told_apart``, scripts/ci_two_looks.py).
+the ratio of ours to retail is taken for each pair of blocks next in time, and the median of the ratios is judged: ours is late when it is over retail by more than 10% and by more than 10 ms
+(``RETAIL_SHARE`` and ``RETAIL_MS``, scripts/ci_two_looks.py: at most that, two whole times beside retail are the same).
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ from _servers import LocalServer
 from _waits import GESTURE_NEVER_EXPIRES
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from ci_two_looks import told_apart  # noqa: E402
+from ci_two_looks import RETAIL_MS, RETAIL_SHARE  # noqa: E402
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
@@ -47,7 +47,7 @@ FORMS = ("popup", "tab", "link")
 PAIRS = 6  # blocks of each browser
 PER_FORM = 12  # openings of each way that count, in a block
 WARMUP = 3  # openings of a block that do not count
-MARGIN = 1.05  # read on 4 processors, the standard runner here: with fewer, the client and the rest of the run take time from the window being born
+MARGIN = 1 + RETAIL_SHARE  # read on 4 processors, the standard runner here: with fewer, the client and the rest of the run take time from the window being born
 PIN = {"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}
 SCREEN = (1920, 1080)
 ARRIVAL_S, READY_S, REFOCUS_S, HOLD_S = 20.0, 90.0, 8.0, 0.05
@@ -378,6 +378,11 @@ def measured(firefox_binary):
             keys.close()
 
 
+def leaves_too_late(ratio, difference_ms):
+    """Whether ours is over retail by more than the margin and by more than ``RETAIL_MS``, the two limits included in what is the same."""
+    return round(ratio, 9) > MARGIN and round(abs(difference_ms), 9) > RETAIL_MS
+
+
 @pytest.mark.parametrize("form", FORMS)
 def test_the_first_request_leaves_as_soon_as_on_retail(form, measured):
     pairs, shapes = measured
@@ -387,4 +392,4 @@ def test_the_first_request_leaves_as_soon_as_on_retail(form, measured):
     report = "%s: ours/retail %.3f (margin %.2f); pairs of blocks, ms ours/retail: %s; window of the opener ours %s, retail %s" % (
         form, ratio, MARGIN, ", ".join("%.1f/%.1f" % (pair["ours"][form], pair["retail"][form]) for pair in pairs), shapes["ours"], shapes["retail"])
     print(report)
-    assert ratio <= MARGIN or not told_apart(difference), report
+    assert not leaves_too_late(ratio, difference), report

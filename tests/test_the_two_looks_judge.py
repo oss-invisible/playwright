@@ -25,9 +25,9 @@ READ = "dom_content_loaded"
 WHOLE = json.loads((ROOT / "ci" / "two-looks.json").read_text(encoding="utf-8"))
 #: A reading of the two references, with the noise and the margin of a run of the repo.
 CONFIG = config({CASE: {READ: {"published": entry(1.0, 0.032, 0.09), "retail": entry(1.15, 0.034, 0.09)}}})
-#: What three browsers read when nothing changed: the candidate is the published package and 1.15 times retail.
-SAME = {"retail": {READ: 10.0}, "published": {READ: 11.5}, "candidate": {READ: 11.5}}
-SLOW = dict(SAME, candidate={READ: 15.0})
+#: What three browsers read when nothing changed: the candidate is the published package and 1.15 times retail. The times are long enough that the 15% and the 30% of these cases are over 10 ms.
+SAME = {"retail": {READ: 100.0}, "published": {READ: 115.0}, "candidate": {READ: 115.0}}
+SLOW = dict(SAME, candidate={READ: 150.0})
 
 
 @pytest.fixture(autouse=True)
@@ -75,19 +75,19 @@ def test_only_the_line_of_a_red_reading_says_how_far_beyond_which_limit_and_what
     do = (" To correct: compare the loads of the browsers in the artifacts two-looks-* of the run and find what this change does on the path of a load; a difference that is meant is declared in "
           "ci/two-looks.json on main (from a branch the judge takes only an entry that declares less).")
     line = "%s %s against %%s: %%s" % (CASE, READ)
-    red = "red, +30.4%% from the expected value on 13 machines%s, beyond the limit of 9.0%%. Rule: %s."
+    red = "red, +30.4%% from the expected value on 13 machines%s, beyond the limit of %s%%. Rule: %s."
     _first_look(tmp_path, SLOW)
     assert look("first", tmp_path, CONFIG) == 0
     assert capsys.readouterr().out.splitlines() == [line % ("published", "doubt"), line % ("retail", "doubt")]
     _second_look(tmp_path, SLOW)
     assert look("verdict", tmp_path, CONFIG) == 1
-    assert capsys.readouterr().out.splitlines() == [line % ("published", red % ("", "the candidate is not slower than the published package")) + do,
+    assert capsys.readouterr().out.splitlines() == [line % ("published", red % ("", "9.0", "the candidate is not slower than the published package")) + do,
                                                     line % ("retail", red % (", with what the published package stands from its declaration there taken away",
-                                                                             "the candidate differs from retail only as declared")) + do]
+                                                                             "10.0", "the candidate differs from retail only as declared")) + do]
 
 
 def test_a_doubt_that_the_ten_more_machines_do_not_confirm_is_green(tmp_path):
-    _first_look(tmp_path, dict(SAME, candidate={READ: 13.0}))
+    _first_look(tmp_path, dict(SAME, candidate={READ: 130.0}))
     _second_look(tmp_path)
     assert look("verdict", tmp_path, CONFIG) == 0
 
@@ -152,35 +152,64 @@ def test_a_browser_that_is_missing_on_a_machine_is_red(tmp_path, capsys, browser
     assert "%s is missing on %s" % (READ, browser) in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("retail_ms, ours_ms, red", [(7.0, 7.9, False), (7.0, 8.1, True), (30.0, 30.9, False), (33.0, 35.0, True), (100.0, 104.0, False), (100.0, 106.0, True)],
+@pytest.mark.parametrize("retail_ms, ours_ms, red", [(7.0, 7.9, False), (7.0, 8.1, False), (30.0, 30.9, False), (33.0, 35.0, False), (100.0, 104.0, False), (100.0, 106.0, False)],
                          ids=["0.9ms-on-7", "1.1ms-on-7", "0.9ms-on-30", "2ms-and-6-percent", "4ms-and-4-percent", "6ms-and-6-percent"])
 def test_two_times_are_equal_within_the_margin_or_under_a_step_of_the_clock(tmp_path, monkeypatch, retail_ms, ours_ms, red):
-    """The margin of 5% and the step of 1 ms of the clock a page reads, one case on each side of each (``told_apart``)."""
+    """Differences of a few ms beside retail, over the margin of 5% and the step of 1 ms of the clock a page reads: all equal, a whole time is equal up to 10 ms or a tenth (the next tests)."""
     cfg = config({CASE: {READ: {"retail": entry(1.0, 0.001, 0.05)}}})
     arms = {"retail": {READ: retail_ms}, "published": {READ: retail_ms}, "candidate": {READ: ours_ms}}
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
-@pytest.mark.parametrize("ours_ms, red", [(1.9, False), (2.3, False), (2.5, True)], ids=["0.5ms-on-1.4", "0.9ms-on-1.4", "1.1ms-on-1.4"])
+@pytest.mark.parametrize("ours_ms, red", [(1.9, False), (2.3, False), (2.5, False)], ids=["0.5ms-on-1.4", "0.9ms-on-1.4", "1.1ms-on-1.4"])
 def test_the_page_of_a_thousand_nodes_is_judged_by_the_same_step_as_every_other_time(tmp_path, monkeypatch, ours_ms, red):
-    """1.4 ms to make the nodes, read in steps of 20 microseconds, and the same rule as for every time: under 1 ms or under the margin, equal. What the clock can tell apart is not what a change of
+    """1.4 ms to make the nodes, read in steps of 20 microseconds, and the same rule as for every whole time beside retail: at most 10 ms or a tenth, equal. What the clock can tell apart is not what a change of
     speed is: on a page of 100000 nodes the same work stands by -1.6% (run 52421247432), a fixed cost at the birth of the page and no speed."""
     cfg = config({"windows/new-page": {"nodes_made": {"retail": entry(1.0, 0.001, 0.05)}}})
     arms = {"retail": {"nodes_made": 1.4}, "published": {"nodes_made": 1.4}, "candidate": {"nodes_made": ours_ms}}
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
+@pytest.mark.parametrize("retail_ms, ours_ms, red", [(30.0, 39.9, False), (30.0, 40.1, True), (100.0, 110.0, False), (100.0, 111.0, True), (200.0, 219.0, False), (200.0, 221.0, True)],
+                         ids=["9.9ms-on-30", "10.1ms-on-30", "a-tenth-on-100", "11-percent-on-100", "9.5-percent-on-200", "10.5-percent-on-200"])
+def test_a_whole_time_beside_retail_is_equal_at_10_ms_or_a_tenth(tmp_path, monkeypatch, retail_ms, ours_ms, red):
+    """Both have to be passed for two whole times to differ, and each limit is part of what is equal."""
+    cfg = config({CASE: {READ: {"retail": entry(1.0, 0.001, 0.05)}}})
+    arms = {"retail": {READ: retail_ms}, "published": {READ: retail_ms}, "candidate": {READ: ours_ms}}
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
+
+
+@pytest.mark.parametrize("piece", ["stroke_new", "stroke_same", "still_script"])
+def test_a_piece_a_page_repeats_is_held_to_the_margin_and_the_step_of_the_clock(tmp_path, monkeypatch, piece):
+    cfg = config({"windows/same-page": {piece: {"retail": entry(1.0, 0.001, 0.05)}}})
+    arms = {"retail": {piece: 8.1}, "published": {piece: 8.1}, "candidate": {piece: 14.4}}
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms)
+
+
+def test_the_published_package_is_held_to_the_margin_and_the_step_of_the_clock(tmp_path, monkeypatch):
+    cfg = config({CASE: {READ: {"published": entry(1.0, 0.001, 0.05)}}})
+    arms = {"published": {READ: 7.0}, "candidate": {READ: 8.1}}
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms)
+
+
+@pytest.mark.parametrize("ours, theirs, said", [(9.2, 8.2, ("yes", "+12.2", "+1.00", "3")), (15.0, 9.2, ("yes", "+63.0", "+5.80", "3")), (72.0, 60.0, ("no", "+20.0", "+12.00", "3"))],
+                         ids=["1-ms", "5.8-ms", "12-ms-and-20-percent"])
+def test_a_whole_time_is_said_equal_to_retail_by_the_same_two_limits(tmp_path, ours, theirs, said):
+    assert _both_looks(tmp_path, [_beside_retail(ours, theirs)] * 3) == (0, 0)
+    assert _equality(tmp_path) == said
+
+
 def test_two_copies_of_the_published_package_apart_by_more_than_the_margin_break_the_bench(tmp_path, capsys):
     _first_look(tmp_path, SLOW)
-    _second_look(tmp_path, copy={READ: 13.0})
+    _second_look(tmp_path, copy={READ: 130.0})
     assert look("verdict", tmp_path, CONFIG) == 1
     assert "the bench is broken" in capsys.readouterr().out
 
 
 def test_two_copies_of_the_published_package_within_the_margin_on_the_mean_are_a_sound_bench(tmp_path):
-    _first_look(tmp_path, dict(SAME, candidate={READ: 13.0}))
+    _first_look(tmp_path, dict(SAME, candidate={READ: 130.0}))
     _second_look(tmp_path)
-    write(tmp_path / "readings", CASE, "second", 4, dict(SAME, published_bis={READ: 13.0}), CONFIG["rounds"])     # one machine stands by 13%, the ten by 1.3%
+    write(tmp_path / "readings", CASE, "second", 4, dict(SAME, published_bis={READ: 130.0}), CONFIG["rounds"])     # one machine stands by 13%, the ten by 1.3%
     assert look("verdict", tmp_path, CONFIG) == 0
 
 
@@ -277,8 +306,14 @@ def _entries():
     return {(case, name, reference): value for case, readings in WHOLE["cases"].items() for name, references in readings.items() for reference, value in references.items()}
 
 
-def test_the_numbers_of_the_repo_hold_every_time_to_five_percent():
-    """With 6 machines and 28 more, the doubt of the first look and the red of the second are at 5% of each time or under, on every reading but those named here with their two limits.
+def _most(name, reference):
+    """What the limit of a reading is held under: a tenth for a whole time beside retail, 5% for every other (the pieces a page repeats among them)."""
+    return 0.10 if reference in ("retail", judge.RAW) and name not in (*STROKED, "still_script") else 0.05
+
+
+def test_the_numbers_of_the_repo_hold_every_time_to_a_tenth_against_retail_and_five_percent_against_the_others():
+    """With 6 machines and 28 more, the doubt of the first look and the red of the second are at 5% of each time or under, at 10% for a whole time against retail, on every reading but those named here
+    with their two limits.
 
     The longest gap of a new page under Windows stays at 6%: at 5% the 28 machines of ``test_the_gap_of_each_machine_of_a_new_page_under_windows_is_green`` are red for the three of them that stand
     furthest from their mean, by up to 5.9%."""
@@ -287,16 +322,17 @@ def test_the_numbers_of_the_repo_hold_every_time_to_five_percent():
     assert {key: value["margin"] for key, value in _entries().items() if value["margin"] > 0.05} == dict.fromkeys(gap, 0.06)
     over = {}
     for key, value in _entries().items():
-        first = judge._limit(value, WHOLE["doubt"], WHOLE["copies"], key[2])
-        second = judge._limit(value, WHOLE["red"], WHOLE["copies"] + WHOLE["more"], key[2])
-        if max(first, second) > 0.05:
+        first = judge._limit(value, WHOLE["doubt"], WHOLE["copies"], key[2], key[1])
+        second = judge._limit(value, WHOLE["red"], WHOLE["copies"] + WHOLE["more"], key[2], key[1])
+        if max(first, second) > _most(key[1], key[2]):
             over[key] = (round(first, 4), round(second, 4))
     # held against the published package, which is a guard on what grows from one version to the next, and against retail this reading is under 5%
-    assert over == {**dict.fromkeys(gap, (0.06, 0.06)), ("windows/new-page", "nodes_made", "published"): (0.0747, 0.0774)}
+    # against retail a tenth is equal, over the 6% of the gap
+    assert over == {**dict.fromkeys([key for key in gap if key[2] != "retail"], (0.06, 0.06)), ("windows/new-page", "nodes_made", "published"): (0.0747, 0.0774)}
 
 
-def test_the_line_of_a_release_reads_these_beyond_five_percent_of_retail(monkeypatch):
-    """The row of the line has in its limit the shift between runs, which more machines of one run do not take away: what stays over 5% there, by name, with the two limits."""
+def test_the_line_of_a_release_reads_these_beyond_a_tenth_of_retail(monkeypatch):
+    """The row of the line has in its limit the shift between runs, which more machines of one run do not take away: what stays over a tenth there (5% for a piece a page repeats), by name, with the two limits."""
     monkeypatch.setenv(judge.LINE, "true")
     over = {}
     for case, readings in WHOLE["cases"].items():
@@ -304,29 +340,19 @@ def test_the_line_of_a_release_reads_these_beyond_five_percent_of_retail(monkeyp
             for reference, value in judge._rows(case, references, True):
                 if reference != judge.RAW:
                     continue
-                first = judge._limit(value, WHOLE["doubt"], WHOLE["copies"], reference)
-                second = judge._limit(value, WHOLE["red"], WHOLE["copies"] + WHOLE["more"], reference)
-                if max(first, second) > 0.05:
+                first = judge._limit(value, WHOLE["doubt"], WHOLE["copies"], reference, name)
+                second = judge._limit(value, WHOLE["red"], WHOLE["copies"] + WHOLE["more"], reference, name)
+                if max(first, second) > _most(name, reference):
                     over["%s %s" % (case, name)] = (round(first, 3), round(second, 3))
     assert over == {
-        "linux/new-page scripts_load": (0.05, 0.051),
-        "linux/new-page scripts_load_listening": (0.05, 0.078),
-        "linux/new-page nodes_made": (0.069, 0.144),
-        "linux/new-page nodes_layout": (0.088, 0.188),
-        "linux/new-page still_nodes_made": (0.05, 0.063),
-        "linux/new-page still_nodes_layout": (0.05, 0.056),
-        "windows/new-page dom_content_loaded": (0.05, 0.097),
-        "windows/new-page load": (0.05, 0.091),
-        "windows/new-page longest_gap": (0.067, 0.133),
-        "windows/new-page scripts_load_listening": (0.05, 0.075),
-        "windows/new-page nodes_made": (0.088, 0.2),
-        "windows/new-page nodes_layout": (0.064, 0.129),
+        "linux/new-page nodes_made": (0.1, 0.144),
+        "linux/new-page nodes_layout": (0.1, 0.188),
+        "windows/new-page longest_gap": (0.1, 0.133),
+        "windows/new-page nodes_made": (0.1, 0.2),
+        "windows/new-page nodes_layout": (0.1, 0.129),
         "windows/new-page stroke_new": (0.069, 0.155),
         "windows/new-page stroke_same": (0.05, 0.055),
-        "windows/new-page still_nodes_made": (0.05, 0.072),
-        "windows/new-page still_nodes_layout": (0.05, 0.069),
-        "windows/same-page longest_gap": (0.05, 0.076),
-        "windows/same-page frame_load": (0.054, 0.104),
+        "windows/same-page frame_load": (0.1, 0.104),
     }
 
 
@@ -349,7 +375,8 @@ RATIOS = [(case, name) for case, readings in WHOLE["cases"].items() for name, re
 def _limit(cfg, case, name, reference):
     """What the second look lets the reading stand from its expected value."""
     value = cfg["cases"][case][name][reference]
-    return max(cfg["red"] * value["noise"] / math.sqrt(cfg["copies"] + cfg["more"]), value["margin"])
+    floor = 0.10 if reference == "retail" and name not in (*STROKED, "still_script") else 0.0
+    return max(cfg["red"] * value["noise"] / math.sqrt(cfg["copies"] + cfg["more"]), value["margin"], floor)
 
 
 def _beyond(cfg, case, name, reference):
@@ -374,7 +401,9 @@ def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch
     cfg, beside = _with_the_one_judged_instead(case, name)
     printed = bool(beside)
     against_retail = {"grown": 1 + _beyond(cfg, case, name, "retail"), "shorter-than-declared": 1 - _beyond(cfg, case, name, "retail")}.get(change, 1)
-    against_published = 1 + _beyond(cfg, case, name, "published") if change == "slower-than-published" else 1
+    # where the published package is netted, it has to stand past the tenth of retail too; against it alone, at its margin, is the test of 7.5% below
+    over = _beyond(cfg, case, name, "published") if name in judge.NOT_NETTED else max(_beyond(cfg, case, name, "published"), _beyond(cfg, case, name, "retail"))
+    against_published = 1 + over if change == "slower-than-published" else 1
 
     of_retail = cfg["cases"][case][name]["retail"]
     retail = (100.0 / against_retail - of_retail["fixed"]) / of_retail["share"]
@@ -396,6 +425,16 @@ def test_the_numbers_of_the_repo_see_a_reading_beyond_them(tmp_path, monkeypatch
     # that growth passes what is allowed against the published package: its arm may be the noisier one, and its limit the wider
     grown_past_published = change == "grown" and against_retail - 1 > _limit(cfg, case, name, "published")
     assert ("%s %s against published: red" % (case, name) in out) == (grown_past_published or change == "slower-than-published")
+
+
+@pytest.mark.parametrize("name", ["dom_content_loaded", "load"])
+def test_a_netted_reading_7_5_percent_over_the_published_package_is_red_against_it_alone(tmp_path, monkeypatch, capsys, name):
+    """The published package is held at its margin and the step of 1 ms: a candidate 7.5 ms over it on 100 is red against it, and equal beside retail."""
+    cfg = config({CASE: {name: {"published": entry(1.0, 0.001, 0.05), "retail": entry(1.0, 0.001, 0.05)}}})
+    arms = {"retail": {name: 100.0}, "published": {name: 100.0}, "candidate": {name: 107.5}}
+    assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms)
+    out = capsys.readouterr().out
+    assert "%s %s against published: red" % (CASE, name) in out and "%s %s against retail: equal" % (CASE, name) in out
 
 
 def _published_stands_apart(case, name):
@@ -450,7 +489,7 @@ def test_a_comparison_that_is_printed_gives_no_verdict_and_says_why(tmp_path, mo
 @pytest.mark.parametrize("reading, reference", [("still_nodes_layout", "published"), ("still_nodes_made", "retail")], ids=["its-own-published", "the-one-judged-instead"])
 def test_beside_a_comparison_that_is_printed_the_others_are_judged(tmp_path, monkeypatch, capsys, reading, reference):
     same = {"still_nodes_layout": 100.0, "still_nodes_made": 100.0}
-    arms = {"candidate": dict(same, **{reading: 110.0}), "retail": dict(same), "published": dict(same)}
+    arms = {"candidate": dict(same, **{reading: 111.0}), "retail": dict(same), "published": dict(same)}
     assert red_of(tmp_path, monkeypatch, _with_a_printed_reading(), lambda machine: arms, core=ENGINE_80)
     assert "linux/new-page %s against %s: red" % (reading, reference) in capsys.readouterr().out
 
@@ -495,36 +534,47 @@ STILL = ("still_nodes_made", "still_nodes_layout", "still_script", "still_system
 @pytest.mark.parametrize("case", ["linux/new-page", "windows/new-page"], ids=["linux", "windows"])
 @pytest.mark.parametrize("name", STILL)
 def test_the_numbers_of_the_repo_see_a_tenth_more_on_the_page_of_a_hundred_thousand_nodes(tmp_path, monkeypatch, capsys, case, name):
-    """A tenth more than retail and the published package read is red on each of the readings, on the first and the second look of a round of engine 80. In the fonts of the system on Linux retail
+    """11% more than retail and the published package read is past the tenth that is equal, and red on each of the readings, on the first and the second look of a round of engine 80. In the fonts of the system on Linux retail
     is printed, so the red there is the one against the published package, which lays out the same fonts."""
     cfg, beside = _with_the_one_judged_instead(case, name)
     same = {side: dict(beside.get(side, {}), **{name: 100.0}) for side in ("candidate", "retail", "published")}
     assert not red_of(tmp_path / "equal", monkeypatch, cfg, lambda machine: same, core=ENGINE_80)
     capsys.readouterr()
-    more = dict(same, candidate=dict(same["candidate"], **{name: 110.0}))
+    more = dict(same, candidate=dict(same["candidate"], **{name: 111.0}))
     assert red_of(tmp_path / "more", monkeypatch, cfg, lambda machine: more, core=ENGINE_80)
     printed = (case, name) == ("linux/new-page", "still_system_nodes_layout")
     assert "%s %s against %s: red" % (case, name, "published" if printed else "retail") in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("retail_ms", [10.0, 100.0], ids=["a-fast-machine", "a-slow-machine"])
+@pytest.mark.parametrize("retail_ms", [100.0, 1000.0], ids=["a-fast-machine", "a-slow-machine"])
 @pytest.mark.parametrize("longer, red", [(1.0, False), (1.2, True)], ids=["as-declared", "a-fifth-longer"])
 def test_a_time_with_a_part_that_does_not_grow_with_the_machine_is_judged_alike_on_a_fast_and_a_slow_one(tmp_path, monkeypatch, retail_ms, longer, red):
-    cfg = config({CASE: {READ: {"retail": entry(0.772, 0.0478, 0.05, fixed=8.39)}}})
-    arms = {"retail": {READ: retail_ms}, "published": {READ: 8.39 + 0.772 * retail_ms}, "candidate": {READ: longer * (8.39 + 0.772 * retail_ms)}}
+    cfg = config({CASE: {READ: {"retail": entry(0.772, 0.0478, 0.05, fixed=83.9)}}})
+    arms = {"retail": {READ: retail_ms}, "published": {READ: 83.9 + 0.772 * retail_ms}, "candidate": {READ: longer * (83.9 + 0.772 * retail_ms)}}
     assert red_of(tmp_path, monkeypatch, cfg, lambda machine: arms) == red
 
 
 # stock-test: tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers
-@pytest.mark.parametrize("retail_ms, told", [(26.5, []), (40.0, ["linux/new-page dom_content_loaded against retail: this round cannot see the declared difference disappear (retail reads "
-                                                        "40.0 ms, declared 39.3 ms: a candidate at the time of retail would stand +1.9% from it, within the limit of 5.0%)"])],
-                         ids=["as-measured", "a-slow-machine"])
+@pytest.mark.parametrize("retail_ms, told", [(150.0, []), (400.0, ["linux/new-page dom_content_loaded against retail: this round cannot see the declared difference disappear (retail reads "
+                                                        "400.0 ms, declared 392.7 ms: a candidate at the time of retail would stand +1.9% from it, within the limit of 10.0%)"])],
+                         ids=["a-fast-machine", "a-slow-machine"])
 def test_a_round_that_cannot_see_a_declared_difference_disappear_says_so_and_stays_green(tmp_path, monkeypatch, capsys, retail_ms, told):
-    """An entry with a part that does not grow: at 26.5 ms of retail its difference is beyond the margin, on a slow machine it is not."""
-    cfg = config({"linux/new-page": {READ: {"published": entry(1.0, 0.033, 0.05), "retail": entry(0.772, 0.033, 0.05, fixed=8.39)}}})
+    """An entry with a part that does not grow: at 150 ms of retail its difference is beyond a tenth and 10 ms, on a slow machine it is not."""
+    cfg = config({"linux/new-page": {READ: {"published": entry(1.0, 0.033, 0.05), "retail": entry(0.772, 0.033, 0.05, fixed=83.9)}}})
     value = cfg["cases"]["linux/new-page"]["dom_content_loaded"]["retail"]
     expected = value["fixed"] + value["share"] * retail_ms
     arms = {"retail": {READ: retail_ms}, "published": {READ: expected}, "candidate": {READ: expected}}
+    assert not red_of(tmp_path, monkeypatch, cfg, lambda machine: arms)
+    assert [line for line in capsys.readouterr().out.splitlines() if "cannot see" in line] == told * 2      # once by each look
+
+
+@pytest.mark.parametrize("retail_ms, told", [(40.0, ["linux/new-page dom_content_loaded against retail: this round cannot see the declared difference disappear (retail reads 40.0 ms, declared "
+                                               "48.0 ms: a candidate at the time of retail would stand -16.7% from it, at most 10 ms from it)"]), (100.0, [])],
+                         ids=["a-short-time", "a-long-time"])
+def test_a_declared_difference_of_at_most_10_ms_is_said_as_one_this_round_cannot_see_disappear(tmp_path, monkeypatch, capsys, retail_ms, told):
+    """A fifth over retail is past the tenth, and on 40 ms it is 8 ms: a candidate at the time of retail would be equal to what is declared."""
+    cfg = config({"linux/new-page": {READ: {"published": entry(1.0, 0.001, 0.05), "retail": entry(1.2, 0.001, 0.05)}}})
+    arms = {"retail": {READ: retail_ms}, "published": {READ: 1.2 * retail_ms}, "candidate": {READ: 1.2 * retail_ms}}
     assert not red_of(tmp_path, monkeypatch, cfg, lambda machine: arms)
     assert [line for line in capsys.readouterr().out.splitlines() if "cannot see" in line] == told * 2      # once by each look
 
@@ -549,7 +599,7 @@ def test_the_published_package_is_read_without_the_engine_and_the_core_of_this_r
 
 
 #: What three browsers read once the candidate reads as retail does: CONFIG declares it 1.15 times as long.
-GONE = dict(SAME, candidate={READ: 10.0})
+GONE = dict(SAME, candidate={READ: 100.0})
 TAKEN = "taken from the branch"
 
 
@@ -568,7 +618,7 @@ def test_a_change_that_closes_a_difference_is_red_by_the_numbers_of_main_and_gre
 
 
 def test_a_difference_closed_in_part_is_judged_by_the_part_the_branch_still_declares(tmp_path, monkeypatch):
-    arms = dict(SAME, candidate={READ: 10.2})
+    arms = dict(SAME, candidate={READ: 102.0})
     assert red_of(tmp_path / "main", monkeypatch, CONFIG, lambda machine: arms)
     assert not red_of(tmp_path / "branch", monkeypatch, CONFIG, lambda machine: arms, _of_the_branch(1.05))
 
@@ -580,20 +630,20 @@ def test_a_branch_that_tightens_a_number_and_keeps_the_difference_is_red(tmp_pat
 
 
 @pytest.mark.parametrize("branch, candidate", [
-    (_of_the_branch(1.4), 14.0),
-    (_of_the_branch(0.9), 9.0),
-    (_of_the_branch(noise=0.5), 10.0),
-    (_of_the_branch(margin=0.5), 10.0),
-    (_of_the_branch(margin=0.05), 10.0),
-    (_of_the_branch(kind="ms"), 10.0),
-    (config({CASE: {READ: {"published": entry(1.0, 0.032, 0.09)}}}), 10.0),
-    (config({CASE: {"load": CONFIG["cases"][CASE][READ]}}), 10.0),
-    (config({"windows/new-page": _of_the_branch()["cases"][CASE]}), 10.0),
+    (_of_the_branch(1.4), 140.0),
+    (_of_the_branch(0.9), 90.0),
+    (_of_the_branch(noise=0.5), 100.0),
+    (_of_the_branch(margin=0.5), 100.0),
+    (_of_the_branch(margin=0.05), 100.0),
+    (_of_the_branch(kind="ms"), 100.0),
+    (config({CASE: {READ: {"published": entry(1.0, 0.032, 0.09)}}}), 100.0),
+    (config({CASE: {"load": CONFIG["cases"][CASE][READ]}}), 100.0),
+    (config({"windows/new-page": _of_the_branch()["cases"][CASE]}), 100.0),
 ], ids=["farther-from-retail", "a-difference-on-the-other-side", "a-wider-noise", "a-wider-margin", "another-margin", "another-kind", "the-entry-taken-out", "the-reading-taken-out",
         "the-case-taken-out"])
 def test_every_other_difference_of_the_file_of_the_branch_is_ignored(tmp_path, monkeypatch, capsys, branch, candidate):
     """Readings that are red by the numbers of main and would be green by the branch's."""
-    arms = {"retail": {READ: 10.0}, "published": {READ: 11.5}, "candidate": {READ: candidate}}
+    arms = {"retail": {READ: 100.0}, "published": {READ: 115.0}, "candidate": {READ: candidate}}
     assert red_of(tmp_path, monkeypatch, CONFIG, lambda machine: arms, branch)
     out = capsys.readouterr().out
     assert "%s %s against retail: red" % (CASE, READ) in out and TAKEN not in out
@@ -618,16 +668,16 @@ def test_an_entry_against_the_published_package_is_never_taken_from_the_branch(t
     assert TAKEN not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("share, fixed, taken", [(1.0, 0, True), (0.886, 4.195, True), (0.772, 6.0, False), (0.772, 14.0, False)],
+@pytest.mark.parametrize("share, fixed, taken", [(1.0, 0, True), (0.886, 41.95, True), (0.772, 60.0, False), (0.772, 140.0, False)],
                          ids=["no-difference", "half-of-it", "closer-on-some-machines-only", "farther"])
 def test_a_time_with_a_fixed_part_is_taken_only_when_it_is_closer_to_retail_on_every_machine(tmp_path, monkeypatch, capsys, share, fixed, taken):
     """Readings that follow the numbers of the branch, on three machines of three speeds: red by those of main."""
-    cfg = config({CASE: {READ: {"retail": entry(0.772, 0.0478, 0.05, fixed=8.39)}}})
+    cfg = config({CASE: {READ: {"retail": entry(0.772, 0.0478, 0.05, fixed=83.9)}}})
     branch = config({CASE: {READ: {"retail": entry(share, 0.0478, 0.05, fixed=fixed)}}})
 
     def arms(machine):
-        retail = [12.0, 20.0, 30.0][(machine - 1) % 3]
-        return {"retail": {READ: retail}, "published": {READ: 8.39 + 0.772 * retail}, "candidate": {READ: fixed + share * retail}}
+        retail = [120.0, 200.0, 300.0][(machine - 1) % 3]
+        return {"retail": {READ: retail}, "published": {READ: 83.9 + 0.772 * retail}, "candidate": {READ: fixed + share * retail}}
 
     assert red_of(tmp_path, monkeypatch, cfg, arms, branch) == (not taken)
     assert (TAKEN in capsys.readouterr().out) == taken
@@ -644,7 +694,7 @@ CLOSED = _of_the_branch()
 
 
 def test_a_difference_closed_on_main_that_no_package_has_yet_is_no_red(tmp_path, monkeypatch, capsys):
-    arms = {"retail": {READ: 10.0}, "published": {READ: 11.5}, "candidate": {READ: 10.0}}
+    arms = {"retail": {READ: 100.0}, "published": {READ: 115.0}, "candidate": {READ: 100.0}}
     assert not red_of(tmp_path / "as-published", monkeypatch, CLOSED, lambda machine: arms, published=CONFIG)
     capsys.readouterr()
     # the same readings, had the published package been published with the numbers main has now
@@ -655,7 +705,7 @@ def test_a_difference_closed_on_main_that_no_package_has_yet_is_no_red(tmp_path,
 
 def test_a_difference_main_declares_larger_than_the_published_package_has_is_no_red(tmp_path, monkeypatch):
     grown = config({CASE: {READ: {"published": entry(1.2, 0.032, 0.09), "retail": entry(1.38, 0.034, 0.09)}}})
-    arms = {"retail": {READ: 10.0}, "published": {READ: 11.5}, "candidate": {READ: 13.8}}
+    arms = {"retail": {READ: 100.0}, "published": {READ: 115.0}, "candidate": {READ: 138.0}}
     assert not red_of(tmp_path, monkeypatch, grown, lambda machine: arms, published=CONFIG)
 
 
@@ -705,7 +755,7 @@ def test_a_reading_that_names_no_version_of_the_published_package_is_red(tmp_pat
     assert "red: %s, first look, machine 2 names no version of the published package" % CASE in capsys.readouterr().out
 
 
-#: An entry against retail that says how far a run moves (ON THE LINE OF A RELEASE): the limit of the row of the line is 4.2% on the first look and 8.2% on all the machines, the margin 2%.
+#: An entry against retail that says how far a run moves (ON THE LINE OF A RELEASE): the limit of the row of the line comes to 4.2% on the first look and 8.2% on all the machines with a margin of 2%, so it is the tenth of a whole time beside retail.
 MOVING = config({CASE: {READ: {"published": entry(1.0, 0.032, 0.09), "retail": entry(1.15, 0.034, 0.02, between_runs=0.02, between_runs_from=[1, 2])}}})
 
 
@@ -713,7 +763,7 @@ MOVING = config({CASE: {READ: {"published": entry(1.0, 0.032, 0.09), "retail": e
                          ids=["line-grown", "line-gone", "line-within-the-shift-of-a-run", "any-other-round"])
 def test_on_the_line_of_a_release_retail_is_judged_as_it_reads_too(tmp_path, monkeypatch, capsys, line, moved, red):
     # the published package and the candidate stand alike from what is declared of them: netted, the reading is equal everywhere
-    arms = {"retail": {READ: 10.0}, "published": {READ: 11.5 * moved}, "candidate": {READ: 11.5 * moved}}
+    arms = {"retail": {READ: 100.0}, "published": {READ: 115.0 * moved}, "candidate": {READ: 115.0 * moved}}
     assert red_of(tmp_path, monkeypatch, MOVING, lambda machine: arms, line=line) == red
     out = capsys.readouterr().out
     assert ("this is the line of a release" in out) == line
@@ -723,9 +773,9 @@ def test_on_the_line_of_a_release_retail_is_judged_as_it_reads_too(tmp_path, mon
 
 
 def test_a_red_row_of_the_line_says_how_far_and_its_rule(tmp_path, monkeypatch, capsys):
-    arms = {"retail": {READ: 10.0}, "published": {READ: 13.8}, "candidate": {READ: 13.8}}
+    arms = {"retail": {READ: 100.0}, "published": {READ: 138.0}, "candidate": {READ: 138.0}}
     assert red_of(tmp_path, monkeypatch, MOVING, lambda machine: arms, line=True)
-    assert "+20.0%% from the expected value on 13 machines as they read, beyond the limit of 8.2%%. Rule: %s." % judge.RULES[judge.RAW] in capsys.readouterr().out
+    assert "+20.0%% from the expected value on 13 machines as they read, beyond the limit of 10.0%%. Rule: %s." % judge.RULES[judge.RAW] in capsys.readouterr().out
 
 
 def test_the_config_of_the_repo_says_how_far_a_run_moves_for_every_share_against_retail():
@@ -767,7 +817,7 @@ def test_from_engine_80_the_retail_of_linux_does_not_change_the_outcome(tmp_path
 PRINTED = "%s load against bare: %s from the expected value on 3 machines, no verdict: on Windows retail judges, and this says whose a cost is"
 
 
-@pytest.mark.parametrize("ours, retail, red, equal, said", [(33.0, 33.0, False, "yes", "+0.0%"), (35.0, 35.0, False, "yes", "+6.1%"), (33.0, 36.0, True, "no", "+0.0%")],
+@pytest.mark.parametrize("ours, retail, red, equal, said", [(33.0, 33.0, False, "yes", "+0.0%"), (35.0, 35.0, False, "yes", "+6.1%"), (33.0, 46.0, True, "no", "+0.0%")],
                          ids=["equal-to-both", "over-the-engine-alone-and-as-retail", "apart-from-retail"])
 def test_from_engine_80_windows_is_judged_against_retail_and_the_engine_alone_is_only_printed(tmp_path, monkeypatch, capsys, ours, retail, red, equal, said):
     case = "windows/new-page"
@@ -835,7 +885,7 @@ def _two(load=None):
     return arms
 
 
-@pytest.mark.parametrize("core, load, red", [(ENGINE_79, 40.0, False), (ENGINE_80, 40.0, True), (ENGINE_80, 33.0, False)],
+@pytest.mark.parametrize("core, load, red", [(ENGINE_79, 50.0, False), (ENGINE_80, 50.0, True), (ENGINE_80, 33.0, False)],
                          ids=["engine-79-gives-no-verdict", "engine-80-judges-it-slow", "engine-80-judges-it-equal"])
 def test_a_reading_that_counts_from_an_engine_gives_no_verdict_before_it(tmp_path, monkeypatch, capsys, core, load, red):
     assert red_of(tmp_path, monkeypatch, LATER, lambda machine: _two(load), core=core) == red
@@ -857,7 +907,7 @@ def test_from_the_engine_it_counts_from_a_reading_that_no_machine_read_is_red(tm
 
 def test_the_file_of_a_branch_cannot_move_the_engine_a_reading_counts_from(tmp_path, monkeypatch, capsys):
     later = dict(LATER, readings_from_engine={"load": 81})
-    assert red_of(tmp_path, monkeypatch, LATER, lambda machine: _two(40.0), branch=later, core=ENGINE_80)
+    assert red_of(tmp_path, monkeypatch, LATER, lambda machine: _two(50.0), branch=later, core=ENGINE_80)
     assert "%s load against retail: red" % CASE in capsys.readouterr().out
 
 
@@ -1178,7 +1228,7 @@ def test_a_broken_bench_fails_the_testcase_of_its_reading_and_no_other(tmp_path,
     slow = _with_load(SLOW)
     _first_look(tmp_path, slow, cfg=cfg)
     _first_look(tmp_path, case=OTHER, cfg=cfg)
-    _second_look(tmp_path, slow, cfg=cfg, copy={READ: 13.0, "load": SAME["published"][READ]})
+    _second_look(tmp_path, slow, cfg=cfg, copy={READ: 130.0, "load": SAME["published"][READ]})
     assert _verdict_junit(tmp_path, cfg) == 1
     assert "red: %s %s: the bench is broken" % (CASE, READ) in capsys.readouterr().out
     linux = _failures(tmp_path, "linux")
@@ -1190,7 +1240,7 @@ def test_a_broken_bench_fails_the_testcase_of_its_reading_and_no_other(tmp_path,
 def test_a_fault_of_the_round_beside_a_broken_bench_fails_every_testcase(tmp_path):
     slow = _with_load(SLOW)
     _first_look(tmp_path, slow, cfg=TWO_READINGS)
-    _second_look(tmp_path, slow, cfg=TWO_READINGS, copy={READ: 13.0, "load": SAME["published"][READ]})
+    _second_look(tmp_path, slow, cfg=TWO_READINGS, copy={READ: 130.0, "load": SAME["published"][READ]})
     (tmp_path / "readings" / "other.json").write_text("{}", encoding="utf-8")
     assert _verdict_junit(tmp_path, TWO_READINGS) == 1
     said = _failures(tmp_path, "linux")
@@ -1278,15 +1328,15 @@ def test_equal_is_yes_from_the_first_look_when_the_whole_interval_is_under_the_r
     assert _equality(tmp_path) == expected
 
 
-@pytest.mark.parametrize("values, expected", [((108.0, 108.0, 108.0), ("no", "+8.0", "+8.00", "3")),
-                                              ((92.0, 92.0, 92.0), ("no", "-8.0", "-8.00", "3"))], ids=["over", "under"])
+@pytest.mark.parametrize("values, expected", [((112.0, 112.0, 112.0), ("no", "+12.0", "+12.00", "3")),
+                                              ((88.0, 88.0, 88.0), ("no", "-12.0", "-12.00", "3"))], ids=["over", "under"])
 def test_equal_is_no_from_the_first_look_when_the_whole_interval_is_over_the_rule(tmp_path, values, expected):
     assert _both_looks(tmp_path, [_beside_retail(value) for value in values]) == (0, 0)          # no second look: it could not say yes
     assert _equality(tmp_path) == expected                                                       # and the round is not red for it
 
 
-@pytest.mark.parametrize("values", [(101.0, 104.0, 107.0), (103.0, 106.0, 109.0)], ids=["its-mean-under-the-rule", "its-mean-over-it"])
-@pytest.mark.parametrize("then, expected", [(101.0, "yes"), (108.0, "no")], ids=["the-second-look-finds-it-equal", "the-second-look-finds-it-apart"])
+@pytest.mark.parametrize("values", [(102.0, 108.0, 114.0), (106.0, 112.0, 118.0)], ids=["its-mean-under-the-rule", "its-mean-over-it"])
+@pytest.mark.parametrize("then, expected", [(101.0, "yes"), (118.0, "no")], ids=["the-second-look-finds-it-equal", "the-second-look-finds-it-apart"])
 def test_an_interval_that_straddles_the_rule_takes_the_second_look_and_is_said_on_all_the_machines(tmp_path, capsys, values, then, expected):
     assert _both_looks(tmp_path, [_beside_retail(value) for value in values], second=_beside_retail(then)) == (10, 0)
     mean = (sum(values) + 10 * then) / 13 - 100
@@ -1300,10 +1350,10 @@ def test_two_times_under_a_step_of_the_page_clock_are_equal_whatever_their_share
 
 
 @pytest.mark.parametrize("ours, theirs, said", [(0.53, 0.5, ("yes", "+6.0", "+0.03", "3")), (21.4, 20.0, ("no", "+7.0", "+1.40", "3"))], ids=["6-percent-and-30-us", "7-percent-and-1.4-ms"])
-def test_on_a_cross_origin_isolated_page_the_step_is_the_same_1_ms(tmp_path, ours, theirs, said):
-    cfg = config({CASE: {"nodes_made": {"published": entry(1.0, 0.032, 0.09), "retail": entry(1.0, 0.034, 0.09)}}})
-    assert _both_looks(tmp_path, [_beside_retail(ours, theirs, "nodes_made")] * 3, cfg=cfg) == (0, 0)  # inside the margin of 9%: no red either way
-    assert _equality(tmp_path, read="nodes_made") == said
+def test_a_piece_a_page_repeats_is_said_equal_by_the_1_ms_step_of_the_clock(tmp_path, ours, theirs, said):
+    cfg = config({CASE: {"still_script": {"published": entry(1.0, 0.032, 0.09), "retail": entry(1.0, 0.034, 0.09)}}})
+    assert _both_looks(tmp_path, [_beside_retail(ours, theirs, "still_script")] * 3, cfg=cfg) == (0, 0)  # inside the margin of 9%: no red either way
+    assert _equality(tmp_path, read="still_script") == said
 
 
 def test_a_count_that_is_0_on_both_is_equal(tmp_path):

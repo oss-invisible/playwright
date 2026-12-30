@@ -28,9 +28,10 @@ RUN_51966532299 = (
 )
 
 
-@pytest.mark.parametrize("first_look_times, all_times, second, red", [(1.0, 1.0, False, False), (1.09, 1.0, True, False), (1.0, 1.09, True, True), (1.0, 0.91, True, True)],
+@pytest.mark.parametrize("longer, first_look_times, all_times, second, red", [(1, 1.0, 1.0, False, False), (1, 1.09, 1.0, True, False), (5, 1.0, 1.15, True, True), (5, 1.0, 0.85, True, True)],
                          ids=["as-read", "the-first-look-in-doubt", "a-candidate-slower-past-the-margin", "a-candidate-faster-past-the-margin"])
-def test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_published_package(tmp_path, monkeypatch, capsys, first_look_times, all_times, second, red):
+def test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_published_package(tmp_path, monkeypatch, capsys, longer, first_look_times, all_times, second, red):
+    # ``longer``: the pages of that run take about 40 ms, where a tenth is under 10 ms; the two cases that are red read every time of it that many times as long
     cfg = dict(declared("windows/new-page", "dom_content_loaded", "load", "longest_gap", "long_tasks"), copies=3, more=10)     # what that run read, on the machines of that day: 3, then 10 more
     # the shares and the margins of that day, so that a later number of main does not move this run
     for name, share, margin in (("dom_content_loaded", 1.167, 0.05), ("load", 1.203, 0.07), ("longest_gap", 1.249, 0.14)):
@@ -38,7 +39,7 @@ def test_the_run_that_was_red_on_the_shift_of_the_run_is_judged_beside_the_publi
         cfg["cases"]["windows/new-page"][name]["published"]["margin"] = margin
 
     def arms(machine):
-        out = {browser: dict(zip(("dom_content_loaded", "load", "longest_gap"), values), long_tasks=0)
+        out = {browser: dict(zip(("dom_content_loaded", "load", "longest_gap"), (longer * value for value in values)), long_tasks=0)
                for browser, values in zip(("retail", "published", "candidate", "published_bis"), RUN_51966532299[machine - 1])}
         out["candidate"]["dom_content_loaded"] *= all_times * (first_look_times if machine <= 3 else 1.0)
         return out
