@@ -179,10 +179,12 @@ def _normalise_waypoints(raw: Iterable[Any], max_seconds: float) -> List[Tuple[f
             points.append((float(seq[0]), float(seq[1]), -1.0))
     if not points:
         return []
-    if all(d <= 0.0 for _, _, d in points):
+    if len(points) > 1 and all(d <= 0.0 for _, _, d in points):
         # Every waypoint at the same instant is not pacing, it is the absence
         # of pacing - and dispatching it would ask for the whole movement in
-        # one tick. Treated exactly like the bare (x, y) case below.
+        # one tick. Treated exactly like the bare (x, y) case below. One
+        # waypoint alone is a stroke whose end is its start: at time zero, and
+        # nothing to pace.
         points = [(x, y, -1.0) for x, y, _ in points]
     if points[0][2] < 0:  # bare (x, y): no pacing supplied, spread the cap
         even = max_seconds / len(points)
