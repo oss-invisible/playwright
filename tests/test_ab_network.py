@@ -1364,8 +1364,8 @@ def test_the_gateway_carries_a_datagram_to_the_turn_and_to_the_stun_of_the_lab_a
         to_stun = gateway._route("198.51.100.5", 19302, 1, stun, 1, None)
         assert to_stun is not None and to_stun[0] == gateway.stun.address
         assert gateway._route("127.0.0.1", 4444, 1, b"\xc3", 1, None) == (("127.0.0.1", 4444), None)
-        assert gateway._route("127.0.0.1", 5555, 1, b"", 1, None) is None, "a datagram to a witness or to anything else is dropped"
-        assert gateway._route("name.test", 4444, 3, b"", 1, None) is None
+        assert gateway._route("127.0.0.1", 5555, 1, b"\x01", 1, None) is None, "a datagram to a witness or to anything else is dropped"
+        assert gateway._route("name.test", 4444, 3, b"\x01", 1, None) is None
     finally:
         gateway.close()
         turn.close()
