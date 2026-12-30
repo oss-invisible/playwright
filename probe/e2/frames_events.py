@@ -3,7 +3,7 @@
 The copy ``stock`` is not a copy: Playwright as published with its own Firefox. It is launched first and every copy is
 compared with it too (``compare-stock``). The scenes ``cold_*`` load each round a host never loaded before, so that the
 first document of a new process is asked, and declare to the client only what each one names. A copy whose name starts
-with ``gp9``, ``gp10`` or ``gp11`` runs with ``E2_ASK_FRAME`` set (ask_frame.py).
+with ``gp9``, ``gp10``, ``gp11`` or ``gp13`` runs with ``E2_ASK_FRAME`` set (ask_frame.py).
 
 ``frames_events.py <folder of the copies> <reference> <copy>...``. Each scene is loaded ROUNDS times with each copy. Lines: ``EVENTS <scene>
 <copy> x<times> <sequence>`` for every distinct sequence, then for every copy against the reference ``SAME`` or ``DIFF`` three ways:
@@ -800,7 +800,7 @@ def launched(copy, folder, exe):
     from invisible_playwright import InvisiblePlaywright
 
     os.environ["INVISIBLE_SEAL_FILE"] = str(folder / ("%s.seal.json" % copy))
-    if copy.startswith(("gp9", "gp10", "gp11")):
+    if copy.startswith(("gp9", "gp10", "gp11", "gp13")):
         os.environ["E2_ASK_FRAME"] = "1"
     with InvisiblePlaywright(seed=4321, binary_path=str(folder / copy / exe), headless=True,
                              extra_prefs=dict(PREFS)) as browser:

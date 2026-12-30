@@ -1,12 +1,13 @@
 name: probe-e1-latency
 
-# Twenty frames of the page's own site, loaded in a new window after a first page was used (frame-second), four Windows
-# machines and two Linux, forty visits: gp11; gp11 with that first page a tab of its own at every turn; gp11 with the
-# first page never navigated again; gp11 with the network tap never started (gp11nn); Mozilla's release, its first page
-# clicked by Marionette's own input. It asks what of the first page makes the load grow from visit to visit. The client
-# is the one of the line that is measured, with one change for the copies (probe/e2/ask_frame.py). The texts of the
-# copies are not in this repository: they are read at a fixed commit of the private one, used and removed in the same
-# step. Every job has a short round first.
+# Twenty frames of the page's own site, loaded in a new window: alone (frame-many) and after a first page was used
+# (frame-second). Three Windows machines and two Linux, forty visits: gp13, gp13 with the network tap never started
+# (gp13nn), gp11 with the network tap never started (gp11nn) and Mozilla's release, every site in a process of its own.
+# gp13 is gp11 without piece 3, without putting off the events of the frames and with the popups said as today. Then the
+# scenes of the events on one Windows and one Linux machine: today's engine, gp13 and Playwright as published. The
+# package is the one of the line with the server that holds what lies under an object. The texts of the copies are not
+# in this repository: they are read at a fixed commit of the private one, used and removed in the same step. Every job
+# has a short round first.
 
 on:
   push:
@@ -23,10 +24,10 @@ env:
   # the archives of the engine under test (a run of the code repository), and the package that drives it
   BUILD_RUN: "52180600477"
   CORE_REF: c594805f87f5b56a889e4e0be3090e1e98d711e5
-  WRAPPER_REF: e2bbfb8e36fe524aaa5d7420bd23eb9e164dead2
+  WRAPPER_REF: a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: bed15bd21a5a099389de44ddf5e035bcdfb190db
+  VARIANTS_SHA: a077aeeb2b81c29baa4dcc4ab4576ebb1ea948b8
 
 jobs:
   trials:
@@ -36,14 +37,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [frame-second]
+        scenario: [frame-second, frame-many, events]
         leg: [win-x86_64, linux-x86_64]
-        machine: [1, 2, 3, 4]
+        machine: [1, 2, 3]
         exclude:
           - leg: linux-x86_64
             machine: 3
-          - leg: linux-x86_64
-            machine: 4
+          - scenario: events
+            machine: 2
+          - scenario: events
+            machine: 3
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -156,7 +159,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp11|gp11nb|gp11nn|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp11nn|gp13|gp13nn|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -238,7 +241,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp10 gp10c gp11 stock)
+          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp13 stock)
           export E2_ROUNDS=1 E2_SCENES="written written_frame written_slow newborn newborn_init position cold_console cold_pageerror cold_websocket cold_dcl_state cold_viewport cold_worker cold_selector popup_bare popup_url popup_written"
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
@@ -248,10 +251,10 @@ jobs:
           grep '^EVENTS ' "$RUNNER_TEMP/smoke.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > smoke.log || true
           cut -c1-600 smoke.log
           echo "EVENTS rows: $(wc -l < smoke.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/smoke.out" || true)"
-          # red: a set_content, newborn or popup scene of gp10c or gp11 that did not run or has a timeout; an action by
-          # selector that did not do what it does in the release (gp10 is there to show it)
+          # red: a set_content, newborn or popup scene of gp13 that did not run or has a timeout; an action by selector
+          # that did not do what it does in the release
           red=0
-          for copy in gp10c gp11; do
+          for copy in gp13; do
             for scene in written written_frame written_slow newborn newborn_init popup_bare popup_url popup_written; do
               line="$(grep "^EVENTS $scene $copy x" smoke.log || true)"
               if [ -z "$line" ] || grep -q TimeoutError <<< "$line"; then echo "RED $scene $copy"; red=1; fi
@@ -268,7 +271,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp11 stock)
+          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp13 stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else

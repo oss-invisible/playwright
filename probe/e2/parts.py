@@ -60,6 +60,7 @@ import os
 import queue
 import re
 import statistics
+import subprocess
 import sys
 import tempfile
 import hashlib
@@ -76,6 +77,7 @@ sys.path[:0] = [str(WRAPPER / "tests"), str(WRAPPER / "scripts"), str(HERE.paren
 import parent  # noqa: E402
 import timeline  # noqa: E402
 import variants  # noqa: E402
+import walked  # noqa: E402
 
 WINDOWS = sys.platform == "win32"
 LEG = "win" if WINDOWS else "linux"
@@ -94,7 +96,9 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp10": "gp10", "ours-gp10nd": "gp10nd",
         "ours-gp10c": "gp10c", "ours-gp11": "gp11", "ours-gp11n3": "gp11n3",
         "ours-gp11nb": "gp11nb", "ours-gp11nn": "gp11nn",
-        "ours-gp11-tab": "gp11", "ours-gp11-once": "gp11"}
+        "ours-gp11-tab": "gp11", "ours-gp11-once": "gp11",
+        "ours-gp13": "gp13", "ours-gp13nn": "gp13nn",
+        "ours-b-in": "b", "ours-b-walk": "b"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -104,7 +108,7 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3", "ours-gp11nb", "ours-gp11nn", "ours-gp11-tab", "ours-gp11-once")
+CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3", "ours-gp11nb", "ours-gp11nn", "ours-gp11-tab", "ours-gp11-once", "ours-b-in", "ours-b-walk", "ours-gp13", "ours-gp13nn")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
@@ -114,7 +118,13 @@ FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-g
 #: frame-second is the same page opened while a first one, the same, has been used: a title and a click
 #: gp11; its first page a tab of its own at every turn; its first page never navigated again; no network tap; the
 #: release, clicked by Marionette's own input
-MANY_ARMS = ("ours-gp11", "ours-gp11-tab", "ours-gp11-once", "ours-gp11nn", "retail")
+#: here: today, gp11, gp11 with no tap and the release with the site in a process of its own; then today and the release
+#: with the site in a thread of this process, as the tests have it, and today's server as it is published (walked.py)
+#: now: gp13 (gp11 without piece 3 and without putting off the events of the frames, popups as today), gp13 with the
+#: network tap never started, gp11nn and the release, every site in a process of its own
+MANY_ARMS = ("ours-gp13", "ours-gp13nn", "ours-gp11nn", "retail")
+#: the arms whose site lives in the process of the client
+IN_THE_PROCESS = ("ours-b-in", "ours-b-walk", "retail-in")
 #: an arm that only says what a part is worth: without a number it does not make the run red
 LIMIT_ARMS = ()
 #: with --profile, on frame-many: the arms recorded, and ours-gp5n, gp5 with a call counter in every function of the
@@ -1273,6 +1283,26 @@ def on_every_address(case, site):
     return site
 
 
+class Apart:
+    """The site of ``scenario`` in a process of its own (``site_apart.py``): what the client and its server do can not hold an answer back."""
+
+    def __init__(self, scenario):
+        self.scenario, self.process, self.port = scenario, None, 0
+
+    def __enter__(self):
+        self.process = subprocess.Popen([sys.executable, str(HERE / "site_apart.py"), self.scenario], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, text=True)
+        self.port = int(self.process.stdout.readline())
+        return self
+
+    def __exit__(self, *exc):
+        self.process.stdin.close()
+        self.process.wait(30)
+
+    def url(self, path):
+        return "http://127.0.0.1:%d%s" % (self.port, path)
+
+
 def site_of(case, scenario):
     if scenario == "wopen":
         return served(case, {"/page": OPENER_PAGE.encode("utf-8"), "/popup": POPUP_PAGE.encode("utf-8")})
@@ -1328,7 +1358,7 @@ def long_page(scenario, machine, failed):
     read_js = "(() => ({times: window.opened}))()" if opening else "(() => ({times: window.appended}))()" if appending else "(() => ({times: window.raf}))()" if raf else NODES_JS if nodes else case.READ_JS
     #: ms between the window and the goto of the arm
     delays = {arm: 0 if arm in ("ours-client", "retail-0s") else int(SETTLE_S * 1000) for arm in arms}
-    sites = {arm: site_of(case, scenario) for arm in arms}
+    sites = {arm: Apart(scenario) if scenario in ("frame-many", "frame-second") and arm not in IN_THE_PROCESS else site_of(case, scenario) for arm in arms}
     times = {phase: {reading: {arm: [] for arm in arms} for reading in readings_of} for phase in ("fresh", "rest")}
     pages = {}
     sizes, changes = {}, {}
@@ -1471,8 +1501,10 @@ def long_page(scenario, machine, failed):
             if scenario == "long-cold":         # a site this browser never saw: its process is launched now
                 assert address.count("//127.0.0.1:") == 1
                 address = address.replace("//127.0.0.1:", "//127.1.%d.%d:" % (1 + turns_of[arm] // 250, 1 + turns_of[arm] % 250))
+            spent = time.process_time()
             page.goto(address)
             ready(page)
+            harness[arm] = (time.process_time() - spent) * 1000
             load_ends(session, page, arm, asked, pid_of(session), "second")
             after = None if first is None else pid_of(session)
             readings = page.eval(read_js)["times"]
@@ -1488,8 +1520,10 @@ def long_page(scenario, machine, failed):
                 step("proc", arm=arm, error=type(error).__name__)
             return readings, page.eval(PAGE_SIZE), None if first is None else after != first
 
+    walked.watch()
     marionettes, size, shape, red = {}, None, None, False
     seen_now, procs = {}, {}
+    harness, spends = {}, {}
     spare, navigated = {}, set()     # frame-second: the first pages that are not the window's own
     try:
         if PROFILE:
@@ -1499,7 +1533,11 @@ def long_page(scenario, machine, failed):
                 continue
             try:
                 persistent = True
+                before_it = len(walked.SERVERS)
                 profile = launch(arm, persistent)
+                if arm == "ours-b-walk":
+                    assert len(walked.SERVERS) == before_it + 1, len(walked.SERVERS) - before_it
+                    walked.as_published(walked.SERVERS[-1])
                 # NewSession is answered only once a window exists, and the engine starts with none (-silent). The first
                 # window stays open, as the one Mozilla's release holds: the session asks NewWindow from it.
                 page = own[arm].call(own[arm].browser.new_page) if persistent else drivers[arm].page
@@ -1560,6 +1598,8 @@ def long_page(scenario, machine, failed):
                 times[phase][reading][arm].append(times_of[reading])
             if arm in seen_now:
                 procs.setdefault((phase, arm), []).append(seen_now.pop(arm))
+            if arm in harness:
+                spends.setdefault((phase, arm), []).append(harness.pop(arm))
             if changed is not None:
                 changes.setdefault((phase, len(times[phase][readings_of[0]][arm])), {})[arm] = changed
 
@@ -1586,6 +1626,9 @@ def long_page(scenario, machine, failed):
                 for column, name in enumerate(PROC_COLUMNS):
                     row(kind="raw", scenario=scenario, machine=machine, phase=phase, arm=arm, reading=name,
                         values=[None if v is None else v[column] for v in values])
+            for (at, arm), values in spends.items():
+                if at == phase:
+                    row(kind="raw", scenario=scenario, machine=machine, phase=phase, arm=arm, reading="harness_cpu", values=[round(v, 1) for v in values])
             if "ours-pf" in marionettes and "ours-pf" not in failed.arms:
                 visits, counted[0] = turns_of["ours-pf"] - counted[0], turns_of["ours-pf"]
                 pieces_rows(marionettes["ours-pf"].session, scenario, machine, phase, visits, failed)
@@ -1605,7 +1648,7 @@ def long_page(scenario, machine, failed):
             if total:
                 row(kind="check", scenario=scenario, machine=machine, arm=arm, with_actor=made, documents=total)
         for arm in arms:    # nothing is asked of the page of the twenty frames: with gp10 no document of it has an actor
-            if scenario == "frame-many" and arm.startswith(("ours-gp10", "ours-gp11")) and (actors[arm][0] or not actors[arm][1]):
+            if scenario == "frame-many" and arm.startswith(("ours-gp10", "ours-gp11", "ours-gp13")) and (actors[arm][0] or not actors[arm][1]):
                 RED.append("actor")
         if "ours-ba" in marionettes and "ours-ba" not in failed.arms:
             said = marionettes["ours-ba"].session.call("chrome", "WebDriver:ExecuteScript", {"script": SWEEPS_JS, "args": []})
@@ -1674,6 +1717,10 @@ PARTS = (
     ("what piece 3 is worth (gp11 - gp11n3)", "ours-gp11", "ours-gp11n3"),
     ("TOTAL gp11nb - release", "ours-gp11nb", "retail"),
     ("TOTAL gp11nn - release", "ours-gp11nn", "retail"),
+    ("TOTAL gp13 - release", "ours-gp13", "retail"),
+    ("TOTAL gp13nn - release", "ours-gp13nn", "retail"),
+    ("what the network tap is worth (gp13 - gp13nn)", "ours-gp13", "ours-gp13nn"),
+    ("what putting off the events of the frames is worth (gp13nn - gp11nn)", "ours-gp13nn", "ours-gp11nn"),
     ("what keeping the content is worth (gp11 - gp11nb)", "ours-gp11", "ours-gp11nb"),
     ("what the network tap is worth (gp11 - gp11nn)", "ours-gp11", "ours-gp11nn"),
     ("TOTAL gp7 - release", "ours-gp7", "retail"),
