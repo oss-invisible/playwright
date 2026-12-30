@@ -53,6 +53,55 @@ def test_the_voices_are_retail_windows_in_its_order_and_none_is_the_default(
         assert voices == RETAIL
 
 
+# --- the voices of a Windows of each language (F557) -------------------------
+# The list follows the Windows the session declares: the names, their `lang` and their order as SAPI gives them on a Windows with that interface language, read from
+# Microsoft's images of Windows. zh-CN and zh-TW have commas in their names, which an engine before firefox-80 cut into pieces; nb-NO has a letter outside ASCII.
+
+_ZIRA = ("Zira Desktop - English (United States)", "en-US")
+
+BY_LANGUAGE = [
+    ("de-DE", "Europe/Berlin", [
+        ("Hedda - German (Germany)", "de-DE"),
+        ("Katja - German (Germany)", "de-DE"),
+        ("Stefan - German (Germany)", "de-DE"),
+        ("Hedda Desktop - German", "de-DE"),
+        _ZIRA]),
+    ("zh-CN", "Asia/Shanghai", [
+        ("Huihui - Chinese (Simplified, PRC)", "zh-CN"),
+        ("Kangkang - Chinese (Simplified, PRC)", "zh-CN"),
+        ("Yaoyao - Chinese (Simplified, PRC)", "zh-CN"),
+        ("Huihui Desktop - Chinese (Simplified)", "zh-CN"),
+        _ZIRA]),
+    ("zh-TW", "Asia/Taipei", [
+        ("Hanhan - Chinese (Traditional, Taiwan)", "zh-TW"),
+        ("Tracy - Chinese (Traditional, Hong Kong S.A.R.)", "zh-HK"),
+        ("Danny - Chinese (Traditional, Hong Kong S.A.R.)", "zh-HK"),
+        ("Yating - Chinese (Traditional, Taiwan)", "zh-TW"),
+        ("Zhiwei - Chinese (Traditional, Taiwan)", "zh-TW"),
+        ("Hanhan Desktop - Chinese (Taiwan)", "zh-TW"),
+        ("Tracy Desktop - Chinese(Traditional, HongKong SAR)", "zh-HK"),
+        _ZIRA]),
+    ("nb-NO", "Europe/Oslo", [
+        ("Jon - Norwegian (Bokmål)", "nb-NO"),
+        _ZIRA]),
+]
+
+
+@pytest.mark.parametrize("locale,timezone,voices", BY_LANGUAGE, ids=[row[0] for row in BY_LANGUAGE])
+def test_the_voices_are_those_of_the_windows_of_the_session_language(
+        firefox_binary, engine_at_least, locale, timezone, voices):
+    engine_at_least("firefox-80")
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True,
+                             locale=locale, timezone=timezone) as browser:
+        page = browser.new_page()
+        page.goto("about:blank")
+        first, listed = page.evaluate(READ)
+        assert first == 0, first
+        assert listed == [["Microsoft " + name, lang, False, True] for name, lang in voices], listed
+
+
 # --- voiceURI: the retail form, and what an empty declaration falls to ------
 # Retail Windows Firefox's SAPI backend names a voice `urn:moz-tts:sapi:<name>?<lang>`;
 # the engine's service in the main process builds that string from the declared list

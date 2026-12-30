@@ -110,7 +110,8 @@
       "a new content process has the font faces of a first layout ready before a page takes it",
       "the clock of the frames keeps its points through a pause, so the third frame after it waits for the next one",
       "the browser archive ships Firefox's two media modules, and a new profile starts with them installed",
-      "with no sound device every opening of the audio output takes the time a sound card takes"
+      "with no sound device every opening of the audio output takes the time a sound card takes",
+      "a voice's name keeps its commas: the list of every language a session declares is read whole"
     ],
     "files": {
       "tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py": "behind a relay that carries UDP a candidate pool sends its first datagram before any description, and from the exit of the relay; on an older engine the pool is not there and only the control runs",
@@ -122,7 +123,8 @@
       "tests/test_the_diary_of_a_session_is_sent_after_it_closes_e2e.py": "one diary per session leaves after it closes, and a tracking server that is slow or off never costs the session",
       "tests/test_the_third_frame_after_a_pause_waits_for_the_clock_of_the_frames_e2e.py": "a page that asks for frames again after a pause finds the clock of the frames where it was: its third callback waits for the next point of that clock, not a whole period from the ask",
       "tests/test_the_first_layout_of_a_new_content_process_finds_its_font_faces_e2e.py": "the spare process has created the faces of a first layout, so a page creates only those of its own fonts; on an older engine no face is created ahead",
-      "tests/test_every_opening_of_the_output_takes_a_cards_time_e2e.py": "after close, at another rate, in a frame of another site and beside an <audio>, resume() takes the time of a card and two outputs are ready in the order asked; on an older engine only the first opening waits and the tests read only that a context runs"
+      "tests/test_every_opening_of_the_output_takes_a_cards_time_e2e.py": "after close, at another rate, in a frame of another site and beside an <audio>, resume() takes the time of a card and two outputs are ready in the order asked; on an older engine only the first opening waits and the tests read only that a context runs",
+      "tests/test_voices_e2e.py": "a zh-CN, zh-TW, nb-NO or de-DE session lists the voices of a Windows of that language, names with commas whole; on an older engine the cases are not run"
     }
   }
 }
