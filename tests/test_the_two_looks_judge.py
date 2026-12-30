@@ -568,6 +568,7 @@ def test_a_round_that_cannot_see_a_declared_difference_disappear_says_so_and_sta
     assert [line for line in capsys.readouterr().out.splitlines() if "cannot see" in line] == told * 2      # once by each look
 
 
+# stock-test: tests/test_the_times_of_a_long_page_e2e.py::test_the_times_of_a_long_page_are_read_on_the_three_browsers
 @pytest.mark.parametrize("retail_ms, told", [(40.0, ["linux/new-page dom_content_loaded against retail: this round cannot see the declared difference disappear (retail reads 40.0 ms, declared "
                                                "48.0 ms: a candidate at the time of retail would stand -16.7% from it, at most 10 ms from it)"]), (100.0, [])],
                          ids=["a-short-time", "a-long-time"])
