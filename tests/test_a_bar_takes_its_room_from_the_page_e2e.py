@@ -377,9 +377,9 @@ def test_a_chosen_viewport_does_not_move_beside_a_bar(engine_at_least, firefox_b
         read = {}
         for name, close, _, key in BARS:
             window.chrome("c", name)
-            _, beside = window.read("c", lambda chrome, said: chrome[key] > 0)
+            _, beside = window.read("c", lambda chrome, said, key=key: chrome[key] > 0)
             window.chrome("c", close)
-            window.read("c", lambda chrome, said: not chrome[key])
+            window.read("c", lambda chrome, said, key=key: not chrome[key])
             read[name] = (beside["vv"], beside["n"] - load["n"])
 
     assert load["inner"] == [1280, 720], "the page does not have the viewport the client chose: %r" % load
