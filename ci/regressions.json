@@ -10861,6 +10861,7 @@
   "os": [
    "windows"
   ],
+  "why_os": "Windows only: the size was lost in the change of style of a tool window, and in the rectangle the system gives a maximized window back; both are Windows', and no window of Linux goes through that code",
   "defect": "On Windows a maximized window that left fullscreen took the size of the host's screen instead of its declared size (F580)",
   "fix": "oss-invisible/engine@0004c66c1da7bbe65fc63f1a5e2bcd45e831fe8d",
   "pr": "oss-invisible/playwright#0",
