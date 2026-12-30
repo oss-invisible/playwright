@@ -6,10 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Changed
-- The browser archive now ships the OpenH264 and Widevine modules and is about 18 MB bigger. A new profile starts with both:
-  H.264 over WebRTC and Widevine are there from the first page, and Firefox no longer downloads them in every new session.
-
 ## [80.71.0] - 2026-12-28
 
 The browser is now Firefox 162.0.2 (it was 159.0), and every package of the project is numbered 80.x.
@@ -33,6 +29,8 @@ Read "Changed" before you upgrade: the browser needs a key, and some calls that 
   `SeleniumLibrary` and other tools that go through geckodriver cannot drive the browser any more. See
   [test runners](https://github.com/oss-invisible/playwright/blob/main/docs/integrations/test-runners.md).
 - Pins invisible-core 80.94.0 on the engine firefox-80 (Firefox 162.0.2).
+- The browser archive now ships the OpenH264 and Widevine modules and is about 18 MB bigger, so H.264 over WebRTC and Widevine
+  are there from the first page of a new profile. Firefox does not download them again while Mozilla serves the same versions.
 - With the same seed, about six seeds in ten now declare a disk of another size than in 79, because sizes now follow the C:
   drives of Windows computers.
 - The answer of `isUserVerifyingPlatformAuthenticatorAvailable()` (Windows Hello) now comes from the seed instead of your

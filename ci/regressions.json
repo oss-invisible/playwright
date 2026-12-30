@@ -10800,5 +10800,16 @@
   "fix": "oss-invisible/core@95f405a6ed93ecb1103b6b98a0fc5794bf656d06",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_when_the_end_of_a_tree_returns_its_processes_have_ended",
+  "os": [
+   "windows"
+  ],
+  "why_os": "only a job object of Windows counts a process out before the process has ended",
+  "defect": "the network script of the CI took a job count of zero for processes that had ended: the next try could start, and the lock of the ended one be removed, while a file was still held",
+  "fix": "oss-invisible/playwright@92fa3fecf43a656b14e89ae2d10f0cb2d4f59e60",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-30"
  }
 ]
