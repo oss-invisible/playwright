@@ -78,7 +78,8 @@ CASE = "1920x1080-dpr1.0"
 #: arm -> the copy of the engine it runs; the arms of Mozilla's release run none
 COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours-bare": "bare",
         "ours-gpn": "gpn", "ours-gpm": "gpn", "ours-gpa": "gpa", "ours-gpt": "gpt", "ours-gpl": "gpl",
-        "ours-b-warm": "b", "ours-gp-warm": "gp", "ours-bare-warm": "bare"}
+        "ours-b-warm": "b", "ours-gp-warm": "gp", "ours-bare-warm": "bare",
+        "bare-np": "np", "bare-nt": "nt", "bare-nb": "nb", "bare-na": "na"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -93,10 +94,10 @@ CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq")
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
 FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-bare")
-#: what the delay of twenty frames is made of, all in one job: Mozilla's release; the same with its omni.ja written
-#: again by the code of the copies; the engine with no driver (no --juggler-pipe), without and with the preferences of
-#: the package; no page actors; the form gp; today
-MANY_ARMS = ("ours-b", "ours-gp", "ours-bare", "engine", "engine-prefs", "retail", "retail-rw")
+#: what the parent of the driver costs when twenty frames are born, all in one job: today, whose client gives the size;
+#: no page actors; the same with one piece of the parent off (the proxy filter, the network tap, what is made for a tab
+#: and its frames, all three); the engine with no driver with the preferences of the package; Mozilla's release
+MANY_ARMS = ("ours-b", "ours-bare", "bare-np", "bare-nt", "bare-nb", "bare-na", "engine-prefs", "retail")
 #: the arms a client is attached to when their browser starts, in the scenes of long_page
 ATTACHED = CLIENT_ARMS + ("ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl")
 #: scenes in which the client gives commands to the page it measures: the arms it can drive
@@ -1535,6 +1536,13 @@ PARTS = (
     ("4-3 the preferences of the package", "engine-prefs", "engine"),
     ("5-4 the driver in the parent", "ours-bare", "engine-prefs"),
     ("6-5 the form gp", "ours-gp", "ours-bare"),
+    ("7 the proxy filter", "ours-bare", "bare-np"),
+    ("8 the network tap", "ours-bare", "bare-nt"),
+    ("9 tab and frame listeners", "ours-bare", "bare-nb"),
+    ("10 the three together", "ours-bare", "bare-na"),
+    ("11 rest: pipe, launch, client", "bare-na", "engine-prefs"),
+    ("the driver in the parent - release", "ours-bare", "retail"),
+    ("the three off - release", "bare-na", "retail"),
     ("cache of a session before, no actors", "ours-bare-warm", "ours-bare"),
     ("cache of a session before, parent-only", "ours-gp-warm", "ours-gp"),
     ("cache of a session before, today", "ours-b-warm", "ours-b"),

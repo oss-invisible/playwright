@@ -1,9 +1,10 @@
 name: probe-e1-latency
 
-# What the delay of the load of a page with twenty frames of its own site is made of, against Mozilla's release, all
-# arms in one job: the release; the release with its omni.ja written again as the copies are; the engine with no driver,
-# without and with the preferences of the package; no page actors; the form gp; today. The texts of the copies are not
-# in this repository: they are read at a fixed commit of the private one, used and removed in the same step. Six jobs.
+# What the parent of the driver costs when a page makes twenty frames of its own site, all arms in one job: no page
+# actors; the same with one piece of the parent off (the proxy filter, the network tap, what is made for a tab and its
+# frames, all three); the engine with no driver with the preferences of the package; Mozilla's release. The texts of the
+# copies are not in this repository: they are read at a fixed commit of the private one, used and removed in the same
+# step. Six jobs.
 
 on:
   push:
@@ -23,7 +24,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 37910698745966ed228f5583b77e85f076bf4576
+  VARIANTS_SHA: e979bf70f8233aa8b7c6d7adb135151d43859aa9
 
 jobs:
   smoke:
@@ -143,7 +144,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp|gpq|gpn|gpa|gpt|gpl|bare|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|bare|np|nt|nb|na|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -322,7 +323,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp|gpq|gpn|gpa|gpt|gpl|bare|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|bare|np|nt|nb|na|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]

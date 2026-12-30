@@ -33,23 +33,17 @@ VARIANTS = {
     "ours": (),
     # probe/e1: the base with one change in the driver, its texts in the file named by VARIANTS_FILE
     "b": (),
-    # probe/e1: nothing of the driver is made in a page process until the client asks; the parent says commit, load,
-    # ready and navigations from the web progress
-    "gp": (),
-    # probe/e1: gp without the listener of the parent, to weigh the rest of the parent
-    "gpq": (),
-    # probe/e1, second round: gp whose listener asks only for the document and the location (also run muted by the
-    # harness); the same with one pass an event and one write a turn of the loop; gp with marks; gp with the modules of
-    # the page processes loaded before a command asks
-    "gpn": (),
-    "gpa": (),
-    "gpt": (),
-    "gpl": (),
     "bare": NO_PAGE_ACTORS,
+    # no page actors and one piece of the parent off, its texts in the file: the proxy filter; the network tap; what is
+    # made for every tab and every frame; all three
+    "np": NO_PAGE_ACTORS,
+    "nt": NO_PAGE_ACTORS,
+    "nb": NO_PAGE_ACTORS,
+    "na": NO_PAGE_ACTORS,
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "gp", "gpq", "gpn", "gpa", "gpt", "gpl")}
+TEXTS = {key: key for key in ("b", "np", "nt", "nb", "na")}
 
 
 def entries(data):
