@@ -587,7 +587,8 @@ def _a_browser_above(session: _Session) -> BrowserDispatcher:
     session.server.register(browser)
     page = session.page
     context = page.context
-    context.parent = context.browser = browser
+    context.browser = browser
+    session.server.adopt(context, browser)
     context.closing, context.pages, context._announced_closed = False, [page], False
     context._announce_lock = threading.RLock()
     context.released = lambda: None

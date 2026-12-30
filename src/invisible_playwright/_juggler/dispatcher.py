@@ -769,6 +769,9 @@ class Server:
         self._counters: Dict[str, itertools.count] = {}
         #: bucket -> the guids of its live objects, oldest first (a dict keeps the order).
         self._buckets: Dict[str, Dict[str, None]] = {}
+        #: What is registered under each object: the guid of a parent -> its registered children by guid, oldest first. A row is here while
+        #: it holds a child. Written with the registry, under its lock.
+        self._below: Dict[str, Dict[str, Dispatcher]] = {}
         self.gc_limits = gc_limits_from_env()
         self.gc_min_age = GC_MIN_AGE_S
         self._lock = threading.Lock()
@@ -961,6 +964,7 @@ class Server:
         with self._lock:
             self._objects[obj.guid] = obj
             self._buckets.setdefault(bucket, {})[obj.guid] = None
+            self._put_below(obj)
 
     #: How many disposed guids are remembered. Large enough for any burst of
     #: in-flight calls, small enough to be free.
@@ -969,6 +973,7 @@ class Server:
     def unregister(self, obj: Dispatcher) -> None:
         with self._lock:
             self._objects.pop(obj.guid, None)
+            self._take_from_below(obj)
             members = self._buckets.get(getattr(obj, "_gc_bucket", None))
             if members is not None:
                 members.pop(obj.guid, None)
@@ -976,27 +981,43 @@ class Server:
             while len(self._disposed) > self.DISPOSED_MEMORY:
                 self._disposed.pop(next(iter(self._disposed)))
 
-    def descendants_of(self, obj: Dispatcher) -> list:
-        """Everything registered whose parent chain reaches `obj`.
+    def _put_below(self, obj: Dispatcher) -> None:
+        """Under `_lock`: `obj` is under its parent."""
+        if obj.parent is not None:
+            self._below.setdefault(obj.parent.guid, {})[obj.guid] = obj
 
-        ⛔ WALKED RATHER THAN INDEXED, on purpose. A children list on every
-        dispatcher is a second place that knows the tree, and the tree already
-        lives in `parent`; keeping the two in step is precisely the kind of
-        duplication that lets one of them go stale. The walk is over the live
-        registry, which this cascade is what keeps small.
-        """
+    def _take_from_below(self, obj: Dispatcher) -> None:
+        """Under `_lock`: `obj` is no longer under its parent."""
+        if obj.parent is None:
+            return
+        below = self._below.get(obj.parent.guid)
+        if below is not None and below.pop(obj.guid, None) is not None and not below:
+            del self._below[obj.parent.guid]
+
+    def adopt(self, child: Dispatcher, parent: Dispatcher) -> None:
+        """`child`, announced under another object, lies within `parent` from now on, as the client is told with `__adopt__`. ⛔ The one
+        place that changes the parent of a registered object: what is under each object is written when its `parent` is."""
         with self._lock:
-            everything = list(self._objects.values())
-        out = []
-        for candidate in everything:
-            walker = candidate.parent
-            seen = set()
-            while walker is not None and id(walker) not in seen:
-                if walker is obj:
-                    out.append(candidate)
-                    break
-                seen.add(id(walker))
-                walker = walker.parent
+            self._take_from_below(child)
+            child.parent = parent
+            if child.guid in self._objects:
+                self._put_below(child)
+
+    def descendants_of(self, obj: Dispatcher) -> list:
+        """Everything registered whose parent chain reaches `obj`: an object, then what is under it, then the next one, the order in which
+        Playwright's server lets them go.
+
+        ⛔ READ FROM WHAT IS UNDER EACH OBJECT, never by walking the registry: a page whose frames change asks this once a frame, every handle
+        let go and every route answered once more, and the registry of a long session holds thousands of requests and frames. Walked, twenty
+        frames cost 52 ms of this process at the fortieth navigation of one tab, and 11 at the first (F589)."""
+        out: list = []
+        with self._lock:
+            still = [obj]
+            while still:
+                one = still.pop()
+                if one is not obj:
+                    out.append(one)
+                still.extend(reversed(list(self._below.get(one.guid, {}).values())))
         return out
 
     def gc_limit(self, bucket: str) -> int:
@@ -1024,8 +1045,7 @@ class Server:
         self.dispose_many(victims, "gc")
 
     def dispose_many(self, victims: list, reason: Optional[str]) -> None:
-        """Dispose objects and their subtrees with ONE walk of the registry (a walk per
-        object would be quadratic in a bucket of thousands). A victim under another victim
+        """Dispose objects and their subtrees. A victim under another victim
         is dropped by the cascade and says nothing of its own: the client would have no
         guid for it. The flags and the messages are under the tree lock (see `dispose`); `released()` runs after it."""
         ids = {id(v) for v in victims}
@@ -1046,17 +1066,9 @@ class Server:
                 self.send_up({"guid": victim.guid, "method": "__dispose__", "params": params})
                 self.unregister(victim)
                 told.append(victim)
-            with self._lock:
-                everything = list(self._objects.values())
-            for candidate in everything:
-                walker, seen = candidate.parent, set()
-                while walker is not None and id(walker) not in seen:
-                    if id(walker) in ids:
-                        candidate.disposed = True
-                        cascade.append(candidate)
-                        break
-                    seen.add(id(walker))
-                    walker = walker.parent
+                cascade.extend(self.descendants_of(victim))
+            for candidate in cascade:
+                candidate.disposed = True
         for victim in told:
             victim.released()
         for candidate in cascade:
