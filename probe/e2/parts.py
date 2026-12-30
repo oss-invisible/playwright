@@ -83,9 +83,10 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gpn": "gpn", "ours-gpm": "gpn", "ours-gpa": "gpa", "ours-gpt": "gpt", "ours-gpl": "gpl",
         "ours-b-warm": "b", "ours-gp-warm": "gp", "ours-bare-warm": "bare",
         "bare-fl": "fl", "bare-ov": "ov", "bare-nb": "nb", "bare-nh": "nh", "ours-gp1": "gp1", "ours-gp12": "gp12", "ours-gp2": "gp2",
-        "ours-gp3": "gp3", "ours-gp3n": "gp3n", "ours-gp4": "gp4"}
+        "ours-gp3": "gp3", "ours-gp3n": "gp3n", "ours-gp4": "gp4",
+        "ours-gp5": "gp5", "ours-gp5np": "gp5np"}
 #: the copies whose parent process counts what it does, read by an observer notification
-COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4")
+COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
 UNPUBLISHED = tuple(COPY) + ("engine", "engine-prefs")
@@ -93,15 +94,14 @@ E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
-CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4")
+CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
 FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl", "ours-bare")
-#: twenty frames born in one job, the same on Windows and Linux: what the parent hears of the frames below said when it
-#: is free (gp2); the same with DOMContentLoaded of the main document and the names as today (gp3); gp3 without the drain
-#: when the parent is free (gp3n); gp3 with DOMContentLoaded of every document (gp4); Mozilla's release; today
-MANY_ARMS = ("ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "retail", "ours-b")
+#: twenty frames born in one job, the same on Windows and Linux: gp5, gp5 without the proxy filter in JavaScript,
+#: Mozilla's release, today
+MANY_ARMS = ("ours-gp5", "ours-gp5np", "retail", "ours-b")
 #: the arms a client is attached to when their browser starts, in the scenes of long_page
 ATTACHED = CLIENT_ARMS + ("ours-gpn", "ours-gpm", "ours-gpa", "ours-gpl")
 #: scenes in which the client gives commands to the page it measures: the arms it can drive
@@ -1559,6 +1559,11 @@ PARTS = (
     ("TOTAL gp3n - release", "ours-gp3n", "retail"),
     ("TOTAL gp4 - release", "ours-gp4", "retail"),
     ("gp3 - today", "ours-gp3", "ours-b"),
+    ("TOTAL gp5 - release", "ours-gp5", "retail"),
+    ("TOTAL gp5np - release", "ours-gp5np", "retail"),
+    ("the proxy filter in JavaScript", "ours-gp5", "ours-gp5np"),
+    ("gp5 - today", "ours-gp5", "ours-b"),
+    ("gp5np - today", "ours-gp5np", "ours-b"),
     ("TOTAL gp12 - release", "ours-gp12", "retail"),
     ("without target and session - release", "bare-nb", "retail"),
     ("cache of a session before, no actors", "ours-bare-warm", "ours-bare"),

@@ -33,24 +33,16 @@ VARIANTS = {
     "ours": (),
     # probe/e1: today, the head (the anchor of the run)
     "b": (),
-    # probe/e1: no agent of ours in a page process until the client asks (gp); gp with the browsing context of a frame
-    # asked by its id instead of walked for in the tree (gp1); gp1 with what the parent hears of the frames below said
-    # when the parent is free, in the order it came (gp12); the same without the piece of gp1 (gp2). Their texts in the
-    # file, every one counted
-    "gp": (),
-    "gp1": (),
-    "gp12": (),
-    "gp2": (),
-    # gp2 with DOMContentLoaded said when Mozilla says it for the main document (content-document-interactive) and the
-    # name of a frame as today (gp3); gp3 that never drains when the parent is free (gp3n); gp3 with DOMContentLoaded
-    # said when Mozilla says it for every document (gp4)
-    "gp3": (),
-    "gp3n": (),
-    "gp4": (),
+    # probe/e1: no agent of ours in a page process until the client asks, the parent says commit, load and ready; what it
+    # hears of a frame below waits for a free turn only while the main document loads; DOMContentLoaded of the main
+    # document when Mozilla says it, of a frame below when its agent does, where there is one, else with its load (gp5);
+    # gp5 without the proxy filter in JavaScript (gp5np). Their texts in the file, every one counted
+    "gp5": (),
+    "gp5np": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "gp", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4")}
+TEXTS = {key: key for key in ("b", "gp5", "gp5np")}
 
 
 def entries(data):

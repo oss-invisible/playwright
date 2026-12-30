@@ -25,6 +25,8 @@ ROUNDS = 3
 SETTLE_MS = 1500
 #: seconds the image of a slow scene is held
 SLOW_S = 4
+#: seconds the script of a frame is held, which holds back its DOMContentLoaded
+DEFER_S = 1
 HEAD = "<!doctype html><meta charset=utf-8>"
 #: ms a call of a scene waits at most
 WAIT_MS = 10000
@@ -54,6 +56,8 @@ def scenes(port):
         # a frame and a main document whose DOMContentLoaded is seconds before their load
         "slowsub": "<iframe name=s src=/slow-leaf></iframe>",
         "slowmain": "<p>main</p><img src=/slow>",
+        # a frame still loading when it is asked: its DOMContentLoaded is after DEFER_S and long before its load
+        "midsub": "<iframe name=s src=/mid-leaf></iframe>",
         # a frame appended when the client asks nothing and only waits for its event
         "late": "<p>x</p><script>addEventListener('load',()=>setTimeout(()=>{%s},3000));</script>" % (append % ("late", "f.src='/leaf';")),
         "opened": "<iframe name=o src=/leaf></iframe>" + AFTER_LOAD % (
@@ -83,18 +87,26 @@ def back_and_forward(page, base, url):
     page.go_back()
 
 
-def waited(page, url, of_frame):
+def waited(page, url, of_frame, not_before=0.0):
     """Whether the DOMContentLoaded waited for comes long before the load, which the slow image holds back."""
     page.goto("about:blank")
     started = time.monotonic()
     page.goto(url, wait_until="domcontentloaded")
+    how = ""
     if of_frame:
-        while len(page.frames) < 2 and time.monotonic() - started < SLOW_S:
+        while (len(page.frames) < 2 or not page.frames[-1].url.endswith("-leaf")) and time.monotonic() - started < SLOW_S:
             page.wait_for_timeout(50)
-        page.frames[-1].wait_for_load_state("domcontentloaded")
+        # what the package would do before it waits for a frame: one question to it, which makes the agent of a copy
+        # that has none there yet; a document past loading is answered by the question itself
+        frame = page.frames[-1]
+        if frame.evaluate("document.readyState") == "loading":
+            frame.wait_for_load_state("domcontentloaded")
+            how = ":event"
+        else:
+            how = ":answer"
     spent = time.monotonic() - started
     page.wait_for_load_state("load")
-    return "dcl:" + ("early" if spent < SLOW_S / 2 else "late")
+    return "dcl:" + ("before" if spent < not_before else "early" if spent < SLOW_S / 2 else "late") + how
 
 
 def late_frame(page, base, url):
@@ -109,7 +121,8 @@ def late_frame(page, base, url):
 #: scene -> what the client does after the first goto has settled; a scene without one only waits
 ACTIONS = {"blank": about_blank, "history": back_and_forward, "late": late_frame,
            "slowsub": lambda page, base, url: waited(page, url, True),
-           "slowmain": lambda page, base, url: waited(page, url, False)}
+           "slowmain": lambda page, base, url: waited(page, url, False),
+           "midsub": lambda page, base, url: waited(page, url, True, DEFER_S)}
 
 
 def site():
@@ -140,8 +153,17 @@ def site():
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
+            if path == "/defer":
+                time.sleep(DEFER_S)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/javascript")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             body = {"/leaf": HEAD + "<p>leaf</p>", "/mid": HEAD + "<iframe name=m src=/leaf></iframe>",
-                    "/slow-leaf": HEAD + "<p>leaf</p><img src=/slow>"}.get(path)
+                    "/slow-leaf": HEAD + "<p>leaf</p><img src=/slow>",
+                    "/mid-leaf": HEAD + "<p>leaf</p><img src=/slow><script defer src=/defer></script>"}.get(path)
             if body is None:
                 body = pages.get(path)
             self.send_response(200 if body is not None else 404)

@@ -1,9 +1,9 @@
 name: probe-e1-latency
 
-# Twenty frames of the page's own site, born in one job: today, gp with the notes of the frames below said when the parent
-# is free (gp2), the same with DOMContentLoaded and the frame names as today (gp3), gp3 without that drain (gp3n), gp3 with
-# DOMContentLoaded of every document (gp4), and Mozilla's release, on Windows and on Linux. The texts of the copies are not
-# in this repository: they are read at a fixed commit of the private one, used and removed in the same step. Six jobs, each
+# Twenty frames of the page's own site, born in one job: gp5 (no agent in a page process until the client asks; what the
+# parent hears of a frame below waits only while the main document loads), gp5 without the proxy filter in JavaScript,
+# today and Mozilla's release, on Windows (four machines) and on Linux (two). The texts of the copies are not in this
+# repository: they are read at a fixed commit of the private one, used and removed in the same step. Six jobs, each
 # with a short round of its own first.
 
 on:
@@ -24,7 +24,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 008caa3a01781ed9a37ea05c17cedc6a4f3d1fcc
+  VARIANTS_SHA: 888866c11786564efa9264475626e18cca70f9c2
 
 jobs:
   trials:
@@ -38,8 +38,8 @@ jobs:
         leg: [win-x86_64, linux-x86_64]
         machine: [1, 2, 3, 4]
         exclude:
-          - {leg: win-x86_64, machine: 3}
-          - {leg: win-x86_64, machine: 4}
+          - {leg: linux-x86_64, machine: 3}
+          - {leg: linux-x86_64, machine: 4}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -147,7 +147,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp|gp1|gp12|gp2|gp3|gp3n|gp4|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp5|gp5np|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -228,7 +228,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          timeout 30m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp2 gp3 gp3n gp4 > "$RUNNER_TEMP/events.out" 2>&1 || true
+          timeout 30m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp5 gp5np > "$RUNNER_TEMP/events.out" 2>&1 || true
           # only the EVENTS rows (numbers, names and paths of the pages of the script) leave the machine
           grep '^EVENTS ' "$RUNNER_TEMP/events.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > events.log || true
           grep '^EVENTS compare ' events.log || true
