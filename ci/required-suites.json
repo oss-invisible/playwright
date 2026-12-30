@@ -2638,6 +2638,7 @@
   "min_tests": 147,
   "exact": true,
   "tests": [
+   "tests/test_a_browser_that_quits_by_itself_is_gone_at_once_e2e.py",
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py",
    "tests/test_a_click_under_the_login_autocomplete_list_reaches_the_page_e2e.py",
    "tests/test_a_click_waits_for_the_navigation_it_plans_e2e.py",
@@ -3065,6 +3066,7 @@
   "min_tests": 117,
   "exact": true,
   "tests": [
+   "tests/test_a_browser_that_quits_by_itself_is_gone_at_once_e2e.py",
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py",
    "tests/test_a_change_of_zone_and_language_in_the_persona_file_reaches_the_realm_of_a_removed_frame_and_of_a_closed_popup_e2e.py",
    "tests/test_a_failed_lookup_on_the_name_road_goes_on_by_name_e2e.py",
