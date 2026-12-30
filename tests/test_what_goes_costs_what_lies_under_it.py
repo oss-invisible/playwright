@@ -4,7 +4,8 @@ A frame that leaves the page, a handle let go, a route answered and a batch of t
 was read from end to end each time, twice for a frame: twenty frames cost 11 ms of the process of the client at the first navigations of a tab and 52 at the fortieth (run 52805337350 of
 oss-invisible/playwright), with 2,500 objects kept.
 
-Known-bad: `descendants_of` or `dispose_many` over `_objects.values()` turns the first test red; an object whose parent changes without `Server.adopt` turns the second and the third red.
+Known-bad: `descendants_of` or `dispose_many` over `_objects.values()` turns the first test red; a row that `register`, `adopt` or `unregister` does not write turns the second red;
+a second place that writes `parent` turns the last red.
 """
 from __future__ import annotations
 
