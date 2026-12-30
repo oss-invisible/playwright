@@ -36,14 +36,16 @@ VARIANTS = {
     # probe/e1: today, the head
     "b": (),
     # probe/e1: on the head the branches join (b), an actor is born only for a page the client declared something for or
-    # for a frame a command goes to, for every document (gp9); gp9 with no network observed at all, a limit and not a form
-    # (gp9nn). Their texts in the file
+    # for a frame a command goes to, for every document (gp9, only in the short round of the events); the same where the
+    # position of the context makes no actor (gp10), and without the wait of the events of the frames (gp10nd). Their
+    # texts in the file
     "gp9": (),
-    "gp9nn": (),
+    "gp10": (),
+    "gp10nd": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "gp9", "gp9nn")}
+TEXTS = {key: key for key in ("b", "gp9", "gp10", "gp10nd")}
 #: hands out the counts and zeroes them
 COUNTS_OUT = b"\nServices.obs.addObserver(s => { s.QueryInterface(Ci.nsISupportsString).data = JSON.stringify(globalThis.__e2n || {}); globalThis.__e2n = {}; }, 'e2-fn');\n"
 

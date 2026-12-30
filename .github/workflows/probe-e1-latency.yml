@@ -1,10 +1,11 @@
 name: probe-e1-latency
 
-# Twenty frames of the page's own site, born in one job: today, gp9, gp9 with no network observed and Mozilla's release,
-# four Windows machines and two Linux, the page opened alone (frame-many) and after another one was used (frame-second).
-# What a client hears, today against gp9 against Playwright as published, is a job of its own on one machine of each
-# system. Machine 2 also reads the history.length of the first page of a new tab. The client is the one of the line that
-# is measured, with one change for gp9 (probe/e2/ask_frame.py). The texts of the copies are not in this repository: they
+# Twenty frames of the page's own site, born in one job: today, gp10, gp10 without the wait of the events of the frames
+# and Mozilla's release, four Windows machines and two Linux, the page opened alone (frame-many) and after another one
+# was used (frame-second). What a client hears, today against both and against Playwright as published, is a job of its
+# own on one machine of each system (its short round also runs gp9). Machine 2 also reads the history.length of the
+# first page of a new tab. The client is the one of the line that is measured, with one change for the copies
+# (probe/e2/ask_frame.py). The texts of the copies are not in this repository: they
 # are read at a fixed commit of the private one, used and removed in the same step. Every job has a short round first.
 
 on:
@@ -25,7 +26,7 @@ env:
   WRAPPER_REF: e2bbfb8e36fe524aaa5d7420bd23eb9e164dead2
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 6c52937c766368c22da255fdd58a63f149425efc
+  VARIANTS_SHA: a6d975d4c7b3ba835a015e3289c203dcd505ae0f
 
 jobs:
   trials:
@@ -161,7 +162,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp9|gp9nn|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp9|gp10|gp10nd|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -196,7 +197,7 @@ jobs:
             dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1
           fi
           code=$?
-          grep -E '^TRIAL .*"kind":[ ]?"(error|note)"' "$RUNNER_TEMP/smoke.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' | cut -c1-600
+          grep -E '^TRIAL .*"kind":[ ]?"(error|note|check)"' "$RUNNER_TEMP/smoke.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' | cut -c1-600
           echo "TRIAL rows of the short round: $(grep -c '^TRIAL ' "$RUNNER_TEMP/smoke.out"), exit $code"
           exit $code
       - name: The measure
@@ -243,8 +244,8 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp9 stock)
-          export E2_ROUNDS=1 E2_SCENES="written newborn cold_console cold_pageerror cold_websocket cold_dcl_state cold_viewport cold_worker"
+          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp9 gp10 gp10nd stock)
+          export E2_ROUNDS=1 E2_SCENES="written written_frame written_slow newborn newborn_init position cold_console cold_pageerror cold_websocket cold_dcl_state cold_viewport cold_worker"
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           else
@@ -253,14 +254,23 @@ jobs:
           grep '^EVENTS ' "$RUNNER_TEMP/smoke.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > smoke.log || true
           cut -c1-600 smoke.log
           echo "EVENTS rows: $(wc -l < smoke.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/smoke.out" || true)"
-          [ "$(grep -c '^EVENTS compare ' smoke.log)" = 16 ] && ! grep -q '^EVENTS launch ' smoke.log
+          # red: a set_content or newborn scene of a gp10 copy that did not run or has a timeout (gp9 is there to show it)
+          red=0
+          for copy in gp10 gp10nd; do
+            for scene in written written_frame written_slow newborn newborn_init; do
+              line="$(grep "^EVENTS $scene $copy x" smoke.log || true)"
+              if [ -z "$line" ] || grep -q TimeoutError <<< "$line"; then echo "RED $scene $copy"; red=1; fi
+            done
+          done
+          if grep -q '^EVENTS launch ' smoke.log; then echo "RED launch"; red=1; fi
+          [ "$red" = 0 ]
       - name: The events a client hears
         if: matrix.scenario == 'events'
         timeout-minutes: 92
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp9 stock)
+          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp10 gp10nd stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else
@@ -282,7 +292,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 20m python probe/e2/first_tab.py b gp9)
+          cmd=(timeout 20m python probe/e2/first_tab.py b gp10)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/history.out" 2>&1 || true
           else

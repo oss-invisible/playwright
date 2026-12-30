@@ -3,7 +3,7 @@
 The copy ``stock`` is not a copy: Playwright as published with its own Firefox. It is launched first and every copy is
 compared with it too (``compare-stock``). The scenes ``cold_*`` load each round a host never loaded before, so that the
 first document of a new process is asked, and declare to the client only what each one names. A copy whose name starts
-with ``gp9`` runs with ``E2_ASK_FRAME`` set (ask_frame.py).
+with ``gp9`` or ``gp10`` runs with ``E2_ASK_FRAME`` set (ask_frame.py).
 
 ``frames_events.py <folder of the copies> <reference> <copy>...``. Each scene is loaded ROUNDS times with each copy. Lines: ``EVENTS <scene>
 <copy> x<times> <sequence>`` for every distinct sequence, then for every copy against the reference ``SAME`` or ``DIFF`` three ways:
@@ -274,6 +274,76 @@ def newborn(browser, base):
     return sequence
 
 
+def newborn_init(browser, base):
+    """set_content on the first document of a new page of a context that declared a script, and of its window.open()."""
+    said = []
+    step = "new context"
+    context = None
+    try:
+        context = browser.new_context()
+        context.add_init_script("window.__init = 'init'")
+        step = "new page"
+        page = context.new_page()
+        page.set_default_timeout(WAIT_MS)
+        watch(page, said)
+        step = "set_content"
+        page.set_content("<p>set</p>")
+        said.append("| set:%s" % asked(page.main_frame, "() => document.body.textContent + ':' + window.__init"))
+        step = "window.open()"
+        with page.expect_popup() as info:
+            page.evaluate("() => { window.open(); }")
+        popup = info.value
+        popup.set_default_timeout(WAIT_MS)
+        step = "set_content of the popup"
+        popup.set_content("<p>pop</p>")
+        said.append("| popup:%s" % asked(popup.main_frame, "() => document.body.textContent + ':' + window.__init"))
+    except Exception as error:  # noqa: BLE001
+        said.append("ERROR %s in %s" % (type(error).__name__, step))
+    sequence = " ".join(said)
+    if context is not None:
+        told(context.close)
+    return sequence
+
+
+def at(latitude, longitude):
+    return {"latitude": latitude, "longitude": longitude, "accuracy": 10}
+
+
+#: [what the first script of the top read, how often its watch was told, the last it was told, the same of the frame]
+READ_AT = "() => JSON.stringify([window.top_at || null, window.watched, window.watch_at || null, window.sub.slice().sort()])"
+
+
+def position(browser, base):
+    """The position of a context, asked by the first script of a page and of its frame of another site and watched by both,
+    read before and after a first question wakes anything, moved while the page watches, read by the next document."""
+    said = []
+    step = "new context"
+    context = None
+    try:
+        context = browser.new_context(geolocation=at(45.4642, 9.19), permissions=["geolocation"])
+        page = context.new_page()
+        page.set_default_timeout(WAIT_MS)
+        step = "goto"
+        page.goto(cold_url(base, "position"))
+        page.wait_for_timeout(SETTLE_MS)
+        for step in ("first", "woken"):     # a position given again after the first question would be told to the watch
+            said.append("| %s:%s" % (step, asked(page.main_frame, READ_AT)))
+            page.wait_for_timeout(SETTLE_MS)
+        step = "move"
+        context.set_geolocation(at(41.9028, 12.4964))
+        page.wait_for_timeout(SETTLE_MS)
+        said.append("| moved:%s" % asked(page.main_frame, READ_AT))
+        step = "after"
+        page.goto(cold_url(base, "position"))
+        page.wait_for_timeout(SETTLE_MS)
+        said.append("| after:%s" % asked(page.main_frame, READ_AT))
+    except Exception as error:  # noqa: BLE001
+        said.append("ERROR %s in %s" % (type(error).__name__, step))
+    if context is not None:
+        told(context.close)
+    return " ".join(said)
+
+
 #: a number for every host a scene has not loaded yet
 HOSTS = itertools.count()
 
@@ -293,6 +363,7 @@ def cold_page(path, query, port):
     noisy = "<script>console.log('first-%s');</script><script>throw new Error('boom-%s');</script><p>n</p>"
     socket = "<script>new WebSocket('ws://'+location.host+'/socket-%s');</script><p>w</p>"
     worker = "<script>new Worker('/worker.js');</script><p>k</p>"
+    at_of = "const at=p=>p.coords.latitude.toFixed(4)+','+p.coords.longitude.toFixed(4);"
     return {
         "/cold-leaf": "<p>leaf</p>",
         "/cold-reads": "<script>document.title='saw-'+window.__init;</script>" + framed("cold-reads-sub"),
@@ -305,6 +376,13 @@ def cold_page(path, query, port):
         "/cold-midframe": framed("mid-leaf"),
         "/cold-worker": worker + framed("cold-worker-sub"),
         "/cold-worker-sub": worker,
+        "/cold-position": ("<script>window.watched=0;window.sub=[];addEventListener('message',e=>{window.sub.push(e.data)});" + at_of +
+                           "navigator.geolocation.getCurrentPosition(p=>{window.top_at=at(p)},e=>{window.top_at='err'+e.code},{timeout:5000});"
+                           "navigator.geolocation.watchPosition(p=>{window.watched++;window.watch_at=at(p)});</script>"
+                           "<iframe name=s allow=geolocation src='%s/cold-position-sub'></iframe>" % other),
+        "/cold-position-sub": ("<script>const say=w=>parent.postMessage(w,'*');" + at_of +
+                               "navigator.geolocation.getCurrentPosition(p=>say('at '+at(p)),e=>say('err'+e.code),{timeout:5000});"
+                               "navigator.geolocation.watchPosition(p=>say('watch '+at(p)));</script>"),
         "/cold-clicked": ("<script>addEventListener('message',e=>{window.clicked=e.data});</script>"
                           "<iframe name=s style='position:absolute;left:0;top:0;width:200px;height:200px;border:0' "
                           "src='%s/cold-clicked-sub'></iframe>" % other),
@@ -436,7 +514,7 @@ def cold_click(page, base, said):
 
 
 #: the scenes that drive the browser by themselves
-ALONE = {"newborn": newborn, "dialog_asked": lambda browser, base: dialog(browser, base, True),
+ALONE = {"newborn": newborn, "newborn_init": newborn_init, "position": position, "dialog_asked": lambda browser, base: dialog(browser, base, True),
          "dialog_unasked": lambda browser, base: dialog(browser, base, False),
          "cold_init": cold(cold_init), "cold_eval": cold(cold_eval), "cold_console": cold(cold_heard("console")),
          "cold_pageerror": cold(cold_heard("pageerror")), "cold_websocket": cold(cold_heard("websocket")),
@@ -701,7 +779,7 @@ def launched(copy, folder, exe):
     from invisible_playwright import InvisiblePlaywright
 
     os.environ["INVISIBLE_SEAL_FILE"] = str(folder / ("%s.seal.json" % copy))
-    if copy.startswith("gp9"):
+    if copy.startswith(("gp9", "gp10")):
         os.environ["E2_ASK_FRAME"] = "1"
     with InvisiblePlaywright(seed=4321, binary_path=str(folder / copy / exe), headless=True,
                              extra_prefs=dict(PREFS)) as browser:
