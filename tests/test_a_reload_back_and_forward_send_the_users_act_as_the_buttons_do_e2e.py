@@ -20,6 +20,7 @@ import asyncio
 import pytest
 
 from _fission_frames import Sites
+from _waits import open_by_key
 
 pytestmark = pytest.mark.e2e
 
@@ -90,10 +91,10 @@ def test_the_server_reads_sec_fetch_user_as_in_retail(firefox_binary):
             assert read == [NOTHING] * 3, "%s: the page read an activation %r" % (command, read)
             popups = page.evaluate("[window.early, blocked()]")
             assert popups == [True, True], "%s: the page was given a window nobody asked for %r" % (command, popups)
-        # The control: from a click the window is given, so the blocker is one that can say no and yes.
+        # The control: from the person's Enter on a button the window is given, so the blocker is one that can say no and yes.
         page.evaluate("() => { const b = document.createElement('button'); b.id = 'o'; b.textContent = 'o';"
                       " b.onclick = () => { window.given = !blocked(); }; document.body.appendChild(b); }")
-        page.click("#o")
+        open_by_key(page, "#o")
         assert page.evaluate("window.given") is True
 
 
