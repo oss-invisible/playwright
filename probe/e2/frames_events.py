@@ -67,6 +67,9 @@ def scenes(port):
         "nocontent": "<iframe name=n src=/leaf></iframe>" + AFTER_LOAD % "frames[0].location.href='/nothing';setTimeout(()=>{location.href='/nothing';},300);",
         "download": "<iframe name=d src=/leaf></iframe>" + AFTER_LOAD % "frames[0].location.href='/file';setTimeout(()=>{location.href='/file';},300);",
         "history": "<iframe name=b src=/leaf></iframe><p>end</p>",
+        # set_content on a page, and on a frame, that have loaded
+        "written": "<p>main</p>",
+        "written_frame": "<iframe name=w src=/leaf></iframe><p>end</p>",
         "popup_url": "<p>opener</p>" + AFTER_LOAD % "window.open('/leaf','win');",
         "popup_bare": "<p>opener</p>" + AFTER_LOAD % "window.open();",
         "popup_written": "<p>opener</p>" + AFTER_LOAD % "const w=window.open();w.document.write('<p>written</p>');w.document.close();",
@@ -136,6 +139,19 @@ def frame_loads(page, base, url):
     return "sub-load ok:%d of %d" % (done, len(page.frames) - 1)
 
 
+def rewritten(page, base, url, of_frame=False):
+    """set_content on a document that has loaded, waiting for each of the two states."""
+    said = []
+    for state in ("load", "domcontentloaded"):
+        frame = page.frames[-1] if of_frame else page.main_frame
+        try:
+            frame.set_content("<p>set-%s</p>" % state, wait_until=state)
+            said.append("set:%s:%s" % (state, asked(frame, "() => document.body.textContent")))
+        except Exception as error:  # noqa: BLE001
+            said.append("set:%s:%s" % (state, type(error).__name__))
+    return " ".join(said)
+
+
 #: what a page reads of itself when it is asked
 FIRST = ("() => JSON.stringify([location.href, document.readyState, document.visibilityState, document.hasFocus(), "
          "history.length, navigator.userActivation.isActive])")
@@ -195,6 +211,7 @@ def newborn(browser, base):
 
 #: scene -> what the client does after the first goto has settled; a scene without one only waits
 ACTIONS = {"never": frame_loads, "blank": about_blank, "history": back_and_forward, "late": late_frame,
+           "written": rewritten, "written_frame": lambda page, base, url: rewritten(page, base, url, True),
            "slowsub": lambda page, base, url: waited(page, url, True),
            "slowmain": lambda page, base, url: waited(page, url, False),
            "midsub": lambda page, base, url: waited(page, url, True, DEFER_S)}

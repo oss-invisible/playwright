@@ -1,6 +1,6 @@
 name: probe-e1-latency
 
-# Twenty frames of the page's own site, born in one job: today, gp6, gp6 without the explicit about:blank of a new window
+# Twenty frames of the page's own site, born in one job: today, gp7, gp7 without the explicit about:blank of a new window
 # and Mozilla's release, four Windows machines and two Linux. Machine 1 of each system also writes the events a client
 # hears with the copies, machine 2 the history.length the first page of a new tab reads. The texts of the copies are not
 # in this repository: they are read at a fixed commit of the private one, used and removed in the same step. Every job
@@ -24,7 +24,7 @@ env:
   WRAPPER_REF: 1bbb1991305e68fcda62f90cc976ee1f1f12d228
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 44744f17d1be20394fc57efe0c06e77ab962a7b2
+  VARIANTS_SHA: 616d5e02413ca530639ac0b73d532eee22b3ff8c
 
 jobs:
   trials:
@@ -149,7 +149,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp6|gp6ab|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp7|gp7ab|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -229,7 +229,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          timeout 40m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp6 gp6ab > "$RUNNER_TEMP/events.out" 2>&1 || true
+          timeout 40m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp7 gp7ab > "$RUNNER_TEMP/events.out" 2>&1 || true
           # only the EVENTS rows (numbers, names and paths of the pages of the script) leave the machine
           grep '^EVENTS ' "$RUNNER_TEMP/events.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > events.log || true
           grep '^EVENTS compare ' events.log || true
@@ -246,7 +246,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 20m python probe/e2/first_tab.py b gp6 gp6ab)
+          cmd=(timeout 20m python probe/e2/first_tab.py b gp7 gp7ab)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/history.out" 2>&1 || true
           else
