@@ -234,6 +234,10 @@ def _everything(page, sites):
 
 #: What Firefox 162 gives an element that Playwright's build does not have yet.
 NEWER_NAMES = ("attributeStyleMap", "computedStyleMap", "customElementRegistry", "headingOffset", "headingReset")
+#: What Firefox 162 gives a window that Playwright's build (151) does not have yet: the two handlers of the cross-document view
+#: transitions, `[Pref="dom.viewTransitions.cross-document.enabled"]` in dom/webidl/EventHandler.webidl, a pref that
+#: modules/libpref/init/StaticPrefList.yaml has true at FIREFOX_162_0_2_RELEASE.
+NEWER_WINDOW_NAMES = ("onpagereveal", "onpageswap")
 
 
 def _declared(cell, stock):
@@ -259,6 +263,9 @@ def _declared(cell, stock):
         return lambda ours: ours.startswith("RAISED get_properties: Runtime.getObjectProperties: error in channel")
     if cell in ("node get_properties", "frame node get_properties"):
         return lambda ours: set(NEWER_NAMES) <= set(ours) and [n for n in ours if n not in NEWER_NAMES] == stock
+    if cell == "window get_properties":
+        return lambda ours: (sorted(n for n in ours if n in NEWER_WINDOW_NAMES) == sorted(NEWER_WINDOW_NAMES)
+                             and [n for n in ours if n not in NEWER_WINDOW_NAMES] == stock)
     # [B322] a name every node has, redefined by the page on the node: the caller's world reads the native one
     if cell == "redefined value":
         return lambda ours: ours == "'abc'"
