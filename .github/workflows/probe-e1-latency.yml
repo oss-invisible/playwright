@@ -1,6 +1,6 @@
 name: probe-e1-latency
 
-# F537: how often the first script of a new tab reads history.length 2, on the two candidate engines and on retail, in one run.
+# F537: how often the first script of a new page reads history.length 2, on the newer candidate and on retail by a new tab, a new window and a window with our arguments.
 
 on:
   push:
@@ -14,8 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # the older candidate (series eee46a79) and the newer one (series 860bc459), and the package of the red round
-  OLD_RUN: "52150142856"
+  # the newer candidate (series 860bc459) and the package of the red round
   NEW_RUN: "52180600477"
   CORE_REF: 6ea244f77631ef84087a21f270df10cd14d26e90
   WRAPPER_REF: 5f1edc2ade791f56b2dfbdc08302d9d31392ae57
@@ -55,14 +54,6 @@ jobs:
           owner: oss-invisible
           repositories: engine
           permission-actions: read
-      - name: The older engine
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: asset-win-x86_64
-          path: art-old
-          run-id: ${{ env.OLD_RUN }}
-          github-token: ${{ steps.read.outputs.token }}
-          repository: oss-invisible/engine
       - name: The newer engine
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -82,7 +73,7 @@ jobs:
           python -m pip install --quiet "./wrapper[dev]"
           python -m pip install --quiet "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
           python -m pip show invisible-core | grep -i '^version'
-          for side in old new; do
+          for side in new; do
             python -c "import zipfile,sys,glob; zipfile.ZipFile(glob.glob(sys.argv[1])[0]).extractall(sys.argv[2])" "art-$side/firefox-*-stealth-win-x86_64.*" "ff-$side"
           done
           mkdir "$RUNNER_TEMP/release-dl" "$RUNNER_TEMP/release"
@@ -91,7 +82,7 @@ jobs:
           sha256sum "$RUNNER_TEMP/release-dl/setup.exe"
           7z x -y -o"$RUNNER_TEMP/release" "$RUNNER_TEMP/release-dl/setup.exe" > /dev/null
           rm -f "$RUNNER_TEMP/release/core/updater.exe"
-          grep -E '^(Version|BuildID)=' "$RUNNER_TEMP/release/core/application.ini" ff-old/application.ini ff-new/application.ini
+          grep -E '^(Version|BuildID)=' "$RUNNER_TEMP/release/core/application.ini" ff-new/application.ini
           echo "INVPW_RETAIL_FIREFOX=$(cygpath -w "$RUNNER_TEMP/release/core/firefox.exe")" >> "$GITHUB_ENV"
       - name: The inputs of a launch (seals, key, GeoIP database, certificates)
         shell: bash
@@ -103,7 +94,7 @@ jobs:
           echo "INVISIBLE_CORE_AUTOFIX=off" >> "$GITHUB_ENV"
           echo "INVISIBLE_CORE_PIN=allow" >> "$GITHUB_ENV"
           python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
-          for side in old new; do
+          for side in new; do
             python -m invisible_core seal --binary "ff-$side/firefox.exe" --tag "$SEAL_TAG" -o "$side.seal.json"
           done
           (cd wrapper && python scripts/ci_lab_geoip.py build --pin ci/geoip.json)
@@ -120,7 +111,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          python probe/e1/f537.py run wrapper/tests 2 ff-old/firefox.exe old.seal.json ff-new/firefox.exe new.seal.json > smoke.out 2>&1
+          python probe/e1/f537.py run wrapper/tests 2 ff-new/firefox.exe new.seal.json > smoke.out 2>&1
           code=$?
           grep '^TRIAL ' smoke.out | cut -c1-300
           if [ "$code" != 0 ]; then
@@ -133,7 +124,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          python probe/e1/f537.py run wrapper/tests 120 ff-old/firefox.exe old.seal.json ff-new/firefox.exe new.seal.json > run.out 2>&1
+          python probe/e1/f537.py run wrapper/tests 120 ff-new/firefox.exe new.seal.json > run.out 2>&1
           code=$?
           grep '^TRIAL ' run.out | cut -c1-300 > probe.log || true
           tail -n 1 probe.log
