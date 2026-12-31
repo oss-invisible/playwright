@@ -2910,6 +2910,7 @@
   "tests": [
    "tests/test_a_change_of_zone_and_language_in_the_persona_file_reaches_the_realm_of_a_removed_frame_and_of_a_closed_popup_e2e.py",
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py",
+   "tests/test_a_handle_that_is_gone_says_what_stock_says_e2e.py",
    "tests/test_a_launch_without_a_session_gets_one_e2e.py",
    "tests/test_a_node_the_page_removes_under_the_pointer_is_let_go_f457_e2e.py",
    "tests/test_a_popup_of_a_link_reaches_the_client_e2e.py",
@@ -3103,6 +3104,7 @@
    "tests/test_a_failed_lookup_on_the_name_road_goes_on_by_name_e2e.py",
    "tests/test_a_file_chooser_reaches_every_client_e2e.py",
    "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py",
+   "tests/test_a_handle_that_is_gone_says_what_stock_says_e2e.py",
    "tests/test_a_hover_after_a_goto_reaches_the_element_e2e.py",
    "tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py",
    "tests/test_a_new_profile_has_no_notice_above_the_page_e2e.py",

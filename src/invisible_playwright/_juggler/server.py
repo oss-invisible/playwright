@@ -71,8 +71,8 @@ from .status_texts import status_text
 from .dispatcher import (Announcements, AnsweredByTheReader, Dispatcher, ExpectNotMet, ProtocolException,
                          _target_is_gone,
                          Server, current_call, note_written)
-from invisible_core.juggler.injected import (CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, EvaluationError,
-                                             FrameDetached, InjectedScript, init_script_list, js_truthy)
+from invisible_core.juggler.injected import (CALLER_WORLD, NODE_DETACHED, NODE_UNKNOWN, UTILITY_WORLD, ContextDestroyed,
+                                             EvaluationError, FrameDetached, InjectedScript, init_script_list, js_truthy)
 from invisible_core.juggler.keyboard import MODIFIER_MASK
 from invisible_core.juggler.keyboard import layouts_for as keyboard_layouts_for
 from invisible_core.juggler.keyboard import profiles_pref
@@ -814,7 +814,7 @@ class _Predicate:
 
 
 def _callers_code(injected: InjectedScript, frame_id: str, params: Dict,
-                  receivers=(), *, by_value: bool, objects=None):
+                  receivers=(), *, by_value: bool, objects=None, context: Optional[str] = None):
     """THE ONE PLACE the caller's code runs ([B340]), as a chain of commands (`steps`), the way Playwright's
     utility script runs it: the caller's text is evaluated as a script in the
     caller's world (`_as_script`), and when what it produced is a function,
@@ -835,9 +835,11 @@ def _callers_code(injected: InjectedScript, frame_id: str, params: Dict,
     THE ARGUMENT IS READ BEFORE THE CODE RUNS, as Playwright's node side reads
     it (`_arguments.Argument`): a handle that cannot be used is refused with
     Playwright's own text and the caller's code never starts. `objects` is the
-    registry the handles are looked up in.
+    registry the handles are looked up in. `context` is the world of a handle
+    that is the receiver: its code runs there or not at all.
     """
-    context = yield from _caller_world(injected, frame_id)
+    if context is None:
+        context = yield from _caller_world(injected, frame_id)
 
     def build() -> Argument:
         argument = Argument(injected, context, frame_id, params.get("arg"), objects)
@@ -931,6 +933,42 @@ def _round_px(value: float) -> int:
     """To the nearest whole pixel, halves up (Python's `round` goes to even: 0.5 -> 0, 1.5 -> 2)."""
     import math
     return int(math.floor(value + 0.5))
+
+
+#: WHAT A HANDLE SAYS WHEN WHAT IT HOLDS IS GONE, as stock Playwright's server says it (measured): per method, (its document
+#: navigated or its node went, its frame left the page). A text is the error, a dict the answer. A method with no row (`dispose`,
+#: `checkHitTarget`, `tap`) is not touched.
+_CONTEXT_WENT = "Execution context was destroyed, most likely because of a navigation"
+_FRAME_WENT = "Frame was detached"
+_A_READ = (_CONTEXT_WENT, _CONTEXT_WENT)
+_AN_ACTION = (_NOT_ATTACHED, _FRAME_WENT)
+_A_QUERY = (_CONTEXT_WENT, _FRAME_WENT)
+_IF_GONE: Dict[str, tuple] = {
+    **dict.fromkeys(("textContent", "innerText", "innerHTML", "inputValue", "getAttribute", "isEnabled", "isDisabled",
+                     "isChecked", "isEditable", "evaluateExpression", "evaluateExpressionHandle", "jsonValue", "getProperty",
+                     "getPropertyList", "dispatchEvent", "waitForSelector", "ownerFrame"), _A_READ),
+    **dict.fromkeys(("click", "dblclick", "hover", "fill", "type", "press", "focus", "check", "uncheck", "selectOption",
+                     "selectText", "setInputFiles", "scrollIntoViewIfNeeded", "screenshot", "contentFrame",
+                     "waitForElementState"), _AN_ACTION),
+    **dict.fromkeys(("querySelector", "querySelectorAll", "evalOnSelector", "evalOnSelectorAll"), _A_QUERY),
+    "isVisible": ({"value": False}, _FRAME_WENT),
+    "isHidden": ({"value": True}, _FRAME_WENT),
+    "boundingBox": ({"value": None}, {"value": None}),
+}
+
+
+def _says_gone(row: tuple, failure: BaseException) -> bool:
+    """Whether `failure` says that the node, the document or the frame of a handle is gone. Anything else (the caller's own
+    code, a time out, another refusal of the engine, a closed target) is not."""
+    if _target_is_gone(failure):
+        return False
+    if isinstance(failure, (ContextDestroyed, FrameDetached)):
+        return True
+    if isinstance(failure, juggler.ProtocolError):
+        return NODE_UNKNOWN in str(failure) or NODE_DETACHED in str(failure)
+    if row is not _AN_ACTION:
+        return False
+    return (isinstance(failure, EvaluationError) and "error:notconnected" in str(failure)) or str(failure) == _NOT_ATTACHED
 
 
 class ElementHandleDispatcher(Dispatcher):
@@ -1061,15 +1099,14 @@ class ElementHandleDispatcher(Dispatcher):
         lives, with `null` where the utility world passes the injected script:
         the same declarations serve both worlds, so there is one of each."""
         return self.injected.call_raw(
-            self.injected.caller_context(self.frame.frame_id), declaration,
+            self.context, declaration,
             [{"value": None}, {"objectId": self.object_id}] + list(args),
             by_value=by_value)
 
     def op_dispose(self, params: Dict) -> Any:
         if self.world == "caller":
             if self.object_id:
-                self.injected.release(
-                    self.injected.caller_context(self.frame.frame_id), self.object_id)
+                self.injected.release(self.context, self.object_id)
             self.dispose()
             return None
         try:
@@ -1083,8 +1120,17 @@ class ElementHandleDispatcher(Dispatcher):
         return None
 
     def op_bounding_box(self, params: Dict) -> Any:
-        return {"value": self.injected.bounding_box(
-            self.frame.frame_id, self.object_id)}
+        """Whatever the engine refuses there is no box (stock asks with `sendMayFail`); a question that got no answer, or a
+        page that is gone, is not a refusal."""
+        try:
+            box = self.injected.bounding_box(self.frame.frame_id, self.object_id)
+        except juggler.ReplyTimeout:
+            raise
+        except juggler.ProtocolError as refused:
+            if _target_is_gone(refused):
+                raise
+            box = None
+        return {"value": box}
 
     def op_check_hit_target(self, params: Dict) -> Any:
         """Would an event at this MAIN-FRAME point land on this element?
@@ -1134,7 +1180,7 @@ class ElementHandleDispatcher(Dispatcher):
         if self.world == "caller":
             return {"value": _serialize(_remote_value((yield from _callers_code(
                 self.injected, self.frame.frame_id, params, [self.object_id],
-                by_value=True, objects=_object_lookup(self)))))}
+                by_value=True, objects=_object_lookup(self), context=self.context))))}
         return {"value": _serialize((yield from self.frame._on_elements(
             self.frame.frame_id, [self.object_id], params)))}
 
@@ -1148,7 +1194,7 @@ class ElementHandleDispatcher(Dispatcher):
         if self.world == "caller":
             remote = yield from _callers_code(
                 self.injected, self.frame.frame_id, params, [self.object_id],
-                by_value=False, objects=_object_lookup(self))
+                by_value=False, objects=_object_lookup(self), context=self.context)
         else:
             remote = yield from self.frame._on_elements(
                 self.frame.frame_id, [self.object_id], params, by_value=False)
@@ -1160,7 +1206,53 @@ class ElementHandleDispatcher(Dispatcher):
     def chain_for(self, method: str, params: Dict) -> Optional[tuple]:
         chain = {"evaluateExpression": self._evaluate, "evaluateExpressionHandle": self._evaluate_handle,
                  "querySelector": functools.partial(self.frame._query_selector_chain, root=self.object_id)}.get(method)
-        return None if chain is None else (self.frame, functools.partial(chain, params))
+        return None if chain is None else (self.frame, functools.partial(self._or_gone, method, functools.partial(chain, params)))
+
+    # ── a handle whose node, document or frame is gone ──────────────────────
+    #
+    # ⛔ ONE PLACE, for both ways a call runs (`call` and the chain of `chain_for`).
+    def call(self, method: str, params: Dict) -> Any:
+        row = self._row(method)
+        if row is None:
+            return super().call(method, params)
+        if self.frame.detached:
+            return self._gone(row)
+        try:
+            return super().call(method, params)
+        except Exception as failure:
+            if not _says_gone(row, failure):
+                raise
+            return self._gone(row, failure)
+
+    def _or_gone(self, method: str, chain: Callable[[], Any]):
+        row = self._row(method)
+        if self.frame.detached:
+            return self._gone(row)
+        try:
+            return (yield from chain())
+        except Exception as failure:
+            if not _says_gone(row, failure):
+                raise
+            return self._gone(row, failure)
+
+    def _row(self, method: str) -> Optional[tuple]:
+        """The method's row of `_IF_GONE`. None too for what a primitive answers from itself, whatever happened to its page."""
+        if method in ("jsonValue", "getPropertyList") and self.world == "caller" and not self.object_id:
+            return None
+        return _IF_GONE.get(method)
+
+    def _gone(self, row: tuple, failure: Optional[BaseException] = None) -> Any:
+        """The answer of `row`. With no `failure` the frame had already left when the call came; a frame that leaves under a call
+        is said to be detached by every method that says anything, as stock ends what is in flight."""
+        if failure is None:
+            said = row[1]
+        elif self.frame.detached or isinstance(failure, FrameDetached):
+            said = _FRAME_WENT if isinstance(row[1], str) else row[1]
+        else:
+            said = row[0]
+        if isinstance(said, dict):
+            return dict(said)
+        raise ProtocolException(said) from failure
 
     # ── the queries and the state of THIS element ───────────────────────────
     #
@@ -1292,6 +1384,8 @@ class ElementHandleDispatcher(Dispatcher):
         `json_value` exists and should be preferred when the values are
         serialisable."""
         if self.world == "caller":
+            if not self.object_id:
+                return {"properties": []}
             names = self._in_caller(
                 "(injected, o) => o === Object(o) ? Object.keys(o) : []",
                 by_value=True).get("value") or []
@@ -1328,8 +1422,7 @@ class ElementHandleDispatcher(Dispatcher):
         if self.world == "caller":
             if not self.object_id:
                 return {"value": _serialize(_remote_value(self.remote))}
-            return {"value": _serialize(self.injected.json_value_in(
-                self.frame.frame_id, "caller", self.object_id))}
+            return {"value": _serialize(self.injected.by_value(self.context, self.object_id))}
         return {"value": _serialize(self.injected.call(
             self.frame.frame_id, "(injected, o) => o",
             {"objectId": self.object_id}))}
@@ -1357,7 +1450,7 @@ class ElementHandleDispatcher(Dispatcher):
                                                params.get("rect"))
             except juggler.ProtocolError as refused:
                 # The page can take the node away between the two questions.
-                if "Node is detached from document" in str(refused):
+                if NODE_DETACHED in str(refused):
                     return "error:notconnected"
                 if "Node does not have a layout object" not in str(refused):
                     raise
@@ -1387,12 +1480,14 @@ class ElementHandleDispatcher(Dispatcher):
         """
         # ⛔ THE REFUSAL COMES BEFORE THE SCROLL AND THE MEASURE: a call that is refused must not have moved the page.
         _refuse_unserved_screenshot_parameters(params)
-        # An element with no layout object (display: none, detached) cannot be scrolled to: the engine says so
-        # with an exception of its own. For the caller that is the same answer as an empty box.
+        # An element with no layout object (display: none) cannot be scrolled to: the engine says so with an exception
+        # of its own. For the caller that is the same answer as an empty box. Any other refusal is not that.
         try:
             self.injected.scroll_into_view(self.frame.frame_id, self.object_id, None)
             box = self.injected.bounding_box(self.frame.frame_id, self.object_id)
-        except Exception:
+        except juggler.ProtocolError as refused:
+            if "Node does not have a layout object" not in str(refused):
+                raise
             box = None
         if not box or box["width"] <= 0 or box["height"] <= 0:
             raise ValueError("Element is not visible")
@@ -1719,13 +1814,15 @@ class FrameDispatcher(Dispatcher):
             self.told_states.discard(params["remove"])
 
     def detach(self) -> None:
-        """The frame left the page: its handles go (their frame is no more), the frame itself stays and refuses."""
+        """The frame left the page: it stays and refuses, and its handles stay too, to answer as their method does
+        (`ElementHandleDispatcher.call`). They go when the client releases them, the collector takes them or the page closes."""
         self.detached = True
-        self.server.dispose_many(self.server.descendants_of(self), None)
 
     def call(self, method: str, params: Dict) -> Any:
         if self.detached:
-            raise ProtocolException("Frame was detached")
+            if method == "title":
+                return {"value": ""}        # stock asks a frame that is gone and answers ""
+            raise ProtocolException(_FRAME_WENT)
         return super().call(method, params)
 
     def gc_bucket(self) -> str:
@@ -1886,6 +1983,9 @@ class FrameDispatcher(Dispatcher):
         here."""
         if root is None:
             return self.injected.query_selector_all(frame_id, selector)
+        # ⛔ THE WORLD IS READ BEFORE THE QUESTION: the list belongs to it, and one born while the reply was on its way has never
+        # seen the list.
+        context = self.injected.context_id(frame_id, timeout=None)
         found = self.injected.call(frame_id, _QUERY_ALL_IN, {"objectId": root},
                                    selector, by_value=False)
         try:
@@ -1895,8 +1995,7 @@ class FrameDispatcher(Dispatcher):
             # `Runtime.getObjectProperties`, which lists the places of the array
             # with the object of each node. The places are named "0", "1", ...
             # and are put in numeric order here, so "10" never comes before "2".
-            places = self.injected.properties(
-                self.injected.context_id(frame_id, timeout=None), found)
+            places = self.injected.properties(context, found)
             indexed = sorted((int(place["name"]), place["value"].get("objectId"))
                              for place in places if place["name"].isdigit())
             return [object_id for _, object_id in indexed if object_id]
@@ -2623,7 +2722,7 @@ class FrameDispatcher(Dispatcher):
             return ElementHandleDispatcher(self.server, self, adopted)
         return ElementHandleDispatcher(
             self.server, self, object_id or "", world="caller", remote=remote,
-            context=(yield from _caller_world(self.injected, self.frame_id)) if object_id else None)
+            context=(yield from _caller_world(self.injected, self.frame_id)))
 
     def op_wait_for_function(self, params: Dict) -> Any:
         return run_blocking(self._wait_for_function(params))

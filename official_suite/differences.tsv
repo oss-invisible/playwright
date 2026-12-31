@@ -141,14 +141,10 @@ tests.async.test_click::test_climb_dom_for_inner_label_with_pointer_events_none[
 tests.async.test_click::test_climb_dom_for_inner_label_with_pointer_events_none[firefox]	windows	F178e
 tests.async.test_click::test_climb_up_to_role_button[firefox]	linux	F178e
 tests.async.test_click::test_climb_up_to_role_button[firefox]	windows	F178e
-tests.async.test_click::test_fail_when_element_detaches_after_animation[firefox]	linux	F178e
-tests.async.test_click::test_fail_when_element_detaches_after_animation[firefox]	windows	F178e
 tests.async.test_click::test_fail_when_element_is_animating_from_outside_the_viewport_with_force[firefox]	linux	F178e
 tests.async.test_click::test_fail_when_element_is_animating_from_outside_the_viewport_with_force[firefox]	windows	F178e
 tests.async.test_click::test_not_hang_with_touch_enabled_viewports[firefox]	linux	F178e
 tests.async.test_click::test_not_hang_with_touch_enabled_viewports[firefox]	windows	F178e
-tests.async.test_click::test_report_nice_error_when_element_is_detached_and_force_clicked[firefox]	linux	F178e
-tests.async.test_click::test_report_nice_error_when_element_is_detached_and_force_clicked[firefox]	windows	F178e
 tests.async.test_click::test_timeout_waiting_for_button_to_be_enabled[firefox]	linux	F178e
 tests.async.test_click::test_timeout_waiting_for_button_to_be_enabled[firefox]	windows	F178e
 tests.async.test_click::test_timeout_waiting_for_display_none_to_be_gone[firefox]	linux	F178e
@@ -239,8 +235,6 @@ tests.async.test_element_handle::test_click_for_TextNodes[firefox]	linux	F178e
 tests.async.test_element_handle::test_click_for_TextNodes[firefox]	windows	F178e
 tests.async.test_element_handle::test_click_throw_for__br__elements_with_force[firefox]	linux	F178f
 tests.async.test_element_handle::test_click_throw_for__br__elements_with_force[firefox]	windows	F178f
-tests.async.test_element_handle::test_click_throw_for_detached_nodes[firefox]	linux	F178e
-tests.async.test_element_handle::test_click_throw_for_detached_nodes[firefox]	windows	F178e
 tests.async.test_element_handle::test_click_throw_for_hidden_nodes_with_force[firefox]	linux	F178e
 tests.async.test_element_handle::test_click_throw_for_hidden_nodes_with_force[firefox]	windows	F178e
 tests.async.test_element_handle::test_click_throw_for_recursively_hidden_nodes_with_force[firefox]	linux	F178e
@@ -1165,8 +1159,6 @@ tests.sync.test_element_handle::test_click_for_TextNodes[firefox]	linux	F178e
 tests.sync.test_element_handle::test_click_for_TextNodes[firefox]	windows	F178e
 tests.sync.test_element_handle::test_click_throw_for__br__elements_with_force[firefox]	linux	F178f
 tests.sync.test_element_handle::test_click_throw_for__br__elements_with_force[firefox]	windows	F178f
-tests.sync.test_element_handle::test_click_throw_for_detached_nodes[firefox]	linux	F178e
-tests.sync.test_element_handle::test_click_throw_for_detached_nodes[firefox]	windows	F178e
 tests.sync.test_element_handle::test_click_throw_for_hidden_nodes_with_force[firefox]	linux	F178e
 tests.sync.test_element_handle::test_click_throw_for_hidden_nodes_with_force[firefox]	windows	F178e
 tests.sync.test_element_handle::test_click_throw_for_recursively_hidden_nodes_with_force[firefox]	linux	F178e

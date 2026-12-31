@@ -56,7 +56,7 @@ def _detach(page, frame_id):
     page.lifecycle._on_event("Page.frameDetached", {"frameId": frame_id})
 
 
-@pytest.mark.parametrize("method, params", [("frameElement", {}), ("content", {}), ("title", {}), ("evaluateExpression", {"expression": "1"}),
+@pytest.mark.parametrize("method, params", [("frameElement", {}), ("content", {}), ("evaluateExpression", {"expression": "1"}),
                                            ("querySelector", {"selector": "#h"})])
 def test_a_call_on_a_detached_frame_says_it_was_detached_not_that_the_target_closed(page, method, params):
     payment = page.frame_for("payment")
@@ -77,12 +77,22 @@ def test_the_frame_is_told_detached_and_not_disposed(page):
     assert page._frames.get("payment") is None
 
 
-def test_the_handles_of_a_detached_frame_go_with_it(page):
+def test_a_detached_frame_has_an_empty_title(page):
+    """Stock's `Frame.title` asks a frame that is gone and answers "" (measured)."""
+    payment = page.frame_for("payment")
+    _detach(page, "payment")
+    assert _call(page, payment, "title") == {"value": ""}
+
+
+def test_the_handles_of_a_detached_frame_stay_and_answer(page):
     from invisible_playwright._juggler.server import ElementHandleDispatcher
     payment = page.frame_for("payment")
     handle = ElementHandleDispatcher(page.server, payment, "object-1")
     _detach(page, "payment")
-    assert handle.disposed and handle.guid not in page.server._objects
+    assert not handle.disposed and handle.guid in page.server._objects
+    with pytest.raises(ProtocolException, match="detached") as raised:
+        _call(page, handle, "click")
+    assert not isinstance(raised.value, TargetClosedError)
 
 
 def test_the_other_frames_and_the_page_keep_answering(page):
