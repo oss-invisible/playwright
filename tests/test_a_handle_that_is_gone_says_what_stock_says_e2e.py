@@ -21,10 +21,14 @@ from invisible_playwright._juggler.server import NO_TOUCH_SCREEN, TAP_NOT_IMPLEM
 
 pytestmark = pytest.mark.e2e
 
-PAGE = ("<!doctype html><meta charset=utf-8><title>top</title><body><iframe id=f src='{}'></iframe>"
-        "<script>addEventListener('message', () => document.getElementById('f').remove())</script>")
+PAGE = "<!doctype html><meta charset=utf-8><title>top</title><body><iframe id=f src='{}'></iframe>"
 FRAME = ("<!doctype html><meta charset=utf-8><title>in</title><body><button id=b>go</button><input id=i>"
          "<input id=c type=checkbox><input id=u type=file><select id=s><option>a<option>b</select><div id=d><p>x</p></div>")
+# Elements an action never finds ready (disabled, or not displayed): the call on one is still under way when its frame
+# goes. `d` is visible.
+WAITING = ("<!doctype html><meta charset=utf-8><title>in</title><body><button id=b disabled>go</button><input id=i disabled>"
+           "<input id=c type=checkbox disabled><input id=c1 type=checkbox checked disabled>"
+           "<select id=s disabled><option>a<option>b</select><p id=h style='display:none'>hidden</p><div id=d><p>x</p></div>")
 NAVIGATES = "<!doctype html><meta charset=utf-8><button id=c onclick=\"location.href = '/other'\">leave</button>"
 OPENS = "<!doctype html><meta charset=utf-8><button id=o onclick=\"window.open('/closes')\">open</button>"
 CLOSES = "<!doctype html><meta charset=utf-8><button id=c onmousedown='window.close()'>close</button>"
@@ -77,7 +81,8 @@ def _declared(how, call):
     # with `force` stock goes on to scroll the node that is gone, and lets the engine's text out
     if how in NAVIGATED and call in ("click force", "dblclick force", "hover force"):
         return (NOT_ATTACHED,)
-    # with `force` stock acts on the node that is no longer in the document, and says it did
+    # with `force` stock acts on the node that is no longer in the document and says it did; `select_option` waits its
+    # whole time limit instead
     if how == "set_content" and call in ("fill force", "select_option force", "select_text force"):
         return (NOT_ATTACHED,)
     # stock puts `Error: ` before the text
@@ -139,6 +144,7 @@ def _steps(page, sites, where, how):
         ("evaluate", lambda: thing.evaluate("t => t.a")), ("evaluate_handle", lambda: bool(thing.evaluate_handle("t => t.a"))),
         ("json_value", thing.json_value), ("as an argument", lambda: frame.evaluate("t => t.a", thing)),
         ("node as an argument", lambda: frame.evaluate("e => 1", button)),
+        ("node evaluate", lambda: button.evaluate("e => e.id")),
         ("get_property", lambda: bool(thing.get_property("a"))), ("get_properties", lambda: len(thing.get_properties())),
         ("primitive json_value", number.json_value), ("primitive get_properties", lambda: len(number.get_properties())),
         ("primitive evaluate", lambda: number.evaluate("n => n")),
@@ -179,7 +185,9 @@ def _routes(sites):
     for site, where in (("A", "same"), ("B", "other")):
         sites.route(site, "/in", FRAME)
         sites.route(site, "/other", FRAME.replace("go", "else"))
+        sites.route(site, "/waiting", WAITING)
         sites.route("A", "/top-" + where, PAGE.format(sites.url(site, "/in")))
+        sites.route("A", "/waits-" + where, PAGE.format(sites.url(site, "/waiting")))
     sites.route("A", "/navigates", NAVIGATES)
     sites.route("A", "/opens", OPENS)
     sites.route("A", "/closes", CLOSES)
@@ -219,7 +227,7 @@ def test_a_handle_that_is_gone_says_what_stock_says(firefox_binary, record_prope
 
 
 def _leaving(page, sites, where, site):
-    """The calls under way on a handle when its document or its frame goes; `site` is where the page goes, or what the frame shows."""
+    """The calls under way on a handle when its document goes; `site` is where the page goes."""
     out = {}
     page.goto(sites.url("A", "/in"))
     thing = page.evaluate_handle("() => ({a: 1})")
@@ -232,13 +240,6 @@ def _leaving(page, sites, where, site):
     out[where + " wait_for_element_state, navigated"] = _said(functools.partial(
         button.wait_for_element_state, "hidden"))
     page.wait_for_url("**/other")
-    page.goto(sites.url("A", "/top-" + where))
-    page.wait_for_selector("#f")
-    frame = next(f for f in page.frames if f != page.main_frame)
-    frame.wait_for_selector("#b")
-    held = frame.evaluate_handle("() => ({a: 1})")
-    out[where + " evaluate, frame removed"] = _said(functools.partial(
-        held.evaluate, "() => { parent.postMessage('go', '*'); return new Promise(() => {}); }"))
     return out
 
 
@@ -270,6 +271,80 @@ def test_a_call_under_way_when_what_it_holds_goes_says_what_stock_says(firefox_b
     record_property("under way", json.dumps({"stock": stock, "ours": ours[False], "by hand": ours[True]}))
     wrong = [(hand, call, said, stock[call]) for hand, rows in ours.items() for call, said in rows.items() if said != stock[call]]
     assert not wrong, "\n" + "\n".join(" | ".join(map(str, row)) for row in wrong)
+
+
+PENDING = "() => new Promise(() => {})"
+#: Every call on a handle that waits, and the element it is asked of.
+UNDER_WAY = {
+    "click": ("#b", lambda held: held.click()), "dblclick": ("#b", lambda held: held.dblclick()),
+    "hover": ("#h", lambda held: held.hover()), "fill": ("#i", lambda held: held.fill("x")),
+    "check": ("#c", lambda held: held.check()), "uncheck": ("#c1", lambda held: held.uncheck()),
+    "select_option": ("#s", lambda held: held.select_option("b")), "select_text": ("#h", lambda held: held.select_text()),
+    "scroll_into_view": ("#h", lambda held: held.scroll_into_view_if_needed()),
+    "screenshot": ("#h", lambda held: held.screenshot()),
+    "wait enabled": ("#b", lambda held: held.wait_for_element_state("enabled")),
+    "wait visible": ("#h", lambda held: held.wait_for_element_state("visible")),
+    "wait hidden": ("#d", lambda held: held.wait_for_element_state("hidden")),
+    "wait_for_selector": ("#d", lambda held: held.wait_for_selector("i")),
+    "evaluate": ("#d", lambda held: held.evaluate(PENDING)),
+    "evaluate_handle": ("#d", lambda held: held.evaluate_handle(PENDING)),
+    "eval_on_selector": ("#d", lambda held: held.eval_on_selector("p", PENDING)),
+    "eval_on_selector_all": ("#d", lambda held: held.eval_on_selector_all("p", PENDING)),
+}
+
+
+def _held_then_gone(page, sites, where, how):
+    """What every call of `UNDER_WAY` says when its frame, of the `where` site, is removed or navigated while it waits."""
+    out = {}
+    target = "" if how == "removed" else sites.url("A" if where == "same" else "B", "/other")
+    for name, (selector, call) in UNDER_WAY.items():
+        page.goto(sites.url("A", "/waits-" + where))
+        page.wait_for_selector("#f")
+        frame = next(f for f in page.frames if f != page.main_frame)
+        frame.wait_for_selector("#d")
+        held = frame.query_selector(selector)
+        page.evaluate("""url => { setTimeout(() => {
+            const f = document.getElementById('f'); if (url) f.src = url; else f.remove(); }, 700); }""", target)
+        out[name] = _said(functools.partial(call, held))
+    return out
+
+
+def _declared_under_way(name, stock):
+    """What we say where stock says something else; None where we say what it says."""
+    if name == "screenshot":  # [F625] we refuse a node that is not displayed as not visible, at once
+        return "Error: Element is not visible"
+    # stock can let the engine's own text out of the adoption of the node
+    if "Page.adoptNode" in stock:
+        return NOT_ATTACHED
+    return None
+
+
+@pytest.mark.wall_clock  # the call has to reach the browser before the page's timer does
+@pytest.mark.parametrize("where, how", [("same", "removed"), ("same", "navigated"), ("other", "navigated")],
+                         ids=["removed", "navigated", "navigated-other-site"])
+def test_a_call_waiting_when_its_frame_goes_says_what_stock_says(firefox_binary, record_property, where, how):
+    with Sites() as sites:
+        _routes(sites)
+
+        def run(page):
+            return _held_then_gone(page, sites, where, how)
+
+        stock = _on_stock(run)
+        ours = _on_ours(firefox_binary, run)
+    record_property("waiting", json.dumps({"stock": stock, "ours": ours}))
+    late = {name: said for name, said in stock.items()
+            if said.startswith(("ok", "TimeoutError")) or said == "Error: Frame was detached"}
+    assert not late, f"stock's call was not under way when the frame went: {late!r}"
+    wrong = []
+    for name, said in ours.items():
+        declared = _declared_under_way(name, stock[name])
+        if declared is None:
+            good = said == stock[name]
+        else:
+            good = said.startswith(declared) and not stock[name].startswith(declared)
+        if not good:
+            wrong.append((name, said, stock[name]))
+    assert not wrong, "\n" + "\n".join(" | ".join(row) for row in wrong)
 
 
 FIELDS = [(field, how) for field in ("i", "e") for how in ("fill", "type")]
