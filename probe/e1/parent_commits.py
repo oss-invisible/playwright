@@ -212,6 +212,65 @@ def s_sw(page, at, note):
     note("served", goto(page, at("/served").replace("127.0.0.1", "localhost")))
 
 
+# Before the first goto. With no address the window of newPage is in another kind of process until an address arrives: what a client does with the
+# page before that must read the same.
+VALUES = """() => {
+  const gl = document.createElement('canvas').getContext('webgl');
+  const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+  return {href: location.href, origin: String(origin), history: history.length, ready: document.readyState, agent: navigator.userAgent,
+    cpus: navigator.hardwareConcurrency, languages: navigator.languages.join(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    screen: screen.width + 'x' + screen.height, ratio: devicePixelRatio, inner: innerWidth + 'x' + innerHeight,
+    outer: outerWidth + 'x' + outerHeight, at: screenX + ',' + screenY, secure: isSecureContext, focus: document.hasFocus(),
+    visibility: document.visibilityState, renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : String(!!gl),
+    font: document.fonts.check('12px Calibri'), webdriver: navigator.webdriver, controller: !!navigator.serviceWorker?.controller};
+}"""
+
+
+def read(page, note, label):
+    for key, value in page.evaluate(VALUES).items():
+        note(label + " " + key, str(value))
+
+
+def s_values(page, at, note):
+    note("url", page.url)
+    read(page, note, "blank")
+    page.evaluate("console.log('from the blank')")
+    note("handle", page.evaluate_handle("({a: 1})").json_value())
+    note("goto", goto(page, at("/plain")))
+    read(page, note, "after")
+
+
+def s_content(page, at, note):
+    page.set_content("<title>sc</title><p>in</p><script>window.made = 1</script>")
+    note("title", page.title())
+    note("made", page.evaluate("window.made"))
+    note("url", page.url)
+    note("goto", goto(page, at("/plain")))
+
+
+def s_init(page, at, note):
+    page.add_init_script("window.early = 1")
+    note("before", page.evaluate("window.early || 0"))
+    note("goto", goto(page, at("/plain")))
+    note("after", page.evaluate("window.early || 0"))
+
+
+def s_binding(page, at, note):
+    page.expose_binding("tell", lambda source, value: value * 2)
+    note("before", page.evaluate("tell(2)"))
+    note("goto", goto(page, at("/plain")))
+    note("after", page.evaluate("tell(3)"))
+
+
+def s_blankpopup(page, at, note):
+    with page.expect_popup() as popup:
+        page.evaluate("url => { window.open(url) }", at("/a"))
+    popup.value.wait_for_load_state()
+    note("popup", popup.value.url)
+    note("opener", str(popup.value.evaluate("!!window.opener")))
+    note("page", page.url)
+
+
 def one(path, after=None):
     def scenario(page, at, note):
         note("goto", goto(page, at(path) if path.startswith("/") else path))
@@ -224,6 +283,11 @@ SCENARIOS = {
     # what the first script of a new page reads of its history (F537, F556), and the address before the first goto
     "first": lambda page, at, note: (note("url", page.url), note("goto", goto(page, at("/plain"))),
                                      note("history", page.evaluate("history.length + ' ' + performance.getEntriesByType('navigation')[0].type"))),
+    "blank-values": s_values,
+    "blank-content": s_content,
+    "blank-init": s_init,
+    "blank-binding": s_binding,
+    "blank-popup": s_blankpopup,
     "plain": one("/plain"),
     "data": one("data:text/html,<title>d</title>x"),
     "srcdoc": one("/srcdoc", lambda p: [f.url for f in p.frames]),

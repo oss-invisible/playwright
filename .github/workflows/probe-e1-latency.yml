@@ -29,7 +29,7 @@ jobs:
   commits:
     name: commits ${{ matrix.leg }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -171,7 +171,7 @@ jobs:
           cd wrapper
           python tests/_runner_animations.py
       - name: What the client is told of every navigation
-        timeout-minutes: 25
+        timeout-minutes: 30
         shell: bash
         run: |
           set -uo pipefail
@@ -183,9 +183,9 @@ jobs:
             exe="$COPIES/$arm/$ENGINE_NAME"
             cmd=(python probe/e1/parent_commits.py run "$arm" "$exe" "out/$arm.json")
             if [ "$RUNNER_OS" = Windows ]; then
-              INVISIBLE_SEAL_FILE="$HERE\\$arm.seal.json" timeout 8m "${cmd[@]}" > "$arm.out" 2>&1
+              INVISIBLE_SEAL_FILE="$HERE\\$arm.seal.json" timeout 9m "${cmd[@]}" > "$arm.out" 2>&1
             else
-              INVISIBLE_SEAL_FILE="$HERE/$arm.seal.json" timeout 8m dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$arm.out" 2>&1
+              INVISIBLE_SEAL_FILE="$HERE/$arm.seal.json" timeout 9m dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$arm.out" 2>&1
             fi
             code=$?
             grep '^TRIAL ' "$arm.out" | cut -c1-300 | tee -a probe.log
