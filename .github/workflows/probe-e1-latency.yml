@@ -147,7 +147,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23) [0-9a-f]{16}|FINGERPRINT same: (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23)( (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23))+)\r?$'
+          allowed='^(VARIANT (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22) [0-9a-f]{16}|FINGERPRINT same: (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22)( (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22))+)\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
