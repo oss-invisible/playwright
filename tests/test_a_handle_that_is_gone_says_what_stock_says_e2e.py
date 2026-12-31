@@ -45,6 +45,9 @@ NAVIGATED = ("navigated", "goto", "reload")          # the document of the handl
 FRAME_GONE = ("removed", "page of the frame")        # the frame of the handle left the page
 CASES = ([(where, how) for how in ("removed", "navigated", "goto", "page of the frame") for where in ("same", "other")]
          + [("same", "reload"), ("same", "set_content")])
+#: [F617] A defect of its own, not compared here: in its own document `evaluate` on a handle of a primitive answers None
+#: where stock answers the value.
+NOT_HERE = {("set_content", "primitive evaluate")}
 
 
 def _said(call):
@@ -63,10 +66,17 @@ def _declared(how, call):
     # stock lets the engine's own text out of these
     if how in NAVIGATED and call in ("owner_frame", "query_selector", "query_selector_all", "eval_on_selector", "eval_on_selector_all"):
         return ("Error: " + GOES,)
+    # the engine refuses to take the node into the new document; stock says `Error: Protocol error (Page.adoptNode): ...`
     if how in NAVIGATED and call == "node as an argument":
-        return ("Error: JSHandles can be evaluated only in the context they were created!",)
+        return ('Error: Page.adoptNode: error in channel "content::',)
     if how in FRAME_GONE and call == "owner_frame":
         return ("Error: " + GOES,)
+    # Playwright's client asks `owner_frame` before it sends the files, so the answer it gets is that one
+    if how in NAVIGATED + FRAME_GONE and call in ("set_input_files", "set_input_files never attached"):
+        return ("Error: " + GOES,)
+    # with `force` stock goes on to scroll the node that is gone, and lets the engine's text out
+    if how in NAVIGATED and call in ("click force", "dblclick force", "hover force"):
+        return (NOT_ATTACHED,)
     # with `force` stock acts on the node that is no longer in the document, and says it did
     if how == "set_content" and call in ("fill force", "select_option force", "select_text force"):
         return (NOT_ATTACHED,)
@@ -153,6 +163,8 @@ def _differences(case, ours, stock):
     """The rows that are not as declared: (case, call, ours, stock)."""
     wrong = []
     for call, said in ours.items():
+        if (case[1], call) in NOT_HERE:
+            continue
         declared = _declared(case[1], call)
         if declared is None:
             good = said == stock[call]

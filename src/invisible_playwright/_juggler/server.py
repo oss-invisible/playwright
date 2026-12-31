@@ -71,8 +71,9 @@ from .status_texts import status_text
 from .dispatcher import (Announcements, AnsweredByTheReader, Dispatcher, ExpectNotMet, ProtocolException,
                          _target_is_gone,
                          Server, current_call, note_written)
-from invisible_core.juggler.injected import (CALLER_WORLD, NODE_DETACHED, NODE_UNKNOWN, UTILITY_WORLD, ContextDestroyed,
-                                             EvaluationError, FrameDetached, InjectedScript, init_script_list, js_truthy)
+from invisible_core.juggler.injected import (CALLER_WORLD, NODE_DETACHED, NODE_UNKNOWN, ROOT_GONE, UTILITY_WORLD,
+                                             ContextDestroyed, EvaluationError, FrameDetached, InjectedScript,
+                                             init_script_list, js_truthy)
 from invisible_core.juggler.keyboard import MODIFIER_MASK
 from invisible_core.juggler.keyboard import layouts_for as keyboard_layouts_for
 from invisible_core.juggler.keyboard import profiles_pref
@@ -965,7 +966,8 @@ def _says_gone(row: tuple, failure: BaseException) -> bool:
     if isinstance(failure, (ContextDestroyed, FrameDetached)):
         return True
     if isinstance(failure, juggler.ProtocolError):
-        return NODE_UNKNOWN in str(failure) or NODE_DETACHED in str(failure)
+        said = str(failure)
+        return NODE_UNKNOWN in said or NODE_DETACHED in said or ROOT_GONE.search(said) is not None
     if row is not _AN_ACTION:
         return False
     return (isinstance(failure, EvaluationError) and "error:notconnected" in str(failure)) or str(failure) == _NOT_ATTACHED
@@ -1242,14 +1244,10 @@ class ElementHandleDispatcher(Dispatcher):
         return _IF_GONE.get(method)
 
     def _gone(self, row: tuple, failure: Optional[BaseException] = None) -> Any:
-        """The answer of `row`. With no `failure` the frame had already left when the call came; a frame that leaves under a call
-        is said to be detached by every method that says anything, as stock ends what is in flight."""
-        if failure is None:
-            said = row[1]
-        elif self.frame.detached or isinstance(failure, FrameDetached):
-            said = _FRAME_WENT if isinstance(row[1], str) else row[1]
-        else:
-            said = row[0]
+        """The answer of `row`: of a removed frame when the frame had already left (no `failure`) or left under the call, else
+        of a navigated document."""
+        removed = failure is None or self.frame.detached or isinstance(failure, FrameDetached)
+        said = row[1] if removed else row[0]
         if isinstance(said, dict):
             return dict(said)
         raise ProtocolException(said) from failure
