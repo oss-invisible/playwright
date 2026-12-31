@@ -39,9 +39,9 @@ VARIANTS = {
     "gp13nn": (), "gp17nt": (), "gp17ntb": (), "gp17ntbc": (),
     # probe/e1: who has each page error: gp17 as it is, and gp17 with B and one listener for the errors. Texts in the file
     "gp17t": (), "gp18": (),
-    # probe/e1: nothing read from the console service when a document ends, the listener sends each error when
-    # Firefox says it: with the trace available, and with the tap not started for the times. Texts in the file
-    "gp20": (), "gp20nt": (),
+    # probe/e1: the final form: gp17 and one listener for the errors of the documents of a root born without agents;
+    # as it is for what a client hears, and with the tap not started for the times. Texts in the file
+    "gp21": (), "gp21nt": (),
 }
 #: arm -> the key of the data file whose texts it runs. Every arm is named: a variant without texts is an error, never
 #: another variant.

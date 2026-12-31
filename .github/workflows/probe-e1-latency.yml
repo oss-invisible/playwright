@@ -1,9 +1,8 @@
 name: probe-e1-latency
 
-# Twenty mute frames with a copy that reads nothing from the console service when a document ends (gp20nt, against
-# gp17 with the tap off, the same with one scan at the pagehide of the root, and the release), who makes the actor of a
-# quiet document, the page errors of gp20 against Playwright as published and against the build of today, and the
-# order of a warning between two lines. Every copy prints the fingerprint of its files: two equal ones are red.
+# Twenty mute frames with the final form and the tap off (gp21nt: gp17 and one listener for the errors), against
+# gp17 with the tap off and the release; the page errors of gp21 against Playwright as published and against the
+# build of today. Every copy prints the fingerprint of its files: two equal ones are red.
 
 on:
   push:
@@ -23,7 +22,7 @@ env:
   WRAPPER_REF: a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 97c6f5b96d510a5bb03542d974645c76120daa7e
+  VARIANTS_SHA: 0ee998f1f82e68c04378498b42286ce914dd32b0
 
 jobs:
   trials:
@@ -157,7 +156,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp20|gp20nt|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp20|gp20nt) [0-9a-f]{16}|FINGERPRINT same: (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp20|gp20nt)( (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp20|gp20nt))+)\r?$'
+          allowed='^(VARIANT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp21|gp21nt|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp21|gp21nt) [0-9a-f]{16}|FINGERPRINT same: (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp21|gp21nt)( (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp21|gp21nt))+)\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -247,11 +246,11 @@ jobs:
         env:
           E2_LISTEN: "1"
           E2_ROUNDS: "1"
-          E2_SCENES: cold_warn cold_gone
+          E2_SCENES: cold_wlines cold_gone
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 150s python probe/e2/frames_events.py "$VARIANTS_DIR" gp20 gp20t ours stock)
+          cmd=(timeout 150s python probe/e2/frames_events.py "$VARIANTS_DIR" gp21 gp17t ours stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           else
@@ -263,7 +262,7 @@ jobs:
           # red: a copy that did not start, or a traced copy that told nothing
           red=0
           if grep -q '^EVENTS launch ' smoke.log; then echo "RED launch"; red=1; fi
-          for copy in gp20t; do
+          for copy in gp17t; do
             if ! grep -q "^EVENTS chain cold_gone $copy " "$RUNNER_TEMP/smoke.out"; then echo "RED trace $copy"; red=1; fi
           done
           [ "$red" = 0 ]
@@ -278,7 +277,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 18m python probe/e2/frames_events.py "$VARIANTS_DIR" gp20 gp20t ours stock)
+          cmd=(timeout 18m python probe/e2/frames_events.py "$VARIANTS_DIR" gp21 gp17t ours stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else
@@ -289,27 +288,6 @@ jobs:
           grep -E '^EVENTS compare(-stock)? ' events.log || true
           echo "EVENTS rows: $(wc -l < events.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/events.out" || true)"
           [ -s events.log ]
-      - name: The warning between two lines, many times
-        if: ${{ !cancelled() && startsWith(matrix.scenario, 'events') }}
-        timeout-minutes: 17
-        env:
-          E2_LISTEN: "1"
-          E2_ROUNDS: "20"
-          E2_SCENES: cold_warn cold_warn_gone cold_warn_heard cold_warn_late
-        shell: bash
-        run: |
-          set -uo pipefail
-          cmd=(timeout 16m python probe/e2/frames_events.py "$VARIANTS_DIR" gp20 ours stock)
-          if [ "$RUNNER_OS" = Windows ]; then
-            "${cmd[@]}" > "$RUNNER_TEMP/warn.out" 2>&1 || true
-          else
-            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/warn.out" 2>&1 || true
-          fi
-          grep '^EVENTS ' "$RUNNER_TEMP/warn.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > warn.log || true
-          cut -c1-600 warn.log
-          echo "EVENTS rows: $(wc -l < warn.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/warn.out" || true)"
-          sed -E 's/^EVENTS /EVENTS many /' warn.log >> events.log
-          [ -s warn.log ]
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && startsWith(matrix.scenario, 'events')
         with:
