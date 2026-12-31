@@ -1,7 +1,7 @@
 name: probe-e1-latency
 
-# F613: a page with no frame on a site never seen, in a process of its own launched now. gp22, today's JavaScript
-# before the sheet (b) and the release, with no line and with one line nobody listens to.
+# F613: a page with no frame on a site never seen, in a process of its own. First with Firefox's process preparation as
+# it ships, then with it off, the launch of the package cut in two.
 
 on:
   push:
@@ -181,13 +181,18 @@ jobs:
           diag="$RUNNER_TEMP/e1-diag"
           if [ "$RUNNER_OS" = Windows ]; then diag="$(cygpath -w "$diag")"; fi
           export INVISIBLE_JUGGLER_TRACE_DIR="$diag"
-          cmd=(python probe/e2/parts.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }} --smoke)
-          if [ "$RUNNER_OS" = Windows ]; then
-            "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1
-          else
-            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1
-          fi
-          code=$?
+          scenarios=${{ matrix.scenario }}
+          if [ "$scenarios" = long-cold ]; then scenarios="long-cold-pre long-cold"; fi
+          code=0
+          : > "$RUNNER_TEMP/smoke.out"
+          for scenario in $scenarios; do
+            cmd=(python probe/e2/parts.py --scenario "$scenario" --machine ${{ matrix.machine }} --smoke)
+            if [ "$RUNNER_OS" = Windows ]; then
+              "${cmd[@]}" >> "$RUNNER_TEMP/smoke.out" 2>&1 || code=1
+            else
+              dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" >> "$RUNNER_TEMP/smoke.out" 2>&1 || code=1
+            fi
+          done
           grep -E '^TRIAL .*"kind":[ ]?"(error|note|check)"' "$RUNNER_TEMP/smoke.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' | cut -c1-600
           echo "TRIAL rows of the short round: $(grep -c '^TRIAL ' "$RUNNER_TEMP/smoke.out"), exit $code"
           exit $code
@@ -205,6 +210,7 @@ jobs:
           # Only the TRIAL rows (numbers and names of arms) leave the machine: the rest of the output stays in it.
           scenarios=${{ matrix.scenario }}
           if [ "$scenarios" = both ]; then scenarios="start cmd-new"; fi
+          if [ "$scenarios" = long-cold ]; then scenarios="long-cold-pre long-cold"; fi
           code=0
           export E2_STACKS="$RUNNER_TEMP/stacks.txt"
           : > "$RUNNER_TEMP/run.out"

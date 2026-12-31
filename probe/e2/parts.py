@@ -107,12 +107,12 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp17nt": "gp17nt", "ours-gp17nc": "gp17nc", "ours-gp17ns": "gp17ns",
         "ours-gp17ntb": "gp17ntb", "ours-gp17ntbc": "gp17ntbc", "ours-gp22nt": "gp22nt",
         "ours-gp14nn": "gp14nn", "ours-gp17ntx": "gp17ntx", "ours-gp17ntnc": "gp17ntnc", "ours-gp17ntnr": "gp17ntnr",
-        "ours-gp22": "gp22", "ours-gp22-l": "gp22", "ours-l": "ours"}
+        "ours-gp22": "gp22", "ours-gp22-l": "gp22", "ours-l": "ours", "ours-unattached": "ours"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
-UNPUBLISHED = tuple(COPY) + ("engine", "engine-prefs", "engine-nodecl")
+UNPUBLISHED = tuple(COPY) + ("engine", "engine-prefs", "engine-nodecl", "engine-aspkg")
 E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
@@ -148,9 +148,12 @@ FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-g
 MANY_ARMS = ("ours-gp13nn", "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr", "ours-gp17nt",
              "ours-gp22nt", "retail")
 #: a page with no frame on a site never seen, with no declaration, saying nothing and saying one line
-#: F613, one cut a step: today; the driver without agents and with the network tap not started; the binary with the
-#: preferences and variables of the package and no driver; the same without the declarations; the binary alone; release
-ONE_ARMS = ("ours", "ours-gp22nt", "engine-prefs", "engine-nodecl", "engine", "retail")
+#: F613. long-cold: no process prepared; the package; the package with its client attached to no window; the binary
+#: started as the package starts it, less -juggler-pipe; the binary started by hand with the preferences and variables
+#: of the package; release
+ONE_ARMS = ("ours", "ours-unattached", "engine-aspkg", "engine-prefs", "retail")
+#: long-cold-pre: the same page with Firefox's own process preparation, as it ships
+PRE_ARMS = ("ours", "engine-prefs", "retail")
 #: what long-cold reads besides: the times of the navigation from its start, and history.length at the first script
 SPLIT = {"request_start": "requestStart", "response_start": "responseStart", "response_end": "responseEnd",
          "dom_interactive": "domInteractive", "dcl_from_start": "domContentLoadedEventStart", "load_from_start": "loadEventEnd"}
@@ -210,7 +213,7 @@ WOPEN_ARMS = ("ours-b", "ours-bo", "ours-bare", "retail")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
 #: f290p-*, framep-*: the page of f290-*, frame-*, with the time of the pieces of one arm
 PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
-ARMS_OF = {"lines": LINES_ARMS, "wopen": SCENE_ARMS, "long-same": SCENE_ARMS, "long-cold": ONE_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FRAME_ARMS, "frame-many": MANY_ARMS, "frame-second": MANY_ARMS, "frame-four": FRAME_ARMS, "raf-four": FRAME_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": COMMAND_ARMS, "start": START_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
+ARMS_OF = {"lines": LINES_ARMS, "wopen": SCENE_ARMS, "long-same": SCENE_ARMS, "long-cold": ONE_ARMS, "long-cold-pre": PRE_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FRAME_ARMS, "frame-many": MANY_ARMS, "frame-second": MANY_ARMS, "frame-four": FRAME_ARMS, "raf-four": FRAME_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": COMMAND_ARMS, "start": START_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
            "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS, "framep-same": PIECE_ARMS, "framep-script": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
@@ -220,7 +223,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"lines": (10, 30), "wopen": (16, 60), "long-cold": (10, 30), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 18), "frame-second": (4, 18), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (12, 36), "start": (8, 32), "append": (10, 30), "ask": (5, 20)}
+TURNS = {"lines": (10, 30), "wopen": (16, 60), "long-cold": (10, 30), "long-cold-pre": (10, 30), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 18), "frame-second": (4, 18), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (12, 36), "start": (8, 32), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -492,6 +495,99 @@ def on_the_command_line(address, shape):
     return ["--new-window=" + address, "--width=%d" % shape[0], "--height=%d" % shape[1], "--left=0", "--top=0"]
 
 
+@contextlib.contextmanager
+def spawns_recorded(into):
+    """What the core hands its spawner at a launch: the command line, the environment and a copy of the profile as it
+    is at that moment. Nothing of it is printed."""
+    from invisible_core.juggler import connection
+
+    real = {name: getattr(connection, name) for name in ("_spawn_windows", "_spawn_posix")}
+
+    def recording(spawn):
+        def spawned(executable, argv, env):
+            kept = os.path.join(tempfile.mkdtemp(prefix="e2-spawned-"), "profile")
+            shutil.copytree(argv[argv.index("-profile") + 1], kept, symlinks=True)
+            into.update(spawn=spawn, executable=executable, argv=list(argv), env=dict(env), profile=kept)
+            return spawn(executable, argv, env)
+
+        return spawned
+
+    for name, spawn in real.items():
+        setattr(connection, name, recording(spawn))
+    try:
+        yield
+    finally:
+        for name, spawn in real.items():
+            setattr(connection, name, spawn)
+
+
+class AsThePackage:
+    """A browser started as the core started ours: the same spawner, command line and environment, a copy of the same
+    profile and a hidden surface of its own; no -juggler-pipe, and a window opened on the command line."""
+
+    def __init__(self, recorded, shape):
+        from invisible_core import make_virtual_display
+        from invisible_core.juggler.connection import ProcessOutput
+
+        self.profile = recorded["profile"]
+        argv = list(recorded["argv"])
+        argv[argv.index("-profile") + 1] = self.profile
+        at = argv.index("-juggler-pipe")
+        argv[at:at + 1] = on_the_command_line("about:blank", shape)
+        env = dict(recorded["env"])
+        self.display = make_virtual_display()
+        self.display.start()
+        for name, value in self.display.launch_env().items():
+            if value is None:
+                env.pop(name, None)
+            else:
+                env[name] = value
+        to_browser, from_browser, self.process = recorded["spawn"](recorded["executable"], argv, env)
+        self.pipes = (to_browser, from_browser)
+        self.output = ProcessOutput(self.process.stdout)
+
+    def stop(self):
+        tree = getattr(self.process, "tree", None)
+        if tree is not None:
+            tree.release()
+        else:
+            self.process.terminate()
+        for pipe in self.pipes:
+            os.close(pipe)
+        self.display.stop()
+
+
+def _cycles(which):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    query = getattr(kernel32, "Query%sCycleTime" % which)
+    current = getattr(kernel32, "GetCurrent%s" % which)
+    current.restype = wintypes.HANDLE
+    query.argtypes = (wintypes.HANDLE, ctypes.POINTER(ctypes.c_ulonglong))
+    said = ctypes.c_ulonglong()
+    if not query(current(), ctypes.byref(said)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return said.value
+
+
+_PER_MS = []
+
+
+def others_cpu():
+    """CPU of this process less the CPU of the calling thread, in ms: the clients of the package, and the server of the
+    pages, which costs the same for every arm. Windows counts cycles: its thread times move by 15.6 ms."""
+    if sys.platform != "win32":
+        return (time.process_time() - time.thread_time()) * 1000
+    if not _PER_MS:
+        first, start = _cycles("Thread"), time.perf_counter()
+        while time.perf_counter() - start < 0.2:
+            pass
+        _PER_MS.append((_cycles("Thread") - first) / ((time.perf_counter() - start) * 1000))
+    return (_cycles("Process") - _cycles("Thread")) / _PER_MS[0]
+
+
 class Failed:
     """The arms that failed: one row each, and no more turns for them."""
 
@@ -545,6 +641,8 @@ PROC_JS = """return ChromeUtils.requestProcInfo().then(p => JSON.stringify([
   Math.round(p.cpuTime / 1e6), Math.round(p.memory / 1048576),
   Math.round(p.children.reduce((s, c) => s + c.cpuTime, 0) / 1e6),
   Math.round(p.children.reduce((s, c) => s + c.memory, 0) / 1048576), p.children.length]));"""
+#: the processes of the browser alive now
+PIDS_JS = """return ChromeUtils.requestProcInfo().then(p => JSON.stringify(p.children.map(c => c.pid)));"""
 PROC_COLUMNS = ("parent_cpu_ms", "parent_mib", "content_cpu_ms", "content_mib", "content_processes")
 
 
@@ -1381,7 +1479,7 @@ def site_of(case, scenario):
         return served(case, {"/page": OPENER_PAGE.encode("utf-8"), "/popup": POPUP_PAGE.encode("utf-8")})
     if scenario == "append":
         return served(case, {"/page": APPEND_PAGE.encode("utf-8")})
-    if scenario == "long-cold":
+    if scenario.startswith("long-cold"):
         if not written:
             return on_every_address(case, case._Site(HELD))
         assert case.PAGE.count("<body>") == 1
@@ -1436,8 +1534,9 @@ def long_page(scenario, machine, failed):
     raf = scenario == "raf-four"
     lines = scenario == "lines"
     readings_of = LINES_READINGS if lines else WOPEN_READINGS if opening else APPEND_READINGS if appending else NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else RAF_READINGS if raf else LONG_READINGS
-    if scenario == "long-cold":
-        readings_of += tuple(SPLIT) + ("held",)
+    cold = scenario.startswith("long-cold")
+    if cold:
+        readings_of += tuple(SPLIT) + ("held", "prepared", "client_cpu")
     read_js = "(() => ({times: window.lines}))()" if lines else "(() => ({times: window.opened}))()" if opening else "(() => ({times: window.appended}))()" if appending else "(() => ({times: window.raf}))()" if raf else NODES_JS if nodes else case.READ_JS
     #: ms between the window and the goto of the arm
     delays = {arm: 0 if arm in ("ours-client", "retail-0s") else int(SETTLE_S * 1000) for arm in arms}
@@ -1583,17 +1682,23 @@ def long_page(scenario, machine, failed):
                 load_ends(session, page, arm, before, first, "first")
             asked = load_begins(session, arm)
             address = sites[arm].url("/page?k=%d" % turns_of[arm] if scenario in FOUR else "/page")
-            if scenario == "long-cold":         # a site this browser never saw: its process is launched now
+            if cold:                            # a site this browser never saw: it needs a process of its own
                 assert address.count("//127.0.0.1:") == 1
                 address = address.replace("//127.0.0.1:", "//127.1.%d.%d:" % (1 + turns_of[arm] // 250, 1 + turns_of[arm] % 250))
-            spent = time.process_time()
+            if cold:
+                said = session.call("chrome", "WebDriver:ExecuteScript", {"script": PIDS_JS, "args": []})["value"]
+                waiting_processes = set(json.loads(said))
+            others, spent = others_cpu(), time.process_time()      # in this order: the first others_cpu() calibrates
             page.goto(address)
             ready(page)
+            others = others_cpu() - others
             harness[arm] = (time.process_time() - spent) * 1000
             load_ends(session, page, arm, asked, pid_of(session), "second")
             after = None if first is None else pid_of(session)
             readings = page.eval(read_js)["times"]
-            if scenario == "long-cold":
+            if cold:
+                readings["prepared"] = float(pid_of(session) in waiting_processes)   # the page's process was there before
+                readings["client_cpu"] = others
                 navigation = page.eval(TIMING_JS)
                 readings.update({name: navigation[entry] for name, entry in SPLIT.items()})
                 readings["held"] = page.eval("Number(document.documentElement.dataset.held)")
@@ -1622,6 +1727,7 @@ def long_page(scenario, machine, failed):
     marionettes, size, shape, red = {}, None, None, False
     seen_now, procs = {}, {}
     harness, spends = {}, {}
+    spawned, started = {}, []
     spare, navigated = {}, set()     # frame-second: the first pages that are not the window's own
     try:
         if PROFILE:
@@ -1642,6 +1748,9 @@ def long_page(scenario, machine, failed):
                         walked.SERVERS[-1].pages_always_hear = REMOTE
                     finally:
                         JugglerServer.pages_always_hear = usual
+                elif arm == "ours" and "engine-aspkg" in arms:
+                    with spawns_recorded(spawned):
+                        profile = launch(arm, persistent)
                 else:
                     profile = launch(arm, persistent)
                 if arm in LISTENED:
@@ -1687,6 +1796,9 @@ def long_page(scenario, machine, failed):
                     continue
                 if arm in ("ours-bare", "ours-unattached") or arm.startswith("bare-"):
                     marionettes[arm] = attached(launch(arm, False, on_the_command_line("about:blank", shape)))
+                elif arm == "engine-aspkg":
+                    started.append(AsThePackage(spawned, shape))
+                    marionettes[arm] = attached(started[-1].profile)
                 elif arm == "engine":
                     release(arm, binary_of("ours"))
                 elif arm == "engine-prefs":
@@ -1815,6 +1927,8 @@ def long_page(scenario, machine, failed):
                 row(kind="error", scenario=scenario, machine=machine, arm="close", error=type(error).__name__)
         for browser in own.values():
             browser.close()
+        for other in started:
+            other.stop()
         for site in sites.values():
             site.__exit__(None, None, None)
     if PROFILE:
@@ -2020,7 +2134,7 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"long-cold": long_page, "f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "frame-second": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "cmd-new": first_command, "start": start, "nodes-new": long_page, "ask": long_page, "wopen": long_page, "lines": long_page}
+SCENARIOS = {"long-cold": long_page, "long-cold-pre": long_page, "f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "frame-second": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "cmd-new": first_command, "start": start, "nodes-new": long_page, "ask": long_page, "wopen": long_page, "lines": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 
