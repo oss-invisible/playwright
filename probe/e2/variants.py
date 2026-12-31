@@ -41,7 +41,7 @@ VARIANTS = {
     "gp17t": (), "gp18": (),
     # probe/e1: the final form: gp17 and one listener for the errors of the documents of a root born without agents;
     # as it is for what a client hears, and with the tap not started for the times. Texts in the file
-    "gp21": (), "gp21nt": (),
+    "gp22": (), "gp22nt": (),
 }
 #: arm -> the key of the data file whose texts it runs. Every arm is named: a variant without texts is an error, never
 #: another variant.

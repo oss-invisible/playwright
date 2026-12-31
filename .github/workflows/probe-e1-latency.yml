@@ -1,7 +1,7 @@
 name: probe-e1-latency
 
-# Twenty mute frames with the final form and the tap off (gp21nt: gp17 and one listener for the errors), against
-# gp17 with the tap off and the release; the page errors of gp21 against Playwright as published and against the
+# Twenty mute frames with the final form and the tap off (gp22nt: gp17, one listener for the errors and their owner from the outer window), against
+# gp17 with the tap off and the release; the page errors of gp22 against Playwright as published and against the
 # build of today. Every copy prints the fingerprint of its files: two equal ones are red.
 
 on:
@@ -22,7 +22,7 @@ env:
   WRAPPER_REF: a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 0ee998f1f82e68c04378498b42286ce914dd32b0
+  VARIANTS_SHA: 13d124511bc0a5272e913f797f78cbb5e1880cbb
 
 jobs:
   trials:
@@ -156,7 +156,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp21|gp21nt|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp21|gp21nt) [0-9a-f]{16}|FINGERPRINT same: (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp21|gp21nt)( (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp21|gp21nt))+)\r?$'
+          allowed='^(VARIANT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp22|gp22nt|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp22|gp22nt) [0-9a-f]{16}|FINGERPRINT same: (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp22|gp22nt)( (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp22|gp22nt))+)\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -250,7 +250,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 150s python probe/e2/frames_events.py "$VARIANTS_DIR" gp21 gp17t ours stock)
+          cmd=(timeout 150s python probe/e2/frames_events.py "$VARIANTS_DIR" gp22 gp17t ours stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           else
@@ -277,7 +277,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 18m python probe/e2/frames_events.py "$VARIANTS_DIR" gp21 gp17t ours stock)
+          cmd=(timeout 18m python probe/e2/frames_events.py "$VARIANTS_DIR" gp22 gp17t ours stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else
