@@ -1,12 +1,11 @@
 name: probe-e1-latency
 
-# The errors of a document that goes: gp23 (they are said at its end also when the client listens for them,
-# each once) against gp22, today's JavaScript and the release, in the events a client hears. Also the frames
-# of four pages that add and remove them. Every copy prints the fingerprint of its files: two equal ones are red.
+# F613: a page with no frame on a site never seen, in a process of its own launched now. gp22, today's JavaScript
+# before the sheet (b) and the release, with no line and with one line nobody listens to.
 
 on:
   push:
-    branches: [probe/e1-latency]
+    branches: [probe/e1-f613]
 
 permissions:
   contents: read
@@ -32,9 +31,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [events]
+        scenario: [long-cold]
         leg: [win-x86_64, linux-x86_64]
-        machine: [1]
+        machine: [1, 2]
+        exclude:
+          - leg: linux-x86_64
+            machine: 2
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -147,7 +149,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22) [0-9a-f]{16}|FINGERPRINT same: (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22)( (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22))+)\r?$'
+          allowed='^(VARIANT (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22|b|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22|b) [0-9a-f]{16}|FINGERPRINT same: (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22|b)( (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22|b))+)\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
