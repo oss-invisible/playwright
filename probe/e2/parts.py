@@ -112,7 +112,7 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
 #: this repository it passed through leave the machine
-UNPUBLISHED = tuple(COPY) + ("engine", "engine-prefs")
+UNPUBLISHED = tuple(COPY) + ("engine", "engine-prefs", "engine-nodecl")
 E1_ARMS = ("ours", "ours-b", "ours-bare", "retail")
 #: a frame of the same process: B, B saying and making nothing for its frames (the floor), no actors, retail
 FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
@@ -148,7 +148,13 @@ FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-g
 MANY_ARMS = ("ours-gp13nn", "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr", "ours-gp17nt",
              "ours-gp22nt", "retail")
 #: a page with no frame on a site never seen, with no declaration, saying nothing and saying one line
-ONE_ARMS = ("ours", "ours-l", "ours-gp22", "ours-gp22-l", "retail", "retail-l")
+#: F613, one cut a step: today; the driver without agents and with the network tap not started; the binary with the
+#: preferences and variables of the package and no driver; the same without the declarations; the binary alone; release
+ONE_ARMS = ("ours", "ours-gp22nt", "engine-prefs", "engine-nodecl", "engine", "retail")
+#: what long-cold reads besides: the times of the navigation from its start, and history.length at the first script
+SPLIT = {"request_start": "requestStart", "response_start": "responseStart", "response_end": "responseEnd",
+         "dom_interactive": "domInteractive", "dcl_from_start": "domContentLoadedEventStart", "load_from_start": "loadEventEnd"}
+HELD = "<script>document.documentElement.dataset.held=history.length</script>"
 #: a thousand lines written by a loaded page, with no listener and with one
 LINES_ARMS = ("ours-b", "ours-b-cp", "ours-gp17", "ours-gp17-cp", "retail")
 #: end of the name of an arm -> what the site of its pages writes
@@ -458,6 +464,13 @@ def of_the_package(copy="ours"):
                          if os.environ.get(name) != value and name not in OWN_DISPLAY}
             return prefs, variables
     raise RuntimeError("the browser of ours was not found")
+
+
+def without_declarations(package):
+    """``of_the_package`` less what declares a value to the engine."""
+    prefs, variables = package
+    return ({name: value for name, value in prefs.items() if not name.startswith("zoom.stealth.")},
+            {name: value for name, value in variables.items() if not name.startswith(("STEALTHFOX_", "MOZ_GFX_SPOOF"))})
 
 
 @contextlib.contextmanager
@@ -1370,7 +1383,7 @@ def site_of(case, scenario):
         return served(case, {"/page": APPEND_PAGE.encode("utf-8")})
     if scenario == "long-cold":
         if not written:
-            return on_every_address(case, case._Site())
+            return on_every_address(case, case._Site(HELD))
         assert case.PAGE.count("<body>") == 1
         page = case.PAGE.replace("<body>", "<body>" + written)
         return on_every_address(case, served(case, {"/page": page.encode("utf-8")}))
@@ -1423,6 +1436,8 @@ def long_page(scenario, machine, failed):
     raf = scenario == "raf-four"
     lines = scenario == "lines"
     readings_of = LINES_READINGS if lines else WOPEN_READINGS if opening else APPEND_READINGS if appending else NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else RAF_READINGS if raf else LONG_READINGS
+    if scenario == "long-cold":
+        readings_of += tuple(SPLIT) + ("held",)
     read_js = "(() => ({times: window.lines}))()" if lines else "(() => ({times: window.opened}))()" if opening else "(() => ({times: window.appended}))()" if appending else "(() => ({times: window.raf}))()" if raf else NODES_JS if nodes else case.READ_JS
     #: ms between the window and the goto of the arm
     delays = {arm: 0 if arm in ("ours-client", "retail-0s") else int(SETTLE_S * 1000) for arm in arms}
@@ -1462,7 +1477,7 @@ def long_page(scenario, machine, failed):
 
     def release(arm, binary, package=None):
         prefs, variables = package or ({}, {})
-        reference = RetailSession(binary, CASES[CASE][0], prefs=dict(RETAIL_FOCUS_PREFS, **prefs, **SCENE_PREFS.get(scenario, {})), hidden=True)
+        reference = RetailSession(binary, CASES[CASE][0], prefs={**RETAIL_FOCUS_PREFS, **prefs, **SCENE_PREFS.get(scenario, {})}, hidden=True)
         with with_variables(variables):
             reference.__enter__()
         sessions[arm] = reference
@@ -1578,6 +1593,10 @@ def long_page(scenario, machine, failed):
             load_ends(session, page, arm, asked, pid_of(session), "second")
             after = None if first is None else pid_of(session)
             readings = page.eval(read_js)["times"]
+            if scenario == "long-cold":
+                navigation = page.eval(TIMING_JS)
+                readings.update({name: navigation[entry] for name, entry in SPLIT.items()})
+                readings["held"] = page.eval("Number(document.documentElement.dataset.held)")
             said = session.call("chrome", "WebDriver:ExecuteScript", {"script": ACTORS_JS, "args": []})["value"]
             made, total = json.loads(said)
             actors[arm][0] += made
@@ -1656,8 +1675,10 @@ def long_page(scenario, machine, failed):
         package = None
         if "engine-prefs" in arms:
             try:
-                package = of_the_package("b")   # read while the browser of ours is the only one of its copy
-                row(kind="note", scenario=scenario, machine=machine, preferences=len(package[0]), variables=len(package[1]))
+                package = of_the_package("ours")   # read while the browser of ours is the only one of its copy
+                kept = without_declarations(package)
+                row(kind="note", scenario=scenario, machine=machine, preferences=len(package[0]), variables=len(package[1]),
+                    declared_preferences=len(package[0]) - len(kept[0]), declared_variables=len(package[1]) - len(kept[1]))
             except Exception as error:  # noqa: BLE001
                 failed.add("engine-prefs", error)
         for arm in arms:
@@ -1667,9 +1688,11 @@ def long_page(scenario, machine, failed):
                 if arm in ("ours-bare", "ours-unattached") or arm.startswith("bare-"):
                     marionettes[arm] = attached(launch(arm, False, on_the_command_line("about:blank", shape)))
                 elif arm == "engine":
-                    release(arm, binary_of("b"))
+                    release(arm, binary_of("ours"))
                 elif arm == "engine-prefs":
-                    release(arm, binary_of("b"), package)
+                    release(arm, binary_of("ours"), package)
+                elif arm == "engine-nodecl":
+                    release(arm, binary_of("ours"), without_declarations(package))
                 elif arm == "retail-rw":
                     release(arm, str(Path(os.environ["VARIANTS_DIR"]) / "retail-rw" / Path(retail_executable()).name))
                 elif arm.startswith("retail"):
