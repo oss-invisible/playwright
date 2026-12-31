@@ -1,8 +1,9 @@
 name: probe-e1-latency
 
-# Twenty mute frames with the final form and the tap off (gp22nt: gp17, one listener for the errors and their owner from the outer window), against
-# gp17 with the tap off and the release; the page errors of gp22 against Playwright as published and against the
-# build of today. Every copy prints the fingerprint of its files: two equal ones are red.
+# Where the milliseconds of twenty mute frames are, between gp13 and gp17 with the tap off: gp13nn, gp14nn (only the
+# popups), gp17nt without its two listeners (end of document, WebNavigation), without WebNavigation, listening for
+# pagehide and reading nothing, whole, gp22nt, and the release. At rest and right after the start. Every copy prints
+# the fingerprint of its files: two equal ones are red.
 
 on:
   push:
@@ -22,7 +23,7 @@ env:
   WRAPPER_REF: a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 13d124511bc0a5272e913f797f78cbb5e1880cbb
+  VARIANTS_SHA: 094fa293bef24c9e3a47468b237456310658ea42
 
 jobs:
   trials:
@@ -32,18 +33,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [frame-many, frame-second, events]
+        scenario: [frame-many]
         leg: [win-x86_64, linux-x86_64]
-        machine: [1, 2, 3]
+        machine: [1, 2, 3, 4, 5, 6]
         exclude:
           - leg: linux-x86_64
-            machine: 2
+            machine: 3
           - leg: linux-x86_64
-            machine: 3
-          - scenario: events
-            machine: 2
-          - scenario: events
-            machine: 3
+            machine: 4
+          - leg: linux-x86_64
+            machine: 5
+          - leg: linux-x86_64
+            machine: 6
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -156,7 +157,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp22|gp22nt|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp22|gp22nt) [0-9a-f]{16}|FINGERPRINT same: (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp22|gp22nt)( (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp22|gp22nt))+)\r?$'
+          allowed='^(VARIANT (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt) [0-9a-f]{16}|FINGERPRINT same: (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt)( (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt))+)\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -204,7 +205,7 @@ jobs:
         run: python -I probe/e2/diag.py "$RUNNER_TEMP"/e1-diag
       - name: The measure
         if: ${{ !startsWith(matrix.scenario, 'events') }}
-        timeout-minutes: 18
+        timeout-minutes: 75
         shell: bash
         run: |
           set -uo pipefail

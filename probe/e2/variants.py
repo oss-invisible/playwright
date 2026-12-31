@@ -34,14 +34,13 @@ PRIVATE = "from the file"
 #: arm -> its edits
 VARIANTS = {
     "ours": (),
-    # probe/e1: the good reference of run 52823569099 (gp13 with the tap not started); gp17 with the tap not started,
-    # and on it one scan of the console service at the pagehide of the root (B), with and without WebNavigation
-    "gp13nn": (), "gp17nt": (), "gp17ntb": (), "gp17ntbc": (),
-    # probe/e1: who has each page error: gp17 as it is, and gp17 with B and one listener for the errors. Texts in the file
-    "gp17t": (), "gp18": (),
-    # probe/e1: the final form: gp17 and one listener for the errors of the documents of a root born without agents;
-    # as it is for what a client hears, and with the tap not started for the times. Texts in the file
-    "gp22": (), "gp22nt": (),
+    # probe/e1: the good reference of run 52823569099 (gp13 with the tap not started) and gp17 with the tap not started
+    "gp13nn": (), "gp17nt": (),
+    # probe/e1: where the milliseconds between gp13nn and gp17nt are, all with the tap not started. gp14nn: gp14, only
+    # the popups apart from gp13nn. gp17ntx: gp17nt less the listener of the end of a document and less the one of
+    # WebNavigation. gp17ntnc: gp17nt less WebNavigation. gp17ntnr: gp17nt that listens for pagehide and reads
+    # nothing. gp22nt: the final form. Texts in the file
+    "gp14nn": (), "gp17ntx": (), "gp17ntnc": (), "gp17ntnr": (), "gp22nt": (),
 }
 #: arm -> the key of the data file whose texts it runs. Every arm is named: a variant without texts is an error, never
 #: another variant.
