@@ -85,7 +85,7 @@ from invisible_core.juggler.lifecycle import Lifecycle
 # from HERE, and a move that breaks its callers to tidy a file is not a
 # tidy-up. One definition, two names to reach it. (The profile helpers and the
 # `user.js` writer are the core's since 0.30.0, and their tests are there.)
-from ._arguments import Argument, refuse_handles, split, _is_plain
+from ._arguments import Argument, refuse_handles, split, _argument_of, _is_plain
 from .steps import Blocking, Call, Evaluate, World, run_blocking
 from .way_out import ANSWERING, keep_the_place, keeping_the_place, leave_the_place
 from ._marshal import (_js_number, _as_script, _button, _caller_timeout,
@@ -678,6 +678,8 @@ _CALL = "(f, ...a) => f(...a)"
 _READ = "o => o"
 #: The receivers of `eval_on_selector_all`: one array, in the caller's world.
 _ARRAY = "(...a) => a"
+#: Stock's own function of `get_property` (`JSHandle.getProperty`).
+_ONE_PROPERTY = "(object, propertyName) => { const result = { __proto__: null }; result[propertyName] = object[propertyName]; return result; }"
 #: The queries of a selector with an ELEMENT as root, which the core's `InjectedScript.query_selector` and `query_selector_all` cannot be asked (they pass `document`):
 #: the injected script's own `querySelector(parsed, root, strict)` and `querySelectorAll(parsed, root)`, the ones stock runs with `scope || document`
 #: (`FrameSelectors.query`, `queryAll`). The list of a `querySelectorAll` is read once (`FrameDispatcher._all`) and released there.
@@ -715,8 +717,7 @@ def _callers_arguments(function: str, receivers, argument: Argument) -> list:
     """`function(...receivers, arg)` as the protocol says it: the argument goes
     as a protocol value (or as the object the decoder made of it, see
     `_arguments`), never into a text."""
-    return ([{"objectId": function}] + [{"objectId": r} for r in receivers]
-            + [argument.call_argument()])
+    return [{"objectId": function}] + list(receivers) + [argument.call_argument()]
 
 
 def _call_callers_function(injected: InjectedScript, context: str, function: str,
@@ -1042,17 +1043,12 @@ class ElementHandleDispatcher(Dispatcher):
 
     def __init__(self, server, frame: "FrameDispatcher", object_id: str,
                  preview: str = "", *, world: str = "utility",
-                 remote: Optional[Dict] = None, node: bool = True,
+                 remote: Optional[Dict] = None,
                  context: Optional[str] = None) -> None:
         self.frame = frame
         self.object_id = object_id
-        # ⛔ WHETHER THE UTILITY-WORLD OBJECT IS A NODE, and what a handle can
-        # be handed to the caller's code as. A node crosses worlds (`Page.
-        # adoptNode`); any other object of the utility world cannot, and the
-        # properties `get_property` and `get_property_list` make are of it.
-        # `context` is the caller's world a "caller" handle was born in: a
-        # handle of a world that has gone is not the caller's to use any more.
-        self.node = node
+        # The caller's world a "caller" handle was born in: a handle of a
+        # world that has gone is not the caller's to use any more.
         self.context = context
         # A caller-world PRIMITIVE has no objectId: its value is the engine's
         # RemoteObject, kept here so `json_value` can answer it [B324].
@@ -1061,7 +1057,7 @@ class ElementHandleDispatcher(Dispatcher):
         # runs there. Almost every handle is born in the utility world, where
         # the rest of this server lives. A value the CALLER'S code produced in
         # its own world is made into a handle by
-        # `FrameDispatcher._handle_from_caller`: a node is adopted into
+        # `FrameDispatcher._handle_of`: a node is adopted into
         # utility, anything else stays "caller". An objectId is not portable between
         # worlds, and until 0.36.0 only `json_value` read this field: every
         # other operation on an `evaluate_handle` or `wait_for_function` result
@@ -1096,14 +1092,9 @@ class ElementHandleDispatcher(Dispatcher):
     def page(self) -> "PageDispatcher":
         return self.frame.page
 
-    def _in_caller(self, declaration: str, *args: Dict, by_value: bool) -> Dict:
-        """`declaration` called in the caller's world, where this handle
-        lives, with `null` where the utility world passes the injected script:
-        the same declarations serve both worlds, so there is one of each."""
-        return self.injected.call_raw(
-            self.context, declaration,
-            [{"value": None}, {"objectId": self.object_id}] + list(args),
-            by_value=by_value)
+    def _held(self) -> Dict:
+        """What this handle of the caller's world holds, as an argument of a call there: its object, or the plain value the engine gave."""
+        return {"objectId": self.object_id} if self.object_id else _argument_of(self.remote)
 
     def op_dispose(self, params: Dict) -> Any:
         if self.world == "caller":
@@ -1181,7 +1172,7 @@ class ElementHandleDispatcher(Dispatcher):
     def _evaluate(self, params: Dict):
         if self.world == "caller":
             return {"value": _serialize(_remote_value((yield from _callers_code(
-                self.injected, self.frame.frame_id, params, [self.object_id],
+                self.injected, self.frame.frame_id, params, [self._held()],
                 by_value=True, objects=_object_lookup(self), context=self.context))))}
         return {"value": _serialize((yield from self.frame._on_elements(
             self.frame.frame_id, [self.object_id], params)))}
@@ -1189,18 +1180,20 @@ class ElementHandleDispatcher(Dispatcher):
     def op_evaluate_handle(self, params: Dict) -> Any:
         """`handle.evaluate_handle(fn, arg)`: `fn(element, arg)` in the
         caller's world, as `op_evaluate`, and a HANDLE of what it returned
-        (`_handle_from_caller`, as the frame's `evaluate_handle`)."""
+        (`_handle_of`, as the frame's `evaluate_handle`)."""
         return run_blocking(self._evaluate_handle(params))
 
     def _evaluate_handle(self, params: Dict):
+        return {"handle": (yield from self.frame._handle_of((yield from self._returned(params)))).channel}
+
+    def _returned(self, params: Dict):
+        """The RemoteObject of what the caller's function answers of this handle."""
         if self.world == "caller":
-            remote = yield from _callers_code(
-                self.injected, self.frame.frame_id, params, [self.object_id],
-                by_value=False, objects=_object_lookup(self), context=self.context)
-        else:
-            remote = yield from self.frame._on_elements(
-                self.frame.frame_id, [self.object_id], params, by_value=False)
-        return {"handle": (yield from self.frame._handle_of(remote)).channel}
+            return (yield from _callers_code(
+                self.injected, self.frame.frame_id, params, [self._held()],
+                by_value=False, objects=_object_lookup(self), context=self.context))
+        return (yield from self.frame._on_elements(
+            self.frame.frame_id, [self.object_id], params, by_value=False))
 
     def of_page(self) -> Any:
         return self.frame.page
@@ -1364,46 +1357,41 @@ class ElementHandleDispatcher(Dispatcher):
             self.frame.frame_id, self.object_id, params["name"])}
 
     def op_get_property(self, params: Dict) -> Any:
-        if self.world == "caller":
-            remote = self._in_caller("(injected, o, n) => o[n]",
-                                   {"value": params["name"]}, by_value=False)
-            return {"handle": self.frame._handle_from_caller(remote).channel}
-        object_id = self.injected.call(
-            self.frame.frame_id,
-            "(injected, o, n) => o[n]",
-            {"objectId": self.object_id}, params["name"], by_value=False)
-        handle = ElementHandleDispatcher(self.server, self.frame, object_id,
-                                         node=False)
-        return {"handle": handle.channel}
+        return run_blocking(self._get_property(params["name"]))
+
+    def _get_property(self, name: str):
+        """As stock reads it: the property is put in an object of its own and taken off it by the engine. A promise it holds
+        is handed back and not waited for, as it would be if the function returned it."""
+        context = self.context if self.world == "caller" else (yield from _caller_world(self.injected, self.frame.frame_id))
+        made = yield from self._returned({"expression": _ONE_PROPERTY, "arg": {"value": {"s": name}, "handles": []}})
+        try:
+            (found,) = yield Blocking(functools.partial(self.injected.properties, context, made["objectId"]))
+            return {"handle": (yield from self.frame._handle_of(found["value"])).channel}
+        finally:
+            self.injected.release(context, made["objectId"])
 
     def op_get_property_list(self, params: Dict) -> Any:
-        """⛔ ONE HANDLE PER PROPERTY, and each one holds its value alive. On a
-        large object this is the most expensive call in the file, which is why
-        `json_value` exists and should be preferred when the values are
-        serialisable."""
+        return run_blocking(self._get_property_list())
+
+    def _get_property_list(self):
+        """The enumerable properties, own and inherited, as the engine lists them (`Runtime.getObjectProperties`, stock's own
+        question): one command, and no getter of the page runs. ⛔ ONE HANDLE PER PROPERTY, and each one holds its value alive."""
         if self.world == "caller":
             if not self.object_id:
                 return {"properties": []}
-            names = self._in_caller(
-                "(injected, o) => o === Object(o) ? Object.keys(o) : []",
-                by_value=True).get("value") or []
-            return {"properties": [
-                {"name": name, "value": self.frame._handle_from_caller(self._in_caller(
-                    "(injected, o, n) => o[n]", {"value": name},
-                    by_value=False)).channel}
-                for name in names]}
-        names = self.injected.call(
-            self.frame.frame_id,
-            "(injected, o) => o === Object(o) ? Object.keys(o) : []",
-            {"objectId": self.object_id}) or []
+            found = yield Blocking(functools.partial(self.injected.properties, self.context, self.object_id))
+        else:
+            context = yield from _caller_world(self.injected, self.frame.frame_id)
+            copy = yield Blocking(functools.partial(self.injected.node_to_caller, self.frame.frame_id, self.object_id))
+            if not copy:
+                raise ProtocolException(_NOT_ATTACHED)
+            try:
+                found = yield Blocking(functools.partial(self.injected.properties, context, copy))
+            finally:
+                self.injected.release(context, copy)
         out = []
-        for name in names:
-            object_id = self.injected.call(
-                self.frame.frame_id, "(injected, o, n) => o[n]",
-                {"objectId": self.object_id}, name, by_value=False)
-            handle = ElementHandleDispatcher(self.server, self.frame, object_id,
-                                             node=False)
-            out.append({"name": name, "value": handle.channel})
+        for one in found:
+            out.append({"name": one["name"], "value": (yield from self.frame._handle_of(one["value"])).channel})
         return {"properties": out}
 
     def op_json_value(self, params: Dict) -> Any:
@@ -2667,7 +2655,7 @@ class FrameDispatcher(Dispatcher):
         package's script.
 
         `by_value=False` answers the engine's RemoteObject of what the code
-        returned instead of its value, for `_handle_from_caller`
+        returned instead of its value, for `_handle_of`
         (`evaluate_handle` of an element handle)."""
         context = yield from _caller_world(self.injected, frame_id)
         adopted: List[str] = []
@@ -2678,12 +2666,11 @@ class FrameDispatcher(Dispatcher):
                 if not copy:
                     raise ProtocolException(_NOT_ATTACHED)
                 adopted.append(copy)
-            receivers = adopted
+            receivers = [{"objectId": copy} for copy in adopted]
             if as_array:
                 array = (yield Blocking(functools.partial(
-                    self.injected.call_raw, context, _ARRAY, [{"objectId": a} for a in adopted],
-                    by_value=False)))["objectId"]
-                receivers = [array]
+                    self.injected.call_raw, context, _ARRAY, receivers, by_value=False)))["objectId"]
+                receivers = [{"objectId": array}]
             remote = yield from _callers_code(
                 self.injected, frame_id, params, receivers, by_value=by_value,
                 objects=_object_lookup(self))
@@ -2693,10 +2680,6 @@ class FrameDispatcher(Dispatcher):
                 self.injected.release(context, array)
             for copy in adopted:
                 self.injected.release(context, copy)
-
-    def _handle_from_caller(self, remote: Dict) -> "ElementHandleDispatcher":
-        """`_handle_of`, waited for on this thread."""
-        return run_blocking(self._handle_of(remote))
 
     def _handle_of(self, remote: Dict):
         """A handle for a value the CALLER'S code produced in its world.

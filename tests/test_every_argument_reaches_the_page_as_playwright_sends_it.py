@@ -155,11 +155,9 @@ def page(engine):
     return page
 
 
-def handle(page, frame_id, object_id, *, world="utility", node=True, remote=None, context=None):
-    """A handle the client holds: `world` says where its object lives, `node` whether it is a node (a utility-world value that is not one cannot cross
-    to another world), `context` which world of the caller it was born in."""
+def handle(page, frame_id, object_id, *, world="utility", remote=None, context=None):
+    """A handle the client holds: `world` says where its object lives, `context` which world of the caller it was born in."""
     made = ElementHandleDispatcher(page.server, page.frame_for(frame_id), object_id, world=world, remote=remote)
-    made.node = node
     made.context = context
     return made
 
@@ -189,7 +187,7 @@ def the_spec(engine):
 
 def test_a_caller_world_handle_alone_is_the_argument_itself(page, engine):
     """Stock: `h` is `handles[i]`. Known-bad: `_deserialize` answers `null` for it."""
-    made = handle(page, "main", "obj-9", world="caller", node=False, context="world-1")
+    made = handle(page, "main", "obj-9", world="caller", context="world-1")
     evaluate(page, arg({"h": 0}, made.guid))
     assert the_function_call(engine)[3] == [{"objectId": "the-function"}, {"objectId": "obj-9"}]
     assert not engine.decoders()
@@ -206,8 +204,8 @@ def test_an_element_of_the_utility_world_is_carried_to_the_caller_world_and_the_
 
 
 def test_a_handle_nested_in_an_object_and_an_array_reaches_the_page_through_the_decoder(page, engine):
-    first = handle(page, "main", "obj-9", world="caller", node=False, context="world-1")
-    second = handle(page, "main", "obj-10", world="caller", node=False, context="world-1")
+    first = handle(page, "main", "obj-9", world="caller", context="world-1")
+    second = handle(page, "main", "obj-10", world="caller", context="world-1")
     tree = {"o": [{"k": "el", "v": {"h": 0}},
                   {"k": "list", "v": {"a": [{"h": 1}, {"n": 2}], "id": 2}}], "id": 1}
     evaluate(page, arg(tree, first.guid, second.guid))
@@ -251,7 +249,7 @@ def test_an_element_of_another_frame_is_adopted_here_then_carried_and_nothing_is
     ({}, {"v": "undefined"}, {}),
 ], ids=["number", "string", "boolean", "null", "nan", "minus-zero", "undefined"])
 def test_a_primitive_handle_of_the_callers_world_is_inlined_as_its_value(page, engine, remote, nested, alone):
-    made = handle(page, "main", "", world="caller", node=False, remote=remote, context="world-1")
+    made = handle(page, "main", "", world="caller", remote=remote, context="world-1")
     evaluate(page, arg({"h": 0}, made.guid))
     assert the_function_call(engine)[3] == [{"objectId": "the-function"}, alone]
     assert not engine.decoders()
@@ -285,19 +283,12 @@ def test_a_disposed_handle_is_stock_s_no_object_text_and_names_its_place_in_the_
 
 
 def test_a_non_element_handle_of_another_frame_is_stock_s_context_text(page, engine):
-    made = handle(page, "payment", "obj-1", world="caller", node=False, context="world-9")
+    made = handle(page, "payment", "obj-1", world="caller", context="world-9")
     _refused(page, engine, arg({"h": 0}, made.guid), NOT_THE_CONTEXT)
 
 
 def test_a_caller_world_handle_of_a_world_that_went_is_stock_s_context_text(page, engine):
-    made = handle(page, "main", "obj-1", world="caller", node=False, context="world-0")
-    _refused(page, engine, arg({"h": 0}, made.guid), NOT_THE_CONTEXT)
-
-
-def test_a_utility_world_value_that_is_not_a_node_cannot_cross_and_says_so(page, engine):
-    """`get_property` and `get_property_list` wrap their value as a handle of the utility world, a node or not: an object of that realm cannot be
-    handed to the caller's, and the answer is stock's text, not an engine error about an object it has never seen."""
-    made = handle(page, "main", "u-7", node=False)
+    made = handle(page, "main", "obj-1", world="caller", context="world-0")
     _refused(page, engine, arg({"h": 0}, made.guid), NOT_THE_CONTEXT)
 
 
@@ -497,7 +488,7 @@ def test_evaluate_handle_decodes_its_argument_too(page, engine):
 
 
 def test_a_handle_s_own_evaluate_puts_the_receiver_first_and_the_decoded_argument_last(page, engine):
-    receiver = handle(page, "main", "obj-1", world="caller", node=False, context="world-1")
+    receiver = handle(page, "main", "obj-1", world="caller", context="world-1")
     receiver.call("evaluateExpression", {"expression": "f", "arg": arg(DATE)})
     assert the_spec(engine)[0] == DATE_SPEC
     assert the_function_call(engine)[3] == [{"objectId": "the-function"}, {"objectId": "obj-1"}, {"objectId": "decoded"}]
@@ -650,7 +641,7 @@ _SAMPLES = {
     "r": lambda page: ({"r": {"p": "a+", "f": "gi"}}, []),
     "a": lambda page: ({"a": [{"n": 1}], "id": 1}, []),
     "o": lambda page: ({"o": [{"k": "k", "v": {"n": 1}}], "id": 1}, []),
-    "h": lambda page: ({"h": 0}, [handle(page, "main", "obj-9", world="caller", node=False, context="world-1").guid]),
+    "h": lambda page: ({"h": 0}, [handle(page, "main", "obj-9", world="caller", context="world-1").guid]),
     "ref": lambda page: ({"o": [{"k": "self", "v": {"ref": 1}}], "id": 1}, []),
 }
 
@@ -727,15 +718,6 @@ def test_every_tag_the_protocol_validator_accepts_is_a_tag_this_module_handles()
 
 REFUSED_HANDLE = ("%s cannot carry a JSHandle: it is read in the utility world, through the core, where the handle's object does not exist, and used to "
                   "arrive as null. Pass the handle's value (json_value) or its properties instead")
-
-
-def test_a_utility_world_value_that_is_not_a_node_is_refused_with_the_exact_context_text(page, engine):
-    """(1) What `get_property` hands back cannot cross to the caller's world; stock's own text, word for word, is the answer (the same test as above pins
-    it through `_refused`, which compares the whole text; this one names the divergence and holds the literal)."""
-    made = handle(page, "main", "u-7", node=False)
-    with pytest.raises(ProtocolException) as refused:
-        evaluate(page, arg({"h": 0}, made.guid))
-    assert str(refused.value) == "JSHandles can be evaluated only in the context they were created!"
 
 
 def test_a_handle_in_an_event_init_is_refused_with_the_exact_text(page):
