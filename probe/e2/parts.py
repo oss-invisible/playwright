@@ -104,7 +104,8 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp16": "gp16", "ours-gp16-cp": "gp16", "ours-gp16-cpl": "gp16",
         "ours-b-l": "b", "ours-b-cp": "b", "ours-gp17": "gp17", "ours-gp17-l": "gp17", "ours-gp17-cp": "gp17",
         "ours-gp17-cpl": "gp17", "ours-gp17-cpo": "gp17", "ours-gp17nb": "gp17nb",
-        "ours-gp17nt": "gp17nt", "ours-gp17nc": "gp17nc", "ours-gp17ns": "gp17ns"}
+        "ours-gp17nt": "gp17nt", "ours-gp17nc": "gp17nc", "ours-gp17ns": "gp17ns",
+        "ours-gp17ntb": "gp17ntb", "ours-gp17ntbc": "gp17ntbc"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -116,7 +117,7 @@ FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 #: the arms whose client is attached to a page it can be asked about
 CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3", "ours-gp11nb", "ours-gp11nn", "ours-gp11-tab", "ours-gp11-once", "ours-b-in", "ours-b-walk", "ours-gp13", "ours-gp13nn", "ours-gp14", "ours-gp14-cp", "ours-gp14-r", "ours-gp14-rem", "ours-b-r", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp15-cpl", "ours-gp16", "ours-gp16-cp", "ours-gp16-cpl",
                 "ours-b-l", "ours-b-cp", "ours-gp17", "ours-gp17-l", "ours-gp17-cp", "ours-gp17-cpl", "ours-gp17-cpo", "ours-gp17nb",
-                "ours-gp17nt", "ours-gp17nc", "ours-gp17ns")
+                "ours-gp17nt", "ours-gp17nc", "ours-gp17ns", "ours-gp17ntb", "ours-gp17ntbc")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
@@ -139,7 +140,7 @@ FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-g
 #: line heard (console and pageerror declared); the same with an object in the line; gp17nb. And the release.
 #: now: where the milliseconds of twenty mute frames are. gp13nn (the good reference), gp17, and gp17 with one piece
 #: out: the tap not started (nt), no listener of WebNavigation (nc), no pagehide/dialog listener (ns). And the release.
-MANY_ARMS = ("ours-gp13nn", "ours-gp17", "ours-gp17nt", "ours-gp17nc", "ours-gp17ns", "retail")
+MANY_ARMS = ("ours-gp13nn", "ours-gp17nt", "ours-gp17ntb", "ours-gp17ntbc", "retail")
 #: a page with no frame on a site never seen, with no declaration, saying nothing and saying one line
 ONE_ARMS = ("ours-b", "ours-b-l", "ours-gp17", "ours-gp17-l", "retail", "retail-l")
 #: a thousand lines written by a loaded page, with no listener and with one
@@ -168,7 +169,8 @@ LISTENED = {"ours-gp14": set(), "ours-gp15": set(), "ours-gp15-cp": {"console", 
             "ours-b": set(), "ours-b-l": set(), "ours-b-cp": {"console", "pageError"}, "ours-gp17": set(),
             "ours-gp17-l": set(), "ours-gp17-cp": {"console", "pageError"}, "ours-gp17-cpl": {"console", "pageError"},
             "ours-gp17-cpo": {"console", "pageError"}, "ours-gp17nb": set(),
-            "ours-gp13nn": set(), "ours-gp17nt": set(), "ours-gp17nc": set(), "ours-gp17ns": set()}
+            "ours-gp13nn": set(), "ours-gp17nt": set(), "ours-gp17nc": set(), "ours-gp17ns": set(),
+            "ours-gp17ntb": set(), "ours-gp17ntbc": set()}
 #: the arms whose site lives in the process of the client
 IN_THE_PROCESS = ("ours-b-in", "ours-b-walk", "retail-in")
 #: an arm that only says what a part is worth: without a number it does not make the run red
@@ -204,7 +206,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"lines": (10, 30), "wopen": (16, 60), "long-cold": (10, 30), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 30), "frame-second": (10, 30), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (12, 36), "start": (8, 32), "append": (10, 30), "ask": (5, 20)}
+TURNS = {"lines": (10, 30), "wopen": (16, 60), "long-cold": (10, 30), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (4, 18), "frame-second": (4, 18), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (12, 36), "start": (8, 32), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -1755,7 +1757,7 @@ def long_page(scenario, machine, failed):
             made, total = actors[arm]
             if scenario != "frame-many" or not COPY.get(arm):
                 continue
-            if arm.startswith(("ours-gp10", "ours-gp11", "ours-gp13")) or arm in ("ours-gp14", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp16", "ours-gp16-cp", "ours-gp17", "ours-gp17-l", "ours-gp17-cpl", "ours-gp17nb", "ours-gp17nt", "ours-gp17nc", "ours-gp17ns"):
+            if arm.startswith(("ours-gp10", "ours-gp11", "ours-gp13")) or arm in ("ours-gp14", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp16", "ours-gp16-cp", "ours-gp17", "ours-gp17-l", "ours-gp17-cpl", "ours-gp17nb", "ours-gp17nt", "ours-gp17nc", "ours-gp17ns", "ours-gp17ntb", "ours-gp17ntbc"):
                 wrong = made or not total           # nothing said, nothing made: declared or not
             elif arm in ("ours-gp15-cpl", "ours-gp16-cpl", "ours-gp17-cpo"):            # the frames write: the page's own document has them, and serves all
                 wrong = not total or made * 21 != total
@@ -1847,6 +1849,10 @@ PARTS = (
     ("pagehide (gp17 - gp17ns)", "ours-gp17", "ours-gp17ns"),
     ("gp17 - gp13nn", "ours-gp17", "ours-gp13nn"),
     ("gp17 tap off - gp13nn", "ours-gp17nt", "ours-gp13nn"),
+    ("TOTAL gp17 tap off with B - release", "ours-gp17ntb", "retail"),
+    ("B (gp17ntb - gp17nt)", "ours-gp17ntb", "ours-gp17nt"),
+    ("WebNavigation on top of B (gp17ntb - gp17ntbc)", "ours-gp17ntb", "ours-gp17ntbc"),
+    ("gp17 tap off with B - gp13nn", "ours-gp17ntb", "ours-gp13nn"),
     ("TOTAL gp17 line nobody listens to - release", "ours-gp17-l", "retail"),
     ("TOTAL gp17 line heard - release", "ours-gp17-cpl", "retail"),
     ("TOTAL gp17 object heard - release", "ours-gp17-cpo", "retail"),

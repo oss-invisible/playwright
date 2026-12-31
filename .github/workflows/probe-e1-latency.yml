@@ -1,8 +1,8 @@
 name: probe-e1-latency
 
-# Where the milliseconds of twenty mute frames are: gp13nn, gp17, gp17 with the tap off, with no listener of
-# WebNavigation, with no pagehide listener, and the release, all on the same machine; twenty frames of one page and
-# the same opened second, on three Windows and one Linux machine.
+# Where the milliseconds of twenty mute frames are (gp13nn, gp17 with the tap off, the same with one scan at the
+# pagehide of the root, with and without WebNavigation, the release) and who has each page error of a document (gp17 and
+# gp17 with that scan and one listener for the errors, traced, against Playwright as published).
 
 on:
   push:
@@ -22,7 +22,7 @@ env:
   WRAPPER_REF: a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 0711bfe2490f7e3944896a82367ac533128d96a5
+  VARIANTS_SHA: d8a244d045d1b5ab5d1bcf1cef6b7f2529f0aaff
 
 jobs:
   trials:
@@ -32,13 +32,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [frame-many, frame-second]
+        scenario: [frame-many, frame-second, events]
         leg: [win-x86_64, linux-x86_64]
         machine: [1, 2, 3]
         exclude:
           - leg: linux-x86_64
             machine: 2
           - leg: linux-x86_64
+            machine: 3
+          - scenario: events
+            machine: 2
+          - scenario: events
             machine: 3
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -152,7 +156,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp13nn|gp17|gp17nt|gp17nc|gp17ns|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -192,7 +196,7 @@ jobs:
           exit $code
       - name: The measure
         if: ${{ !startsWith(matrix.scenario, 'events') }}
-        timeout-minutes: 105
+        timeout-minutes: 18
         shell: bash
         run: |
           set -uo pipefail
@@ -230,46 +234,42 @@ jobs:
           path: probe.log
       - name: A short round of the events first
         if: startsWith(matrix.scenario, 'events')
-        timeout-minutes: 16
+        timeout-minutes: 3
         env:
-          E2_LISTEN: ${{ matrix.scenario == 'events' && '1' || '' }}
+          E2_LISTEN: "1"
+          E2_ROUNDS: "1"
+          E2_SCENES: cold_wlines cold_left
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp17 stock)
-          export E2_ROUNDS=1 E2_SCENES="written written_frame written_slow newborn newborn_init position cold_console cold_pageerror cold_websocket cold_dcl_state cold_viewport cold_worker cold_selector popup_bare popup_url popup_written cold_object cold_syntax cold_wlines cold_timer cold_buffered cold_two many popup_nav removed_line dialog_line dialog_line_sub frame_goto frame_goto_cross"
+          cmd=(timeout 150s python probe/e2/frames_events.py "$VARIANTS_DIR" gp17t gp18 gp18t stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           else
             dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           fi
-          grep '^EVENTS ' "$RUNNER_TEMP/smoke.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > smoke.log || true
+          grep '^EVENTS ' "$RUNNER_TEMP/smoke.out" | grep -vE '^EVENTS (who|chain) ' > smoke.log || true
           cut -c1-600 smoke.log
-          echo "EVENTS rows: $(wc -l < smoke.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/smoke.out" || true)"
-          # red: a set_content, newborn or popup scene of gp17 that did not run or has a timeout; an action by selector
-          # that did not do what it does in the release
+          echo "EVENTS rows: $(wc -l < smoke.log), trace rows: $(grep -cE '^EVENTS (who|chain) ' "$RUNNER_TEMP/smoke.out" || true)"
+          # red: a copy that did not start, or a traced copy that told nothing
           red=0
-          for copy in gp17; do
-            for scene in written written_frame written_slow newborn newborn_init popup_bare popup_url popup_written popup_nav removed_line dialog_line dialog_line_sub frame_goto frame_goto_cross; do
-              line="$(grep "^EVENTS $scene $copy x" smoke.log || true)"
-              if [ -z "$line" ] || grep -q TimeoutError <<< "$line"; then echo "RED $scene $copy"; red=1; fi
-            done
-            line="$(grep "^EVENTS cold_selector $copy x" smoke.log || true)"
-            want='click:None hover:None check:None dblclick:None sub:None got:checked,click,dbl,over,sub-click'
-            if ! grep -qF "$want" <<< "$line"; then echo "RED cold_selector $copy"; red=1; fi
-          done
           if grep -q '^EVENTS launch ' smoke.log; then echo "RED launch"; red=1; fi
+          for copy in gp17t gp18t; do
+            if ! grep -q "^EVENTS chain cold_wlines $copy " "$RUNNER_TEMP/smoke.out"; then echo "RED trace $copy"; red=1; fi
+          done
           [ "$red" = 0 ]
       - name: The events a client hears
         # also after a red short round: the rows are the measure
         if: ${{ !cancelled() && startsWith(matrix.scenario, 'events') }}
-        timeout-minutes: 92
+        timeout-minutes: 14
         env:
-          E2_LISTEN: ${{ matrix.scenario == 'events' && '1' || '' }}
+          E2_LISTEN: "1"
+          E2_ROUNDS: "4"
+          E2_SCENES: cold_wlines cold_pageerror cold_syntax cold_buffered cold_two removed_line dialog_line dialog_line_sub cold_left cold_gone
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp17 stock)
+          cmd=(timeout 13m python probe/e2/frames_events.py "$VARIANTS_DIR" gp17t gp18 gp18t stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else

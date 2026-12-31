@@ -21,6 +21,7 @@ leaves the machine (the copies run texts that are not published).
 from __future__ import annotations
 
 import itertools
+import json
 import os
 import re
 import sys
@@ -471,6 +472,16 @@ def cold_page(path, query, port):
         "/cold-syntax-sub": "<script>a = ;</script><p>x</p>",
         "/cold-wlines": "<script>new Worker('/worker-lines.js');</script><p>k</p>" + framed("cold-wlines-sub"),
         "/cold-wlines-sub": "<script>new Worker('/worker-lines.js');</script><p>k</p>",
+        "/cold-left": ("<iframe name=a src='/cold-left-sub?who=a'></iframe><iframe name=b src='/cold-left-sub?who=b'></iframe>"
+                       "<iframe name=c src='%s/cold-left-sub?who=c'></iframe>"
+                       "<script>addEventListener('load',()=>setTimeout(()=>{const f=n=>document.querySelector('[name='+n+']');"
+                       "f('a').remove();f('b').src='/cold-left-other';f('c').remove()},500))</script>" % other),
+        "/cold-gone": ("<iframe name=a src='/cold-left-sub?who=a'></iframe><iframe name=b src='/cold-left-sub?who=b'></iframe>"
+                       "<iframe name=c src='%s/cold-left-sub?who=c'></iframe>" % other),
+        "/cold-left-sub": ("<script>{const who=new URLSearchParams(location.search).get('who');console.log('late-line-'+who);"
+                           "addEventListener('pagehide',()=>{console.log('late-hide-'+who);throw new Error('boom-hide-'+who)});}</script>"
+                           "<script>throw new Error('boom-'+new URLSearchParams(location.search).get('who'))</script>"),
+        "/cold-left-other": "<p>other</p>",
         "/cold-timer": "<script>setTimeout(()=>console.log('timer-top'),3000);</script>" + framed("cold-timer-sub"),
         "/cold-timer-sub": "<script>setTimeout(()=>console.log('timer-sub'),3000);</script><p>t</p>",
         "/cold-position": ("<script>window.watched=0;window.sub=[];addEventListener('message',e=>{window.sub.push(e.data)});" + at_of +
@@ -692,6 +703,28 @@ def cold_two(page, base, said):
         context.close()
 
 
+def kept_now(page, said, **how):
+    """What the client is told when it asks, of lines and errors nobody listened to."""
+    said.append("kept:%s" % told(lambda: sorted(mine(m.text) for m in page.console_messages(**how))).replace(" ", ""))
+    said.append("errors:%s" % told(lambda: sorted(mine(e.message) for e in page.page_errors(**how))).replace(" ", ""))
+
+
+def cold_left(page, base, said):
+    """Two frames removed and one navigated by the page itself, which stays: asked afterwards."""
+    page.goto(base + "/cold-left")
+    page.wait_for_timeout(2 * SETTLE_MS)
+    kept_now(page, said)
+
+
+def cold_gone(page, base, said):
+    """The page leaves with its three frames: asked afterwards, of every document."""
+    page.goto(base + "/cold-gone")
+    page.wait_for_timeout(SETTLE_MS)
+    page.goto(base + "/cold-leaf")
+    page.wait_for_timeout(SETTLE_MS)
+    kept_now(page, said, filter="all")
+
+
 #: the scenes that drive the browser by themselves
 ALONE = {"dialog_line": lambda browser, base: dialog_line(browser, base, "/dialogline"),
          "dialog_line_sub": lambda browser, base: dialog_line(browser, base, "/dialogline-framed"),
@@ -707,7 +740,8 @@ ALONE = {"dialog_line": lambda browser, base: dialog_line(browser, base, "/dialo
          "cold_viewport": cold(cold_viewport), "cold_worker": cold(cold_worker(True)),
          "cold_worker_unheard": cold(cold_worker(False)), "cold_click": cold(cold_click), "cold_selector": cold(cold_selector),
          "cold_object": cold(cold_object), "cold_syntax": cold(cold_lines("syntax")), "cold_wlines": cold(cold_lines("wlines")),
-         "cold_timer": cold(cold_timer), "cold_buffered": cold(cold_buffered), "cold_two": cold(cold_two)}
+         "cold_timer": cold(cold_timer), "cold_buffered": cold(cold_buffered), "cold_two": cold(cold_two),
+         "cold_left": cold(cold_left), "cold_gone": cold(cold_gone)}
 
 
 #: scene -> what the client does after the first goto has settled; a scene without one only waits
@@ -1004,12 +1038,59 @@ def launched(copy, folder, exe):
         return
     from invisible_playwright import InvisiblePlaywright
 
+    copy = "gp18" if copy == "gp18t" else copy
     os.environ["INVISIBLE_SEAL_FILE"] = str(folder / ("%s.seal.json" % copy))
     if copy.startswith(("gp9", "gp10", "gp11", "gp13", "gp14", "gp15", "gp16")):
         os.environ["E2_ASK_FRAME"] = "1"
     with InvisiblePlaywright(seed=4321, binary_path=str(folder / copy / exe), headless=True,
                              extra_prefs=dict(PREFS)) as browser:
         yield browser
+
+
+#: the copies run with the trace of the engine's JavaScript on
+TRACED = ("gp17t", "gp18t")
+
+
+def had_it(folder, seen):
+    """The lines of the page errors added to the trace since the last call: (what, message, the other fields)."""
+    found = []
+    for path in sorted(Path(folder).glob("juggler-*.jsonl")):
+        with open(path, "rb") as trace:
+            trace.seek(seen.get(path.name, 0))
+            data = trace.read()
+        data = data[:data.rfind(b"\n") + 1]
+        seen[path.name] = seen.get(path.name, 0) + len(data)
+        for line in data.decode("utf-8", "replace").splitlines():
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if record.get("where") != "e1":
+                continue
+            detail = dict(record.get("detail") or {})
+            message = mine(re.sub(r"^\w*Error: ", "", str(detail.pop("m", "")))).replace(" ", "_")
+            inner = detail.pop("i", None)
+            detail.pop("f", None)
+            flags = ",".join("%s=%s" % (key, int(value) if isinstance(value, bool) else value) for key, value in sorted(detail.items()))
+            found.append((record["what"], message, inner, flags))
+    return found
+
+
+def say_who(name, copy, rounds):
+    """The first round line by line, in the order the parent got them; then every chain of one error and how often."""
+    chains = Counter()
+    for round_, found in enumerate(rounds):
+        inners, by_message = {}, {}
+        for number, (what, message, inner, flags) in enumerate(found):
+            step = "%s(%s)" % (what, flags) if flags else what
+            by_message.setdefault(message, []).append(step)
+            if round_ == 0:
+                who = "d%d" % inners.setdefault(inner, len(inners)) if inner is not None else "-"
+                say("who %s %s #%d %s %s %s" % (name, copy, number, who, message, step))
+        for message, steps in by_message.items():
+            chains[message, ">".join(steps)] += 1
+    for (message, steps), times in sorted(chains.items()):
+        say("chain %s %s x%d %s %s" % (name, copy, times, message, steps))
 
 
 def main():
@@ -1021,11 +1102,16 @@ def main():
         handle, traces[copy] = tempfile.mkstemp(prefix="e2-trace-", suffix=".log")
         os.close(handle)
         os.environ["E2_TRACE"] = traces[copy]           # read by the parent process of a copy that writes a trace
+        juggler_trace, seen = None, {}
+        os.environ.pop("INVISIBLE_JUGGLER_TRACE_DIR", None)
+        if copy in TRACED:
+            juggler_trace = os.environ["INVISIBLE_JUGGLER_TRACE_DIR"] = tempfile.mkdtemp(prefix="e1-trace-")
         try:
             with launched(copy, folder, exe) as browser:
                 for name in [n for n in names + list(ALONE) if not ONLY or n in ONLY]:
                     times_of = heard[name, copy] = Counter()
                     measured = []
+                    errors_of_rounds = []
                     for round_ in range(ROUNDS):
                         with open(traces[copy], "a", encoding="utf-8") as out:
                             out.write("== %s %d\n" % (name, round_))
@@ -1033,10 +1119,14 @@ def main():
                             times_of[ALONE[name](browser, base) if name in ALONE else visit(browser, base, name, measured)] += 1
                         except Exception as error:  # noqa: BLE001
                             times_of["ERROR %s in new page" % type(error).__name__] += 1
+                        if juggler_trace:
+                            time.sleep(0.3)
+                            errors_of_rounds.append(had_it(juggler_trace, seen))
                     for sequence, times in times_of.most_common():
                         say("%s %s x%d %s" % (name, copy, times, sequence))
                     for line in measured:
                         say("%s %s %s" % (name, copy, line))
+                    say_who(name, copy, errors_of_rounds)
         except Exception as error:  # noqa: BLE001
             say("launch %s %s" % (copy, type(error).__name__))
     for name in [n for n in names + list(ALONE) if not ONLY or n in ONLY]:
