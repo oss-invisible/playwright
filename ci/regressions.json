@@ -10899,5 +10899,16 @@
   "fix": "oss-invisible/playwright@d447effe1a41c7025c7a0d1dd961af97b403f8e8",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_a_handle_that_is_gone_answers_as_its_group.py::test_an_action_whose_node_is_not_connected_says_so",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A call on a handle whose document, frame or node was gone answered with the engine's own text or with another error than stock (F595)",
+  "fix": "oss-invisible/playwright@48ca68a8a341a5fce6e4498db57a4f7fa41aa432",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-31"
  }
 ]
