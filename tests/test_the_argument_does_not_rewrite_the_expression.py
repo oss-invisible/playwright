@@ -144,7 +144,7 @@ def test_the_receivers_come_first_and_the_argument_last():
     """`fn(element, arg)`, Playwright's contract for the element-scoped calls."""
     injected = _Injected(FUNCTION)
     _run_callers_code(injected, "frame", {"expression": "f", "arg": {"n": 2}},
-                      ["el-1", "el-2"], by_value=False)
+                      [{"objectId": "el-1"}, {"objectId": "el-2"}], by_value=False)
     call = next(entry for entry in injected.log if entry[0] == "call")
     assert call[3] == [{"objectId": "the-function"}, {"objectId": "el-1"},
                        {"objectId": "el-2"}, {"value": 2}]

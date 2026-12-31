@@ -28,8 +28,7 @@ and the bundle's), called with the spec and the handles' objects; what it made i
 released after the call. The decoder runs before the caller's function and leaves no global.
 
 LIMITS, SAID. A BigInt as the WHOLE argument cannot be decoded here: the decoder would have to return a BigInt, and the protocol's JSON has no BigInt
-(inside an array or an object it is fine). A utility-world value that is not a node (the properties `get_property` and `get_property_list` hand back)
-cannot cross to the caller's world, which stock never needed because its handles are all of one world.
+(inside an array or an object it is fine).
 """
 from __future__ import annotations
 
@@ -355,8 +354,6 @@ class Argument:
             if frame_id != self.frame_id or (held_in is not None and held_in != self.context):
                 raise ProtocolException(NOT_IN_THE_CONTEXT)
             return ("object", self._place(handle.object_id))
-        if not getattr(handle, "node", True):
-            raise ProtocolException(NOT_IN_THE_CONTEXT)
         if frame_id == self.frame_id:
             copy = self.injected.node_to_caller(self.frame_id, handle.object_id)
         else:

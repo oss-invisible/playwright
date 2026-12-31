@@ -9,7 +9,7 @@ handle `evaluate_handle` returned was unusable - `text_content`, `evaluate` and
 `json_value` all failed with "Cannot find object" - because an objectId of the
 caller's code was made into a utility-world handle. A node is now adopted into
 the utility world, and any other value's handle runs its operations in the
-caller's world (`FrameDispatcher._handle_from_caller`), which since firefox-49
+caller's world (`FrameDispatcher._handle_of`), which since firefox-49
 is a world of its own and no longer the page's realm ([B322]).
 """
 from __future__ import annotations

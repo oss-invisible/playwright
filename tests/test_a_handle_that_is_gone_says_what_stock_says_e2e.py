@@ -49,10 +49,6 @@ NAVIGATED = ("navigated", "goto", "reload")          # the document of the handl
 FRAME_GONE = ("removed", "page of the frame")        # the frame of the handle left the page
 CASES = ([(where, how) for how in ("removed", "navigated", "goto", "page of the frame") for where in ("same", "other")]
          + [("same", "reload"), ("same", "set_content")])
-#: [F617] A defect of its own, not compared here: in its own document `evaluate` on a handle of a primitive answers None
-#: where stock answers the value.
-NOT_HERE = {("set_content", "primitive evaluate")}
-
 
 def _said(call):
     try:
@@ -169,8 +165,6 @@ def _differences(case, ours, stock):
     """The rows that are not as declared: (case, call, ours, stock)."""
     wrong = []
     for call, said in ours.items():
-        if (case[1], call) in NOT_HERE:
-            continue
         declared = _declared(case[1], call)
         if declared is None:
             good = said == stock[call]
