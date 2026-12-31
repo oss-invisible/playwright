@@ -10910,5 +10910,16 @@
   "fix": "oss-invisible/playwright@48ca68a8a341a5fce6e4498db57a4f7fa41aa432",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-31"
+ },
+ {
+  "test": "tests/test_a_handle_of_a_value_gives_its_value.py::test_a_property_is_put_in_an_object_and_taken_off_it_by_the_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A handle of a plain value reached the page's function as nothing; get_properties listed own names only and ran their getters; get_property of a node did not see what the page had put on it and gave a handle that no function could take; a handle made while its frame changed document belonged to the next one (F617)",
+  "fix": "oss-invisible/playwright@0382508cba7a9077bcd1a109b85d33bb2f81dcfe",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-31"
  }
 ]
