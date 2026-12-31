@@ -10921,5 +10921,16 @@
   "fix": "oss-invisible/playwright@ee0a5aa0a4a726250206b2bc5bb184b19750d073",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-31"
+ },
+ {
+  "test": "tests/test_an_object_of_the_page_answers_with_its_own_e2e.py::test_objects_of_the_page_read_as_stock_reads_them",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "In the caller's world an object of the page answered with names it does not have: get_properties of an error failed, hasOwnProperty('wrappedJSObject') was true and the name of a function read as writable (F644)",
+  "fix": "oss-invisible/engine@7c8218c234137a1e1635970c7f8068390f7cb2f8",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2027-01-01"
  }
 ]
