@@ -3,7 +3,7 @@
 ⛔ THE KNOWN-BAD INPUT, measured against stock: a handle kept across a navigation or a frame removal answered "Target page, context or browser
 has been closed" (nothing was closed), an engine text ("Cannot find object with id"), a false success, or ran the caller's code in the new
 document. Stock answers by the method: a read says the context was destroyed, an action that the element is not attached (or the frame was
-detached), a few give their "no" value.
+detached), a few give their "no" value. A call already under way when the frame is removed is answered as for a navigated document.
 
 No browser here: the handle's operations are made to fail the way the engine and the core make them fail. The browser half, against stock
 itself, is `test_a_handle_that_is_gone_says_what_stock_says_e2e.py`.
@@ -46,7 +46,8 @@ CONTEXT = "Execution context was destroyed, most likely because of a navigation"
 NOT_ATTACHED = "Element is not attached to the DOM"
 FRAME = "Frame was detached"
 
-#: method -> (its document navigated, its frame removed before the call). A text is the error, a dict the answer.
+#: method -> (its document navigated or anything went under the call, its frame removed before the call). A text is the error, a dict
+#: the answer.
 READ = (CONTEXT, CONTEXT)
 ACTION = (NOT_ATTACHED, FRAME)
 QUERY = (CONTEXT, FRAME)
@@ -70,8 +71,6 @@ GONE = {
     "frame": lambda: FrameDetached("frame 'payment' was detached"),
     "object": lambda: ProtocolError("Protocol error (Page.describeNode): Cannot find object with id = id-3"),
     "node": lambda: ProtocolError("Protocol error (Page.scrollIntoViewIfNeeded): Node is detached from document"),
-    # what the engine refuses with when the root of a frame of another site leaves with the command waiting on it
-    "root": lambda: ProtocolError('Runtime.callFunction: Failed "callFunction": browser::page[0f2a]/10/23622320129/17 is disposed.'),
 }
 
 
@@ -143,8 +142,7 @@ def test_every_method_of_a_handle_has_a_group_or_is_named_without_one():
 def test_what_went_under_a_call_is_answered_as_its_group(page, method, why):
     handle = _handle(page)
     _fails(handle, method, GONE[why]())
-    # A `FrameDetached` is the column of the removed frame even before the page heard of the frame.
-    _answers(page, handle, method, EXPECTED[method][1 if why == "frame" else 0])
+    _answers(page, handle, method, EXPECTED[method][0])
 
 
 @pytest.mark.parametrize("method", sorted(m for m, row in EXPECTED.items() if row == ACTION))
@@ -163,11 +161,11 @@ def test_a_handle_of_a_removed_frame_answers_without_asking_the_page(page, metho
     assert not operation.called
 
 
-@pytest.mark.parametrize("why", ["context", "root"])
+@pytest.mark.parametrize("why", sorted(GONE))
 @pytest.mark.parametrize("method", sorted(EXPECTED))
-def test_a_frame_removed_during_the_call_is_answered_as_a_removed_frame(page, method, why):
-    """Known-bad: an `evaluate` whose frame left under it said "Frame was detached", or the engine's "is disposed"; stock says for it what it
-    says for a removed frame, the context destroyed."""
+def test_a_frame_removed_during_the_call_is_answered_as_for_a_navigated_document(page, method, why):
+    """Stock's document dies before its frame is seen as detached: a `click` under way says the element is not attached and an
+    `evalOnSelector` that the context was destroyed, where the same calls made after the removal say the frame was detached."""
     handle = _handle(page)
 
     def removed_under_it(params):
@@ -175,7 +173,7 @@ def test_a_frame_removed_during_the_call_is_answered_as_a_removed_frame(page, me
         raise GONE[why]()
 
     _fails(handle, method, removed_under_it)
-    _answers(page, handle, method, EXPECTED[method][1])
+    _answers(page, handle, method, EXPECTED[method][0])
 
 
 @pytest.mark.parametrize("method", ["evaluateExpression", "evaluateExpressionHandle", "querySelector"])
@@ -204,10 +202,8 @@ def test_the_chain_of_a_call_answers_as_the_call_does(page, method):
     ReplyTimeout("Page.describeNode: no reply within 30s"),
     TargetClosedError("Target page, context or browser has been closed"),
     TimeoutError("Timeout 30000ms exceeded"),
-    ProtocolError('Page.getFrameQuads: Failed "getFrameQuads": connector for namespace "page" in channel "browser::page[0f2a]/10/23622320129/17" is disposed.'),
-    ProtocolError("Runtime.callFunction: the object is disposed"),
-], ids=["the-callers-own-code", "another-engine-text", "no-reply", "target-closed", "timeout", "a-connector-disposed",
-        "another-word-disposed"])
+    ProtocolError('Runtime.callFunction: Failed "callFunction": browser::page[0f2a]/10/23622320129/17 is disposed.'),
+], ids=["the-callers-own-code", "another-engine-text", "no-reply", "target-closed", "timeout", "a-root-disposed"])
 @pytest.mark.parametrize("method", ["evaluateExpression", "textContent", "ownerFrame", "querySelector"])
 def test_any_other_failure_passes_as_it_is(page, method, failure):
     handle = _handle(page)

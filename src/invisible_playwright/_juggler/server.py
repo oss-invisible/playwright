@@ -71,7 +71,7 @@ from .status_texts import status_text
 from .dispatcher import (Announcements, AnsweredByTheReader, Dispatcher, ExpectNotMet, ProtocolException,
                          _target_is_gone,
                          Server, current_call, note_written)
-from invisible_core.juggler.injected import (CALLER_WORLD, NODE_DETACHED, NODE_UNKNOWN, ROOT_GONE, UTILITY_WORLD,
+from invisible_core.juggler.injected import (CALLER_WORLD, NODE_DETACHED, NODE_UNKNOWN, UTILITY_WORLD,
                                              ContextDestroyed, EvaluationError, FrameDetached, InjectedScript,
                                              init_script_list, js_truthy)
 from invisible_core.juggler.keyboard import MODIFIER_MASK
@@ -937,8 +937,8 @@ def _round_px(value: float) -> int:
 
 
 #: WHAT A HANDLE SAYS WHEN WHAT IT HOLDS IS GONE, as stock Playwright's server says it (measured): per method, (its document
-#: navigated or its node went, its frame left the page). A text is the error, a dict the answer. A method with no row (`dispose`,
-#: `checkHitTarget`, `tap`) is not touched.
+#: navigated, its node went or anything went under the call, its frame had left the page when the call arrived). A text is the
+#: error, a dict the answer. A method with no row (`dispose`, `checkHitTarget`, `tap`) is not touched.
 _CONTEXT_WENT = "Execution context was destroyed, most likely because of a navigation"
 _FRAME_WENT = "Frame was detached"
 _A_READ = (_CONTEXT_WENT, _CONTEXT_WENT)
@@ -967,7 +967,7 @@ def _says_gone(row: tuple, failure: BaseException) -> bool:
         return True
     if isinstance(failure, juggler.ProtocolError):
         said = str(failure)
-        return NODE_UNKNOWN in said or NODE_DETACHED in said or ROOT_GONE.search(said) is not None
+        return NODE_UNKNOWN in said or NODE_DETACHED in said
     if row is not _AN_ACTION:
         return False
     return (isinstance(failure, EvaluationError) and "error:notconnected" in str(failure)) or str(failure) == _NOT_ATTACHED
@@ -1244,10 +1244,10 @@ class ElementHandleDispatcher(Dispatcher):
         return _IF_GONE.get(method)
 
     def _gone(self, row: tuple, failure: Optional[BaseException] = None) -> Any:
-        """The answer of `row`: of a removed frame when the frame had already left (no `failure`) or left under the call, else
-        of a navigated document."""
-        removed = failure is None or self.frame.detached or isinstance(failure, FrameDetached)
-        said = row[1] if removed else row[0]
+        """The answer of `row`: of a removed frame when the frame had already left as the call arrived (no `failure`), else of
+        a navigated document. ⛔ A FRAME REMOVED UNDER A CALL IS THE SECOND CASE: stock's document dies before the frame is
+        seen as detached (measured)."""
+        said = row[1] if failure is None else row[0]
         if isinstance(said, dict):
             return dict(said)
         raise ProtocolException(said) from failure
