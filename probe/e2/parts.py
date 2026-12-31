@@ -107,7 +107,7 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp17nt": "gp17nt", "ours-gp17nc": "gp17nc", "ours-gp17ns": "gp17ns",
         "ours-gp17ntb": "gp17ntb", "ours-gp17ntbc": "gp17ntbc", "ours-gp22nt": "gp22nt",
         "ours-gp14nn": "gp14nn", "ours-gp17ntx": "gp17ntx", "ours-gp17ntnc": "gp17ntnc", "ours-gp17ntnr": "gp17ntnr",
-        "ours-gp22": "gp22", "ours-gp22-l": "gp22"}
+        "ours-gp22": "gp22", "ours-gp22-l": "gp22", "ours-l": "ours"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -121,7 +121,7 @@ CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12",
                 "ours-b-l", "ours-b-cp", "ours-gp17", "ours-gp17-l", "ours-gp17-cp", "ours-gp17-cpl", "ours-gp17-cpo", "ours-gp17nb",
                 "ours-gp17nt", "ours-gp17nc", "ours-gp17ns", "ours-gp17ntb", "ours-gp17ntbc", "ours-gp22nt",
                 "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr",
-                "ours-gp22", "ours-gp22-l")
+                "ours-gp22", "ours-gp22-l", "ours-l")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
@@ -148,7 +148,7 @@ FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-g
 MANY_ARMS = ("ours-gp13nn", "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr", "ours-gp17nt",
              "ours-gp22nt", "retail")
 #: a page with no frame on a site never seen, with no declaration, saying nothing and saying one line
-ONE_ARMS = ("ours-b", "ours-b-l", "ours-gp22", "ours-gp22-l", "retail", "retail-l")
+ONE_ARMS = ("ours", "ours-l", "ours-gp22", "ours-gp22-l", "retail", "retail-l")
 #: a thousand lines written by a loaded page, with no listener and with one
 LINES_ARMS = ("ours-b", "ours-b-cp", "ours-gp17", "ours-gp17-cp", "retail")
 #: end of the name of an arm -> what the site of its pages writes
@@ -178,7 +178,7 @@ LISTENED = {"ours-gp14": set(), "ours-gp15": set(), "ours-gp15-cp": {"console", 
             "ours-gp13nn": set(), "ours-gp17nt": set(), "ours-gp17nc": set(), "ours-gp17ns": set(),
             "ours-gp17ntb": set(), "ours-gp17ntbc": set(), "ours-gp22nt": set(),
             "ours-gp14nn": set(), "ours-gp17ntx": set(), "ours-gp17ntnc": set(), "ours-gp17ntnr": set(),
-            "ours-gp22": set(), "ours-gp22-l": set()}
+            "ours-gp22": set(), "ours-gp22-l": set(), "ours": set(), "ours-l": set()}
 #: the arms whose site lives in the process of the client
 IN_THE_PROCESS = ("ours-b-in", "ours-b-walk", "retail-in")
 #: an arm that only says what a part is worth: without a number it does not make the run red
@@ -1853,7 +1853,9 @@ PARTS = (
     ("TOTAL gp22 - release", "ours-gp22", "retail"),
     ("TOTAL gp22 line nobody listens to - release", "ours-gp22-l", "retail"),
     ("gp22 with a line - release with a line", "ours-gp22-l", "retail-l"),
-    ("gp22 - b", "ours-gp22", "ours-b"),
+    ("gp22 - today", "ours-gp22", "ours"),
+    ("TOTAL today - release, a page with no frame", "ours", "retail"),
+    ("today with a line - release with a line", "ours-l", "retail-l"),
     ("TOTAL gp17 tap off - release", "ours-gp17nt", "retail"),
     ("TOTAL gp17 no WebNavigation - release", "ours-gp17nc", "retail"),
     ("TOTAL gp17 no pagehide - release", "ours-gp17ns", "retail"),
