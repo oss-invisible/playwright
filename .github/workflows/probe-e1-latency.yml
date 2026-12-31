@@ -22,7 +22,7 @@ env:
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
   # where the texts of the copy are, in the engine's repository
-  VARIANTS_SHA: 4ffb8bfd2fbd6cb7cdea1490e9f0b04551e208ac
+  VARIANTS_SHA: 83dc358ae8daa74b4f7cc3198b59103bdcf0c989
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
 
 jobs:
