@@ -118,10 +118,10 @@ def _answers(page, handle, method, expected):
     if isinstance(expected, dict):
         assert _call(page, handle, method) == expected
         return
-    with pytest.raises(ProtocolException) as raised:
+    with pytest.raises(Exception) as raised:
         _call(page, handle, method)
+    assert isinstance(raised.value, ProtocolException) and not isinstance(raised.value, TargetClosedError), repr(raised.value)
     assert str(raised.value) == expected
-    assert not isinstance(raised.value, TargetClosedError)
 
 
 def _fails(handle, method, failure):

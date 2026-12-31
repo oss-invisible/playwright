@@ -11,9 +11,11 @@ import functools
 import json
 import re
 
+import _reference_profile
 import pytest
 from _fission_frames import Sites, launch, new_page
 from _stock_twin import stock_client
+from _waits import open_by_key
 
 from invisible_playwright._juggler.server import NO_TOUCH_SCREEN, TAP_NOT_IMPLEMENTED
 
@@ -174,7 +176,7 @@ def _routes(sites):
 
 def _on_stock(measure):
     with stock_client()() as playwright:
-        browser = playwright.firefox.launch()
+        browser = playwright.firefox.launch(firefox_user_prefs=_reference_profile.prefs())
         try:
             return measure(browser.new_context().new_page())
         finally:
@@ -211,11 +213,13 @@ def _leaving(page, sites, where, site):
     thing = page.evaluate_handle("() => ({a: 1})")
     out[where + " evaluate, navigated"] = _said(functools.partial(
         thing.evaluate, "(t, u) => { location.href = u; return new Promise(() => {}); }", sites.url(site, "/other")))
+    page.wait_for_url("**/other")
     page.goto(sites.url("A", "/in"))
     button = page.query_selector("#b")
     page.evaluate("u => { setTimeout(() => { location.href = u; }, 2000); }", sites.url(site, "/other"))
     out[where + " wait_for_element_state, navigated"] = _said(functools.partial(
         button.wait_for_element_state, "hidden"))
+    page.wait_for_url("**/other")
     page.goto(sites.url("A", "/top-" + where))
     page.wait_for_selector("#f")
     frame = next(f for f in page.frames if f != page.main_frame)
@@ -235,7 +239,7 @@ def _under_way(page, sites):
     page.wait_for_url("**/other")
     page.goto(sites.url("A", "/opens"))
     with page.expect_popup() as opened:
-        page.click("#o")
+        open_by_key(page, "#o")
     popup = opened.value
     close = popup.wait_for_selector("#c")
     out["a click that closes the page"] = _said(lambda: close.click())
