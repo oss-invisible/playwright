@@ -1,6 +1,6 @@
 name: probe-e1-latency
 
-# F537: how often the first script of a new page reads history.length 2: our newPage, retail typed, retail loaded from the chrome, our engine driven as retail; turn by turn.
+# F537: how often the first script of a new page reads history.length 2: our newPage, retail typed, retail loaded from the chrome, our engine driven as retail; every browser on the first launch of its profile, new every 40 turns.
 
 on:
   push:
@@ -111,7 +111,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          python probe/e1/f537.py run wrapper/tests 2 ff-new/firefox.exe new.seal.json > smoke.out 2>&1
+          python probe/e1/f537.py run wrapper/tests 2 1 ff-new/firefox.exe new.seal.json > smoke.out 2>&1
           code=$?
           grep '^TRIAL ' smoke.out | cut -c1-300
           if [ "$code" != 0 ]; then
@@ -124,7 +124,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          python probe/e1/f537.py run wrapper/tests 240 ff-new/firefox.exe new.seal.json > run.out 2>&1
+          python probe/e1/f537.py run wrapper/tests 120 40 ff-new/firefox.exe new.seal.json > run.out 2>&1
           code=$?
           grep '^TRIAL ' run.out | cut -c1-300 > probe.log || true
           tail -n 1 probe.log

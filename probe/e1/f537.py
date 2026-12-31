@@ -1,15 +1,18 @@
 """F537: the share of new pages whose first script reads history.length 2, by four roads, turn by turn.
 
-The arms, one browser each, each giving one new window per turn:
+The arms, one browser each, each giving one new window per turn; every browser is on the FIRST launch of its profile and all four are new every block:
 - ours: the newer engine, a new page of the client and a goto;
 - typed: retail, a new window by Firefox's own OpenBrowserWindow and the address typed in its bar, as the test of the package does;
 - loaded: retail, the same new window, navigated from the chrome by the call Playwright's driver makes for a goto;
 - hand: our newer engine with the preferences and variables of the package, driven as retail is in ``typed``.
-Retail's share was seen to rise while its session ages, so every row carries its turn.
+Retail's share was seen to rise while its session ages, so every row carries its turn and the age of its browsers.
+Of the three arms driven from the chrome a row also says what the new window was when the address was given: initial document, uncommitted initial document,
+loading (three digits), then the entries of the session history. Ours is not reachable there: after the measured turns one more browser of ours, on the first
+launch of its profile and with the engine's trace on, says how long before the request of the page its first page was shown (a negative number: it was not).
 
 Only rows that start with TRIAL leave the machine: numbers and names of arms.
 
-usage: f537.py run <tests of the package> <rounds> <exe> <seal>
+usage: f537.py run <tests of the package> <rounds> <block> <exe> <seal>
 """
 from __future__ import annotations
 
@@ -21,14 +24,18 @@ import platform
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 ARMS = ("ours", "typed", "loaded", "hand")
 IDLE = "const done = arguments[arguments.length - 1]; Services.tm.idleDispatchToMainThread(() => done(true));"
+STATE = ("const b = win.gBrowser.selectedBrowser, c = b.browsingContext, g = c.currentWindowGlobal;"
+         " const state = [g?.isInitialDocument, g?.isUncommittedInitialDocument, b.webProgress.isLoadingDocument]"
+         ".map(v => v === undefined ? '-' : Number(v)).join('') + '/' + (c.sessionHistory ? c.sessionHistory.count : -1); ")
 LOAD = ("win.gBrowser.selectedBrowser.browsingContext.loadURI(Services.io.newURI(arguments[0]), {"
         " triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_IS_LINK,"
-        " referrerInfo: null, hasValidUserGestureActivation: true }); return true;")
+        " referrerInfo: null, hasValidUserGestureActivation: true }); return state;")
 OWN_DISPLAY = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
 
 
@@ -53,9 +60,9 @@ def child(tests: str, exe: str) -> None:
 
 
 class Ours:
-    def __init__(self, tests: str, exe: str, seal: str):
+    def __init__(self, tests: str, exe: str, seal: str, **variables: str):
         self.process = subprocess.Popen([sys.executable, os.path.abspath(__file__), "child", tests, exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        text=True, env=dict(os.environ, INVISIBLE_SEAL_FILE=seal))
+                                        text=True, env=dict(os.environ, INVISIBLE_SEAL_FILE=seal, **variables))
         self.said()                                     # ready
 
     def said(self):
@@ -157,9 +164,9 @@ def _window_of(pids: set) -> int:
     return 0
 
 
-def _road(w, side: dict, url: str, typed: bool) -> int:
+def _road(w, side: dict, url: str, typed: bool):
     """The road of the test of the package up to the keys; the session is brought to the front first, as it is alone on the desktop in the test.
-    Returns 1 if a window of the session was in front when the address was given."""
+    Returns 1 if a window of the session was in front when the address was given, and what the new window was then."""
     from _foreign_window import take_the_front
 
     session, first, pids = side["session"], side["first"], side["pids"]
@@ -177,60 +184,58 @@ def _road(w, side: dict, url: str, typed: bool) -> int:
     session.call("chrome", "WebDriver:ExecuteAsyncScript", {"script": IDLE, "args": []})
     front = int(_owner(_user32().GetForegroundWindow()) in pids)
     if typed:
-        w._chrome(session, "win.gURLBar.focus(); return true;")
+        state = w._chrome(session, STATE + "win.gURLBar.focus(); return state;")
         keys = [{"type": kind, "value": key} for key in [*url, w.ENTER] for kind in ("keyDown", "keyUp")]
         session.call("chrome", "WebDriver:PerformActions", {"actions": [{"type": "key", "id": "keyboard", "actions": keys}]})
     else:
-        w._chrome(session, LOAD, url)
-    return front
+        state = w._chrome(session, STATE + LOAD, url)
+    return front, state
 
 
 def _side(w, session) -> dict:
     return {"session": session, "first": w._windows(session)[0], "pids": _tree(session)}
 
 
-def run(tests: str, rounds: int, exe: str, seal: str) -> None:
-    w = _the_test(tests)
-    from _retail_reference import RetailSession
+def _block(w, tests: str, exe: str, seal: str, package: list, turns: range, age_from: int, counts: dict, fronts: dict) -> None:
+    """Four new browsers, each on the first launch of its profile, and the turns they give."""
+    from _retail_reference import RetailSession, retail_executable
 
     ours = None
     sessions = []
-    counts = {arm: {} for arm in ARMS}
-    fronts = {arm: 0 for arm in ARMS if arm != "ours"}
-    began = time.monotonic()
     try:
         ours = Ours(tests, exe, seal)
-        prefs, variables = of_the_package(exe)          # while the browser of ours is the only one of this copy
-        print("TRIAL " + json.dumps({"cpu": platform.processor(), "cpus": os.cpu_count(), "preferences": len(prefs), "variables": len(variables)}), flush=True)
+        if not package:
+            package.extend(of_the_package(exe))          # while the browser of ours is the only one of this copy
+            print("TRIAL " + json.dumps({"cpu": platform.processor(), "cpus": os.cpu_count(), "preferences": len(package[0]), "variables": len(package[1])}), flush=True)
+        prefs, variables = package
         sides = {}
         for arm in ("typed", "loaded"):
-            opened = w._retail_interface()
-            sides[arm] = _side(w, opened.__enter__())
-            sessions.append(opened)
+            session = RetailSession(retail_executable(), 1.0, prefs=w.BLANK_PREFS, reads_focus=True)
+            session.__enter__()
+            sessions.append(session)
+            sides[arm] = _side(w, session)
         hand = RetailSession(exe, 1.0, prefs={**prefs, **w.BLANK_PREFS}, reads_focus=True)
-        hand.warm = True
         with with_variables(variables):
             hand.__enter__()
         sessions.append(hand)
         sides["hand"] = _side(w, hand)
         orders = list(itertools.permutations(ARMS))
-        for turn in range(rounds):
+        for turn in turns:
             row = {}
             for arm in orders[turn % len(orders)]:
                 if arm == "ours":
                     value = ours.tab()
                 else:
                     with w._serving(w.FIRST) as server:
-                        front = _road(w, sides[arm], server.url("/first"), typed=arm != "loaded")
+                        front, state = _road(w, sides[arm], server.url("/first"), typed=arm != "loaded")
                         value = server.wait(1)[0]
                     row[arm + " front"] = front
+                    row[arm + " state"] = state
                     fronts[arm] += front
                 row[arm] = value
                 counts[arm][value] = counts[arm].get(value, 0) + 1
-            print("TRIAL " + json.dumps({"turn": turn, **row}), flush=True)
+            print("TRIAL " + json.dumps({"turn": turn, "age": turn - age_from, **row}, separators=(",", ":")), flush=True)
     finally:
-        print("TRIAL " + json.dumps({"total": {arm: {str(k): v for k, v in counts[arm].items()} for arm in ARMS},
-                                     "front": fronts, "seconds": round(time.monotonic() - began)}), flush=True)
         for session in reversed(sessions):
             with contextlib.suppress(Exception):        # the rows are out; a session that does not end dies with the machine
                 session.__exit__(None, None, None)
@@ -238,8 +243,55 @@ def run(tests: str, rounds: int, exe: str, seal: str) -> None:
             ours.close()
 
 
+def traced(tests: str, exe: str, seal: str, turns: int) -> None:
+    """One browser of ours with the engine's trace on: per turn, how long before the request of the page the first page of the new tab was shown, and committed."""
+    folder = tempfile.mkdtemp(prefix="f537-trace-")
+    ours = Ours(tests, exe, seal, INVISIBLE_JUGGLER_TRACE_DIR=folder)
+    try:
+        read = 0
+        for turn in range(turns):
+            value = ours.tab()
+            time.sleep(3)                                # the content lines arrive, and the tabs are apart as in the measured turns
+            lines = []
+            for file in sorted(Path(folder).glob("*.jsonl")):
+                for line in file.read_text("utf-8", "replace").splitlines():
+                    with contextlib.suppress(ValueError):
+                        lines.append(json.loads(line))
+            new, read = lines[read:], len(lines)
+
+            def first(where: str, what: str, wanted, new=new) -> float | None:
+                found = [line["t"] for line in new
+                         if line.get("where") == where and line.get("what") == what and wanted(line.get("detail") or {})]
+                return min(found) if found else None
+
+            asked = first("navigations", "onDocumentRequest", lambda d: str(d.get("url", "")).endswith("/first"))
+            shown = first("frame-child", "handleEvent", lambda d: d.get("type") == "pageshow" and d.get("isDocument"))
+            committed = first("frame-tree", "_commit", lambda d: d.get("url") == "about:blank")
+            print("TRIAL " + json.dumps({"traced": turn, "value": value, "lines": len(new),
+                                         "shown before": None if asked is None or shown is None else round(asked - shown),
+                                         "committed before": None if asked is None or committed is None else round(asked - committed)}), flush=True)
+    finally:
+        ours.close()
+
+
+def run(tests: str, rounds: int, block: int, exe: str, seal: str) -> None:
+    w = _the_test(tests)
+
+    package: list = []
+    counts = {arm: {} for arm in ARMS}
+    fronts = {arm: 0 for arm in ARMS if arm != "ours"}
+    began = time.monotonic()
+    try:
+        for start in range(0, rounds, block):
+            _block(w, tests, exe, seal, package, range(start, min(start + block, rounds)), start, counts, fronts)
+    finally:
+        print("TRIAL " + json.dumps({"total": {arm: {str(k): v for k, v in counts[arm].items()} for arm in ARMS},
+                                     "front": fronts, "seconds": round(time.monotonic() - began)}), flush=True)
+    traced(tests, exe, seal, block)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "child":
         child(sys.argv[2], sys.argv[3])
     else:
-        run(os.path.abspath(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5])
+        run(os.path.abspath(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6])
