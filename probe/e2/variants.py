@@ -15,6 +15,7 @@ right are printed, never a text, a file or a count, in an error too.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -42,9 +43,9 @@ VARIANTS = {
     # Firefox says it: with the trace available, and with the tap not started for the times. Texts in the file
     "gp20": (), "gp20nt": (),
 }
-#: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
-AS_BUILT = ()
-TEXTS = {key: key for key in ("gp13nn", "gp17nt", "gp17ntb", "gp17ntbc", "gp17t", "gp18")}
+#: arm -> the key of the data file whose texts it runs. Every arm is named: a variant without texts is an error, never
+#: another variant.
+TEXTS = {"ours": "head", **{key: key for key in VARIANTS if key != "ours"}}
 #: hands out the counts and zeroes them
 COUNTS_OUT = b"\nServices.obs.addObserver(s => { s.QueryInterface(Ci.nsISupportsString).data = JSON.stringify(globalThis.__e2n || {}); globalThis.__e2n = {}; }, 'e2-fn');\n"
 
@@ -99,6 +100,16 @@ def copy_with(engine, folder, edits, private):
     return archives, found
 
 
+def fingerprint(folder):
+    """A digest of every file of the engine's JavaScript in every archive of the copy, as it stands after the edits."""
+    digest = hashlib.sha256()
+    for archive in sorted(folder.rglob("omni.ja")):
+        for name, body in sorted(entries(archive.read_bytes())):
+            if "juggler" in name.split("/"):
+                digest.update(name.encode("utf-8") + b"\0" + hashlib.sha256(body).digest())
+    return digest.hexdigest()[:16]
+
+
 def counted(folder):
     """The counters in the parent's files of the driver, in every archive of the copy: how many functions have one."""
     total, heard = 0, False
@@ -148,10 +159,19 @@ def main():
         print("head: non applicato (%s)" % type(error).__name__)
         sys.exit(1)
     refused = False
+    # the arms of the whole table, those of other jobs too: two names, one set of texts, is one arm run twice
+    named = {}
+    for variant, edits in VARIANTS.items():
+        named.setdefault(repr((texts[TEXTS[variant]], edits)), []).append(variant)
+    for same in named.values():
+        if len(same) > 1:
+            print("FINGERPRINT same: %s" % " ".join(same))
+            refused = True
+    prints = {}
     for variant, edits in VARIANTS.items():
         if only and variant not in only:
             continue
-        private = () if variant in AS_BUILT else texts[TEXTS.get(variant, "head")]
+        private = texts[TEXTS[variant]]
         try:
             archives, found = copy_with(engine, copies / variant, [*private, *edits], bool(private))
             right = archives == 1 and all(found.get((file, text), 0) == times for file, text, _, times in private)
@@ -163,6 +183,9 @@ def main():
             refused = refused or not right
         public = [found.get((file, text), 0) for file, text, _, _ in edits]
         print("VARIANT %s: archives written %d, texts found %s" % (variant, archives, public))
+        applied = fingerprint(copies / variant)
+        print("FINGERPRINT %s %s" % (variant, applied))
+        prints.setdefault(applied, []).append(variant)
         if variant == "gp5n":
             try:
                 print("VARIANT gp5n: counted functions %d" % counted(copies / variant))
@@ -170,6 +193,10 @@ def main():
                 print("head: non applicato (%s)" % type(error).__name__)
                 sys.exit(1)
         refused = refused or archives != 1 or public != [times for _, _, _, times in edits]
+    for same in prints.values():
+        if len(same) > 1:
+            print("FINGERPRINT same: %s" % " ".join(same))
+            refused = True
     release = os.environ.get("INVPW_RETAIL_FIREFOX")
     if release:
         try:

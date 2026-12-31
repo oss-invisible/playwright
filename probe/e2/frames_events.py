@@ -483,7 +483,12 @@ def cold_page(path, query, port):
                            "<script>throw new Error('boom-'+new URLSearchParams(location.search).get('who'))</script>"),
         "/cold-left-other": "<p>other</p>",
         "/cold-warn": ("<script>console.log('L w-before')</script><script>function f(){return;\n1}</script>"
-                       "<script>console.log('L w-after');throw new Error('boom-w')</script>"),
+                       # 5 ms of work before the line: the warning of the script before is a millisecond older than it
+                       "<script>{const t=performance.now();while(performance.now()-t<5);}console.log('L w-after');"
+                       "throw new Error('boom-w')</script>"),
+        # the warning comes from a later task than the first line, and the last line from a later one still
+        "/cold-warn-late": ("<script>console.log('L w-one');setTimeout(()=>{eval('(function g(){return;\\n2})')},100);"
+                            "setTimeout(()=>console.log('L w-two'),300);</script>"),
         "/cold-timer": "<script>setTimeout(()=>console.log('timer-top'),3000);</script>" + framed("cold-timer-sub"),
         "/cold-timer-sub": "<script>setTimeout(()=>console.log('timer-sub'),3000);</script><p>t</p>",
         "/cold-position": ("<script>window.watched=0;window.sub=[];addEventListener('message',e=>{window.sub.push(e.data)});" + at_of +
@@ -743,10 +748,14 @@ def cold_ends(path, leave):
     return body
 
 
-def cold_warn(leave):
-    """A warning of the engine between two lines of the page, in the order the client keeps them."""
+def cold_warn(leave, path="/cold-warn", listen=False):
+    """A warning of the engine between two lines of the page, in the order the client keeps them; with ``listen``, also
+    in the order a client that listens from the start hears them."""
     def body(page, base, said):
-        page.goto(base + "/cold-warn")
+        heard = []
+        if listen:
+            page.on("console", lambda m: heard.append("%s/%s" % (m.type, mine(m.text))))
+        page.goto(base + path)
         page.wait_for_timeout(SETTLE_MS)
         how = {}
         if leave:
@@ -755,6 +764,8 @@ def cold_warn(leave):
             how = {"filter": "all"}
         said.append("all:%s" % told(lambda: ["%s/%s" % (m.type, mine(m.text)) for m in page.console_messages(**how)]).replace(" ", "_"))
         said.append("errors:%s" % told(lambda: sorted(mine(e.message) for e in page.page_errors(**how))).replace(" ", ""))
+        if listen:
+            said.append("heard:%s" % str(heard).replace(" ", "_"))
     return body
 
 
@@ -776,7 +787,8 @@ ALONE = {"dialog_line": lambda browser, base: dialog_line(browser, base, "/dialo
          "cold_timer": cold(cold_timer), "cold_buffered": cold(cold_buffered), "cold_two": cold(cold_two),
          "cold_left": cold(cold_left), "cold_gone": cold(cold_gone),
          "cold_left_heard": cold(cold_ends("/cold-left", False)), "cold_gone_heard": cold(cold_ends("/cold-gone", True)),
-         "cold_warn": cold(cold_warn(False)), "cold_warn_gone": cold(cold_warn(True))}
+         "cold_warn": cold(cold_warn(False)), "cold_warn_gone": cold(cold_warn(True)),
+         "cold_warn_heard": cold(cold_warn(False, listen=True)), "cold_warn_late": cold(cold_warn(False, "/cold-warn-late"))}
 
 
 #: scene -> what the client does after the first goto has settled; a scene without one only waits

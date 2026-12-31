@@ -1,8 +1,9 @@
 name: probe-e1-latency
 
-# Where the milliseconds of twenty mute frames are (gp13nn, gp17 with the tap off, the same with one scan at the
-# pagehide of the root, with and without WebNavigation, the release) and who has each page error of a document (gp17 and
-# gp17 with that scan and one listener for the errors, traced, against Playwright as published).
+# Twenty mute frames with a copy that reads nothing from the console service when a document ends (gp20nt, against
+# gp17 with the tap off, the same with one scan at the pagehide of the root, and the release), who makes the actor of a
+# quiet document, the page errors of gp20 against Playwright as published and against the build of today, and the
+# order of a warning between two lines. Every copy prints the fingerprint of its files: two equal ones are red.
 
 on:
   push:
@@ -22,7 +23,7 @@ env:
   WRAPPER_REF: a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: ea2fb5e3952542fceabbc30b7d533a133f9e41fc
+  VARIANTS_SHA: 97c6f5b96d510a5bb03542d974645c76120daa7e
 
 jobs:
   trials:
@@ -32,13 +33,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # a diagnosis, not a measure: who makes the driver's actor, and a larger sample of one scene
-        scenario: [frame-many, events]
+        scenario: [frame-many, frame-second, events]
         leg: [win-x86_64, linux-x86_64]
-        machine: [1]
+        machine: [1, 2, 3]
         exclude:
-          - scenario: frame-many
-            leg: win-x86_64
+          - leg: linux-x86_64
+            machine: 2
+          - leg: linux-x86_64
+            machine: 3
+          - scenario: events
+            machine: 2
+          - scenario: events
+            machine: 3
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -151,7 +157,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp20|gp20nt|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp20|gp20nt|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp20|gp20nt) [0-9a-f]{16}|FINGERPRINT same: (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp20|gp20nt)( (ours|gp13nn|gp17nt|gp17ntb|gp17ntbc|gp17t|gp18|gp20|gp20nt))+)\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -177,12 +183,12 @@ jobs:
         timeout-minutes: 14
         shell: bash
         run: |
+          set -uo pipefail
+          set +e
           mkdir -p "$RUNNER_TEMP/e1-diag"
           diag="$RUNNER_TEMP/e1-diag"
           if [ "$RUNNER_OS" = Windows ]; then diag="$(cygpath -w "$diag")"; fi
           export INVISIBLE_JUGGLER_TRACE_DIR="$diag"
-          set -uo pipefail
-          set +e
           cmd=(python probe/e2/parts.py --scenario ${{ matrix.scenario }} --machine ${{ matrix.machine }} --smoke)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1
@@ -198,7 +204,7 @@ jobs:
         shell: bash
         run: python -I probe/e2/diag.py "$RUNNER_TEMP"/e1-diag
       - name: The measure
-        if: ${{ false }}
+        if: ${{ !startsWith(matrix.scenario, 'events') }}
         timeout-minutes: 18
         shell: bash
         run: |
@@ -221,7 +227,7 @@ jobs:
           done
           exit $code
       - name: The rows
-        if: ${{ false }}
+        if: always() && !startsWith(matrix.scenario, 'events')
         shell: bash
         run: |
           set -uo pipefail
@@ -231,42 +237,48 @@ jobs:
           # where each thread was, if a step ran long: file names, line numbers and function names only
           grep -aE '^(Thread |Current thread )|^  File "[^"]+", line [0-9]+ in [A-Za-z0-9_<>]+.?$' "$RUNNER_TEMP/stacks.txt" | tail -n 80 || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: ${{ false }}
+        if: always() && !startsWith(matrix.scenario, 'events')
         with:
           name: ${{ github.job }}-${{ matrix.scenario }}-${{ matrix.leg }}-${{ matrix.machine }}
           path: probe.log
-      - name: One traced round
+      - name: A short round of the events first
         if: startsWith(matrix.scenario, 'events')
-        timeout-minutes: 4
+        timeout-minutes: 3
         env:
           E2_LISTEN: "1"
           E2_ROUNDS: "1"
-          E2_SCENES: cold_gone cold_warn
+          E2_SCENES: cold_warn cold_gone
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 150s python probe/e2/frames_events.py "$VARIANTS_DIR" gp20t)
+          cmd=(timeout 150s python probe/e2/frames_events.py "$VARIANTS_DIR" gp20 gp20t ours stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           else
             dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           fi
-          echo "EVENTS rows: $(grep -c '^EVENTS ' "$RUNNER_TEMP/smoke.out"), trace rows: $(grep -cE '^EVENTS (who|chain) ' "$RUNNER_TEMP/smoke.out")"
-          grep '^EVENTS launch ' "$RUNNER_TEMP/smoke.out" || true
-          tmp="${TEMP:-/tmp}"
-          if [ "$RUNNER_OS" = Windows ]; then tmp="$(cygpath -u "$tmp")"; fi
-          python -I probe/e2/diag.py "$tmp"/e1-trace-* | tail -n 40
-      - name: The warning between two lines, many times
+          grep '^EVENTS ' "$RUNNER_TEMP/smoke.out" | grep -vE '^EVENTS (who|chain) ' > smoke.log || true
+          cut -c1-600 smoke.log
+          echo "EVENTS rows: $(wc -l < smoke.log), trace rows: $(grep -cE '^EVENTS (who|chain) ' "$RUNNER_TEMP/smoke.out" || true)"
+          # red: a copy that did not start, or a traced copy that told nothing
+          red=0
+          if grep -q '^EVENTS launch ' smoke.log; then echo "RED launch"; red=1; fi
+          for copy in gp20t; do
+            if ! grep -q "^EVENTS chain cold_gone $copy " "$RUNNER_TEMP/smoke.out"; then echo "RED trace $copy"; red=1; fi
+          done
+          [ "$red" = 0 ]
+      - name: The events a client hears
+        # also after a red short round: the rows are the measure
         if: ${{ !cancelled() && startsWith(matrix.scenario, 'events') }}
-        timeout-minutes: 16
+        timeout-minutes: 19
         env:
           E2_LISTEN: "1"
-          E2_ROUNDS: "20"
-          E2_SCENES: cold_warn cold_warn_gone
+          E2_ROUNDS: "4"
+          E2_SCENES: cold_wlines cold_pageerror cold_syntax cold_buffered cold_two removed_line dialog_line dialog_line_sub cold_left cold_gone cold_left_heard cold_gone_heard cold_warn cold_warn_gone cold_warn_heard cold_warn_late
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 15m python probe/e2/frames_events.py "$VARIANTS_DIR" gp20 ours stock)
+          cmd=(timeout 18m python probe/e2/frames_events.py "$VARIANTS_DIR" gp20 gp20t ours stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else
@@ -274,9 +286,30 @@ jobs:
           fi
           # only the EVENTS rows (numbers, names and paths of the pages of the script) leave the machine
           grep '^EVENTS ' "$RUNNER_TEMP/events.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > events.log || true
-          cut -c1-600 events.log
+          grep -E '^EVENTS compare(-stock)? ' events.log || true
           echo "EVENTS rows: $(wc -l < events.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/events.out" || true)"
           [ -s events.log ]
+      - name: The warning between two lines, many times
+        if: ${{ !cancelled() && startsWith(matrix.scenario, 'events') }}
+        timeout-minutes: 17
+        env:
+          E2_LISTEN: "1"
+          E2_ROUNDS: "20"
+          E2_SCENES: cold_warn cold_warn_gone cold_warn_heard cold_warn_late
+        shell: bash
+        run: |
+          set -uo pipefail
+          cmd=(timeout 16m python probe/e2/frames_events.py "$VARIANTS_DIR" gp20 ours stock)
+          if [ "$RUNNER_OS" = Windows ]; then
+            "${cmd[@]}" > "$RUNNER_TEMP/warn.out" 2>&1 || true
+          else
+            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/warn.out" 2>&1 || true
+          fi
+          grep '^EVENTS ' "$RUNNER_TEMP/warn.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > warn.log || true
+          cut -c1-600 warn.log
+          echo "EVENTS rows: $(wc -l < warn.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/warn.out" || true)"
+          sed -E 's/^EVENTS /EVENTS many /' warn.log >> events.log
+          [ -s warn.log ]
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && startsWith(matrix.scenario, 'events')
         with:
