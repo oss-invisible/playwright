@@ -1,18 +1,23 @@
-"""F537: the share of new pages whose first script reads history.length 2, by four roads, turn by turn.
+"""F537 and F556: what the first script of a new page reads of history, with and without the address ``newPage`` gives the new window.
 
-The arms, one browser each, each giving one new window per turn; every browser is on the FIRST launch of its profile and all four are new every block:
+The arms, one browser each, each giving one new window per turn; every browser is on the FIRST launch of its profile and all are new every block:
 - ours: the newer engine, a new page of the client and a goto;
+- nouri: the same engine with one line of its driver changed (the new window is given no address), driven the same way;
 - typed: retail, a new window by Firefox's own OpenBrowserWindow and the address typed in its bar, as the test of the package does;
-- loaded: retail, the same new window, navigated from the chrome by the call Playwright's driver makes for a goto;
-- hand: our newer engine with the preferences and variables of the package, driven as retail is in ``typed``.
-Retail's share was seen to rise while its session ages, so every row carries its turn and the age of its browsers.
-Of the three arms driven from the chrome a row also says what the new window was when the address was given: initial document, uncommitted initial document,
-loading (three digits), then the entries of the session history. Ours is not reachable there: after the measured turns one more browser of ours, on the first
-launch of its profile and with the engine's trace on, says how long before the request of the page its first page was shown (a negative number: it was not).
+- loaded: retail, the same new window, navigated from the chrome by the call Playwright's driver makes for a goto.
+A value is ``history.length`` and the type of the navigation entry, as the first script reads them. Of the two arms of ours a row also says the milliseconds
+of ``new_page`` and of ``goto``; of the two driven from the chrome, what the new window was when the address was given: initial document, uncommitted initial
+document, loading (three digits), then the entries of the session history.
+
+``premise`` asks, before the measure, whether a new page of the copy opens at all, and reads in retail what a window opened the way the driver opens one is,
+with and without the address.
 
 Only rows that start with TRIAL leave the machine: numbers and names of arms.
 
-usage: f537.py run <tests of the package> <rounds> <block> <exe> <seal>
+usage: f537.py copy <engine folder> <folder of the copy>
+       f537.py premise <tests of the package> <exe> <seal> <exe of the copy> <seal of the copy>
+       f537.py run <tests of the package> <rounds> <block> <exe> <seal> <exe of the copy> <seal of the copy>
+       f537.py outcomes <name of the engine> <junit report>
 """
 from __future__ import annotations
 
@@ -21,14 +26,18 @@ import itertools
 import json
 import os
 import platform
-import re
+import queue
 import subprocess
 import sys
-import tempfile
+import threading
 import time
 from pathlib import Path
 
-ARMS = ("ours", "typed", "loaded", "hand")
+ARMS = ("ours", "nouri", "typed", "loaded")
+OURS = ("ours", "nouri")
+WINDOWS = os.name == "nt"
+#: The Enter key of WebDriver.
+ENTER = "\ue007"
 IDLE = "const done = arguments[arguments.length - 1]; Services.tm.idleDispatchToMainThread(() => done(true));"
 STATE = ("const b = win.gBrowser.selectedBrowser, c = b.browsingContext, g = c.currentWindowGlobal;"
          " const state = [g?.isInitialDocument, g?.isUncommittedInitialDocument, b.webProgress.isLoadingDocument]"
@@ -36,13 +45,44 @@ STATE = ("const b = win.gBrowser.selectedBrowser, c = b.browsingContext, g = c.c
 LOAD = ("win.gBrowser.selectedBrowser.browsingContext.loadURI(Services.io.newURI(arguments[0]), {"
         " triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_IS_LINK,"
         " referrerInfo: null, hasValidUserGestureActivation: true }); return state;")
-OWN_DISPLAY = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+#: A browser window as the driver's ``newPage`` opens one; the argument says whether it is given the address.
+OPEN = ("const a = Cc['@mozilla.org/array;1'].createInstance(Ci.nsIMutableArray);"
+        " if (arguments[0]) { const s = Cc['@mozilla.org/supports-string;1'].createInstance(Ci.nsISupportsString); s.data = 'about:blank'; a.appendElement(s); }"
+        " else a.appendElement(null);"
+        " for (let i = 1; i < 5; i++) a.appendElement(null);"
+        " const u = Cc['@mozilla.org/supports-PRUint32;1'].createInstance(Ci.nsISupportsPRUint32); u.data = 0; a.appendElement(u);"
+        " a.appendElement(null); a.appendElement(null); a.appendElement(Services.scriptSecurityManager.getSystemPrincipal());"
+        " Services.ww.openWindow(null, 'chrome://browser/content/browser.xhtml', '_blank', 'chrome,dialog=no,all', a); return true;")
 
 
 def _the_test(tests: str):
     sys.path.insert(0, tests)
     import test_what_was_withdrawn_reads_as_a_real_firefox_e2e as module
     return module
+
+
+def _first_page(w) -> dict:
+    return {"/first": "<!doctype html><meta charset=utf-8><title>f</title><script>"
+                      "const seen = history.length + ' ' + performance.getEntriesByType('navigation')[0].type;\n" + w.TELL
+                      + "\naddEventListener('load', () => tell(seen));</script>"}
+
+
+def _windows(session) -> list:
+    reply = session.call("chrome", "WebDriver:GetWindowHandles", {})
+    return reply["value"] if isinstance(reply, dict) else reply
+
+
+def _switch_to(session, window: str) -> None:
+    session.call("chrome", "WebDriver:SwitchToWindow", {"handle": window, "name": window, "focus": True})
+
+
+def _a_desktop():
+    """On Linux a real window manager on the display, so that a new window is in front as on a desktop."""
+    if WINDOWS:
+        return contextlib.nullcontext()
+    from _x_window_frame import a_window_manager
+
+    return a_window_manager(os.environ["DISPLAY"])
 
 
 def child(tests: str, exe: str) -> None:
@@ -54,30 +94,49 @@ def child(tests: str, exe: str) -> None:
         for line in sys.stdin:
             if line.strip() != "tab":
                 break
-            with w._serving(w.FIRST) as server, w._client_page(browser) as page:
+            began = time.monotonic()
+            with w._serving(_first_page(w)) as server, w._client_page(browser) as page:
+                opened = time.monotonic()
+                url = page.url
+                print("R opened", flush=True)
+                asked = time.monotonic()
                 page.goto(server.url("/first"))
-                print("R %s" % json.dumps(server.wait(1)[0]), flush=True)
+                done = time.monotonic()
+                print("R {}".format(json.dumps({"value": server.wait(1)[0], "url": url, "new": round((opened - began) * 1000), "goto": round((done - asked) * 1000)})),
+                      flush=True)
 
 
 class Ours:
-    def __init__(self, tests: str, exe: str, seal: str, **variables: str):
+    def __init__(self, tests: str, exe: str, seal: str):
         self.process = subprocess.Popen([sys.executable, os.path.abspath(__file__), "child", tests, exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        text=True, env=dict(os.environ, INVISIBLE_SEAL_FILE=seal, **variables))
-        self.said()                                     # ready
+                                        text=True, env=dict(os.environ, INVISIBLE_SEAL_FILE=seal))
+        self.lines: queue.Queue = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+        self.said(120)                                   # ready
 
-    def said(self):
+    def _read(self) -> None:
+        for line in self.process.stdout:
+            self.lines.put(line)
+        self.lines.put(None)
+
+    def said(self, seconds: float):
+        deadline = time.monotonic() + seconds
         while True:
-            line = self.process.stdout.readline()
-            if not line:
-                raise RuntimeError("the process of one of our browsers ended, exit %s" % self.process.wait())
+            try:
+                line = self.lines.get(timeout=max(deadline - time.monotonic(), 0.1))
+            except queue.Empty:
+                raise TimeoutError("no answer") from None
+            if line is None:
+                raise RuntimeError(f"the process of one of our browsers ended, exit {self.process.wait()}")
             if line.startswith("R "):
                 word = line[2:].strip()
-                return word if word == "ready" else json.loads(word)
+                return word if word in ("ready", "opened") else json.loads(word)
 
-    def tab(self):
+    def tab(self, seconds: float = 60):
         self.process.stdin.write("tab\n")
         self.process.stdin.flush()
-        return self.said()
+        self.said(seconds)                               # opened
+        return self.said(seconds)
 
     def close(self) -> None:
         if self.process.poll() is None:
@@ -85,36 +144,14 @@ class Ours:
             self.process.stdin.close()
             self.process.wait(120)
 
+    def kill(self) -> None:
+        import psutil
 
-def of_the_package(exe: str):
-    """The preferences in ``user.js`` of the browser ``ours`` runs, and what its environment has more than ours. Neither is ever printed."""
-    import psutil
-
-    under = os.path.normcase(os.path.realpath(Path(exe).parent)) + os.sep
-    for process in psutil.process_iter(["exe", "cmdline"]):
-        found, line = process.info["exe"], process.info["cmdline"] or []
-        if (found and os.path.normcase(os.path.realpath(found)).startswith(under) and "-contentproc" not in line
-                and "-profile" in line[:-1]):
-            text = Path(line[line.index("-profile") + 1], "user.js").read_text("utf-8")
-            prefs = dict(json.loads("[%s]" % inner) for inner in re.findall(r"^user_pref\((.*)\);\r?$", text, re.M))
-            variables = {name: value for name, value in process.environ().items()
-                         if os.environ.get(name) != value and name not in OWN_DISPLAY}
-            return prefs, variables
-    raise RuntimeError("the browser of ours was not found")
-
-
-@contextlib.contextmanager
-def with_variables(variables):
-    before = {name: os.environ.get(name) for name in variables}
-    os.environ.update(variables)
-    try:
-        yield
-    finally:
-        for name, value in before.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
+        with contextlib.suppress(psutil.NoSuchProcess):
+            root = psutil.Process(self.process.pid)
+            for process in [*root.children(recursive=True), root]:
+                with contextlib.suppress(psutil.NoSuchProcess):
+                    process.kill()
 
 
 def _tree(session) -> set:
@@ -164,28 +201,38 @@ def _window_of(pids: set) -> int:
     return 0
 
 
-def _road(w, side: dict, url: str, typed: bool):
-    """The road of the test of the package up to the keys; the session is brought to the front first, as it is alone on the desktop in the test.
-    Returns 1 if a window of the session was in front when the address was given, and what the new window was then."""
-    from _foreign_window import take_the_front
-
-    session, first, pids = side["session"], side["first"], side["pids"]
-    w._switch_to(session, first)
+def _one_window(w, side: dict) -> None:
+    session = side["session"]
+    _switch_to(session, side["first"])
     w._chrome(session, "for (const other of [...Services.wm.getEnumerator('navigator:browser')].slice(1)) other.close(); return true;")
     w._wait_chrome(session, "return [...Services.wm.getEnumerator('navigator:browser')].length === 1;")
-    window = _window_of(pids)
-    assert window and take_the_front(window), "blocked: the session did not get the front"
-    before = set(w._windows(session))
-    w._chrome(session, "win.OpenBrowserWindow(); return true;")
-    assert w.wait_until(lambda: len(set(w._windows(session)) - before) == 1, w.DEADLINE_S, lambda: time.sleep(0.05)), "blocked: no new window"
-    w._switch_to(session, (set(w._windows(session)) - before).pop())
+
+
+def _new_window(w, session, script: str, *args) -> None:
+    before = set(_windows(session))
+    w._chrome(session, script, *args)
+    assert w.wait_until(lambda: len(set(_windows(session)) - before) == 1, w.DEADLINE_S, lambda: time.sleep(0.05)), "blocked: no new window"
+    _switch_to(session, (set(_windows(session)) - before).pop())
+
+
+def _road(w, side: dict, url: str, typed: bool):
+    """The road of the test of the package up to the keys; on Windows the session is brought to the front first, as it is alone on the desktop in the
+    test. Returns 1 if a window of the session was in front when the address was given (-1 where it is not asked), and what the new window was then."""
+    session = side["session"]
+    _one_window(w, side)
+    if WINDOWS:
+        from _foreign_window import take_the_front
+
+        window = _window_of(side["pids"])
+        assert window and take_the_front(window), "blocked: the session did not get the front"
+    _new_window(w, session, "win.OpenBrowserWindow(); return true;")
     w._wait_chrome(session, "return !!win.gBrowserInit && win.gBrowserInit.delayedStartupFinished && win.gBrowser.tabs.length === 1"
                             " && !win.gBrowser.selectedTab.hasAttribute('busy') && win.gBrowser.selectedBrowser.currentURI.spec === 'about:blank';")
     session.call("chrome", "WebDriver:ExecuteAsyncScript", {"script": IDLE, "args": []})
-    front = int(_owner(_user32().GetForegroundWindow()) in pids)
+    front = int(_owner(_user32().GetForegroundWindow()) in side["pids"]) if WINDOWS else -1
     if typed:
         state = w._chrome(session, STATE + "win.gURLBar.focus(); return state;")
-        keys = [{"type": kind, "value": key} for key in [*url, w.ENTER] for kind in ("keyDown", "keyUp")]
+        keys = [{"type": kind, "value": key} for key in [*url, ENTER] for kind in ("keyDown", "keyUp")]
         session.call("chrome", "WebDriver:PerformActions", {"actions": [{"type": "key", "id": "keyboard", "actions": keys}]})
     else:
         state = w._chrome(session, STATE + LOAD, url)
@@ -193,45 +240,82 @@ def _road(w, side: dict, url: str, typed: bool):
 
 
 def _side(w, session) -> dict:
-    return {"session": session, "first": w._windows(session)[0], "pids": _tree(session)}
+    return {"session": session, "first": _windows(session)[0], "pids": _tree(session) if WINDOWS else set()}
 
 
-def _block(w, tests: str, exe: str, seal: str, package: list, turns: range, age_from: int, counts: dict, fronts: dict) -> None:
-    """Four new browsers, each on the first launch of its profile, and the turns they give."""
+def _retail(w):
     from _retail_reference import RetailSession, retail_executable
 
-    ours = None
+    session = RetailSession(retail_executable(), 1.0, prefs=w.BLANK_PREFS, reads_focus=True)
+    session.__enter__()
+    return session
+
+
+def premise(tests: str, exe: str, seal: str, copy_exe: str, copy_seal: str) -> int:
+    w = _the_test(tests)
+    with _a_desktop():
+        return _premise(w, tests, exe, seal, copy_exe, copy_seal)
+
+
+def _premise(w, tests: str, exe: str, seal: str, copy_exe: str, copy_seal: str) -> int:
+    session = _retail(w)
+    try:
+        side = _side(w, session)
+        for given in (True, False, True, False):
+            _one_window(w, side)
+            _new_window(w, session, OPEN, given)
+            w._wait_chrome(session, "return !!win.gBrowserInit && win.gBrowserInit.delayedStartupFinished;")
+            session.call("chrome", "WebDriver:ExecuteAsyncScript", {"script": IDLE, "args": []})
+            time.sleep(2)                                # whatever the window loads of itself has ended
+            said = w._chrome(session, STATE + "return [b.remoteType, state, b.currentURI.spec, !!win.gURLBar.focused];")
+            print("TRIAL " + json.dumps({"retail window given the address": given, "process, state, address, bar focused": said}), flush=True)
+    finally:
+        with contextlib.suppress(Exception):
+            session.__exit__(None, None, None)
+    code = 0
+    for arm, program, sealed in (("ours", exe, seal), ("nouri", copy_exe, copy_seal)):
+        browser = Ours(tests, program, sealed)
+        try:
+            for turn in range(3):
+                print("TRIAL " + json.dumps({"premise": arm, "turn": turn, **browser.tab()}), flush=True)
+            browser.close()
+        except (TimeoutError, RuntimeError) as failure:
+            print("TRIAL " + json.dumps({"premise": arm, "new_page or goto": type(failure).__name__}), flush=True)
+            code = code or (3 if arm == "nouri" else 1)
+        finally:
+            browser.kill()
+    return code
+
+
+def _block(w, tests: str, programs: dict, arms: tuple, turns: range, age_from: int, counts: dict, fronts: dict) -> None:
+    """New browsers, each on the first launch of its profile, and the turns they give."""
+    ours: dict = {}
     sessions = []
     try:
-        ours = Ours(tests, exe, seal)
-        if not package:
-            package.extend(of_the_package(exe))          # while the browser of ours is the only one of this copy
-            print("TRIAL " + json.dumps({"cpu": platform.processor(), "cpus": os.cpu_count(), "preferences": len(package[0]), "variables": len(package[1])}), flush=True)
-        prefs, variables = package
+        for arm in arms:
+            if arm in OURS:
+                ours[arm] = Ours(tests, *programs[arm])
         sides = {}
         for arm in ("typed", "loaded"):
-            session = RetailSession(retail_executable(), 1.0, prefs=w.BLANK_PREFS, reads_focus=True)
-            session.__enter__()
-            sessions.append(session)
-            sides[arm] = _side(w, session)
-        hand = RetailSession(exe, 1.0, prefs={**prefs, **w.BLANK_PREFS}, reads_focus=True)
-        with with_variables(variables):
-            hand.__enter__()
-        sessions.append(hand)
-        sides["hand"] = _side(w, hand)
-        orders = list(itertools.permutations(ARMS))
+            sessions.append(_retail(w))
+            sides[arm] = _side(w, sessions[-1])
+        orders = list(itertools.permutations(arms))
         for turn in turns:
             row = {}
             for arm in orders[turn % len(orders)]:
-                if arm == "ours":
-                    value = ours.tab()
+                if arm in OURS:
+                    said = ours[arm].tab()
+                    value = said["value"]
+                    row[arm + " ms"] = [said["new"], said["goto"]]
+                    if said["url"] != "about:blank":
+                        row[arm + " url"] = said["url"][:40]
                 else:
-                    with w._serving(w.FIRST) as server:
-                        front, state = _road(w, sides[arm], server.url("/first"), typed=arm != "loaded")
+                    with w._serving(_first_page(w)) as server:
+                        front, state = _road(w, sides[arm], server.url("/first"), typed=arm == "typed")
                         value = server.wait(1)[0]
                     row[arm + " front"] = front
                     row[arm + " state"] = state
-                    fronts[arm] += front
+                    fronts[arm] += max(front, 0)
                 row[arm] = value
                 counts[arm][value] = counts[arm].get(value, 0) + 1
             print("TRIAL " + json.dumps({"turn": turn, "age": turn - age_from, **row}, separators=(",", ":")), flush=True)
@@ -239,59 +323,61 @@ def _block(w, tests: str, exe: str, seal: str, package: list, turns: range, age_
         for session in reversed(sessions):
             with contextlib.suppress(Exception):        # the rows are out; a session that does not end dies with the machine
                 session.__exit__(None, None, None)
-        if ours is not None:
-            ours.close()
+        for browser in ours.values():
+            with contextlib.suppress(Exception):
+                browser.close()
+            browser.kill()
 
 
-def traced(tests: str, exe: str, seal: str, turns: int) -> None:
-    """One browser of ours with the engine's trace on: per turn, how long before the request of the page the first page of the new tab was shown, and committed."""
-    folder = tempfile.mkdtemp(prefix="f537-trace-")
-    ours = Ours(tests, exe, seal, INVISIBLE_JUGGLER_TRACE_DIR=folder)
-    try:
-        read = 0
-        for turn in range(turns):
-            value = ours.tab()
-            time.sleep(3)                                # the content lines arrive, and the tabs are apart as in the measured turns
-            lines = []
-            for file in sorted(Path(folder).glob("*.jsonl")):
-                for line in file.read_text("utf-8", "replace").splitlines():
-                    with contextlib.suppress(ValueError):
-                        lines.append(json.loads(line))
-            new, read = lines[read:], len(lines)
-
-            def first(where: str, what: str, wanted, new=new) -> float | None:
-                found = [line["t"] for line in new
-                         if line.get("where") == where and line.get("what") == what and wanted(line.get("detail") or {})]
-                return min(found) if found else None
-
-            asked = first("navigations", "onDocumentRequest", lambda d: str(d.get("url", "")).endswith("/first"))
-            shown = first("frame-child", "handleEvent", lambda d: d.get("type") == "pageshow" and d.get("isDocument"))
-            committed = first("frame-tree", "_commit", lambda d: d.get("url") == "about:blank")
-            print("TRIAL " + json.dumps({"traced": turn, "value": value, "lines": len(new),
-                                         "shown before": None if asked is None or shown is None else round(asked - shown),
-                                         "committed before": None if asked is None or committed is None else round(asked - committed)}), flush=True)
-    finally:
-        ours.close()
-
-
-def run(tests: str, rounds: int, block: int, exe: str, seal: str) -> None:
+def run(tests: str, rounds: int, block: int, exe: str, seal: str, copy_exe: str, copy_seal: str) -> None:
     w = _the_test(tests)
-
-    package: list = []
-    counts = {arm: {} for arm in ARMS}
-    fronts = {arm: 0 for arm in ARMS if arm != "ours"}
+    arms = tuple(arm for arm in ARMS if arm != "nouri" or os.environ.get("NOURI") != "0")
+    programs = {"ours": (exe, seal), "nouri": (copy_exe, copy_seal)}
+    counts = {arm: {} for arm in arms}
+    fronts = {arm: 0 for arm in arms if arm not in OURS}
     began = time.monotonic()
+    print("TRIAL " + json.dumps({"cpu": platform.processor(), "cpus": os.cpu_count(), "arms": arms}), flush=True)
     try:
-        for start in range(0, rounds, block):
-            _block(w, tests, exe, seal, package, range(start, min(start + block, rounds)), start, counts, fronts)
+        with _a_desktop():
+            for start in range(0, rounds, block):
+                _block(w, tests, programs, arms, range(start, min(start + block, rounds)), start, counts, fronts)
     finally:
-        print("TRIAL " + json.dumps({"total": {arm: {str(k): v for k, v in counts[arm].items()} for arm in ARMS},
-                                     "front": fronts, "seconds": round(time.monotonic() - began)}), flush=True)
-    traced(tests, exe, seal, block)
+        print("TRIAL " + json.dumps({"total": counts, "front": fronts, "seconds": round(time.monotonic() - began)}), flush=True)
+
+
+def copy(engine: str, folder: str) -> int:
+    """The copy of the engine under test with the edits of the arm ``nouri``, whose texts are in the file named by ``VARIANTS_FILE``."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e2"))
+    import variants
+
+    edits = json.loads(Path(os.environ["VARIANTS_FILE"]).read_text("utf-8"))["nouri"]
+    archives, found = variants.copy_with(Path(engine), Path(folder), edits, True)
+    good = archives == 1 and all(found.get((file, text), 0) == times for file, text, _, times in edits)
+    print("TRIAL " + json.dumps({"copy": "nouri", "counts": "ok" if good else "differ"}), flush=True)
+    return 0 if good else 1
+
+
+def outcomes(engine: str, report: str) -> int:
+    """One row for every test of a junit report: its name and how it ended; red if the report has no test."""
+    from xml.etree import ElementTree
+
+    rows = 0
+    for case in ElementTree.parse(report).getroot().iter("testcase"):
+        ended = next((child.tag for child in case if child.tag in ("failure", "error", "skipped")), "passed")
+        print("TRIAL e2e {} {} {}::{}".format(engine, ended, case.get("classname", "").rsplit(".", 1)[-1], case.get("name")))
+        rows += 1
+    return 0 if rows else 1
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "child":
-        child(sys.argv[2], sys.argv[3])
+    what, rest = sys.argv[1], sys.argv[2:]
+    if what == "child":
+        child(rest[0], rest[1])
+    elif what == "copy":
+        sys.exit(copy(rest[0], rest[1]))
+    elif what == "outcomes":
+        sys.exit(outcomes(*rest))
+    elif what == "premise":
+        sys.exit(premise(os.path.abspath(rest[0]), *rest[1:]))
     else:
-        run(os.path.abspath(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6])
+        run(os.path.abspath(rest[0]), int(rest[1]), int(rest[2]), *rest[3:])

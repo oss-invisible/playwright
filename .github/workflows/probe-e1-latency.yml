@@ -1,6 +1,7 @@
 name: probe-e1-latency
 
-# F537: how often the first script of a new page reads history.length 2: our newPage, retail typed, retail loaded from the chrome, our engine driven as retail; every browser on the first launch of its profile, new every 40 turns.
+# F537 and F556: what the first script of a new page reads of history, with the new window of newPage given its address (today) and given none, against retail
+# typed and loaded from the chrome; every browser on the first launch of its profile, new every 40 turns. First whether a new page of the copy opens at all.
 
 on:
   push:
@@ -14,38 +15,45 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # the newer candidate (series 860bc459) and the package of the red round
+  # the newer candidate (series 860bc459), the package of the line of the 80 and its core
   NEW_RUN: "52180600477"
   CORE_REF: 6ea244f77631ef84087a21f270df10cd14d26e90
-  WRAPPER_REF: c3ba72ab9b2c2ef521e552e40c586e9e4bcd4361
+  WRAPPER_REF: bb6debe258eef0cc2a13320ef563000f84dfc964
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
+  # where the texts of the copy are, in the engine's repository
+  VARIANTS_SHA: d62097b5f545415a1de20daf2046316444984344
+  MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
 
 jobs:
-  tabs:
-    name: tabs win-x86_64 ${{ matrix.machine }}
-    runs-on: windows-latest
-    timeout-minutes: 75
+  premise:
+    name: premise ${{ matrix.leg }}
+    runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4, 5, 6, 7, 8]
+        leg: [win-x86_64, linux-x86_64]
     env:
-      TEMP: D:\a\_temp
-      TMP: D:\a\_temp
-      MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
+      TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: A screen of the size the pages are read at
+      - &checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - &screen
+        name: A screen of the size the pages are read at
+        if: runner.os == 'Windows'
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - name: The package that drives the engine
+      - &package
+        name: The package that drives the engine
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/playwright
           ref: ${{ env.WRAPPER_REF }}
           path: wrapper
-      - name: A read token for the archives
+      - &read
+        name: A read token for the archives
         id: read
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
@@ -54,18 +62,31 @@ jobs:
           owner: oss-invisible
           repositories: engine
           permission-actions: read
-      - name: The newer engine
+      - &texts
+        name: A read token for the texts of the copy
+        id: texts
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+      - &archive
+        name: The newer engine
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: asset-win-x86_64
-          path: art-new
+          name: asset-${{ matrix.leg }}
+          path: art
           run-id: ${{ env.NEW_RUN }}
           github-token: ${{ steps.read.outputs.token }}
           repository: oss-invisible/engine
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - &python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
-      - name: The package, the engines, Mozilla's release
+      - &install
+        name: The package, the engine, Mozilla's release
         shell: bash
         run: |
           set -euo pipefail
@@ -73,58 +94,173 @@ jobs:
           python -m pip install --quiet "./wrapper[dev]" psutil
           python -m pip install --quiet "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
           python -m pip show invisible-core | grep -i '^version'
-          for side in new; do
-            python -c "import zipfile,sys,glob; zipfile.ZipFile(glob.glob(sys.argv[1])[0]).extractall(sys.argv[2])" "art-$side/firefox-*-stealth-win-x86_64.*" "ff-$side"
-          done
+          mkdir ff
+          set -- art/firefox-*-stealth-${{ matrix.leg }}.*
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall('ff')" "$1"
+          else
+            tar xzf "$1" -C ff
+            chmod +x ff/firefox
+          fi
           mkdir "$RUNNER_TEMP/release-dl" "$RUNNER_TEMP/release"
           base="https://archive.mozilla.org/pub/firefox/releases/$RELEASE_VERSION"
-          curl -fsSL --retry 4 -o "$RUNNER_TEMP/release-dl/setup.exe" "$base/win64/en-US/Firefox%20Setup%20$RELEASE_VERSION.exe"
-          sha256sum "$RUNNER_TEMP/release-dl/setup.exe"
-          7z x -y -o"$RUNNER_TEMP/release" "$RUNNER_TEMP/release-dl/setup.exe" > /dev/null
-          rm -f "$RUNNER_TEMP/release/core/updater.exe"
-          grep -E '^(Version|BuildID)=' "$RUNNER_TEMP/release/core/application.ini" ff-new/application.ini
-          echo "INVPW_RETAIL_FIREFOX=$(cygpath -w "$RUNNER_TEMP/release/core/firefox.exe")" >> "$GITHUB_ENV"
-      - name: The inputs of a launch (seals, key, GeoIP database, certificates)
+          if [ "$RUNNER_OS" = Windows ]; then
+            curl -fsSL --retry 4 -o "$RUNNER_TEMP/release-dl/setup.exe" "$base/win64/en-US/Firefox%20Setup%20$RELEASE_VERSION.exe"
+            sha256sum "$RUNNER_TEMP/release-dl/setup.exe"
+            7z x -y -o"$RUNNER_TEMP/release" "$RUNNER_TEMP/release-dl/setup.exe" > /dev/null
+            rm -f "$RUNNER_TEMP/release/core/updater.exe"
+            grep -E '^(Version|BuildID)=' "$RUNNER_TEMP/release/core/application.ini" ff/application.ini
+            echo "INVPW_RETAIL_FIREFOX=$(cygpath -w "$RUNNER_TEMP/release/core/firefox.exe")" >> "$GITHUB_ENV"
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xvfb dbus-x11 openbox libxtst6 x11-utils > /dev/null
+            python -m playwright install-deps firefox > /dev/null 2>&1 || true
+            curl -fsSL --retry 4 -o "$RUNNER_TEMP/release-dl/firefox.tar.xz" "$base/linux-x86_64/en-US/firefox-$RELEASE_VERSION.tar.xz"
+            sha256sum "$RUNNER_TEMP/release-dl/firefox.tar.xz"
+            tar -xJf "$RUNNER_TEMP/release-dl/firefox.tar.xz" -C "$RUNNER_TEMP/release"
+            rm -f "$RUNNER_TEMP/release/firefox/updater"
+            grep -E '^(Version|BuildID)=' "$RUNNER_TEMP/release/firefox/application.ini" ff/application.ini
+            echo "INVPW_RETAIL_FIREFOX=$RUNNER_TEMP/release/firefox/firefox" >> "$GITHUB_ENV"
+          fi
+      - &inputs
+        name: The copy, the seals and the inputs of a launch
         shell: bash
         env:
           TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+          TEXTS_TOKEN: ${{ steps.texts.outputs.token }}
         run: |
           set -euo pipefail
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
           echo "INVISIBLE_CORE_AUTOFIX=off" >> "$GITHUB_ENV"
           echo "INVISIBLE_CORE_PIN=allow" >> "$GITHUB_ENV"
           python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
-          for side in new; do
-            python -m invisible_core seal --binary "ff-$side/firefox.exe" --tag "$SEAL_TAG" -o "$side.seal.json"
-          done
+          copy="$RUNNER_TEMP/nouri"
+          here="$PWD"
+          name=firefox
+          if [ "$RUNNER_OS" = Windows ]; then copy="$(cygpath -w "$copy")"; here="$(cygpath -w "$PWD")"; name=firefox.exe; fi
+          texts="$RUNNER_TEMP/f537.json"
+          trap 'rm -f "$texts"' EXIT
+          curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
+            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/f537.json?ref=$VARIANTS_SHA"
+          set +e
+          VARIANTS_FILE="$texts" python probe/e1/f537.py copy ff "$copy" > "$RUNNER_TEMP/copy.out" 2>&1
+          code=$?
+          set -e
+          rm -f "$texts"
+          grep '^TRIAL ' "$RUNNER_TEMP/copy.out" | cut -c1-200 || true
+          [ "$code" = 0 ]
+          python -m invisible_core seal --binary "ff/$name" --tag "$SEAL_TAG" -o ours.seal.json
+          python -m invisible_core seal --binary "$copy/$name" --tag "$SEAL_TAG" -o nouri.seal.json
+          {
+            echo "OURS_EXE=$here/ff/$name"
+            echo "OURS_SEAL=$here/ours.seal.json"
+            echo "NOURI_EXE=$copy/$name"
+            echo "NOURI_SEAL=$here/nouri.seal.json"
+          } >> "$GITHUB_ENV"
           (cd wrapper && python scripts/ci_lab_geoip.py build --pin ci/geoip.json)
           (cd wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json)
-      - name: No notification of the runner takes the front
+      - &silence
+        name: No notification of the runner takes the front
+        if: runner.os == 'Windows'
         run: python probe/e2/silence.py
-      - name: The system animations are on, as on a home's Windows
+      - &animations
+        name: The system animations are on, as on a home's Windows
+        if: runner.os == 'Windows'
         shell: bash
         run: |
           cd wrapper
           python tests/_runner_animations.py
+      - name: Whether a new page opens without the address
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          set -uo pipefail
+          set +e
+          cmd=(python probe/e1/f537.py premise wrapper/tests "$OURS_EXE" "$OURS_SEAL" "$NOURI_EXE" "$NOURI_SEAL")
+          if [ "$RUNNER_OS" = Windows ]; then
+            "${cmd[@]}" > premise.out 2>&1
+          else
+            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > premise.out 2>&1
+          fi
+          code=$?
+          grep '^TRIAL ' premise.out | cut -c1-300 | tee probe.log
+          if [ "$code" != 0 ]; then
+            # names of errors and of files only
+            grep -aE '^(  File "[^"]+", line [0-9]+|[A-Za-z_.]+(Error|Exception|Reference)\b)' premise.out | cut -c1-200 | tail -n 30
+          fi
+          exit $code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: premise-${{ matrix.leg }}
+          path: probe.log
+
+  tabs:
+    name: tabs ${{ matrix.leg }} ${{ matrix.machine }}
+    needs: premise
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [win-x86_64, linux-x86_64]
+        machine: [1, 2, 3, 4, 5, 6, 7, 8]
+        exclude:
+          - { leg: linux-x86_64, machine: 3 }
+          - { leg: linux-x86_64, machine: 4 }
+          - { leg: linux-x86_64, machine: 5 }
+          - { leg: linux-x86_64, machine: 6 }
+          - { leg: linux-x86_64, machine: 7 }
+          - { leg: linux-x86_64, machine: 8 }
+    env:
+      TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+      # without a new page of the copy its arm is left out, and the other three arms are read a third as long
+      NOURI: ${{ needs.premise.result == 'success' && '1' || '0' }}
+      ROUNDS: ${{ needs.premise.result == 'success' && '120' || '40' }}
+    steps:
+      - *checkout
+      - *screen
+      - *package
+      - *read
+      - *texts
+      - *archive
+      - *python
+      - *install
+      - *inputs
+      - *silence
+      - *animations
       - name: A short round first
         timeout-minutes: 8
         shell: bash
         run: |
           set -uo pipefail
-          python probe/e1/f537.py run wrapper/tests 2 1 ff-new/firefox.exe new.seal.json > smoke.out 2>&1
+          set +e
+          cmd=(python probe/e1/f537.py run wrapper/tests 2 1 "$OURS_EXE" "$OURS_SEAL" "$NOURI_EXE" "$NOURI_SEAL")
+          if [ "$RUNNER_OS" = Windows ]; then
+            "${cmd[@]}" > smoke.out 2>&1
+          else
+            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > smoke.out 2>&1
+          fi
           code=$?
           grep '^TRIAL ' smoke.out | cut -c1-300
           if [ "$code" != 0 ]; then
-            # names of errors and of files only
             grep -aE '^(  File "[^"]+", line [0-9]+|[A-Za-z_.]+(Error|Exception|Reference)\b)' smoke.out | cut -c1-200 | tail -n 30
           fi
           exit $code
       - name: The measure
-        timeout-minutes: 50
+        timeout-minutes: 60
         shell: bash
         run: |
           set -uo pipefail
-          python probe/e1/f537.py run wrapper/tests 120 40 ff-new/firefox.exe new.seal.json > run.out 2>&1
+          set +e
+          cmd=(python probe/e1/f537.py run wrapper/tests "$ROUNDS" 40 "$OURS_EXE" "$OURS_SEAL" "$NOURI_EXE" "$NOURI_SEAL")
+          if [ "$RUNNER_OS" = Windows ]; then
+            "${cmd[@]}" > run.out 2>&1
+          else
+            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > run.out 2>&1
+          fi
           code=$?
           grep '^TRIAL ' run.out | cut -c1-300 > probe.log || true
           tail -n 1 probe.log
@@ -136,5 +272,71 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: tabs-win-x86_64-${{ matrix.machine }}
+          name: tabs-${{ matrix.leg }}-${{ matrix.machine }}
+          path: probe.log
+
+  e2e:
+    name: e2e ${{ matrix.leg }}
+    needs: premise
+    runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [win-x86_64, linux-x86_64]
+    env:
+      TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+    steps:
+      - *checkout
+      - *screen
+      - *package
+      - *read
+      - *texts
+      - *archive
+      - *python
+      - *install
+      - *inputs
+      - *silence
+      - *animations
+      - name: The tests that open pages and popups, on the copy and on the engine of today
+        timeout-minutes: 70
+        shell: bash
+        run: |
+          set -uo pipefail
+          set +e
+          files=()
+          for name in a_new_page_gives_the_client_its_first_document_as_on_stock a_new_page_takes_the_focus_as_on_retail \
+              a_new_tab_counts_one_history_entry_after_its_first_load a_new_page_tells_the_errors_and_sockets_of_its_first_lines_as_on_stock \
+              a_new_tab_and_a_popup_send_their_first_request_as_soon_as_on_retail what_the_client_has_when_a_page_is_born a_context_init_script_runs_once \
+              expose_binding the_client_reads_every_document_from_its_first_command a_page_whose_agents_are_not_born_reads_as_stock popups_reach_the_client \
+              a_popup_is_reported_when_the_engine_says_it_is_ready_as_playwright_does enter_on_the_page_before_a_new_page_clicks_and_opens_as_on_stock \
+              a_context_with_a_proxy_of_its_own_reads_the_zone_of_its_new_exit; do
+            files+=("tests/test_${name}_e2e.py")
+          done
+          : > probe.log
+          for engine in nouri ours; do
+            if [ "$engine" = ours ]; then export INVPW_BINARY_PATH="$OURS_EXE" INVISIBLE_SEAL_FILE="$OURS_SEAL"
+            else export INVPW_BINARY_PATH="$NOURI_EXE" INVISIBLE_SEAL_FILE="$NOURI_SEAL"; fi
+            export STEALTHFOX_E2E_BINARY="$INVPW_BINARY_PATH"
+            cmd=(python -m pytest "${files[@]}" -m e2e -o addopts= -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures --junitxml="$RUNNER_TEMP/$engine.xml")
+            (
+              cd wrapper
+              if [ "$RUNNER_OS" = Windows ]; then
+                timeout 30m "${cmd[@]}" > "$RUNNER_TEMP/$engine.out" 2>&1
+              else
+                timeout 30m dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/$engine.out" 2>&1
+              fi
+            )
+            python probe/e1/f537.py outcomes "$engine" "$RUNNER_TEMP/$engine.xml" > rows.out 2>&1 || echo "TRIAL e2e $engine no report" >> rows.out
+            grep '^TRIAL ' rows.out | cut -c1-300 >> probe.log
+            grep '^TRIAL ' rows.out | grep -v ' passed ' | cut -c1-300
+            echo "$engine: $(grep -c ' passed ' rows.out) passed"
+          done
+          echo "TRIAL rows: $(wc -l < probe.log)"
+          [ -s probe.log ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: e2e-${{ matrix.leg }}
           path: probe.log
