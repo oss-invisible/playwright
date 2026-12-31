@@ -17,7 +17,7 @@ concurrency:
 env:
   # the newer candidate (series 860bc459), the package of the line of the 80 and its core
   NEW_RUN: "52180600477"
-  CORE_REF: 6ea244f77631ef84087a21f270df10cd14d26e90
+  CORE_REF: d2a1b1313a30abdad9b59eba059e1d41acb919a8
   WRAPPER_REF: bb6debe258eef0cc2a13320ef563000f84dfc964
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
