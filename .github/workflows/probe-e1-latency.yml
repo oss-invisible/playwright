@@ -1,6 +1,6 @@
 name: probe-e1-latency
 
-# F537: how often the first script of a new page reads history.length 2, on the newer candidate and on retail by a new tab, a new window and a window with our arguments.
+# F537: how often the first script of a new page reads history.length 2: our newPage, retail typed, retail loaded from the chrome, our engine driven as retail; turn by turn.
 
 on:
   push:
@@ -17,7 +17,7 @@ env:
   # the newer candidate (series 860bc459) and the package of the red round
   NEW_RUN: "52180600477"
   CORE_REF: 6ea244f77631ef84087a21f270df10cd14d26e90
-  WRAPPER_REF: 5f1edc2ade791f56b2dfbdc08302d9d31392ae57
+  WRAPPER_REF: c3ba72ab9b2c2ef521e552e40c586e9e4bcd4361
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
 
@@ -25,11 +25,11 @@ jobs:
   tabs:
     name: tabs win-x86_64 ${{ matrix.machine }}
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4]
+        machine: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       TEMP: D:\a\_temp
       TMP: D:\a\_temp
@@ -70,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --quiet "invisible-core @ git+https://github.com/oss-invisible/core@$CORE_REF"
-          python -m pip install --quiet "./wrapper[dev]"
+          python -m pip install --quiet "./wrapper[dev]" psutil
           python -m pip install --quiet "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
           python -m pip show invisible-core | grep -i '^version'
           for side in new; do
@@ -120,11 +120,11 @@ jobs:
           fi
           exit $code
       - name: The measure
-        timeout-minutes: 35
+        timeout-minutes: 50
         shell: bash
         run: |
           set -uo pipefail
-          python probe/e1/f537.py run wrapper/tests 120 ff-new/firefox.exe new.seal.json > run.out 2>&1
+          python probe/e1/f537.py run wrapper/tests 240 ff-new/firefox.exe new.seal.json > run.out 2>&1
           code=$?
           grep '^TRIAL ' run.out | cut -c1-300 > probe.log || true
           tail -n 1 probe.log
