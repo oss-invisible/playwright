@@ -1,11 +1,11 @@
 name: probe-e1-latency
 
-# F537 and F556: what the first script of a new page reads of history, with the new window of newPage given its address (today) and given none, against retail
-# typed and loaded from the chrome; every browser on the first launch of its profile, new every 40 turns. First whether a new page of the copy opens at all.
+# The frames said by the parent process alone: what a client is told of every kind of navigation, by the driver of today and by that form, on one
+# engine; and the same form with the window of newPage given no address.
 
 on:
   push:
-    branches: [probe/e1-f537]
+    branches: [probe/e1-parent-commits]
 
 permissions:
   contents: read
@@ -22,14 +22,14 @@ env:
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
   # where the texts of the copy are, in the engine's repository
-  VARIANTS_SHA: d62097b5f545415a1de20daf2046316444984344
+  VARIANTS_SHA: 4ffb8bfd2fbd6cb7cdea1490e9f0b04551e208ac
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
 
 jobs:
-  premise:
-    name: premise ${{ matrix.leg }}
+  commits:
+    name: commits ${{ matrix.leg }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -134,28 +134,28 @@ jobs:
           echo "INVISIBLE_CORE_AUTOFIX=off" >> "$GITHUB_ENV"
           echo "INVISIBLE_CORE_PIN=allow" >> "$GITHUB_ENV"
           python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
-          copy="$RUNNER_TEMP/nouri"
+          copy="$RUNNER_TEMP/copies"
           here="$PWD"
           name=firefox
           if [ "$RUNNER_OS" = Windows ]; then copy="$(cygpath -w "$copy")"; here="$(cygpath -w "$PWD")"; name=firefox.exe; fi
-          texts="$RUNNER_TEMP/f537.json"
+          texts="$RUNNER_TEMP/riquadri.json"
           trap 'rm -f "$texts"' EXIT
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
-            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/f537.json?ref=$VARIANTS_SHA"
+            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/riquadri.json?ref=$VARIANTS_SHA"
           set +e
-          VARIANTS_FILE="$texts" python probe/e1/f537.py copy ff "$copy" > "$RUNNER_TEMP/copy.out" 2>&1
+          VARIANTS_FILE="$texts" python probe/e1/parent_commits.py copy ff "$copy" > "$RUNNER_TEMP/copy.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
-          grep '^TRIAL ' "$RUNNER_TEMP/copy.out" | cut -c1-200 || true
+          grep '^TRIAL ' "$RUNNER_TEMP/copy.out" | cut -c1-900 || true
           [ "$code" = 0 ]
-          python -m invisible_core seal --binary "ff/$name" --tag "$SEAL_TAG" -o ours.seal.json
-          python -m invisible_core seal --binary "$copy/$name" --tag "$SEAL_TAG" -o nouri.seal.json
+          for arm in today form form-nouri; do
+            python -m invisible_core seal --binary "$copy/$arm/$name" --tag "$SEAL_TAG" -o "$arm.seal.json"
+          done
           {
-            echo "OURS_EXE=$here/ff/$name"
-            echo "OURS_SEAL=$here/ours.seal.json"
-            echo "NOURI_EXE=$copy/$name"
-            echo "NOURI_SEAL=$here/nouri.seal.json"
+            echo "COPIES=$copy"
+            echo "HERE=$here"
+            echo "ENGINE_NAME=$name"
           } >> "$GITHUB_ENV"
           (cd wrapper && python scripts/ci_lab_geoip.py build --pin ci/geoip.json)
           (cd wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json)
@@ -170,173 +170,62 @@ jobs:
         run: |
           cd wrapper
           python tests/_runner_animations.py
-      - name: Whether a new page opens without the address
-        timeout-minutes: 12
+      - name: What the client is told of every navigation
+        timeout-minutes: 25
         shell: bash
         run: |
           set -uo pipefail
           set +e
-          cmd=(python probe/e1/f537.py premise wrapper/tests "$OURS_EXE" "$OURS_SEAL" "$NOURI_EXE" "$NOURI_SEAL")
-          if [ "$RUNNER_OS" = Windows ]; then
-            "${cmd[@]}" > premise.out 2>&1
-          else
-            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > premise.out 2>&1
-          fi
-          code=$?
-          grep '^TRIAL ' premise.out | cut -c1-300 | tee probe.log
-          if [ "$code" != 0 ]; then
-            # names of errors and of files only
-            grep -aE '^(  File "[^"]+", line [0-9]+|[A-Za-z_.]+(Error|Exception|Reference)\b)' premise.out | cut -c1-200 | tail -n 30
-          fi
-          exit $code
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: premise-${{ matrix.leg }}
-          path: probe.log
-
-  tabs:
-    name: tabs ${{ matrix.leg }} ${{ matrix.machine }}
-    needs: premise
-    if: ${{ !cancelled() }}
-    runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        leg: [win-x86_64, linux-x86_64]
-        machine: [1, 2, 3, 4, 5, 6, 7, 8]
-        exclude:
-          - { leg: linux-x86_64, machine: 3 }
-          - { leg: linux-x86_64, machine: 4 }
-          - { leg: linux-x86_64, machine: 5 }
-          - { leg: linux-x86_64, machine: 6 }
-          - { leg: linux-x86_64, machine: 7 }
-          - { leg: linux-x86_64, machine: 8 }
-    env:
-      TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
-      TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
-      # without a new page of the copy its arm is left out, and the other three arms are read a third as long
-      NOURI: ${{ needs.premise.result == 'success' && '1' || '0' }}
-      ROUNDS: ${{ needs.premise.result == 'success' && '120' || '40' }}
-    steps:
-      - *checkout
-      - *screen
-      - *package
-      - *read
-      - *texts
-      - *archive
-      - *python
-      - *install
-      - *inputs
-      - *silence
-      - *animations
-      - name: A short round first
-        timeout-minutes: 8
-        shell: bash
-        run: |
-          set -uo pipefail
-          set +e
-          cmd=(python probe/e1/f537.py run wrapper/tests 2 1 "$OURS_EXE" "$OURS_SEAL" "$NOURI_EXE" "$NOURI_SEAL")
-          if [ "$RUNNER_OS" = Windows ]; then
-            "${cmd[@]}" > smoke.out 2>&1
-          else
-            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > smoke.out 2>&1
-          fi
-          code=$?
-          grep '^TRIAL ' smoke.out | cut -c1-300
-          if [ "$code" != 0 ]; then
-            grep -aE '^(  File "[^"]+", line [0-9]+|[A-Za-z_.]+(Error|Exception|Reference)\b)' smoke.out | cut -c1-200 | tail -n 30
-          fi
-          exit $code
-      - name: The measure
-        timeout-minutes: 60
-        shell: bash
-        run: |
-          set -uo pipefail
-          set +e
-          cmd=(python probe/e1/f537.py run wrapper/tests "$ROUNDS" 40 "$OURS_EXE" "$OURS_SEAL" "$NOURI_EXE" "$NOURI_SEAL")
-          if [ "$RUNNER_OS" = Windows ]; then
-            "${cmd[@]}" > run.out 2>&1
-          else
-            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > run.out 2>&1
-          fi
-          code=$?
-          grep '^TRIAL ' run.out | cut -c1-300 > probe.log || true
-          tail -n 1 probe.log
-          echo "TRIAL rows: $(wc -l < probe.log)"
-          if [ "$code" != 0 ]; then
-            grep -aE '^(  File "[^"]+", line [0-9]+|[A-Za-z_.]+(Error|Exception|Reference)\b)' run.out | cut -c1-200 | tail -n 30
-          fi
-          exit $code
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: tabs-${{ matrix.leg }}-${{ matrix.machine }}
-          path: probe.log
-
-  e2e:
-    name: e2e ${{ matrix.leg }}
-    needs: premise
-    runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        leg: [win-x86_64, linux-x86_64]
-    env:
-      TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
-      TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
-    steps:
-      - *checkout
-      - *screen
-      - *package
-      - *read
-      - *texts
-      - *archive
-      - *python
-      - *install
-      - *inputs
-      - *silence
-      - *animations
-      - name: The tests that open pages and popups, on the copy and on the engine of today
-        timeout-minutes: 70
-        shell: bash
-        run: |
-          set -uo pipefail
-          set +e
-          files=()
-          for name in a_new_page_gives_the_client_its_first_document_as_on_stock a_new_page_takes_the_focus_as_on_retail \
-              a_new_tab_counts_one_history_entry_after_its_first_load a_new_page_tells_the_errors_and_sockets_of_its_first_lines_as_on_stock \
-              a_new_tab_and_a_popup_send_their_first_request_as_soon_as_on_retail what_the_client_has_when_a_page_is_born a_context_init_script_runs_once \
-              expose_binding the_client_reads_every_document_from_its_first_command a_page_whose_agents_are_not_born_reads_as_stock popups_reach_the_client \
-              a_popup_is_reported_when_the_engine_says_it_is_ready_as_playwright_does enter_on_the_page_before_a_new_page_clicks_and_opens_as_on_stock \
-              a_context_with_a_proxy_of_its_own_reads_the_zone_of_its_new_exit; do
-            files+=("tests/test_${name}_e2e.py")
-          done
+          mkdir out
           : > probe.log
-          for engine in nouri ours; do
-            if [ "$engine" = ours ]; then export INVPW_BINARY_PATH="$OURS_EXE" INVISIBLE_SEAL_FILE="$OURS_SEAL"
-            else export INVPW_BINARY_PATH="$NOURI_EXE" INVISIBLE_SEAL_FILE="$NOURI_SEAL"; fi
-            export STEALTHFOX_E2E_BINARY="$INVPW_BINARY_PATH"
-            cmd=(python -m pytest "${files[@]}" -m e2e -o addopts= -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures --junitxml="$RUNNER_TEMP/$engine.xml")
+          failed=0
+          for arm in today form form-nouri; do
+            exe="$COPIES/$arm/$ENGINE_NAME"
+            cmd=(python probe/e1/parent_commits.py run "$arm" "$exe" "out/$arm.json")
+            if [ "$RUNNER_OS" = Windows ]; then
+              INVISIBLE_SEAL_FILE="$HERE\\$arm.seal.json" timeout 8m "${cmd[@]}" > "$arm.out" 2>&1
+            else
+              INVISIBLE_SEAL_FILE="$HERE/$arm.seal.json" timeout 8m dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$arm.out" 2>&1
+            fi
+            code=$?
+            grep '^TRIAL ' "$arm.out" | cut -c1-300 | tee -a probe.log
+            if [ "$code" != 0 ]; then
+              failed=1
+              echo "TRIAL $arm exit $code after: $(grep '^R ' "$arm.out" | tail -n 1)" | tee -a probe.log
+              grep -aE '^(  File "[^"]+", line [0-9]+|[A-Za-z_.]+(Error|Exception|Reference)\b)' "$arm.out" | cut -c1-200 | tail -n 30
+            fi
+          done
+          python probe/e1/parent_commits.py compare out today form form form-nouri > compare.out 2>&1
+          code=$?
+          grep '^TRIAL ' compare.out | cut -c1-300 >> probe.log
+          grep -E '"verdict"|"first of"|"missing"' compare.out | cut -c1-300
+          echo "TRIAL rows: $(wc -l < probe.log)"
+          [ "$code" = 0 ] && [ "$failed" = 0 ]
+      - name: The test of a read right after goto, and its file, on both
+        if: always()
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -uo pipefail
+          set +e
+          name="$ENGINE_NAME"
+          for arm in today form; do
+            export INVPW_BINARY_PATH="$COPIES/$arm/$name" STEALTHFOX_E2E_BINARY="$COPIES/$arm/$name"
+            if [ "$RUNNER_OS" = Windows ]; then export INVISIBLE_SEAL_FILE="$HERE\\$arm.seal.json"; else export INVISIBLE_SEAL_FILE="$HERE/$arm.seal.json"; fi
+            cmd=(python -m pytest tests/test_a_page_that_moves_on_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures --junitxml="$RUNNER_TEMP/$arm.xml")
             (
               cd wrapper
               if [ "$RUNNER_OS" = Windows ]; then
-                timeout 30m "${cmd[@]}" > "$RUNNER_TEMP/$engine.out" 2>&1
+                timeout 6m "${cmd[@]}" > "$RUNNER_TEMP/$arm.pytest" 2>&1
               else
-                timeout 30m dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/$engine.out" 2>&1
+                timeout 6m dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/$arm.pytest" 2>&1
               fi
             )
-            python probe/e1/f537.py outcomes "$engine" "$RUNNER_TEMP/$engine.xml" > rows.out 2>&1 || echo "TRIAL e2e $engine no report" >> rows.out
-            grep '^TRIAL ' rows.out | cut -c1-300 >> probe.log
-            grep '^TRIAL ' rows.out | grep -v ' passed ' | cut -c1-300
-            echo "$engine: $(grep -c ' passed ' rows.out) passed"
+            python probe/e1/f537.py outcomes "$arm" "$RUNNER_TEMP/$arm.xml" > rows.out 2>&1 || echo "TRIAL e2e $arm no report" >> rows.out
+            grep '^TRIAL ' rows.out | cut -c1-300 | tee -a probe.log
           done
-          echo "TRIAL rows: $(wc -l < probe.log)"
-          [ -s probe.log ]
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: e2e-${{ matrix.leg }}
+          name: commits-${{ matrix.leg }}
           path: probe.log

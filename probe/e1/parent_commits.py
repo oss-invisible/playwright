@@ -1,0 +1,387 @@
+"""What a client is told of every kind of navigation, by the driver as it is (``today``) and by a form of it in which only the parent process says
+where the frames are (``form``): the parent reads the identifier of a document's load on the channel it keeps with that document, at the commit.
+
+A third copy, ``form-nouri``, is the form with one line more changed: the window ``newPage`` opens is given no address. Today's driver never says
+the page of such a window ready (measured); the question is whether the form does.
+
+A measurement, not a test, never merged. Both copies are the engine under test with the JavaScript of its driver replaced, from the file named by
+``VARIANTS_FILE`` (``{"today": {path: text}, "form": {path: text}}``). Every scenario has a page of its own in a context of its own; what the client
+receives is noted in order until a last navigation to a page of the probe, then the two copies are compared.
+
+    parent_commits.py copy <engine folder> <folder of the copies>
+    parent_commits.py run <arm> <exe> <out.json>          (INVISIBLE_SEAL_FILE: the seal of that copy)
+    parent_commits.py compare <folder of the out.json> <arm> <arm> [<arm> <arm> ...]
+
+Only rows that start with TRIAL leave the machine: names of files, of scenarios and of events, and addresses of the probe's own server.
+"""
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import shutil
+import sys
+import threading
+import time
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e2"))
+
+ARMS = ("today", "form", "form-nouri")
+NOURI = ("    args.appendElement(urlSupports); // 0\n", "    args.appendElement(undefined); // 0\n")
+ROUNDS = 2
+LIMIT = 20000  # ms, of every wait of a scenario
+
+
+# ------------------------------------------------------------------------------------------------ the copies
+
+def copy(engine: str, folder: str) -> int:
+    import variants
+
+    texts = json.loads(Path(os.environ["VARIANTS_FILE"]).read_text("utf-8"))
+    code = 0
+    for arm in ARMS:
+        target = Path(folder) / arm
+        shutil.copytree(engine, target, symlinks=True)
+        files = dict(texts[arm.split("-")[0]])
+        if arm.endswith("-nouri"):
+            assert files["TargetRegistry.js"].count(NOURI[0]) == 1, "the line of the address"
+            files["TargetRegistry.js"] = files["TargetRegistry.js"].replace(*NOURI)
+        base = {}
+        for path in files:
+            base.setdefault(path.rsplit("/", 1)[-1], []).append(path)
+        placed, archives, names = set(), 0, []
+        for archive in sorted(target.rglob("omni.ja")):
+            entries = list(variants.entries(archive.read_bytes()))
+            if not any(variants.is_the_file(name, "juggler/NetworkObserver.js") for name, _ in entries):
+                continue
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as out:
+                for name, body in entries:
+                    if "juggler" in name.split("/") and name.endswith((".js", ".mjs")):
+                        found = [p for p in files if name.endswith("/" + p)]
+                        same = base.get(name.rsplit("/", 1)[-1], [])
+                        path = max(found, key=len) if found else same[0] if len(same) == 1 else None
+                        if path is None:
+                            names.append(name.rsplit("/", 1)[-1])
+                        else:
+                            body = files[path].encode("utf-8")
+                            placed.add(path)
+                    out.writestr(name, body)
+            archives += 1
+        missing = sorted(set(files) - placed)
+        print("TRIAL " + json.dumps({"copy": arm, "archives": archives, "placed": len(placed), "not in the archive": missing, "left as built": sorted(names)}))
+        if archives != 1 or "protocol/PageHandler.js" not in placed or "FrameNavigations.js" not in placed:
+            code = 1
+    return code
+
+
+# ------------------------------------------------------------------------------------------------ the server
+
+PAGES = {
+    "plain": "<title>p</title><a id=a href='#x'>a</a><a id=dl href='/dl' >d</a>",
+    "plain2": "<title>p2</title>2",
+    "a": "<title>a</title>a",
+    "b": "<title>b</title>b",
+    "srcdoc": "<title>s</title><iframe srcdoc='<p>x</p>'></iframe>",
+    "blobmaker": "<title>bm</title>",
+    "blobframe": "<title>bf</title><script>const f=document.createElement('iframe');"
+                 "f.src=URL.createObjectURL(new Blob(['<p>in</p>'],{type:'text/html'}));addEventListener('DOMContentLoaded',()=>document.body.appendChild(f))</script>",
+    "frames": "<title>fr</title><iframe name=far src='http://127.0.0.2:PORT/a'></iframe><iframe name=near src='/b'></iframe>",
+    "docopen": "<title>do</title>before",
+    "pop": "<title>po</title><button id=go onclick=\"window.open('/a')\">go</button>",
+    "swreg": "<title>sr</title><script>navigator.serviceWorker.register('/sw.js')</script>",
+    "sentinel": "<title>end</title>",
+}
+SW = ("addEventListener('install', e => skipWaiting()); addEventListener('activate', e => e.waitUntil(clients.claim()));"
+      "addEventListener('fetch', e => { if (e.request.url.includes('/served')) e.respondWith(new Response('<title>sw</title>sw',"
+      " {headers: {'content-type': 'text/html'}})); });")
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def answer(self, status, body=b"", headers=()):
+        self.send_response(status)
+        for name, value in headers:
+            self.send_header(name, value)
+        if status != 204:
+            self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if status != 204:
+            self.wfile.write(body)
+
+    def do_GET(self):
+        path = self.path.split("?")[0].strip("/")
+        port = self.server.server_address[1]
+        if path in PAGES:
+            self.answer(200, ("<!doctype html><meta charset=utf-8>" + PAGES[path].replace("PORT", str(port))).encode(), [("Content-Type", "text/html")])
+        elif path in ("r301", "r302"):
+            self.answer(int(path[1:]), headers=[("Location", "/plain2")])
+        elif path == "r302far":
+            self.answer(302, headers=[("Location", f"http://127.0.0.2:{port}/plain2")])
+        elif path == "c204":
+            self.answer(204)
+        elif path == "empty":
+            self.close_connection = True
+        elif path == "dl":
+            self.answer(200, b"d", [("Content-Type", "application/octet-stream"), ("Content-Disposition", "attachment; filename=f.bin")])
+        elif path == "sw.js":
+            self.answer(200, SW.encode(), [("Content-Type", "text/javascript")])
+        else:
+            self.answer(404)
+
+
+# ------------------------------------------------------------------------------------------------ the scenarios
+
+def goto(page, url):
+    return page.goto(url)
+
+
+def s_blob(page, at, note):
+    goto(page, at("/blobmaker"))
+    page.evaluate("location.href = URL.createObjectURL(new Blob(['<title>blob</title>b'], {type: 'text/html'}))")
+    page.wait_for_url(lambda u: u.startswith("blob:"))
+
+
+def s_bfcache(page, at, note):
+    goto(page, at("/a"))
+    goto(page, at("/b"))
+    note("back", page.go_back())
+    note("forward", page.go_forward())
+
+
+def s_pushstate(page, at, note):
+    goto(page, at("/plain"))
+    page.evaluate("history.pushState({}, '', '/pushed')")
+    page.wait_for_url("**/pushed")
+
+
+def s_anchor(page, at, note):
+    goto(page, at("/plain"))
+    page.click("#a")
+    page.wait_for_url("**#x")
+    note("goto anchor", goto(page, at("/plain#y")))
+
+
+def s_docopen(page, at, note):
+    goto(page, at("/docopen"))
+    page.evaluate("document.open(); document.write('after'); document.close()")
+    note("title", page.title())
+
+
+def s_204(page, at, note):
+    goto(page, at("/plain"))
+    note("goto", goto(page, at("/c204")))
+
+
+def s_download(page, at, note):
+    goto(page, at("/plain"))
+    with page.expect_download() as download:
+        page.click("#dl")
+    note("download", download.value.suggested_filename)
+
+
+def s_popup(page, at, note):
+    goto(page, at("/pop"))
+    with page.expect_popup() as popup:
+        page.click("#go")
+    popup.value.wait_for_load_state()
+    note("popup", popup.value.url)
+
+
+def s_reload(page, at, note):
+    goto(page, at("/plain"))
+    note("reload", page.reload())
+
+
+def s_across(page, at, note):
+    goto(page, at("/a"))
+    note("far", goto(page, at("/b").replace("127.0.0.1", "127.0.0.2")))
+    note("near", goto(page, at("/a")))
+
+
+def s_sw(page, at, note):
+    goto(page, at("/swreg").replace("127.0.0.1", "localhost"))
+    page.evaluate("navigator.serviceWorker.ready.then(() => 1)")
+    page.wait_for_function("navigator.serviceWorker.controller !== null")
+    note("served", goto(page, at("/served").replace("127.0.0.1", "localhost")))
+
+
+def one(path, after=None):
+    def scenario(page, at, note):
+        note("goto", goto(page, at(path) if path.startswith("/") else path))
+        if after:
+            note("after", after(page))
+    return scenario
+
+
+SCENARIOS = {
+    # what the first script of a new page reads of its history (F537, F556), and the address before the first goto
+    "first": lambda page, at, note: (note("url", page.url), note("goto", goto(page, at("/plain"))),
+                                     note("history", page.evaluate("history.length + ' ' + performance.getEntriesByType('navigation')[0].type"))),
+    "plain": one("/plain"),
+    "data": one("data:text/html,<title>d</title>x"),
+    "srcdoc": one("/srcdoc", lambda p: [f.url for f in p.frames]),
+    "blob": s_blob,
+    "blobframe": one("/blobframe", lambda p: len(p.frames)),
+    "r301": one("/r301"),
+    "r302": one("/r302"),
+    "r302far": one("/r302far"),
+    "frames": one("/frames", lambda p: sorted((f.name, f.url, f.evaluate("document.title")) for f in p.frames)),
+    "sw": s_sw,
+    "viewsource": lambda page, at, note: note("goto", goto(page, "view-source:" + at("/plain"))),
+    "aboutblank": lambda page, at, note: (goto(page, at("/plain")), note("goto", goto(page, "about:blank"))),
+    "port": one("http://127.0.0.1:25/"),
+    "empty": one("/empty"),
+    "noname": one("http://no-such-name.invalid/"),
+    "204": s_204,
+    "download": s_download,
+    "bfcache": s_bfcache,
+    "pushstate": s_pushstate,
+    "anchor": s_anchor,
+    "docopen": s_docopen,
+    "popup": s_popup,
+    "reload": s_reload,
+    "across": s_across,
+}
+
+
+def run(arm: str, exe: str, out: str) -> int:
+    from invisible_playwright import InvisiblePlaywright
+
+    servers = []
+    for host in ("127.0.0.1", "127.0.0.2"):
+        server = ThreadingHTTPServer((host, servers[0].server_address[1] if servers else 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+    port = servers[0].server_address[1]
+    at = lambda path: f"http://127.0.0.1:{port}{path}"
+
+    def tidy(value) -> str:
+        text = str(value).replace(str(port), "P")
+        if "blob:" in text:
+            text = text[:text.index("blob:") + 5] + "X"
+        return text[:160]
+
+    def short(url):
+        return tidy(url.replace("http://", "")) if url else url
+
+    def said(value):
+        if value is None or isinstance(value, (str, int)):
+            return tidy(value)
+        if isinstance(value, list):
+            return tidy(value)
+        status = getattr(value, "status", None)
+        return f"{status} {short(value.url)}" if status is not None else tidy(type(value).__name__)
+
+    trace = Path(out).with_suffix(".trace")
+    trace.mkdir(parents=True, exist_ok=True)
+    os.environ["INVISIBLE_JUGGLER_TRACE_DIR"] = str(trace)
+    result = {}
+    with InvisiblePlaywright(seed=42, pin={"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}, binary_path=exe,
+                             headless=True, humanize=False) as browser:
+        unopened = 0
+        for round_ in range(ROUNDS):
+            for name, scenario in SCENARIOS.items():
+                if unopened == 2:  # a driver that opens no page: two waits say it, the rest would only repeat them
+                    break
+                events = []
+                add = events.append
+                context = browser.new_context(accept_downloads=True)
+                context.set_default_timeout(LIMIT)
+
+                def frame_of(request):
+                    try:
+                        frame = request.frame
+                        return "main" if frame.parent_frame is None else "sub " + (frame.name or "-")
+                    except Exception:  # noqa: BLE001
+                        return "?"
+
+                def watch(page, tag, add=add, frame_of=frame_of):
+                    page.on("request", lambda r: add("{}req {}{} {}".format(tag, "nav " if r.is_navigation_request() else "", frame_of(r), short(r.url))))
+                    page.on("response", lambda r: add(f"{tag}res {r.status} {short(r.url)}"))
+                    page.on("requestfinished", lambda r: add(f"{tag}done {short(r.url)}"))
+                    page.on("requestfailed", lambda r: add(f"{tag}failed {short(r.url)} {r.failure}"))
+                    page.on("framenavigated", lambda f: add("{}navigated {} {}".format(tag, "main" if f.parent_frame is None else "sub", short(f.url))))
+                    page.on("domcontentloaded", lambda _: add(tag + "domcontentloaded"))
+                    page.on("load", lambda _: add(tag + "load"))
+                    page.on("frameattached", lambda _: add(tag + "frameattached"))
+                    page.on("framedetached", lambda _: add(tag + "framedetached"))
+                    page.on("download", lambda d: add(f"{tag}download {d.suggested_filename}"))
+                    page.on("pageerror", lambda thrown: add(f"{tag}pageerror {tidy(thrown.message)}"))
+                    page.on("console", lambda m: add(f"{tag}console {tidy(m.text)}"))
+                    page.on("crash", lambda _: add(tag + "crash"))
+
+                def note(label, value, add=add):
+                    add(f"= {label}: {said(value)}")
+
+                began = time.monotonic()
+                try:
+                    page = context.new_page()
+                    watch(page, "")
+                    context.on("page", lambda p: watch(p, "popup> "))
+                    scenario(page, at, note)
+                except Exception as error:  # noqa: BLE001 - what a client is told is what is measured
+                    add("= raised {} {}".format(type(error).__name__, tidy((str(error).splitlines() or [""])[0])))
+                    if "new_page" in str(error):
+                        unopened += 1
+                        print("TRIAL " + json.dumps({"arm": arm, "scenario": name, "no new page": tidy((str(error).splitlines() or [""])[0])}))
+                try:
+                    add("= url: " + tidy(short(page.url)))
+                    # the cut: what the client receives before the request of a last page is of the scenario
+                    page.goto(at("/sentinel"))
+                except Exception as error:  # noqa: BLE001 - what a client is told is what is measured
+                    add("= sentinel raised {} {}".format(type(error).__name__, tidy((str(error).splitlines() or [""])[0])))
+                cut = next((i for i, e in enumerate(events) if e.startswith("req ") and e.endswith("/sentinel")), len(events))
+                tail = [e for e in events[cut:] if e.startswith("= sentinel")]
+                result.setdefault(name, []).append(events[:cut] + tail)
+                print(f"R {arm} {name} {round_} {(time.monotonic() - began) * 1000:.0f} ms", flush=True)
+                with contextlib.suppress(Exception):
+                    context.close()
+    Path(out).write_text(json.dumps(result), "utf-8")
+    probes = []
+    for file in trace.glob("*.jsonl"):
+        for line in file.read_text("utf-8").splitlines():
+            if '"probe"' in line:
+                probes.append(json.loads(line)["detail"])
+    for detail in probes[: len(probes) // ROUNDS + 1]:
+        detail["url"] = short(detail.get("url"))
+        detail.pop("frameId", None)
+        print("TRIAL channel " + json.dumps(detail))
+    print("TRIAL " + json.dumps({"arm": arm, "scenarios": len(result), "channel rows": len(probes)}), flush=True)
+    return 0
+
+
+def compare(out: str, *pairs: str) -> int:
+    """``pairs``: names of arms, two at a time; the results of an arm are ``<out>/<arm>.json``."""
+    results = {arm: json.loads((Path(out) / (arm + ".json")).read_text("utf-8")) for arm in ARMS if (Path(out) / (arm + ".json")).exists()}
+    for left, right in zip(pairs[::2], pairs[1::2]):
+        if left not in results or right not in results:
+            print("TRIAL " + json.dumps({"compare": [left, right], "missing": [a for a in (left, right) if a not in results]}))
+            continue
+        for name in SCENARIOS:
+            first, second = results[left].get(name, []), results[right].get(name, [])
+            orders = [sorted(set(map(tuple, side))) for side in (first, second)]
+            multisets = [sorted({tuple(sorted(run_)) for run_ in side}) for side in (first, second)]
+            verdict = "same order" if orders[0] == orders[1] else "same events" if multisets[0] == multisets[1] else "DIFFER"
+            print("TRIAL " + json.dumps({"scenario": name, "of": [left, right], "verdict": verdict}))
+            if verdict == "same order":
+                continue
+            for arm, side in ((left, first), (right, second)):
+                for round_, events in enumerate(side):
+                    for at, event in enumerate(events):
+                        print(f"TRIAL {name} {arm} r{round_} {at:02d} {event}")
+    for arm, result in results.items():
+        for events in result.get("first", []):
+            print("TRIAL " + json.dumps({"first of": arm, "said": [e for e in events if e.startswith("=")]}))
+    return 0
+
+
+if __name__ == "__main__":
+    what, *rest = sys.argv[1:]
+    sys.exit({"copy": copy, "run": run, "compare": compare}[what](*rest))
