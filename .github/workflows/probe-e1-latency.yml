@@ -78,9 +78,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python -m pip install --quiet "invisible-core @ git+https://github.com/oss-invisible/core@$CORE_REF"
           python -m pip install --quiet "./wrapper[dev]"
           python -m pip install --quiet "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
-          python -m pip install --quiet --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@$CORE_REF"
+          python -m pip show invisible-core | grep -i '^version'
           for side in old new; do
             python -c "import zipfile,sys,glob; zipfile.ZipFile(glob.glob(sys.argv[1])[0]).extractall(sys.argv[2])" "art-$side/firefox-*-stealth-win-x86_64.*" "ff-$side"
           done
