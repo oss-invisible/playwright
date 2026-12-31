@@ -38,12 +38,12 @@ VARIANTS = {
     # probe/e1: gp17, the form of the sheet nothing-until-asked: gp14, the listener of a process only for what was
     # declared, a line of plain values sent as it is, the DOMContentLoaded of a frame from the parent. Texts in the file
     "gp17": (),
-    # probe/e1: gp17 without the answers of the frames held in the parent and without the bodies kept
-    "gp17nb": (),
+    # probe/e1: the good reference of run 52823569099 (gp13 with the tap not started), and gp17 with one piece out
+    "gp13nn": (), "gp17nt": (), "gp17nc": (), "gp17ns": (),
 }
 #: the copies that keep the driver of the archive; every other one runs the head, or the texts named here
 AS_BUILT = ()
-TEXTS = {key: key for key in ("b", "gp17", "gp17nb")}
+TEXTS = {key: key for key in ("b", "gp13nn", "gp17", "gp17nt", "gp17nc", "gp17ns")}
 #: hands out the counts and zeroes them
 COUNTS_OUT = b"\nServices.obs.addObserver(s => { s.QueryInterface(Ci.nsISupportsString).data = JSON.stringify(globalThis.__e2n || {}); globalThis.__e2n = {}; }, 'e2-fn');\n"
 

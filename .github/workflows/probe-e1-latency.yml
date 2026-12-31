@@ -1,10 +1,8 @@
 name: probe-e1-latency
 
-# gp17, the copy of the sheet nothing-until-asked. Twenty frames of one page and the same opened second, on three
-# Windows and two Linux machines: no listener, a line nobody listens to, a line heard, a line with an object, gp17nb and
-# the release. A page with no frame on a new process, with and without a line (long-cold). A thousand lines of a loaded
-# page (lines). Then the events a client hears against the release, with the lines listened to (E2_LISTEN, job events)
-# and not (job events-quiet).
+# Where the milliseconds of twenty mute frames are: gp13nn, gp17, gp17 with the tap off, with no listener of
+# WebNavigation, with no pagehide listener, and the release, all on the same machine; twenty frames of one page and
+# the same opened second, on three Windows and one Linux machine.
 
 on:
   push:
@@ -24,7 +22,7 @@ env:
   WRAPPER_REF: a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 5316534a84939cd717b57bea763bc3204e7ee988
+  VARIANTS_SHA: 0711bfe2490f7e3944896a82367ac533128d96a5
 
 jobs:
   trials:
@@ -39,17 +37,9 @@ jobs:
         machine: [1, 2, 3]
         exclude:
           - leg: linux-x86_64
+            machine: 2
+          - leg: linux-x86_64
             machine: 3
-        include:
-          - {scenario: long-cold, leg: win-x86_64, machine: 1}
-          - {scenario: long-cold, leg: win-x86_64, machine: 2}
-          - {scenario: long-cold, leg: linux-x86_64, machine: 1}
-          - {scenario: lines, leg: win-x86_64, machine: 1}
-          - {scenario: lines, leg: linux-x86_64, machine: 1}
-          - {scenario: events, leg: win-x86_64, machine: 1}
-          - {scenario: events, leg: linux-x86_64, machine: 1}
-          - {scenario: events-quiet, leg: win-x86_64, machine: 1}
-          - {scenario: events-quiet, leg: linux-x86_64, machine: 1}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -162,7 +152,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp17|gp17nb|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp13nn|gp17|gp17nt|gp17nc|gp17ns|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
