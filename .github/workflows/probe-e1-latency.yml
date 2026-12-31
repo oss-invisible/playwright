@@ -1,9 +1,10 @@
 name: probe-e1-latency
 
-# Twenty frames of one page on two Windows and one Linux machine: gp14, gp16 (the listener of a process always on, and
-# the load states held while a writer tells its lines) with no listener, with console and pageerror, with every frame
-# writing, and the release. Then the events a client hears against the release, with the lines listened to
-# (E2_LISTEN, job events) and not (job events-quiet).
+# gp17, the copy of the sheet nothing-until-asked. Twenty frames of one page and the same opened second, on three
+# Windows and two Linux machines: no listener, a line nobody listens to, a line heard, a line with an object, gp17nb and
+# the release. A page with no frame on a new process, with and without a line (long-cold). A thousand lines of a loaded
+# page (lines). Then the events a client hears against the release, with the lines listened to (E2_LISTEN, job events)
+# and not (job events-quiet).
 
 on:
   push:
@@ -23,7 +24,7 @@ env:
   WRAPPER_REF: a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 9632770b0e478b84dedfff301c2d24cb5844f32e
+  VARIANTS_SHA: 5316534a84939cd717b57bea763bc3204e7ee988
 
 jobs:
   trials:
@@ -33,25 +34,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [frame-many]
+        scenario: [frame-many, frame-second]
         leg: [win-x86_64, linux-x86_64]
-        machine: [1, 2]
+        machine: [1, 2, 3]
         exclude:
           - leg: linux-x86_64
-            machine: 2
+            machine: 3
         include:
-          - scenario: events
-            leg: win-x86_64
-            machine: 1
-          - scenario: events
-            leg: linux-x86_64
-            machine: 1
-          - scenario: events-quiet
-            leg: win-x86_64
-            machine: 1
-          - scenario: events-quiet
-            leg: linux-x86_64
-            machine: 1
+          - {scenario: long-cold, leg: win-x86_64, machine: 1}
+          - {scenario: long-cold, leg: win-x86_64, machine: 2}
+          - {scenario: long-cold, leg: linux-x86_64, machine: 1}
+          - {scenario: lines, leg: win-x86_64, machine: 1}
+          - {scenario: lines, leg: linux-x86_64, machine: 1}
+          - {scenario: events, leg: win-x86_64, machine: 1}
+          - {scenario: events, leg: linux-x86_64, machine: 1}
+          - {scenario: events-quiet, leg: win-x86_64, machine: 1}
+          - {scenario: events-quiet, leg: linux-x86_64, machine: 1}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -164,7 +162,7 @@ jobs:
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|b|gp14|gp15|gp16|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
+          allowed='^(VARIANT (ours|b|gp17|gp17nb|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\)))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -248,8 +246,8 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp14 gp16 stock)
-          export E2_ROUNDS=1 E2_SCENES="written written_frame written_slow newborn newborn_init position cold_console cold_pageerror cold_websocket cold_dcl_state cold_viewport cold_worker cold_selector popup_bare popup_url popup_written cold_object cold_syntax cold_wlines cold_timer cold_buffered cold_two many"
+          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp17 stock)
+          export E2_ROUNDS=1 E2_SCENES="written written_frame written_slow newborn newborn_init position cold_console cold_pageerror cold_websocket cold_dcl_state cold_viewport cold_worker cold_selector popup_bare popup_url popup_written cold_object cold_syntax cold_wlines cold_timer cold_buffered cold_two many popup_nav removed_line dialog_line dialog_line_sub frame_goto frame_goto_cross"
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           else
@@ -258,11 +256,11 @@ jobs:
           grep '^EVENTS ' "$RUNNER_TEMP/smoke.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > smoke.log || true
           cut -c1-600 smoke.log
           echo "EVENTS rows: $(wc -l < smoke.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/smoke.out" || true)"
-          # red: a set_content, newborn or popup scene of gp14 or gp16 that did not run or has a timeout; an action by selector
+          # red: a set_content, newborn or popup scene of gp17 that did not run or has a timeout; an action by selector
           # that did not do what it does in the release
           red=0
-          for copy in gp14 gp16; do
-            for scene in written written_frame written_slow newborn newborn_init popup_bare popup_url popup_written; do
+          for copy in gp17; do
+            for scene in written written_frame written_slow newborn newborn_init popup_bare popup_url popup_written popup_nav removed_line dialog_line dialog_line_sub frame_goto frame_goto_cross; do
               line="$(grep "^EVENTS $scene $copy x" smoke.log || true)"
               if [ -z "$line" ] || grep -q TimeoutError <<< "$line"; then echo "RED $scene $copy"; red=1; fi
             done
@@ -281,7 +279,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp14 gp16 stock)
+          cmd=(timeout 90m python probe/e2/frames_events.py "$VARIANTS_DIR" b gp17 stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else

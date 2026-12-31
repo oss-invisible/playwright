@@ -106,6 +106,11 @@ def scenes(port):
             "const w=document.querySelector('[name=same]').contentWindow;w.name='later';w.location.reload();"),
         # frames in a page with a resource that never ends: DOMContentLoaded comes, load never does
         "never": "<iframe name=n1 src=/leaf></iframe><iframe name=n2 src='%s/leaf'></iframe><img src=/never>" % other,
+        # a popup whose first document says its lines and navigates at once
+        "popup_nav": "<p>opener</p>" + AFTER_LOAD % "window.open('/popnav','win');",
+        # a frame that removes itself after its lines, and one of another site removed by the page when it says so
+        "removed_line": ("<script>addEventListener('message',()=>{const f=document.querySelector('[name=x]');if(f)f.remove();});</script>"
+                         "<iframe name=g src=/selfgone></iframe><iframe name=x src='%s/byebye'></iframe><p>end</p>" % other),
     }
 
 
@@ -196,6 +201,65 @@ def rewritten_slow(page, base, url):
         except Exception as error:  # noqa: BLE001
             said.append("set:%s:%s" % (state, type(error).__name__))
     return " ".join(said)
+
+
+def dialog_line(browser, base, path):
+    """A line written before a dialog the client has not answered: how many lines it has heard while it is open."""
+    said = []
+    page = browser.new_page()
+    try:
+        page.set_default_timeout(WAIT_MS)
+        watch(page, said)
+        dialogs = []
+        page.on("dialog", lambda d: dialogs.append(d))
+        page.goto(base + path, wait_until="commit")
+        started = time.monotonic()
+        while not dialogs and time.monotonic() - started < 6:
+            page.wait_for_timeout(50)
+        page.wait_for_timeout(SETTLE_MS)
+        said.append("| open:%d lines:%d dialogs" % (sum(1 for t in said if LOG.match(t)), len(dialogs)))
+        if dialogs:
+            dialogs[0].accept()
+        said.append("| closed:%s" % asked(page.frames[-1], "() => String(window.after)"))
+        page.wait_for_timeout(SETTLE_MS)
+    except Exception as error:  # noqa: BLE001
+        said.append("ERROR %s" % type(error).__name__)
+    finally:
+        sequence = " ".join(said)
+        try:
+            page.close()
+        except Exception:  # noqa: BLE001
+            pass
+    return sequence
+
+
+def frame_goto(browser, base, site):
+    """``frame.goto`` to the DOMContentLoaded of a document whose image the server holds; nothing is asked of the
+    frame before."""
+    said = []
+    page = browser.new_page()
+    try:
+        page.set_default_timeout(WAIT_MS)
+        watch(page, said)
+        other = base.replace("127.0.0.1", site)
+        page.goto(base + "/framegoto?" + site)
+        frame = page.frames[-1]
+        started = time.monotonic()
+        response = frame.goto(other + "/slow-leaf", wait_until="domcontentloaded")
+        spent = time.monotonic() - started
+        said.append("| framegoto:%s:%s" % ("early" if spent < SLOW_S / 2 else "late",
+                                           "None" if response is None else response.status))
+        frame.wait_for_load_state("load")
+        said.append("| then:%s" % asked(frame, "() => String(document.images[0].complete)"))
+    except Exception as error:  # noqa: BLE001
+        said.append("ERROR %s" % type(error).__name__)
+    finally:
+        sequence = " ".join(said)
+        try:
+            page.close()
+        except Exception:  # noqa: BLE001
+            pass
+    return sequence
 
 
 def dialog(browser, base, ask_first):
@@ -629,7 +693,11 @@ def cold_two(page, base, said):
 
 
 #: the scenes that drive the browser by themselves
-ALONE = {"newborn": newborn, "newborn_init": newborn_init, "position": position, "dialog_asked": lambda browser, base: dialog(browser, base, True),
+ALONE = {"dialog_line": lambda browser, base: dialog_line(browser, base, "/dialogline"),
+         "dialog_line_sub": lambda browser, base: dialog_line(browser, base, "/dialogline-framed"),
+         "frame_goto": lambda browser, base: frame_goto(browser, base, "127.0.0.1"),
+         "frame_goto_cross": lambda browser, base: frame_goto(browser, base, "127.0.0.2"),
+         "newborn": newborn, "newborn_init": newborn_init, "position": position, "dialog_asked": lambda browser, base: dialog(browser, base, True),
          "dialog_unasked": lambda browser, base: dialog(browser, base, False),
          "cold_init": cold(cold_init), "cold_eval": cold(cold_eval), "cold_console": cold(cold_heard("console")),
          "cold_pageerror": cold(cold_heard("pageerror")), "cold_websocket": cold(cold_heard("websocket")),
@@ -703,6 +771,14 @@ def site():
             body = {"/dialog": HEAD + "<script>addEventListener('load',()=>setTimeout(()=>{alert('d');window.after=1},2000));</script>",
                     "/leaf": HEAD + "<p>leaf</p>", "/mid": HEAD + "<iframe name=m src=/leaf></iframe>",
                     "/slow-leaf": HEAD + "<p>leaf</p><img src=/slow>",
+                    "/framegoto": HEAD + ("<body><script>const f=document.createElement('iframe');f.name='s';"
+                                          "f.src='http://'+location.search.slice(1)+':'+location.port+'/leaf';"
+                                          "document.body.appendChild(f);</script>"),
+                    "/popnav": HEAD + "<script>location.href='/leaf';</script>",
+                    "/selfgone": HEAD + "<script>parent.document.querySelector('[name=g]').remove();</script>",
+                    "/byebye": HEAD + "<script>parent.postMessage(1,'*');</script>",
+                    "/dialogline": HEAD + "<script>console.log('first-dialog');alert('d');window.after=1</script><p>end</p>",
+                    "/dialogline-framed": HEAD + "<iframe name=s src=/dialogline></iframe>",
                     "/mid-leaf": HEAD + "<p>leaf</p><img src=/slow><script defer src=/defer></script>",
                     "/selfname": HEAD + "<script>if(!location.search){window.name='own';location.search='?2';}</script><p>s</p>"}.get(path)
             if body is None:
