@@ -139,8 +139,10 @@ OBJECTS = {
 }
 ASKED = ("a", "constructor", "toString", "length", "missing", "__proto__")
 
-#: The same getter, class and Proxy made by the page's own script.
-PAGE_MADE = "<p>x<script>window.made = {getter: %s, class: %s, proxy: %s};</script>" % (GETTER, CLASS, PROXY)
+#: The same objects made by the page's own script. The errors and the object with the shadowed names are read by
+#: test_an_object_of_the_page_answers_with_its_own_e2e.py, which needs the engine of F644.
+BY_THE_PAGE = [name for name in OBJECTS if name not in ("error", "shadowed names")]
+PAGE_MADE = "<p>x<script>window.made = {%s};</script>" % ", ".join("%s: %s" % (json.dumps(name), OBJECTS[name]) for name in BY_THE_PAGE)
 
 
 def _of_one(page, out, name, make, asked):
@@ -165,9 +167,9 @@ def _of_an_object(page, out):
         _of_one(page, out, name, "() => " + made, ASKED)
     _read(out, "window.document", lambda: _shown(page.evaluate_handle("() => window").get_property("document")))
     _read(out, "window get_properties", lambda: list(page.evaluate_handle("window").get_properties()))
-    for name in ("getter", "class", "proxy"):
+    for name in BY_THE_PAGE:
         page.set_content(PAGE_MADE)
-        _of_one(page, out, "page " + name, "() => window.made['%s']" % name, ("a", "g", "missing"))
+        _of_one(page, out, "page " + name, "() => window.made['%s']" % name, ASKED + ("g",))
 
 
 def _promises(page, out):
@@ -252,11 +254,11 @@ def _declared(cell, stock):
     # [F178a] the value of a node, of a document and of `Date.prototype`
     if cell in ("node.node json_value", "node.page node json_value"):
         return lambda ours: ours == "{}"
-    if cell == "nested properties":
+    if cell in ("nested properties", "page nested properties"):
         return lambda ours: ours == [[name, "{}" if name == "n" else value] for name, value in stock]
     if cell == "window.document":
         return lambda ours: ours.startswith("{'location': {")
-    if cell == "date.__proto__":
+    if cell in ("date.__proto__", "page date.__proto__"):
         return lambda ours: ours.startswith("RAISED json_value: Runtime.callFunction: error in channel")
     # stock says `Protocol error (...)` before the engine's text, which names a channel
     if cell == "symbol get_properties":
