@@ -355,8 +355,6 @@ class Argument:
             if frame_id != self.frame_id or (held_in is not None and held_in != self.context):
                 raise ProtocolException(NOT_IN_THE_CONTEXT)
             return ("object", self._place(handle.object_id))
-        if not getattr(handle, "node", True):
-            raise ProtocolException(NOT_IN_THE_CONTEXT)
         if frame_id == self.frame_id:
             copy = self.injected.node_to_caller(self.frame_id, handle.object_id)
         else:

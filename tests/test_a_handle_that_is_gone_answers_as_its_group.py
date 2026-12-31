@@ -217,7 +217,7 @@ def test_any_other_failure_passes_as_it_is(page, method, failure):
 @pytest.mark.parametrize("removed", [False, True], ids=["navigated", "frame-removed"])
 def test_a_primitive_answers_from_itself(page, method, removed):
     page.injected.caller_context.return_value = "world-new"
-    handle = ElementHandleDispatcher(page.server, page.frame_for("payment"), "", world="caller", node=False,
+    handle = ElementHandleDispatcher(page.server, page.frame_for("payment"), "", world="caller",
                                      remote={"value": 7}, context="world-old")
     if removed:
         _detach(page)
@@ -227,23 +227,25 @@ def test_a_primitive_answers_from_itself(page, method, removed):
 
 
 def test_a_primitive_of_the_callers_code_keeps_its_world(page):
-    page.injected.caller_context.return_value = "world-old"
-    handle = page.frame._handle_from_caller({"value": 7})
+    handle = run_blocking(page.frame._handle_of({"value": 7}, "world-old"))
     assert handle.context == "world-old"
 
 
 def test_a_value_handle_runs_in_the_world_it_was_born_in(page):
     """Known-bad: `handle.evaluate("window.x = 1")` after a navigation ran in the new document and answered ok."""
     page.injected.caller_context.return_value = "world-new"
-    page.injected.evaluate_raw.return_value = {"value": 1}
-    page.injected.call_raw.return_value = {"value": []}
+    page.injected.evaluate_raw.side_effect = lambda _context, text, **_k: (
+        {"value": 1} if text == "1" else {"type": "function", "objectId": "the-function"})
+    page.injected.call_raw.return_value = {"objectId": "made-1", "type": "object"}
+    page.injected.properties.return_value = [{"name": "a", "value": {"value": 1}}]
     page.injected.by_value.return_value = 1
-    handle = ElementHandleDispatcher(page.server, page.frame, "obj-5", world="caller", node=False, context="world-old")
+    handle = ElementHandleDispatcher(page.server, page.frame, "obj-5", world="caller", context="world-old")
     for method, params in (("evaluateExpression", {"expression": "1"}), ("evaluateExpressionHandle", {"expression": "1"}),
                            ("jsonValue", {}), ("getProperty", {"name": "a"}), ("getPropertyList", {}), ("dispose", {})):
         _call(page, handle, method, params)
-    assert [c.args[0] for c in page.injected.evaluate_raw.call_args_list] == ["world-old"] * 2
+    assert [c.args[0] for c in page.injected.evaluate_raw.call_args_list] == ["world-old"] * 3
     assert {c.args[0] for c in page.injected.call_raw.call_args_list} == {"world-old"}
+    assert {c.args[0] for c in page.injected.properties.call_args_list} == {"world-old"}
     assert [c.args[0] for c in page.injected.by_value.call_args_list] == ["world-old"]
     assert ("world-old", "obj-5") in [c.args for c in page.injected.release.call_args_list]
 

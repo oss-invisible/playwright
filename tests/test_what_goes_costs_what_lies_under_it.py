@@ -1,6 +1,6 @@
 """What goes with an object is read from what lies under it, never by walking everything the server keeps (F589).
 
-A frame that leaves the page, a handle let go, a route answered and a batch of the collector each ask what lies under them. Walked, the registry of a session that has lived for long
+A page that closes, a handle let go, a route answered and a batch of the collector each ask what lies under them. Walked, the registry of a session that has lived for long
 was read from end to end each time, twice for a frame: twenty frames cost 11 ms of the process of the client at the first navigations of a tab and 52 at the fortieth (run 52805337350 of
 oss-invisible/playwright), with 2,500 objects kept.
 
@@ -78,7 +78,7 @@ def _read_whole(server: Server) -> int:
 
 
 @pytest.mark.parametrize("goes, left", [
-    (lambda server, s: [server.dispose_many(server.descendants_of(frame), None) for frame in s.frames], 1022),      # a frame that leaves the page: its handles go, it stays
+    (lambda server, s: [server.dispose_many(server.descendants_of(frame), None) for frame in s.frames], 1022),      # what lies under each frame goes and the frame stays (a removed frame keeps its handles, `FrameDispatcher.detach`)
     (lambda server, s: [handle.dispose() for handle in s.handles], 1022),
     (lambda server, s: server.dispose_many(s.frames, "gc"), 1002),
     (lambda server, s: s.page.dispose(), 1),

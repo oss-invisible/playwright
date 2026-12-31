@@ -22,7 +22,7 @@ What stock Playwright 1.61 does, read from the driver bundle (`coreBundle.js`, c
   (`fromJSOrElementHandle`).
 
 Here the server answers each through the path its sibling already has: the element-scoped actions (`op_click`'s: `Actions` with `element_id`, never a selector looked
-up again, never the caller's handle disposed), the Frame's reads and queries with the element as root, `_call_on_elements` and `_handle_from_caller` for the caller's
+up again, never the caller's handle disposed), the Frame's reads and queries with the element as root, `_call_on_elements` and `_handle_of` for the caller's
 code and the handle it makes. A second path for any of them would be a second fingerprint.
 
 No browser here: the dispatchers run against an injected script and actions that record what they are asked. The browser half is
@@ -492,7 +492,7 @@ def test_evaluate_expression_handle_that_returns_a_node_hands_back_the_element(p
 
 def test_evaluate_expression_handle_on_a_handle_of_the_callers_world_takes_the_object_itself(page, world):
     """A handle born in the caller's world (`evaluate_handle`'s result) is the receiver as it is: it is not carried anywhere."""
-    thing = ElementHandleDispatcher(page.server, page.frame, "obj-5", world="caller", node=False, context="world-1")
+    thing = ElementHandleDispatcher(page.server, page.frame, "obj-5", world="caller", context="world-1")
     answer = thing.call("evaluateExpressionHandle", {"expression": "o => o.items", "isFunction": True, "arg": arg({"v": "null"})})
     (call,) = calls_of_the_function(world)
     assert call.args[2][:2] == [{"objectId": "the-function"}, {"objectId": "obj-5"}], call.args[2]
