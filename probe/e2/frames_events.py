@@ -54,7 +54,7 @@ AFTER_LOAD = "<script>addEventListener('load',()=>setTimeout(()=>{%s},100));</sc
 WHERE = "location.pathname+(location.search.startsWith('?o=')?'':location.search)"
 SAYS = ("<script>console.log('L '+%s)</script><script>throw new Error('E '+%s)</script>" % (WHERE, WHERE)) if LISTEN else ""
 #: what the pages of this file say; any other text stays on the machine
-MINE = re.compile(r"^(?:L |E |first-|boom-|obj-|in-worker|late-|timer-|expected expression)")
+MINE = re.compile(r"^(?:L |E |first-|boom-|obj-|unreachable code|in-worker|late-|timer-|expected expression)")
 
 
 def mine(text):
@@ -482,6 +482,8 @@ def cold_page(path, query, port):
                            "addEventListener('pagehide',()=>{console.log('late-hide-'+who);throw new Error('boom-hide-'+who)});}</script>"
                            "<script>throw new Error('boom-'+new URLSearchParams(location.search).get('who'))</script>"),
         "/cold-left-other": "<p>other</p>",
+        "/cold-warn": ("<script>console.log('L w-before')</script><script>function f(){return;\n1}</script>"
+                       "<script>console.log('L w-after');throw new Error('boom-w')</script>"),
         "/cold-timer": "<script>setTimeout(()=>console.log('timer-top'),3000);</script>" + framed("cold-timer-sub"),
         "/cold-timer-sub": "<script>setTimeout(()=>console.log('timer-sub'),3000);</script><p>t</p>",
         "/cold-position": ("<script>window.watched=0;window.sub=[];addEventListener('message',e=>{window.sub.push(e.data)});" + at_of +
@@ -725,6 +727,37 @@ def cold_gone(page, base, said):
     kept_now(page, said, filter="all")
 
 
+def cold_ends(path, leave):
+    """The same ends, heard by a client that listens from the start."""
+    def body(page, base, said):
+        lines, errors = [], []
+        page.on("console", lambda m: lines.append(mine(m.text)))
+        page.on("pageerror", lambda e: errors.append(mine(e.message)))
+        page.goto(base + path)
+        page.wait_for_timeout(2 * SETTLE_MS)
+        if leave:
+            page.goto(base + "/cold-leaf")
+            page.wait_for_timeout(SETTLE_MS)
+        said.append("lines:%s" % str(sorted(lines)).replace(" ", ""))
+        said.append("errors:%s" % str(sorted(errors)).replace(" ", ""))
+    return body
+
+
+def cold_warn(leave):
+    """A warning of the engine between two lines of the page, in the order the client keeps them."""
+    def body(page, base, said):
+        page.goto(base + "/cold-warn")
+        page.wait_for_timeout(SETTLE_MS)
+        how = {}
+        if leave:
+            page.goto(base + "/cold-leaf")
+            page.wait_for_timeout(SETTLE_MS)
+            how = {"filter": "all"}
+        said.append("all:%s" % told(lambda: ["%s/%s" % (m.type, mine(m.text)) for m in page.console_messages(**how)]).replace(" ", "_"))
+        said.append("errors:%s" % told(lambda: sorted(mine(e.message) for e in page.page_errors(**how))).replace(" ", ""))
+    return body
+
+
 #: the scenes that drive the browser by themselves
 ALONE = {"dialog_line": lambda browser, base: dialog_line(browser, base, "/dialogline"),
          "dialog_line_sub": lambda browser, base: dialog_line(browser, base, "/dialogline-framed"),
@@ -741,7 +774,9 @@ ALONE = {"dialog_line": lambda browser, base: dialog_line(browser, base, "/dialo
          "cold_worker_unheard": cold(cold_worker(False)), "cold_click": cold(cold_click), "cold_selector": cold(cold_selector),
          "cold_object": cold(cold_object), "cold_syntax": cold(cold_lines("syntax")), "cold_wlines": cold(cold_lines("wlines")),
          "cold_timer": cold(cold_timer), "cold_buffered": cold(cold_buffered), "cold_two": cold(cold_two),
-         "cold_left": cold(cold_left), "cold_gone": cold(cold_gone)}
+         "cold_left": cold(cold_left), "cold_gone": cold(cold_gone),
+         "cold_left_heard": cold(cold_ends("/cold-left", False)), "cold_gone_heard": cold(cold_ends("/cold-gone", True)),
+         "cold_warn": cold(cold_warn(False)), "cold_warn_gone": cold(cold_warn(True))}
 
 
 #: scene -> what the client does after the first goto has settled; a scene without one only waits
@@ -1038,7 +1073,7 @@ def launched(copy, folder, exe):
         return
     from invisible_playwright import InvisiblePlaywright
 
-    copy = "gp18" if copy == "gp18t" else copy
+    copy = {"gp18t": "gp18", "gp20t": "gp20"}.get(copy, copy)
     os.environ["INVISIBLE_SEAL_FILE"] = str(folder / ("%s.seal.json" % copy))
     if copy.startswith(("gp9", "gp10", "gp11", "gp13", "gp14", "gp15", "gp16")):
         os.environ["E2_ASK_FRAME"] = "1"
@@ -1048,7 +1083,7 @@ def launched(copy, folder, exe):
 
 
 #: the copies run with the trace of the engine's JavaScript on
-TRACED = ("gp17t", "gp18t")
+TRACED = ("gp17t", "gp18t", "gp20t")
 
 
 def had_it(folder, seen):
