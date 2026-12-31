@@ -41,6 +41,8 @@ VARIANTS = {
     # WebNavigation. gp17ntnc: gp17nt less WebNavigation. gp17ntnr: gp17nt that listens for pagehide and reads
     # nothing. gp22nt: the final form. Texts in the file
     "gp14nn": (), "gp17ntx": (), "gp17ntnc": (), "gp17ntnr": (), "gp22nt": (),
+    # probe/e1: gp22 that says at the end of a document the errors it declared too, each once. Texts in the file
+    "gp23": (),
 }
 #: arm -> the key of the data file whose texts it runs. Every arm is named: a variant without texts is an error, never
 #: another variant.
