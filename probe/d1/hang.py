@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
 
-from test_download_is_intercepted_e2e import _serve_held  # noqa: E402
+from test_download_is_intercepted_e2e import HELD_LENGTH, _serve_held  # noqa: E402
 
 ARM, HOW = sys.argv[1], sys.argv[2]
 #: A step that has not ended after this many seconds ends the process, with the stacks in the output.
@@ -52,6 +52,19 @@ def main():
     from invisible_playwright import InvisiblePlaywright
 
     server, url, release = _serve_held()
+    # the server of the test cuts the held file when it is released: here it ends it, so that a download that goes on succeeds
+    handler = server.RequestHandlerClass
+    held_get = handler.do_GET
+
+    def whole(self):
+        held_get(self)
+        if self.path.startswith("/slow") and release.is_set():
+            try:
+                self.wfile.write(b"x" * (HELD_LENGTH - 65536))
+            except OSError:
+                pass
+
+    handler.do_GET = whole
     if ARM == "stock":
         # the Playwright of the pin with its own Firefox: what a client gets today from the stock product
         from playwright.sync_api import sync_playwright
