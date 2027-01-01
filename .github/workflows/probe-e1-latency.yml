@@ -1,7 +1,7 @@
 name: probe-e1-latency
 
-# The events and the documents of the third form once more, with the parent's four repairs and no DOMContentLoaded from
-# the content (form3g), against today's package.
+# The events and the documents of the third form with javascript: and the trace lines as the published version
+# (form3h), against today's package.
 
 on:
   push:
@@ -19,7 +19,7 @@ env:
   BUILD_RUN: "52180600477"
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: bc23601ce650d4a0c9961312af424c2b0619b716
+  VARIANTS_SHA: ac4f3a0a3b826910ecda6c6900c780e671008de4
   CORE_REF: d2a1b1313a30abdad9b59eba059e1d41acb919a8
   WRAPPER_REF: bb6debe258eef0cc2a13320ef563000f84dfc964
 
@@ -156,16 +156,16 @@ jobs:
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
             -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants-form3.json?ref=$VARIANTS_SHA"
           set +e
-          VARIANTS_ONLY="ours form3g" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          VARIANTS_ONLY="ours form3h" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|gp23|form2|form3|form3a|form3o|form3s|form3g|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp23|form2|form3|form3a|form3o|form3s|form3g) [0-9a-f]{16}|FINGERPRINT same: (ours|gp23|form2|form3|form3a|form3o|form3s|form3g)( (ours|gp23|form2|form3|form3a|form3o|form3s|form3g))+)\r?$'
+          allowed='^(VARIANT (ours|gp23|form2|form3|form3a|form3o|form3s|form3h|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp23|form2|form3|form3a|form3o|form3s|form3h) [0-9a-f]{16}|FINGERPRINT same: (ours|gp23|form2|form3|form3a|form3o|form3s|form3h)( (ours|gp23|form2|form3|form3a|form3o|form3s|form3h))+)\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
-          for variant in ours form3g; do
+          for variant in ours form3h; do
             python -m invisible_core seal --binary "$copies/$variant/$exe" --tag "$SEAL_TAG" -o "$copies/$variant.seal.json"
           done
           echo "VARIANTS_DIR=$copies" >> "$GITHUB_ENV"
@@ -257,7 +257,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 18m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form3g)
+          cmd=(timeout 18m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form3h)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else
@@ -272,7 +272,7 @@ jobs:
           # red: a copy that did not start, or the copy under test that told nothing
           ! grep -q '^EVENTS launch ' events.log || exit 1
           for scene in cold_left_heard cold_left cold_gone_heard removed_line many; do
-            grep -q "^EVENTS $scene form3g " events.log || { echo "RED no rows of form3g in $scene"; exit 1; }
+            grep -q "^EVENTS $scene form3h " events.log || { echo "RED no rows of form3h in $scene"; exit 1; }
           done
       - name: Which documents the parent says by itself
         if: ${{ !cancelled() && matrix.kind == 'events' }}
@@ -280,7 +280,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 14m python -X utf8 probe/e2/documents.py "$VARIANTS_DIR" ours form3g)
+          cmd=(timeout 14m python -X utf8 probe/e2/documents.py "$VARIANTS_DIR" ours form3h)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/documents.out" 2>&1 || true
           else
@@ -290,7 +290,7 @@ jobs:
           cat documents.log
           echo "DOCS rows: $(wc -l < documents.log), other lines held back: $(grep -cv '^DOCS ' "$RUNNER_TEMP/documents.out" || true)"
           ! grep -q '^DOCS launch ' documents.log || exit 1
-          grep -q '^DOCS form3g ' documents.log
+          grep -q '^DOCS form3h ' documents.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && matrix.kind == 'events'
         with:
