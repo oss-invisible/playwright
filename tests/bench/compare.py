@@ -5,7 +5,9 @@ request, named `phase: what #k` in the order it was handed over; the phase is `l
 press), `end:` (after the last step) or nothing, and nothing is thrown away. Movements in a row of one type and target are
 one thing. Every field has one rule, equality, and one test, `apart`; a field that is noise says so by itself when the
 reference differs from itself. `CLOSED` is the one list of what is not compared, only between different hands. A row of the
-table is named by three comparisons: reference with before, reference with after, before with after (`WORDS`).
+table is named by three comparisons: reference with before, reference with after, before with after (`WORDS`). A word that
+is red by itself (`AGAINST`) also needs before and after apart at `SURE`, and without that the row is `unresolved`: one rule
+for every row, read from one run, because a red is never run again.
 
     python tests/bench/compare.py <records> [<records of the hidden scenes> <folder of the hidden scenes>]
 
@@ -37,6 +39,9 @@ TIMED = ("at", "lag")
 OUTSIDE = ("load: ", "approach: ", "end: ")
 CHANCE = 0.001  # against the reference
 NEAR = 0.0001  # between the other arms, and the reference against itself
+# between before and after, for a word of `AGAINST`. A table has thousands of rows, one test each and more than one cut a
+# number: at NEAR, a run of one form against the same bytes was red in 40 shuffles of its labels out of 400; here in 2
+SURE = 0.000006
 AIM = "the hand aims at the centre of the element, our client at a point drawn inside it"
 CLOSED = {"clientX": AIM, "clientY": AIM, "movementX": AIM, "movementY": AIM,
           "moves": "the hand takes twelve straight steps, the cursor of our client its own path",
@@ -211,8 +216,9 @@ def keys_of(*many) -> list:
 
 def state(reference: Seen, before: Seen, after: Seen, key: tuple):
     """The word of one row, or None when the three are the same."""
-    return WORDS.get((before.differs(reference, key, CHANCE), after.differs(reference, key, CHANCE),
+    word = WORDS.get((before.differs(reference, key, CHANCE), after.differs(reference, key, CHANCE),
                       before.differs(after, key, NEAR)))
+    return "unresolved" if word in AGAINST and not before.differs(after, key, SURE) else word
 
 
 def row_name(key: tuple) -> str:
@@ -472,7 +478,7 @@ def judged(root: Path, out: Path, more: list) -> tuple:
             there |= {name} if here else set()
             summary.append("| %s | %s | %s | %s | %s |" % (
                 name, system, " | ".join(str(count[word]) for word in COUNTED),
-                "%d%%" % round(100 * sees(min(heard))) if min(heard) else "-", "/".join(map(str, heard))))
+                "%d%%" % round(100 * sees(min(heard), SURE)) if min(heard) else "-", "/".join(map(str, heard))))
             where = "%s, %s" % (system, name)
             if any(count[word] for word in AGAINST):
                 reds.append("- **RED** %s: %s" % (where, ", ".join("%s %d" % (word, count[word]) for word in AGAINST)))
@@ -526,6 +532,8 @@ def judged(root: Path, out: Path, more: list) -> tuple:
             "does): %d; not: %d." % (linux, windowslike, linux - windowslike),
             "", "Not compared, only between different hands: %s." % "; ".join("`%s` (%s)" % it for it in CLOSED.items()),
             "", "Not recorded: %s; %d things heard in too few trials (named in details.md)." % (UNRECORDED, few), ""]
+    page += ["A row is %s, and red, only with before and after apart at p < %g; short of that it is unresolved. `sees` is "
+             "the smallest share of the trials that such a row needs." % (" or ".join(AGAINST), SURE), ""]
     page += ["- " + note for note in chosen["notes"]]
     page += ["", "Form broken on purpose, seen: %s." % ("; ".join(controls) or "not run"), ""]
     page += reds + asked + ["", "| scene | system | %s | sees | trials %s |" % (" | ".join(COUNTED), "/".join(names)),

@@ -319,6 +319,19 @@ def test_a_row_the_form_brings_or_changes_is_red(tmp_path, monkeypatch, before, 
     assert _table(tmp_path, monkeypatch, _both(_arms()) if hide else found, hidden=found if hide else None)[0] == code
 
 
+@pytest.mark.parametrize("before, count, word", [(1, 14, "unresolved"), (1, 15, "NEW"), (3, 14, "unresolved"),
+                                                 (3, 15, "changed")])
+def test_a_row_is_red_only_past_what_one_run_gives_by_chance(tmp_path, monkeypatch, before, count, word):
+    # 14 of 24 against none is p = 0.000016: enough for a word between two arms (NEAR), not for a red one
+    found = _trials("vero", detail=1) + _trials("today", detail=before)
+    found += _trials("form", detail=[2] * count + [before] * (EACH - count))
+    assert [row[-1] for row in _compare(*(found[k * EACH:][:EACH] for k in range(3)))[0]
+            if row[0] == "click@#go #1: detail"] == [word]
+    code, page = _table(tmp_path, monkeypatch, _both(found))
+    assert code == (word != "unresolved")
+    assert "| 62%% | %d/%d/%d |" % (EACH, EACH, EACH) in page
+
+
 def test_a_job_prints_counts_and_keeps_what_was_said(tmp_path, monkeypatch, capfd):
     run = _load("run")
     (tmp_path / "server.py").write_text("import time\nprint(1, flush=True)\ntime.sleep(60)\n", "utf-8")
