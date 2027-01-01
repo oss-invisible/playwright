@@ -10943,5 +10943,16 @@
   "fix": "oss-invisible/playwright@e3408027521095ab121ac61800a20db7be2ae71f",
   "pr": "oss-invisible/playwright#0",
   "added": "2027-01-01"
+ },
+ {
+  "test": "tests/test_a_handle_is_born_of_the_answer_e2e.py::test_a_handle_whose_page_moves_on_is_the_handle_stock_gives",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A call that makes a handle failed with Frame was detached although the caller's code had run, and what the page did after the answer took the handle of a node away, which stock does not (F637)",
+  "fix": "oss-invisible/playwright@96ec8165495ab655eba07a0d561bd246f3dff874",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2027-01-01"
  }
 ]
