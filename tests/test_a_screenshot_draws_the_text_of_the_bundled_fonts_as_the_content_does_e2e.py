@@ -49,6 +49,7 @@ from pathlib import Path
 import pytest
 
 import _page_bytes as pb
+from _settled_fallback import SETTLED_FALLBACK
 
 pytestmark = pytest.mark.e2e
 
@@ -186,7 +187,7 @@ def test_the_text_of_a_bundled_family_is_drawn_by_the_screenshot_as_the_content_
     from invisible_playwright import InvisiblePlaywright
 
     tag = active_seal().tag
-    with InvisiblePlaywright(seed=21, binary_path=firefox_binary, headless=True, pin=PIN) as b:
+    with InvisiblePlaywright(seed=21, binary_path=firefox_binary, headless=True, pin=PIN, extra_prefs=SETTLED_FALLBACK) as b:
         page = b.new_context(viewport=VIEWPORT).new_page()
         page.set_content(_page())
         page.evaluate("fam => { window.DONE = false; window.ERR = null;"

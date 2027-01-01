@@ -24,6 +24,7 @@ from typing import Any, Dict, List
 import _reference_profile
 import pytest
 from _font_families import FAMILIES
+from _settled_fallback import SETTLED_FALLBACK
 
 pytestmark = pytest.mark.e2e
 
@@ -138,7 +139,7 @@ def page(firefox_binary):
     # At the scale of the record: retail was captured at devicePixelRatio 1, and seed 4282 alone draws a screen at 2.0, where Gecko rounds a
     # line of some CJK and math fonts to another half pixel, on retail as on ours (retail 159 at 2.0, study repo of the fonts).
     with InvisiblePlaywright(seed=4282, pin={"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}, binary_path=firefox_binary,
-                             headless=True) as browser:
+                             headless=True, extra_prefs=SETTLED_FALLBACK) as browser:
         yield browser.new_page()
 
 
@@ -183,7 +184,7 @@ def capture(retail: str) -> None:
         for name, value in (("browser.shell.checkDefaultBrowser", "false"), ("browser.aboutwelcome.enabled", "false"),
                             ("datareporting.policy.dataSubmissionEnabled", "false"), ("app.update.disabledForTesting", "true")):
             fh.write('user_pref("%s", %s);\n' % (name, value))
-        for name, value in _reference_profile.prefs().items():
+        for name, value in dict(_reference_profile.prefs(), **SETTLED_FALLBACK).items():
             fh.write("user_pref(%s, %s);\n" % (json.dumps(name), json.dumps(value)))
     process = subprocess.Popen([retail, "-headless", "-no-remote", "-wait-for-browser", "-profile", profile, "http://127.0.0.1:%d/" % server.server_port],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

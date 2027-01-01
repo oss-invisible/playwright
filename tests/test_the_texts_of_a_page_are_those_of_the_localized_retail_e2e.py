@@ -41,6 +41,7 @@ import pytest
 from _retail_record import keep_reading, kept
 from _retail_reference import RetailDriver, RetailSession, localized_executable, retail_executable
 from _servers import LocalServer
+from _settled_fallback import SETTLED_FALLBACK
 from _stock_twin import BrokenControl
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
@@ -295,7 +296,7 @@ def two_sites():
 
 
 def _retail_reads(executable: str, url: str, prefs: Dict[str, Any] | None = None) -> Dict[str, Any]:
-    with RetailSession(executable, CASES[CASE][0], prefs=prefs) as session:
+    with RetailSession(executable, CASES[CASE][0], prefs=dict(SETTLED_FALLBACK, **(prefs or {}))) as session:
         driver = RetailDriver(session)
         driver.goto(url)
         if not wait_until(lambda: driver.eval(READ), DEADLINE_S, lambda: driver.wait_for_timeout(100)):
@@ -304,6 +305,7 @@ def _retail_reads(executable: str, url: str, prefs: Dict[str, Any] | None = None
 
 
 def _ours_reads(firefox_binary: str, language: str, url: str, **extra: Any) -> Dict[str, Any]:
+    extra["extra_prefs"] = dict(SETTLED_FALLBACK, **extra.get("extra_prefs", {}))
     with launch_case(firefox_binary, CASE, locale=language, **extra) as browser:
         page = browser.new_page()
         page.goto(url)
@@ -401,7 +403,7 @@ def test_a_context_with_a_language_of_its_own_reads_it_beside_the_texts_of_the_s
     expected = dict(_kept_retail(session), **{name: of_the_context[name] for name in OF_THE_CONTEXT})
     expected["Intl locale"] = context       # the Windows format is of the session's language: the context's language formats by itself
 
-    with launch_case(firefox_binary, CASE, locale=session) as browser:
+    with launch_case(firefox_binary, CASE, locale=session, extra_prefs=SETTLED_FALLBACK) as browser:
         page = browser.new_context(locale=context).new_page()
         page.goto(site)
         page.wait_for_function(READ, timeout=DEADLINE_S * 1000)
@@ -425,7 +427,7 @@ def _widths(goto: Callable[[str], Any], site: str) -> Dict[str, float]:
 def test_a_text_in_any_script_is_as_wide_on_the_direct_road_as_on_the_served_one(firefox_binary, site, language):
     from invisible_core.juggler import instance
 
-    session = launch_case(firefox_binary, CASE, locale=language)
+    session = launch_case(firefox_binary, CASE, locale=language, extra_prefs=SETTLED_FALLBACK)
     with session as browser:
         served = _widths(browser.new_page().goto, site)
         # The direct road gets what the session handed the served one: the same prefs, the same environment (so the same hidden screen) and a window.

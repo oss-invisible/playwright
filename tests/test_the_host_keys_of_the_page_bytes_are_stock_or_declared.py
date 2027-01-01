@@ -337,6 +337,7 @@ def test_the_profile_of_stock_gets_the_pref_for_webgl_and_is_given_back_as_it_wa
 
 
 def test_stock_of_the_host_key_test_reads_the_settled_font_fallback_and_no_other_profile_of_stock_has_the_pref(monkeypatch):
+    """Both browsers of the test read the settled fallback of the fonts: stock and ours defer alike."""
     import sys
     from pathlib import Path
 
@@ -367,6 +368,18 @@ def test_stock_of_the_host_key_test_reads_the_settled_font_fallback_and_no_other
         stock_helper.stock_launch("firefox.exe", "probe", "http://localhost/")
     assert seen["user_js"].get(pref) is False and seen["user_js"]["webgl.force-enabled"] is True
     assert rr.PROFILE_PREFS == before and pref not in rr.PROFILE_PREFS
+
+    launches = []
+
+    def fake_ours(**kwargs):
+        launches.append(kwargs["extra_prefs"])
+        raise RuntimeError("stop: no browser")
+
+    monkeypatch.setattr("invisible_playwright.InvisiblePlaywright", fake_ours)
+    for extra in (None, stock_helper.OURS_RAW_PREFS):
+        with pytest.raises(RuntimeError, match="no browser"):
+            stock_helper.ours_launch("firefox.exe", "probe", "http://localhost/", {"seed": 1}, extra)
+    assert launches == [{pref: False}, dict({pref: False}, **stock_helper.OURS_RAW_PREFS)]
 
     # no other profile of stock is changed
     assert pref not in rr.PROFILE_PREFS and pref not in proxy_lab.RETAIL_PREFS and pref not in ab_retail.RETAIL_PREFS

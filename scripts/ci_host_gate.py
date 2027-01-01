@@ -91,6 +91,8 @@ from typing import Callable, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+from _settled_fallback import SETTLED_FALLBACK  # noqa: E402
 import ci_crash_evidence as crash  # noqa: E402  (how each launch's parent ended: the A/B oracle of the page turns a code other than 0 into a red line)
 
 HERE = Path(__file__).resolve().parent / "host_gate"
@@ -469,10 +471,11 @@ def visit_options(firefox: str, seed: int, dpr: float | None, zone: str, profile
     1291 (run 41325657085), an identity no machine has, which the engine now
     refuses to start with. With dpr None nothing is pinned: the seed's own persona decides the scale.
     With a profile_dir the launch is the wrapper's persistent context on that folder (the profile a user keeps between runs).
+    Every launch reads the settled fallback of the fonts (tests/_settled_fallback.py): the visit reads its texts as soon as the page draws them.
     With a `machine` (the entry of the seed in a machine file, `load_machine`) the launch has the machine the A/B oracle gives the published set: its `pin` and its `extra_prefs`
     (scripts/ci_ab_machine.py). The screen's scale is then part of that pin, so a DPR to pin as well is refused (`machine_options`)."""
     options = {"seed": seed, "binary_path": firefox, "headless": True, "show_cursor": False,
-               "locale": "en-US", "timezone": zone}
+               "locale": "en-US", "timezone": zone, "extra_prefs": dict(SETTLED_FALLBACK)}
     if dpr is not None:
         options["pin"] = {"screen.dpr": dpr}
     machine_options(options, machine, dpr)
@@ -507,7 +510,7 @@ def machine_options(options: dict, machine: dict | None, dpr: float | None) -> d
     if machine.get("pin"):
         options["pin"] = dict(machine["pin"])
     if machine.get("extra_prefs"):
-        options["extra_prefs"] = dict(machine["extra_prefs"])
+        options["extra_prefs"] = dict(options.get("extra_prefs") or {}, **machine["extra_prefs"])
     return options
 
 
@@ -742,7 +745,7 @@ class _AbSite(BaseHTTPRequestHandler):
 def ab_options(firefox: str, seed: int, dpr: float | None, zone: str, machine: dict | None = None) -> dict:
     """The launch of the ab visit: the host gate's own, in ja-JP. With a `machine` (see `visit_options`) it has the machine of the seed too."""
     options = {"seed": seed, "binary_path": firefox, "headless": True, "show_cursor": False,
-               "locale": AB_LAUNCH_LOCALE, "timezone": zone}
+               "locale": AB_LAUNCH_LOCALE, "timezone": zone, "extra_prefs": dict(SETTLED_FALLBACK)}
     if dpr is not None:
         options["pin"] = {"screen.dpr": dpr}
     return machine_options(options, machine, dpr)

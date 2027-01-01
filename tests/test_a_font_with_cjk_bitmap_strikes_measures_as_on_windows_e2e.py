@@ -20,6 +20,7 @@ from _persona_live import serving
 from _retail_record import keep_reading, kept
 from _retail_reference import RetailDriver, RetailSession, localized_executable
 from _runner_smoothing import without_font_smoothing
+from _settled_fallback import SETTLED_FALLBACK
 from _stock_twin import BrokenControl
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S
@@ -65,7 +66,7 @@ ROUTES = {"/": ("text/html; charset=utf-8", PAGE)}
 
 
 def _retail_reads(executable: str, url: str) -> dict[str, Any]:
-    with RetailSession(executable, CASES[CASE][0]) as session:
+    with RetailSession(executable, CASES[CASE][0], prefs=SETTLED_FALLBACK) as session:
         driver = RetailDriver(session)
         driver.goto(url)
         if not wait_until(lambda: driver.eval(READ), DEADLINE_S, lambda: driver.wait_for_timeout(100)):
@@ -97,7 +98,8 @@ def test_a_font_with_cjk_bitmap_strikes_measures_as_on_windows(firefox_binary, s
                 raise BrokenControl("BROKEN CONTROL, no finding about ours: tests/data/%s.json is not there; a Windows leg of this test writes it in its evidence" % record)
             retail = stored["reading"]
 
-        with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox_binary, headless=True, humanize=False, locale="ja-JP") as browser:
+        with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox_binary, headless=True, humanize=False, locale="ja-JP",
+                                 extra_prefs=SETTLED_FALLBACK) as browser:
             page = browser.new_page()
             page.goto(base + "/")
             page.wait_for_function(READ, timeout=DEADLINE_S * 1000, polling=100)

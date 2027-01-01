@@ -75,6 +75,7 @@ from pathlib import Path
 
 import pytest
 
+from _settled_fallback import SETTLED_FALLBACK
 from test_a_screenshot_draws_the_text_of_the_bundled_fonts_as_the_content_does_e2e import EVIDENCE_FOLDER
 
 pytestmark = [
@@ -332,7 +333,7 @@ def _launch(binary: str, url: str) -> dict:
     with pytest.MonkeyPatch.context() as patch:
         for variable in ("FONTCONFIG_FILE", "FONTCONFIG_PATH"):
             patch.delenv(variable, raising=False)
-        with InvisiblePlaywright(seed=SEED, binary_path=binary, headless=True) as browser:
+        with InvisiblePlaywright(seed=SEED, binary_path=binary, headless=True, extra_prefs=SETTLED_FALLBACK) as browser:
             page = browser.new_context().new_page()
             page.goto(url, timeout=30_000)
             result["rows"] = page.evaluate(ROWS_JS, [[[f, t] for f, t, _w in FONTS], SIZES])

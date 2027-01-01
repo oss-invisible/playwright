@@ -318,6 +318,7 @@ def _draw_image_problems(measured):
 
 def test_the_bytes_a_page_reads_are_the_reference_of_the_system(firefox_binary):
     import _page_bytes
+    from _settled_fallback import SETTLED_FALLBACK
     from invisible_playwright import InvisiblePlaywright
 
     expression = (Path(__file__).resolve().parent / "page_bytes_probe.js").read_text(encoding="utf-8")
@@ -335,7 +336,7 @@ def test_the_bytes_a_page_reads_are_the_reference_of_the_system(firefox_binary):
             host_problems = _page_bytes.host_verdict(_page_bytes.load_declared().get("keys", {}), stock, measured, raw,
                                                      _page_bytes.host_facts())
         else:
-            with InvisiblePlaywright(binary_path=firefox_binary, **LAUNCH_REFERENCE) as browser:
+            with InvisiblePlaywright(binary_path=firefox_binary, extra_prefs=SETTLED_FALLBACK, **LAUNCH_REFERENCE) as browser:
                 page = browser.new_page()
                 page.goto(url, wait_until="load", timeout=60000)
                 measured = page.evaluate(expression)

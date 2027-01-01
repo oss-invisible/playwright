@@ -4,10 +4,9 @@ What the engine fixes. A flag (two regional-indicator code points, U+1F1EE U+1F1
 search may skip a family whose character maps are not loaded yet, start an asynchronous load and go on (``gfx.font_rendering.fallback.async``);
 then the answer depends on which maps this process happens to have loaded already, and a page sees it in the width. Measured on the engine when
 the site was missed: the pair through "Arial" gave 52.63 on both platforms when it was the first thing a fresh page measured, and 63.53 (Windows)
-against 80.07 (Linux) once other families had been measured first: same binary, same page, another answer by load order. The font list is the
-bundle (always bundle-only), so there is nothing to defer: ``gfxPlatformFontList::MayDeferCmapLoading`` answers false and both sites that ask it
-(``GlobalFontFallback`` and ``gfxFontGroup::FindFallbackFaceForChar``) search synchronously (folders ``fingerprint/fonts/bundle`` and
-``fingerprint/fonts/font-list`` of the series; ``StealthFallbackMayDefer`` in ``gfx/thebes/StealthBundleFontList.cpp``).
+against 80.07 (Linux) once other families had been measured first: same binary, same page, another answer by load order. The family a fallback answers with is now asked of
+the fonts of the bundle first, by DirectWrite's table and rule, as Windows asks DirectWrite (``gfx/idwr``; folder ``fingerprint/fonts/font-list`` of the series), so the answer
+for the pair does not come from the maps this process happens to have loaded.
 
 What the test reads. A browser is launched and its first page is opened on ``about:blank``; the pair of three flags is measured through
 ``16px Arial`` and ``40px Arial`` as the FIRST text the page measures. Then the page measures a string of Latin, Han, Arabic and an emoji through

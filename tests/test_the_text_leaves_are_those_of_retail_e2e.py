@@ -31,6 +31,7 @@ from typing import Any, Dict, Iterator
 
 import pytest
 from _retail_record import record_for
+from _settled_fallback import SETTLED_FALLBACK
 
 from invisible_playwright import InvisiblePlaywright
 
@@ -107,8 +108,10 @@ def _expected(dpr: str, firefox_binary: str) -> Dict[str, str]:
 @pytest.mark.parametrize("dpr", ["1.0", "1.5"])
 def test_the_text_leaves_are_those_of_retail(firefox_binary: str, served: Dict[str, Any], dpr: str) -> None:
     expected = _expected(dpr, firefox_binary)
+    # The record of retail says the settled fallback of the fonts (warm launches, and no leaf differed from ours while ours never deferred): ours reads it as settled.
     with InvisiblePlaywright(
-        seed=0, headless=True, locale="en-US", timezone="America/New_York", pin={"screen.dpr": float(dpr)}, show_cursor=False, binary_path=firefox_binary
+        seed=0, headless=True, locale="en-US", timezone="America/New_York", pin={"screen.dpr": float(dpr)}, show_cursor=False, binary_path=firefox_binary,
+        extra_prefs=SETTLED_FALLBACK
     ) as browser:
         page = browser.new_page()
         page.goto(served["url"])

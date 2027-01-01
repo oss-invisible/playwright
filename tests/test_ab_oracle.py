@@ -1042,7 +1042,7 @@ def test_the_dump_without_a_seed_to_launch_twice_launches_each_visit_once_as_the
     assert _dump(tmp_path, monkeypatch, [(1.0, 0), (1.5, 2)], (), log) == 0
     assert len(log) == 2 and all("profile_dir" not in o for o in log)
     assert gate.visit_options("ff", 6, 1.25, "UTC") == {"seed": 6, "binary_path": "ff", "headless": True, "show_cursor": False, "locale": "en-US", "timezone": "UTC",
-                                                       "pin": {"screen.dpr": 1.25}}
+                                                       "extra_prefs": {"gfx.font_rendering.fallback.async": False}, "pin": {"screen.dpr": 1.25}}
     assert gate.visit_options("ff", 6, None, "UTC", "p")["profile_dir"] == "p"
 
 
@@ -2026,7 +2026,7 @@ MACHINE_OF_SEED = {"pin": {"screen.dpr": 1.5, "gpu.vendor": "Google Inc. (Intel)
 
 def test_a_launch_with_a_machine_has_its_pin_and_its_extra_prefs_and_a_second_dpr_is_refused(capsys):
     options = gate.visit_options("ff", 6, None, "UTC", machine=MACHINE_OF_SEED)
-    assert options["pin"] == MACHINE_OF_SEED["pin"] and options["extra_prefs"] == MACHINE_OF_SEED["extra_prefs"]
+    assert options["pin"] == MACHINE_OF_SEED["pin"] and options["extra_prefs"] == dict(gate.SETTLED_FALLBACK, **MACHINE_OF_SEED["extra_prefs"])
     assert gate.ab_options("ff", 6, None, "UTC", MACHINE_OF_SEED)["pin"] == MACHINE_OF_SEED["pin"]
     for call in (lambda: gate.visit_options("ff", 6, 1.25, "UTC", machine=MACHINE_OF_SEED), lambda: gate.ab_options("ff", 6, 1.25, "UTC", MACHINE_OF_SEED)):
         with pytest.raises(SystemExit, match="refused together with a pinned DPR"):
@@ -2039,7 +2039,7 @@ def test_the_dump_launches_each_seed_with_its_machine_and_refuses_a_machine_with
     monkeypatch.setattr(gate, "reference_zone", lambda reference: "UTC")
     machine = {0: MACHINE_OF_SEED, 2: {"pin": {"screen.dpr": 1.0}, "extra_prefs": {}}}
     assert gate.dump("ff", "leg", tmp_path / "dump", tmp_path / "reference", visits=[(1.0, 0), (1.5, 2)], pin_dpr=False, machine=machine) == 0
-    assert [(o["seed"], o["pin"]) for o in log] == [(0, MACHINE_OF_SEED["pin"]), (2, {"screen.dpr": 1.0})] and "extra_prefs" not in log[1]
+    assert [(o["seed"], o["pin"]) for o in log] == [(0, MACHINE_OF_SEED["pin"]), (2, {"screen.dpr": 1.0})] and log[1]["extra_prefs"] == gate.SETTLED_FALLBACK
     log.clear()
     with pytest.raises(SystemExit, match="pinned DPR"):
         gate.dump("ff", "leg", tmp_path / "dump", tmp_path / "reference", visits=[(1.0, 0)], pin_dpr=True, machine=machine)
@@ -2063,7 +2063,7 @@ def test_the_ab_visit_is_launched_with_the_machine_of_its_seed(monkeypatch):
     monkeypatch.setitem(sys.modules, "invisible_playwright", module)
     with pytest.raises(Stop):
         gate.ab_visit("ff", 0, "UTC", None, timeout_ms=10, machine=MACHINE_OF_SEED)
-    assert seen[0]["pin"] == MACHINE_OF_SEED["pin"] and seen[0]["extra_prefs"] == MACHINE_OF_SEED["extra_prefs"] and seen[0]["locale"] == gate.AB_LAUNCH_LOCALE
+    assert seen[0]["pin"] == MACHINE_OF_SEED["pin"] and seen[0]["extra_prefs"] == dict(gate.SETTLED_FALLBACK, **MACHINE_OF_SEED["extra_prefs"]) and seen[0]["locale"] == gate.AB_LAUNCH_LOCALE
 
 
 def test_the_dump_command_takes_a_machine_file_only_without_the_dpr_pinned_and_reads_its_seeds(tmp_path, monkeypatch, capsys):
