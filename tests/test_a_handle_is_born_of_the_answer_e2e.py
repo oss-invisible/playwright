@@ -18,9 +18,10 @@ import pytest
 from _fission_frames import Sites
 from _waits import open_by_key
 from test_a_handle_that_is_gone_says_what_stock_says_e2e import (
+    FRAME,
+    PAGE,
     _on_ours,
     _on_stock,
-    _routes,
     _said,
 )
 
@@ -74,6 +75,13 @@ BORN = {
 }
 #: What we say where stock lets out the engine's text about the adoption of a node that is gone.
 NOT_ADOPTED = (DETACHED, 'Error: Page.adoptNode: error in channel "content::')
+
+
+def _pages(sites):
+    """The top page of each case and its frame, on the same site and on the other one."""
+    for site, where in (("A", "same"), ("B", "other")):
+        sites.route(site, "/in", FRAME)
+        sites.route("A", "/top-" + where, PAGE.format(sites.url(site, "/in")))
 
 
 def _child(page, sites, where):
@@ -162,7 +170,7 @@ def _wrong(name, ours, stock):
 
 def test_a_handle_whose_page_moves_on_is_the_handle_stock_gives(firefox_binary, record_property):
     with Sites() as sites:
-        _routes(sites)
+        _pages(sites)
         sites.route("A", "/opens-in", "<!doctype html><meta charset=utf-8><button id=o onclick=\"window.open('/in')\">open</button>")
 
         def every(page):
@@ -218,7 +226,7 @@ def _select(page, sites):
 
 def test_a_node_of_the_callers_code_goes_where_stock_takes_it(firefox_binary, record_property):
     with Sites() as sites:
-        _routes(sites)
+        _pages(sites)
         sites.route("A", "/choices", CHOICES)
         sites.route("A", "/choices-inner", "<!doctype html><p>x")
 
