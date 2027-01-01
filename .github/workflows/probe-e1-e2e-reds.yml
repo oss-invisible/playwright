@@ -7,13 +7,13 @@ name: probe-e1-e2e-reds
 
 on:
   push:
-    branches: [probe/pm-riquadri-k-e2e]
+    branches: [probe/pm-riquadri-goto]
 
 permissions:
   contents: read
 
 concurrency:
-  group: probe-pm-riquadri-k-e2e
+  group: probe-pm-riquadri-goto
   cancel-in-progress: true
 
 env:
@@ -23,26 +23,20 @@ env:
   VARIANTS_SHA: c4b5f2029f4fb37a30e77eeb6b93b1825418e91a
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   # the line's package plus one commit of tests: the verdicts of the second goto
-  WRAPPER_REF: d61d4fc8d46353a1ef37a5d85e0b8daba7cefea2
+  WRAPPER_REF: 9b6beb682917eade7a3d884f5532e678de5d629b
 
 jobs:
   e2e:
-    name: ${{ matrix.arm }} ${{ matrix.leg }} part ${{ matrix.part }}
+    name: ${{ matrix.arm }} ${{ matrix.leg }} part ${{ matrix.part }} turn ${{ matrix.turn }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        arm: [form3k]
+        arm: [ours, form3k]
         leg: [linux-x86_64, win-x86_64]
-        # the second part does not end within the limit on Windows: there it goes in four pieces
-        part: ["1", "2", "2a", "2b", "2c", "2d"]
-        exclude:
-          - {leg: win-x86_64, part: "2"}
-          - {leg: linux-x86_64, part: "2a"}
-          - {leg: linux-x86_64, part: "2b"}
-          - {leg: linux-x86_64, part: "2c"}
-          - {leg: linux-x86_64, part: "2d"}
+        part: ["2b"]
+        turn: [1, 2, 3, 4]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -249,5 +243,5 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: e2e-${{ matrix.arm }}-${{ matrix.leg }}-${{ matrix.part }}
+          name: e2e-${{ matrix.arm }}-${{ matrix.leg }}-${{ matrix.part }}${{ matrix.turn }}
           path: tests.log
