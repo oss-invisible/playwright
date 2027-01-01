@@ -23,6 +23,11 @@ for case in ET.parse(sys.argv[1]).getroot().iter("testcase"):
         classes = sorted(set(re.findall(r"\b[A-Za-z_]*(?:Error|Exception|Timeout|Failed|Closed|Refused|Mismatch)\b", text)))
         files = re.findall(r"([A-Za-z0-9_]+\.py):(\d+)", text)
         said = [p for p in PHRASES if p.lower() in text.lower()]
+        # names of methods of Gecko interfaces, and file and line and function of the driver: no words of a message
+        sites = sorted(set(re.findall(r"nsI[A-Za-z0-9]+\.[A-Za-z]+|[A-Za-z_][A-Za-z0-9_]*@(?=chrome://juggler)|"
+                                      r"(?:PageAgent|FrameTree|main|Runtime|PageHandler|SimpleChannel|ContentMux|JugglerFrameChild|Helper)"
+                                      r"(?:\.sys)?\.m?js:\d+", text)))
+        print("SITES %s %s %s" % (label, name.split("::")[-1][:90], ",".join(sites[:14])))
         # the codes of Gecko and the names of the calls of the protocol, which the client's own code has: nothing else
         names = sorted(set(re.findall(r"NS_ERROR_[A-Z0-9_]+|\b(?:Page|Runtime|Network|Browser|Frame|ElementHandle|Locator|BrowserContext)"
                                       r"\.[a-zA-Z_]+\b", text)))

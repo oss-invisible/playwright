@@ -32,9 +32,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [ours, form3h]
-        leg: [linux-x86_64, win-x86_64]
-        part: [1, 2, 3, 4, 5]
+        arm: [form3h]
+        leg: [linux-x86_64]
+        part: [1]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -223,7 +223,7 @@ jobs:
             run alone 150s -m "e2e and wall_clock"
           done
           cd ..
-          grep -E '^TEST ' tests.log | cut -c1-400
+          grep -E '^(TEST|SITES) ' tests.log | cut -c1-600
           # the step reports, it does not judge: the reds of the two arms are compared by name
           true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
