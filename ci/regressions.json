@@ -10932,5 +10932,16 @@
   "fix": "oss-invisible/engine@7c8218c234137a1e1635970c7f8068390f7cb2f8",
   "pr": "oss-invisible/playwright#0",
   "added": "2027-01-01"
+ },
+ {
+  "test": "tests/test_the_callers_text_runs_as_an_eval_e2e.py::test_a_text_answers_as_with_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "What a text given to evaluate declared with const, let or class stayed in the caller's world, so the same text failed the second time and a wait_for_function over it ended with a redeclaration (F633)",
+  "fix": "oss-invisible/playwright@e3408027521095ab121ac61800a20db7be2ae71f",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2027-01-01"
  }
 ]
