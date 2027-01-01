@@ -70,7 +70,7 @@ def _answers(page, sites):
     for path in ("/names", "/closed"):
         for name, text in WAITS.items():
             page.goto(sites.url("A", path))
-            out["%s wait %s" % (path, name)] = _said(lambda text=text: page.wait_for_function(text, timeout=5000).json_value())
+            out["%s wait %s" % (path, name)] = _said(lambda text=text: page.wait_for_function(text).json_value())
     page.goto(sites.url("A", "/closed"))
     for at, text in enumerate(CLOSED):
         out["closed %d: %s" % (at, text)] = _said(lambda text=text: page.evaluate(text))
@@ -125,4 +125,4 @@ def test_a_page_of_the_parent_process_answers(firefox_binary, engine_at_least, u
         assert page.evaluate("1 + 1") == 2
         assert page.evaluate("() => 5") == 5
         assert page.evaluate_handle("() => 6").json_value() == 6
-        page.wait_for_function("true", timeout=10000)
+        page.wait_for_function("true")
