@@ -243,6 +243,7 @@ jobs:
             branch.yml:verdict = the one verdict of a branch push: it has to run to be red when the round fails or is cancelled
             branch.yml:route = it chooses which round a push starts and runs no check; the round it starts begins with the short check
             core-on-index.yml = it answers whether the core of the pin is on the index and runs no check of its own; its caller decides what waits for it
+            bench.yml = a tool that runs only on a push of probe/bench-*, on an engine already built, and decides no merge
             firefox-launch-matrix.yml = its own run starts on a change to this file or by hand; inside another round its caller decides what it waits for
             noreply-identity.yml = it reads only the identities of a pushed tag
             publish-candidate.yml:round = it waits for the whole round of the same commit, the short check in it: a `needs` cannot cross into another workflow

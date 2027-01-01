@@ -1029,6 +1029,7 @@
   "min_tests": 5769,
   "exact": true,
   "tests": [
+   "tests/bench/test_the_table_of_the_bench.py",
    "tests/test_a_162_message_is_read_like_a_161_one.py",
    "tests/test_a_bare_launch_is_the_machine_of_its_prefs.py",
    "tests/test_a_binding_call_is_said_when_it_is_made.py",
@@ -1703,6 +1704,7 @@
   "min_tests": 5781,
   "exact": true,
   "tests": [
+   "tests/bench/test_the_table_of_the_bench.py",
    "tests/test_a_162_message_is_read_like_a_161_one.py",
    "tests/test_a_bare_launch_is_the_machine_of_its_prefs.py",
    "tests/test_a_binding_call_is_said_when_it_is_made.py",

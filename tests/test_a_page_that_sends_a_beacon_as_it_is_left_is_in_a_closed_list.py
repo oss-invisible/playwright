@@ -20,6 +20,8 @@ BEACON = re.compile(r"sendBeacon\(")
 
 #: file under tests/ -> (number of ``sendBeacon(`` calls, why the loss of a beacon sent on leaving blocks no test)
 LISTED = {
+    "bench/record.js": (1, "the bench owes the rows of no one beacon: a trial whose page hands over nothing is left out of the shares, the table prints in how many "
+                           "trials each arm was heard, and an arm heard in none is red"),
     "test_context_locale_e2e.py": (1, "the test owes one beacon over ten closed pages, not the beacon of a given page"),
     "fakeweb/journey_site.py": (4, "the beacon of pagehide is sent only by a page left with a navigation within one site, which keeps its process; a page whose tab closes "
                                    "sends the keepalive POST alone (profile_p4.TAB_CLOSES)"),

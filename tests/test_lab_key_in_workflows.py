@@ -19,6 +19,7 @@ _ROWS = ["e2e-linux", "e2e-windows", "e2e-windows-control-a", "engine-cost", "e2
          "e2e-load-windows", "e2e-host", "e2e-host-windows", "e2e-page", "e2e-page-windows", "e2e-page-final", "e2e-page-final-windows",
          "e2e-dualstack-linux", "e2e-f94-linux", "e2e-dualstack-windows"]
 OPENS = {
+    "bench.yml": ["measure"],
     "e2e.yml": _ROWS,
     "changed-browser.yml": ["run-linux", "run-windows"],
     "e2e-cells.yml": ["linux", "windows"],
