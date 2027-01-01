@@ -1,8 +1,9 @@
-name: probe-d1-ef
+name: probe-d1-cd
 
-# A measurement, never merged: E, how long the browser takes to close after a download, and F, how long a download takes
-# from the click of the page to the file, with the downloads of the line and with those of the form, on the engine already
-# built. The arms alternate in one job, so the machine's drift falls on both. Only names and numbers leave the machine.
+# A measurement, never merged: what else a download of the browser does (PDF and webp as attachments, a dropped network,
+# popups and frames, what is left on the disk, a lasting profile closed half way, an executable and the reputation check,
+# a click after a download and after a refused one) with the downloads of the line and with those of the form, on the
+# engine already built. Only names and numbers leave the machine.
 
 on:
   push:
@@ -12,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: probe-d1-ef
+  group: probe-d1-cd
   cancel-in-progress: true
 
 env:
@@ -24,17 +25,14 @@ env:
   VARIANTS_SHA: 5f00ec02f3decf76a73d5526e28f83615898171c
 
 jobs:
-  ef:
-    name: ${{ matrix.measure }} ${{ matrix.leg }}
+  cd:
+    name: CD ${{ matrix.leg }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 14
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { measure: E, leg: linux-x86_64 }
-          - { measure: F, leg: linux-x86_64 }
-          - { measure: F, leg: win-x86_64 }
+        leg: [linux-x86_64, win-x86_64]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -43,6 +41,9 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
+      - name: The retail Firefox
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
       - name: A read token for the archive
         id: read
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
@@ -139,44 +140,39 @@ jobs:
       - name: No notification of the runner takes the front
         if: runner.os == 'Windows'
         run: python probe/d1/silence.py
-      - name: The measure
-        timeout-minutes: 11
+      - name: C D G H I L
+        timeout-minutes: 10
         shell: bash
         env:
           TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
           PYTHONUNBUFFERED: "1"
-          MEASURE: ${{ matrix.measure }}
         run: |
           set -uo pipefail
-          : > rows.log
+          : > cd.log
           failed=0
-          run() {  # minutes, arm, then mode block times
-            local minutes="$1" arm="$2" mode="$3" block="$4" times="$5"
-            local label="$mode-$arm-$block"
-            local cmd=(python -u probe/d1/ef.py "$mode" "$arm" "$block" "$times")
-            if [ "$RUNNER_OS" != Windows ]; then cmd=(dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}"); fi
+          run() {  # label, the arm whose engine it uses, then the arguments of cd.py
+            local label="$1" arm="$2"; shift 2
+            local cmd=(python -u probe/d1/cd.py "$@")
+            if [ "$RUNNER_OS" != Windows ]; then  # a window manager: I asks who has the focus
+              cmd=(dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" bash -c 'openbox > /dev/null 2>&1 & sleep 1; exec "$@"' _ "${cmd[@]}")
+            fi
             local exe="EXE_$arm" seal="SEAL_$arm"
             set +e
-            INVPW_BINARY_PATH="${!exe}" INVISIBLE_SEAL_FILE="${!seal}" STEALTHFOX_E2E_BINARY="${!exe}" timeout "$minutes" "${cmd[@]}" > "$RUNNER_TEMP/$label.out" 2>&1
+            INVPW_BINARY_PATH="${!exe}" INVISIBLE_SEAL_FILE="${!seal}" STEALTHFOX_E2E_BINARY="${!exe}" timeout 4m "${cmd[@]}" > "$RUNNER_TEMP/$label.out" 2>&1
             local code=$?
             set -e
-            grep -E '^ROW ' "$RUNNER_TEMP/$label.out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tee -a rows.log || true
-            if [ "$code" != 0 ] || grep -q ' raised=' "$RUNNER_TEMP/$label.out"; then
-              echo "ROW end $label code=$code" | tee -a rows.log
-              grep -E '^([A-Za-z_]+\.)*[A-Za-z_]*(Error|Exception)\b' "$RUNNER_TEMP/$label.out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tail -4 | sed 's/^/ROW raised /' | tee -a rows.log || true
+            grep -E '^ROW ' "$RUNNER_TEMP/$label.out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-400 | tee -a cd.log || true
+            echo "ROW end $label code=$code" | tee -a cd.log
+            if [ "$code" != 0 ]; then
+              grep -E '^([A-Za-z_]+\.)*[A-Za-z_]*(Error|Exception)\b' "$RUNNER_TEMP/$label.out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tail -4 | sed 's/^/ROW raised /' | tee -a cd.log || true
               failed=1
             fi
           }
-          if [ "$MEASURE" = E ]; then
-            for block in 1 2 3; do for arm in $ARMS; do run 5m "$arm" close "$block" 10; done; done
-          else
-            for block in 1 2 3 4 5; do for arm in $ARMS; do run 3m "$arm" small "$block" 10; done; done
-            for block in 1 2 3; do for arm in $ARMS; do run 4m "$arm" big "$block" 1; done; done
-          fi
-          python probe/d1/sum.py rows.log | tee -a rows.log
+          for arm in $ARMS; do run "ours-$arm" "$arm" ours "$arm"; done
+          run retail "${ARMS%% *}" retail
           exit $failed
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: ${{ matrix.measure }}-${{ matrix.leg }}
-          path: rows.log
+          name: cd-${{ matrix.leg }}
+          path: cd.log
