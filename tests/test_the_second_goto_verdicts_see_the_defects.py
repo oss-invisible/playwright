@@ -76,8 +76,8 @@ def test_a_first_that_returned_a_commit_while_the_second_won_is_red():
 
 
 def test_a_first_that_committed_before_the_second_was_called_may_return_its_commit():
-    """Firefox commits /partial in the new process with the headers and the start of the body alone: the client can hear that
-    commit before it calls the second goto (heard at 3.888 s, the second goto called at 3.912 s), and the first returns it."""
+    """Firefox commits /partial in the new process with the headers and the start of the body alone: that commit can come before
+    the request of the second goto (at 3.888 s, the second goto called at 3.912 s), and the first returns it."""
     assert second_goto_problem(None, None, "http://c.test:1/second", ASKED, first_committed_before=True) is None
 
 

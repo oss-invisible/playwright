@@ -13,8 +13,8 @@ The outcomes the engine gives (the hunt on the candidate of firefox-65, 200 runs
   * the first wins and returns its commit (after the rest of /partial is sent), the second ends NS_BINDING_ABORTED, the page lands
     at b.test/partial (7 / 10).
 
-And one more, on an engine that commits /partial with the headers and the start of its body alone: the client hears that commit
-before it calls the second goto, the first returns it, the second wins and the page is at c.test/second.
+And one more, on an engine that commits /partial with the headers and the start of its body alone: that commit comes before the
+request of the second goto, the first returns it, the second wins and the page is at c.test/second.
 """
 from __future__ import annotations
 
@@ -55,14 +55,14 @@ def second_goto_problem(first: Optional[str], second: Optional[str], url: str, a
 
     ``first`` and ``second`` are the errors the gotos raised (``None``: it returned its commit), ``url`` the address of the page once
     it has landed (or the deadline has passed), ``asked`` the paths the server was asked for, ``first_committed_before`` whether
-    the client had heard the commit of the first goto when it called the second.
+    the client heard the commit of the first goto before the request of the second.
 
     * The request of the second goto reached the server (it did not wait behind the held response).
     * Neither goto ended at its timeout.
     * The page landed on the address of one of them; still at the page it left is red.
     * The second won (c.test/second): it returned its commit (an abort of the replaced first one taken for its end is the defect),
       and the first ended with an end the engine or the client tells (interrupted, or NS_BINDING_ABORTED), or returned its
-      commit, which the client had heard before it called the second.
+      commit, which the client heard before the request of the second.
     * The first won (b.test/partial): the second ended with an end that is told (NS_BINDING_ABORTED, or interrupted), and the first
       returned its commit or was interrupted by the client; NS_BINDING_ABORTED for the goto whose navigation landed is the abort of
       the process it left taken for the end of its navigation, red.
