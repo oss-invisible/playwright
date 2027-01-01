@@ -37,7 +37,7 @@ VARIANTS = {
     # probe/e1, the third measure. form2: only the parent speaks, as in the short run. form3: form2 with the actors made
     # only when a command asks, the parent always listening for DOMContentLoaded and the documents counted at their
     # commit by the core; form3a: the same with the lines still taken from the agents. Texts in the file
-    "gp23": (), "form2": (), "form3": (), "form3a": (), "form3o": (), "form3s": (), "form3f": (), "form3h": (), "form3i": (), "form3ib": (), "form3k": (),
+    "gp23": (), "form2": (), "form3": (), "form3a": (), "form3k": (),
 }
 #: arm -> the key of the data file whose texts it runs. Every arm is named: a variant without texts is an error, never
 #: another variant.
