@@ -33,6 +33,9 @@ ARMS = ("today", "form", "form-nouri")
 NOURI = ("    args.appendElement(urlSupports); // 0\n", "    args.appendElement(undefined); // 0\n")
 ROUNDS = 2
 LIMIT = 20000  # ms, of every wait of a scenario
+SHORT = 5000  # ms, of a wait for what the driver of today may never say (a load state of an error page)
+MANY = 20  # the rounds of the scenarios that differ from one run to the next, on Linux
+BAD = {"port": "http://127.0.0.1:25/", "noname": "http://no-such-name.invalid/"}
 
 
 # ------------------------------------------------------------------------------------------------ the copies
@@ -93,6 +96,13 @@ PAGES = {
     "pop": "<title>po</title><button id=go onclick=\"window.open('/a')\">go</button>",
     "swreg": "<title>sr</title><script>navigator.serviceWorker.register('/sw.js')</script>",
     "sentinel": "<title>end</title>",
+    "linkport": "<title>lp</title><a id=go href='http://127.0.0.1:25/'>x</a>",
+    "linknoname": "<title>ln</title><a id=go href='http://no-such-name.invalid/'>x</a>",
+    "link204": "<title>l2</title><a id=go href='/c204'>x</a>",
+    "frameport": "<title>fp</title><iframe name=bad src='http://127.0.0.1:25/'></iframe>",
+    "framenoname": "<title>fn</title><iframe name=bad src='http://no-such-name.invalid/'></iframe>",
+    "slow": "<title>sl</title><p>slow</p><img src='/hang'>",
+    "stay": "<title>st</title><a id=go href='/b'>go</a><script>onbeforeunload = e => { e.preventDefault(); return 'x' }</script>",
 }
 SW = ("addEventListener('install', e => skipWaiting()); addEventListener('activate', e => e.waitUntil(clients.claim()));"
       "addEventListener('fetch', e => { if (e.request.url.includes('/served')) e.respondWith(new Response('<title>sw</title>sw',"
@@ -130,6 +140,11 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
         elif path == "dl":
             self.answer(200, b"d", [("Content-Type", "application/octet-stream"), ("Content-Disposition", "attachment; filename=f.bin")])
+        elif path == "hang":
+            # never answered: the request ends when the browser closes the connection
+            with contextlib.suppress(OSError):
+                self.rfile.read(1)
+            self.close_connection = True
         elif path == "sw.js":
             self.answer(200, SW.encode(), [("Content-Type", "text/javascript")])
         else:
@@ -271,6 +286,99 @@ def s_blankpopup(page, at, note):
     note("page", page.url)
 
 
+def tried(note, label, act):
+    """What one step of a scenario answers, when the next one has to run whatever it answers."""
+    try:
+        note(label, act())
+    except Exception as error:  # noqa: BLE001 - what a client is told is what is measured
+        note(label + " raised", (str(error).splitlines() or [""])[0])
+
+
+def state(page, note, wanted):
+    tried(note, wanted, lambda: page.wait_for_load_state(wanted, timeout=SHORT))
+
+
+def s_linkfails(path, kind):
+    def scenario(page, at, note):
+        goto(page, at(path))
+        with page.expect_event("framenavigated", lambda f: f.url == BAD[kind]):
+            page.click("#go")
+        state(page, note, "domcontentloaded")
+        note("url after", page.url)
+        tried(note, "next", lambda: goto(page, at("/a")))
+    return scenario
+
+
+def s_framefails(path):
+    def scenario(page, at, note):
+        tried(note, "goto", lambda: goto(page, at(path)))
+        note("frames", sorted((f.name, f.url) for f in page.frames))
+    return scenario
+
+
+def s_link204(page, at, note):
+    goto(page, at("/link204"))
+    with page.expect_event("requestfailed"):
+        page.click("#go")
+    note("title", page.title())
+    note("url after", page.url)
+    tried(note, "next", lambda: goto(page, at("/a")))
+
+
+def s_twofail(page, at, note):
+    goto(page, at("/plain"))
+    for label, kind in (("first", "noname"), ("same again", "noname"), ("other", "port")):
+        tried(note, label, lambda: goto(page, BAD[kind]))
+    note("url after", page.url)
+    tried(note, "next", lambda: goto(page, at("/a")))
+
+
+def s_reloadfail(page, at, note):
+    tried(note, "goto", lambda: goto(page, at("/empty")))
+    note("url after", page.url)
+    tried(note, "reload", page.reload)
+    note("url then", page.url)
+    tried(note, "next", lambda: goto(page, at("/plain")))
+
+
+def s_sameloading(page, at, note):
+    note("goto", page.goto(at("/slow"), wait_until="domcontentloaded"))
+    tried(note, "again", lambda: page.goto(at("/slow"), wait_until="domcontentloaded"))
+    note("title", page.title())
+
+
+def s_stoploading(page, at, note):
+    note("goto", page.goto(at("/slow"), wait_until="domcontentloaded"))
+    with page.expect_event("requestfailed"):
+        page.evaluate("window.stop()")
+    state(page, note, "load")
+    tried(note, "next", lambda: goto(page, at("/a")))
+
+
+def s_stoppending(page, at, note):
+    goto(page, at("/plain"))
+    with page.expect_request("**/hang"):
+        page.evaluate("() => { location.href = '/hang' }")
+    with page.expect_event("requestfailed"):
+        page.evaluate("window.stop()")
+    note("title", page.title())
+    note("url after", page.url)
+    tried(note, "next", lambda: goto(page, at("/a")))
+
+
+def s_stay(page, at, note):
+    page.on("dialog", lambda dialog: dialog.dismiss())
+    goto(page, at("/stay"))
+    page.click("body")
+    with page.expect_event("dialog"):
+        page.click("#go", no_wait_after=True)
+    note("url after", page.url)
+    note("frame", page.evaluate("new Promise(done => { const f = document.createElement('iframe'); f.name = 'new'; f.onload = () => done(f.contentDocument.title);"
+                                " f.src = '/a'; document.body.appendChild(f) })"))
+    note("frames", sorted((f.name, f.url) for f in page.frames))
+    page.evaluate("onbeforeunload = null")
+
+
 def one(path, after=None):
     def scenario(page, at, note):
         note("goto", goto(page, at(path) if path.startswith("/") else path))
@@ -312,7 +420,22 @@ SCENARIOS = {
     "popup": s_popup,
     "reload": s_reload,
     "across": s_across,
+    "link-port": s_linkfails("/linkport", "port"),
+    "link-noname": s_linkfails("/linknoname", "noname"),
+    "frame-port": s_framefails("/frameport"),
+    "frame-noname": s_framefails("/framenoname"),
+    "link-204": s_link204,
+    "two-failures": s_twofail,
+    "reload-failed": s_reloadfail,
+    "same-while-loading": s_sameloading,
+    "stop-loading": s_stoploading,
+    "stop-pending": s_stoppending,
+    "stay": s_stay,
 }
+
+
+def rounds_of(name):
+    return MANY if name == "blank-init" and os.name != "nt" else ROUNDS
 
 
 def run(arm: str, exe: str, out: str) -> int:
@@ -350,8 +473,10 @@ def run(arm: str, exe: str, out: str) -> int:
     with InvisiblePlaywright(seed=42, pin={"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}, binary_path=exe,
                              headless=True, humanize=False) as browser:
         unopened = 0
-        for round_ in range(ROUNDS):
+        for round_ in range(MANY):
             for name, scenario in SCENARIOS.items():
+                if round_ >= rounds_of(name):
+                    continue
                 if unopened == 2:  # a driver that opens no page: two waits say it, the rest would only repeat them
                     break
                 events = []
@@ -434,6 +559,10 @@ def compare(out: str, *pairs: str) -> int:
             multisets = [sorted({tuple(sorted(run_)) for run_ in side}) for side in (first, second)]
             verdict = "same order" if orders[0] == orders[1] else "same events" if multisets[0] == multisets[1] else "DIFFER"
             print("TRIAL " + json.dumps({"scenario": name, "of": [left, right], "verdict": verdict}))
+            if len(first) > ROUNDS:
+                for arm, side in ((left, first), (right, second)):
+                    print("TRIAL " + json.dumps({"counts of": name, "arm": arm, "rounds": len(side),
+                                                 "raised": sum(any(e.startswith("= raised") for e in events) for events in side)}))
             if verdict == "same order":
                 continue
             for arm, side in ((left, first), (right, second)):

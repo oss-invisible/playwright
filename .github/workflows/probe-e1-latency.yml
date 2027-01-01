@@ -22,14 +22,14 @@ env:
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
   # where the texts of the copy are, in the engine's repository
-  VARIANTS_SHA: 83dc358ae8daa74b4f7cc3198b59103bdcf0c989
+  VARIANTS_SHA: d441e12108f95b1db63430c2947aae3dfa5f7c60
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
 
 jobs:
   commits:
     name: commits ${{ matrix.leg }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -171,7 +171,7 @@ jobs:
           cd wrapper
           python tests/_runner_animations.py
       - name: What the client is told of every navigation
-        timeout-minutes: 30
+        timeout-minutes: 45
         shell: bash
         run: |
           set -uo pipefail
@@ -183,9 +183,9 @@ jobs:
             exe="$COPIES/$arm/$ENGINE_NAME"
             cmd=(python probe/e1/parent_commits.py run "$arm" "$exe" "out/$arm.json")
             if [ "$RUNNER_OS" = Windows ]; then
-              INVISIBLE_SEAL_FILE="$HERE\\$arm.seal.json" timeout 9m "${cmd[@]}" > "$arm.out" 2>&1
+              INVISIBLE_SEAL_FILE="$HERE\\$arm.seal.json" timeout 14m "${cmd[@]}" > "$arm.out" 2>&1
             else
-              INVISIBLE_SEAL_FILE="$HERE/$arm.seal.json" timeout 9m dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$arm.out" 2>&1
+              INVISIBLE_SEAL_FILE="$HERE/$arm.seal.json" timeout 14m dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$arm.out" 2>&1
             fi
             code=$?
             grep '^TRIAL ' "$arm.out" | cut -c1-300 | tee -a probe.log
@@ -205,6 +205,9 @@ jobs:
         if: always()
         timeout-minutes: 15
         shell: bash
+        # the fixture of the session signs the key of the tracking laboratory: without it the engine refuses the launch
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
         run: |
           set -uo pipefail
           set +e
@@ -223,6 +226,7 @@ jobs:
             )
             python probe/e1/f537.py outcomes "$arm" "$RUNNER_TEMP/$arm.xml" > rows.out 2>&1 || echo "TRIAL e2e $arm no report" >> rows.out
             grep '^TRIAL ' rows.out | cut -c1-300 | tee -a probe.log
+            grep -aE '^E +[A-Za-z_.]*(Error|Exception)' "$RUNNER_TEMP/$arm.pytest" | sort | uniq -c | head -n 5 | cut -c1-200 | sed "s/^/TRIAL e2e $arm error /" | tee -a probe.log
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
