@@ -37,11 +37,11 @@ VARIANTS = {
     # probe/e1, the third measure. form2: only the parent speaks, as in the short run. form3: form2 with the actors made
     # only when a command asks, the parent always listening for DOMContentLoaded and the documents counted at their
     # commit by the core; form3a: the same with the lines still taken from the agents. Texts in the file
-    "gp23": (), "form2": (), "form3": (), "form3a": (),
+    "form2": (), "form3": (), "form3j": (), "form3k": (),
 }
 #: arm -> the key of the data file whose texts it runs. Every arm is named: a variant without texts is an error, never
 #: another variant.
-TEXTS = {"ours": "head", **{key: key for key in VARIANTS if key != "ours"}, "form3": "form3j"}
+TEXTS = {"ours": "head", **{key: key for key in VARIANTS if key != "ours"}}
 #: hands out the counts and zeroes them
 COUNTS_OUT = b"\nServices.obs.addObserver(s => { s.QueryInterface(Ci.nsISupportsString).data = JSON.stringify(globalThis.__e2n || {}); globalThis.__e2n = {}; }, 'e2-fn');\n"
 
