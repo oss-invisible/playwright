@@ -234,7 +234,7 @@ def test_a_primitive_of_the_callers_code_keeps_its_world(page):
         page.injected.caller_context.return_value = "world-new"
         return {"value": 7}
 
-    page.injected.evaluate_raw.side_effect = ran
+    page.injected.call_raw.side_effect = ran
     answer = _call(page, page.frame, "evaluateExpressionHandle", {"expression": "7"})
     assert page.server._objects[answer["handle"]["guid"]].context == "world-old"
 
