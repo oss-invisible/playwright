@@ -10,6 +10,7 @@ INVPW_BINARY_PATH and INVISIBLE_SEAL_FILE name the arm's engine. Only lines that
 from __future__ import annotations
 
 import http.server
+import json
 import os
 import sys
 import threading
@@ -63,7 +64,8 @@ def serve(size):
 def start():
     from invisible_playwright import InvisiblePlaywright
 
-    session = InvisiblePlaywright(seed=4242, binary_path=os.environ["INVPW_BINARY_PATH"], headless=True)
+    more = {"extra_prefs": json.loads(os.environ["EF_PREFS"])} if os.environ.get("EF_PREFS") else {}
+    session = InvisiblePlaywright(seed=4242, binary_path=os.environ["INVPW_BINARY_PATH"], headless=True, **more)
     return session, session.__enter__()
 
 

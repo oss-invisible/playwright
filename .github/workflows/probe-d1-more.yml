@@ -1,0 +1,306 @@
+name: probe-d1-more
+
+# A measurement, never merged, two of them: where a held download is while it is written and what the close of its
+# context does (the e2e that hung with the form), and F of a 1 GB file again on Windows with more rounds and with the
+# reputation check of a finished download off. Only names and numbers leave the machine.
+
+on:
+  push:
+    branches: [probe/d1-download]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-d1-more
+  cancel-in-progress: true
+
+env:
+  BUILD_RUN: "52180600477"
+  SEAL_TAG: firefox-80
+  CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
+  MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
+  ARMS: line form
+  VARIANTS_SHA: 5f00ec02f3decf76a73d5526e28f83615898171c
+
+jobs:
+  hang:
+    name: hang linux-x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [linux-x86_64]
+    env:
+      TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: A read token for the archive
+        id: read
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-actions: read
+      - name: A read token for the texts of the arms
+        id: texts
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+      - name: The texts of the arms
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: oss-invisible/engine
+          ref: ${{ env.VARIANTS_SHA }}
+          token: ${{ steps.texts.outputs.token }}
+          path: d1-data
+          sparse-checkout: |
+            probe-data/variants-d1-download.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+          fetch-depth: 1
+      - name: The archive under test
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-${{ matrix.leg }}
+          path: art
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ steps.read.outputs.token }}
+          repository: oss-invisible/engine
+      - name: The package, the core of the line, the engine, its copies and seals
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+        run: |
+          set -euo pipefail
+          mv d1-data/probe-data/variants-d1-download.json "$RUNNER_TEMP/variants.json"
+          rm -rf d1-data
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF"
+          python -m pip install --quiet ".[dev]" psutil cryptography
+          python -m pip install --quiet "playwright==$(tr -d '\r\n' < scripts/playwright_pin.txt)"
+          python -m pip install --quiet --force-reinstall --no-deps "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF"
+          if [ "$RUNNER_OS" != Windows ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xvfb dbus-x11 openbox libxtst6 > /dev/null
+            sudo apt-get install -y -qq libavcodec60 > /dev/null 2>&1 || true
+            python -m playwright install-deps firefox > /dev/null 2>&1 || true
+          fi
+          mkdir ff
+          set -- art/firefox-*-stealth-${{ matrix.leg }}.*
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall('ff')" "$1"
+          else
+            tar xzf "$1" -C ff
+            chmod +x ff/firefox
+          fi
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          echo "INVISIBLE_CORE_AUTOFIX=off" >> "$GITHUB_ENV"
+          echo "INVISIBLE_CORE_PIN=allow" >> "$GITHUB_ENV"
+          python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
+          copies="$RUNNER_TEMP/copies"
+          texts="$RUNNER_TEMP/variants.json"
+          if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; texts="$(cygpath -w "$texts")"; fi
+          trap 'rm -f "$RUNNER_TEMP/variants.json"' EXIT
+          set +e
+          VARIANTS_ONLY="$ARMS" VARIANTS_FILE="$texts" python probe/d1/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          code=$?
+          set -e
+          rm -f "$RUNNER_TEMP/variants.json"
+          allowed='^(line|form): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
+          grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
+          echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
+          [ "$code" = 0 ]
+          for arm in $ARMS; do
+            exe="$copies/$arm/firefox"
+            [ "$RUNNER_OS" = Windows ] && exe="$copies\\$arm\\firefox.exe" || chmod +x "$exe"
+            seal="$RUNNER_TEMP/$arm.seal.json"
+            if [ "$RUNNER_OS" = Windows ]; then seal="$(cygpath -w "$seal")"; fi
+            python -m invisible_core seal --binary "$exe" --tag "$SEAL_TAG" -o "$seal"
+            echo "EXE_$arm=$exe" >> "$GITHUB_ENV"
+            echo "SEAL_$arm=$seal" >> "$GITHUB_ENV"
+          done
+          python scripts/ci_lab_geoip.py build --pin ci/geoip.json
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: No notification of the runner takes the front
+        if: runner.os == 'Windows'
+        run: python probe/d1/silence.py
+      - name: A held download and the close
+        timeout-minutes: 10
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -uo pipefail
+          : > rows.log
+          for arm in $ARMS; do for how in context browser; do
+            exe="EXE_$arm"; seal="SEAL_$arm"; out="$RUNNER_TEMP/$arm-$how.out"
+            set +e
+            INVPW_BINARY_PATH="${!exe}" INVISIBLE_SEAL_FILE="${!seal}" STEALTHFOX_E2E_BINARY="${!exe}" timeout 5m \
+              dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/d1/hang.py "$arm" "$how" > "$out" 2>&1
+            code=$?
+            set -e
+            grep -E '^ROW ' "$out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tee -a rows.log || true
+            echo "ROW end $arm $how code=$code" | tee -a rows.log
+            # of a step that did not end: the names of the frames of the package and of the probe, no text
+            grep -E 'File "[^"]*(invisible_playwright|probe|tests)[/\\][^"]*", line [0-9]+ in ' "$out" | sed -E 's#.*File "[^"]*[/\\]([^"/\\]+)", line ([0-9]+) in (.*)#ROW frame \1:\2 \3#' | head -40 | tee -a rows.log || true
+          done; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: hang
+          path: rows.log
+  big:
+    name: F big win-x86_64
+    runs-on: windows-latest
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [win-x86_64]
+    env:
+      TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: A read token for the archive
+        id: read
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-actions: read
+      - name: A read token for the texts of the arms
+        id: texts
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+      - name: The texts of the arms
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: oss-invisible/engine
+          ref: ${{ env.VARIANTS_SHA }}
+          token: ${{ steps.texts.outputs.token }}
+          path: d1-data
+          sparse-checkout: |
+            probe-data/variants-d1-download.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+          fetch-depth: 1
+      - name: The archive under test
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-${{ matrix.leg }}
+          path: art
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ steps.read.outputs.token }}
+          repository: oss-invisible/engine
+      - name: The package, the core of the line, the engine, its copies and seals
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+        run: |
+          set -euo pipefail
+          mv d1-data/probe-data/variants-d1-download.json "$RUNNER_TEMP/variants.json"
+          rm -rf d1-data
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF"
+          python -m pip install --quiet ".[dev]" psutil cryptography
+          python -m pip install --quiet "playwright==$(tr -d '\r\n' < scripts/playwright_pin.txt)"
+          python -m pip install --quiet --force-reinstall --no-deps "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF"
+          if [ "$RUNNER_OS" != Windows ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xvfb dbus-x11 openbox libxtst6 > /dev/null
+            sudo apt-get install -y -qq libavcodec60 > /dev/null 2>&1 || true
+            python -m playwright install-deps firefox > /dev/null 2>&1 || true
+          fi
+          mkdir ff
+          set -- art/firefox-*-stealth-${{ matrix.leg }}.*
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall('ff')" "$1"
+          else
+            tar xzf "$1" -C ff
+            chmod +x ff/firefox
+          fi
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          echo "INVISIBLE_CORE_AUTOFIX=off" >> "$GITHUB_ENV"
+          echo "INVISIBLE_CORE_PIN=allow" >> "$GITHUB_ENV"
+          python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
+          copies="$RUNNER_TEMP/copies"
+          texts="$RUNNER_TEMP/variants.json"
+          if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; texts="$(cygpath -w "$texts")"; fi
+          trap 'rm -f "$RUNNER_TEMP/variants.json"' EXIT
+          set +e
+          VARIANTS_ONLY="$ARMS" VARIANTS_FILE="$texts" python probe/d1/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          code=$?
+          set -e
+          rm -f "$RUNNER_TEMP/variants.json"
+          allowed='^(line|form): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
+          grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
+          echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
+          [ "$code" = 0 ]
+          for arm in $ARMS; do
+            exe="$copies/$arm/firefox"
+            [ "$RUNNER_OS" = Windows ] && exe="$copies\\$arm\\firefox.exe" || chmod +x "$exe"
+            seal="$RUNNER_TEMP/$arm.seal.json"
+            if [ "$RUNNER_OS" = Windows ]; then seal="$(cygpath -w "$seal")"; fi
+            python -m invisible_core seal --binary "$exe" --tag "$SEAL_TAG" -o "$seal"
+            echo "EXE_$arm=$exe" >> "$GITHUB_ENV"
+            echo "SEAL_$arm=$seal" >> "$GITHUB_ENV"
+          done
+          python scripts/ci_lab_geoip.py build --pin ci/geoip.json
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: No notification of the runner takes the front
+        if: runner.os == 'Windows'
+        run: python probe/d1/silence.py
+      - name: 1 GB, eight rounds of each
+        timeout-minutes: 9
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -uo pipefail
+          : > rows.log
+          run() {  # label, the arm whose engine it uses, the extra prefs, block
+            local label="$1" arm="$2" prefs="$3" block="$4"
+            local exe="EXE_$arm" seal="SEAL_$arm" out="$RUNNER_TEMP/$1-$4.out"
+            set +e
+            EF_PREFS="$prefs" INVPW_BINARY_PATH="${!exe}" INVISIBLE_SEAL_FILE="${!seal}" STEALTHFOX_E2E_BINARY="${!exe}" timeout 3m python -u probe/d1/ef.py big "$label" "$block" 1 > "$out" 2>&1
+            local code=$?
+            set -e
+            grep -E '^ROW ' "$out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tee -a rows.log || true
+            [ "$code" = 0 ] || echo "ROW end $label $block code=$code" | tee -a rows.log
+          }
+          for block in 1 2 3 4 5 6 7 8; do
+            run line line '' "$block"
+            run form form '' "$block"
+            run formnorep form '{"browser.safebrowsing.downloads.enabled": false}' "$block"
+          done
+          python probe/d1/sum.py rows.log | tee -a rows.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: big-win
+          path: rows.log
