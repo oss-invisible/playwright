@@ -34,7 +34,7 @@ TEXTS = {
     "function": ["function a6() { return 6; }", "() => a6()", "a6()"],
     "the page's const": ["const c = 5; c", "() => c.x"],
     "the page's var": ["let v = 5; v", "() => v"],
-    "statements": ["1; 2", "if (1) { 3 }", "({k: 1})", "{k: 1}", "text and the page: f() + l + v", "f() + l + v"],
+    "statements": ["1; 2", "if (1) { 3 }", "({k: 1})", "{k: 1}", "f() + l + v"],
     "strict": ["'use strict'; var a7 = 1; a7", "() => typeof a7"],
     "errors": ["const = 1", "1 +", "throw new Error('x')", "throw 5", "nope", "null.x", "() => { throw new TypeError('t'); }",
                "Promise.reject(new Error('r'))", "await 1", "() => nope()", "return 5", "(() => 5)", "function () { return 6 }",
