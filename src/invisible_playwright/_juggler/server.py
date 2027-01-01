@@ -818,10 +818,10 @@ class _Predicate:
 def _callers_code(injected: InjectedScript, frame_id: str, params: Dict,
                   receivers=(), *, by_value: bool, objects=None, context: Optional[str] = None):
     """THE ONE PLACE the caller's code runs ([B340]), as a chain of commands (`steps`), the way Playwright's
-    utility script runs it: the caller's text is evaluated as a script in the
-    caller's world (`_as_script`), and when what it produced is a function,
-    that function is called with the receivers and the argument. The engine's
-    RemoteObject comes back, by value or by reference.
+    utility script runs it: the caller's text, normalised by `_as_script`, is
+    given to the `eval` of the caller's world, and when what it produced is a
+    function, that function is called with the receivers and the argument. The
+    engine's RemoteObject comes back, by value or by reference.
 
     ⛔ THE PAGE SEES THE CALLER'S TEXT AND NOTHING ELSE. Until [B340] it was
     put inside `(() => { const r = (TEXT); return typeof r === 'function' ?
