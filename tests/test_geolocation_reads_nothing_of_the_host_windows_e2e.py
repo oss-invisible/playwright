@@ -1,12 +1,14 @@
 """The engine never asks the host where it is: a page that asks for a position starts no location process and loads no location module.
 
 What it fixes, in the published engine (firefox-68), for the hooks of `fingerprint/geolocation/no-host-provider`
-(`GeolocationService::Init`, `GeolocationSystem::*`, `PermissionObserver`, in `dom/geolocation` and `netwerk/...`): the position a page reads comes only
+(`GeolocationService::Init`, `GeolocationSystem::*`, in `dom/geolocation` and `netwerk/...`): the position a page reads comes only
 from the declaration (the standard `geolocation` option of the context, which the core fills for every session). The engine does not ask the
 operating system for a position, for a Wi-Fi scan or for the privacy switch of the location. Retail Firefox on Windows does: the first position
 request makes the parent start a utility process of the kind `WINDOWS_UTILS` (`-sandboxingKind 3`, which runs the WinRT location provider) and load
 `geolocation.dll`, `locationframeworkps.dll`, `wlanapi.dll` and `capabilityaccessmanagerclient.dll`. A page cannot see a process, but it sees what
 that road gives (the position of the host, a delay, an error), and a host that has a location service answers differently from one that has not.
+`capabilityaccessmanagerclient.dll` is not asked to be absent: `permissions.query` starts Mozilla's permission monitor of Windows in the parent, as in
+retail, and creating the capability it watches (`AppCapability::Create`) loads that module and reads no state.
 
 What the test does. One session (seed 42, no proxy), a context that declares a position no runner has (12.345, -45.678) and grants the permission, a
 page served from 127.0.0.1 (a secure context). The page runs `permissions.query`, `getCurrentPosition` and `watchPosition`. Then the test lists the
@@ -14,8 +16,8 @@ engine processes below the test process (the executable is in the engine's folde
 (`psutil` `memory_maps`: the DLLs on Windows, the shared objects on Linux) and its command line.
 
 What it asserts:
-* Windows: none of `geolocation.dll`, `locationframeworkps.dll`, `wlanapi.dll`, `capabilityaccessmanagerclient.dll` is mapped in any engine process, and
-  no process has `-sandboxingKind 3`;
+* Windows: none of `geolocation.dll`, `locationframeworkps.dll`, `wlanapi.dll` is mapped in any engine process, and no process has
+  `-sandboxingKind 3`;
 * Linux (the engine has no `WINDOWS_UTILS` there, so the Windows modules cannot exist; the form that holds on Linux is "no host location library"): none
   of the files mapped in an engine process is a location library of the host (`libgeoclue`, `libgeocode`, `libportal`), and no utility process
   is of a kind other than the generic one (`-sandboxingKind` 0) or the inference one;
@@ -48,8 +50,8 @@ pytestmark = pytest.mark.e2e
 
 WINDOWS = sys.platform == "win32"
 
-#: What retail Firefox on Windows maps once a page asks for a position (the WinRT provider and its capability checks).
-WINDOWS_LOCATION_MODULES = ("geolocation.dll", "locationframeworkps.dll", "wlanapi.dll", "capabilityaccessmanagerclient.dll")
+#: What retail Firefox on Windows maps once a page asks for a position that the monitor of `permissions.query` does not map (the WinRT provider).
+WINDOWS_LOCATION_MODULES = ("geolocation.dll", "locationframeworkps.dll", "wlanapi.dll")
 #: The Linux forms of the same idea: the location services of the desktop (GeoClue) and the portal.
 LINUX_LOCATION_LIBRARIES = ("libgeoclue", "libgeocode", "libportal")
 #: `SandboxingKind::WINDOWS_UTILS` of the engine's `ipc/glue/UtilityProcessSandboxing.h`: GENERIC_UTILITY 0, UTILITY_AUDIO_DECODING_WMF 1,
