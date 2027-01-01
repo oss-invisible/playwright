@@ -212,7 +212,7 @@ def ours(arm, rounds):
                     context = browser.new_context(accept_downloads=True)
                     page = context.new_page()
                     got = []
-                    page.on("download", got.append)
+                    page.on("download", lambda d: got.append(d))  # the client cannot wrap a builtin method
                     page.goto(lab.urls[scheme] + tag)
                     lab.files.wait(tag, 60, lambda s: page.wait_for_timeout(s * 1000))
                     page.wait_for_timeout(3000)
@@ -225,7 +225,8 @@ def ours(arm, rounds):
                 finally:
                     session.__exit__(None, None, None)
             except Exception as e:  # a round that dies is a row too: the others still measure
-                more = "raised=%s" % type(e).__name__
+                at = ["%s:%d" % (Path(f.filename).name, f.lineno) for f in traceback.extract_tb(e.__traceback__)]
+                more = "raised=%s at=%s" % (type(e).__name__, ",".join(at[-4:]))
                 traceback.print_exc()
             lab.row("ours-" + arm, scheme, n, tag, more)
 
