@@ -1,9 +1,9 @@
 name: probe-d1-more
 
-# A measurement, never merged: where a held download is while it is written and what the close of its context does (the
-# e2e that hung with the form), the two cases of D the first run did not reach, F of a 1 GB file again on Windows with
-# more rounds and with the reputation check of a finished download off, and the node tests of the engine on the two
-# trees. Only names and numbers leave the machine.
+# A measurement, never merged, of the form with the veto: the node tests of the engine on the trees of the line, of the
+# form and of the form before the veto with the new proof; the e2e of the downloads and the download cases of the
+# upstream suite on the line and on the form; and whether a download the network cuts opens Firefox's own alert. Only
+# names and numbers leave the machine.
 
 on:
   push:
@@ -21,19 +21,231 @@ env:
   SEAL_TAG: firefox-80
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
-  ARMS: line form formveto formwait
   VARIANTS_SHA: 29e1170819a5b14cd91155a5425c3c3b05cb1ea7
 
 jobs:
-  hang:
-    name: hang ${{ matrix.leg }}
+  a:
+    name: ${{ matrix.kind }} ${{ matrix.leg }} ${{ matrix.arm }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 55
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [linux-x86_64, win-x86_64]
+        arm: [line, formveto]
+        kind: [e2e, suite]
+    env:
+      TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
+      ARMS: ${{ matrix.arm }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: A screen of the size the pages are read at
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: The commit of the upstream suite
+        id: suite
+        if: matrix.kind == 'suite'
+        shell: bash
+        run: echo "sha=$(tr -d '[:space:]' < official_suite/SHA)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        if: matrix.kind == 'suite'
+        with:
+          repository: microsoft/playwright-python
+          ref: ${{ steps.suite.outputs.sha }}
+          path: suite
+          persist-credentials: false
+          sparse-checkout: |
+            tests
+            pyproject.toml
+            local-requirements.txt
+            requirements.txt
+          sparse-checkout-cone-mode: false
+      - name: A read token for the archive
+        id: read
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-actions: read
+      - name: A read token for the texts of the arms
+        id: texts
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+      - name: The texts of the arms
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: oss-invisible/engine
+          ref: ${{ env.VARIANTS_SHA }}
+          token: ${{ steps.texts.outputs.token }}
+          path: d1-data
+          sparse-checkout: |
+            probe-data/variants-d1-download.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+          fetch-depth: 1
+      - name: The archive under test
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-${{ matrix.leg }}
+          path: art
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ steps.read.outputs.token }}
+          repository: oss-invisible/engine
+      - name: The package, the core of the line, the engine, its copies and seals
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+        run: |
+          set -euo pipefail
+          mv d1-data/probe-data/variants-d1-download.json "$RUNNER_TEMP/variants.json"
+          rm -rf d1-data
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF"
+          if [ "${{ matrix.kind }}" = e2e ]; then
+            python -m pip install --quiet ".[dev]" psutil cryptography
+            python -m pip install --quiet "playwright==$(tr -d '\r\n' < scripts/playwright_pin.txt)"
+            python -m playwright install firefox > /dev/null
+          else
+            # as official-suite.yml: the client of the side is the wrapper, and the stock client must not be importable
+            # the dev extra names the stock client: only the package itself here
+            python -m pip install --quiet "pip==26.2"
+            python -m pip install --quiet . psutil "cryptography>=42"
+            python -m pip install --quiet -r suite/requirements.txt -r suite/local-requirements.txt
+          fi
+          python -m pip install --quiet --force-reinstall --no-deps "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF"
+          if [ "$RUNNER_OS" != Windows ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xvfb dbus-x11 openbox libxtst6 strace gdb elfutils iproute2 nftables libnss3-tools > /dev/null
+            sudo apt-get install -y -qq libavcodec60 > /dev/null 2>&1 || true
+            python -m playwright install-deps firefox > /dev/null 2>&1 || true
+          fi
+          mkdir ff
+          set -- art/firefox-*-stealth-${{ matrix.leg }}.*
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall('ff')" "$1"
+          else
+            tar xzf "$1" -C ff
+            chmod +x ff/firefox
+          fi
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          echo "INVISIBLE_CORE_AUTOFIX=off" >> "$GITHUB_ENV"
+          echo "INVISIBLE_CORE_PIN=allow" >> "$GITHUB_ENV"
+          python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
+          copies="$RUNNER_TEMP/copies"
+          texts="$RUNNER_TEMP/variants.json"
+          if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; texts="$(cygpath -w "$texts")"; fi
+          trap 'rm -f "$RUNNER_TEMP/variants.json"' EXIT
+          set +e
+          VARIANTS_ONLY="$ARMS" VARIANTS_FILE="$texts" python probe/d1/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          code=$?
+          set -e
+          rm -f "$RUNNER_TEMP/variants.json"
+          allowed='^(line|formveto): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
+          grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
+          echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
+          [ "$code" = 0 ]
+          for arm in $ARMS; do
+            exe="$copies/$arm/firefox"
+            [ "$RUNNER_OS" = Windows ] && exe="$copies\\$arm\\firefox.exe" || chmod +x "$exe"
+            seal="$RUNNER_TEMP/$arm.seal.json"
+            if [ "$RUNNER_OS" = Windows ]; then seal="$(cygpath -w "$seal")"; fi
+            python -m invisible_core seal --binary "$exe" --tag "$SEAL_TAG" -o "$seal"
+            echo "INVPW_BINARY_PATH=$exe" >> "$GITHUB_ENV"
+            echo "STEALTHFOX_E2E_BINARY=$exe" >> "$GITHUB_ENV"
+            echo "INVISIBLE_SEAL_FILE=$seal" >> "$GITHUB_ENV"
+          done
+          python scripts/ci_lab_geoip.py build --pin ci/geoip.json
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          if [ "${{ matrix.kind }}" = e2e ]; then python scripts/ci_lab_addon.py fetch; fi
+      - name: No notification of the runner takes the front
+        if: runner.os == 'Windows'
+        run: python probe/d1/silence.py
+      - name: The system animations are on, as on a home's Windows
+        if: runner.os == 'Windows'
+        run: python tests/_runner_animations.py
+      - name: The e2e of the downloads
+        if: matrix.kind == 'e2e'
+        timeout-minutes: 11
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -uo pipefail
+          set +e
+          files=()
+          for f in test_download_is_intercepted_e2e test_a_tiny_download_on_a_served_browser_is_saved_e2e test_load_of_many_browsers_e2e \
+            test_fission_frames_dialogs_downloads_popups_e2e test_popup_destinations_e2e test_what_the_client_has_when_a_page_is_born_e2e \
+            test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e test_a_context_that_closes_takes_its_downloads \
+            test_downloads_after_the_close_answer_as_stock_e2e; do files+=("tests/$f.py"); done
+          : > tests.log
+          common=(-o addopts= -o junit_family=xunit2 -v -p no:cacheprovider -p no:rerunfailures --timeout 300 --timeout-method thread)
+          run() {  # label, minutes, then the arguments of pytest
+            local label="$1" minutes="$2"
+            shift 2
+            local cmd=(python -m pytest "${files[@]}" "${common[@]}" "$@" --junitxml="$RUNNER_TEMP/$label.xml")
+            if [ "$RUNNER_OS" != Windows ]; then cmd=(dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}"); fi
+            timeout "$minutes" "${cmd[@]}" > "$RUNNER_TEMP/$label.pytest" 2>&1
+            echo "TEST $label pytest exit $?" >> tests.log
+            if ! python probe/d1/junit_lines.py "$RUNNER_TEMP/$label.xml" "$label" --whole >> tests.log 2>&1; then
+              echo "TEST $label no report" >> tests.log
+              grep -oE '(FAILED|ERROR) +tests/[A-Za-z0-9_./:-]+(\[[A-Za-z0-9_.-]*\])?' "$RUNNER_TEMP/$label.pytest" | sed "s/^/TEST $label seen /" >> tests.log
+              echo "TEST $label passed seen $(grep -cE 'PASSED +tests/' "$RUNNER_TEMP/$label.pytest")" >> tests.log
+            fi
+          }
+          run parallel 7m -m "not wall_clock" -n 4 --dist loadfile --max-worker-restart 0
+          run alone 3m -m "wall_clock"
+          grep -E '^(TEST|HEARD) ' tests.log | cut -c1-1000
+          true
+      - name: The download cases of the upstream suite
+        if: matrix.kind == 'suite'
+        timeout-minutes: 8
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -uo pipefail
+          set +e
+          here="$PWD/official_suite"
+          sep=':'
+          if [ "$RUNNER_OS" = Windows ]; then here="$(cygpath -w "$here")"; sep=';'; fi
+          report="$RUNNER_TEMP/suite.xml"
+          cmd=(python -m pytest tests/async/test_download.py --browser firefox --timeout 90 -p no:rerunfailures -p no:cacheprovider
+               -p plugin_ports -p plugin_ours -o junit_family=xunit2 --junitxml="$report")
+          if [ "$RUNNER_OS" != Windows ]; then cmd=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}"); fi
+          (cd suite && export PYTHONPATH="$here$sep$here/shim" && timeout 6m "${cmd[@]}" > "$RUNNER_TEMP/suite.pytest" 2>&1)
+          echo "TEST suite pytest exit $?" > tests.log
+          python probe/d1/junit_lines.py "$report" suite --whole >> tests.log 2>&1 || echo "TEST suite no report" >> tests.log
+          grep -E '^(TEST|HEARD) ' tests.log | cut -c1-1000
+          true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: a-${{ matrix.kind }}-${{ matrix.leg }}-${{ matrix.arm }}
+          path: tests.log
+  alert:
+    name: alert ${{ matrix.leg }}
+    runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: 14
     strategy:
       fail-fast: false
       matrix:
         leg: [linux-x86_64, win-x86_64]
     env:
+      ARMS: line form
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
     steps:
@@ -119,7 +331,7 @@ jobs:
           code=$?
           set -e
           rm -f "$RUNNER_TEMP/variants.json"
-          allowed='^(line|form|formveto|formwait): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
+          allowed='^(line|form): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -137,76 +349,40 @@ jobs:
       - name: No notification of the runner takes the front
         if: runner.os == 'Windows'
         run: python probe/d1/silence.py
-      - name: A held download and the close
-        timeout-minutes: 22
+      - name: Does Firefox open its own alert for a download the network cuts
         shell: bash
         env:
           TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
           PYTHONUNBUFFERED: "1"
         run: |
           set -uo pipefail
-          : > rows.log
+          : > alert.log
           screen=()
           [ "$RUNNER_OS" = Windows ] || screen=(dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset")
-          for arm in $ARMS; do for how in context browser context-other page page-other; do
-            exe="EXE_$arm"; seal="SEAL_$arm"; out="$RUNNER_TEMP/$arm-$how.out"
+          for arm in $ARMS; do
+            exe="EXE_$arm"; seal="SEAL_$arm"; out="$RUNNER_TEMP/$arm.out"
+            mkdir -p "$RUNNER_TEMP/hlog-$arm"
+            file="$RUNNER_TEMP/hlog-$arm/h"
+            [ "$RUNNER_OS" = Windows ] && file="$(cygpath -w "$file")"
             set +e
-            INVPW_BINARY_PATH="${!exe}" INVISIBLE_SEAL_FILE="${!seal}" STEALTHFOX_E2E_BINARY="${!exe}" timeout 5m \
-              "${screen[@]}" python -u probe/d1/hang.py "$arm" "$how" > "$out" 2>&1
+            MOZ_LOG="HelperAppService:5" MOZ_LOG_FILE="$file" INVPW_BINARY_PATH="${!exe}" INVISIBLE_SEAL_FILE="${!seal}" \
+              timeout 3m "${screen[@]}" python -u probe/d1/drop.py "$arm" short > "$out" 2>&1
             code=$?
             set -e
-            grep -E '^ROW ' "$out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tee -a rows.log || true
-            echo "ROW end $arm $how code=$code" | tee -a rows.log
-            # of a step that did not end: the names of the frames of the package and of the probe, no text
-            grep -E 'File "[^"]*(invisible_playwright|probe|tests)[/\\][^"]*", line [0-9]+ in ' "$out" | sed -E 's#.*File "[^"]*[/\\]([^"/\\]+)", line ([0-9]+) in (.*)#ROW frame \1:\2 \3#' | head -40 | tee -a rows.log || true
-          done; done
-      - name: The same closes with the stock Playwright
-        if: always()
-        timeout-minutes: 8
-        shell: bash
-        env:
-          PYTHONUNBUFFERED: "1"
-        run: |
-          set -uo pipefail
-          screen=()
-          [ "$RUNNER_OS" = Windows ] || screen=(dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset")
-          python -m playwright install firefox > /dev/null 2>&1 || echo "ROW stock install failed" | tee -a rows.log
-          for how in context browser page page-other; do
-            out="$RUNNER_TEMP/stock-$how.out"
-            set +e
-            timeout 3m "${screen[@]}" python -u probe/d1/hang.py stock "$how" > "$out" 2>&1
-            code=$?
-            set -e
-            grep -E '^ROW ' "$out" | cut -c1-300 | tee -a rows.log || true
-            echo "ROW end stock $how code=$code" | tee -a rows.log
+            files=$(find "$RUNNER_TEMP/hlog-$arm" -type f | wc -l | tr -d ' ')
+            all=$(cat "$RUNNER_TEMP/hlog-$arm"/* 2>/dev/null | grep -c . || true)
+            alerts=$(cat "$RUNNER_TEMP/hlog-$arm"/* 2>/dev/null | grep -c "prompter=0x.*title='" || true)
+            grep -E '^ROW ' "$out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tee -a alert.log || true
+            echo "ROW alert $arm code=$code logfiles=$files loglines=$all alerts=$alerts" | tee -a alert.log
+            rm -rf "$RUNNER_TEMP/hlog-$arm"
           done
-      - name: A download the network cuts
-        if: always()
-        timeout-minutes: 14
-        shell: bash
-        env:
-          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
-          PYTHONUNBUFFERED: "1"
-        run: |
-          set -uo pipefail
-          screen=()
-          [ "$RUNNER_OS" = Windows ] || screen=(dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset")
-          for arm in line form; do for cut in short chunked; do
-            exe="EXE_$arm"; seal="SEAL_$arm"; out="$RUNNER_TEMP/$arm-$cut.out"
-            set +e
-            INVPW_BINARY_PATH="${!exe}" INVISIBLE_SEAL_FILE="${!seal}" timeout 3m "${screen[@]}" python -u probe/d1/drop.py "$arm" "$cut" > "$out" 2>&1
-            code=$?
-            set -e
-            grep -E '^ROW ' "$out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tee -a rows.log || true
-            echo "ROW end drop $arm $cut code=$code" | tee -a rows.log
-          done; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: hang-${{ matrix.leg }}
-          path: rows.log
+          name: alert-${{ matrix.leg }}
+          path: alert.log
   node:
-    name: node tests, line and form
+    name: node tests, line, form and the form before the veto
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -227,7 +403,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: oss-invisible/engine
-          ref: 7eed9a74bfa437d7d64b860aecf804c4c57b9155
+          ref: 3f53c74c5440077b3b0d09971a89d87c671ef98d
           token: ${{ steps.texts.outputs.token }}
           path: d1-data
           sparse-checkout: |

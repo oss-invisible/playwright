@@ -1,6 +1,8 @@
 """The node tests of the engine on two trees of it, one process a file. Only names of files and numbers leave.
 
-    python probe/d1/node.py <folder with line/ and form/>
+    python probe/d1/node.py <folder with line/, form/ and formred/>
+
+formred is the form before the veto with the new proof: only that proof is run there.
 """
 from __future__ import annotations
 
@@ -24,8 +26,9 @@ def one(file):
 
 
 def main(root):
-    for arm in ("line", "form"):
-        files = sorted(Path(root, arm, "juggler", "tests").glob("*.test.mjs"))
+    for arm in ("line", "form", "formred"):
+        named = "a_download_is_saved_*.test.mjs" if arm == "formred" else "*.test.mjs"
+        files = sorted(Path(root, arm, "juggler", "tests").glob(named))
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             done = list(pool.map(one, files))
         for name, code, count, cases in done:
