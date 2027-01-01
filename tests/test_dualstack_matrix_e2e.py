@@ -766,9 +766,8 @@ class Model:
 
 
 def returns_reference(ref: matrix.Reference) -> bool:
-    """Whether the retail run of ``ref`` is observed by ``he.control``, so it comes back from the model. A reference started with ``-first-startup`` is observed too, but it is a new profile by its nature (the flag only works
-    on one) and it is the pair of a cell of ours that stays on a new profile (``remote-cli46``): it never comes back."""
-    return matrix.observed_by_the_control(ref.executor, ref.road, ref.workload) and not ref.first_startup
+    """Whether the retail run of ``ref`` is observed by ``he.control``, so it comes back from the model."""
+    return matrix.observed_by_the_control(ref.executor, ref.road, ref.workload)
 
 
 def returns_cell(cell: matrix.Cell) -> bool:
@@ -1232,20 +1231,14 @@ def timeline_of(cell: matrix.Cell, ours: matrix.RunData, references: Dict[str, m
 def timeline_markdown(report_cells: Dict[str, Any]) -> str:
     """The table of the times of the runs that came back (the report's ``cells[...]["timeline"]``), in seconds from the start of each launch; "" when no cell has one. The rollout pref of ours is the sentence ``not readable without Marionette``."""
     rows: List[str] = []
-    first: List[str] = []
     for cell_id, item in report_cells.items():
         for side, line in sorted((item.get("timeline") or {}).items()):
-            if line and "rollout_pref_at_first_window" in line:
-                first.append("| %s | %s | %s | %s | %s | %s |" % (cell_id, side, line["launch_returned_seconds"], line["rollout_pref_at_first_window"], line["first_request_seconds"], line["first_request_source"]))
-            elif line:
+            if line:
                 rows.append("| %s | %s | %s | %s | %s | %s |" % (cell_id, side, line["rollout_pref_seconds"], line["rollout_pref_already_set_when_read"], line["first_request_seconds"], line["first_request_source"]))
     parts: List[str] = []
     if rows:
         parts += ["", "Browsers that came back from their model (seconds from the start of the launch; reported, never judged):", "",
                   "| cell | side | rollout pref arrived | was already set when read | first request started | first request time from |", "|---|---|---|---|---|---|"] + rows
-    if first:
-        parts += ["", "Browsers started with -first-startup on a new profile (seconds from the start of the launch; the pref is read once, on its default branch, when the first window exists; reported, never judged):", "",
-                  "| cell | side | launch returned | rollout pref at the first window | first request started | first request time from |", "|---|---|---|---|---|---|"] + first
     return "\n".join(parts) + "\n" if parts else ""
 
 

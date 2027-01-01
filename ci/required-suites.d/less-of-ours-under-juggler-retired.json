@@ -1,0 +1,16 @@
+{
+ "wrapper.unit.all.linux": -24,
+ "wrapper.unit.all.windows": -24,
+ "consumes": [
+  "tests/test_dualstack_cells.py::test_the_clock_of_the_launch_starts_with_the_browser_of_the_run_and_not_with_what_the_lab_does_first[retail-with-first-startup]",
+  "tests/test_dualstack_deadlines.py::test_a_first_startup_run_that_did_not_read_the_event_is_a_problem_of_the_reference_and_no_green",
+  "tests/test_dualstack_deadlines.py::test_a_launch_of_ours_that_is_late_is_red_whatever_the_wait_of_the_first_startup",
+  "tests/test_dualstack_deadlines.py::test_a_state_that_is_neither_timed_out_nor_success_leaves_the_launch_of_retail_whole_and_blocked",
+  "tests/test_dualstack_deadlines.py::test_a_wait_the_update_ended_without_the_elapsed_the_browser_measured_is_a_problem_of_the_reference",
+  "tests/test_dualstack_deadlines.py::test_the_launch_of_retail_beyond_the_wait_that_ended_at_the_timeout_is_still_blocked",
+  "tests/test_dualstack_deadlines.py::test_the_launch_of_retail_beyond_the_wait_that_the_update_ended_is_still_blocked",
+  "tests/test_dualstack_deadlines.py::test_the_retail_reference_of_each_cell_of_the_deadline_starts_with_first_startup",
+  "tests/test_dualstack_deadlines.py::test_the_wait_that_ended_at_the_timeout_is_no_load_of_the_machine",
+  "tests/test_dualstack_deadlines.py::test_the_wait_that_the_update_ended_is_no_load_of_the_machine"
+ ]
+}

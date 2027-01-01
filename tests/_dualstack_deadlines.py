@@ -24,9 +24,7 @@ own that it closes, is the lab's work and is in neither. The outcomes, in this o
 * ``L`` missing from the record of ours (launch ok): ``launch.deadline ours=unmeasured`` (red); ``R`` missing from the record of retail (launch ok): a problem of the reference (the meter is broken);
 * ``L - R >= T``: a difference in the column ``launch.deadline``; each ``C >= T``: a difference in the column ``context.deadline.<name>``; a context of the cell with no ``C`` in the record: unmeasured, in that column;
 * ``R >= T/2`` and ``L >= T`` with no difference above (``L - R`` and every ``C`` below ``T``): ``blocked: ...`` (``cells.BLOCKED``, unmeasured, red and never green): the launch of retail took half of the deadline or more, so the machine is not shown to be unloaded and a launch of ours that reached ``T`` proves nothing. A launch
-  of ours below ``T`` cannot have waited the deadline, so it is green whatever retail took (run 50877991670: ``L`` 11.1, ``R`` 9.1). A retail started with ``-first-startup`` holds its first window for the first Nimbus update, up to ``first-startup.timeout``:
-  when the browser itself says the wait ended (``FirstStartup.state`` TIMED_OUT or SUCCESS, its ``elapsed``, ``record["first_startup"]``, ``first_startup_wait``) that wait is the update of Nimbus (``FirstStartup.sys.mjs``) and not the load of the machine, whichever way it ended, so ``R`` is read beyond the
-  ``elapsed`` the browser measured (``R - elapsed >= T/2``); a first-startup run that did not read the event is a problem of the reference;
+  of ours below ``T`` cannot have waited the deadline, so it is green whatever retail took (run 50877991670: ``L`` 11.1, ``R`` 9.1).
 * otherwise nothing.
 The columns ``launch.deadline`` and ``context.deadline.*`` can never be entered in tests/gates/dualstack_known_differences.json (``_dualstack_matrix.is_deadline_column``, read by ``is_time_column``): a deadline missed is a defect to correct.
 
@@ -90,23 +88,6 @@ def launched(record: Dict[str, Any]) -> bool:
     return isinstance(launch, dict) and launch.get("ok") is True
 
 
-def first_startup_wait(record: Dict[str, Any]) -> Optional[float]:
-    """The seconds of the launch of the run of ``record`` that were the wait of ``-first-startup``: 0 for a run that was not started with ``-first-startup`` (it has no ``timeline``, ``_dualstack_cells.first_startup_timeline``) and for one whose state is neither the ``TIMED_OUT``
-    nor the ``SUCCESS`` of the same build (no wait ended: ``FirstStartup.elapsed`` is set only by the loop that ends in one of the two, ``FirstStartup.sys.mjs``); the ``elapsed_ms`` the browser itself reported (``record["first_startup"]``, ``FirstStartup.elapsed``) when it is one of the two:
-    the wait is the first update of Nimbus, an event of the launch and not the load of the machine, whether the timeout ended it (the proxy of the lab does not carry the update; the browser measures it, 0.6 to 0.9 s on the runs of 50780337162 and never 30 s: the 30 s that Linux runs on a new profile showed were the close by ``kill`` of the browser of ``prepare_trust_model``, ended now by ``quit``) or the update did (Windows: about 4 s). None when such a run
-    did not read the event (the reading is ``unmeasured`` or has no elapsed): the meter cannot tell the wait from the load. The seconds are the ones the browser measured, never the pref and never a fixed number."""
-    if not isinstance(record.get("timeline"), dict):
-        return 0.0
-    event = record.get("first_startup")
-    numbers = [event.get(key) if isinstance(event, dict) else None for key in ("state", "timed_out_state", "success_state", "elapsed_ms")]
-    if any(isinstance(n, bool) or not isinstance(n, (int, float)) for n in numbers):
-        return None
-    state, timed_out, succeeded, elapsed = numbers
-    if state not in (timed_out, succeeded):
-        return 0.0
-    return None if elapsed <= 0 else float(elapsed) / 1000.0
-
-
 def verify_launch_deadline(cell: Any, ours: Any, outcome_run: Any, ports: Any, result: Any) -> None:
     """The row of ``OUTCOME_VERIFICATIONS``: see the module. ``ours`` and ``outcome_run`` are the ``RunData`` of ours and of retail through the same double; the differences and the problems are appended to ``result``."""
     if cell.id not in DEADLINE_CELLS or not launched(ours.record):
@@ -140,14 +121,7 @@ def verify_launch_deadline(cell: Any, ours: Any, outcome_run: Any, ports: Any, r
             where = m.CONTEXT_DEADLINE_PREFIX + name
             result.differences.append(m.Difference(where, "%s ours=%g s: the opening of the context took %g s, the declared deadline of the measurement of the exit is %g s (budget of invisible_core._geo.measure_exit)"
                                                    % (where, seconds, seconds, deadline)))
-    waited = first_startup_wait(outcome_run.record) if meter is not None else 0.0
-    if waited is None:
-        result.reference_problems.append("the retail run through the same double started with -first-startup and its record does not say how the wait of the first startup ended (record first_startup: state, timed_out_state, elapsed_ms of FirstStartup, read at the first window): "
-                                         "its launch may hold that wait, so the meter cannot tell it from the load of the machine")
-    elif meter is not None and meter - waited >= deadline / 2 and mine is not None and mine >= deadline and not late:
-        event = outcome_run.record.get("first_startup") or {}
-        ended = event.get("state") == event.get("timed_out_state")
-        beyond = "" if not waited else ", beyond the %g s the first startup waited until %s" % (waited, "its timeout (FirstStartup.state TIMED_OUT, elapsed of the browser)" if ended else "the update ended it (FirstStartup.state SUCCESS, elapsed of the browser)")
-        result.differences.append(m.Difference(column, "%s ours=%s expected=below %g s (half of the declared deadline of the measurement of the exit, budget of invisible_core._geo.measure_exit%s)"
-                                               % (column, "%s the launch of retail through the same double took %g s, which is half of the deadline (%g s) or more%s: the machine is not shown to be unloaded, so the readings of ours prove nothing"
-                                                  % (cells.BLOCKED, meter, deadline, beyond), deadline / 2 + waited, beyond), unmeasured=True))
+    if meter is not None and meter >= deadline / 2 and mine is not None and mine >= deadline and not late:
+        result.differences.append(m.Difference(column, "%s ours=%s expected=below %g s (half of the declared deadline of the measurement of the exit, budget of invisible_core._geo.measure_exit)"
+                                               % (column, "%s the launch of retail through the same double took %g s, which is half of the deadline (%g s) or more: the machine is not shown to be unloaded, so the readings of ours prove nothing"
+                                                  % (cells.BLOCKED, meter, deadline), deadline / 2), unmeasured=True))

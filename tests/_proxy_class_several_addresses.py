@@ -58,7 +58,7 @@ class _GatewayWithSeveralAddresses(proxies.Proxy):
     def decide_connect(self, host: str, port: int, family: Optional[int], order: int) -> proxies.ConnectDecision:
         """``hold_until_closed()`` for a CONNECT to an address of a family the exit policy does not allow (an IPv6 literal on a ``v4`` exit) and for a name the lab's DNS has, none of whose addresses is of a family the policy allows
         (an IPv6-only name: no A record); what the class says and nothing else. ``SERVE_NOW`` for every other. A name the zone does not have (the names Firefox asks for by itself: ``normandy.cdn.mozilla.net``, ``location.services.mozilla.com``) is
-        answered as the plain proxy answers it, at once (``super().decide_connect``): holding it would make the first startup wait for Normandy (30 s), and the cell would read that wait as a deadline of the launch. A name whose
+        answered as the plain proxy answers it, at once (``super().decide_connect``): the class holds what its name says, and a name the zone does not have is not one of them. A name whose
         lookup fails is served too: the plain path answers its own error."""
         allowed = proxies.preference(self.config.policy)
         if family is not None:
@@ -121,9 +121,7 @@ def road():
 
 
 def cells() -> List["Cell"]:
-    """The cell of the class. Its retail reference starts as ours does, on a new profile with ``-first-startup``: the rule is the one of ``Reference`` (``_dualstack_matrix.ours_starts_on_a_new_profile``), not a line of this cell. The cell reads how long the LAUNCH took against the launch of retail
-    (``_dualstack_deadlines``: ``L - R``), and the launch of ours waits for the first Nimbus update as the first window of a new profile does (``FirstStartup.sys.mjs``); a retail started without the flag does not, so the two launches would not be the same
-    work (run 50635586900: 39-40 s of ours against 4-6 s of retail)."""
+    """The cell of the class."""
     import _proxy_classes
     return [_proxy_classes.class_cell(CELL_ID, road(), WORKLOAD)]
 

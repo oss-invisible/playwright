@@ -241,7 +241,7 @@ def test_only_the_runs_the_control_observes_get_a_model_and_the_others_are_as_th
             run = stood_in["runs"]["retail-" + _e2e()._run_name(ref.id)]
             observed = _matrix().observed_by_the_control(ref.executor, ref.road, ref.workload)
             assert run["observed"] is observed, "the control judges the reference that stays on a new profile too: %s" % ref.id
-            assert ("profile_model" in run["case"]) is _e2e().returns_reference(ref), ref.id      # a reference started with -first-startup is observed and does not come back
+            assert ("profile_model" in run["case"]) is _e2e().returns_reference(ref), ref.id
             if _e2e().returns_reference(ref):
                 assert run["case"]["profile_model"] == str(tmp_path / "model-retail")
         sides = [side for kind, side in stood_in["events"] if kind == "model"]

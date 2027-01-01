@@ -32,7 +32,6 @@ KEEPING = {
     "tests/test_a_windows_host_without_native_https_records_connects_as_retail_e2e.py",
     "tests/test_dualstack_cells.py",
     "tests/test_the_channel_asks_the_https_record_of_its_origin_as_retail_e2e.py",
-    "tests/test_the_retail_reference_of_remote_cli46_is_started_with_first_startup.py",
     "tests/test_the_road_follows_the_exit_against_retail_e2e.py",
     "tests/test_the_zone_follows_the_exit_against_retail_e2e.py",
 }

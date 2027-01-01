@@ -20,7 +20,7 @@ THE CASE (a JSON object; ``parse_case`` is the one place that reads it and refus
 * ``udp_stun`` (ours only): the ``udp_stun_servers`` of the launch of ours, ``"ip:port"`` for IPv4 and ``"[ip]:port"`` for IPv6 (``exit_stun_servers``; the lab's STUN: in every cell of ours on Linux, in the e1 cells on Windows), the STUN servers the core measures the exit from; the retail browser is given nothing;
 * ``webrtc``: null or ``{"permission": bool, "stun": ["name", "lit4", "lit6"], "stun_port": N}``; ``session``: read the zone and the language; ``prefs``: prefs set in BOTH browsers (the retail's profile,
   the ``extra_prefs`` of ours) and recorded in the output; ``declaration``: a value of ``STEALTHFOX_WEBRTC_NETWORK`` for the launch of ours; ``contexts``: more contexts of ours, each with a road of
-  its own, its destinations and, when it asks one, a ``webrtc`` gathering on the page of its own road; ``ca_bundle`` and ``geoip_mmdb``: put in the environment of the process of the core (``REQUESTS_CA_BUNDLE``, ``STEALTHFOX_GEOIP_MMDB``); ``seed``: the seed of ours; ``profile_model``: the directory of a model profile (``model`` made it, see below): the run is a browser that comes back, on a copy of it (retail and ours in process); ``first_startup`` (retail only, never with a ``profile_model``): the run is retail on a NEW profile started with the command-line flag ``-first-startup`` (see below).; ``model_reads``: the reads of what the rollouts of Nimbus change for a page, made once on the document of the first visit of the first destination (``measure_model``; the output has the key ``model`` only for a case that asked).
+  its own, its destinations and, when it asks one, a ``webrtc`` gathering on the page of its own road; ``ca_bundle`` and ``geoip_mmdb``: put in the environment of the process of the core (``REQUESTS_CA_BUNDLE``, ``STEALTHFOX_GEOIP_MMDB``); ``seed``: the seed of ours; ``profile_model``: the directory of a model profile (``model`` made it, see below): the run is a browser that comes back, on a copy of it (retail and ours in process); ``model_reads``: the reads of what the rollouts of Nimbus change for a page, made once on the document of the first visit of the first destination (``measure_model``; the output has the key ``model`` only for a case that asked).
 
 THE OUTPUT (fixed keys, ``new_record``): ``side``, ``case``, ``prefs_that_differ``, ``tls``, ``launch`` (``ok``; ``returned_seconds``, the seconds from the start of the browser of the run, ``launch_starts``, to the return of its launch, failed or not; and, when it failed, the class and message of the error: no visit is made), ``contexts_opened`` (``{context name: seconds}``, only when the case has ``contexts``: the seconds ``Opened.new_tab`` took to give the page of that context, read the same way), ``visits_ended`` (a list of ``{context, dest, wall}`` in the order the visits of each destination ended, ``note_visits_ended``: the moments the questions of the machine's resolver are cut at), ``visits`` (context, destination,
 n, outcome ``ok`` | ``error:<code of the error page>`` (``error:<name of the failure>`` where the tab showed no page) | ``unmeasured``, family, protocol, next hop; and, for a navigation that failed, ``error_page`` (the code) and ``error_name`` (the name), None where the side did not read it), ``webrtc``, ``session``, ``errors``; and ``road``, ``declaration`` (what the case asked for), ``exit_udp`` (what the core reports of the UDP of the exit of ours in process, ``exit_udp_record``; None for retail and ours-remote: retail has no core, and the served browser measures in the process of the server, which the run cannot read); ``context_webrtc`` (``{context name: the webrtc of that context}``) only when a context asked for a gathering (its ``webrtc``). A candidate of
@@ -39,10 +39,6 @@ first page. The runs that ``he.control`` judges come back: ``model`` runs launch
 THE MARK. A run of ours in process on a road that is a proxy (``mark_channel`` true in its case, which ``execute`` writes and only for that run) writes ``lab.MARK_REQUEST`` alone on its standard output once its launch has returned
 and before its first page (``open_ours``, ``ask_for_mark``), and waits for the answer line of its parent on its standard input: the parent asks every process of the fake proxies for a mark (``lab.MARK_COMMAND``) and answers
 ``lab.MARK_ANSWER``. A run without the channel (``mark_channel`` absent or false, the executor run by hand) asks nothing and waits for nothing; a case that has it where the run could not ask is refused.
-
-THE FIRST STARTUP. ours-remote (``launch_server``) serves no persistent profile, so it cannot come back and stays on a new profile; its retail reference is retail on a new profile as well, started with ``-first-startup``: on a profile
-that Firefox sees as new the flag makes it hold the first window until Normandy.init ends, which includes the first Nimbus update (``FirstStartup.sys.mjs``; ``BrowserContentHandler.sys.mjs`` 706-712), bounded by the pref
-``first-startup.timeout``. The run waits for nothing: the first window is the event (Marionette answers once it exists), and the record's ``timeline`` (``first_startup_timeline``) says what the rollout pref held at that moment.
 
 No address is written as text here: the classes are built from the plan of the lab, the STUN servers from ``_dualstack_services``.
 """
@@ -296,7 +292,7 @@ def lab_retail_prefs(dpr: float) -> Dict[str, Any]:
 #: The environment variables of the core's process that a case puts in (names from the core, ``REQUESTS_CA_BUNDLE`` is the one of ``requests``).
 CA_BUNDLE_VARIABLE = "REQUESTS_CA_BUNDLE"
 
-CASE_KEYS = ("name", "road", "destinations", "site_port", "hint_port", "plain_port", "plain_page_port", "h3_visits", "quic_road", "webrtc", "session", "prefs", "declaration", "contexts", "udp_stun", "ca_bundle", "geoip_mmdb", "seed", "site_log", "profile_model", "first_startup", "model_reads", "mark_channel", "read_prefs", "wait_for_record", "wait_for_refusal", "clock_prefs")
+CASE_KEYS = ("name", "road", "destinations", "site_port", "hint_port", "plain_port", "plain_page_port", "h3_visits", "quic_road", "webrtc", "session", "prefs", "declaration", "contexts", "udp_stun", "ca_bundle", "geoip_mmdb", "seed", "site_log", "profile_model", "model_reads", "mark_channel", "read_prefs", "wait_for_record", "wait_for_refusal", "clock_prefs")
 WAIT_FOR_RECORD_KEYS = ("logs", "match")
 WAIT_FOR_REFUSAL_KEYS = ("refused", "mark", "questions")
 MARK_KEYS = ("load", "logs", "match")
@@ -461,7 +457,7 @@ def parse_case(raw: Any, side: str) -> Dict[str, Any]:
     destinations = parse_destinations("destinations", case.get("destinations", []))
     out: Dict[str, Any] = {"name": name, "road": parse_road("road", case.get("road", {"kind": ROAD_DIRECT})), "destinations": destinations,
                            "h3_visits": 0, "quic_road": False, "webrtc": None, "session": bool(case.get("session", False)), "prefs": {}, "declaration": None, "contexts": [],
-                           "ca_bundle": None, "geoip_mmdb": None, "seed": DEFAULT_SEED, "site_log": None, "udp_stun": [], "profile_model": None, "first_startup": False, "model_reads": False,
+                           "ca_bundle": None, "geoip_mmdb": None, "seed": DEFAULT_SEED, "site_log": None, "udp_stun": [], "profile_model": None, "model_reads": False,
                            "mark_channel": False, "read_prefs": [], "wait_for_record": None, "wait_for_refusal": None}
     out["contexts"] = parse_contexts(case.get("contexts", []), side)
     used = set(destinations).union(*[set(c["destinations"]) for c in out["contexts"]])
@@ -504,14 +500,6 @@ def parse_case(raw: Any, side: str) -> Dict[str, Any]:
         if side == "ours-remote":
             raise _refuse("profile_model", "is for the retail side and for ours in process (``launch_server`` serves no persistent profile: a model could not come back)", "leave it out of the case of ours-remote")
         out["profile_model"] = case["profile_model"]
-    if "first_startup" in case:
-        if not isinstance(case["first_startup"], bool):
-            raise _refuse("first_startup", "is %r" % (case["first_startup"],), "write true or false")
-        if case["first_startup"] and side != "retail":
-            raise _refuse("first_startup", "is for the retail side only (the flag is Firefox's own: ours and ours-remote start the engine through the core)", "leave it out of the case of %s" % side)
-        if case["first_startup"] and out["profile_model"] is not None:
-            raise _refuse("first_startup", "is a new profile and the case also has a profile_model, a profile that has run before", "write one of the two")
-        out["first_startup"] = case["first_startup"]
     if "model_reads" in case:
         if not isinstance(case["model_reads"], bool):
             raise _refuse("model_reads", "is %r" % (case["model_reads"],), "write true or false")
@@ -959,10 +947,6 @@ def pem_bodies(text: str) -> List[str]:
     return ["".join(block.split()) for block in re.findall(r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----", text, re.S)]
 
 
-#: The command-line flag of Firefox that holds the first window of a new profile until the first Nimbus update ends (``FirstStartup.sys.mjs``).
-FIRST_STARTUP_FLAG = "-first-startup"
-
-
 class CellRetailSession(retail.RetailSession):
     """The retail session of the twins with two things more: the prefs of the case in its profile, and the capabilities of the Marionette session (``acceptInsecureCerts``). The launch is that of
     ``RetailSession.__enter__`` (the same command line, display and profile); the session is closed by its ``__exit__``, with the whole tree (after a ``quit`` as a user's ends the browser, in every run of retail: ``close_retail``).
@@ -976,7 +960,7 @@ class CellRetailSession(retail.RetailSession):
     only for the browser that makes the model itself (``prepare_trust_model``), whose files are what is copied."""
 
     def __init__(self, executable: str, prefs: Dict[str, Any], capabilities: Dict[str, Any], trusted_ca: Optional[str] = None, trust_model: Optional[Path] = None,
-                 profile_model: Optional[Path] = None, environment: Optional[Dict[str, str]] = None, marionette_recommended: bool = False, first_startup: bool = False) -> None:
+                 profile_model: Optional[Path] = None, environment: Optional[Dict[str, str]] = None, marionette_recommended: bool = False) -> None:
         if trusted_ca and trust_model is not None:
             raise ValueError("a retail session trusts the lab CA by trusted_ca (imported after the start) or by trust_model (in the profile before it), not both")
         super().__init__(executable, 1.0)
@@ -987,8 +971,6 @@ class CellRetailSession(retail.RetailSession):
         #: ``marionette_recommended`` False (the default: the retail browser of the dual-stack lab) launches with ``remote.prefs.recommended`` false and the profile of ``lab_retail_prefs``. True is the launch of
         #: the chrome-scope twins (``retail.PROFILE_PREFS``, with the recommended prefs of Marionette applied), for the one lab that still is that (``_proxy_lab``).
         self.marionette_recommended = marionette_recommended
-        #: ``first_startup`` True puts the command-line flag ``-first-startup`` before the URL (``FIRST_STARTUP_FLAG``): on a new profile the first window waits for the first Nimbus update.
-        self.first_startup = first_startup
         #: The prefs of the declared state this session leaves out of its ``user.js`` so that an enrollment of Nimbus is what gives them their value (``prepare_nimbus_model``); a pref of the case stays.
         self.left_to_the_enrolment: Tuple[str, ...] = ()
 
@@ -1018,7 +1000,7 @@ class CellRetailSession(retail.RetailSession):
             env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1", **self.environment))
             log = webfont_probe.open_launch_log(self._profile, self.executable, env)
             try:
-                self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs, *([FIRST_STARTUP_FLAG] if self.first_startup else []), recommended=self.marionette_recommended),
+                self._process = subprocess.Popen(_marionette.command(self.executable, self._profile, prefs, recommended=self.marionette_recommended),
                                                  env=env, stdout=log, stderr=log)
             finally:
                 log.close()
@@ -2021,27 +2003,6 @@ def start_timeline(started: float, returned: float, opened: "Opened") -> Dict[st
             "first_request_seconds": UNMEASURED, "first_request_source": FIRST_REQUEST_SOURCE}
 
 
-#: The chrome script that reads a pref ONCE on the default branch (``arguments[0]``: its name): ``{"value": ...}``, with ``null`` where the default branch has no value of that name. No observer and no wait.
-DEFAULT_PREF_JS = """
-const [name] = arguments;
-const branch = Services.prefs.getDefaultBranch("");
-let value = null;
-try {
-  const type = branch.getPrefType(name);
-  value = type == branch.PREF_BOOL ? branch.getBoolPref(name) : type == branch.PREF_INT ? branch.getIntPref(name) : type == branch.PREF_STRING ? branch.getStringPref(name) : null;
-} catch (failure) {
-  value = null;
-}
-return JSON.stringify({value});
-"""
-
-
-def read_default_pref(session: Any, name: str) -> Dict[str, Any]:
-    """The value of the pref ``name`` on the default branch of the browser of ``session``, read once through Marionette (chrome scope): ``{"name", "branch": "default", "value"}``, ``value`` None where the branch holds none."""
-    answer = session.call("chrome", "WebDriver:ExecuteScript", {"script": DEFAULT_PREF_JS, "args": [name]})
-    return {"name": name, "branch": "default", "value": json.loads(answer["value"])["value"]}
-
-
 #: The chrome script that reads a pref as THE BROWSER USES IT (the user branch when it holds a value, the default one otherwise: ``getXPref`` reads both) ONCE (``arguments[0]``: its name): ``{"value": ...}``, ``null`` where
 #: no pref of that name exists. No observer and no wait.
 EFFECTIVE_PREF_JS = """
@@ -2121,33 +2082,6 @@ def read_ours_prefs(case: Dict[str, Any]) -> Dict[str, Any]:
     return {"build_prefs": found, "errors": errors, "launch": {"profile": kind, "differs_from_the_measured_launch": list(PREFS_LAUNCH_DIFFERENCES)}}
 
 
-#: The chrome script that reads, once and at the first window, how the wait of ``-first-startup`` ended (``FirstStartup.sys.mjs``: ``state`` is TIMED_OUT when ``first-startup.timeout`` ended the wait, SUCCESS when the update did, and ``elapsed`` the
-#: milliseconds the wait took, both set by ``FirstStartup.init`` before the first window): the state, the values of TIMED_OUT and SUCCESS of this build (the two states a wait ends in, the only ones ``elapsed`` is set for: FirstStartup.sys.mjs, the loop of ``init``) and the elapsed. No observer and no wait.
-FIRST_STARTUP_STATE_JS = """
-const {FirstStartup} = ChromeUtils.importESModule("resource://gre/modules/FirstStartup.sys.mjs");
-return JSON.stringify({state: FirstStartup.state, timed_out_state: FirstStartup.TIMED_OUT, success_state: FirstStartup.SUCCESS, elapsed_ms: typeof FirstStartup.elapsed == "number" ? FirstStartup.elapsed : null});
-"""
-
-
-def read_first_startup(session: Any) -> Dict[str, Any]:
-    """``{"state", "timed_out_state", "success_state", "elapsed_ms"}`` of ``FirstStartup`` in the browser of ``session``, read once through Marionette (chrome scope); a value the browser did not give, or a read that failed, is ``unmeasured``, never a number the test chose."""
-    try:
-        found = json.loads(session.call("chrome", "WebDriver:ExecuteScript", {"script": FIRST_STARTUP_STATE_JS, "args": []})["value"])
-    except Exception:      # a failed read is a record that says it was not measured
-        found = None
-    found = found if isinstance(found, dict) else {}
-    return {key: UNMEASURED if found.get(key) is None else found[key] for key in ("state", "timed_out_state", "success_state", "elapsed_ms")}
-
-
-def first_startup_timeline(started: float, returned: float, opened: "Opened") -> Dict[str, Any]:
-    """The ``timeline`` of a run started with ``-first-startup``, at the moment its launch returned (``started``: the wall clock, epoch seconds, just before the launch): ``rollout_pref_at_first_window`` is the value
-    the rollout pref had on the default branch when the first window existed (``read_default_pref``, one read), ``first_request_seconds`` is filled by ``note_navigation``."""
-    first = opened.rollout_at_first_window
-    return {"launch_started": started, "launch_returned_seconds": round(returned - started, 3), "rollout_pref": heorder.ENABLED_PREF,
-            "rollout_pref_at_first_window": UNMEASURED if first is None else first["value"],
-            "first_request_seconds": UNMEASURED, "first_request_source": FIRST_REQUEST_SOURCE}
-
-
 def note_navigation(record: Dict[str, Any], now: float) -> None:
     """The first navigation of a run with a ``timeline`` starts at ``now`` (epoch seconds): the time of its first request (``FIRST_REQUEST_SOURCE``). Later ones change nothing."""
     line = record.get("timeline")
@@ -2190,10 +2124,6 @@ class Opened:
         self._new_tab = new_tab
         #: A browser that came back and was asked when its rollout pref arrived (``wait_for_rollout``): what it answered; None where nothing can be read (ours has no Marionette).
         self.rollout: Optional[Dict[str, Any]] = None
-        #: A browser started with ``-first-startup``, and what it held of the rollout pref on the default branch when its first window existed (``read_default_pref``); None for any other run.
-        self.rollout_at_first_window: Optional[Dict[str, Any]] = None
-        #: The same run, and how the wait of its first startup ended (``read_first_startup``): the event ``_dualstack_deadlines`` reads the launch of retail beyond; None for any other run.
-        self.first_startup: Optional[Dict[str, Any]] = None
         #: What the core measured of the UDP of the exit of the launch (``exit_udp_record``), read from the session in process and copied to the record by ``run_side``; None where nothing can be read (retail, ours-remote).
         self.exit_udp: Optional[Dict[str, Any]] = None
         #: The version of the retail build this launch started, read by ``open_retail`` next to the executable it ran and copied to the record by ``run_side``; None for ours.
@@ -2245,15 +2175,6 @@ def open_retail(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Opened:
 def launch_retail(stack: contextlib.ExitStack, case: Dict[str, Any], executable: str) -> Opened:
     prefs = side_prefs("retail", case)
     prefs.update(retail_road_prefs(case["road"]))
-    if case["first_startup"]:
-        # A new profile, as every retail run with no model (the trust model), started with ``-first-startup``: no wait for any pref, the first window is the event (Marionette answers once it exists). The rollout pref is read once.
-        trust_model = trusting_retail_model(stack, executable, case)
-        launch_starts(case)
-        session = stack.enter_context(CellRetailSession(executable, prefs, RETAIL_CAPABILITIES, trust_model=trust_model, first_startup=True))
-        opened = Opened(RetailTab(session))
-        opened.rollout_at_first_window = read_default_pref(session, heorder.ENABLED_PREF)
-        opened.first_startup = read_first_startup(session)
-        return opened
     if case["profile_model"] is None:
         trust_model = trusting_retail_model(stack, executable, case)
         launch_starts(case)
@@ -2494,9 +2415,6 @@ def run_side(side: str, case: Dict[str, Any], record: Dict[str, Any]) -> None:
                 record["build_prefs"] = read_retail_prefs(opened.default.session, case["read_prefs"], record["errors"])
             if case["profile_model"] is not None:
                 record["timeline"] = start_timeline(started, returned, opened)
-            elif case["first_startup"]:
-                record["timeline"] = first_startup_timeline(started, returned, opened)
-                record["first_startup"] = opened.first_startup
             measure_tabs(opened, case, record)
             if waiting:      # the request the double's rule acts on may come from the browser's own background after the page was read: the browser stays open until the double has recorded it (an event; the guard only ends a hang)
                 phases.phase("waiting")

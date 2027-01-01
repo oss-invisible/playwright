@@ -1,7 +1,8 @@
-"""The first page of ``remote-cli46`` reads what the rollouts of Nimbus change for a page, and ours is judged against retail on a new profile (``_dualstack_services``, ``_dualstack_cells``, ``_dualstack_matrix``).
+"""The first page of ``remote-cli46`` reads what the rollouts of Nimbus change for a page, and ours is judged against a retail that comes back from its model (``_dualstack_services``, ``_dualstack_cells``, ``_dualstack_matrix``).
 
-THE KNOWN-BAD INPUT. ``remote-cli46`` (``launch_server``) and its reference (retail on a new profile started with ``-first-startup``) are both enrolled in the rollouts of the record of the day seconds after they start, racing
-their first page; the matrix read nothing of what a rollout changes for a page, so a rollout that one browser had and the other had not at that moment was invisible. Two prefs of those rollouts change what a page reads:
+THE KNOWN-BAD INPUT. Ours (``launch_server``, a new profile) has the prefs of the rollouts of Mozilla at birth, as a browser that has been running for a while has them (``invisible_core.prefs``, ``ROLLOUTS``): a rollout that a browser
+that comes back has and ours does not is visible to a page, and the matrix read nothing of what a rollout changes. So the reference of ``remote-cli46`` is retail that comes back from its model (enrolled before its first page), in a run of
+its own because the reads add requests to the site. Two prefs of those rollouts change what a page reads:
 
 * ``network.http.dictionaries.enable``: the ``Accept-Encoding`` of a request changes only when a dictionary is saved for its URL (``netwerk/protocol/http/nsHttpHandler.cpp`` 685-745: ``Available-Dictionary``, ``Dictionary-Id`` and an
   ``Accept-Encoding`` with ``dcb, dcz``); a dictionary is saved from an HTTPS response with ``Use-As-Dictionary`` (``nsHttpChannel.cpp`` 3812). The lab serves one (``MODEL_DICTIONARY_PATH``) and the path it is for (``MODEL_USE_PATH``), and its
@@ -131,7 +132,7 @@ def test_the_reads_of_a_case_that_visits_nothing_are_refused() -> None:
 
 def test_the_cell_of_remote_cli46_and_its_reference_carry_the_reads_and_no_other_case_of_the_matrix_does() -> None:
     with_the_check = [cell for cell in matrix.cells_catalogue() if "model" in cell.checks]
-    assert [cell.id for cell in with_the_check] == ["remote-cli46"], "only the cell whose pair is new with new reads the rollouts"
+    assert [cell.id for cell in with_the_check] == ["remote-cli46"], "only remote-cli46 reads the rollouts: ours has them at birth, and its retail comes back from its model"
     for cell in matrix.cells_catalogue():
         if cell.executor != matrix.EXECUTOR_CELLS:
             continue
@@ -140,21 +141,26 @@ def test_the_cell_of_remote_cli46_and_its_reference_carry_the_reads_and_no_other
         assert ours.get("model_reads", True) is True
         for reference in cell.references:
             theirs = matrix.build_reference_case(reference, verdict.fake_ports(), "ca.pem")
-            assert ("model_reads" in theirs) == reference.reads_the_rollouts, "%s: the case of %s has the reads exactly when the run is a new profile although the rule would let it come back (remote-cli46)" % (cell.id, reference.id)
-            assert reference.reads_the_rollouts == (cell.id == "remote-cli46" and reference is cell.ref_family), "%s: no other run of the matrix makes the reads" % cell.id
+            assert ("model_reads" in theirs) == reference.model_reads, "%s: the case of %s has the reads exactly when its reference says so" % (cell.id, reference.id)
+            assert reference.model_reads == (cell.id == "remote-cli46" and reference is cell.ref_family), "%s: no other run of the matrix makes the reads" % cell.id
             assert theirs.get("model_reads", True) is True
     cell = matrix.cell_by_id("remote-cli46")
     assert matrix.build_case(cell, verdict.fake_ports(), "ca.pem", "geo.mmdb", engine=74, platform="linux")["model_reads"] is True
     assert matrix.build_reference_case(cell.ref_family, verdict.fake_ports(), "ca.pem")["model_reads"] is True
 
 
-def test_every_cell_that_reads_the_rollouts_has_a_reference_that_starts_with_first_startup() -> None:
+def test_every_cell_that_reads_the_rollouts_is_read_against_a_retail_that_comes_back_from_its_model() -> None:
+    import test_dualstack_matrix_e2e as e2e
+
     cells_with_the_check = [cell for cell in matrix.cells_catalogue() if "model" in cell.checks]
     assert cells_with_the_check, "the check is in no cell of the catalogue"
     for cell in cells_with_the_check:
-        assert cell.ref_family is not None and cell.ref_family.first_startup is True, "%s: a browser that came back is enrolled before its first page, so it is no pair for this read" % cell.id
-    assert matrix.Reference("cli46", "standard", first_startup=True).id == "cli46/standard/first-startup", "the ids of the references and of the runs are as they were"
-    assert matrix.cell_by_id("remote-cli46").id == "remote-cli46"
+        assert cell.ref_family is not None and cell.ref_family.model_reads is True, "%s: its reference makes the reads" % cell.id
+        assert e2e.returns_reference(cell.ref_family) is True, "%s: the retail that makes the reads has the rollouts before its first page" % cell.id
+        case = matrix.build_reference_case(cell.ref_family, verdict.fake_ports(), "ca.pem")
+        assert "first_startup" not in case, "%s: no run of retail is started as the Firefox installer starts it" % cell.id
+    reference = matrix.cell_by_id("remote-cli46").ref_family
+    assert reference.id == "cli46/standard/model-reads" != matrix.cell_by_id("direct-cli46").ref_family.id, "a run of its own: the reads add requests to the site"
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the reads of the page

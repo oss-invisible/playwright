@@ -410,8 +410,6 @@ Memory and resources:
 - A launch cancelled as the browser starts no longer leaves a background thread of the persona file running.
 
 ### Known limits
-- On a network that silently drops connections, the first page of a profile that has never been started opens after 30 s, as in a
-  retail Firefox at its first start (it waits for its first-startup tasks).
 - On a page that is not in the foreground, the first key can be lost.
 - With the two calls ordered above, `click`, `goto` and the other actions, `eval_on_selector`, `eval_on_selector_all`,
   `element_handle.query_selector_all` and `wait_for_selector` are not ordered yet; over `launch_server` the order in which two calls
@@ -483,12 +481,9 @@ and the suite that runs before the upload stopped on it; 77.65.2 makes that orde
 - The version of Windows comes from the seed, not from the host. Each seed declares one (`10.0.<build>.<revision>`), and every process of
   the browser reads it where Firefox asks Windows for its version: the version calls and the registry values of the version. Every way
   this package starts the browser hands that version to the engine.
-- On a new profile the browser starts as the Firefox installer starts it the first time (`-first-startup`), and the first page loads after
-  Firefox has finished its first startup and has put back the prefs of the rollouts it is enrolled in, as in a Firefox a user starts.
-  Before, the first page could load with the prefs of a Firefox that had not reached that point yet (for example
-  `network.http.happy_eyeballs_enabled`). The first page of a new profile opens about one second later for this (measured on Windows:
-  1.6 s against 0.5 s); when the network does not answer Firefox's first-startup requests the wait ends after 30 s. A profile that
-  already exists does not wait.
+- The first page of a new profile reads the prefs that Mozilla's rollouts set for every release user
+  (`network.http.happy_eyeballs_enabled`, `dom.fetch.streaming_upload`): they are written before the browser starts. Before, the first
+  page could load before Firefox had applied them.
 - The exit behind a proxy is measured with every form of destination the proxy may accept: by address (IPv4 and IPv6) and by name, each
   once and side by side, with a twin on port 80. From the answers the core reads which forms the proxy accepts, the address of each
   family, and whether the exit is the same network from one connection to the next.

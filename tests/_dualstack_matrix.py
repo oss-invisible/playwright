@@ -196,19 +196,6 @@ def road(kind: str, policy: str, udp: Optional[str] = None, where: str = WHERE_P
     return Road(kind, policy, (udp or proxies.UDP_BOTH) if kind == proxies.SOCKS5 else proxies.UDP_NONE, where, h2, ssl_ports_only, names_only, klass, by_name, first_dead, ssl_443_only)
 
 
-#: The last part of the id of a ``Reference`` that is started with ``-first-startup``.
-FIRST_STARTUP_ID = "first-startup"
-
-
-def ours_starts_on_a_new_profile(executor: str, road: Optional["Road"], workload: str) -> bool:
-    """Whether the browser of ours that a run of ``(executor, road, workload)`` is read against starts on a profile Firefox has never started, the rule of the core: ``invisible_core/juggler/connection.py`` adds ``-first-startup`` to
-    the launch of a profile with no ``compatibility.ini`` (Firefox writes it at the end of its first start), and Firefox then runs ``FirstStartup`` before the first window (``toolkit/modules/FirstStartup.sys.mjs`` 63, 126-128, bounded by
-    ``first-startup.timeout``, ``browser/app/profile/firefox.js`` 3603). Ours has a ``compatibility.ini`` in its profile only in the runs that come back from a model (``observed_by_the_control``: the model is a browser that started once and
-    ended cleanly, ``test_dualstack_matrix_e2e.returns_cell``); every other run of ours is a new profile, and the retail it is read against must start as ours does or the two launches are not the same work. The rule is this one function:
-    no list of cells."""
-    return not observed_by_the_control(executor, road, workload)
-
-
 @dataclass(frozen=True)
 class Reference:
     """One run of retail 162: the network it runs in (a label of the plan; ``clipx`` with a ``road`` is the retail through that proxy), what it visits and the prefs it is given."""
@@ -225,11 +212,9 @@ class Reference:
     tls_after_ipv6: bool = False
     #: The A and the AAAA answers of a name with an HTTPS record go out after that record (``Profile.https_first``): the order opposite to the one ``https_after_answers`` declares. Only with nothing held.
     https_first: bool = False
-    #: Retail started on a NEW profile with the command-line flag ``-first-startup`` (``FirstStartup.sys.mjs``: the first window waits for the first Nimbus update). None (the default) is the rule of the core, written once in
-    #: ``ours_starts_on_a_new_profile``: the flag goes on the run exactly when the browser of ours it is read against starts on a profile with no ``compatibility.ini``; a value written in the constructor says otherwise
-    #: (``remote-cli46``). It is part of the id only where it is not what the rule gives: the run of a reference that could come back from a model and is started on a new profile is a run of its own, never shared with the
-    #: reference of the same network and workload that comes back, and it never comes back (``test_dualstack_matrix_e2e.returns_reference``).
-    first_startup: Optional[bool] = None
+    #: The run makes the reads of what the rollouts of Nimbus change for a page on its first visit (the case key ``model_reads``, the check ``MODEL_CHECK``): the reference of ``remote-cli46`` and of no other cell. It is part of the id: the reads add
+    #: requests to the site, so the run is one of its own, never shared with the reference of the same network and workload.
+    model_reads: bool = False
     #: The prefs of the BUILD the run reads once from the browser itself and writes in its record (``build_prefs``, the case key ``read_prefs``). Not part of the id: it adds a read, not a run.
     reads: Tuple[str, ...] = ()
 
@@ -244,19 +229,9 @@ class Reference:
             parts.append("tls-after-ipv6")
         if self.https_first:
             parts.append("https-first")
-        if self.first_startup != ours_starts_on_a_new_profile(self.executor, self.road, self.workload):
-            parts.append(FIRST_STARTUP_ID if self.first_startup else "no-" + FIRST_STARTUP_ID)
+        if self.model_reads:
+            parts.append("model-reads")
         return "/".join(parts)
-
-    @property
-    def reads_the_rollouts(self) -> bool:
-        """Whether the run makes the reads of the rollouts of Nimbus on its first visit (the case key ``model_reads``, the check ``MODEL_CHECK``): only a reference that is on a new profile although the rule would let it come back from a model
-        (``remote-cli46``, whose ours cannot come back). A run that is on a new profile by the rule (every run through a road, every run that no control observes) only starts with the flag: it makes no read it was not made for."""
-        return bool(self.first_startup) and not ours_starts_on_a_new_profile(self.executor, self.road, self.workload)
-
-    def __post_init__(self) -> None:
-        if self.first_startup is None:
-            object.__setattr__(self, "first_startup", ours_starts_on_a_new_profile(self.executor, self.road, self.workload))
 
     @property
     def aaaa_first(self) -> bool:
@@ -864,9 +839,9 @@ def _extra_cells() -> List[Cell]:
              contexts=(Context("v4", CONTEXT_ROAD_V4, ("dual",), webrtc=True, tcp_of_its_road=True), Context("dual", CONTEXT_ROAD_DUAL, ("dual",), webrtc=True)), checks=("declaration",)),
         Cell("context-c", "context", "clipx", road=LAUNCH_ROAD, workload="contexts", prefs=_ours_proxy_prefs(), contexts=(Context("own", CONTEXT_ROAD_V6, ("dual",)),),
              checks=("context-zone", DOH_HOME_CHECK), executor=EXECUTOR_CONTEXT, windows_key="browser with a proxy and no direct road"),
-        #: ``launch_server`` serves no persistent profile, so ours-remote cannot come back from a model and stays on a NEW profile; the pair is coherent (new with new): its retail reference is retail on a new profile started
-        #: with ``-first-startup``, which holds the first window until the first Nimbus update ends (``FirstStartup.sys.mjs``, ``BrowserContentHandler.sys.mjs`` 706-712), and is no run of ``direct-cli46``'s reference.
-        Cell("remote-cli46", "remote", "cli46", side="ours-remote", ref_family=Reference("cli46", "standard", first_startup=True), expect_v6=True, checks=("declaration", "zone", "model")),
+        #: ``launch_server`` serves no persistent profile, so ours-remote cannot come back from a model: its browser has the prefs of the rollouts at birth (``invisible_core.prefs``, ``ROLLOUTS``), as a browser that comes back has them. Its retail
+        #: reference is therefore one that comes back from its model, in a run of its own that makes the reads (``Reference.model_reads``): the reference of ``direct-cli46`` makes none.
+        Cell("remote-cli46", "remote", "cli46", side="ours-remote", ref_family=Reference("cli46", "standard", model_reads=True), expect_v6=True, checks=("declaration", "zone", "model")),
         #: The twin network (``_dualstack_latency``): the lab holds the AAAA of the names that have both families until the site has accepted the IPv4 connection of the same client (never a time) and answers the A at once, so both browsers read the A first and connect over IPv4
         #: where Happy Eyeballs waits for the preferred family no longer than its own delay. The same dual-stack home, the same name: the first visit of ``dual`` is read against retail in the network of the A first, as it is read
         #: in the network that holds nothing (the AAAA within the wait of Happy Eyeballs after the A or before it) by every other cell.
@@ -1746,9 +1721,7 @@ def build_reference_case(ref: Reference, ports: Ports, ca_bundle: str, site_log:
     case["clock_prefs"] = reference_clocks(ref)[0]
     if any("host-ports" in c.checks and c.ref_family is not None and c.ref_family.id == ref.id for c in cells_catalogue()):
         case["webrtc"]["host_repeats"] = HOST_PORTS_REPEATS
-    if ref.first_startup:
-        case["first_startup"] = True
-    if ref.reads_the_rollouts:
+    if ref.model_reads:
         case["model_reads"] = True      # the run a cell with the check ``model`` is read against (``MODEL_CHECK``): the same reads, on the same visit
     if ref.reads:
         case["read_prefs"] = list(ref.reads)
@@ -2150,7 +2123,7 @@ def _unmeasured(column: str, what: str) -> Difference:
     return Difference(column, "%s ours=%s expected=%s" % (column, UNMEASURED, what), unmeasured=True)
 
 
-#: The check of the reads of what the rollouts of Nimbus change for a page, in a cell whose retail reference starts on a new profile with ``-first-startup`` (``Reference.first_startup``): its browser and ours are both enrolled after they start.
+#: The check of the reads of what the rollouts of Nimbus change for a page, in a cell whose retail reference comes back from its model and makes the same reads (``Reference.model_reads``).
 MODEL_CHECK = "model"
 MODEL_COLUMNS = ("model.accept_encoding.first", "model.dictionary", "model.upload")
 

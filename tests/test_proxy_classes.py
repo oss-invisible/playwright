@@ -865,8 +865,8 @@ def socks5_connect(proxy: Any, atyp: int, host: str, port: int, wait_for_reply: 
 
 def test_the_gateway_with_several_addresses_holds_what_its_exit_lacks_and_serves_the_rest():
     """IPv6 (an address of the family, a name the zone has with no A record) is held; IPv4 (an address, a name with an A record, a name of both families) is served at once; a lookup that fails is served (the plain path answers its
-    own error); a name the zone does not have (``normandy.cdn.mozilla.net``, the names Firefox asks for by itself) is answered at once as the plain proxy answers it: the class holds what its name says and not the first startup of the browser
-    (the red on the old code: run 50635586900, ours 39-40 s against retail 4-6 s on ``launch.deadline``, the double holding ``normandy.cdn.mozilla.net`` while the first startup waits for it up to 30 s)."""
+    own error); a name the zone does not have (``normandy.cdn.mozilla.net``, the names Firefox asks for by itself) is answered at once as the plain proxy answers it: the class holds what its name says and nothing more
+    (the red on the old code: run 50635586900, ``launch.deadline``, the double holding ``normandy.cdn.mozilla.net``)."""
     with gateway() as (proxy, _records):
         for family, host in ((6, "::1"), (None, V6_NAME)):
             assert proxy.decide_connect(host, 443, family, 1) == px.hold_until_closed(), host
@@ -910,20 +910,17 @@ def test_the_cell_of_the_gateway_with_several_addresses_goes_through_a_road_give
     assert [c.id for c in found] == [several.CELL_ID] and found[0].workload == "dual-only"
     road = found[0].road
     assert (road.kind, road.policy, road.udp, road.names_only, road.by_name, road.klass, road.where) == ("socks5", "v4", "none", True, True, several.KLASS, m.WHERE_PX)
-    assert road.name == "socks5-none-v4-names-only-by-name-" + several.KLASS and found[0].ref_outcome == m.Reference("clipx", "dual-only", road=road, first_startup=True)
+    assert road.name == "socks5-none-v4-names-only-by-name-" + several.KLASS and found[0].ref_outcome == m.Reference("clipx", "dual-only", road=road)
     assert pc.proxy_class(several.KLASS) is several.PROXY
 
 
-def test_the_launch_of_the_cell_of_the_gateway_with_several_addresses_is_read_against_a_retail_that_starts_as_ours_does_on_a_new_profile_with_the_first_startup():
-    """The red on the old code: the retail reference of a cell of ``DEADLINE_CELLS`` started with no ``-first-startup`` while the launch of ours waits for the first Nimbus update (run 50635586900: ``launch.deadline`` ours 39-40 s, retail 4-6 s)."""
+def test_the_launch_of_the_cell_of_the_gateway_with_several_addresses_is_read_against_a_retail_that_waits_for_no_first_update():
+    """Ours waits for no first Nimbus update on a new profile, so neither does the retail whose launch is the meter of the deadline: a retail that waited would widen the meter by the seconds of that wait."""
     import _dualstack_deadlines as dl
     cell = next(c for c in m.cells_catalogue() if c.id == several.CELL_ID)
-    assert cell.id in dl.DEADLINE_CELLS and cell.ref_outcome.first_startup is True, "the reference of the outcome, the run whose launch is the meter of the deadline"
-    assert not cell.ref_outcome.id.endswith(m.FIRST_STARTUP_ID), "the flag is what the rule gives a run through a road, which never has a twin that comes back from a model: the id of the run is as it was (the rule: tests/test_the_retail_reference_starts_with_first_startup_whenever_ours_starts_on_a_new_profile.py)"
+    assert cell.id in dl.DEADLINE_CELLS, "the reference of the outcome is the run whose launch is the meter of the deadline"
     case = m.build_reference_case(cell.ref_outcome, by_name_ports(), "ca.pem")
-    assert case["first_startup"] is True, "the case of retail carries the flag"
-    other = next(c for c in m.cells_catalogue() if c.id == "by-name-socks5-context")
-    assert other.ref_outcome.first_startup is True, "the same rule for every other cell of the list: ours starts on a new profile there too"
+    assert "first_startup" not in case, "the case of retail asks for no switch that ours is not started with"
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the class of the refused CONNECT to a service of Mozilla

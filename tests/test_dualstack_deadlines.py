@@ -19,6 +19,7 @@ import _dualstack_matrix as m
 import _proxy_class_http525 as http525
 import _proxy_class_proxy_by_name as proxy_by_name
 import _proxy_class_several_addresses as several_addresses
+import test_dualstack_matrix_verdict as verdict
 
 pytestmark = pytest.mark.unit
 
@@ -124,82 +125,15 @@ def test_a_launch_that_is_late_is_red_and_not_blocked_even_when_retail_took_half
     assert columns(result) == ["launch.deadline"] and not result.differences[0].unmeasured
 
 
-TIMED_OUT, SUCCESS = 2, 3      # the states of FirstStartup of the build, as the browser reports them (``cells.FIRST_STARTUP_STATE_JS`` reads ``TIMED_OUT`` from the same module)
-
-
-def first_startup_record(returned: float, state: Any = TIMED_OUT, elapsed_ms: Any = 30003) -> Dict[str, Any]:
-    """The record of a retail run started with ``-first-startup`` (it has a ``timeline``) that read how the wait ended, as ``cells.run_side`` writes it."""
-    found = record(returned)
-    found["timeline"] = {"launch_returned_seconds": returned}
-    found["first_startup"] = {"state": state, "timed_out_state": TIMED_OUT, "success_state": SUCCESS, "elapsed_ms": elapsed_ms}
-    return found
-
-
-def test_the_wait_that_ended_at_the_timeout_is_no_load_of_the_machine():
-    # run 50727996117: Linux retail through the double launched in 33.5-33.7 s, 30 s of them the wait for the first Nimbus update that ended by first-startup.timeout: read as half of the deadline
-    # the cell was blocked on every run (red on the old code: ours=blocked, retail took 33.729 s)
-    result = judge(http525.CELL_ID, record(33.8), first_startup_record(33.729))
-    assert result.differences == [] and result.reference_problems == []
-
-
-def test_the_launch_of_retail_beyond_the_wait_that_ended_at_the_timeout_is_still_blocked():
-    result = judge(http525.CELL_ID, record(30.003 + T / 2 + 1), first_startup_record(30.003 + T / 2))
-    assert columns(result) == ["launch.deadline"] and result.differences[0].unmeasured
-    text = result.differences[0].signature
-    assert "ours=" + cells.BLOCKED in text and "beyond the 30.003 s the first startup waited until its timeout (FirstStartup.state TIMED_OUT" in text, text
-    assert judge(http525.CELL_ID, record(30.003 + T / 2), first_startup_record(30.003 + T / 2 - 0.01)).differences == []
-
-
-@pytest.mark.parametrize("state", [1, 4, 0])
-def test_a_state_that_is_neither_timed_out_nor_success_leaves_the_launch_of_retail_whole_and_blocked(state):
-    # no wait ended in that state (FirstStartup.elapsed is set only by the loop that ends in TIMED_OUT or SUCCESS, FirstStartup.sys.mjs:125-138): nothing is taken from R (R 7.8 s, half of the deadline 7.5 s)
-    result = judge(http525.CELL_ID, record(T), first_startup_record(7.8, state=state, elapsed_ms=4100))
-    assert columns(result) == ["launch.deadline"] and result.differences[0].unmeasured and "ours=" + cells.BLOCKED in result.differences[0].signature
-    assert "beyond" not in result.differences[0].signature and result.reference_problems == []
-
-
-@pytest.mark.parametrize("returned, elapsed_ms", [(7.819, 4100), (7.633, 4000)])
-def test_the_wait_that_the_update_ended_is_no_load_of_the_machine(returned, elapsed_ms):
-    # run 50727996117, Windows retail through the double (w4 7.819 s, w7 7.633 s): the first Nimbus update ended the wait after about 4 s (state SUCCESS); read as half of the deadline (7.5 s) the cell was blocked
-    # (red on the old code: ours=blocked). The wait is the update of FirstStartup.sys.mjs whichever way it ended, so the seconds the browser measured are taken from R
-    result = judge(http525.CELL_ID, record(T), first_startup_record(returned, state=SUCCESS, elapsed_ms=elapsed_ms))
-    assert result.differences == [] and result.reference_problems == []
-
-
-def test_the_launch_of_retail_beyond_the_wait_that_the_update_ended_is_still_blocked():
-    result = judge(http525.CELL_ID, record(T), first_startup_record(4.1 + T / 2, state=SUCCESS, elapsed_ms=4100))
-    assert columns(result) == ["launch.deadline"] and result.differences[0].unmeasured
-    text = result.differences[0].signature
-    assert "ours=" + cells.BLOCKED in text and "beyond the 4.1 s the first startup waited until the update ended it (FirstStartup.state SUCCESS" in text, text
-    assert judge(http525.CELL_ID, record(T), first_startup_record(4.1 + T / 2 - 0.01, state=SUCCESS, elapsed_ms=4100)).differences == []
-
-
-@pytest.mark.parametrize("elapsed_ms", [None, "x", cells.UNMEASURED, 0])
-def test_a_wait_the_update_ended_without_the_elapsed_the_browser_measured_is_a_problem_of_the_reference(elapsed_ms):
-    result = judge(http525.CELL_ID, record(8.0), first_startup_record(7.8, state=SUCCESS, elapsed_ms=elapsed_ms))
-    assert result.differences == [] and len(result.reference_problems) == 1 and "first_startup" in result.reference_problems[0], result.reference_problems
-
-
-def test_a_launch_of_ours_that_is_late_is_red_whatever_the_wait_of_the_first_startup():
-    result = judge(several_addresses.CELL_ID, record(33.7 + T), first_startup_record(33.7))
-    assert columns(result) == ["launch.deadline"] and not result.differences[0].unmeasured
-
-
-@pytest.mark.parametrize("event", [None, "x", {}, {"state": cells.UNMEASURED, "timed_out_state": cells.UNMEASURED, "elapsed_ms": cells.UNMEASURED}, {"state": TIMED_OUT, "timed_out_state": TIMED_OUT, "success_state": SUCCESS, "elapsed_ms": cells.UNMEASURED},
-                                   {"state": TIMED_OUT, "timed_out_state": TIMED_OUT, "success_state": SUCCESS, "elapsed_ms": 0}])
-def test_a_first_startup_run_that_did_not_read_the_event_is_a_problem_of_the_reference_and_no_green(event):
-    found = first_startup_record(33.7)
-    found["first_startup"] = event
-    result = judge(http525.CELL_ID, record(33.8), found)
-    assert result.differences == [] and len(result.reference_problems) == 1 and "first_startup" in result.reference_problems[0], result.reference_problems
-    found.pop("first_startup")
-    assert len(judge(http525.CELL_ID, record(33.8), found).reference_problems) == 1
-
-
 @pytest.mark.parametrize("cell_id", dl.DEADLINE_CELLS)
-def test_the_retail_reference_of_each_cell_of_the_deadline_starts_with_first_startup(cell_id):
-    # the launch of ours waits for the first Nimbus update, so the meter R is a retail started the same way (and the record of that run says how its wait ended): a cell that loses the flag reads two different works
-    assert m.cell_by_id(cell_id).ref_outcome.first_startup is True
+def test_the_retail_that_meters_the_launch_waits_for_no_first_update(cell_id):
+    # ours starts on a new profile with no wait for the first Nimbus update, so the meter R is a retail started the same way: a retail that waited for it would widen the meter by the seconds of that wait
+    # (33.7 s on Linux, run 50727996117) and no late launch of ours would be seen
+    case = m.build_reference_case(m.cell_by_id(cell_id).ref_outcome, verdict.fake_ports(), "ca.pem")
+    assert "first_startup" not in case
+    with pytest.raises(cells.CaseError, match="first_startup.*does not read"):
+        cells.parse_case(dict(case, first_startup=True), "retail")
+    assert columns(judge(cell_id, record(5.0 + T), record(5.0))) == ["launch.deadline"]
 
 
 def test_not_measured_when_ours_has_no_launch_reading():

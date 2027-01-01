@@ -801,7 +801,6 @@ LAB_SECONDS, BROWSER_SECONDS = 31.5, 2.25
 #: The launches whose clock is read here, not every launch of the lab: the side and what the case adds, at least one for each side of ``OPENERS``. A side of ``OPENERS`` with no launch here is red (``test_every_side_of_the_lab_has_a_launch_whose_clock_is_read``).
 LAUNCHES = [
     pytest.param("retail", {}, id="retail-on-a-new-profile"),
-    pytest.param("retail", {"first_startup": True}, id="retail-with-first-startup"),
     pytest.param("ours", {}, id="ours-on-a-new-profile"),
     pytest.param("ours", {"profile_model": "model-dir"}, id="ours-that-comes-back"),
     pytest.param("ours-remote", {}, id="ours-served"),
@@ -860,8 +859,6 @@ def lab_clock(monkeypatch: pytest.MonkeyPatch) -> Dict[str, float]:
     monkeypatch.setattr(remote, "launch_server", launch_server)
     monkeypatch.setitem(sys.modules, "playwright.sync_api", types.SimpleNamespace(sync_playwright=lambda: client))
     monkeypatch.setattr(cells.retail, "retail_executable", lambda: "firefox")
-    monkeypatch.setattr(cells, "read_default_pref", lambda session, name: {"value": True})
-    monkeypatch.setattr(cells, "read_first_startup", lambda session: {})
     monkeypatch.setattr(cells, "measure_tabs", lambda opened, case, record: None)
     return clock
 
