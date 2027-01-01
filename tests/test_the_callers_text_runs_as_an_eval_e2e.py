@@ -2,9 +2,13 @@
 declares with `const`, `let` or `class` lives in that call only, so the same text runs again on the same page.
 
 The texts of one list run one after the other in one document, on our browser and, with Playwright's own client, on Playwright's
-own Firefox, in one run, and every answer is compared; so are the same waits and texts in a document whose policy lets no script
-and no eval run. Then what stays ours: a page that replaces `eval` counts none of the client's calls, and a `//# sourceURL=` of
-a text still names its frames.
+own Firefox, in one run, and every answer is compared; so are the same texts in a document whose policy lets no script and no
+eval run. Then what stays ours: a page that replaces `eval` counts none of the client's calls, and a `//# sourceURL=` of a text
+still names its frames.
+
+One difference is declared, and read in that document: a wait on a statement that is false at first. Stock Playwright runs every
+turn after the first with `eval` inside the page, so the policy ends the wait and the page is told (`securitypolicyviolation`).
+Ours sends one command a turn: the wait answers, and the page is told nothing, as on a user's Firefox.
 
 In the parent process Mozilla refuses `eval` to every script it does not name, so there Juggler runs the text as a script: the
 five `about:` pages that live there answer. Stock Playwright does not answer on them, so they are read on ours only.
@@ -47,6 +51,15 @@ WAITS = {
     "let": "let " + _TURN + "n > 3",
     "function": "() => { const " + _TURN + "return n > 3; }",
 }
+#: The waits of the document that allows no `eval`: those above, and more statements, each with what the call adds.
+CLOSED_WAITS = {name: (text, {}) for name, text in WAITS.items()}
+CLOSED_WAITS["comma"] = ("window.at = (window.at || 0) + 1, window.at > 3", {})
+CLOSED_WAITS["date"] = ("Date.now() > (window.due = window.due || Date.now() + 600)", {})
+CLOSED_WAITS["interval"] = ("window.at = (window.at || 0) + 1, window.at > 3", {"polling": 300})
+#: The declared difference, each `[what the wait said, violations the page was told]`: every wait on a statement.
+DIFFERS = ["closed wait %s" % name for name in CLOSED_WAITS if name != "function"]
+STOPPED = "Error: Page.wait_for_function: call to eval() blocked by CSP"
+LISTEN = "() => { window.seen = []; addEventListener('securitypolicyviolation', event => seen.push(event.blockedURI)); }"
 CLOSED = ["1 + 1", "const q1 = 1; q1", "const q1 = 1; q1", "() => 5", "var q2 = 2; q2",
           "() => { try { return eval('1 + 1'); } catch (e) { return String(e).slice(0, 60); } }"]
 
@@ -67,10 +80,15 @@ def _answers(page, sites):
     page.goto(sites.url("A", "/names"))
     for at in (0, 1):
         out["handle %d" % at] = _said(lambda: page.evaluate_handle("const h = 1; h").json_value())
-    for path in ("/names", "/closed"):
-        for name, text in WAITS.items():
-            page.goto(sites.url("A", path))
-            out["%s wait %s" % (path, name)] = _said(lambda text=text: page.wait_for_function(text).json_value())
+    for name, text in WAITS.items():
+        page.goto(sites.url("A", "/names"))
+        out["wait %s" % name] = _said(lambda text=text: page.wait_for_function(text).json_value())
+    for name, (text, more) in CLOSED_WAITS.items():
+        page.goto(sites.url("A", "/closed"))
+        page.evaluate(LISTEN)
+        said = _said(lambda text=text, more=more: page.wait_for_function(text, **more).json_value())
+        # a command of its own, so a task after the wait ended: a violation already reported has been delivered
+        out["closed wait %s" % name] = [said, page.evaluate("() => window.seen.length")]
     page.goto(sites.url("A", "/closed"))
     for at, text in enumerate(CLOSED):
         out["closed %d: %s" % (at, text)] = _said(lambda text=text: page.evaluate(text))
@@ -90,8 +108,10 @@ def test_a_text_answers_as_with_stock(firefox_binary):
         with launch(firefox_binary, humanize=False) as browser:
             ours = _answers(new_page(browser)[1], sites)
     # The control: both ran the text the second time, so the lists do not agree by failing together.
-    assert stock["const twice 1: const a1 = 1; a1"] == 1 and stock["/names wait const"] is True, stock
-    assert ours == stock
+    assert stock["const twice 1: const a1 = 1; a1"] == 1 and stock["wait const"] is True, stock
+    assert {key: ours[key] for key in DIFFERS} == {key: [True, 0] for key in DIFFERS}
+    assert {key: stock[key] for key in DIFFERS} == {key: [STOPPED, 1] for key in DIFFERS}
+    assert {key: ours[key] for key in ours if key not in DIFFERS} == {key: stock[key] for key in stock if key not in DIFFERS}
 
 
 COUNTING = """<!doctype html><meta charset=utf-8><title>counted 0</title><body><p id=p>x</p><script>
