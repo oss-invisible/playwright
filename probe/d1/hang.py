@@ -3,6 +3,10 @@ client answers after the close and how long each step takes, with the downloads 
 The same steps as ``_steps`` of tests/test_downloads_after_the_close_answer_as_stock_e2e.py, one row for each.
 
     python probe/d1/hang.py <arm> <how>     how = context (close the context first) | browser (close the browser at once)
+                                                   | context-other (a second window stays open) | page (close the page,
+                                                   no other window) | page-other (close the page, a second window open)
+
+The cases with a second window ask whether the step waits only when the window it closes is the last one.
 
 INVPW_BINARY_PATH and INVISIBLE_SEAL_FILE name the arm's engine. Only lines that begin with ROW are meant for the log.
 """
@@ -48,8 +52,15 @@ def main():
     from invisible_playwright import InvisiblePlaywright
 
     server, url, release = _serve_held()
-    session = InvisiblePlaywright(seed=4261, binary_path=os.environ["INVPW_BINARY_PATH"], headless=True)
-    browser = session.__enter__()
+    if ARM == "stock":
+        # the Playwright of the pin with its own Firefox: what a client gets today from the stock product
+        from playwright.sync_api import sync_playwright
+
+        session = sync_playwright()
+        browser = session.__enter__().firefox.launch(headless=True)
+    else:
+        session = InvisiblePlaywright(seed=4261, binary_path=os.environ["INVPW_BINARY_PATH"], headless=True)
+        browser = session.__enter__()
     context = browser.new_context(accept_downloads=True)
     page = context.new_page()
     page.goto(url, timeout=30_000)
@@ -63,7 +74,18 @@ def main():
     for second in (1, 5, 15):
         page.wait_for_timeout(1000 * (second - {1: 0, 5: 1, 15: 5}[second]))
         row("after=%ds files_in_client_folder=%d parts_in_temp=%d" % (second, len(os.listdir(folder)), parts()))
-    if HOW == "context":
+    if HOW.endswith("-other"):
+        browser.new_context().new_page()
+    if HOW.startswith("page"):
+        step("page.close", page.close)
+        row("after_close parts_in_temp=%d" % parts())
+        # does the download of the closed page go on: the server ends the file, and the client asks for it
+        release.set()
+        step("held.path", held.path)
+        step("held.failure", held.failure)
+        if os.path.isdir(folder):
+            row("held_end files_in_client_folder=%s" % sorted(os.path.getsize(os.path.join(folder, n)) for n in os.listdir(folder)))
+    if HOW.startswith("context"):
         step("context.close", context.close)
         row("after_close files_in_client_folder=%d parts_in_temp=%d" % (
             len(os.listdir(folder)) if os.path.isdir(folder) else 0, parts()))
