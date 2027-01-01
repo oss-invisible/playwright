@@ -1,8 +1,9 @@
 name: probe-d1-more
 
-# A measurement, never merged, two of them: where a held download is while it is written and what the close of its
-# context does (the e2e that hung with the form), and F of a 1 GB file again on Windows with more rounds and with the
-# reputation check of a finished download off. Only names and numbers leave the machine.
+# A measurement, never merged: where a held download is while it is written and what the close of its context does (the
+# e2e that hung with the form), the two cases of D the first run did not reach, F of a 1 GB file again on Windows with
+# more rounds and with the reputation check of a finished download off, and the node tests of the engine on the two
+# trees. Only names and numbers leave the machine.
 
 on:
   push:
@@ -25,13 +26,13 @@ env:
 
 jobs:
   hang:
-    name: hang linux-x86_64
-    runs-on: ubuntu-24.04
+    name: hang ${{ matrix.leg }}
+    runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 14
     strategy:
       fail-fast: false
       matrix:
-        leg: [linux-x86_64]
+        leg: [linux-x86_64, win-x86_64]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -145,11 +146,13 @@ jobs:
         run: |
           set -uo pipefail
           : > rows.log
+          screen=()
+          [ "$RUNNER_OS" = Windows ] || screen=(dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset")
           for arm in $ARMS; do for how in context browser; do
             exe="EXE_$arm"; seal="SEAL_$arm"; out="$RUNNER_TEMP/$arm-$how.out"
             set +e
             INVPW_BINARY_PATH="${!exe}" INVISIBLE_SEAL_FILE="${!seal}" STEALTHFOX_E2E_BINARY="${!exe}" timeout 5m \
-              dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/d1/hang.py "$arm" "$how" > "$out" 2>&1
+              "${screen[@]}" python -u probe/d1/hang.py "$arm" "$how" > "$out" 2>&1
             code=$?
             set -e
             grep -E '^ROW ' "$out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tee -a rows.log || true
@@ -157,10 +160,19 @@ jobs:
             # of a step that did not end: the names of the frames of the package and of the probe, no text
             grep -E 'File "[^"]*(invisible_playwright|probe|tests)[/\\][^"]*", line [0-9]+ in ' "$out" | sed -E 's#.*File "[^"]*[/\\]([^"/\\]+)", line ([0-9]+) in (.*)#ROW frame \1:\2 \3#' | head -40 | tee -a rows.log || true
           done; done
+          for arm in $ARMS; do
+            exe="EXE_$arm"; seal="SEAL_$arm"; out="$RUNNER_TEMP/$arm-d.out"
+            set +e
+            INVPW_BINARY_PATH="${!exe}" INVISIBLE_SEAL_FILE="${!seal}" timeout 4m "${screen[@]}" python -u probe/d1/d.py "$arm" > "$out" 2>&1
+            code=$?
+            set -e
+            grep -E '^ROW ' "$out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tee -a rows.log || true
+            echo "ROW end d $arm code=$code" | tee -a rows.log
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: hang
+          name: hang-${{ matrix.leg }}
           path: rows.log
   big:
     name: F big win-x86_64
@@ -304,3 +316,49 @@ jobs:
         with:
           name: big-win
           path: rows.log
+  node:
+    name: node tests, line and form
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: A read token for the two trees
+        id: texts
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+      - name: The two trees
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: oss-invisible/engine
+          ref: 0c892e24dadd38799966bdfb4fec5ab148e3fb10
+          token: ${{ steps.texts.outputs.token }}
+          path: d1-data
+          sparse-checkout: |
+            probe-data/d1-node.tar.gz
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+          fetch-depth: 1
+      - name: The node tests of both
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/trees"
+          tar xzf d1-data/probe-data/d1-node.tar.gz -C "$RUNNER_TEMP/trees"
+          rm -rf d1-data
+          node --version
+          python3 probe/d1/node.py "$RUNNER_TEMP/trees" | tee node.log
+          rm -rf "$RUNNER_TEMP/trees"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: node
+          path: node.log

@@ -1,0 +1,42 @@
+"""The node tests of the engine on two trees of it, one process a file. Only names of files and numbers leave.
+
+    python probe/d1/node.py <folder with line/ and form/>
+"""
+from __future__ import annotations
+
+import concurrent.futures
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+
+def one(file):
+    try:
+        done = subprocess.run(["node", "--test", "--test-reporter=tap", str(file)], capture_output=True, text=True,
+                              errors="replace", timeout=120)
+        out, code = done.stdout, done.returncode
+    except subprocess.TimeoutExpired:
+        out, code = "", "timeout"
+    count = {k: int(v) for k, v in re.findall(r"(?m)^# (pass|fail|skipped|cancelled) (\d+)", out)}
+    # the numbers of the cases that failed, never their names
+    return file.name, code, count, re.findall(r"(?m)^ *not ok (\d+)", out)
+
+
+def main(root):
+    for arm in ("line", "form"):
+        files = sorted(Path(root, arm, "juggler", "tests").glob("*.test.mjs"))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            done = list(pool.map(one, files))
+        for name, code, count, cases in done:
+            if code != 0 or count.get("fail"):
+                print("ROW node %s red %s code=%s pass=%d fail=%d cases=%s" % (
+                    arm, name, code, count.get("pass", 0), count.get("fail", 0), ",".join(cases[:12])))
+        total = lambda k: sum(c.get(k, 0) for _, _, c, _ in done)
+        print("ROW node %s files=%d pass=%d fail=%d skipped=%d red_files=%d" % (
+            arm, len(files), total("pass"), total("fail"), total("skipped"),
+            sum(1 for _, code, c, _ in done if code != 0 or c.get("fail"))))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
