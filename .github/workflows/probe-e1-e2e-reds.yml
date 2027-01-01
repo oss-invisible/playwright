@@ -1,9 +1,9 @@
 name: probe-e1-e2e-reds
 
-# The reds of the third form of the frames (E1), never merged: the e2e files of the package that touch what the form
-# changes (frames, navigations, events, window.open, downloads, the error page), on the engine already built with the
-# JavaScript of the line and with the JavaScript of the form, on two systems. The texts of the copies are not in this
-# repository: they are checked out at a fixed commit of the private one, used and removed. Only names leave the machine.
+# The reds of the third form of the frames (E1), never merged: the e2e files where only the form had a red, on the engine
+# already built with the JavaScript of the line, with the form, and with the form once more where the first tab is opened
+# as the published version opens it; on two systems. The texts of the copies are not in this repository: they are checked
+# out at a fixed commit of the private one, used and removed. Only names, short ids and times leave the machine.
 
 on:
   push:
@@ -20,7 +20,7 @@ env:
   BUILD_RUN: "52180600477"
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: ac4f3a0a3b826910ecda6c6900c780e671008de4
+  VARIANTS_SHA: 67904bc61269f75e69be9b1daa1b2be6e697d79a
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   WRAPPER_REF: bb6debe258eef0cc2a13320ef563000f84dfc964
 
@@ -32,9 +32,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [form3h]
-        leg: [linux-x86_64]
-        part: [1]
+        arm: [ours, form3i, form3ib]
+        leg: [linux-x86_64, win-x86_64]
+        part: [1, 2]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -134,8 +134,18 @@ jobs:
             echo "FF_EXE=$PWD/$exe" >> "$GITHUB_ENV"
           fi
           echo "INVPW_RETAIL_FIREFOX=$release" >> "$GITHUB_ENV"
+      - name: The names and times of the client's events, for the tests that fail
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="$(python -c 'import invisible_core, pathlib; print(pathlib.Path(invisible_core.__file__).parent.parent.as_posix())')"
+          if [ "$RUNNER_OS" = Windows ]; then site="$(cygpath -u "$site")"; fi
+          tr -d '\r' < probe/e2/events_tap.py >> "$site/invisible_core/juggler/connection.py"
+          mkdir -p "$RUNNER_TEMP/events"
+          E1_EVENTS="$RUNNER_TEMP/events" python -c 'from invisible_core.juggler.connection import Connection as c; assert c._deliver.__qualname__.startswith("_e1_tap"); print("tap on")'
+          echo "E1_EVENTS=$RUNNER_TEMP/events" >> "$GITHUB_ENV"
       - name: The rule of the core that goes with the form (red before, green after), on the form arm only
-        if: matrix.arm == 'form3h'
+        if: startsWith(matrix.arm, 'form3')
         shell: bash
         run: |
           set -euo pipefail
@@ -166,7 +176,7 @@ jobs:
           code=$?
           set -e
           rm -f "$texts"
-          allowed='^(VARIANT (ours|form3h): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|form3h) [0-9a-f]{16})\r?$'
+          allowed='^(VARIANT (ours|form3i|form3ib): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|form3i|form3ib) [0-9a-f]{16})\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -212,6 +222,8 @@ jobs:
             fi
             echo "TEST $label pytest exit $?" >> ../tests.log
             python ../probe/e2/junit_lines.py "$RUNNER_TEMP/$label.xml" "$label" >> ../tests.log 2>&1 || echo "TEST $label no report" >> ../tests.log
+            python ../probe/e2/events_lines.py "$RUNNER_TEMP/$label.xml" "$E1_EVENTS" "$label" >> ../tests.log 2>&1 || echo "TEST $label no events" >> ../tests.log
+            rm -f "$E1_EVENTS"/*.jsonl
           }
           run parallel 9m -m "e2e and not wall_clock" -n 4 --dist loadfile --max-worker-restart 4
           # the timed ones one file at a time, each with its own limit: one that hangs does not take the report of the others
