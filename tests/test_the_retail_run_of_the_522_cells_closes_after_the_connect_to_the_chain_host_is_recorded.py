@@ -1,14 +1,15 @@
-"""The retail run of the cells of the class ``http-522-after-three-seconds-to-connect-by-name`` does not close its browser until the double has recorded a CONNECT to the name of the chain.
+"""A run of the cells of the class ``http-522-after-three-seconds-to-connect-by-name`` that owes the request does not close its browser until the double has recorded a CONNECT to the name of the chain: retail in every cell, ours
+on the road that takes names only.
 
-The CONNECT the rule acts on is asked by the browser in its own background (the fetch of Remote Settings), after the page was read: a retail run that closed at once left the double with no record of the name, the rule did
+The CONNECT the rule acts on is asked by the browser in its own background (the fetch of Remote Settings), after the page was read: a run that closed at once left the double with no record of the name, the rule did
 not fire in the leg and the cell was a lab error that said nothing of ours. What is held:
 
 * the wait is an event of the double's log: the run is closed only after a CONNECT by name to ``failing_name()`` was written beyond those that were there when the run started, whatever its outcome (``scripted_reply`` or
   ``client_gone``); a record of another name, of another command or of another road does not end it;
 * a record that does not come before the guard (``_dualstack_cells.SETTLE_DEADLINE_S``, the one the lab has for an event it waits for in a record; put to zero here, so no test waits) leaves the run closing as it was, and
   the cell is a lab error (``rule_fired``, ``verify_class_rule_fired``), never a difference of ours;
-* only the retail reference of a road of this class waits (``retail_waits_for`` of the module, the optional name of the contract of ``_proxy_classes``): every other reference, and ours, is given no wait, and a run
-  with no wait reads no log and pauses for nothing;
+* only a road of this class waits (``retail_waits_for`` of the module, the optional name of the contract of ``_proxy_classes``): the retail reference of each of its cells and ours where its leg is owed; every other
+  reference and cell is given no wait, and a run with no wait reads no log and pauses for nothing;
 * the contract (``check_rule_contract``) accepts the name and refuses a form it does not allow.
 
 No test sleeps, reads a clock or asserts a number of seconds.
@@ -89,6 +90,34 @@ def run_retail(monkeypatch: Any, case: Dict[str, Any], tab: RetailTab, events: L
     return record
 
 
+@pytest.mark.parametrize("cell_id", CELL_IDS)
+def test_ours_waits_for_the_connect_in_the_cell_where_its_leg_is_owed_and_in_no_other(cell_id):
+    """RED on the code that gave ours no wait: on the road that takes names only ours asks the chain by name in its own background, as retail does, and a run that closed when its page was read left the double with no
+    record of the name (run 53140639922, the cell was a lab error). The two roads of addresses owe nothing on the leg of ours, so there is nothing to wait for."""
+    cell = the_cell(cell_id)
+    case = m.build_case(cell, PORTS, "ca.pem", "g.mmdb", proxy_logs=["a.jsonl"])
+    if cell_id == "http-522-late-names-only":
+        assert case["wait_for_record"] == {"logs": ["a.jsonl"], "match": {"command": "CONNECT", "target_kind": px.KIND_NAME, "target": late522.failing_name(), "proxy": cell.road.name}}
+        assert cells.parse_case(case, "ours")["wait_for_record"] == case["wait_for_record"]
+    else:
+        assert "wait_for_record" not in case
+
+
+def test_the_run_of_ours_is_closed_only_after_the_connect_to_the_chain_host_is_in_the_log(monkeypatch, tmp_path):
+    cell, log = the_cell("http-522-late-names-only"), tmp_path / "proxies.jsonl"
+    events: List[str] = []
+    tab = RetailTab(events, {2: lambda: write(log, cell.road.name, late522.failing_name(), px.CLIENT_GONE)})
+
+    def open_ours(stack: Any, given: Dict[str, Any]) -> cells.Opened:
+        stack.callback(events.append, "closed")
+        return cells.Opened(tab)
+
+    monkeypatch.setitem(cells.OPENERS, "ours", open_ours)
+    monkeypatch.setattr(cells, "measure_tabs", lambda opened, given, record: events.append("read"))
+    cells.run_side("ours", cells.parse_case(m.build_case(cell, PORTS, "ca.pem", "g.mmdb", proxy_logs=[str(log)]), "ours"), cells.new_record("ours", "unit"))
+    assert events == ["read", "look", "look", "written", "closed"], events
+
+
 def test_the_retail_run_is_closed_only_after_the_connect_to_the_chain_host_is_in_the_log(monkeypatch, tmp_path):
     """RED on the code that closed the browser when the page was read: ``closed`` came right after ``read``, before the double had a record of the name."""
     cell, log = the_cell(), tmp_path / "proxies.jsonl"
@@ -148,7 +177,8 @@ def test_a_reference_that_is_not_of_this_class_waits_for_nothing_and_the_cells_t
         case = m.build_reference_case(ref, PORTS, "ca.pem", proxy_logs=["a.jsonl"])
         assert ("wait_for_record" in case) == (ref.id in declared), ref.id
     for cell in m.cells_catalogue():
-        assert "wait_for_record" not in m.build_case(cell, PORTS, "ca.pem", "g.mmdb"), cell.id
+        assert "wait_for_record" not in m.build_case(cell, PORTS, "ca.pem", "g.mmdb"), cell.id      # no logs of proxies: nothing to read
+        assert ("wait_for_record" in m.build_case(cell, PORTS, "ca.pem", "g.mmdb", proxy_logs=["a.jsonl"])) == (cell.id == "http-522-late-names-only"), cell.id
     assert "wait_for_record" not in m.build_reference_case(the_cell().ref_outcome, PORTS, "ca.pem"), "a case built with no logs of proxies waits for nothing"
 
 
@@ -160,13 +190,13 @@ def test_a_run_that_has_no_wait_reads_no_log_and_pauses_for_nothing(monkeypatch,
     assert events == ["read", "closed"] and tab.looks == 0
 
 
-def test_the_wait_is_for_retail_only_and_refuses_what_it_cannot_read():
+def test_the_wait_is_for_retail_and_ours_and_refuses_what_it_cannot_read():
     wait = {"logs": ["a.jsonl"], "match": {"command": "CONNECT"}}
     base = {"name": "unit", "destinations": []}
-    assert cells.parse_case(dict(base, wait_for_record=wait), "retail")["wait_for_record"] == wait
-    for side in ("ours", "ours-remote"):
-        with pytest.raises(cells.CaseError, match="retail side only"):
-            cells.parse_case(dict(base, wait_for_record=wait), side)
+    for side in ("retail", "ours"):
+        assert cells.parse_case(dict(base, wait_for_record=wait), side)["wait_for_record"] == wait
+    with pytest.raises(cells.CaseError, match="retail and ours only"):
+        cells.parse_case(dict(base, wait_for_record=wait), "ours-remote")
     for bad in ({"logs": [], "match": {"a": "b"}}, {"logs": ["a"], "match": {}}, {"logs": ["a"]}, {"logs": [1], "match": {"a": "b"}}, {"logs": ["a"], "match": {"a": "b"}, "seconds": 3}, "x"):
         with pytest.raises(cells.CaseError):
             cells.parse_case(dict(base, wait_for_record=bad), "retail")

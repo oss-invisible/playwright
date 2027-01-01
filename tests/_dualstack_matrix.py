@@ -1659,6 +1659,10 @@ def build_case(cell: Cell, ports: Ports, ca_bundle: str, geoip_mmdb: str, site_l
         refused = retail_waits_for(cell.ref_outcome)      # the record of the answered refusal: the road is the same for both legs
         if refused is not None:
             case["wait_for_refusal"] = refusal_window(case, proxy_logs, refused, resolver, site_log)
+    if proxy_logs and cell.ref_outcome is not None and not closes_on_the_mark(cell.ref_outcome) and "ours" not in legs_not_held(cell):
+        waits = retail_waits_for(cell.ref_outcome)      # ours of a cell that owes the request of its class closes on the same event as retail: it asks it in its own background too
+        if waits is not None:
+            case["wait_for_record"] = {"logs": [str(path) for path in proxy_logs], "match": waits}
     return case
 
 
@@ -4333,6 +4337,14 @@ def class_module_of(cell: Cell) -> Optional[Tuple[str, Any]]:
     return None if module_name is None else (module_name, _proxy_classes.load_module(module_name))
 
 
+def legs_not_held(cell: Cell) -> Set[str]:
+    """The legs of ``cell`` that its class does not hold to the request of its rule: those it declares without it (``LEGS_WITHOUT_THE_REQUEST``) and those that do not owe it (``LEGS_NOT_OWED``)."""
+    found = class_module_of(cell)
+    if found is None:
+        return set()
+    return {leg for name in ("LEGS_WITHOUT_THE_REQUEST", "LEGS_NOT_OWED") for leg in getattr(found[1], name, {}).get(cell.id, {})}
+
+
 def verify_outcome_loads(cell: Cell, ours: RunData, outcome_run: RunData, ports: Ports, result: CellResult) -> None:
     """The first row of ``OUTCOME_VERIFICATIONS``: what each destination of the workload did in the two runs, from the readings ``judge_outcome`` put in ``result`` (``tcp.<dest>``): see ``judge_outcome``."""
     mine, theirs = result.readings_ours, result.readings_retail
@@ -4437,11 +4449,12 @@ def verify_class_rule_fired(cell: Cell, ours: RunData, outcome_run: RunData, por
 
     Only a cell whose road has a class (``cell.road.klass``) whose module the registry holds and has written (``_proxy_classes.modules()``) is read; any other cell, and a class of a module outside the registry, is left alone. The
     module of the class has ``rule_fired(cell, leg, records) -> Optional[str]`` (the contract is in the docstring of ``_proxy_classes``): ``None`` when the rule of the class fired in that leg, otherwise a text that says what
-    was missing; and, where a leg by construction never sends the request the rule acts on, ``LEGS_WITHOUT_THE_REQUEST = {cell id: {leg: why}}``. For each leg (``ours``: ``ours.proxy_log``; ``retail``: ``outcome_run.proxy_log``,
+    was missing; where a leg by construction never sends the request the rule acts on, ``LEGS_WITHOUT_THE_REQUEST = {cell id: {leg: why}}``, and where it may send it or not, ``LEGS_NOT_OWED`` of the same form. For each leg (``ours``: ``ours.proxy_log``; ``retail``: ``outcome_run.proxy_log``,
     the run of retail through the same road):
 
     * a leg that is due and whose ``rule_fired`` gives a text is a lab error with that text;
     * a leg declared without the request whose ``rule_fired`` says the rule fired is a lab error too: the declaration is false and the leg is due;
+    * a leg that does not owe the request is no lab error either way;
     * a module that is registered and written and has no ``rule_fired`` is a lab error that names it;
     * a cell that its module lists in ``PROBED_CELLS`` is given the probe of the laboratory made before the leg of ours (``RunData.relay_probe``): each thing ``probe_problems`` of the module says is wrong with the double, and a probe that was not made, is a lab error too.
 
@@ -4462,6 +4475,7 @@ def verify_class_rule_fired(cell: Cell, ours: RunData, outcome_run: RunData, por
         for problem in module.probe_problems(ours.relay_probe):
             result.reference_problems.append("lab error: the probe of the laboratory of the double of the class %s, made before the leg of ours of the cell %s, says: %s" % (klass, cell.id, problem))
     without_the_request = dict(getattr(module, "LEGS_WITHOUT_THE_REQUEST", {}).get(cell.id, {}))
+    not_owed = getattr(module, "LEGS_NOT_OWED", {}).get(cell.id, {})
     for leg, run in (("ours", ours), ("retail", outcome_run)):
         records = [r for r in run.proxy_log if r.get("proxy") == cell.road.name]
         missing = rule_fired(cell, leg, records)
@@ -4472,7 +4486,7 @@ def verify_class_rule_fired(cell: Cell, ours: RunData, outcome_run: RunData, por
             if missing is None:
                 result.reference_problems.append("lab error: the leg %s of the cell %s is declared without the request of the class %s (%s) and the rule fired in it: the declaration is false and the leg is due"
                                                  % (leg, cell.id, klass, without_the_request[leg]))
-        elif missing is not None:
+        elif missing is not None and leg not in not_owed:
             result.reference_problems.append("lab error: the rule of the class %s did not fire in the leg %s of the cell %s, so the cell proves nothing about it: %s" % (klass, leg, cell.id, missing))
 
 

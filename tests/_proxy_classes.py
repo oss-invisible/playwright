@@ -41,9 +41,11 @@ class's own entry here (with its ``sometimes``, the one place that text lives: t
 * ``LEGS_WITHOUT_THE_REQUEST: Dict[str, Dict[str, str]]`` (optional, empty by default): ``{cell_id: {leg: reason}}`` for a leg that, by construction, does not send the request the rule fires on (a browser that asks by name does not send the
   CONNECT to an address that a class refuses). In that leg the rule must NOT have fired, and ``rule_fired`` says the truth of the records there too: it is called on every leg, declared or not, and returns None only if the rule did fire in those records (a declared leg that gets None is a false declaration). Every key is a cell of the module, every leg is ``"ours"`` or ``"retail"``, and every class of the module has at least one cell in which the leg ``"ours"`` is not
   declared without the request: the class is proven where the product sends the request (``check_rule_contract``, ``test_proxy_classes``).
+* ``LEGS_NOT_OWED: Dict[str, Dict[str, str]]`` (optional, empty by default): the same form, for a leg that may send that request or not, for a reason the road does not fix (a browser that sends the address, and the name only when its
+  lookup has no answer). The matrix asks nothing of the rule in that leg and holds it to nothing, and such a leg does not count as the one that proves the class.
 
 * ``retail_waits_for() -> Dict[str, str]`` (optional): the fields a record of the double must have for the retail run of a cell of the class to close its browser, for a class whose rule acts on a request that the browser asks in its own background (not the page), after the page was
-  read (the CONNECT of ``_proxy_class_522_late``). The matrix adds the name of the road (``_dualstack_matrix.retail_waits_for``), puts it in the case of the retail run (``wait_for_record``) and the executor keeps the browser open until a record of the logs of the doubles has those fields,
+  read (the CONNECT of ``_proxy_class_522_late``). The matrix adds the name of the road (``_dualstack_matrix.retail_waits_for``), puts it in the case of the retail run, and of ours where its leg is owed (``wait_for_record``) and the executor keeps the browser open until a record of the logs of the doubles has those fields,
   whatever its outcome: an event of the log, never a time; the guard is the one the lab already has for an event it waits for in a record (``_dualstack_cells.SETTLE_DEADLINE_S``), and a record that did not come is a rule that did not fire (``rule_fired``), a lab error. A module without it waits for
   nothing: the run of its retail closes when its page was read, as before. ``check_rule_contract`` checks that it takes nothing and answers a non-empty object of texts.
 * ``PROBED_CELLS: Tuple[str, ...]``, ``probe_argv(proxy_host, proxy_port, stun_host, guard_s) -> list of str`` and ``probe_problems(probe) -> list of str`` (optional, all three together): the ids of the cells of the module whose double the laboratory probes BEFORE the leg of ours, for a rule the run itself does not
@@ -95,7 +97,7 @@ import inspect
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Set, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -415,7 +417,8 @@ LEGS = ("ours", "retail")
 
 def check_rule_contract(name: str, module: Any, found: List["Cell"], ids: Tuple[str, ...]) -> None:
     """The contract of a module about ``rule_fired`` (see THE CONTRACT above), checked on ``module`` (the module ``name``), its cells ``found`` and the ids of its classes ``ids``: ``rule_fired(cell, leg, records)`` is callable;
-    ``LEGS_WITHOUT_THE_REQUEST`` (empty if absent) maps a cell of the module to legs that are ``"ours"`` or ``"retail"``, each with a reason; and every class of the module has a cell in which the leg ``"ours"`` is not declared without the request."""
+    ``LEGS_WITHOUT_THE_REQUEST`` and ``LEGS_NOT_OWED`` (empty if absent) map a cell of the module to legs that are ``"ours"`` or ``"retail"``, each with a reason, and never the same leg of a cell in both; and every class of the module has a cell
+    in which the leg ``"ours"`` is in neither."""
     rule = getattr(module, "rule_fired", None)
     if not callable(rule):
         raise ValueError("%s has no callable rule_fired(cell, leg, records): the module says when the rule of its class fired" % name)
@@ -425,16 +428,20 @@ def check_rule_contract(name: str, module: Any, found: List["Cell"], ids: Tuple[
         raise ValueError("readings of %s takes (cell, leg, records): the columns the module adds to the readings of a leg" % name)
     if hasattr(module, "context_rule_fired") and (not callable(module.context_rule_fired) or list(inspect.signature(module.context_rule_fired).parameters) != ["cell", "leg", "records"]):
         raise ValueError("context_rule_fired of %s takes (cell, leg, records): the rule of the road of the second context of a cell" % name)
-    without = getattr(module, "LEGS_WITHOUT_THE_REQUEST", {})
     cell_ids = {cell.id for cell in found}
-    for cell_id, legs in without.items():
-        if cell_id not in cell_ids:
-            raise ValueError("LEGS_WITHOUT_THE_REQUEST of %s names the cell %s, which is not a cell of the module" % (name, cell_id))
-        for leg, why in legs.items():
-            if leg not in LEGS:
-                raise ValueError("LEGS_WITHOUT_THE_REQUEST of %s names the leg %r of the cell %s: a leg is one of %s" % (name, leg, cell_id, ", ".join(LEGS)))
-            if not (isinstance(why, str) and why.strip()):
-                raise ValueError("LEGS_WITHOUT_THE_REQUEST of %s has no reason for the leg %s of the cell %s" % (name, leg, cell_id))
+    not_held: Dict[str, Set[str]] = {}
+    for table in ("LEGS_WITHOUT_THE_REQUEST", "LEGS_NOT_OWED"):
+        for cell_id, legs in getattr(module, table, {}).items():
+            if cell_id not in cell_ids:
+                raise ValueError("%s of %s names the cell %s, which is not a cell of the module" % (table, name, cell_id))
+            for leg, why in legs.items():
+                if leg not in LEGS:
+                    raise ValueError("%s of %s names the leg %r of the cell %s: a leg is one of %s" % (table, name, leg, cell_id, ", ".join(LEGS)))
+                if not (isinstance(why, str) and why.strip()):
+                    raise ValueError("%s of %s has no reason for the leg %s of the cell %s" % (table, name, leg, cell_id))
+                if leg in not_held.setdefault(cell_id, set()):
+                    raise ValueError("%s has the leg %s of the cell %s both without the request and not owing it: one of the two is true" % (name, leg, cell_id))
+                not_held[cell_id].add(leg)
     if hasattr(module, "retail_waits_for"):
         waits = module.retail_waits_for
         if not callable(waits) or list(inspect.signature(waits).parameters):
@@ -447,7 +454,7 @@ def check_rule_contract(name: str, module: Any, found: List["Cell"], ids: Tuple[
         if not (isinstance(probed, tuple) and probed and all(cell_id in cell_ids for cell_id in probed) and callable(getattr(module, "probe_argv", None)) and callable(getattr(module, "probe_problems", None))):
             raise ValueError("%s has PROBED_CELLS, probe_argv and probe_problems together, or none of them: PROBED_CELLS is a non-empty tuple of cells of the module and the two others are callable (%r)" % (name, probed))
     for klass in ids:
-        if not CLASSES[klass].cellless and not any(cell.road is not None and cell.road.klass == klass and "ours" not in without.get(cell.id, {}) for cell in found):
+        if not CLASSES[klass].cellless and not any(cell.road is not None and cell.road.klass == klass and "ours" not in not_held.get(cell.id, ()) for cell in found):
             raise ValueError("every cell of the class %s of %s declares ours without the request: the class is proven nowhere the product sends the request" % (klass, name))
 
 

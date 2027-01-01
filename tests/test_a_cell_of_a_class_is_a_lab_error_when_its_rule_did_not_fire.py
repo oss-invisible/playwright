@@ -158,6 +158,14 @@ def test_the_module_is_given_the_records_of_the_road_of_the_cell_in_each_leg_and
     assert all(r["proxy"] == ROAD.name for r in given_ours + given_retail)
 
 
+@pytest.mark.parametrize("answer", [None, "no CONNECT was held"])
+def test_a_leg_that_owes_nothing_says_nothing_whether_its_rule_fired_or_not(registered, answer):
+    module = Module({"ours": answer, "retail": None})
+    module.LEGS_NOT_OWED = {FAKE_CELL: {"ours": "ours asks the name only when its DoH has no answer"}}
+    registered(module)
+    assert verify(CELL, [], []) == []
+
+
 def test_a_module_that_is_written_and_has_no_rule_fired_is_a_lab_error_that_names_it(registered):
     registered(types.ModuleType(FAKE_MODULE))
     problems = verify(CELL, [], [])
@@ -566,10 +574,11 @@ def test_522_late_fired_when_a_connect_was_answered_522_after_the_wait_or_the_na
         assert text is not None and "ours" in text and cell.id in text
 
 
-def test_the_cells_of_522_on_the_roads_of_addresses_declare_ours_without_the_request_and_the_cell_that_takes_names_only_has_both_legs_due():
+def test_the_cells_of_522_on_the_roads_of_addresses_owe_nothing_of_ours_and_the_cell_that_takes_names_only_has_both_legs_due():
     cells = {cell.id: cell for cell in late522.cells()}
     assert set(cells) == {"http-522-late-v4first", "http-522-late-v6first", "http-522-late-names-only"}
-    assert {cell_id: set(legs) for cell_id, legs in late522.LEGS_WITHOUT_THE_REQUEST.items()} == {"http-522-late-v4first": {"ours"}, "http-522-late-v6first": {"ours"}}
+    assert {cell_id: set(legs) for cell_id, legs in late522.LEGS_NOT_OWED.items()} == {"http-522-late-v4first": {"ours"}, "http-522-late-v6first": {"ours"}}
+    assert getattr(late522, "LEGS_WITHOUT_THE_REQUEST", {}) == {}, "ours sends the name when its DoH has no answer: no leg of ours is declared never to send it"
     road = cells["http-522-late-names-only"].road
     assert road.names_only and road.kind == px.HTTP and road.klass == late522.KLASS
     assert cells["http-522-late-names-only"].ref_outcome.road == road, "retail goes through the same double"

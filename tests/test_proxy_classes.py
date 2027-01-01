@@ -4,7 +4,7 @@
   A class that is none of these is red: somebody has to decide it. A module that is registered and missing is red, and so is every test that reads the catalogue of cells (``cells_catalogue``), by design.
 * Every class says whether it is on the path of the release (``ClassEntry.path``): the classes on the path are exactly ``PATH_IDS``, none of them is pending or has a reason, and a pending class has its ``due`` and its note.
 * ``covered_by`` names only cells that exist and have a ``ref_outcome`` through their own road (stock behind the same double); ``check_cells`` holds every module of ``CELL_MODULES`` to the same, the registry's or not.
-* Every module of a class has ``rule_fired(cell, leg, records)`` and may declare ``LEGS_WITHOUT_THE_REQUEST``; each class is proven by at least one cell in which ours sends the request (``check_rule_contract``).
+* Every module of a class has ``rule_fired(cell, leg, records)`` and may declare ``LEGS_WITHOUT_THE_REQUEST`` and ``LEGS_NOT_OWED``; each class is proven by at least one cell in which ours sends the request (``check_rule_contract``).
 * The points of ``Proxy`` that a class overrides do, by default, what the proxy did before they existed (a plain proxy tunnels, answers the greeting, passes the headers, forwards the datagrams), and an override
   of each is taken (a code answered, a connection held, a source address, a datagram dropped, a request and an answer written by the class).
 * A wait of a double ends when the proxy closes; no test waits for a time, and none asserts a number of seconds: a test that has to know a double reached its wait is told by an event.
@@ -339,14 +339,15 @@ def _fake_module(rule: Any = lambda cell, leg, records: None, **names: Any) -> A
 
 @pytest.mark.parametrize("module", MODULES)
 def test_a_module_says_when_the_rule_of_its_class_fired_and_proves_the_class_where_ours_sends_the_request(module):
-    """``rule_fired`` is callable on every module; every key of ``LEGS_WITHOUT_THE_REQUEST`` is a cell of the module and every leg is ours or retail; every class has a cell where ours is NOT declared without the request."""
+    """``rule_fired`` is callable on every module; every key of ``LEGS_WITHOUT_THE_REQUEST`` is a cell of the module and every leg is ours or retail; every class has a cell where ours is NOT declared without the request or not owing it."""
     loaded = pc.load_module(module)
     assert callable(getattr(loaded, "rule_fired", None)), "%s has no rule_fired(cell, leg, records)" % module
     found = list(loaded.cells())
-    without = getattr(loaded, "LEGS_WITHOUT_THE_REQUEST", {})
-    assert set(without) <= {cell.id for cell in found} and all(set(legs) <= set(pc.LEGS) for legs in without.values())
+    tables = [getattr(loaded, name, {}) for name in ("LEGS_WITHOUT_THE_REQUEST", "LEGS_NOT_OWED")]
+    for table in tables:
+        assert set(table) <= {cell.id for cell in found} and all(set(legs) <= set(pc.LEGS) for legs in table.values())
     for klass in pc.modules()[module]:
-        assert pc.CLASSES[klass].cellless or any(cell.road.klass == klass and "ours" not in without.get(cell.id, {}) for cell in found), "every cell of %s declares ours without the request" % klass
+        assert pc.CLASSES[klass].cellless or any(cell.road.klass == klass and not any("ours" in table.get(cell.id, {}) for table in tables) for cell in found), "every cell of %s declares ours without the request" % klass
     pc.check_rule_contract(module, loaded, found, pc.modules()[module])
 
 
@@ -359,7 +360,10 @@ def test_the_contract_of_the_rule_of_a_class_refuses_what_it_does_not_allow():
                         (_fake_module(LEGS_WITHOUT_THE_REQUEST={"a-cell-that-is-not-there": {"ours": "x"}}), "not a cell of the module"),
                         (_fake_module(LEGS_WITHOUT_THE_REQUEST={cell.id: {"both": "x"}}), "the leg 'both'"),
                         (_fake_module(LEGS_WITHOUT_THE_REQUEST={cell.id: {"retail": " "}}), "no reason"),
-                        (_fake_module(LEGS_WITHOUT_THE_REQUEST={c.id: {"ours": "x"} for c in found}), "declares ours without the request")):
+                        (_fake_module(LEGS_WITHOUT_THE_REQUEST={c.id: {"ours": "x"} for c in found}), "declares ours without the request"),
+                        (_fake_module(LEGS_NOT_OWED={"a-cell-that-is-not-there": {"ours": "x"}}), "not a cell of the module"), (_fake_module(LEGS_NOT_OWED={cell.id: {"both": "x"}}), "the leg 'both'"),
+                        (_fake_module(LEGS_NOT_OWED={cell.id: {"ours": " "}}), "no reason"), (_fake_module(LEGS_NOT_OWED={c.id: {"ours": "x"} for c in found}), "declares ours without the request"),
+                        (_fake_module(LEGS_WITHOUT_THE_REQUEST={cell.id: {"retail": "x"}}, LEGS_NOT_OWED={cell.id: {"retail": "x"}}), "both without the request and not owing it")):
         with pytest.raises(ValueError, match=match):
             pc.check_rule_contract(module, fake, found, (klass,))
 

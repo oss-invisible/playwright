@@ -54,13 +54,14 @@ def missing(module: Any, cell_id: str, leg: str, records: List[Dict[str, Any]]) 
 
 @pytest.mark.parametrize("module", MODULES, ids=lambda m: m.__name__)
 def test_every_declared_leg_is_a_cell_of_the_module_and_has_its_reason(module):
-    declared = module.LEGS_WITHOUT_THE_REQUEST
     ids = {c.id for c in module.cells()}
-    assert set(declared) <= ids, "a key of LEGS_WITHOUT_THE_REQUEST that is no cell of cells(): %s" % sorted(set(declared) - ids)
-    for cell_id, legs in declared.items():
-        assert legs and set(legs) <= set(LEGS), (cell_id, legs)
-        for leg, reason in legs.items():
-            assert isinstance(reason, str) and reason.strip(), "the leg %s of %s has no reason" % (leg, cell_id)
+    for table in ("LEGS_WITHOUT_THE_REQUEST", "LEGS_NOT_OWED"):
+        declared = getattr(module, table, {})
+        assert set(declared) <= ids, "a key of %s that is no cell of cells(): %s" % (table, sorted(set(declared) - ids))
+        for cell_id, legs in declared.items():
+            assert legs and set(legs) <= set(LEGS), (cell_id, legs)
+            for leg, reason in legs.items():
+                assert isinstance(reason, str) and reason.strip(), "the leg %s of %s has no reason" % (leg, cell_id)
 
 
 @pytest.mark.parametrize("module", MODULES, ids=lambda m: m.__name__)
@@ -68,7 +69,7 @@ def test_the_leg_of_ours_is_owed_on_a_cell_of_every_class_of_the_module(module):
     classes = pc.modules()[module.__name__]
     cells = module.cells()
     for klass in classes:
-        owed = [c.id for c in cells if c.road.klass == klass and "ours" not in module.LEGS_WITHOUT_THE_REQUEST.get(c.id, {})]
+        owed = [c.id for c in cells if c.road.klass == klass and "ours" not in getattr(module, "LEGS_WITHOUT_THE_REQUEST", {}).get(c.id, {}) and "ours" not in getattr(module, "LEGS_NOT_OWED", {}).get(c.id, {})]
         assert owed, "no cell of %s where the leg of ours is owed (%s)" % (klass, module.__name__)
 
 

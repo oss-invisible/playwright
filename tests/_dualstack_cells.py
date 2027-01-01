@@ -409,10 +409,11 @@ def parse_contexts(raw: Any, side: str) -> List[Dict[str, Any]]:
 
 
 def parse_wait_for_record(raw: Any, side: str) -> Dict[str, Any]:
-    """``wait_for_record``: the record of a double's log the retail run waits for before it closes the browser (``wait_for_record``): ``logs`` (the paths of the logs the double writes) and ``match`` (field and value a
-    record must have; a text is compared as a name, ``record_matches``). For the retail side only: ours has the mark channel, and the wait is the one of a reference that is read against a double."""
-    if side != "retail":
-        raise _refuse("wait_for_record", "is for the retail side only (the reference that is read against a double)", "leave it out of the case of %s" % side)
+    """``wait_for_record``: the record of a double's log a run waits for before it closes the browser (``wait_for_record``): ``logs`` (the paths of the logs the double writes) and ``match`` (field and value a
+    record must have; a text is compared as a name, ``record_matches``). For retail and ours only: the run of retail through a double, and the leg of ours where it owes the same record (``_dualstack_matrix.build_case``); the
+    served browser (``ours-remote``) is in no cell of such a class."""
+    if side not in ("retail", "ours"):
+        raise _refuse("wait_for_record", "is for retail and ours only (a run that is read at a double)", "leave it out of the case of %s" % side)
     wait = _keys("wait_for_record", raw, WAIT_FOR_RECORD_KEYS)
     logs, match = wait.get("logs"), wait.get("match")
     if not isinstance(logs, list) or not logs or not all(isinstance(path, str) and path for path in logs):
