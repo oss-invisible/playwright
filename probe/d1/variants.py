@@ -1,0 +1,104 @@
+"""Copies of the engine under test with texts of the JavaScript of its omni.ja replaced, one per arm; every copy, the
+unchanged one too, gets its omni.ja written again by the same code.
+
+    python probe/d1/variants.py <engine folder> <folder of the copies>
+
+The edits of an arm marked ``PRIVATE`` are read from the JSON file named by ``VARIANTS_FILE`` (arm -> list of [file,
+text, what stands in its place, times]). Of such an arm only its name and whether the counts are right are printed,
+never a text, a file or a count, in an error too.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import struct
+import sys
+import zipfile
+import zlib
+from pathlib import Path
+
+PRIVATE = "from the file"
+#: arm -> its edits
+VARIANTS = {name: PRIVATE for name in os.environ.get("VARIANTS_ONLY", "line form").split()}
+
+
+def entries(data):
+    """The entries of a zip, read from the central directory the last end record points to (an omni.ja puts it first,
+    which ``zipfile`` does not read)."""
+    end = data.rindex(b"PK\x05\x06")
+    count, _, at = struct.unpack_from("<HII", data, end + 10)
+    for _ in range(count):
+        assert data[at:at + 4] == b"PK\x01\x02"
+        method = struct.unpack_from("<H", data, at + 10)[0]
+        size = struct.unpack_from("<I", data, at + 20)[0]
+        name_len, extra_len, comment_len = struct.unpack_from("<HHH", data, at + 28)
+        local = struct.unpack_from("<I", data, at + 42)[0]
+        name = data[at + 46:at + 46 + name_len].decode("utf-8")
+        local_name_len, local_extra_len = struct.unpack_from("<HH", data, local + 26)
+        start = local + 30 + local_name_len + local_extra_len
+        body = data[start:start + size]
+        assert method in (0, 8)
+        yield name, zlib.decompress(body, -15) if method == 8 else body
+        at += 46 + name_len + extra_len + comment_len
+
+
+def is_the_file(name, wanted):
+    """``wanted`` is ``juggler/<path in the folder of the engine's JavaScript>``; the archive may put folders between the two."""
+    folder, _, rest = wanted.partition("/")
+    return folder in name.split("/") and (name == rest or name.endswith("/" + rest))
+
+
+def rewrite(archive, edits, found, private=False):
+    files = list(entries(archive.read_bytes()))
+    if not any(is_the_file(name, "juggler/NetworkObserver.js") for name, _ in files):
+        return 0
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as out:
+        for name, body in files:
+            for file, text, instead, _ in edits:
+                if is_the_file(name, file):
+                    if private:
+                        body = body.replace(b"\r\n", b"\n")
+                    found[file, text] = found.get((file, text), 0) + body.count(text.encode("utf-8"))
+                    body = body.replace(text.encode("utf-8"), instead.encode("utf-8"))
+            out.writestr(name, body)
+    return 1
+
+
+def copy_with(engine, folder, edits, private):
+    """One copy of the engine with ``edits``; the archives written and, for every edit, how often its text was there."""
+    shutil.copytree(engine, folder, symlinks=True)
+    found = {}
+    archives = sum(rewrite(path, edits, found, private) for path in sorted(folder.rglob("omni.ja")))
+    return archives, found
+
+
+def main():
+    engine, copies = Path(sys.argv[1]), Path(sys.argv[2])
+    refused = False
+    for variant, edits in VARIANTS.items():
+        if edits == PRIVATE:
+            try:
+                data = json.loads(Path(os.environ["VARIANTS_FILE"]).read_text("utf-8"))
+                wanted = [tuple(edit) for edit in data[variant]]
+                archives, found = copy_with(engine, copies / variant, wanted, True)
+                right = archives == 1 and all(
+                    found.get((file, text), 0) == times for file, text, _, times in wanted)
+                print("%s: count %s" % (variant, "ok" if right else "differs"))
+            except BaseException as error:  # noqa: BLE001  nothing of the file may be printed, a traceback neither
+                right = False
+                print("%s: not applied (%s)" % (variant, type(error).__name__))
+            refused = refused or not right
+            continue
+        archives, found = copy_with(engine, copies / variant, edits, False)
+        print("VARIANT %s: archives written %d, texts found %s" % (variant, archives, sorted(found.values())))
+        assert archives == 1, variant
+        for file, text, _, times in edits:
+            assert found.get((file, text), 0) == times, "%s: %r in %s found %d times, expected %d" % (
+                variant, text, file, found.get((file, text), 0), times)
+    if refused:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
