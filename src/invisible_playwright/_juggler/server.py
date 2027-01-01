@@ -86,7 +86,7 @@ from invisible_core.juggler.lifecycle import Lifecycle
 # tidy-up. One definition, two names to reach it. (The profile helpers and the
 # `user.js` writer are the core's since 0.30.0, and their tests are there.)
 from ._arguments import Argument, refuse_handles, split, _argument_of, _is_plain
-from .steps import Blocking, Call, Evaluate, World, run_blocking
+from .steps import Blocking, Call, World, run_blocking
 from .way_out import ANSWERING, keep_the_place, keeping_the_place, leave_the_place
 from ._marshal import (_js_number, _as_script, _button, _caller_timeout,
                        _console_text,
@@ -771,7 +771,7 @@ class _Predicate:
             if self.function is None or self.function[0] != context:
                 self.function = None
                 self._drop_argument()
-                remote = yield Evaluate(injected, context, _as_script(self.params["expression"]))
+                remote = yield Call(injected, context, "eval", [{"value": _as_script(self.params["expression"])}], False)
                 if remote.get("type") != "function":
                     return self._judged(context, remote)
                 self.function = (context, remote["objectId"])
@@ -855,7 +855,7 @@ def _callers_code(injected: InjectedScript, frame_id: str, params: Dict,
     # A plain argument needs no command; anything else is decoded in the page, which waits.
     argument = build() if _is_plain(split(params.get("arg"))[0]) else (yield Blocking(build))
     try:
-        remote = yield Evaluate(injected, context, _as_script(params["expression"]))
+        remote = yield Call(injected, context, "eval", [{"value": _as_script(params["expression"])}], False)
         if remote.get("type") == "function":
             try:
                 return (yield Call(injected, context, _CALL,

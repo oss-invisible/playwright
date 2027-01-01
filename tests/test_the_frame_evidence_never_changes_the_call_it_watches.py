@@ -270,6 +270,15 @@ def test_the_reading_joins_an_evaluate_with_its_context_its_frame_its_url_and_it
     assert [r["event"] for r in records].count("unread message") == 1
 
 
+def test_the_code_of_a_text_handed_to_eval_is_the_text(tmp_path):
+    wire = tmp_path / "wire.jsonl"
+    _write(wire, _page_rows()[:3] + [_row(1.3, "out", {"id": 5, "method": "Runtime.callFunction", "sessionId": "s1", "params": {
+        "executionContextId": "ctx-1", "functionDeclaration": "eval", "args": [{"value": "window.__r"}]}})])
+    records = summarize_wire(wire, since_m=1.0)
+    assert [r["code"] for r in records if r["event"] == "command"] == ["window.__r"]
+    assert [r["id"] for r in records if r["event"] == "marker command"] == [5]
+
+
 def test_the_reading_of_a_file_that_is_not_there_is_a_record(tmp_path):
     records = summarize_wire(tmp_path / "missing.jsonl", since_m=0.0)
     assert [r["event"] for r in records] == ["the wire could not be read"]

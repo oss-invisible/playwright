@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import threading
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import DEFAULT, Mock
 
 import pytest
 
@@ -464,6 +464,9 @@ def world(page):
     injected.evaluate_raw.return_value = dict(FUNCTION)
     injected.node_to_caller.side_effect = lambda frame_id, node: "copy-" + node
     injected.call_raw.return_value = {"objectId": "result-1", "type": "object"}
+    # the caller's text is handed to `eval` as its argument: it answers what `evaluate_raw` is told to
+    injected.call_raw.side_effect = lambda context, declaration, args, **k: (
+        injected.evaluate_raw(context, args[0]["value"]) if declaration == "eval" else DEFAULT)
     return injected
 
 

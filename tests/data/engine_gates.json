@@ -113,7 +113,8 @@
       "with no sound device every opening of the audio output takes the time a sound card takes",
       "a voice's name keeps its commas: the list of every language a session declares is read whole",
       "a page in a window of the declared size is not held at a viewport: a bar takes its room from it, as in retail",
-      "an object of the page answers the caller's code with the properties the page finds on it, as with stock Playwright"
+      "an object of the page answers the caller's code with the properties the page finds on it, as with stock Playwright",
+      "the caller's code is answered on the about: pages of the parent process, where Mozilla refuses eval to every script it does not name"
     ],
     "files": {
       "tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py": "behind a relay that carries UDP a candidate pool sends its first datagram before any description, and from the exit of the relay; on an older engine the pool is not there and only the control runs",
@@ -128,7 +129,8 @@
       "tests/test_every_opening_of_the_output_takes_a_cards_time_e2e.py": "after close, at another rate, in a frame of another site and beside an <audio>, resume() takes the time of a card and two outputs are ready in the order asked; on an older engine only the first opening waits and the tests read only that a context runs",
       "tests/test_voices_e2e.py": "a zh-CN, zh-TW, nb-NO or de-DE session lists the voices of a Windows of that language, names with commas whole; on an older engine the cases are not run",
       "tests/test_a_bar_takes_its_room_from_the_page_e2e.py": "a page in a window of the declared size has the size of retail at load, and the find bar, the sidebar and a notification bar take from it the room they take on retail; on an older engine the cases are not run",
-      "tests/test_an_object_of_the_page_answers_with_its_own_e2e.py": "the caller's code reads the same names, descriptors and properties of an object of the page as stock Playwright; on an older engine an error lists a `stack` it does not have and every object answers for `wrappedJSObject`"
+      "tests/test_an_object_of_the_page_answers_with_its_own_e2e.py": "the caller's code reads the same names, descriptors and properties of an object of the page as stock Playwright; on an older engine an error lists a `stack` it does not have and every object answers for `wrappedJSObject`",
+      "tests/test_the_callers_text_runs_as_an_eval_e2e.py": "the five about: pages of the parent process answer evaluate, evaluate_handle and wait_for_function, where a text given to them runs as a script; on an older engine those five cases are not run"
     }
   }
 }

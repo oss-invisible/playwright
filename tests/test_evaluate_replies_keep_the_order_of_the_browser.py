@@ -84,7 +84,10 @@ def a_function(command: dict) -> dict:
 
 
 def expression_of(command: dict) -> str:
-    return command["params"].get("expression", command["method"])
+    params = command["params"]
+    if params.get("functionDeclaration") == "eval":  # the caller's text, handed to `eval` as its argument
+        return params["args"][0]["value"]
+    return params.get("expression", command["method"])
 
 
 class APage:

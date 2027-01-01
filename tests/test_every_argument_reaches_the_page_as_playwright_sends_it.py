@@ -79,6 +79,8 @@ class _Engine:
         return dict(FUNCTION)
 
     def call_raw(self, context, declaration, args, by_value=False, **options):
+        if declaration == "eval":  # the caller's text, handed to `eval` as its argument
+            return self.evaluate_raw(context, args[0]["value"])
         self.log.append(("call", context, declaration, args, by_value))
         if "parseEvaluationResultValue" in declaration:
             return {"objectId": "decoded", "type": "object"}
@@ -357,6 +359,8 @@ def test_a_form_reaches_the_decoder_intact_and_the_decoded_object_is_the_one_arg
 ], ids=["date", "url", "regexp", "error", "typed-array"])
 def test_a_top_level_object_form_is_decoded_and_released_even_when_the_callers_function_throws(page, engine, tagged):
     def throws(context, declaration, args, by_value=False, **options):
+        if declaration == "eval":
+            return engine.evaluate_raw(context, args[0]["value"])
         engine.log.append(("call", context, declaration, args, by_value))
         if "parseEvaluationResultValue" in declaration:
             return {"objectId": "decoded", "type": "object"}

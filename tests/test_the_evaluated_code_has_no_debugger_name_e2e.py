@@ -7,6 +7,8 @@ reads the name from `new Error().stack` on a call it made inside an evaluation
 of the client, and no retail Firefox has a frame with that name. The engine's
 hook (js/src/debugger, `fingerprint/js-surface/eval-name`) gives the default
 name "eval code" and the type "eval"; a name given by the caller still wins.
+The client's own text is run by `eval`, as with stock Playwright, so its frame
+reads "eval" ([F633]); the function the package calls it from keeps "eval code".
 
 Negative control: a script that names itself (`//# sourceURL=`) is read back
 with the name it gave, untouched, next to the one the engine gives to a script
@@ -41,11 +43,11 @@ def test_the_evaluated_code_has_no_debugger_name(firefox_binary):
     for how in ("expression", "function"):
         stack = stacks[how]
         assert "debugger eval" not in stack, (how, stack)
-        # What the engine gives instead: the name retail gives to evaluated code.
-        assert "eval code" in stack, (how, stack)
+        # What the engine gives instead: the name retail gives to the text of an `eval`.
+        assert "@eval:" in stack, (how, stack)
     # Control: the name the caller gave is the one read, and it replaces the
     # default one, which is therefore the only name the hook changes.
     assert _CALLER_NAME in stacks["named"], stacks["named"]
     assert "debugger eval" not in stacks["named"], stacks["named"]
-    assert "eval code" not in stacks["named"], stacks["named"]
+    assert "@eval:" not in stacks["named"], stacks["named"]
     assert _CALLER_NAME not in stacks["expression"], stacks["expression"]

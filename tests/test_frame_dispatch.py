@@ -367,6 +367,7 @@ def test_every_element_callback_receives_the_caller_s_argument(page, method, rec
     page.injected.evaluate_raw.return_value = {"type": "function", "objectId": "fn"}
     from invisible_playwright._juggler.server import _ARRAY, _CALL
     page.injected.call_raw.side_effect = lambda context, script, args, **k: (
+        page.injected.evaluate_raw(context, args[0]["value"]) if script == "eval" else
         {"objectId": "array"} if script == _ARRAY else {"value": 6})
     params = {"selector": "compound", "expression": "(x, a) => a",
               "arg": {"value": {"o": [{"k": "n", "v": {"n": 2}}]}, "handles": []}}

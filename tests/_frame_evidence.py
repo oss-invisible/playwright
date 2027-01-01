@@ -368,6 +368,8 @@ def _summarize_wire(path, since_m, marker) -> list:
             method, params = message.get("method"), message.get("params") or {}
             if row.get("dir") == "out" and method in _CALLS:
                 code = params.get("expression") or params.get("functionDeclaration") or ""
+                if code == "eval":  # the caller's text, handed to `eval` as its argument
+                    code = (params.get("args") or [{}])[0].get("value", "")
                 record = dict(base, event="command", method=method, id=message.get("id"), sessionId=message.get("sessionId"),
                               executionContextId=params.get("executionContextId"), code=_short(code))
                 sent[message.get("id")] = record

@@ -3,12 +3,12 @@
 ⛔ WHY A CHAIN AND NOT A THREAD PER CALL. The browser answers two `evaluate` calls in the order it ran them, and a client of Playwright's server
 receives them in that order. When each call waited for its reply on a thread of its own, the two threads woke in no order, and a call answered
 first could reach the client second. Here ONE thread (`StepLine`) writes the commands and takes their replies as the reader hears them
-(`evaluate_raw_async`), so the order of the replies is the order of the answers.
+(`call_raw_async`), so the order of the replies is the order of the answers.
 
 ⛔ THAT THREAD NEVER WAITS. A step that has to wait (a world of a frame that is not born yet, the adoption of an element, a turn of the
 connection) is a `Blocking` step and runs on a thread of the server's pool; the chain goes on when it ends.
 
-A chain is a generator that yields `Blocking`, `Evaluate` or `Call` and receives what the step answered, or its error at the `yield`.
+A chain is a generator that yields `Blocking` or `Call` and receives what the step answered, or its error at the `yield`.
 `run_blocking` walks it on the calling thread, `StepLine.run` walks it on the line: one definition of what is sent, two ways of waiting."""
 from __future__ import annotations
 
@@ -44,20 +44,6 @@ class World(Blocking):
 
     def ready(self) -> Optional[str]:
         return self.injected.contexts.get(self.key)
-
-
-class Evaluate:
-    """`Runtime.evaluate` of the caller's text in a world."""
-
-    def __init__(self, injected: Any, context: str, expression: str) -> None:
-        self.injected, self.context, self.expression = injected, context, expression
-
-    def now(self) -> Any:
-        return self.injected.evaluate_raw(self.context, self.expression)
-
-    def begin(self, on_done: Callable[[Any], None]) -> None:
-        self.injected.evaluate_raw_async(self.context, self.expression,
-                                         on_done=on_done, timeout=_COMMAND_TIMEOUT)
 
 
 class Call:

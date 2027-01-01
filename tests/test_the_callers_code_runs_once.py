@@ -66,6 +66,8 @@ class _Injected:
         return "c-" + element
 
     def call_raw(self, context, declaration, args, *, by_value=False, timeout=30.0):
+        if declaration == "eval":  # the caller's text, handed to `eval` as its argument
+            return self.evaluate_raw(context, args[0]["value"])
         self.calls.append(("call_raw", (context, [a.get("objectId") for a in args])))
         if declaration == server._ARRAY:
             return {"objectId": "els", "type": "object", "subtype": "array"}
@@ -180,3 +182,26 @@ def test_only_evaluate_read_makes_the_page_world_code_again(sent, repeatable):
 def test_read_all_refuses_what_is_not_one_of_its_two_reads():
     with pytest.raises(server.ProtocolException, match="innerText or textContent"):
         _frame(_Injected([])).op_read_all({"selector": "p", "what": "innerHTML"})
+
+
+class _Sent(_Injected):
+    """The same, and the text as it is sent: the argument of `eval`."""
+
+    def call_raw(self, context, declaration, args, *, by_value=False, timeout=30.0):
+        if declaration == "eval":
+            self.calls.append(("eval", args[0]["value"]))
+        return super().call_raw(context, declaration, args, by_value=by_value, timeout=timeout)
+
+
+@pytest.mark.parametrize("op, params, answers", [
+    ("op_evaluate", {"expression": "const a = 1; a"}, [{"value": 1}]),
+    ("op_wait_for_function", {"expression": "const n = 1; n > 3", "timeout": 5000},
+     [{"value": False}, {"objectId": "oid", "type": "object"}]),
+], ids=["evaluate", "wait_for_function"])
+def test_the_callers_text_is_handed_to_eval_once_a_turn(monkeypatch, op, params, answers):
+    """The text runs as Playwright runs it, as an `eval` ([F633]): what it declares with `const`, `let` or `class` lives in that
+    call only. Sent as a script of the world, the second turn of a wait raised "redeclaration of const"."""
+    monkeypatch.setattr(server, "ElementHandleDispatcher", lambda *a, **k: SimpleNamespace(channel="handle"))
+    injected = _Sent(answers)
+    getattr(_frame(injected), op)(dict(params))
+    assert [c for c in injected.calls if c[0] == "eval"] == [("eval", params["expression"])] * len(answers)

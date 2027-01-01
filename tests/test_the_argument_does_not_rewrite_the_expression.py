@@ -59,6 +59,8 @@ class _Injected:
         return self.evaluated.pop(0)
 
     def call_raw(self, context, declaration, args, by_value=False, **options):
+        if declaration == "eval":  # the caller's text, handed to `eval` as its argument
+            return self.evaluate_raw(context, args[0]["value"])
         self.log.append(("call", context, declaration, args, by_value))
         if isinstance(self.called, Exception):
             raise self.called

@@ -237,7 +237,8 @@ def test_a_value_handle_runs_in_the_world_it_was_born_in(page):
     page.injected.caller_context.return_value = "world-new"
     page.injected.evaluate_raw.side_effect = lambda _context, text, **_k: (
         {"value": 1} if text == "1" else {"type": "function", "objectId": "the-function"})
-    page.injected.call_raw.return_value = {"objectId": "made-1", "type": "object"}
+    page.injected.call_raw.side_effect = lambda context, declaration, args, **k: (
+        page.injected.evaluate_raw(context, args[0]["value"]) if declaration == "eval" else {"objectId": "made-1", "type": "object"})
     page.injected.properties.return_value = [{"name": "a", "value": {"value": 1}}]
     page.injected.by_value.return_value = 1
     handle = ElementHandleDispatcher(page.server, page.frame, "obj-5", world="caller", context="world-old")
