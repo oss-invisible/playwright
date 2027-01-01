@@ -557,14 +557,19 @@ def compare(out: str, *pairs: str) -> int:
             first, second = results[left].get(name, []), results[right].get(name, [])
             orders = [sorted(set(map(tuple, side))) for side in (first, second)]
             multisets = [sorted({tuple(sorted(run_)) for run_ in side}) for side in (first, second)]
-            verdict = "same order" if orders[0] == orders[1] else "same events" if multisets[0] == multisets[1] else "DIFFER"
+            verdict = "uguale" if orders[0] == orders[1] else "uguale, altro ordine" if multisets[0] == multisets[1] else "diversa"
             print("TRIAL " + json.dumps({"scenario": name, "of": [left, right], "verdict": verdict}))
             if len(first) > ROUNDS:
                 for arm, side in ((left, first), (right, second)):
                     print("TRIAL " + json.dumps({"counts of": name, "arm": arm, "rounds": len(side),
                                                  "raised": sum(any(e.startswith("= raised") for e in events) for events in side)}))
-            if verdict == "same order":
+            if verdict == "uguale":
                 continue
+            # the lines that one arm is told and the other is not, with how many times in each of its rounds
+            for event in sorted({event for events in first + second for event in events}):
+                told = [",".join(str(events.count(event)) for events in side) for side in (first, second)]
+                if sorted(told[0].split(",")) != sorted(told[1].split(",")):
+                    print(f"TRIAL diff {name} | {left} {told[0]} | {right} {told[1]} | {event}")
             for arm, side in ((left, first), (right, second)):
                 for round_, events in enumerate(side):
                     for at, event in enumerate(events):
