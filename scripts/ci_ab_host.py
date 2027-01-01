@@ -184,8 +184,8 @@ LOCATION_UTILITY_KIND = "3"
 #: (gate, windows-2025) and 45257636942 (gate republish, windows-2022); the utility process is in 3 of those 5 (45206303882 and 45257636942 have none). The engine, the 68 and the
 #: 69 candidate, has neither in any launch (warm-up, idle, seeds) of 45121964904, 45206303882, 45257629988 and 45257636942.
 LOCATION_FIRST_READ = "capabilityaccessmanagerclient.dll"
-#: The modules the provider loads (a Windows trace sees a library as a file opened): the engine's contract names the first four as ABSENT (item 3 of the
-#: same test); the WinRT geolocation modules are matched by their prefix.
+#: The modules the provider loads (a Windows trace sees a library as a file opened): this step asks no permission state, so the capability client is not
+#: loaded by Mozilla's permission monitor either (item 3 of the engine's test names what a permission query leaves absent); the WinRT geolocation modules are matched by their prefix.
 LOCATION_MODULES = frozenset({"geolocation.dll", "locationframeworkps.dll", "locationapi.dll", "wlanapi.dll", "capabilityaccessmanagerclient.dll"})
 LOCATION_MODULE_PREFIXES = ("windows.devices.geolocation",)
 
