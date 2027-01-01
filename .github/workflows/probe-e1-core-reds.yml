@@ -1,7 +1,7 @@
 name: probe-e1-core-reds
 
-# What the change makes red in the core: its unit suite whole on its line with the three changed lines, beside the same
-# line without them.
+# What the change makes red in the core: its unit suite whole on its line with the whole core commit, its one line of
+# test included (the run without it, 53117446037, has the other side).
 
 on:
   push:
@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        patch: [with, without]
+        patch: [with]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}

@@ -1,6 +1,8 @@
---- a/src/invisible_core/juggler/injected.py	2026-12-31 19:58:16.000000000 +0100
-+++ b/src/invisible_core/juggler/injected.py	2027-01-01 06:06:00.925197800 +0100
-@@ -319,7 +319,7 @@
+diff --git a/src/invisible_core/juggler/injected.py b/src/invisible_core/juggler/injected.py
+index 309ca7d4..71661ce4 100644
+--- a/src/invisible_core/juggler/injected.py
++++ b/src/invisible_core/juggler/injected.py
+@@ -319,7 +319,7 @@ class InjectedScript:
          #: Guarded by `_contexts_changed`, which a detach notifies: a wait for a world of a frame that left ends
          #: on it (`_world`).
          self._gone: "OrderedDict[str, None]" = OrderedDict()
@@ -9,7 +11,7 @@
          #: for a world asks again when it changes: a world made on request is not made in the next document. Under
          #: `_contexts_changed`.
          self._documents: dict = {}
-@@ -411,7 +411,6 @@
+@@ -411,7 +411,6 @@ class InjectedScript:
              frame_id, name = aux.get("frameId"), aux.get("name") or ""
              with self._contexts_changed:
                  if not name:
@@ -17,7 +19,7 @@
                      # ⛔ The main world is the first of a document (`_onGlobalObjectCleared` in Juggler's FrameTree.js),
                      # so what is held of the frame by now is of a document it left. Nothing else says so in time: a
                      # frame that changes process has the end of the old worlds said by another process than the new
-@@ -422,6 +421,12 @@
+@@ -422,6 +421,12 @@ class InjectedScript:
                  self.contexts[(frame_id, name)] = p["executionContextId"]
                  self._asked.pop((frame_id, name), None)
                  self._contexts_changed.notify_all()
@@ -30,3 +32,15 @@
          elif method == "Page.frameAttached":
              # The same id announced again (the iframe of a crashed process navigates anew) is a frame again.
              with self._contexts_changed:
+diff --git a/tests/test_a_world_is_asked_for_by_the_first_command_that_needs_it.py b/tests/test_a_world_is_asked_for_by_the_first_command_that_needs_it.py
+index 929dc64e..4f1a9d09 100644
+--- a/tests/test_a_world_is_asked_for_by_the_first_command_that_needs_it.py
++++ b/tests/test_a_world_is_asked_for_by_the_first_command_that_needs_it.py
+@@ -104,6 +104,7 @@ class _Engine(EventListeners):
+         assert not self._arrived.acquire(blocking=False), "the world was asked for again"
+ 
+     def document(self, *, frame=F, context="main-1"):
++        self.dispatch_event("Page.navigationCommitted", {"frameId": frame, "navigationId": "nav-" + context, "url": "http://h/"}, S)
+         self._world(frame, context, "")
+ 
+     def made(self, name, context, *, frame=F):
