@@ -3635,12 +3635,13 @@
   "os": [
    "windows"
   ],
-  "min_tests": 54,
+  "min_tests": 55,
   "needs_retail": [
    "windows"
   ],
   "exact": true,
   "tests": [
+   "tests/test_a_first_look_for_a_glyph_reads_as_on_windows_e2e.py",
    "tests/test_a_move_under_pointer_lock_has_the_movement_of_a_real_mouse_e2e.py",
    "tests/test_a_regional_indicator_pair_measures_the_same_first_and_after_other_families_e2e.py",
    "tests/test_a_served_browser_answers_a_plain_client_e2e.py",
@@ -4179,10 +4180,11 @@
   "os": [
    "linux"
   ],
-  "min_tests": 2,
+  "min_tests": 3,
   "exact": true,
   "tests": [
    "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",
+   "tests/test_a_first_look_for_a_glyph_reads_as_on_windows_e2e.py",
    "tests/test_a_mouse_click_makes_one_mousemove_on_its_point_e2e.py",
    "tests/test_caller_world_handles_e2e.py",
    "tests/test_exslt_date_time_through_an_imported_stylesheet_is_in_the_declared_zone_e2e.py",
