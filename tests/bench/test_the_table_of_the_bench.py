@@ -360,7 +360,7 @@ def test_a_job_prints_counts_and_keeps_what_was_said(tmp_path, monkeypatch, capf
 
 
 #: A place of a job that holds what is not public: what the bench reads and finds, the key, the files of the arms.
-PRIVATE = re.compile(r"RUNNER_TEMP|BENCH_(?:PRIVATE|OUT|HIDDEN)|\ballowed\b|\bjob\.log|\bout\b|\$\{?hidden\b|seal-key|"
+PRIVATE = re.compile(r"RUNNER_TEMP|_temp\b|\bTE?MP(?:DIR)?\b|BENCH_(?:PRIVATE|OUT|HIDDEN)|\ballowed\b|\bjob\.log|\bout\b|\$\{?hidden\b|seal-key|"
                      r"bench-(?:data|seal|hidden)|measured|opened|records|sealed")
 #: Every line of a step of bench.yml that names one, in order. Each was read: it moves, removes, measures into a file or
 #: seals, and what it prints is a count or the end of a step. A new one, or one changed, is read before it goes here.
