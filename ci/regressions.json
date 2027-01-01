@@ -4153,7 +4153,7 @@
   "added": "2026-12-20"
  },
  {
-  "test": "tests/test_proxy_classes.py::test_the_launch_of_the_cell_of_the_gateway_with_several_addresses_is_read_against_a_retail_that_starts_as_ours_does_on_a_new_profile_with_the_first_startup",
+  "test": "tests/test_the_dualstack_lab_asks_no_browser_for_a_first_update.py::test_the_launch_of_the_cell_of_the_gateway_asks_retail_for_no_first_update",
   "os": [
    "linux",
    "windows"
@@ -4161,7 +4161,12 @@
   "defect": "the launch of ours, which waits for the first Nimbus update as the first window of a new profile does, was read against a retail reference started without -first-startup, so the two launches were not the same work (launch.deadline ours 39-40 s, retail 4-6 s on gateway-several-addresses); the retail reference of the cell starts with -first-startup, as the reference of remote-cli46 (red on the parent 44f7ee30: the reference has first_startup false)",
   "fix": "oss-invisible/playwright@6ddf6ec34576e0fd7cb57bc36630ca0a4291954b",
   "pr": "oss-invisible/playwright#707",
-  "added": "2026-12-20"
+  "added": "2026-12-20",
+  "replaced": {
+   "old": "tests/test_proxy_classes.py::test_the_launch_of_the_cell_of_the_gateway_with_several_addresses_is_read_against_a_retail_that_starts_as_ours_does_on_a_new_profile_with_the_first_startup",
+   "why": "ours asks for no first update of Nimbus on a new profile any more, so the lab no longer passes retail the switch of one: the defect can only come back with the switch, and the heir is red when it does",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py::test_the_browser_a_launcher_left_behind_is_ended_and_its_log_is_free_when_the_session_closes",
@@ -4560,7 +4565,7 @@
   "added": "2026-12-20"
  },
  {
-  "test": "tests/test_the_retail_reference_starts_with_first_startup_whenever_ours_starts_on_a_new_profile.py::test_the_two_cells_of_the_measure_have_a_retail_reference_that_starts_with_first_startup_by_the_rule[gateway-several-addresses]",
+  "test": "tests/test_the_dualstack_lab_asks_no_browser_for_a_first_update.py::test_the_retail_of_a_cell_of_the_measure_is_declared_and_run_with_no_first_update[gateway-several-addresses]",
   "os": [
    "linux",
    "windows"
@@ -4568,10 +4573,15 @@
   "defect": "the retail reference of a cell through a road started with no -first-startup while the launch of ours, on a new profile, waits for the first Nimbus update: in the cells whose double holds or refuses the names of Mozilla ours took about 30.5 s against 4-6 s of retail on Linux and Windows (red on the parent 2898eef1: the reference of gateway-several-addresses starts without the flag)",
   "fix": "oss-invisible/playwright@c8900c32a14cad725a7f8fd3b386aa30ecab8cf7",
   "pr": "oss-invisible/playwright#707",
-  "added": "2026-12-20"
+  "added": "2026-12-20",
+  "replaced": {
+   "old": "tests/test_the_retail_reference_starts_with_first_startup_whenever_ours_starts_on_a_new_profile.py::test_the_two_cells_of_the_measure_have_a_retail_reference_that_starts_with_first_startup_by_the_rule[gateway-several-addresses]",
+   "why": "ours asks for no first update of Nimbus on a new profile any more, so the lab no longer passes retail the switch of one: the defect can only come back with the switch, and the heir is red when it does",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
-  "test": "tests/test_the_retail_reference_starts_with_first_startup_whenever_ours_starts_on_a_new_profile.py::test_the_two_cells_of_the_measure_have_a_retail_reference_that_starts_with_first_startup_by_the_rule[socks5-reply4-every-name-but-the-document-names-only]",
+  "test": "tests/test_the_dualstack_lab_asks_no_browser_for_a_first_update.py::test_the_retail_of_a_cell_of_the_measure_is_declared_and_run_with_no_first_update[socks5-reply4-every-name-but-the-document-names-only]",
   "os": [
    "linux",
    "windows"
@@ -4579,10 +4589,15 @@
   "defect": "the retail reference of a cell through a road started with no -first-startup while the launch of ours, on a new profile, waits for the first Nimbus update: in the cells whose double holds or refuses the names of Mozilla ours took about 30.5 s against 4-6 s of retail on Linux and Windows (red on the parent 2898eef1: the reference of socks5-reply4-every-name-but-the-document-names-only starts without the flag)",
   "fix": "oss-invisible/playwright@c8900c32a14cad725a7f8fd3b386aa30ecab8cf7",
   "pr": "oss-invisible/playwright#707",
-  "added": "2026-12-20"
+  "added": "2026-12-20",
+  "replaced": {
+   "old": "tests/test_the_retail_reference_starts_with_first_startup_whenever_ours_starts_on_a_new_profile.py::test_the_two_cells_of_the_measure_have_a_retail_reference_that_starts_with_first_startup_by_the_rule[socks5-reply4-every-name-but-the-document-names-only]",
+   "why": "ours asks for no first update of Nimbus on a new profile any more, so the lab no longer passes retail the switch of one: the defect can only come back with the switch, and the heir is red when it does",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
-  "test": "tests/test_the_retail_reference_starts_with_first_startup_whenever_ours_starts_on_a_new_profile.py::test_the_outcome_reference_of_every_cell_through_a_road_starts_as_ours_does_on_a_new_profile",
+  "test": "tests/test_the_dualstack_lab_asks_no_browser_for_a_first_update.py::test_the_executor_of_the_lab_passes_retail_no_switch_of_a_first_update",
   "os": [
    "linux",
    "windows"
@@ -4590,10 +4605,15 @@
   "defect": "the retail reference of every cell through a road started with no -first-startup although ours is always on a new profile there; the rule was a line of one cell (red on the parent 2898eef1: only the gateway cell had the flag)",
   "fix": "oss-invisible/playwright@c8900c32a14cad725a7f8fd3b386aa30ecab8cf7",
   "pr": "oss-invisible/playwright#707",
-  "added": "2026-12-20"
+  "added": "2026-12-20",
+  "replaced": {
+   "old": "tests/test_the_retail_reference_starts_with_first_startup_whenever_ours_starts_on_a_new_profile.py::test_the_outcome_reference_of_every_cell_through_a_road_starts_as_ours_does_on_a_new_profile",
+   "why": "ours asks for no first update of Nimbus on a new profile any more, so the lab no longer passes retail the switch of one: the defect can only come back with the switch, and the heir is red when it does",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
-  "test": "tests/test_the_retail_reference_starts_with_first_startup_whenever_ours_starts_on_a_new_profile.py::test_a_reference_has_the_flag_exactly_when_the_run_it_stands_for_does_not_come_back_from_a_model",
+  "test": "tests/test_the_dualstack_lab_asks_no_browser_for_a_first_update.py::test_a_reference_of_the_lab_has_no_field_that_asks_for_a_first_update",
   "os": [
    "linux",
    "windows"
@@ -4601,10 +4621,15 @@
   "defect": "the flag of a retail reference was written by hand per cell and not derived from whether the run comes back from a model (red on the parent 2898eef1: the field is False for every run of the catalogue but two)",
   "fix": "oss-invisible/playwright@c8900c32a14cad725a7f8fd3b386aa30ecab8cf7",
   "pr": "oss-invisible/playwright#707",
-  "added": "2026-12-20"
+  "added": "2026-12-20",
+  "replaced": {
+   "old": "tests/test_the_retail_reference_starts_with_first_startup_whenever_ours_starts_on_a_new_profile.py::test_a_reference_has_the_flag_exactly_when_the_run_it_stands_for_does_not_come_back_from_a_model",
+   "why": "ours asks for no first update of Nimbus on a new profile any more, so the lab no longer passes retail the switch of one: the defect can only come back with the switch, and the heir is red when it does",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
-  "test": "tests/test_the_retail_reference_starts_with_first_startup_whenever_ours_starts_on_a_new_profile.py::test_the_flag_of_the_reference_of_every_cell_is_the_state_of_ours_not_the_rule_read_again",
+  "test": "tests/test_the_dualstack_lab_asks_no_browser_for_a_first_update.py::test_no_module_of_the_lab_decides_a_first_update",
   "os": [
    "linux",
    "windows"
@@ -4612,7 +4637,12 @@
   "defect": "the rule of the flag could diverge from what ours does (returns_cell) and no test saw it: the pair of the run of ours of every cell is read against returns_cell (red on the parent 2898eef1: the references through a road have no flag while ours is on a new profile)",
   "fix": "oss-invisible/playwright@c8900c32a14cad725a7f8fd3b386aa30ecab8cf7",
   "pr": "oss-invisible/playwright#707",
-  "added": "2026-12-20"
+  "added": "2026-12-20",
+  "replaced": {
+   "old": "tests/test_the_retail_reference_starts_with_first_startup_whenever_ours_starts_on_a_new_profile.py::test_the_flag_of_the_reference_of_every_cell_is_the_state_of_ours_not_the_rule_read_again",
+   "why": "ours asks for no first update of Nimbus on a new profile any more, so the lab no longer passes retail the switch of one: the defect can only come back with the switch, and the heir is red when it does",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_dualstack_cells.py::test_the_retail_browser_of_every_road_ends_as_a_users_does_once_before_the_session_kills_what_is_left_and_a_road_given_by_name_is_told_from_the_others",
@@ -4886,7 +4916,7 @@
   "added": "2026-12-22"
  },
  {
-  "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_a_retail_run_behind_a_proxy_takes_in_the_file_the_wait_of_the_first_startup",
+  "test": "tests/test_the_dualstack_lab_asks_no_browser_for_a_first_update.py::test_the_runs_the_seconds_of_the_lab_weigh_wait_for_no_first_update",
   "os": [
    "linux",
    "windows"
@@ -4894,7 +4924,12 @@
   "defect": "the seconds file that weighs the Linux dual-stack parts predated the first-startup wait of retail behind a proxy (about 30 s): 8 parts were predicted at 556 s and took 766 to 1052 s, so linux.2/3/4 of the final 13 were cancelled by the 15 min timeout; the file holds the seconds of run 50691081411 and the division is 14 parts (red on the old file: 54 of 55 retail runs under 25 s)",
   "fix": "oss-invisible/playwright@6ae71e37dba054ac9cab55204eba9ed968b4e356",
   "pr": "oss-invisible/playwright#726",
-  "added": "2026-12-21"
+  "added": "2026-12-21",
+  "replaced": {
+   "old": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_a_retail_run_behind_a_proxy_takes_in_the_file_the_wait_of_the_first_startup",
+   "why": "no run of the lab waits for a first update any more, so the seconds hold no such wait; the heir is red when a run that does comes back",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_dev_extra_holds_hyperframe_below_6_2.py::test_the_dev_extra_keeps_hyperframe_below_6_2",
@@ -4919,11 +4954,16 @@
   "added": "2026-12-27"
  },
  {
-  "test": "tests/test_dualstack_deadlines.py::test_the_wait_that_the_update_ended_is_no_load_of_the_machine",
+  "test": "tests/test_the_dualstack_lab_asks_no_browser_for_a_first_update.py::test_the_meter_of_the_launch_subtracts_no_wait_of_a_first_update",
   "defect": "the meter of the launch deadline took from the launch of retail only the wait of the first startup that ended by its timeout, and a first startup that ended SUCCESS after about 4 s (the update answered) left the whole launch of retail in the meter: on Windows (candidate 16, run 50727996117, w4 7.819 s and w7 7.633 s) the cells came out blocked for a wait that is no load of the machine; the meter now takes the elapsed the browser measured (FirstStartup.elapsed) for either final state, SUCCESS or TIMED_OUT, never the pref and never a fixed time",
   "fix": "oss-invisible/playwright@fa5217722b9ec4c21cd975bb82ff8d5eae57a00b",
   "pr": "oss-invisible/playwright#728",
-  "added": "2026-12-21"
+  "added": "2026-12-21",
+  "replaced": {
+   "old": "tests/test_dualstack_deadlines.py::test_the_wait_that_the_update_ended_is_no_load_of_the_machine",
+   "why": "no launch of the lab waits for a first update any more, so the deadlines subtract nothing; the heir is red when a wait is subtracted again",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_the_doh_name_cell_tells_a_lookup_from_the_background_of_retail.py::test_the_background_of_retail_ahead_of_the_page_is_no_lookup",
@@ -6388,7 +6428,7 @@
   "added": "2026-12-22"
  },
  {
-  "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_the_rows_of_a_system_give_a_leg_of_the_gate_the_time_the_job_of_e2e_yml_has[linux]",
+  "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_fit_a_gate_leg.py::test_the_rows_of_a_system_give_a_leg_of_the_gate_the_time_the_job_of_e2e_yml_has[linux]",
   "os": [
    "linux",
    "windows"
@@ -6396,10 +6436,15 @@
   "defect": "the Linux dual-stack rows of the registry kept the 15 minutes of the work alone after the job of e2e.yml got 30: a leg of the gate, which reads the row, is cancelled in the middle of a test when the downloads are slow",
   "fix": "oss-invisible/playwright@bffdf318354f615e0b933bb01dcacb9f253db795",
   "pr": "oss-invisible/playwright#751",
-  "added": "2026-12-22"
+  "added": "2026-12-22",
+  "replaced": {
+   "old": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_the_rows_of_a_system_give_a_leg_of_the_gate_the_time_the_job_of_e2e_yml_has[linux]",
+   "why": "the file is renamed, since the runs of the lab hold no first-startup wait any more; the test is the same function with the same body",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
-  "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_the_rows_of_a_system_give_a_leg_of_the_gate_the_time_the_job_of_e2e_yml_has[windows]",
+  "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_fit_a_gate_leg.py::test_the_rows_of_a_system_give_a_leg_of_the_gate_the_time_the_job_of_e2e_yml_has[windows]",
   "os": [
    "linux",
    "windows"
@@ -6407,7 +6452,12 @@
   "defect": "the Windows dual-stack rows of the registry kept the 15 minutes of the work alone after the job of e2e.yml got 30: a leg of the gate, which reads the row, is cancelled in the middle of a test when the downloads are slow",
   "fix": "oss-invisible/playwright@bffdf318354f615e0b933bb01dcacb9f253db795",
   "pr": "oss-invisible/playwright#751",
-  "added": "2026-12-22"
+  "added": "2026-12-22",
+  "replaced": {
+   "old": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_the_rows_of_a_system_give_a_leg_of_the_gate_the_time_the_job_of_e2e_yml_has[windows]",
+   "why": "the file is renamed, since the runs of the lab hold no first-startup wait any more; the test is the same function with the same body",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_the_sender_of_a_held_ping_is_read_from_its_connection.py::test_the_sender_is_read_while_its_request_is_held_without_a_scan_of_the_process_table",
