@@ -262,7 +262,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: records-${{ matrix.system }}-${{ matrix.machine }}-${{ matrix.job }}
-          path: ${{ runner.temp }}/sealed
+          path: |
+            ${{ runner.temp }}/sealed
+            !${{ runner.temp }}/sealed/**/*.dmp
+            !${{ runner.temp }}/sealed/**/*.mdmp
           if-no-files-found: ignore
 
   table:
@@ -345,5 +348,8 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: bench-table
-          path: ${{ runner.temp }}/sealed
+          path: |
+            ${{ runner.temp }}/sealed
+            !${{ runner.temp }}/sealed/**/*.dmp
+            !${{ runner.temp }}/sealed/**/*.mdmp
           if-no-files-found: ignore

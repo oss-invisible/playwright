@@ -9,5 +9,4 @@ HEAR = "pointerover mouseover pointerdown mousedown focus pointerup mouseup clic
 READ = ["document.activeElement.tagName", "navigator.userActivation.hasBeenActive"]
 STEPS = [("click", "go", 90)]
 MUST = ["pointerdown"]
-# the order here is a race in the retail Firefox too: with 8 the order only ours has stays on the edge of compare.py's chance
 TRIALS = 24

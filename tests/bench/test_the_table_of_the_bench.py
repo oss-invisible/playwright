@@ -415,7 +415,10 @@ python tests/bench/seal.py seal "$RUNNER_TEMP/out" "$RUNNER_TEMP/sealed/table.se
 def test_only_sealed_files_leave_the_workflow():
     text = (HERE.parents[1] / ".github" / "workflows" / "bench.yml").read_text("utf-8")
     uploads = [step for step in re.split(r"\n      - ", text) if "actions/upload-artifact@" in step]
-    assert len(uploads) == 2 and all("\n          path: ${{ runner.temp }}/sealed\n" in step for step in uploads)
+    # the sealed folder without the dumps and nothing else: the line after the three entries is already the next key
+    only = ("\n          path: |\n            ${{ runner.temp }}/sealed\n            !${{ runner.temp }}/sealed/**/*.dmp\n"
+            "            !${{ runner.temp }}/sealed/**/*.mdmp\n          if-no-files-found:")
+    assert len(uploads) == 2 and all(only in step for step in uploads)
     assert set(re.findall(r"tests/bench/(\w+\.py) ", text)) == {"run.py", "install.py", "seal.py", "compare.py"}
     # what a measurement prints goes into a file of the records, and no page of the table is printed
     measured = re.findall(r'^ +"\$\{cmd\[@\]\}".*$', text, re.M)

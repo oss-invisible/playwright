@@ -12,7 +12,6 @@ began leaves where each of its threads stands in ``stuck-<arm>-<block>-<layout>.
 """
 from __future__ import annotations
 
-import faulthandler
 import json
 import os
 import re
@@ -23,6 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 
+import _stack_watchdog  # noqa: E402  of tests/: the dump of a stuck process, written holding the GIL
 import scene as scenes  # noqa: E402
 from hand import hand  # noqa: E402
 
@@ -291,11 +291,11 @@ def main() -> None:
     plan = json.loads(Path(sys.argv[1]).read_text("utf-8"))
     stuck = Path(plan["records"]) / ("stuck-%s-%d-%s.txt" % (plan["arm"], plan["block"], plan["layout"]))
     with stuck.open("w", encoding="utf-8") as threads:
-        faulthandler.dump_traceback_later(plan["stuck"], file=threads)
+        _stack_watchdog.arm(stuck.stem, plan["stuck"], file=threads, announce=False)
         try:
             launch(plan)
         finally:
-            faulthandler.cancel_dump_traceback_later()
+            _stack_watchdog.cancel()
     if not stuck.stat().st_size:
         stuck.unlink()
 
