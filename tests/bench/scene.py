@@ -48,7 +48,7 @@ def private() -> dict:
 def with_private(chosen: dict) -> dict:
     """``arms.json`` with the private part of the run on it; the notes of both."""
     more = private()
-    return dict(chosen, **more, notes=chosen.get("notes", []) + more.get("notes", []))
+    return dict(chosen, **dict(more, notes=chosen.get("notes", []) + more.get("notes", [])))
 
 
 def load(only=(), hidden=None) -> dict:

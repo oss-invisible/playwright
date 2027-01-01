@@ -163,7 +163,7 @@ def test_a_scene_written_wrong_is_red(words, red):
 
 def _write(records, name, trials):
     """The records of those trials of the scene ``name``."""
-    records.mkdir()
+    records.mkdir(exist_ok=True)
     rows: dict = {"trials": [], "heard": [], "requests": []}
     for number, trial in enumerate(trials):
         key = str(number)
@@ -359,6 +359,59 @@ def test_a_job_prints_counts_and_keeps_what_was_said(tmp_path, monkeypatch, capf
     assert "zzscene" in (tmp_path / "again" / "bench.log").read_text("utf-8")
 
 
+#: A place of a job that holds what is not public: what the bench reads and finds, the key, the files of the arms.
+PRIVATE = re.compile(r"RUNNER_TEMP|BENCH_(?:PRIVATE|OUT|HIDDEN)|\ballowed\b|\bjob\.log|\bout\b|\$\{?hidden\b|seal-key|"
+                     r"bench-(?:data|seal|hidden)|measured|opened|records|sealed")
+#: Every line of a step of bench.yml that names one, in order. Each was read: it moves, removes, measures into a file or
+#: seals, and what it prints is a count or the end of a step. A new one, or one changed, is read before it goes here.
+TOUCHES = r"""
+mv bench-data/probe-data/bench "$RUNNER_TEMP/files"
+mv bench-data/probe-data/bench-seal "$RUNNER_TEMP/seal-key"
+echo "BENCH_PRIVATE=$RUNNER_TEMP/seal-key" >> "$GITHUB_ENV"
+rm -rf bench-data
+if [ -d bench-hidden ]; then
+mv bench-hidden/probe-data/bench-hidden "$RUNNER_TEMP/hidden-scenes"
+rm -rf bench-hidden
+allowed='^[a-z]+: (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
+python tests/bench/install.py engine "$RUNNER_TEMP/copies" "$RUNNER_TEMP/files" > "$RUNNER_TEMP/copies.out" 2>&1
+rm -rf "$RUNNER_TEMP/files" engine art
+grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
+echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
+python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
+exe="$RUNNER_TEMP/copies/$arm/firefox"
+seal="$RUNNER_TEMP/$arm.seal.json"
+python -m venv --system-site-packages "$RUNNER_TEMP/$arm-env"
+if [ "$RUNNER_OS" = Windows ]; then py="$(cygpath -w "$RUNNER_TEMP/$arm-env/Scripts/python.exe")"; else py="$RUNNER_TEMP/$arm-env/bin/python"; fi
+out="$RUNNER_TEMP/measured/normal"
+mkdir -p "$out"
+cmd=(python tests/bench/run.py measure "$out" "$SYSTEM" "$MACHINE" "$JOB" 5)
+"${cmd[@]}" > "$out/job.log" 2>&1
+echo "measured: exit $code"
+hidden="$RUNNER_TEMP/hidden-scenes"
+out="$RUNNER_TEMP/measured/hidden"
+mkdir -p "$out"
+if [ "$RUNNER_OS" = Windows ]; then hidden="$(cygpath -w "$hidden")"; out="$(cygpath -w "$out")"; fi
+export BENCH_HIDDEN="$hidden"
+cmd=(python tests/bench/run.py measure "$out" "$SYSTEM" "$MACHINE" "$JOB" 5)
+"${cmd[@]}" > "$out/job.log" 2>&1
+echo "hidden scenes measured: exit $code"
+[ -d "$RUNNER_TEMP/measured/$part" ] || continue
+python tests/bench/seal.py seal "$RUNNER_TEMP/measured/$part" "$RUNNER_TEMP/sealed/$part-$LEG.sealed" "$RUNNER_TEMP/seal-key" || code=1
+rm -rf "$RUNNER_TEMP/measured"
+mv bench-seal/probe-data/bench-seal "$RUNNER_TEMP/seal-key"
+rm -rf bench-seal
+export BENCH_PRIVATE="$RUNNER_TEMP/seal-key"
+python tests/bench/seal.py open records "$RUNNER_TEMP/opened/normal" "$BENCH_PRIVATE" "normal-*.sealed" || true
+mv bench-hidden/probe-data/bench-hidden "$RUNNER_TEMP/hidden-scenes"
+rm -rf bench-hidden
+python tests/bench/seal.py open records "$RUNNER_TEMP/opened/hidden" "$BENCH_PRIVATE" "hidden-*.sealed" || true
+more=("$RUNNER_TEMP/opened/hidden" "$RUNNER_TEMP/hidden-scenes")
+export BENCH_OUT="$RUNNER_TEMP/out"
+python tests/bench/compare.py "$RUNNER_TEMP/opened/normal" "${more[@]}" || code=$?
+python tests/bench/seal.py seal "$RUNNER_TEMP/out" "$RUNNER_TEMP/sealed/table.sealed" "$BENCH_PRIVATE"
+""".strip().splitlines()
+
+
 def test_only_sealed_files_leave_the_workflow():
     text = (HERE.parents[1] / ".github" / "workflows" / "bench.yml").read_text("utf-8")
     uploads = [step for step in re.split(r"\n      - ", text) if "actions/upload-artifact@" in step]
@@ -369,6 +422,28 @@ def test_only_sealed_files_leave_the_workflow():
     assert len(measured) == text.count("run.py measure") == 2
     assert all(line.endswith('> "$out/job.log" 2>&1') for line in measured)
     assert not re.search(r"(table|details|public)\.md|verdict\.json", text)
+    # the run blocks of every step, a continued line joined: a line that names what is private is one of TOUCHES, and
+    # no step traces its commands
+    steps = re.findall(r"^        run: (\|\n(?:(?:          .*)?\n)+|.+\n)", re.sub(r" \\\n +", " ", text), re.M)
+    assert len(steps) == len(re.findall(r"^\s*(?:- )?run:", text, re.M))
+    lines = [line.strip() for step in steps for line in step.splitlines() if line.strip() not in ("", "|")]
+    assert [line for line in lines if not line.startswith("#") and PRIVATE.search(line)] == TOUCHES
+    assert not [line for line in lines if re.search(r"^set\b.*(-\w*x|xtrace)", line)]
+
+
+def test_the_sealing_says_the_type_of_an_error_and_nothing_else(tmp_path, monkeypatch, capsys):
+    seal = _load("seal")
+    monkeypatch.setattr(sys, "argv", ["seal.py", "seal", str(tmp_path), str(tmp_path / "a.sealed"), str(tmp_path / "no")])
+    assert seal.main() == 1
+    assert "".join(capsys.readouterr()) == "sealed files: FileNotFoundError\n"
+
+
+def test_a_browser_that_did_not_launch_is_red(tmp_path, monkeypatch):
+    lost = tmp_path / "records" / "lost"
+    lost.mkdir(parents=True)
+    (lost / "blocks.jsonl").write_text('"block 0 form normal"\n', "utf-8")
+    code, page = _table(tmp_path, monkeypatch, _both(_arms()))
+    assert code == 1 and "- **RED** 1 launches of a browser failed (bench.log)" in page
 
 
 def test_an_arm_out_of_the_table_runs_once_in_every_block():
@@ -504,3 +579,19 @@ def test_a_change_of_anything_in_a_real_record_is_a_row_or_is_closed():
             assert at == 0 and fields, (arm, what, scene, thing, silent[:5])
             closed |= fields
     assert closed == set(compare.CLOSED), "an entry of CLOSED that silences nothing goes"
+
+
+def test_the_private_part_of_a_run_goes_on_arms_json_with_the_notes_of_both(tmp_path, monkeypatch):
+    run = _load("run")  # the launcher of a run always writes "notes", an empty list when it has none
+    (tmp_path / "private.json").write_text(json.dumps({"scenes": ["a"], "notes": ["two"]}), "utf-8")
+    monkeypatch.setenv("BENCH_PRIVATE", str(tmp_path))
+    assert run.scenes.with_private({"scenes": [], "notes": ["one"]}) == {"scenes": ["a"], "notes": ["one", "two"]}
+
+
+@pytest.mark.parametrize("command", ["env", "ours"])
+def test_reading_the_arms_says_the_type_of_an_error_and_nothing_else(command, tmp_path, monkeypatch, capsys):
+    run = _load("run")
+    monkeypatch.setattr(run, "arms", lambda: {}["zzname"])
+    monkeypatch.setattr(sys, "argv", ["run.py", command])
+    assert run.main() == 1
+    assert "".join(capsys.readouterr()) == "arms: KeyError\n"

@@ -111,17 +111,21 @@ def _blocks(records: Path, system: str, machine: str, job: int, jobs: int, log, 
 
 
 def main() -> int:
-    if sys.argv[1] == "env":
+    if sys.argv[1] not in ("env", "ours"):
+        return measure(Path(sys.argv[2]).resolve(), sys.argv[3], sys.argv[4], int(sys.argv[5]), int(sys.argv[6]))
+    try:  # the private part of the run is read here too: of an error only the type reaches the log, no traceback
         chosen = arms()
-        for name in ("engine_run", "seal_tag", "core", "data_sha", "hidden_sha"):
-            print("%s=%s" % (name, chosen.get(name, "")))
-        return 0
-    if sys.argv[1] == "ours":
-        for arm in arms()["arms"]:
-            if arm["kind"] == "ours":
-                print("%s|%s|%s" % (arm["name"], arm.get("core", ""), arm.get("package", "")))
-        return 0
-    return measure(Path(sys.argv[2]).resolve(), sys.argv[3], sys.argv[4], int(sys.argv[5]), int(sys.argv[6]))
+        if sys.argv[1] == "env":
+            for name in ("engine_run", "seal_tag", "core", "data_sha", "hidden_sha"):
+                print("%s=%s" % (name, chosen.get(name, "")))
+        else:
+            for arm in chosen["arms"]:
+                if arm["kind"] == "ours":
+                    print("%s|%s|%s" % (arm["name"], arm.get("core", ""), arm.get("package", "")))
+    except BaseException as error:  # noqa: BLE001
+        print("arms: %s" % type(error).__name__)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
