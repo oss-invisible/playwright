@@ -9,8 +9,9 @@ navigation. What the client must still see, whatever the process:
   * a second goto that starts while the first one changes process (the first response is half there) ends both
     gotos, each with a commit or with an error the engine tells, never with its timeout; either may win (as in stock
     Firefox) and the page lands on the winner's address (the first's only once the rest of its response is sent); the
-    loser is "interrupted by another navigation" or an abort, and the abort of the replaced one is told under its own
-    id, not taken for the end of the new one;
+    loser is "interrupted by another navigation" or an abort (or, for the first, its commit, when the client had heard
+    it before it called the second), and the abort of the replaced one is told under its own id, not taken for the end
+    of the new one;
   * an iframe whose load is refused ends its load (the events a waiter needs) and its replacement error page is a
     navigation of its own; an iframe removed while it loads is aborted, then detached;
   * an iframe that goes to another site (its src changes) ends with the new address in the frame list: the process
@@ -168,6 +169,10 @@ def test_a_second_goto_that_starts_while_the_first_changes_process_ends_both_got
         # start but not its end does not commit, so the URL of the page is not the condition; the response is.
         responses = []
         page.on("response", lambda r: responses.append(urlsplit(r.url).path))
+        # Where the page committed, and whether the first goto's commit had been heard when the second goto was called: then
+        # the first returns it, whoever wins afterwards. The order is recorded here, not assumed.
+        committed, heard_first = [], []
+        page.on("framenavigated", lambda f: committed.append(landed_on(f.url)) if f == page.main_frame else None)
 
         async def go(url, after=None):
             if after is not None:
@@ -176,6 +181,7 @@ def test_a_second_goto_that_starts_while_the_first_changes_process_ends_both_got
                                     COMMIT_TIMEOUT_MS / 1000, lambda: asyncio.sleep(0.02))
                 if not seen.ok:
                     return "the client never heard the response of the first goto; seen: %s" % seen.render()
+                heard_first.append("first" in committed)
             try:
                 # "commit": the first goto's domcontentloaded would wait for the body that the server holds
                 await page.goto(url, wait_until="commit", timeout=COMMIT_TIMEOUT_MS)
@@ -195,11 +201,11 @@ def test_a_second_goto_that_starts_while_the_first_changes_process_ends_both_got
         # before that, the address is still a.test, the page that was left (main dd4c623d, Linux: red for that, not for the
         # product).
         landed = await awatch(lambda: page.url, lambda url: landed_on(url) is not None, DEADLINE, lambda: asyncio.sleep(0.02))
-        return first, second, page.url, landed.render()
+        return first, second, page.url, landed.render(), heard_first == [True]
 
-    first, second, url, landed = _run(firefox_binary, scenario)
+    first, second, url, landed, committed_before = _run(firefox_binary, scenario)
     # what the server had been asked for: whether the second goto's request left at all, or waited behind the held response
-    problem = second_goto_problem(first, second, url, sites["arrived"])
+    problem = second_goto_problem(first, second, url, sites["arrived"], first_committed_before=committed_before)
     assert problem is None, "%s; the address of the page after the release: %s" % (problem, landed)
 
 

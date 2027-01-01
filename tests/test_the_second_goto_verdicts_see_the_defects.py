@@ -75,6 +75,21 @@ def test_a_first_that_returned_a_commit_while_the_second_won_is_red():
     assert problem is not None and "first did not end interrupted or aborted" in problem
 
 
+def test_a_first_that_committed_before_the_second_was_called_may_return_its_commit():
+    """Firefox commits /partial in the new process with the headers and the start of the body alone: the client can hear that
+    commit before it calls the second goto (heard at 3.888 s, the second goto called at 3.912 s), and the first returns it."""
+    assert second_goto_problem(None, None, "http://c.test:1/second", ASKED, first_committed_before=True) is None
+
+
+def test_a_commit_heard_before_the_second_excuses_nothing_else():
+    for first, second, url, words in (
+            (None, "Page.goto: NS_BINDING_ABORTED", "http://c.test:1/second", "landed on the second goto"),
+            (None, None, "http://b.test:1/partial", "returned a commit"),
+            (None, None, "http://a.test:1/plain", "landed on neither goto")):
+        problem = second_goto_problem(first, second, url, ASKED, first_committed_before=True)
+        assert problem is not None and words in problem, (url, problem)
+
+
 def test_a_second_that_returned_a_commit_while_the_first_won_is_red():
     problem = second_goto_problem(_interrupted(1), None, "http://b.test:1/partial", ASKED)
     assert problem is not None and "returned a commit" in problem
