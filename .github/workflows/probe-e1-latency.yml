@@ -1,12 +1,12 @@
 name: probe-e1-latency
 
-# The errors of a document that goes: gp23 (they are said at its end also when the client listens for them,
-# each once) against gp22, today's JavaScript and the release, in the events a client hears. Also the frames
-# of four pages that add and remove them. Every copy prints the fingerprint of its files: two equal ones are red.
+# The one run of the frames: the load of a page with today's JavaScript, with pieces of it cut one at a time, with
+# only the parent speaking (the form), and the release; the events a client hears with today's JavaScript, the form
+# and the published package. Every copy prints the fingerprint of its files: two equal ones are red.
 
 on:
   push:
-    branches: [probe/e1-latency]
+    branches: [probe/e1-sola]
 
 permissions:
   contents: read
@@ -22,7 +22,7 @@ env:
   WRAPPER_REF: a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 50d1f2da2b7f1e24f52b3f37c7b599cf3fcf37f2
+  VARIANTS_SHA: 728b716bd590b9d12e06e6ad8ad1302d771aca6c
 
 jobs:
   trials:
@@ -32,9 +32,47 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [events]
-        leg: [win-x86_64, linux-x86_64]
-        machine: [1]
+        include:
+          - {scenario: events, leg: win-x86_64, machine: 1}
+          - {scenario: events, leg: linux-x86_64, machine: 1}
+          - {scenario: frame-many, leg: win-x86_64, machine: 1}
+          - {scenario: frame-many, leg: win-x86_64, machine: 2}
+          - {scenario: frame-many, leg: win-x86_64, machine: 3}
+          - {scenario: frame-many, leg: win-x86_64, machine: 4}
+          - {scenario: frame-many, leg: win-x86_64, machine: 5}
+          - {scenario: frame-many, leg: win-x86_64, machine: 6}
+          - {scenario: frame-many, leg: linux-x86_64, machine: 1}
+          - {scenario: frame-many, leg: linux-x86_64, machine: 2}
+          - {scenario: frame-heard, leg: win-x86_64, machine: 1}
+          - {scenario: frame-heard, leg: win-x86_64, machine: 2}
+          - {scenario: frame-heard, leg: win-x86_64, machine: 3}
+          - {scenario: frame-heard, leg: win-x86_64, machine: 4}
+          - {scenario: frame-heard, leg: win-x86_64, machine: 5}
+          - {scenario: frame-heard, leg: win-x86_64, machine: 6}
+          - {scenario: frame-heard, leg: linux-x86_64, machine: 1}
+          - {scenario: frame-heard, leg: linux-x86_64, machine: 2}
+          - {scenario: long-cold, leg: win-x86_64, machine: 1}
+          - {scenario: long-cold, leg: win-x86_64, machine: 2}
+          - {scenario: long-cold, leg: win-x86_64, machine: 3}
+          - {scenario: long-cold, leg: win-x86_64, machine: 4}
+          - {scenario: long-cold, leg: linux-x86_64, machine: 1}
+          - {scenario: long-row, leg: win-x86_64, machine: 1}
+          - {scenario: long-row, leg: win-x86_64, machine: 2}
+          - {scenario: long-row, leg: win-x86_64, machine: 3}
+          - {scenario: long-row, leg: win-x86_64, machine: 4}
+          - {scenario: long-row, leg: linux-x86_64, machine: 1}
+          - {scenario: long-same, leg: win-x86_64, machine: 1}
+          - {scenario: long-same, leg: win-x86_64, machine: 2}
+          - {scenario: long-same, leg: linux-x86_64, machine: 1}
+          - {scenario: lines, leg: win-x86_64, machine: 1}
+          - {scenario: lines, leg: win-x86_64, machine: 2}
+          - {scenario: lines, leg: linux-x86_64, machine: 1}
+          - {scenario: frame-cross, leg: win-x86_64, machine: 1}
+          - {scenario: frame-cross, leg: win-x86_64, machine: 2}
+          - {scenario: frame-cross, leg: linux-x86_64, machine: 1}
+          - {scenario: wopen, leg: win-x86_64, machine: 1}
+          - {scenario: wopen, leg: win-x86_64, machine: 2}
+          - {scenario: wopen, leg: linux-x86_64, machine: 1}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -140,14 +178,14 @@ jobs:
           texts="$RUNNER_TEMP/variants.json"
           trap 'rm -f "$texts"' EXIT
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
-            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants.json?ref=$VARIANTS_SHA"
+            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants-sola.json?ref=$VARIANTS_SHA"
           set +e
           VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22) [0-9a-f]{16}|FINGERPRINT same: (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22)( (ours|gp13nn|gp14nn|gp17ntx|gp17ntnc|gp17ntnr|gp17nt|gp22nt|gp23|gp22))+)\r?$'
+          allowed='^(VARIANT (ours|gp22nt|gp22ntd|gp22ntds|gp22ntdsw|gp22ntdswa|form|formnt|form6|gp23|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp22nt|gp22ntd|gp22ntds|gp22ntdsw|gp22ntdswa|form|formnt|form6|gp23) [0-9a-f]{16}|FINGERPRINT same: (ours|gp22nt|gp22ntd|gp22ntds|gp22ntdsw|gp22ntdswa|form|formnt|form6|gp23)( (ours|gp22nt|gp22ntd|gp22ntds|gp22ntdsw|gp22ntdswa|form|formnt|form6|gp23))+)\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -233,7 +271,7 @@ jobs:
           path: probe.log
       - name: A short round of the events first
         if: startsWith(matrix.scenario, 'events')
-        timeout-minutes: 3
+        timeout-minutes: 4
         env:
           E2_LISTEN: "1"
           E2_ROUNDS: "1"
@@ -241,7 +279,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 150s python probe/e2/frames_events.py "$VARIANTS_DIR" gp23 gp22 ours stock)
+          cmd=(timeout 200s python probe/e2/frames_events.py "$VARIANTS_DIR" ours form form6 gp23 stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           else
@@ -253,12 +291,12 @@ jobs:
           # red: a copy that did not start, or the copy under test that told nothing
           red=0
           if grep -q '^EVENTS launch ' smoke.log; then echo "RED launch"; red=1; fi
-          if ! grep -q '^EVENTS cold_gone_heard gp23 ' smoke.log; then echo "RED no rows of gp23"; red=1; fi
+          if ! grep -q '^EVENTS cold_gone_heard form6 ' smoke.log; then echo "RED no rows of form6"; red=1; fi
           [ "$red" = 0 ]
       - name: The events a client hears
         # also after a red short round: the rows are the measure
         if: ${{ !cancelled() && startsWith(matrix.scenario, 'events') }}
-        timeout-minutes: 25
+        timeout-minutes: 36
         env:
           E2_LISTEN: "1"
           E2_ROUNDS: "4"
@@ -266,7 +304,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 24m python probe/e2/frames_events.py "$VARIANTS_DIR" gp23 gp22 ours stock)
+          cmd=(timeout 35m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form form6 gp23 stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else

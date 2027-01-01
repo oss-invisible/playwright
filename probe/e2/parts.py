@@ -106,7 +106,13 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp17-cpl": "gp17", "ours-gp17-cpo": "gp17", "ours-gp17nb": "gp17nb",
         "ours-gp17nt": "gp17nt", "ours-gp17nc": "gp17nc", "ours-gp17ns": "gp17ns",
         "ours-gp17ntb": "gp17ntb", "ours-gp17ntbc": "gp17ntbc", "ours-gp22nt": "gp22nt",
-        "ours-gp14nn": "gp14nn", "ours-gp17ntx": "gp17ntx", "ours-gp17ntnc": "gp17ntnc", "ours-gp17ntnr": "gp17ntnr"}
+        "ours-gp14nn": "gp14nn", "ours-gp17ntx": "gp17ntx", "ours-gp17ntnc": "gp17ntnc", "ours-gp17ntnr": "gp17ntnr",
+        # the one run of the frames: cuts on gp22nt, one piece more at each step; only the parent speaks (form), the
+        # same with the network tap never started (formnt); the same four under a client that declares events
+        "ours-gp22ntd": "gp22ntd", "ours-gp22ntds": "gp22ntds", "ours-gp22ntdsw": "gp22ntdsw",
+        "ours-gp22ntdswa": "gp22ntdswa", "ours-formnt": "formnt", "ours-form": "form", "ours-cp": "ours",
+        "ours-form-cp": "form", "ours-gp23-cp": "gp23", "ours-form-console": "form", "ours-form-pageerror": "form",
+        "ours-form-init": "form"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -119,7 +125,8 @@ FLOOR_ARMS = ("ours-b", "ours-bf", "ours-bare", "retail")
 CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12", "ours-gp2", "ours-gp3", "ours-gp3n", "ours-gp4", "ours-gp5", "ours-gp5np", "ours-gp6", "ours-gp6ab", "ours-gp7", "ours-gp7ab", "ours-gp9", "ours-gp9nn", "ours-gp10", "ours-gp10nd", "ours-gp10c", "ours-gp11", "ours-gp11n3", "ours-gp11nb", "ours-gp11nn", "ours-gp11-tab", "ours-gp11-once", "ours-b-in", "ours-b-walk", "ours-gp13", "ours-gp13nn", "ours-gp14", "ours-gp14-cp", "ours-gp14-r", "ours-gp14-rem", "ours-b-r", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp15-cpl", "ours-gp16", "ours-gp16-cp", "ours-gp16-cpl",
                 "ours-b-l", "ours-b-cp", "ours-gp17", "ours-gp17-l", "ours-gp17-cp", "ours-gp17-cpl", "ours-gp17-cpo", "ours-gp17nb",
                 "ours-gp17nt", "ours-gp17nc", "ours-gp17ns", "ours-gp17ntb", "ours-gp17ntbc", "ours-gp22nt",
-                "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr")
+                "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr",
+                "ours-gp22ntd", "ours-gp22ntds", "ours-gp22ntdsw", "ours-gp22ntdswa", "ours-formnt", "ours-form", "ours-cp", "ours-form-cp", "ours-gp23-cp", "ours-form-console", "ours-form-pageerror", "ours-form-init")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
@@ -145,6 +152,21 @@ FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-g
 #: now: the steps from gp13nn to gp17nt, cumulative in the code, and gp17nt that listens and reads nothing
 MANY_ARMS = ("ours-gp13nn", "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr", "ours-gp17nt",
              "ours-gp22nt", "retail")
+#: the one run of the frames. Twenty frames, nothing declared: release, today, gp22nt less one piece more at each
+#: step (DOMContentLoaded of frames and of the process script, the process script, the web progress of frames, attach
+#: and discard of frames), the form with the tap never started and with it
+LADDER_ARMS = ("retail", "ours", "ours-gp22nt", "ours-gp22ntd", "ours-gp22ntds", "ours-gp22ntdsw", "ours-gp22ntdswa",
+               "ours-formnt", "ours-form")
+#: twenty frames, a client that declares: console and pageerror (today, form, gp23), one of the two, an init script
+HEARD_ARMS = ("retail", "ours", "ours-cp", "ours-form-cp", "ours-gp23-cp", "ours-form-console", "ours-form-pageerror",
+              "ours-form-init")
+#: no frame, one frame of another site, a popup
+FORM_ARMS = ("retail", "ours", "ours-formnt", "ours-form")
+#: a thousand lines of a loaded page
+SAID_ARMS = ("retail", "ours", "ours-cp", "ours-form", "ours-form-cp")
+#: a page in a process of its own: none prepared (long-cold), three pages one after the other as shipped (long-row)
+NEW_ARMS = ("retail", "ours", "ours-form")
+ROW_READINGS = ("load1", "load2", "load3")
 #: a page with no frame on a site never seen, with no declaration, saying nothing and saying one line
 ONE_ARMS = ("ours-b", "ours-b-l", "ours-gp17", "ours-gp17-l", "retail", "retail-l")
 #: a thousand lines written by a loaded page, with no listener and with one
@@ -163,7 +185,10 @@ addEventListener("load", () => setTimeout(() => {
 DECLARES = {"ours-gp15-cp": ("console", "weberror"), "ours-gp15-cpl": ("console", "weberror"),
             "ours-gp16-cp": ("console", "weberror"), "ours-gp16-cpl": ("console", "weberror"),
             "ours-b-cp": ("console", "weberror"), "ours-gp17-cp": ("console", "weberror"),
-            "ours-gp17-cpl": ("console", "weberror"), "ours-gp17-cpo": ("console", "weberror")}
+            "ours-gp17-cpl": ("console", "weberror"), "ours-gp17-cpo": ("console", "weberror"),
+            "ours-cp": ("console", "weberror"), "ours-form-cp": ("console", "weberror"),
+            "ours-gp23-cp": ("console", "weberror"), "ours-form-console": ("console",),
+            "ours-form-pageerror": ("weberror",)}
 #: what a remote client has every page of its server observe (``remote._SharedServer.pages_always_hear``)
 REMOTE = frozenset({"networkIdle", "pageError", "webSocket"})
 #: what the server has its context listening to, for the arms of MANY_ARMS
@@ -175,7 +200,11 @@ LISTENED = {"ours-gp14": set(), "ours-gp15": set(), "ours-gp15-cp": {"console", 
             "ours-gp17-cpo": {"console", "pageError"}, "ours-gp17nb": set(),
             "ours-gp13nn": set(), "ours-gp17nt": set(), "ours-gp17nc": set(), "ours-gp17ns": set(),
             "ours-gp17ntb": set(), "ours-gp17ntbc": set(), "ours-gp22nt": set(),
-            "ours-gp14nn": set(), "ours-gp17ntx": set(), "ours-gp17ntnc": set(), "ours-gp17ntnr": set()}
+            "ours-gp14nn": set(), "ours-gp17ntx": set(), "ours-gp17ntnc": set(), "ours-gp17ntnr": set(),
+            "ours": set(), "ours-gp22ntd": set(), "ours-gp22ntds": set(), "ours-gp22ntdsw": set(),
+            "ours-gp22ntdswa": set(), "ours-formnt": set(), "ours-form": set(), "ours-cp": {"console", "pageError"},
+            "ours-form-cp": {"console", "pageError"}, "ours-gp23-cp": {"console", "pageError"},
+            "ours-form-console": {"console"}, "ours-form-pageerror": {"pageError"}, "ours-form-init": set()}
 #: the arms whose site lives in the process of the client
 IN_THE_PROCESS = ("ours-b-in", "ours-b-walk", "retail-in")
 #: an arm that only says what a part is worth: without a number it does not make the run red
@@ -201,7 +230,8 @@ WOPEN_ARMS = ("ours-b", "ours-bo", "ours-bare", "retail")
 F290_ARMS = ("ours-b", "ours-bc", "ours-bare", "retail")
 #: f290p-*, framep-*: the page of f290-*, frame-*, with the time of the pieces of one arm
 PIECE_ARMS = ("ours-b", "ours-pf", "ours-bare")
-ARMS_OF = {"lines": LINES_ARMS, "wopen": SCENE_ARMS, "long-same": SCENE_ARMS, "long-cold": ONE_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FRAME_ARMS, "frame-many": MANY_ARMS, "frame-second": MANY_ARMS, "frame-four": FRAME_ARMS, "raf-four": FRAME_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": COMMAND_ARMS, "start": START_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
+ARMS_OF = {"lines": SAID_ARMS, "wopen": FORM_ARMS, "long-same": FORM_ARMS, "long-cold": NEW_ARMS, "long-row": NEW_ARMS,
+           "frame-heard": HEARD_ARMS, "hot-same": E1_ARMS, "frame-same": SCENE_ARMS, "frame-script": FLOOR_ARMS, "frame-cross": FORM_ARMS, "frame-many": LADDER_ARMS, "frame-second": MANY_ARMS, "frame-four": FRAME_ARMS, "raf-four": FRAME_ARMS, "init-new": DRIVEN_ARMS, "cmd-new": COMMAND_ARMS, "start": START_ARMS, "append": FLOOR_ARMS, "nodes-new": E1_ARMS, "ask": CLIENT_ARMS,
            "f290-new": F290_ARMS, "f290-warm": F290_ARMS,
            "f290p-new": PIECE_ARMS, "f290p-warm": PIECE_ARMS, "framep-same": PIECE_ARMS, "framep-script": PIECE_ARMS}
 #: the head of the page of hot-same and hot-profile: a hundred scripts whose functions stay alive and were run enough
@@ -211,7 +241,7 @@ HOT = "".join(
     "function d(n){return c(n)+b(n)}var s=0;for(var i=0;i<2000;i++)s+=d(i);(self.kept=self.kept||[]).push(d);"
     "self.hotSum=(self.hotSum||0)+s})()</script>" % i for i in range(100))
 #: Turns of each phase: (fresh, rest).
-TURNS = {"lines": (10, 30), "wopen": (16, 60), "long-cold": (10, 30), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 18), "frame-second": (4, 18), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (12, 36), "start": (8, 32), "append": (10, 30), "ask": (5, 20)}
+TURNS = {"lines": (10, 30), "wopen": (16, 60), "long-cold": (10, 30), "long-row": (8, 24), "frame-heard": (10, 18), "f290-new": (24, 64), "f290-warm": (64, 256), "f290p-new": (24, 64), "f290p-warm": (64, 256), "long-new": (8, 24), "long-same": (10, 30), "long-new-settled": (8, 24), "long-profile": (2, 6), "hot-same": (10, 30), "hot-profile": (2, 6), "frame-same": (10, 30), "framep-same": (10, 30), "framep-script": (10, 30), "nodes-new": (8, 24), "frame-script": (10, 30), "frame-cross": (10, 30), "frame-many": (10, 18), "frame-second": (4, 18), "frame-four": (10, 30), "raf-four": (8, 20), "init-new": (6, 14), "cmd-new": (12, 36), "start": (8, 32), "append": (10, 30), "ask": (5, 20)}
 REST_S = 30
 SMOKE = False
 LONG_READINGS = ("dom_content_loaded", "load", "longest_gap", "after_dcl")  # after_dcl: load minus DOMContentLoaded
@@ -1373,6 +1403,8 @@ def site_of(case, scenario):
         return on_every_address(case, served(case, {"/page": page.encode("utf-8")}))
     if scenario == "lines":
         return served(case, {"/page": LINES_PAGE.encode("utf-8")})
+    if scenario == "long-row":
+        return on_every_address(case, case._Site())
     scenario = scenario.replace("framep-", "frame-")
     if scenario == "raf-four":
         return four_site(case, RAF_PAGE + FOUR_FRAMES)
@@ -1387,7 +1419,7 @@ def site_of(case, scenario):
         assert case.PAGE.count("<body>") == 1
         page = case.PAGE.replace("<body>", '<body><iframe src="/frame"></iframe>')
         return served(case, {"/page": page.encode("utf-8"), "/frame": b"<!doctype html><meta charset=utf-8><p>frame</p>"})
-    if scenario in ("frame-cross", "frame-many", "frame-second"):
+    if scenario in ("frame-cross", "frame-many", "frame-second", "frame-heard"):
         assert case.PAGE.count("<body>") == 1 and "{port}" not in case.PAGE
         frames = '<iframe src="http://127.0.0.2:{port}/frame"></iframe>' if scenario == "frame-cross" else '<iframe src="/frame"></iframe>' * 20
         page = case.PAGE.replace("<body>", "<body>" + frames)
@@ -1414,17 +1446,17 @@ def long_page(scenario, machine, failed):
 
     arms = ARMS_OF[scenario]
     opening = scenario == "wopen"
-    same_page = scenario in ("lines", "wopen", "long-same", "hot-same", "frame-same", "frame-cross", "frame-many", "frame-second", "frame-script", "framep-same", "framep-script", "append")
+    same_page = scenario in ("lines", "wopen", "long-same", "hot-same", "frame-same", "frame-cross", "frame-many", "frame-second", "frame-heard", "frame-script", "framep-same", "framep-script", "append")
     appending = scenario == "append"
     nodes = scenario == "nodes-new"
     raf = scenario == "raf-four"
     lines = scenario == "lines"
-    readings_of = LINES_READINGS if lines else WOPEN_READINGS if opening else APPEND_READINGS if appending else NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else RAF_READINGS if raf else LONG_READINGS
+    readings_of = ROW_READINGS if scenario == "long-row" else LINES_READINGS if lines else WOPEN_READINGS if opening else APPEND_READINGS if appending else NODES_READINGS if nodes else ASK_READINGS if scenario == "ask" else RAF_READINGS if raf else LONG_READINGS
     read_js = "(() => ({times: window.lines}))()" if lines else "(() => ({times: window.opened}))()" if opening else "(() => ({times: window.appended}))()" if appending else "(() => ({times: window.raf}))()" if raf else NODES_JS if nodes else case.READ_JS
     #: ms between the window and the goto of the arm
     delays = {arm: 0 if arm in ("ours-client", "retail-0s") else int(SETTLE_S * 1000) for arm in arms}
     writes = {arm: next((what for end, what in WRITES if arm.endswith(end)), "") for arm in arms}
-    sites = {arm: Apart(scenario + writes[arm]) if scenario in ("frame-many", "frame-second") and arm not in IN_THE_PROCESS
+    sites = {arm: Apart(scenario + writes[arm]) if scenario in ("frame-many", "frame-second", "frame-heard") and arm not in IN_THE_PROCESS
              else site_of(case, scenario + writes[arm]) for arm in arms}
     times = {phase: {reading: {arm: [] for arm in arms} for reading in readings_of} for phase in ("fresh", "rest")}
     pages = {}
@@ -1545,6 +1577,33 @@ def long_page(scenario, machine, failed):
 
         own[arm].call(steps)
 
+    def row_visit(arm, size):
+        """long-row: three windows one after the other, each on a site never seen, all three open to the end."""
+        driver = drivers[arm] if arm in sessions else marionettes[arm]
+        session, opened, times_of = driver.session, [], {}
+
+        def switch(handle):
+            session.call("content", "WebDriver:SwitchToWindow", {"handle": handle, "name": handle, "focus": True})
+
+        try:
+            for at in range(3):
+                opened.append(session.call("content", "WebDriver:NewWindow", {"type": "window", "focus": True})["handle"])
+                switch(opened[-1])
+                size_as_page(driver, size)
+                if not at and delays[arm]:
+                    driver.wait_for_timeout(delays[arm])
+                address = sites[arm].url("/page")
+                assert address.count("//127.0.0.1:") == 1
+                driver.goto(address.replace("//127.0.0.1:", "//127.%d.%d.%d:" % (1 + at, 1 + turns_of[arm] // 250, 1 + turns_of[arm] % 250)))
+                ready(driver)
+                times_of["load%d" % (at + 1)] = driver.eval(case.READ_JS)["times"]["load"]
+            inner = driver.eval(PAGE_SIZE)
+        finally:
+            for handle in reversed(opened):
+                switch(handle)
+                switch(case._handles(session.call("content", "WebDriver:CloseWindow", {}))[0])
+        return times_of, inner, None
+
     def marionette_visit(arm, size):
         driver = drivers[arm] if arm in sessions else marionettes[arm]
         session = driver.session
@@ -1638,6 +1697,8 @@ def long_page(scenario, machine, failed):
                 pages[arm] = page
                 if arm in DECLARES:
                     own[arm].call(lambda: hear(page.context, arm))
+                if arm.endswith("-init"):
+                    own[arm].call(lambda: page.context.add_init_script("void 0"))
                 if arm == "ours-ba":
                     marionettes[arm].session.call("chrome", "WebDriver:ExecuteScript", {"script": HEAR_SWEEPS_JS, "args": []})
                 if arm == "ours-pf":
@@ -1683,7 +1744,7 @@ def long_page(scenario, machine, failed):
                 return ask_visit(arm)
             if arm.startswith("ours-client"):
                 return client_visit(arm)
-            got = marionette_visit(arm, size)
+            got = row_visit(arm, size) if scenario == "long-row" else marionette_visit(arm, size)
             if arm in LISTENED:     # the client takes in what it was told, after the measured load
                 own[arm].call(lambda: pages[arm].evaluate("0"))
             return got
@@ -1763,6 +1824,7 @@ def long_page(scenario, machine, failed):
             if scenario != "frame-many" or not COPY.get(arm):
                 continue
             if arm.startswith(("ours-gp10", "ours-gp11", "ours-gp13")) or arm in ("ours-gp14", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp16", "ours-gp16-cp", "ours-gp17", "ours-gp17-l", "ours-gp17-cpl", "ours-gp17nb", "ours-gp17nt", "ours-gp17nc", "ours-gp17ns", "ours-gp17ntb", "ours-gp17ntbc", "ours-gp22nt",
+                                                                                    "ours-gp22ntd", "ours-gp22ntds", "ours-gp22ntdsw", "ours-gp22ntdswa",
                                                                                     "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr"):
                 wrong = made or not total           # nothing said, nothing made: declared or not
             elif arm in ("ours-gp15-cpl", "ours-gp16-cpl", "ours-gp17-cpo"):            # the frames write: the page's own document has them, and serves all
@@ -1988,7 +2050,7 @@ def report(folder):
         print(item["kind"], json.dumps(item, separators=(",", ":"))[:600])
 
 
-SCENARIOS = {"long-cold": long_page, "f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "frame-second": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "cmd-new": first_command, "start": start, "nodes-new": long_page, "ask": long_page, "wopen": long_page, "lines": long_page}
+SCENARIOS = {"long-cold": long_page, "f290-new": f290, "f290-warm": f290, "f290p-new": f290, "f290p-warm": f290, "long-same": long_page, "hot-same": long_page, "frame-same": long_page, "frame-script": long_page, "frame-cross": long_page, "frame-many": long_page, "frame-second": long_page, "frame-heard": long_page, "long-row": long_page, "framep-same": long_page, "framep-script": long_page, "append": long_page, "frame-four": long_page, "raf-four": long_page, "init-new": first_document, "cmd-new": first_command, "start": start, "nodes-new": long_page, "ask": long_page, "wopen": long_page, "lines": long_page}
 #: what made the run red besides an arm with no reading
 RED = []
 
