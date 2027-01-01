@@ -34,12 +34,11 @@ PRIVATE = "from the file"
 #: arm -> its edits
 VARIANTS = {
     "ours": (),
-    # probe/e1, the one run of the frames. gp22nt: the anchor, and gp22nt less one piece more at each step (d: no
-    # DOMContentLoaded of frames and of the process script; s: no process script; w: no web progress of frames; a: no
-    # attach and discard of frames). form: only the parent speaks; formnt: the same with the network tap never started;
-    # form6: the same saying the past of a channel not attached. gp23. Texts in the file
-    "gp22nt": (), "gp22ntd": (), "gp22ntds": (), "gp22ntdsw": (), "gp22ntdswa": (),
-    "form": (), "formnt": (), "form6": (), "gp23": (),
+    # probe/e1, the short run of the corrected shape. gp22nt: the anchor of the run before. gp23. form: only the parent
+    # speaks, as in the run that fell. form2: form with the corrections (no agents for a position, no actor for an
+    # event, lines said once, a docShell left is context and process); form2nt: the same with the network tap never
+    # started; form2z: the same with the modules of the agents loaded at the first root that wants them. Texts in the file
+    "gp22nt": (), "gp23": (), "form": (), "form2": (), "form2nt": (), "form2z": (),
 }
 #: arm -> the key of the data file whose texts it runs. Every arm is named: a variant without texts is an error, never
 #: another variant.

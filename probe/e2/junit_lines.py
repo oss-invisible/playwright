@@ -34,5 +34,12 @@ for case in ET.parse(sys.argv[1]).getroot().iter("testcase"):
                                                          ",".join(classes[:8]), ",".join("%s:%s" % hit for hit in files[-6:]), "|".join(said))
     if outcome != "passed" or "right_after_goto" in name:
         print("TEST %s %s %s%s" % (label, outcome, name, extra))
+    if outcome in ("failure", "error") and "--whole" in sys.argv:
+        for line in [l.strip() for l in (bad[0].get("message") or "").splitlines() if l.strip()][:12]:
+            if not any(at in line for at in ("Regex", "Input:", "Page.", "NS_ERROR", "assert", "Error")):
+                continue
+            if any(at in line for at in ("chrome://", "resource://", ".js:", ".mjs:", "tk1.")):
+                line = "[withheld]"
+            print("MESSAGE %s %s" % (label, re.sub(r"127\.0\.0\.1:\d+", "127.0.0.1:PORT", line)[:300]))
 found.pop("told", None)
 print("TEST %s total %s" % (label, dict(found)))

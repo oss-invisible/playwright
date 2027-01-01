@@ -24,6 +24,7 @@ import itertools
 import json
 import os
 import re
+import socket
 import sys
 import tempfile
 import threading
@@ -769,8 +770,38 @@ def cold_warn(leave, path="/cold-warn", listen=False):
     return body
 
 
+def whole(message):
+    """The message of a goto, whole, without the port of this run and without a line that names a file of the engine."""
+    lines = ["[withheld]" if any(at in line for at in ("chrome://", "resource://", ".js:", ".mjs:")) else line.strip()
+             for line in message.splitlines() if line.strip()]
+    return re.sub(r"127\.0\.0\.1:\d+", "127.0.0.1:PORT", " | ".join(lines))[:600]
+
+
+def refused(browser, base):
+    """From a page that has loaded, a goto of a port nobody listens on and one of ``/empty`` (the server closes the
+    connection without a byte): first one after the other, then ``/empty`` from a loaded page again."""
+    closed = socket.socket()
+    closed.bind(("127.0.0.1", 0))
+    nobody = "http://127.0.0.1:%d/" % closed.getsockname()[1]
+    closed.close()
+    said = []
+    page = browser.new_page()
+    try:
+        page.set_default_timeout(WAIT_MS)
+        for what, address in (("leaf", base + "/leaf"), ("closed", nobody), ("empty-after-closed", base + "/empty"),
+                              ("leaf-again", base + "/leaf"), ("empty", base + "/empty")):
+            try:
+                page.goto(address)
+                said.append("%s:ok" % what)
+            except Exception as error:  # noqa: BLE001
+                said.append("%s:%s[%s]" % (what, type(error).__name__, whole(str(error))))
+    finally:
+        page.close()
+    return " ".join(said)
+
+
 #: the scenes that drive the browser by themselves
-ALONE = {"dialog_line": lambda browser, base: dialog_line(browser, base, "/dialogline"),
+ALONE = {"refused": refused, "dialog_line": lambda browser, base: dialog_line(browser, base, "/dialogline"),
          "dialog_line_sub": lambda browser, base: dialog_line(browser, base, "/dialogline-framed"),
          "frame_goto": lambda browser, base: frame_goto(browser, base, "127.0.0.1"),
          "frame_goto_cross": lambda browser, base: frame_goto(browser, base, "127.0.0.2"),
@@ -829,6 +860,9 @@ def site():
                 self.end_headers()
                 if path == "/file":
                     self.wfile.write(b"x")
+                return
+            if path == "/empty":
+                self.close_connection = True
                 return
             if path == "/never":
                 time.sleep(NEVER_S)

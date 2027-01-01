@@ -112,7 +112,8 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp22ntd": "gp22ntd", "ours-gp22ntds": "gp22ntds", "ours-gp22ntdsw": "gp22ntdsw",
         "ours-gp22ntdswa": "gp22ntdswa", "ours-formnt": "formnt", "ours-form": "form", "ours-cp": "ours",
         "ours-form-cp": "form", "ours-gp23-cp": "gp23", "ours-form-console": "form", "ours-form-pageerror": "form",
-        "ours-form-init": "form"}
+        "ours-form-init": "form", "ours-form2": "form2", "ours-form2nt": "form2nt", "ours-form2z": "form2z",
+        "ours-form2-cp": "form2"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -126,7 +127,7 @@ CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12",
                 "ours-b-l", "ours-b-cp", "ours-gp17", "ours-gp17-l", "ours-gp17-cp", "ours-gp17-cpl", "ours-gp17-cpo", "ours-gp17nb",
                 "ours-gp17nt", "ours-gp17nc", "ours-gp17ns", "ours-gp17ntb", "ours-gp17ntbc", "ours-gp22nt",
                 "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr",
-                "ours-gp22ntd", "ours-gp22ntds", "ours-gp22ntdsw", "ours-gp22ntdswa", "ours-formnt", "ours-form", "ours-cp", "ours-form-cp", "ours-gp23-cp", "ours-form-console", "ours-form-pageerror", "ours-form-init")
+                "ours-gp22ntd", "ours-gp22ntds", "ours-gp22ntdsw", "ours-gp22ntdswa", "ours-formnt", "ours-form", "ours-cp", "ours-form-cp", "ours-gp23-cp", "ours-form-console", "ours-form-pageerror", "ours-form-init", "ours-form2", "ours-form2nt", "ours-form2z", "ours-form2-cp")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
@@ -155,17 +156,15 @@ MANY_ARMS = ("ours-gp13nn", "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "our
 #: the one run of the frames. Twenty frames, nothing declared: release, today, gp22nt less one piece more at each
 #: step (DOMContentLoaded of frames and of the process script, the process script, the web progress of frames, attach
 #: and discard of frames), the form with the tap never started and with it
-LADDER_ARMS = ("retail", "ours", "ours-gp22nt", "ours-gp22ntd", "ours-gp22ntds", "ours-gp22ntdsw", "ours-gp22ntdswa",
-               "ours-formnt", "ours-form")
+LADDER_ARMS = ("retail", "ours", "ours-gp22nt", "ours-form2", "ours-form2nt", "ours-form")
 #: twenty frames, a client that declares: console and pageerror (today, form, gp23), one of the two, an init script
-HEARD_ARMS = ("retail", "ours", "ours-cp", "ours-form-cp", "ours-gp23-cp", "ours-form-console", "ours-form-pageerror",
-              "ours-form-init")
+HEARD_ARMS = ("retail", "ours-form2-cp", "ours-gp23-cp")
 #: no frame, one frame of another site, a popup
 FORM_ARMS = ("retail", "ours", "ours-formnt", "ours-form")
 #: a thousand lines of a loaded page
-SAID_ARMS = ("retail", "ours", "ours-cp", "ours-form", "ours-form-cp")
+SAID_ARMS = ("retail", "ours-form2", "ours-form2-cp")
 #: a page in a process of its own: none prepared (long-cold), three pages one after the other as shipped (long-row)
-NEW_ARMS = ("retail", "ours", "ours-form")
+NEW_ARMS = ("retail", "ours", "ours-form2", "ours-form2z")
 ROW_READINGS = ("load1", "load2", "load3")
 #: a page with no frame on a site never seen, with no declaration, saying nothing and saying one line
 ONE_ARMS = ("ours-b", "ours-b-l", "ours-gp17", "ours-gp17-l", "retail", "retail-l")
@@ -188,7 +187,7 @@ DECLARES = {"ours-gp15-cp": ("console", "weberror"), "ours-gp15-cpl": ("console"
             "ours-gp17-cpl": ("console", "weberror"), "ours-gp17-cpo": ("console", "weberror"),
             "ours-cp": ("console", "weberror"), "ours-form-cp": ("console", "weberror"),
             "ours-gp23-cp": ("console", "weberror"), "ours-form-console": ("console",),
-            "ours-form-pageerror": ("weberror",)}
+            "ours-form-pageerror": ("weberror",), "ours-form2-cp": ("console", "weberror")}
 #: what a remote client has every page of its server observe (``remote._SharedServer.pages_always_hear``)
 REMOTE = frozenset({"networkIdle", "pageError", "webSocket"})
 #: what the server has its context listening to, for the arms of MANY_ARMS
@@ -204,7 +203,8 @@ LISTENED = {"ours-gp14": set(), "ours-gp15": set(), "ours-gp15-cp": {"console", 
             "ours": set(), "ours-gp22ntd": set(), "ours-gp22ntds": set(), "ours-gp22ntdsw": set(),
             "ours-gp22ntdswa": set(), "ours-formnt": set(), "ours-form": set(), "ours-cp": {"console", "pageError"},
             "ours-form-cp": {"console", "pageError"}, "ours-gp23-cp": {"console", "pageError"},
-            "ours-form-console": {"console"}, "ours-form-pageerror": {"pageError"}, "ours-form-init": set()}
+            "ours-form-console": {"console"}, "ours-form-pageerror": {"pageError"}, "ours-form-init": set(),
+            "ours-form2": set(), "ours-form2nt": set(), "ours-form2z": set(), "ours-form2-cp": {"console", "pageError"}}
 #: the arms whose site lives in the process of the client
 IN_THE_PROCESS = ("ours-b-in", "ours-b-walk", "retail-in")
 #: an arm that only says what a part is worth: without a number it does not make the run red
@@ -835,6 +835,27 @@ while (tree.length) {
   try { if (context.currentWindowGlobal.getExistingActor("JugglerFrame")) made++; } catch (e) {}
 }
 return JSON.stringify([made, total]);"""
+
+
+#: [last number of an actor of the driver made in the process of the page of the selected tab, that process, the type of
+#: an error]: the actor of a new frame is asked for and its number read (the counter of the module is of the process)
+BORN_JS = """const w = Array.from(Services.wm.getEnumerator("navigator:browser")).pop();
+const mm = w.gBrowser.selectedBrowser.messageManager;
+const name = "e2-born-" + Date.now() + "-" + Math.random();
+return new Promise(resolve => {
+  const heard = message => { mm.removeMessageListener(name, heard); resolve(JSON.stringify(message.data)); };
+  mm.addMessageListener(name, heard);
+  mm.loadFrameScript("data:application/javascript," + encodeURIComponent(`
+    let n = -1, said = "";
+    try {
+      const f = content.document.createElement("iframe");
+      content.document.documentElement.appendChild(f);
+      n = Number(f.contentWindow.windowGlobalChild.getActor("JugglerFrame").actorName.split("/").pop());
+      f.remove();
+    } catch (e) { said = e.name; }
+    sendAsyncMessage("${name}", [n, Services.appinfo.processID, said]);
+  `), false);
+});"""
 
 
 #: the scenes whose four frames are of four sites never seen before in the browser, one set of addresses a visit
@@ -1646,6 +1667,33 @@ def long_page(scenario, machine, failed):
                 step("proc", arm=arm, error=type(error).__name__)
             return readings, page.eval(PAGE_SIZE), None if first is None else after != first
 
+    def born_rows(arm):
+        """frame-many, after the timed visits: how many actors of the driver one goto of the page makes in the process
+        of that page. One visit more, as the timed ones (a new window, a first goto, the goto again); no time is kept.
+        ``born`` is None when the goto moved the tab to another process: the two numbers are then of two counters."""
+        driver = drivers[arm] if arm in sessions else marionettes[arm]
+        session = driver.session
+
+        def last():
+            return json.loads(session.call("chrome", "WebDriver:ExecuteScript", {"script": BORN_JS, "args": []})["value"])
+
+        with case._new_window(driver) as page:
+            size_as_page(page, size)
+            if delays[arm]:
+                page.wait_for_timeout(delays[arm])
+            seen = [last()]
+            for _ in range(2):
+                page.goto(sites[arm].url("/page"))
+                ready(page)
+                seen.append(last())
+        for load, (was, now) in zip(("first", "second"), zip(seen, seen[1:])):
+            same = was[1] == now[1]
+            row(kind="check", scenario=scenario, machine=machine, arm=arm, load=load,
+                born=now[0] - was[0] - 1 if same and was[0] >= 0 and now[0] >= 0 else None,
+                same_process=same, numbers=[was[0], now[0]], said=[was[2], now[2]])
+        if any(said[0] < 0 for said in seen):
+            RED.append("born")
+
     servers, heard = {}, {arm: collections.Counter() for arm in arms}
 
     def hear(context, arm):
@@ -1803,6 +1851,14 @@ def long_page(scenario, machine, failed):
 
         take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
         row(kind="note", scenario=scenario, machine=machine, inner=sizes, served=turns_of)
+        if scenario == "frame-many":
+            for arm in arms:
+                if arm in marionettes and arm not in failed.arms and COPY.get(arm):
+                    try:
+                        born_rows(arm)
+                    except Exception as error:  # noqa: BLE001
+                        row(kind="error", scenario=scenario, machine=machine, arm=arm, where="born", error=type(error).__name__)
+                        RED.append("born")
         for arm, server in servers.items():     # the premise of the arms: what each one listens for, and hears
             if arm in failed.arms:
                 continue
@@ -1824,7 +1880,7 @@ def long_page(scenario, machine, failed):
             if scenario != "frame-many" or not COPY.get(arm):
                 continue
             if arm.startswith(("ours-gp10", "ours-gp11", "ours-gp13")) or arm in ("ours-gp14", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp16", "ours-gp16-cp", "ours-gp17", "ours-gp17-l", "ours-gp17-cpl", "ours-gp17nb", "ours-gp17nt", "ours-gp17nc", "ours-gp17ns", "ours-gp17ntb", "ours-gp17ntbc", "ours-gp22nt",
-                                                                                    "ours-gp22ntd", "ours-gp22ntds", "ours-gp22ntdsw", "ours-gp22ntdswa",
+                                                                                    "ours-gp22ntd", "ours-gp22ntds", "ours-gp22ntdsw", "ours-gp22ntdswa", "ours-form2", "ours-form2nt",
                                                                                     "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr"):
                 wrong = made or not total           # nothing said, nothing made: declared or not
             elif arm in ("ours-gp15-cpl", "ours-gp16-cpl", "ours-gp17-cpo"):            # the frames write: the page's own document has them, and serves all

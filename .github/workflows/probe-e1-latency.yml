@@ -1,12 +1,12 @@
 name: probe-e1-latency
 
-# The one run of the frames: the load of a page with today's JavaScript, with pieces of it cut one at a time, with
-# only the parent speaking (the form), and the release; the events a client hears with today's JavaScript, the form
-# and the published package. Every copy prints the fingerprint of its files: two equal ones are red.
+# The short run of the corrected shape (only the parent speaks; form2): the load of twenty frames and of a new
+# process, the events a client hears, a goto nothing answers with four tests of the package, and the actors one goto
+# makes in the process of the page. Every copy prints the fingerprint of its files: two equal ones are red.
 
 on:
   push:
-    branches: [probe/e1-sola]
+    branches: [probe/e1-form2]
 
 permissions:
   contents: read
@@ -18,11 +18,9 @@ concurrency:
 env:
   # the archives of the engine under test (a run of the code repository), and the package that drives it
   BUILD_RUN: "52180600477"
-  CORE_REF: c594805f87f5b56a889e4e0be3090e1e98d711e5
-  WRAPPER_REF: a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 728b716bd590b9d12e06e6ad8ad1302d771aca6c
+  VARIANTS_SHA: 8d4a58c422cbf5672840909489191004498dd219
 
 jobs:
   trials:
@@ -45,35 +43,16 @@ jobs:
           - {scenario: frame-many, leg: linux-x86_64, machine: 2}
           - {scenario: frame-heard, leg: win-x86_64, machine: 1}
           - {scenario: frame-heard, leg: win-x86_64, machine: 2}
-          - {scenario: frame-heard, leg: win-x86_64, machine: 3}
-          - {scenario: frame-heard, leg: win-x86_64, machine: 4}
-          - {scenario: frame-heard, leg: win-x86_64, machine: 5}
-          - {scenario: frame-heard, leg: win-x86_64, machine: 6}
-          - {scenario: frame-heard, leg: linux-x86_64, machine: 1}
-          - {scenario: frame-heard, leg: linux-x86_64, machine: 2}
           - {scenario: long-cold, leg: win-x86_64, machine: 1}
           - {scenario: long-cold, leg: win-x86_64, machine: 2}
-          - {scenario: long-cold, leg: win-x86_64, machine: 3}
-          - {scenario: long-cold, leg: win-x86_64, machine: 4}
           - {scenario: long-cold, leg: linux-x86_64, machine: 1}
-          - {scenario: long-row, leg: win-x86_64, machine: 1}
-          - {scenario: long-row, leg: win-x86_64, machine: 2}
-          - {scenario: long-row, leg: win-x86_64, machine: 3}
-          - {scenario: long-row, leg: win-x86_64, machine: 4}
-          - {scenario: long-row, leg: linux-x86_64, machine: 1}
-          - {scenario: long-same, leg: win-x86_64, machine: 1}
-          - {scenario: long-same, leg: win-x86_64, machine: 2}
-          - {scenario: long-same, leg: linux-x86_64, machine: 1}
           - {scenario: lines, leg: win-x86_64, machine: 1}
-          - {scenario: lines, leg: win-x86_64, machine: 2}
-          - {scenario: lines, leg: linux-x86_64, machine: 1}
-          - {scenario: frame-cross, leg: win-x86_64, machine: 1}
-          - {scenario: frame-cross, leg: win-x86_64, machine: 2}
-          - {scenario: frame-cross, leg: linux-x86_64, machine: 1}
-          - {scenario: wopen, leg: win-x86_64, machine: 1}
-          - {scenario: wopen, leg: win-x86_64, machine: 2}
-          - {scenario: wopen, leg: linux-x86_64, machine: 1}
+          - {scenario: refused, leg: win-x86_64, machine: 1}
+          - {scenario: refused, leg: linux-x86_64, machine: 1}
     env:
+      # the package that drives the engine: the one of the run before; for "refused", the one that carries its four tests
+      CORE_REF: ${{ matrix.scenario == 'refused' && 'd2a1b1313a30abdad9b59eba059e1d41acb919a8' || 'c594805f87f5b56a889e4e0be3090e1e98d711e5' }}
+      WRAPPER_REF: ${{ matrix.scenario == 'refused' && 'bb6debe258eef0cc2a13320ef563000f84dfc964' || 'a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e' }}
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
@@ -122,10 +101,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python probe/e2/ask_frame.py wrapper
+          [ "${{ matrix.scenario }}" = refused ] || python probe/e2/ask_frame.py wrapper
           python -m pip install --quiet "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF" ./wrapper psutil cryptography pytest
           if [[ "${{ matrix.scenario }}" == events* ]]; then
             python -m pip install --quiet playwright==1.61.0
+            python -m playwright install firefox > /dev/null
+          fi
+          if [ "${{ matrix.scenario }}" = refused ]; then
+            python -m pip install --quiet "./wrapper[dev]" "playwright==$(tr -d '\r\n' < wrapper/scripts/playwright_pin.txt)"
             python -m playwright install firefox > /dev/null
           fi
           mkdir ff
@@ -178,14 +161,14 @@ jobs:
           texts="$RUNNER_TEMP/variants.json"
           trap 'rm -f "$texts"' EXIT
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
-            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants-sola.json?ref=$VARIANTS_SHA"
+            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants-form2.json?ref=$VARIANTS_SHA"
           set +e
           VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|gp22nt|gp22ntd|gp22ntds|gp22ntdsw|gp22ntdswa|form|formnt|form6|gp23|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp22nt|gp22ntd|gp22ntds|gp22ntdsw|gp22ntdswa|form|formnt|form6|gp23) [0-9a-f]{16}|FINGERPRINT same: (ours|gp22nt|gp22ntd|gp22ntds|gp22ntdsw|gp22ntdswa|form|formnt|form6|gp23)( (ours|gp22nt|gp22ntd|gp22ntds|gp22ntdsw|gp22ntdswa|form|formnt|form6|gp23))+)\r?$'
+          allowed='^(VARIANT (ours|gp22nt|gp23|form|form2|form2nt|form2z|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp22nt|gp23|form|form2|form2nt|form2z) [0-9a-f]{16}|FINGERPRINT same: (ours|gp22nt|gp23|form|form2|form2nt|form2z)( (ours|gp22nt|gp23|form|form2|form2nt|form2z))+)\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -207,7 +190,7 @@ jobs:
           python tests/_runner_animations.py
           python -c "import sys; sys.path.insert(0, 'tests'); from _runner_animations import SystemAnimations; on = SystemAnimations().on(); print('animations on:', on); sys.exit(0 if on else 1)"
       - name: A short round first
-        if: ${{ !startsWith(matrix.scenario, 'events') }}
+        if: ${{ !startsWith(matrix.scenario, 'events') && matrix.scenario != 'refused' }}
         timeout-minutes: 14
         shell: bash
         run: |
@@ -228,11 +211,12 @@ jobs:
           echo "TRIAL rows of the short round: $(grep -c '^TRIAL ' "$RUNNER_TEMP/smoke.out"), exit $code"
           exit $code
       - name: Who made the actor
-        if: ${{ !cancelled() && !startsWith(matrix.scenario, 'events') }}
+        if: ${{ !cancelled() && !startsWith(matrix.scenario, 'events') && matrix.scenario != 'refused' }}
         shell: bash
         run: python -I probe/e2/diag.py "$RUNNER_TEMP"/e1-diag
       - name: The measure
-        if: ${{ !startsWith(matrix.scenario, 'events') }}
+        # also after a red short round: a red check of the round (an actor where none is expected) keeps its times
+        if: ${{ !cancelled() && !startsWith(matrix.scenario, 'events') && matrix.scenario != 'refused' }}
         timeout-minutes: 75
         shell: bash
         run: |
@@ -255,7 +239,7 @@ jobs:
           done
           exit $code
       - name: The rows
-        if: always() && !startsWith(matrix.scenario, 'events')
+        if: always() && !startsWith(matrix.scenario, 'events') && matrix.scenario != 'refused'
         shell: bash
         run: |
           set -uo pipefail
@@ -265,7 +249,7 @@ jobs:
           # where each thread was, if a step ran long: file names, line numbers and function names only
           grep -aE '^(Thread |Current thread )|^  File "[^"]+", line [0-9]+ in [A-Za-z0-9_<>]+.?$' "$RUNNER_TEMP/stacks.txt" | tail -n 80 || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always() && !startsWith(matrix.scenario, 'events')
+        if: always() && !startsWith(matrix.scenario, 'events') && matrix.scenario != 'refused'
         with:
           name: ${{ github.job }}-${{ matrix.scenario }}-${{ matrix.leg }}-${{ matrix.machine }}
           path: probe.log
@@ -279,7 +263,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 200s python probe/e2/frames_events.py "$VARIANTS_DIR" ours form form6 gp23 stock)
+          cmd=(timeout 200s python probe/e2/frames_events.py "$VARIANTS_DIR" ours form2 gp23 stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           else
@@ -291,20 +275,20 @@ jobs:
           # red: a copy that did not start, or the copy under test that told nothing
           red=0
           if grep -q '^EVENTS launch ' smoke.log; then echo "RED launch"; red=1; fi
-          if ! grep -q '^EVENTS cold_gone_heard form6 ' smoke.log; then echo "RED no rows of form6"; red=1; fi
+          if ! grep -q '^EVENTS cold_gone_heard form2 ' smoke.log; then echo "RED no rows of form2"; red=1; fi
           [ "$red" = 0 ]
       - name: The events a client hears
         # also after a red short round: the rows are the measure
         if: ${{ !cancelled() && startsWith(matrix.scenario, 'events') }}
-        timeout-minutes: 36
+        timeout-minutes: 57
         env:
           E2_LISTEN: "1"
           E2_ROUNDS: "4"
-          E2_SCENES: cold_wlines cold_pageerror cold_syntax cold_buffered cold_two removed_line dialog_line dialog_line_sub cold_left cold_gone cold_left_heard cold_gone_heard cold_warn cold_warn_gone cold_warn_heard cold_warn_late many removed script nested
+          E2_SCENES: cold_init cold_eval cold_console cold_pageerror cold_websocket cold_dcl_state cold_dcl_url cold_dcl_mid cold_viewport cold_worker cold_worker_unheard cold_click cold_selector cold_object cold_syntax cold_wlines cold_timer cold_buffered cold_two cold_left cold_gone cold_left_heard cold_gone_heard cold_warn cold_warn_gone cold_warn_heard cold_warn_late dialog_line dialog_line_sub dialog_asked dialog_unasked position history written_frame many removed script nested removed_line
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 35m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form form6 gp23 stock)
+          cmd=(timeout 55m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form2 gp23 stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else
@@ -320,3 +304,61 @@ jobs:
         with:
           name: ${{ matrix.scenario }}-${{ matrix.leg }}
           path: events.log
+      - name: A goto nothing answers, from a loaded page
+        if: ${{ !cancelled() && matrix.scenario == 'refused' }}
+        timeout-minutes: 12
+        env:
+          E2_ROUNDS: "10"
+          E2_SCENES: refused
+        shell: bash
+        run: |
+          set -uo pipefail
+          cmd=(timeout 10m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form form2)
+          if [ "$RUNNER_OS" = Windows ]; then
+            "${cmd[@]}" > "$RUNNER_TEMP/refused.out" 2>&1 || true
+          else
+            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/refused.out" 2>&1 || true
+          fi
+          # the rows of the scene: the script takes the lines that name a file of the engine out of each message
+          grep -E '^EVENTS (refused|launch) ' "$RUNNER_TEMP/refused.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > events.log || true
+          cat events.log
+          echo "EVENTS rows: $(wc -l < events.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/refused.out" || true)"
+          [ -s events.log ]
+      - name: Four tests of the package on a goto, today and form2
+        if: ${{ !cancelled() && matrix.scenario == 'refused' }}
+        timeout-minutes: 25
+        shell: bash
+        # the fixture of the session signs the key of the tracking laboratory: without it the engine refuses the launch
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+        run: |
+          set -uo pipefail
+          set +e
+          exe=firefox
+          if [ "$RUNNER_OS" = Windows ]; then exe=firefox.exe; fi
+          : > tests.log
+          for arm in ours form2; do
+            export INVPW_BINARY_PATH="$VARIANTS_DIR/$arm/$exe" STEALTHFOX_E2E_BINARY="$VARIANTS_DIR/$arm/$exe"
+            export INVISIBLE_SEAL_FILE="$VARIANTS_DIR/$arm.seal.json"
+            cmd=(python -m pytest tests/test_goto_answers_an_error_status_with_no_body_e2e.py tests/test_a_goto_to_a_refused_port_ends_with_its_reason_e2e.py tests/test_a_blank_frame_is_told_once_as_on_stock_e2e.py tests/test_a_page_that_moves_on_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures --junitxml="$RUNNER_TEMP/$arm.xml")
+            (
+              cd wrapper
+              if [ "$RUNNER_OS" = Windows ]; then
+                timeout 11m "${cmd[@]}" > "$RUNNER_TEMP/$arm.pytest" 2>&1
+              else
+                timeout 11m dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/$arm.pytest" 2>&1
+              fi
+            )
+            echo "TEST $arm pytest exit $?" >> tests.log
+            python probe/e2/junit_lines.py "$RUNNER_TEMP/$arm.xml" "$arm" --whole >> tests.log 2>&1 || echo "TEST $arm no report" >> tests.log
+          done
+          grep -E '^(TEST|SAID|MESSAGE) ' tests.log | cut -c1-400
+          # the step reports, it does not judge: the rows say what passed
+          true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && matrix.scenario == 'refused'
+        with:
+          name: refused-${{ matrix.leg }}
+          path: |
+            events.log
+            tests.log
