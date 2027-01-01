@@ -40,6 +40,8 @@ ROUNDS = int(os.environ.get("E2_ROUNDS") or 3)
 ONLY = os.environ.get("E2_SCENES", "").split()
 #: E2_LISTEN=1: every document says a line and throws, and the watched pages are listened to for both
 LISTEN = os.environ.get("E2_LISTEN") == "1"
+#: E2_PIPE=1: for every document of a copy, how many DOMContentLoaded and load the engine sends the client on the pipe
+PIPE = os.environ.get("E2_PIPE") == "1"
 SETTLE_MS = 1500
 #: seconds the image of a slow scene is held
 SLOW_S = 4
@@ -449,6 +451,11 @@ def cold_page(path, query, port):
     at_of = "const at=p=>p.coords.latitude.toFixed(4)+','+p.coords.longitude.toFixed(4);"
     return {
         "/cold-leaf": "<p>leaf</p>",
+        # a frame of another site that replaces itself with a third one at once after its load
+        "/cold-frame-moves": framed("cold-moves-sub?to=" + other.split("//")[1].split(":")[0].replace("127.1.", "127.2.")),
+        "/cold-moves-sub": ("<script>addEventListener('load',()=>setTimeout(()=>location.replace('http://'+"
+                            "new URLSearchParams(location.search).get('to')+':'+location.port+'/cold-leaf'),0))"
+                            "</script><p>m</p>"),
         "/cold-selector": ("<script>window.got=[];const saw=n=>{if(!window.got.includes(n))window.got.push(n)};"
                            "addEventListener('message',e=>saw(e.data));</script>"
                            "<button id=b onclick=\"saw('click')\">b</button>"
@@ -800,6 +807,18 @@ def refused(browser, base):
     return " ".join(said)
 
 
+def cold_frame_moves(page, base, said):
+    """The first read of a frame right after the goto, while the frame replaces itself with a document of another site."""
+    page.goto(cold_url(base, "frame-moves"))
+    frame = page.frames[1] if len(page.frames) > 1 else None
+    if frame is None:
+        said.append("noframe")
+        return
+    started = time.monotonic()
+    got = told(lambda: frame.locator("body").count())
+    said.append("count:%s within5s:%s" % ("answered" if got.isdigit() else got, time.monotonic() - started <= 5))
+
+
 #: the scenes that drive the browser by themselves
 ALONE = {"refused": refused, "dialog_line": lambda browser, base: dialog_line(browser, base, "/dialogline"),
          "dialog_line_sub": lambda browser, base: dialog_line(browser, base, "/dialogline-framed"),
@@ -819,7 +838,7 @@ ALONE = {"refused": refused, "dialog_line": lambda browser, base: dialog_line(br
          "cold_left": cold(cold_left), "cold_gone": cold(cold_gone),
          "cold_left_heard": cold(cold_ends("/cold-left", False)), "cold_gone_heard": cold(cold_ends("/cold-gone", True)),
          "cold_warn": cold(cold_warn(False)), "cold_warn_gone": cold(cold_warn(True)),
-         "cold_warn_heard": cold(cold_warn(False, listen=True)), "cold_warn_late": cold(cold_warn(False, "/cold-warn-late"))}
+         "cold_warn_heard": cold(cold_warn(False, listen=True)), "cold_warn_late": cold(cold_warn(False, "/cold-warn-late")), "cold_frame_moves": cold(cold_frame_moves)}
 
 
 #: scene -> what the client does after the first goto has settled; a scene without one only waits
@@ -1079,6 +1098,51 @@ def order_of(sequence):
     return tuple(sorted(found))
 
 
+class Pipe:
+    """What the engine sends the client of one of our copies about its documents: a row per document with its path and,
+    in order, D for DOMContentLoaded, L for load, A for a navigation that ended in nothing."""
+
+    METHODS = ("Page.navigationCommitted", "Page.navigationAborted", "Page.eventFired")
+
+    def __init__(self):
+        self.lock, self.frames = threading.Lock(), {}
+
+    def take_event(self, key, method, params):
+        with self.lock:
+            documents = self.frames.setdefault(key, [])
+            if method == "Page.navigationCommitted":
+                navigation = params.get("navigationId")
+                if navigation is not None and (not documents or documents[-1][0] != navigation):
+                    documents.append([navigation, urlsplit(params.get("url") or "").path, []])
+                return
+            if not documents:
+                documents.append([None, "first", []])
+            if method == "Page.navigationAborted":
+                documents[-1][2].append("A")
+            elif params.get("name") in ("DOMContentLoaded", "load"):
+                documents[-1][2].append("D" if params["name"] == "DOMContentLoaded" else "L")
+
+    def take(self):
+        with self.lock:
+            frames, self.frames = self.frames, {}
+        return Counter((path, "".join(tokens) or "-") for documents in frames.values() for _, path, tokens in documents)
+
+
+def watch_pipe():
+    """Every event the client of the package takes from the pipe passes here first, unchanged."""
+    from invisible_core.juggler.connection import Connection
+
+    pipe, carried = Pipe(), Connection.dispatch_event
+
+    def dispatch_event(connection, method, params, session):
+        if method in Pipe.METHODS:
+            pipe.take_event((id(connection), session, params.get("frameId")), method, params)
+        return carried(connection, method, params, session)
+
+    Connection.dispatch_event = dispatch_event
+    return pipe
+
+
 def say(line):
     print("EVENTS " + line, flush=True)
 
@@ -1179,6 +1243,7 @@ def main():
     exe = "firefox.exe" if sys.platform == "win32" else "firefox"
     server, base, names = site()
     heard, traces = {}, {}
+    pipe = watch_pipe() if PIPE else None
     for copy in sorted(copies, key=lambda c: c != "stock"):
         handle, traces[copy] = tempfile.mkstemp(prefix="e2-trace-", suffix=".log")
         os.close(handle)
@@ -1193,6 +1258,9 @@ def main():
                     times_of = heard[name, copy] = Counter()
                     measured = []
                     errors_of_rounds = []
+                    piped = Counter()
+                    if pipe:
+                        pipe.take()
                     for round_ in range(ROUNDS):
                         with open(traces[copy], "a", encoding="utf-8") as out:
                             out.write("== %s %d\n" % (name, round_))
@@ -1203,11 +1271,15 @@ def main():
                         if juggler_trace:
                             time.sleep(0.3)
                             errors_of_rounds.append(had_it(juggler_trace, seen))
+                        if pipe:
+                            piped.update(pipe.take())
                     for sequence, times in times_of.most_common():
                         say("%s %s x%d %s" % (name, copy, times, sequence))
                     for line in measured:
                         say("%s %s %s" % (name, copy, line))
                     say_who(name, copy, errors_of_rounds)
+                    for (path, tokens), times in sorted(piped.items()):
+                        say("pipe %s %s x%d %s %s" % (name, copy, times, path, tokens))
         except Exception as error:  # noqa: BLE001
             say("launch %s %s" % (copy, type(error).__name__))
     for name in [n for n in names + list(ALONE) if not ONLY or n in ONLY]:

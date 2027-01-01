@@ -113,7 +113,10 @@ COPY = {"ours": "ours", "ours-b": "b", "ours-gp": "gp", "ours-gpq": "gpq", "ours
         "ours-gp22ntdswa": "gp22ntdswa", "ours-formnt": "formnt", "ours-form": "form", "ours-cp": "ours",
         "ours-form-cp": "form", "ours-gp23-cp": "gp23", "ours-form-console": "form", "ours-form-pageerror": "form",
         "ours-form-init": "form", "ours-form2": "form2", "ours-form2nt": "form2nt", "ours-form2z": "form2z",
-        "ours-form2-cp": "form2"}
+        "ours-form2-cp": "form2",
+        # the third measure (form3, form3a), and today with a script declared
+        "ours-form3": "form3", "ours-form3-cp": "form3", "ours-form3a-cp": "form3a", "ours-form3-init": "form3",
+        "ours-init": "ours"}
 #: the copies whose parent process counts what it does, read by an observer notification
 COUNTED = ("gpq", "gp", "gpn", "gpa", "gpt", "gpl", "bare", "fl", "ov", "nb", "nh", "gp1", "gp12", "gp2", "gp3", "gp3n", "gp4", "gp5", "gp5np", "gp5bc", "gp5net", "gp5mute", "gp5n", "gp6", "gp6ab", "gp7", "gp7ab")
 #: every copy runs texts that are not published: an error of theirs may quote them, so only its type and the lines of
@@ -127,7 +130,8 @@ CLIENT_ARMS = ("ours", "ours-b", "ours-gp", "ours-gpq", "ours-gp1", "ours-gp12",
                 "ours-b-l", "ours-b-cp", "ours-gp17", "ours-gp17-l", "ours-gp17-cp", "ours-gp17-cpl", "ours-gp17-cpo", "ours-gp17nb",
                 "ours-gp17nt", "ours-gp17nc", "ours-gp17ns", "ours-gp17ntb", "ours-gp17ntbc", "ours-gp22nt",
                 "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr",
-                "ours-gp22ntd", "ours-gp22ntds", "ours-gp22ntdsw", "ours-gp22ntdswa", "ours-formnt", "ours-form", "ours-cp", "ours-form-cp", "ours-gp23-cp", "ours-form-console", "ours-form-pageerror", "ours-form-init", "ours-form2", "ours-form2nt", "ours-form2z", "ours-form2-cp")
+                "ours-gp22ntd", "ours-gp22ntds", "ours-gp22ntdsw", "ours-gp22ntdswa", "ours-formnt", "ours-form", "ours-cp", "ours-form-cp", "ours-gp23-cp", "ours-form-console", "ours-form-pageerror", "ours-form-init", "ours-form2", "ours-form2nt", "ours-form2z", "ours-form2-cp",
+                "ours-form3", "ours-form3-cp", "ours-form3a-cp", "ours-form3-init", "ours-init")
 #: today, nothing in the page until the client asks, the same without the listener of the parent, no actors, retail
 SCENE_ARMS = ("ours-b", "ours-gp", "ours-gpq", "ours-bare", "retail")
 #: the arms of the second round on the scenes with frames
@@ -153,18 +157,16 @@ FRAME_ARMS = ("ours-gpq", "ours-gp", "ours-gpn", "ours-gpm", "ours-gpa", "ours-g
 #: now: the steps from gp13nn to gp17nt, cumulative in the code, and gp17nt that listens and reads nothing
 MANY_ARMS = ("ours-gp13nn", "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr", "ours-gp17nt",
              "ours-gp22nt", "retail")
-#: the one run of the frames. Twenty frames, nothing declared: release, today, gp22nt less one piece more at each
-#: step (DOMContentLoaded of frames and of the process script, the process script, the web progress of frames, attach
-#: and discard of frames), the form with the tap never started and with it
-LADDER_ARMS = ("retail", "ours", "ours-gp22nt", "ours-form2", "ours-form2nt", "ours-form")
-#: twenty frames, a client that declares: console and pageerror (today, form, gp23), one of the two, an init script
-HEARD_ARMS = ("retail", "ours-form2-cp", "ours-gp23-cp")
+#: the third measure. Twenty frames, nothing declared: Mozilla's release, today, form2, form3
+LADDER_ARMS = ("retail", "ours", "ours-form2", "ours-form3")
+#: twenty frames, a client that listens to console and pageerror: release, form3, form3 with the agents' lines, gp23
+HEARD_ARMS = ("retail", "ours-form3-cp", "ours-form3a-cp", "ours-gp23-cp")
 #: no frame, one frame of another site, a popup
 FORM_ARMS = ("retail", "ours", "ours-formnt", "ours-form")
 #: a thousand lines of a loaded page
 SAID_ARMS = ("retail", "ours-form2", "ours-form2-cp")
 #: a page in a process of its own: none prepared (long-cold), three pages one after the other as shipped (long-row)
-NEW_ARMS = ("retail", "ours", "ours-form2", "ours-form2z")
+NEW_ARMS = ("retail", "ours", "ours-form3", "ours-init", "ours-form3-init")
 ROW_READINGS = ("load1", "load2", "load3")
 #: a page with no frame on a site never seen, with no declaration, saying nothing and saying one line
 ONE_ARMS = ("ours-b", "ours-b-l", "ours-gp17", "ours-gp17-l", "retail", "retail-l")
@@ -187,7 +189,8 @@ DECLARES = {"ours-gp15-cp": ("console", "weberror"), "ours-gp15-cpl": ("console"
             "ours-gp17-cpl": ("console", "weberror"), "ours-gp17-cpo": ("console", "weberror"),
             "ours-cp": ("console", "weberror"), "ours-form-cp": ("console", "weberror"),
             "ours-gp23-cp": ("console", "weberror"), "ours-form-console": ("console",),
-            "ours-form-pageerror": ("weberror",), "ours-form2-cp": ("console", "weberror")}
+            "ours-form-pageerror": ("weberror",), "ours-form2-cp": ("console", "weberror"),
+            "ours-form3-cp": ("console", "weberror"), "ours-form3a-cp": ("console", "weberror")}
 #: what a remote client has every page of its server observe (``remote._SharedServer.pages_always_hear``)
 REMOTE = frozenset({"networkIdle", "pageError", "webSocket"})
 #: what the server has its context listening to, for the arms of MANY_ARMS
@@ -204,7 +207,9 @@ LISTENED = {"ours-gp14": set(), "ours-gp15": set(), "ours-gp15-cp": {"console", 
             "ours-gp22ntdswa": set(), "ours-formnt": set(), "ours-form": set(), "ours-cp": {"console", "pageError"},
             "ours-form-cp": {"console", "pageError"}, "ours-gp23-cp": {"console", "pageError"},
             "ours-form-console": {"console"}, "ours-form-pageerror": {"pageError"}, "ours-form-init": set(),
-            "ours-form2": set(), "ours-form2nt": set(), "ours-form2z": set(), "ours-form2-cp": {"console", "pageError"}}
+            "ours-form2": set(), "ours-form2nt": set(), "ours-form2z": set(), "ours-form2-cp": {"console", "pageError"},
+            "ours-form3": set(), "ours-form3-init": set(), "ours-init": set(), "ours-form3-cp": {"console", "pageError"},
+            "ours-form3a-cp": {"console", "pageError"}}
 #: the arms whose site lives in the process of the client
 IN_THE_PROCESS = ("ours-b-in", "ours-b-walk", "retail-in")
 #: an arm that only says what a part is worth: without a number it does not make the run red
@@ -1408,6 +1413,24 @@ class Apart:
         return "http://127.0.0.1:%d%s" % (self.port, path)
 
 
+#: a loaded page that does nothing but note for 6 s every stretch of its own thread held more than 3 ms
+MUTE_PAGE = b"""<!doctype html><meta charset=utf-8><body><p>mute</p><script>
+addEventListener("load", () => {
+  const held = [], channel = new MessageChannel(), now = () => performance.timeOrigin + performance.now();
+  let last = now();
+  const end = last + 6000;
+  channel.port1.onmessage = () => {
+    const t = now();
+    if (t - last > 3) held.push([t, t - last]);
+    last = t;
+    if (t < end) channel.port2.postMessage(0);
+  };
+  window.held = held;
+  channel.port2.postMessage(0);
+});
+</script>"""
+
+
 def site_of(case, scenario):
     #: "<scenario>+line": the frames, or the page of long-cold, write one console line; "+object": one with an object
     scenario, _, what = scenario.partition("+")
@@ -1694,6 +1717,44 @@ def long_page(scenario, machine, failed):
         if any(said[0] < 0 for said in seen):
             RED.append("born")
 
+    def silent_rows(arm):
+        """long-cold, after the timed visits: the first command a client gives a page of a process just launched that says
+        nothing. The page notes the stretches its thread was held; a row says the longest one before the command, during
+        the first and during a second one (ms, 0 none over 3 ms), and how long the two commands took."""
+        driver = marionettes[arm]
+        case_site = on_every_address(case, served(case, {"/mute": MUTE_PAGE}))
+        case_site.__enter__()
+        try:
+            for visit_ in range(1 if SMOKE else 5):
+                address = case_site.url("/mute")
+                assert address.count("//127.0.0.1:") == 1
+                address = address.replace("//127.0.0.1:", "//127.3.%d.%d:" % (1 + visit_, 1 + arms.index(arm)))
+                with case._new_window(driver) as page:
+                    size_as_page(page, size)
+                    page.goto(address)
+                    wait_until(lambda: page.eval("!!window.held"), DEADLINE_S, lambda: page.wait_for_timeout(100))
+                    page.wait_for_timeout(1000)
+
+                    def asked():
+                        pages[arm].evaluate("0")
+                        target = [p for p in pages[arm].context.pages if p.url == address]
+                        assert len(target) == 1, len(target)
+                        times = []
+                        for _ in range(2):
+                            before = time.time() * 1000
+                            target[0].evaluate("1")
+                            times.append((before, time.time() * 1000))
+                            threading.Event().wait(0.3)
+                        return times
+
+                    (t0, t1), (t2, t3) = own[arm].call(asked)
+                    held = page.eval("window.held")
+                longest = lambda low, high: round(max([gap for at, gap in held if low <= at <= high] or [0]), 1)
+                row(kind="check", scenario=scenario, machine=machine, arm=arm, silent="gap", rest=longest(t0 - 900, t0 - 10),
+                    first=longest(t0, t1 + 50), second=longest(t2, t3 + 50), took=[round(t1 - t0, 1), round(t3 - t2, 1)])
+        finally:
+            case_site.__exit__(None, None, None)
+
     servers, heard = {}, {arm: collections.Counter() for arm in arms}
 
     def hear(context, arm):
@@ -1851,7 +1912,7 @@ def long_page(scenario, machine, failed):
 
         take_turns(scenario, machine, visit, failed, lambda: None, keep, summarise)
         row(kind="note", scenario=scenario, machine=machine, inner=sizes, served=turns_of)
-        if scenario == "frame-many":
+        if scenario in ("frame-many", "frame-heard"):
             for arm in arms:
                 if arm in marionettes and arm not in failed.arms and COPY.get(arm):
                     try:
@@ -1859,6 +1920,14 @@ def long_page(scenario, machine, failed):
                     except Exception as error:  # noqa: BLE001
                         row(kind="error", scenario=scenario, machine=machine, arm=arm, where="born", error=type(error).__name__)
                         RED.append("born")
+        if scenario == "long-cold":
+            for arm in ("ours", "ours-form3"):
+                if arm in marionettes and arm not in failed.arms:
+                    try:
+                        silent_rows(arm)
+                    except Exception as error:  # noqa: BLE001
+                        row(kind="error", scenario=scenario, machine=machine, arm=arm, where="silent", error=type(error).__name__)
+                        RED.append("silent")
         for arm, server in servers.items():     # the premise of the arms: what each one listens for, and hears
             if arm in failed.arms:
                 continue
@@ -1881,7 +1950,7 @@ def long_page(scenario, machine, failed):
                 continue
             if arm.startswith(("ours-gp10", "ours-gp11", "ours-gp13")) or arm in ("ours-gp14", "ours-gp15", "ours-gp15-cp", "ours-gp15-rem", "ours-gp16", "ours-gp16-cp", "ours-gp17", "ours-gp17-l", "ours-gp17-cpl", "ours-gp17nb", "ours-gp17nt", "ours-gp17nc", "ours-gp17ns", "ours-gp17ntb", "ours-gp17ntbc", "ours-gp22nt",
                                                                                     "ours-gp22ntd", "ours-gp22ntds", "ours-gp22ntdsw", "ours-gp22ntdswa", "ours-form2", "ours-form2nt",
-                                                                                    "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr"):
+                                                                                    "ours-gp14nn", "ours-gp17ntx", "ours-gp17ntnc", "ours-gp17ntnr", "ours-form3"):
                 wrong = made or not total           # nothing said, nothing made: declared or not
             elif arm in ("ours-gp15-cpl", "ours-gp16-cpl", "ours-gp17-cpo"):            # the frames write: the page's own document has them, and serves all
                 wrong = not total or made * 21 != total

@@ -1,12 +1,13 @@
 name: probe-e1-latency
 
-# The short run of the corrected shape (only the parent speaks; form2): the load of twenty frames and of a new
-# process, the events a client hears, a goto nothing answers with four tests of the package, and the actors one goto
-# makes in the process of the page. Every copy prints the fingerprint of its files: two equal ones are red.
+# The third measure (form3: only the parent speaks, actors only on request, documents counted at their commit by the
+# core): the load of twenty frames and of a new process, the events a client hears, the test of a page that moves on,
+# and F537. The core is the one of the package plus probe/e2/core-documents.patch, in every arm; one step takes it off.
+# Every copy prints the fingerprint of its files: two equal ones are red.
 
 on:
   push:
-    branches: [probe/e1-form2]
+    branches: [probe/e1-form3]
 
 permissions:
   contents: read
@@ -20,7 +21,9 @@ env:
   BUILD_RUN: "52180600477"
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 8d4a58c422cbf5672840909489191004498dd219
+  VARIANTS_SHA: a10ece2e74a0afe16baac8e0244e68e142f69e55
+  CORE_REF: d2a1b1313a30abdad9b59eba059e1d41acb919a8
+  WRAPPER_REF: bb6debe258eef0cc2a13320ef563000f84dfc964
 
 jobs:
   trials:
@@ -31,28 +34,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {scenario: events, leg: win-x86_64, machine: 1}
-          - {scenario: events, leg: linux-x86_64, machine: 1}
-          - {scenario: frame-many, leg: win-x86_64, machine: 1}
-          - {scenario: frame-many, leg: win-x86_64, machine: 2}
-          - {scenario: frame-many, leg: win-x86_64, machine: 3}
-          - {scenario: frame-many, leg: win-x86_64, machine: 4}
-          - {scenario: frame-many, leg: win-x86_64, machine: 5}
-          - {scenario: frame-many, leg: win-x86_64, machine: 6}
-          - {scenario: frame-many, leg: linux-x86_64, machine: 1}
-          - {scenario: frame-many, leg: linux-x86_64, machine: 2}
-          - {scenario: frame-heard, leg: win-x86_64, machine: 1}
-          - {scenario: frame-heard, leg: win-x86_64, machine: 2}
-          - {scenario: long-cold, leg: win-x86_64, machine: 1}
-          - {scenario: long-cold, leg: win-x86_64, machine: 2}
-          - {scenario: long-cold, leg: linux-x86_64, machine: 1}
-          - {scenario: lines, leg: win-x86_64, machine: 1}
-          - {scenario: refused, leg: win-x86_64, machine: 1}
-          - {scenario: refused, leg: linux-x86_64, machine: 1}
+          - {kind: events, scenario: events, leg: win-x86_64, machine: 1}
+          - {kind: events, scenario: events, leg: linux-x86_64, machine: 1}
+          - {kind: moves, scenario: moves, leg: win-x86_64, machine: 1}
+          - {kind: moves, scenario: moves, leg: linux-x86_64, machine: 1}
+          - {kind: parts, scenario: frame-many, leg: win-x86_64, machine: 1}
+          - {kind: parts, scenario: frame-many, leg: win-x86_64, machine: 2}
+          - {kind: parts, scenario: frame-heard, leg: win-x86_64, machine: 1}
+          - {kind: parts, scenario: frame-heard, leg: win-x86_64, machine: 2}
+          - {kind: parts, scenario: long-cold, leg: win-x86_64, machine: 1}
+          - {kind: parts, scenario: long-cold, leg: win-x86_64, machine: 2}
+          - {kind: parts, scenario: long-cold, leg: linux-x86_64, machine: 1}
+          - {kind: f537, scenario: f537, leg: win-x86_64, machine: 1}
+          - {kind: f537, scenario: f537, leg: win-x86_64, machine: 2}
     env:
-      # the package that drives the engine: the one of the run before; for "refused", the one that carries its four tests
-      CORE_REF: ${{ matrix.scenario == 'refused' && 'd2a1b1313a30abdad9b59eba059e1d41acb919a8' || 'c594805f87f5b56a889e4e0be3090e1e98d711e5' }}
-      WRAPPER_REF: ${{ matrix.scenario == 'refused' && 'bb6debe258eef0cc2a13320ef563000f84dfc964' || 'a6c4b7c50a7ee1f6a52589e3bba0d2af01d32b6e' }}
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
@@ -101,13 +96,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [ "${{ matrix.scenario }}" = refused ] || python probe/e2/ask_frame.py wrapper
           python -m pip install --quiet "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF" ./wrapper psutil cryptography pytest
-          if [[ "${{ matrix.scenario }}" == events* ]]; then
+          if [ "${{ matrix.kind }}" = events ]; then
             python -m pip install --quiet playwright==1.61.0
             python -m playwright install firefox > /dev/null
           fi
-          if [ "${{ matrix.scenario }}" = refused ]; then
+          if [ "${{ matrix.kind }}" = moves ] || [ "${{ matrix.kind }}" = f537 ]; then
             python -m pip install --quiet "./wrapper[dev]" "playwright==$(tr -d '\r\n' < wrapper/scripts/playwright_pin.txt)"
             python -m playwright install firefox > /dev/null
           fi
@@ -144,6 +138,18 @@ jobs:
             echo "FF_EXE=$PWD/$exe" >> "$GITHUB_ENV"
           fi
           echo "INVPW_RETAIL_FIREFOX=$release" >> "$GITHUB_ENV"
+      - name: The core of every arm, with the rule of the third shape (red before, green after)
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="$(python -c 'import invisible_core, pathlib; print(pathlib.Path(invisible_core.__file__).parent.parent.as_posix())')"
+          if [ "$RUNNER_OS" = Windows ]; then site="$(cygpath -u "$site")"; fi
+          sed -i 's/\r$//' "$site/invisible_core/juggler/injected.py"
+          sed 's/\r$//' probe/e2/core-documents.patch > "$RUNNER_TEMP/core.patch"
+          if python -X utf8 -I probe/e2/prova-core.py "$site"; then echo "RED the proof passes without the patch"; exit 1; fi
+          (cd "$site" && patch -p2 --no-backup-if-mismatch < "$RUNNER_TEMP/core.patch")
+          python -X utf8 -I probe/e2/prova-core.py "$site"
+          echo "CORE_SITE=$site" >> "$GITHUB_ENV"
       - name: The inputs of a launch (seal, key, GeoIP database, certificates)
         shell: bash
         env:
@@ -161,14 +167,14 @@ jobs:
           texts="$RUNNER_TEMP/variants.json"
           trap 'rm -f "$texts"' EXIT
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
-            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants-form2.json?ref=$VARIANTS_SHA"
+            -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants-form3.json?ref=$VARIANTS_SHA"
           set +e
           VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|gp22nt|gp23|form|form2|form2nt|form2z|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp22nt|gp23|form|form2|form2nt|form2z) [0-9a-f]{16}|FINGERPRINT same: (ours|gp22nt|gp23|form|form2|form2nt|form2z)( (ours|gp22nt|gp23|form|form2|form2nt|form2z))+)\r?$'
+          allowed='^(VARIANT (ours|gp23|form2|form3|form3a|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp23|form2|form3|form3a) [0-9a-f]{16}|FINGERPRINT same: (ours|gp23|form2|form3|form3a)( (ours|gp23|form2|form3|form3a))+)\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -190,7 +196,7 @@ jobs:
           python tests/_runner_animations.py
           python -c "import sys; sys.path.insert(0, 'tests'); from _runner_animations import SystemAnimations; on = SystemAnimations().on(); print('animations on:', on); sys.exit(0 if on else 1)"
       - name: A short round first
-        if: ${{ !startsWith(matrix.scenario, 'events') && matrix.scenario != 'refused' }}
+        if: matrix.kind == 'parts'
         timeout-minutes: 14
         shell: bash
         run: |
@@ -211,12 +217,12 @@ jobs:
           echo "TRIAL rows of the short round: $(grep -c '^TRIAL ' "$RUNNER_TEMP/smoke.out"), exit $code"
           exit $code
       - name: Who made the actor
-        if: ${{ !cancelled() && !startsWith(matrix.scenario, 'events') && matrix.scenario != 'refused' }}
+        if: ${{ !cancelled() && matrix.kind == 'parts' }}
         shell: bash
         run: python -I probe/e2/diag.py "$RUNNER_TEMP"/e1-diag
       - name: The measure
         # also after a red short round: a red check of the round (an actor where none is expected) keeps its times
-        if: ${{ !cancelled() && !startsWith(matrix.scenario, 'events') && matrix.scenario != 'refused' }}
+        if: ${{ !cancelled() && matrix.kind == 'parts' }}
         timeout-minutes: 75
         shell: bash
         run: |
@@ -239,7 +245,7 @@ jobs:
           done
           exit $code
       - name: The rows
-        if: always() && !startsWith(matrix.scenario, 'events') && matrix.scenario != 'refused'
+        if: always() && matrix.kind == 'parts'
         shell: bash
         run: |
           set -uo pipefail
@@ -249,21 +255,22 @@ jobs:
           # where each thread was, if a step ran long: file names, line numbers and function names only
           grep -aE '^(Thread |Current thread )|^  File "[^"]+", line [0-9]+ in [A-Za-z0-9_<>]+.?$' "$RUNNER_TEMP/stacks.txt" | tail -n 80 || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always() && !startsWith(matrix.scenario, 'events') && matrix.scenario != 'refused'
+        if: always() && matrix.kind == 'parts'
         with:
           name: ${{ github.job }}-${{ matrix.scenario }}-${{ matrix.leg }}-${{ matrix.machine }}
           path: probe.log
       - name: A short round of the events first
-        if: startsWith(matrix.scenario, 'events')
+        if: matrix.kind == 'events'
         timeout-minutes: 4
         env:
           E2_LISTEN: "1"
           E2_ROUNDS: "1"
+          E2_PIPE: "1"
           E2_SCENES: cold_wlines cold_gone cold_gone_heard
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 200s python probe/e2/frames_events.py "$VARIANTS_DIR" ours form2 gp23 stock)
+          cmd=(timeout 200s python probe/e2/frames_events.py "$VARIANTS_DIR" ours form3 gp23 stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
           else
@@ -275,20 +282,22 @@ jobs:
           # red: a copy that did not start, or the copy under test that told nothing
           red=0
           if grep -q '^EVENTS launch ' smoke.log; then echo "RED launch"; red=1; fi
-          if ! grep -q '^EVENTS cold_gone_heard form2 ' smoke.log; then echo "RED no rows of form2"; red=1; fi
+          if ! grep -q '^EVENTS cold_gone_heard form3 ' smoke.log; then echo "RED no rows of form3"; red=1; fi
+          if ! grep -qE '^EVENTS pipe [a-z_]+ ours ' smoke.log; then echo "RED nothing seen on the pipe"; red=1; fi
           [ "$red" = 0 ]
       - name: The events a client hears
         # also after a red short round: the rows are the measure
-        if: ${{ !cancelled() && startsWith(matrix.scenario, 'events') }}
+        if: ${{ !cancelled() && matrix.kind == 'events' }}
         timeout-minutes: 57
         env:
           E2_LISTEN: "1"
           E2_ROUNDS: "4"
-          E2_SCENES: cold_init cold_eval cold_console cold_pageerror cold_websocket cold_dcl_state cold_dcl_url cold_dcl_mid cold_viewport cold_worker cold_worker_unheard cold_click cold_selector cold_object cold_syntax cold_wlines cold_timer cold_buffered cold_two cold_left cold_gone cold_left_heard cold_gone_heard cold_warn cold_warn_gone cold_warn_heard cold_warn_late dialog_line dialog_line_sub dialog_asked dialog_unasked position history written_frame many removed script nested removed_line
+          E2_PIPE: "1"
+          E2_SCENES: cold_init cold_eval cold_console cold_pageerror cold_websocket cold_dcl_state cold_dcl_url cold_dcl_mid cold_viewport cold_worker cold_worker_unheard cold_click cold_selector cold_object cold_syntax cold_wlines cold_timer cold_buffered cold_two cold_left cold_gone cold_left_heard cold_gone_heard cold_warn cold_warn_gone cold_warn_heard cold_warn_late dialog_line dialog_line_sub dialog_asked dialog_unasked position history written_frame many removed script nested removed_line refused
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 55m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form2 gp23 stock)
+          cmd=(timeout 55m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form3 gp23 stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else
@@ -298,35 +307,17 @@ jobs:
           grep '^EVENTS ' "$RUNNER_TEMP/events.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > events.log || true
           grep -E '^EVENTS compare(-stock)? ' events.log || true
           echo "EVENTS rows: $(wc -l < events.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/events.out" || true)"
+          echo "documents told twice on the pipe:"
+          awk '$2=="pipe"{t=$NF; d=gsub(/D/,"D",t); l=gsub(/L/,"L",t); if(d>1||l>1) print}' events.log
           [ -s events.log ]
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always() && startsWith(matrix.scenario, 'events')
+        if: always() && matrix.kind == 'events'
         with:
           name: ${{ matrix.scenario }}-${{ matrix.leg }}
           path: events.log
-      - name: A goto nothing answers, from a loaded page
-        if: ${{ !cancelled() && matrix.scenario == 'refused' }}
-        timeout-minutes: 12
-        env:
-          E2_ROUNDS: "10"
-          E2_SCENES: refused
-        shell: bash
-        run: |
-          set -uo pipefail
-          cmd=(timeout 10m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form form2)
-          if [ "$RUNNER_OS" = Windows ]; then
-            "${cmd[@]}" > "$RUNNER_TEMP/refused.out" 2>&1 || true
-          else
-            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/refused.out" 2>&1 || true
-          fi
-          # the rows of the scene: the script takes the lines that name a file of the engine out of each message
-          grep -E '^EVENTS (refused|launch) ' "$RUNNER_TEMP/refused.out" | sed -E 's/tk1\.[A-Za-z0-9_.-]+/[key]/g' > events.log || true
-          cat events.log
-          echo "EVENTS rows: $(wc -l < events.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/refused.out" || true)"
-          [ -s events.log ]
-      - name: Four tests of the package on a goto, today and form2
-        if: ${{ !cancelled() && matrix.scenario == 'refused' }}
-        timeout-minutes: 25
+      - name: The test of a page that moves on, five turns, today and form3
+        if: ${{ !cancelled() && matrix.kind == 'moves' }}
+        timeout-minutes: 60
         shell: bash
         # the fixture of the session signs the key of the tracking laboratory: without it the engine refuses the launch
         env:
@@ -337,28 +328,114 @@ jobs:
           exe=firefox
           if [ "$RUNNER_OS" = Windows ]; then exe=firefox.exe; fi
           : > tests.log
-          for arm in ours form2; do
-            export INVPW_BINARY_PATH="$VARIANTS_DIR/$arm/$exe" STEALTHFOX_E2E_BINARY="$VARIANTS_DIR/$arm/$exe"
-            export INVISIBLE_SEAL_FILE="$VARIANTS_DIR/$arm.seal.json"
-            cmd=(python -m pytest tests/test_goto_answers_an_error_status_with_no_body_e2e.py tests/test_a_goto_to_a_refused_port_ends_with_its_reason_e2e.py tests/test_a_blank_frame_is_told_once_as_on_stock_e2e.py tests/test_a_page_that_moves_on_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures --junitxml="$RUNNER_TEMP/$arm.xml")
-            (
-              cd wrapper
-              if [ "$RUNNER_OS" = Windows ]; then
-                timeout 11m "${cmd[@]}" > "$RUNNER_TEMP/$arm.pytest" 2>&1
-              else
-                timeout 11m dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/$arm.pytest" 2>&1
-              fi
-            )
-            echo "TEST $arm pytest exit $?" >> tests.log
-            python probe/e2/junit_lines.py "$RUNNER_TEMP/$arm.xml" "$arm" --whole >> tests.log 2>&1 || echo "TEST $arm no report" >> tests.log
+          for turn in 1 2 3 4 5; do
+            for arm in ours form3; do
+              export INVPW_BINARY_PATH="$VARIANTS_DIR/$arm/$exe" STEALTHFOX_E2E_BINARY="$VARIANTS_DIR/$arm/$exe"
+              export INVISIBLE_SEAL_FILE="$VARIANTS_DIR/$arm.seal.json"
+              cmd=(python -m pytest tests/test_a_page_that_moves_on_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures --junitxml="$RUNNER_TEMP/$arm-$turn.xml")
+              (
+                cd wrapper
+                if [ "$RUNNER_OS" = Windows ]; then
+                  timeout 11m "${cmd[@]}" > "$RUNNER_TEMP/$arm.pytest" 2>&1
+                else
+                  timeout 11m dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/$arm.pytest" 2>&1
+                fi
+              )
+              echo "TEST $arm-$turn pytest exit $?" >> tests.log
+              python probe/e2/junit_lines.py "$RUNNER_TEMP/$arm-$turn.xml" "$arm-$turn" --whole >> tests.log 2>&1 || echo "TEST $arm-$turn no report" >> tests.log
+            done
           done
           grep -E '^(TEST|SAID|MESSAGE) ' tests.log | cut -c1-400
           # the step reports, it does not judge: the rows say what passed
           true
+      - name: A frame that moves on, read at once, with the rule of the core
+        if: ${{ !cancelled() && matrix.kind == 'moves' }}
+        timeout-minutes: 15
+        env:
+          E2_ROUNDS: "20"
+          E2_SCENES: cold_frame_moves
+        shell: bash
+        run: |
+          set -uo pipefail
+          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form3 stock)
+          if [ "$RUNNER_OS" = Windows ]; then
+            "${cmd[@]}" > "$RUNNER_TEMP/moves.out" 2>&1 || true
+          else
+            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/moves.out" 2>&1 || true
+          fi
+          grep -E '^EVENTS (cold_frame_moves|launch|compare|compare-stock) ' "$RUNNER_TEMP/moves.out" > moves.log || true
+          cat moves.log
+          [ -s moves.log ]
+      - name: The same two without the rule of the core (the test has to be red, the read has to hang)
+        if: ${{ !cancelled() && matrix.kind == 'moves' }}
+        timeout-minutes: 45
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+        run: |
+          set -uo pipefail
+          set +e
+          exe=firefox
+          if [ "$RUNNER_OS" = Windows ]; then exe=firefox.exe; fi
+          (cd "$CORE_SITE" && patch -R -p2 --no-backup-if-mismatch < "$RUNNER_TEMP/core.patch") || exit 1
+          if python -X utf8 -I probe/e2/prova-core.py "$CORE_SITE"; then echo "RED the patch is still there"; exit 1; fi
+          : > without.log
+          export INVPW_BINARY_PATH="$VARIANTS_DIR/form3/$exe" STEALTHFOX_E2E_BINARY="$VARIANTS_DIR/form3/$exe"
+          export INVISIBLE_SEAL_FILE="$VARIANTS_DIR/form3.seal.json"
+          for turn in 1 2 3 4 5; do
+            cmd=(python -m pytest "tests/test_a_page_that_moves_on_e2e.py::test_a_read_right_after_goto_answers[/r0]" "tests/test_a_page_that_moves_on_e2e.py::test_a_read_right_after_goto_answers[/x0]" -m e2e -o addopts= -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures --junitxml="$RUNNER_TEMP/without-$turn.xml")
+            (
+              cd wrapper
+              if [ "$RUNNER_OS" = Windows ]; then
+                MSYS2_ARG_CONV_EXCL='tests/' timeout 7m "${cmd[@]}" > "$RUNNER_TEMP/without.pytest" 2>&1
+              else
+                timeout 7m dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/without.pytest" 2>&1
+              fi
+            )
+            echo "TEST without-$turn pytest exit $?" >> without.log
+            python probe/e2/junit_lines.py "$RUNNER_TEMP/without-$turn.xml" "without-$turn" --whole >> without.log 2>&1 || echo "TEST without-$turn no report" >> without.log
+          done
+          grep -E '^(TEST|SAID|MESSAGE) ' without.log | cut -c1-400
+          cmd=(timeout 14m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form3)
+          if [ "$RUNNER_OS" = Windows ]; then
+            E2_ROUNDS=20 E2_SCENES=cold_frame_moves "${cmd[@]}" > "$RUNNER_TEMP/moves-without.out" 2>&1
+          else
+            E2_ROUNDS=20 E2_SCENES=cold_frame_moves dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/moves-without.out" 2>&1
+          fi
+          grep -E '^EVENTS (cold_frame_moves|launch) ' "$RUNNER_TEMP/moves-without.out" | sed 's/^EVENTS /EVENTS without /' > moves-without.log || true
+          cat moves-without.log
+          true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always() && matrix.scenario == 'refused'
+        if: always() && matrix.kind == 'moves'
         with:
-          name: refused-${{ matrix.leg }}
+          name: moves-${{ matrix.leg }}
           path: |
-            events.log
             tests.log
+            without.log
+            moves.log
+            moves-without.log
+      - name: F537, the first script of a new page (a short round, then 120 turns)
+        if: ${{ !cancelled() && matrix.kind == 'f537' }}
+        timeout-minutes: 75
+        shell: bash
+        run: |
+          set -uo pipefail
+          two=("$VARIANTS_DIR\\ours\\firefox.exe" "$VARIANTS_DIR\\ours.seal.json" "$VARIANTS_DIR\\form3\\firefox.exe" "$VARIANTS_DIR\\form3.seal.json")
+          errors='^(  File "[^"]+", line [0-9]+|[A-Za-z_.]+(Error|Exception|Reference)\b)'
+          timeout 10m python probe/e1/f537.py run wrapper/tests 2 1 "${two[@]}" > "$RUNNER_TEMP/short.out" 2>&1
+          code=$?
+          grep '^TRIAL ' "$RUNNER_TEMP/short.out" | cut -c1-300
+          echo "short round exit $code"
+          if [ "$code" != 0 ]; then grep -aoE "$errors" "$RUNNER_TEMP/short.out" | tail -n 30; exit 1; fi
+          timeout 60m python probe/e1/f537.py run wrapper/tests 120 40 "${two[@]}" > "$RUNNER_TEMP/f537.out" 2>&1
+          code=$?
+          grep '^TRIAL ' "$RUNNER_TEMP/f537.out" > f537.log || true
+          cut -c1-300 f537.log
+          echo "exit $code"
+          [ "$code" = 0 ] || grep -aoE "$errors" "$RUNNER_TEMP/f537.out" | tail -n 30
+          [ "$code" = 0 ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && matrix.kind == 'f537'
+        with:
+          name: f537-${{ matrix.machine }}
+          path: f537.log

@@ -1,0 +1,32 @@
+--- a/src/invisible_core/juggler/injected.py	2026-12-31 19:58:16.000000000 +0100
++++ b/src/invisible_core/juggler/injected.py	2027-01-01 06:06:00.925197800 +0100
+@@ -319,7 +319,7 @@
+         #: Guarded by `_contexts_changed`, which a detach notifies: a wait for a world of a frame that left ends
+         #: on it (`_world`).
+         self._gone: "OrderedDict[str, None]" = OrderedDict()
+-        #: frameId -> how many documents of the frame the engine has announced (the creation of its main world). A wait
++        #: frameId -> how many documents of the frame the engine has announced (`Page.navigationCommitted`). A wait
+         #: for a world asks again when it changes: a world made on request is not made in the next document. Under
+         #: `_contexts_changed`.
+         self._documents: dict = {}
+@@ -411,7 +411,6 @@
+             frame_id, name = aux.get("frameId"), aux.get("name") or ""
+             with self._contexts_changed:
+                 if not name:
+-                    self._documents[frame_id] = self._documents.get(frame_id, 0) + 1
+                     # ⛔ The main world is the first of a document (`_onGlobalObjectCleared` in Juggler's FrameTree.js),
+                     # so what is held of the frame by now is of a document it left. Nothing else says so in time: a
+                     # frame that changes process has the end of the old worlds said by another process than the new
+@@ -422,6 +421,12 @@
+                 self.contexts[(frame_id, name)] = p["executionContextId"]
+                 self._asked.pop((frame_id, name), None)
+                 self._contexts_changed.notify_all()
++        elif method == "Page.navigationCommitted":
++            # ⛔ A DOCUMENT IS COUNTED WHEN IT IS COMMITTED, not when it has a world: one nobody asked anything of has none. A wait
++            # that took nothing from the document before asks again here; counted by the worlds it slept for its whole time.
++            with self._contexts_changed:
++                self._documents[p["frameId"]] = self._documents.get(p["frameId"], 0) + 1
++                self._contexts_changed.notify_all()
+         elif method == "Page.frameAttached":
+             # The same id announced again (the iframe of a crashed process navigates anew) is a frame again.
+             with self._contexts_changed:
