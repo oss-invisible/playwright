@@ -1,5 +1,8 @@
 name: probe-e1-latency
 
+# The third measure once more, on the final text of the form (the arm form3 runs form3j of the data: the repairs of the
+# e2e reds, and the window of a new page opened on about:blank as before).
+#
 # The third measure (form3: only the parent speaks, actors only on request, documents counted at their commit by the
 # core): the load of twenty frames and of a new process, the events a client hears, the test of a page that moves on,
 # and F537. The core is the one of the package plus probe/e2/core-documents.patch, in every arm; one step takes it off.
@@ -7,7 +10,7 @@ name: probe-e1-latency
 
 on:
   push:
-    branches: [probe/e1-form3]
+    branches: [probe/pm-riquadri-final]
 
 permissions:
   contents: read
@@ -21,7 +24,7 @@ env:
   BUILD_RUN: "52180600477"
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: a10ece2e74a0afe16baac8e0244e68e142f69e55
+  VARIANTS_SHA: 13ee46d3ae8cb760ea3c7cdc4b8489d57b0d7ec0
   CORE_REF: d2a1b1313a30abdad9b59eba059e1d41acb919a8
   WRAPPER_REF: bb6debe258eef0cc2a13320ef563000f84dfc964
 
@@ -36,7 +39,6 @@ jobs:
         include:
           - {kind: events, scenario: events, leg: win-x86_64, machine: 1}
           - {kind: events, scenario: events, leg: linux-x86_64, machine: 1}
-          - {kind: moves, scenario: moves, leg: win-x86_64, machine: 1}
           - {kind: moves, scenario: moves, leg: linux-x86_64, machine: 1}
           - {kind: parts, scenario: frame-many, leg: win-x86_64, machine: 1}
           - {kind: parts, scenario: frame-many, leg: win-x86_64, machine: 2}
@@ -46,7 +48,6 @@ jobs:
           - {kind: parts, scenario: long-cold, leg: win-x86_64, machine: 2}
           - {kind: parts, scenario: long-cold, leg: linux-x86_64, machine: 1}
           - {kind: f537, scenario: f537, leg: win-x86_64, machine: 1}
-          - {kind: f537, scenario: f537, leg: win-x86_64, machine: 2}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}

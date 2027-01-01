@@ -41,7 +41,7 @@ VARIANTS = {
 }
 #: arm -> the key of the data file whose texts it runs. Every arm is named: a variant without texts is an error, never
 #: another variant.
-TEXTS = {"ours": "head", **{key: key for key in VARIANTS if key != "ours"}}
+TEXTS = {"ours": "head", **{key: key for key in VARIANTS if key != "ours"}, "form3": "form3j"}
 #: hands out the counts and zeroes them
 COUNTS_OUT = b"\nServices.obs.addObserver(s => { s.QueryInterface(Ci.nsISupportsString).data = JSON.stringify(globalThis.__e2n || {}); globalThis.__e2n = {}; }, 'e2-fn');\n"
 
