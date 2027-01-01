@@ -7,23 +7,23 @@ name: probe-e1-e2e-reds
 
 on:
   push:
-    branches: [probe/e1-e2e-reds]
+    branches: [probe/pm-riquadri-k-e2e]
 
 permissions:
   contents: read
 
 concurrency:
-  group: probe-e1-e2e-reds
+  group: probe-pm-riquadri-k-e2e
   cancel-in-progress: true
 
 env:
   BUILD_RUN: "52180600477"
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: 13ee46d3ae8cb760ea3c7cdc4b8489d57b0d7ec0
+  VARIANTS_SHA: c4b5f2029f4fb37a30e77eeb6b93b1825418e91a
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   # the line's package plus one commit of tests: the verdicts of the second goto
-  WRAPPER_REF: a58f8864e70a259447699d3f06e2e528fe9c40c8
+  WRAPPER_REF: d61d4fc8d46353a1ef37a5d85e0b8daba7cefea2
 
 jobs:
   e2e:
@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [ours, form3j]
+        arm: [form3k]
         leg: [linux-x86_64, win-x86_64]
         # the second part does not end within the limit on Windows: there it goes in four pieces
         part: ["1", "2", "2a", "2b", "2c", "2d"]
@@ -184,7 +184,7 @@ jobs:
           code=$?
           set -e
           rm -f "$texts"
-          allowed='^(VARIANT (ours|form3j): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|form3j) [0-9a-f]{16})\r?$'
+          allowed='^(VARIANT (ours|form3k): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|form3k) [0-9a-f]{16})\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
