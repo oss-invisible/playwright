@@ -20,7 +20,8 @@ env:
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
   ROUNDS: "5"
-  ARMS: line
+  ARMS: line form
+  VARIANTS_SHA: 5f00ec02f3decf76a73d5526e28f83615898171c
 
 jobs:
   b:
@@ -51,6 +52,27 @@ jobs:
           owner: oss-invisible
           repositories: engine
           permission-actions: read
+      - name: A read token for the texts of the arms
+        id: texts
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+      - name: The texts of the arms
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: oss-invisible/engine
+          ref: ${{ env.VARIANTS_SHA }}
+          token: ${{ steps.texts.outputs.token }}
+          path: d1-data
+          sparse-checkout: |
+            probe-data/variants-d1-download.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+          fetch-depth: 1
       - name: The archive under test
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -65,6 +87,8 @@ jobs:
           TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
         run: |
           set -euo pipefail
+          mv d1-data/probe-data/variants-d1-download.json "$RUNNER_TEMP/variants.json"
+          rm -rf d1-data
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF"
           python -m pip install --quiet ".[dev]" psutil cryptography
@@ -91,8 +115,16 @@ jobs:
           copies="$RUNNER_TEMP/copies"
           texts="$RUNNER_TEMP/variants.json"
           if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; texts="$(cygpath -w "$texts")"; fi
-          echo '{"line": []}' > "$texts"
-          VARIANTS_ONLY="$ARMS" VARIANTS_FILE="$texts" python probe/d1/variants.py ff "$copies"
+          trap 'rm -f "$RUNNER_TEMP/variants.json"' EXIT
+          set +e
+          VARIANTS_ONLY="$ARMS" VARIANTS_FILE="$texts" python probe/d1/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          code=$?
+          set -e
+          rm -f "$RUNNER_TEMP/variants.json"
+          allowed='^(line|form): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
+          grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
+          echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
+          [ "$code" = 0 ]
           for arm in $ARMS; do
             exe="$copies/$arm/firefox"
             [ "$RUNNER_OS" = Windows ] && exe="$copies\\$arm\\firefox.exe" || chmod +x "$exe"
@@ -125,11 +157,12 @@ jobs:
             timeout 5m "${cmd[@]}" > "$RUNNER_TEMP/$label.out" 2>&1
             local code=$?
             set -e
-            grep -E '^ROW ' "$RUNNER_TEMP/$label.out" | cut -c1-600 | tee -a b.log
+            # grep finds nothing when the probe dies before its first row: that must not end the step
+            grep -E '^ROW ' "$RUNNER_TEMP/$label.out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-600 | tee -a b.log || true
             echo "ROW end $label code=$code" | tee -a b.log
             if [ "$code" != 0 ]; then
-              grep -oE '^([A-Za-z_]+\.)*[A-Za-z_]*(Error|Exception)\b' "$RUNNER_TEMP/$label.out" | sort | uniq -c | sed 's/^/ROW raised /' | tee -a b.log
-              grep -oE 'File "[^"]*(probe|tests)[^"]*", line [0-9]+' "$RUNNER_TEMP/$label.out" | sed -E 's#.*[/\\]##' | sort | uniq -c | sed 's/^/ROW at /' | tee -a b.log
+              grep -E '^([A-Za-z_]+\.)*[A-Za-z_]*(Error|Exception)\b' "$RUNNER_TEMP/$label.out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tail -6 | sed 's/^/ROW raised /' | tee -a b.log || true
+              grep -oE 'File "[^"]*(probe|tests)[^"]*", line [0-9]+' "$RUNNER_TEMP/$label.out" | sed -E 's#.*[/\\]##' | sort | uniq -c | sed 's/^/ROW at /' | tee -a b.log || true
               failed=1
             fi
           }

@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import http.server
 from pathlib import Path
 
@@ -203,25 +204,29 @@ def ours(arm, rounds):
     for n in range(1, rounds + 1):
         for scheme in ("https", "http"):
             tag = "%s-%s-%d" % (arm, scheme, n)
-            session = InvisiblePlaywright(seed=4242, binary_path=executable, headless=True)
-            with launch_on_profile(lab.profile()):
-                browser = session.__enter__()
             try:
-                context = browser.new_context(accept_downloads=True)
-                page = context.new_page()
-                got = []
-                page.on("download", got.append)
-                page.goto(lab.urls[scheme] + tag)
-                lab.files.wait(tag, 60, lambda s: page.wait_for_timeout(s * 1000))
-                page.wait_for_timeout(3000)
-                failure, kept = None, []
-                if got:
-                    failure = got[0].failure()
-                    if failure is None:
-                        kept = [Path(got[0].path()).stat().st_size]
-                more = "events=%d failure=%r kept=%s pages=%d" % (len(got), failure, kept, len(context.pages))
-            finally:
-                session.__exit__(None, None, None)
+                session = InvisiblePlaywright(seed=4242, binary_path=executable, headless=True)
+                with launch_on_profile(lab.profile()):
+                    browser = session.__enter__()
+                try:
+                    context = browser.new_context(accept_downloads=True)
+                    page = context.new_page()
+                    got = []
+                    page.on("download", got.append)
+                    page.goto(lab.urls[scheme] + tag)
+                    lab.files.wait(tag, 60, lambda s: page.wait_for_timeout(s * 1000))
+                    page.wait_for_timeout(3000)
+                    failure, kept = None, []
+                    if got:
+                        failure = got[0].failure()
+                        if failure is None:
+                            kept = [Path(got[0].path()).stat().st_size]
+                    more = "events=%d failure=%r kept=%s pages=%d" % (len(got), failure, kept, len(context.pages))
+                finally:
+                    session.__exit__(None, None, None)
+            except Exception as e:  # a round that dies is a row too: the others still measure
+                more = "raised=%s" % type(e).__name__
+                traceback.print_exc()
             lab.row("ours-" + arm, scheme, n, tag, more)
 
 
