@@ -556,8 +556,8 @@ WORKLET_JS = """async () => {
 def test_an_audio_worklet_of_a_context_speaks_its_language_and_zone(firefox_binary):
     """⛔ A WORKLET IS A GLOBAL OF ITS OWN AND ASKS ITS OWN QUESTIONS. An AudioWorkletProcessor runs on the audio thread in a realm that is
     not the page's and not a worker's (WorkletGlobalScope::CreateRealmOptions); a realm built from the process's sources told a site that
-    reads ``Intl`` in a processor the host's language and zone. The engine reads the language and the zone from the window that added the
-    module (WorkletLoadInfo) and gives them to the realm it builds.
+    reads ``Intl`` in a processor the host's language and zone. The engine gives the realm the language and the zone that the context
+    declares, read by the context's id when the realm is born (StealthDeclareWorkletRealm), as a worker's realm.
 
     An it-IT, Europe/Rome session; a context with ``locale="de-DE"`` and ``timezone_id="Asia/Tokyo"``; the processor posts what its own
     ``Intl`` says. The context's worklet answers de-DE, Asia/Tokyo and -540 for a January date. The control is the context that asked
