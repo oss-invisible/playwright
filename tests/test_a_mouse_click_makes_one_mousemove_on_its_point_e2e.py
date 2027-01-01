@@ -1,23 +1,33 @@
-"""In a real browser, `page.mouse.click` on a button reaches it with ONE
-`mousemove` on the click point: the page counts no two consecutive `mousemove`
-with the same coordinates.
+"""In a real browser, `page.mouse.click` on a button reaches it with ONE report
+of the mouse on the click point, and no report of the whole stroke stands on the
+pixel of the one before it.
 
 The unit test (`test_a_click_makes_one_mousemove_at_its_point`) holds the
 sequence the engine is sent; this asks the page, which is the only reader that
 matters. One browser, humanising on, closed at the end of the test.
+
+What is asked is asked of the REPORTS, each point of `getCoalescedEvents()`, not of
+the `mousemove`: Firefox hands the page the moves of a frame as one, so a mouse that
+leaves a pixel and is back on it within a frame gives two `mousemove` in a row there,
+with the point between inside the second. Retail Firefox 162 driven by the mouse of
+the system does it 21 times in 800; of 800 moves to the pixel the mouse is already on
+it reports none (`LastMouseMoveData`, widget/windows/nsWindow.cpp), and that is the
+rule held here.
 """
 from __future__ import annotations
 
 import pytest
 
+from _fission_frames import Sites
 from _waits import wait_until
 from stroke_shape import stroke_problems
 
 PAGE = """<!doctype html><html><body style="margin:0">
 <button id="b" style="position:absolute;left:300px;top:200px;width:200px;height:80px">b</button>
 <script>
-window.moves = []; window.clicks = 0;
+window.moves = []; window.points = []; window.clicks = 0;
 document.addEventListener('mousemove', e => window.moves.push([e.clientX, e.clientY]));
+document.addEventListener('pointermove', e => window.points.push(...(e.getCoalescedEvents?.() ?? []).map(p => [p.clientX, p.clientY])));
 document.getElementById('b').addEventListener('click', () => window.clicks++);
 </script></body></html>"""
 
@@ -26,10 +36,12 @@ document.getElementById('b').addEventListener('click', () => window.clicks++);
 def test_a_humanised_mouse_click_gives_the_page_no_repeated_mousemove(firefox_binary):
     from invisible_playwright import InvisiblePlaywright
 
-    with InvisiblePlaywright(seed=4251, binary_path=firefox_binary, headless=True,
-                             humanize=True) as browser:
+    # served: a page that is no secure context has no `getCoalescedEvents`
+    with Sites() as sites, InvisiblePlaywright(seed=4251, binary_path=firefox_binary, headless=True,
+                                               humanize=True) as browser:
+        sites.route("A", "/page", PAGE)
         page = browser.new_context().new_page()
-        page.set_content(PAGE)
+        page.goto(sites.url("A", "/page"))
         page.mouse.click(400, 240)
         moves = page.evaluate("window.moves")
         assert page.evaluate("window.clicks") == 1
@@ -37,7 +49,8 @@ def test_a_humanised_mouse_click_gives_the_page_no_repeated_mousemove(firefox_bi
         # time, so a loaded machine gives the page 6 to 9 events where an idle one gives 15
         # (tests/stroke_shape.py). The Linux gate failed on `len(moves) > 10` with a page that
         # had received [[1116, 731], ..., [383, 225], [385, 227], [400, 240]].
-        assert stroke_problems(moves, (400, 240)) == [], moves
+        points = page.evaluate("window.points")
+        assert stroke_problems(points, (400, 240)) == [], (points, moves)
 
 
 @pytest.mark.e2e
