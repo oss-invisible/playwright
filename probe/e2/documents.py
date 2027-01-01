@@ -4,7 +4,7 @@
 listens to events of its own and asks the page nothing, and ``awake``, where it listens to the console and asks one
 question first, so that the agents of the content are there. Lines: ``DOCS <copy> <mode> <scene> <what the client saw>``
 and, for every frame the pipe spoke of, ``DOCS <copy> <mode> <scene> pipe <top|sub> <tokens>``, in the order received:
-``C:<path>`` a commit, ``D`` DOMContentLoaded, ``L`` load, ``A`` a navigation that ended in nothing.
+``C:<path>#<load|made|bfcache>`` a commit (by the kind of its navigation id), ``D`` DOMContentLoaded, ``L`` load, ``A`` a navigation that ended in nothing.
 """
 from __future__ import annotations
 
@@ -89,7 +89,9 @@ class Pipe:
             if method == "Page.navigationCommitted":
                 url = params.get("url") or ""
                 parts = urlsplit(url)
-                tokens.append("C:" + (parts.path if parts.scheme == "http" else url[:11]))
+                ident = str(params.get("navigationId") or "")
+                kind = next((k for k in ("bfcache", "made") if ident.startswith("nav-%s-" % k)), "load")
+                tokens.append("C:%s#%s" % (parts.path if parts.scheme == "http" else url[:11], kind))
             elif method == "Page.navigationAborted":
                 tokens.append("A")
             elif params.get("name") in ("DOMContentLoaded", "load"):
@@ -121,7 +123,7 @@ def tried(of):
         of()
         return "ok"
     except Exception as error:  # noqa: BLE001
-        return type(error).__name__
+        return "%s(%s)" % (type(error).__name__, str(error).partition("\n")[0][:80])
 
 
 def goto(page, url, **more):
