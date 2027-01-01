@@ -57,6 +57,7 @@ CLOSED_WAITS["comma"] = ("window.at = (window.at || 0) + 1, window.at > 3", {})
 CLOSED_WAITS["date"] = ("Date.now() > (window.due = window.due || Date.now() + 600)", {})
 CLOSED_WAITS["interval"] = ("window.at = (window.at || 0) + 1, window.at > 3", {"polling": 300})
 #: The declared difference, each `[what the wait said, violations the page was told]`: every wait on a statement.
+#: stock-test: tests/test_the_callers_text_runs_as_an_eval_e2e.py::test_a_text_answers_as_with_stock
 DIFFERS = ["closed wait %s" % name for name in CLOSED_WAITS if name != "function"]
 STOPPED = "Error: Page.wait_for_function: call to eval() blocked by CSP"
 LISTEN = "() => { window.seen = []; addEventListener('securitypolicyviolation', event => seen.push(event.blockedURI)); }"
